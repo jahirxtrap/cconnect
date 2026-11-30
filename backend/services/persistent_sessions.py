@@ -57,6 +57,10 @@ class PersistentSession:
     def connected(self) -> bool:
         return self.client is not None
 
+    @property
+    def unread(self) -> bool:
+        return self.turn is None and self._own_turn
+
     def bind(self, turn: TurnBinding) -> None:
         self.turn = turn
 

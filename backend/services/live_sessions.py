@@ -1193,7 +1193,9 @@ class LiveSession:
                 self._watch_transcript()
             else:
                 self._schedule_cooldown()
-            if resume is not None:
+            if self.resident_alive and self._resident.unread and self.adopter is not None:
+                asyncio.create_task(self.adopter())
+            elif resume is not None:
                 asyncio.create_task(resume())
             else:
                 self._restart_when_due()

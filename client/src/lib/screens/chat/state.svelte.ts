@@ -550,6 +550,7 @@ export class ChatState {
   #uploadAbort: AbortController | null = null;
   #opening = 0;
   #loads = 0;
+  #openLoad: number | null = null;
   #reloads = 0;
   #earlierPrompts = $state<string[]>([]);
   #initial: SessionInfo | null = null;
@@ -1251,7 +1252,9 @@ export class ChatState {
       this.transcriptLoading = this.messages.length === 0;
       this.transcriptPaging = false;
     }
+    const openLoad = (this.#openLoad = this.#loads + 1);
     const loaded = await this.#loadSessionInto(session);
+    if (this.#openLoad === openLoad) this.#openLoad = null;
     if (loaded === null || session.sessionId !== this.sessionId) return;
     if (!loaded) {
       this.messages = [];
@@ -2583,7 +2586,7 @@ export class ChatState {
         }
         break;
       case "open":
-        this.#startSession(this.sessionId);
+        if (this.#openLoad !== this.#loads) this.#startSession(this.sessionId);
         break;
       case "ready": {
         if (this.#frozen === null) this.#settling = this.#heldView();
