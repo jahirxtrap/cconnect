@@ -2,6 +2,7 @@
   import Camera from "@lucide/svelte/icons/camera";
   import Download from "@lucide/svelte/icons/download";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import KeyRound from "@lucide/svelte/icons/key-round";
   import MonitorSmartphone from "@lucide/svelte/icons/monitor-smartphone";
   import Network from "@lucide/svelte/icons/network";
   import PackagePlus from "@lucide/svelte/icons/package-plus";
@@ -70,6 +71,7 @@
   import DeviceLogcat from "./DeviceLogcat.svelte";
   import DeviceScreen from "./DeviceScreen.svelte";
   import PairDialog from "./PairDialog.svelte";
+  import SigningDialog from "./SigningDialog.svelte";
 
   const LIST_FRAME = "flex-1 rounded-panel";
   const PACKAGE_TYPES: Record<DevicePlatform, string> = {
@@ -89,6 +91,7 @@
   const fileName = (path: string) => path.split(PATH_SEPARATORS).at(-1) ?? path;
 
   let pairing = $state(false);
+  let signingOpen = $state(false);
   let failed = $state<{ text: string; on: DevicesState | null } | null>(null);
   let busy = $state(false);
   let menuId = $state<string | null>(null);
@@ -218,6 +221,17 @@
 
   const prepare = (device: DeviceInfo) => change((key) => api.prepare(device.serial, key));
 
+  const openSigning = () => {
+    menuId = null;
+    signingOpen = true;
+  };
+
+  const installControl = (device: DeviceInfo) => {
+    menuId = null;
+    if (snapshot?.iosSigning) void prepare(device);
+    else signingOpen = true;
+  };
+
   const byCable = (device: DeviceInfo) => device.platform === "android" || device.kind === "usb";
 
   const rename = (device: DeviceInfo, name: string) => {
@@ -231,7 +245,12 @@
   };
 
   const subtitleOf = (device: DeviceInfo) =>
-    joined(deviceStateText(device), deviceVersionText(device.platform, device.version), deviceKindText(device.kind));
+    joined(
+      deviceStateText(device),
+      device.state !== DEVICE_READY && failureDetail(device.detail),
+      deviceVersionText(device.platform, device.version),
+      deviceKindText(device.kind),
+    );
 
   const savedKind = (entry: SavedDevice) => (!entry.address ? "usb" : entry.platform === "ios" ? "network" : "wifi");
 
@@ -289,6 +308,7 @@
         selected={device.shared}
         onclick={() => void share(device)}
       />
+      <MenuItem icon={KeyRound} text={t("DEVICE_SIGNING")} onclick={openSigning} />
     {/if}
     {#if device.saved}
       <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => (renaming = device)} />
@@ -296,6 +316,19 @@
     {#if device.kind !== "usb"}
       <MenuItem icon={Unplug} danger text={t("DISCONNECT")} onclick={() => void disconnect(device)} />
     {/if}
+  </PopupMenu>
+{/snippet}
+
+{#snippet controlMenu(device: DeviceInfo)}
+  <PopupMenu open={menuId === device.serial} onOpenChange={(open) => (menuId = open ? device.serial : null)} label={t("DEVICE_INSTALL_CONTROL")} align="end">
+    {#snippet triggerChild(props)}
+      <TooltipIconButton label={t("DEVICE_INSTALL_CONTROL")} tooltip={false} {...props}>
+        <Download />
+      </TooltipIconButton>
+    {/snippet}
+    <MenuItem icon={Download} text={t("DEVICE_INSTALL_CONTROL")} description={t("DEVICE_INSTALL_CONTROL_DESCRIPTION")} enabled={!busy} onclick={() => installControl(device)} />
+    <MenuItem icon={PackagePlus} text={deviceInstallText(device.platform)} enabled={!busy} onclick={() => pickPackage(device)} />
+    <MenuItem icon={KeyRound} text={t("DEVICE_SIGNING")} onclick={openSigning} />
   </PopupMenu>
 {/snippet}
 
@@ -367,9 +400,7 @@
                         <Unplug />
                       </TooltipIconButton>
                     {:else if missingControl}
-                      <TooltipIconButton label={deviceInstallText(device.platform)} enabled={!busy} onclick={() => pickPackage(device)}>
-                        <PackagePlus />
-                      </TooltipIconButton>
+                      {@render controlMenu(device)}
                     {:else if missingTools}
                       <TooltipIconButton label={t("INSTALL")} enabled={!tools?.installing} onclick={() => void change((key) => api.installTools(key))}>
                         <Download />
@@ -435,6 +466,10 @@
     onConfirm={deliver}
     onDismiss={() => (browsing = false)}
   />
+{/if}
+
+{#if signingOpen}
+  <SigningDialog {gate} {api} signing={snapshot?.iosSigning ?? null} onDismiss={() => (signingOpen = false)} />
 {/if}
 
 {#if pairing}

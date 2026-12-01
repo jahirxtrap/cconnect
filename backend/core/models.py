@@ -486,6 +486,49 @@ class Device(Base):
         nullable=True,
         comment="PEM private key of the certificate this machine serves for an iPhone by cable; NULL otherwise",
     )
+    control_expires: Mapped[Optional[datetime]] = mapped_column(
+        Timestamp,
+        nullable=True,
+        comment="When the provisioning profile of the control this machine signed and installed on the iPhone expires, in UTC, so it is renewed before; NULL when the control came from elsewhere",
+    )
+
+
+class AppStoreConnectKey(Base):
+    __tablename__ = "app_store_connect_keys"
+    __table_args__ = {"comment": "App Store Connect API key the Devices panel uses to sign and install the control on iPhones, and the development certificate it made with it"}
+
+    key_id: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="App Store Connect API key ID the user created, which signs every request to Apple",
+    )
+    issuer_id: Mapped[str] = mapped_column(
+        comment="Issuer ID of the team that owns the key",
+    )
+    private_key: Mapped[str] = mapped_column(
+        comment="PEM contents of the key's .p8 file",
+    )
+    certificate_id: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="App Store Connect ID of the development certificate this machine created with the key; NULL until the first control is signed",
+    )
+    certificate: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="PEM development certificate this machine signs iPhone controls with, reused until it is about to expire",
+    )
+    certificate_key: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="PEM private key of that development certificate",
+    )
+    certificate_expires: Mapped[Optional[datetime]] = mapped_column(
+        Timestamp,
+        nullable=True,
+        comment="When that development certificate expires, in UTC",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When the key was given to this machine, in UTC",
+    )
 
 
 class PluginSecretMark(Base):

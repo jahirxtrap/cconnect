@@ -12,6 +12,12 @@ export const DEVICE_UNTRUSTED = "untrusted";
 export const DEVICE_DEVELOPER = "developer";
 export const DEVICE_CONTROL = "control";
 export const DEVICE_TOOLS = "tools";
+export const DEVICE_INSTALLING = "installing";
+
+export interface DeviceSigning {
+  keyId: string;
+  issuerId: string;
+}
 
 export interface DeviceTools {
   adb: boolean;
@@ -38,6 +44,7 @@ export interface DeviceInfo {
   shared: boolean;
   shareAddress: string | null;
   shareCode: string | null;
+  detail: string;
 }
 
 export interface SavedDevice {
@@ -72,6 +79,7 @@ export interface DevicesState {
   tools: DeviceTools;
   failure: string | null;
   iosFailure: string | null;
+  iosSigning: DeviceSigning | null;
   scanning: boolean;
   devices: DeviceInfo[];
   saved: SavedDevice[];
@@ -121,6 +129,7 @@ const toDevice = (raw: Wire): DeviceInfo => ({
   shared: flag(raw, "shared"),
   shareAddress: text(raw, "share_address"),
   shareCode: text(raw, "share_code"),
+  detail: text(raw, "detail") ?? "",
 });
 
 const toSaved = (raw: Wire): SavedDevice => ({
@@ -141,6 +150,11 @@ const toEmulator = (raw: Wire): EmulatorInfo => ({
   api: number(raw, "api"),
   serial: text(raw, "serial"),
 });
+
+const toSigning = (raw: Wire): DeviceSigning | null => {
+  const keyId = text(raw, "key_id");
+  return keyId ? { keyId, issuerId: text(raw, "issuer_id") ?? "" } : null;
+};
 
 const toPairing = (raw: Wire): PairingState | null => {
   const name = text(raw, "name");
@@ -167,6 +181,7 @@ export const toDevicesState = (raw: Wire): DevicesState => {
     },
     failure: text(raw, "failure"),
     iosFailure: text(raw, "ios_failure"),
+    iosSigning: toSigning(record(raw, "ios_signing")),
     scanning: flag(raw, "scanning"),
     devices: list(raw, "devices").map(toDevice),
     saved: list(raw, "saved").map(toSaved),
@@ -208,6 +223,7 @@ const REASON_KEYS: Record<string, string> = {
   "go-ios": "DEVICE_REASON_GO_IOS",
   wda: "DEVICE_REASON_WDA",
   unpaired: "DEVICE_REASON_UNPAIRED",
+  signing: "DEVICE_REASON_SIGNING",
   unauthorized: "DEVICE_UNAUTHORIZED",
   offline: "DEVICE_OFFLINE",
   booting: "DEVICE_BOOTING",
@@ -260,6 +276,7 @@ const STATE_KEYS: Record<string, string> = {
   [DEVICE_DEVELOPER]: "DEVICE_DEVELOPER",
   [DEVICE_CONTROL]: "DEVICE_CONTROL",
   [DEVICE_TOOLS]: "DEVICE_TOOLS",
+  [DEVICE_INSTALLING]: "DEVICE_INSTALLING",
 };
 
 export const deviceStateText = (device: DeviceInfo): string | null =>

@@ -208,6 +208,20 @@ def certify(serial: str, certificate: str, private_key: str) -> None:
         session.commit()
 
 
+def control_expiry(serial: str) -> Optional[datetime]:
+    with Session() as session:
+        row = session.query(Device).filter(Device.serial == serial).one_or_none()
+        expires = row.control_expires if row is not None else None
+        return expires.replace(tzinfo=expires.tzinfo or timezone.utc) if expires else None
+
+
+def control_installed(serial: str, expires: datetime) -> None:
+    with Session() as session:
+        row = _required(session.query(Device).filter(Device.serial == serial).one_or_none(), serial)
+        row.control_expires = expires
+        session.commit()
+
+
 def credentials_at(address: str) -> tuple[Optional[str], Optional[str]]:
     with Session() as session:
         row = session.query(Device).filter(Device.address == address, Device.platform == IOS).order_by(Device.seen_at.desc()).first()
@@ -385,6 +399,8 @@ class DeviceSource(Protocol):
     def rows(self) -> list[dict]: ...
 
     def failure(self) -> Optional[str]: ...
+
+    def signing(self) -> Optional[dict]: ...
 
 
 class DevicesHub:
@@ -570,6 +586,7 @@ class DevicesHub:
             "tools": {**device_tools.status(), "installing": self._installing},
             "failure": self._failure,
             "ios_failure": next((found for source in self._sources if (found := source.failure())), None),
+            "ios_signing": next((found for source in self._sources if (found := source.signing())), None),
             "scanning": not self._listed.is_set(),
             "devices": devices,
             "saved": [{**entry, "address": self.address_for(entry), "connected": entry["id"] in listed} for entry in self._saved],
@@ -618,6 +635,7 @@ class DevicesHub:
             "shared": False,
             "share_address": None,
             "share_code": None,
+            "detail": "",
         }
 
     def _publish(self) -> None:

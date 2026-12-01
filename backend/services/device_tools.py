@@ -20,6 +20,7 @@ DOWNLOAD_FAILED = "install"
 ADB = "adb"
 SCRCPY = "scrcpy"
 GO_IOS = "go-ios"
+WEBDRIVERAGENT = "WebDriverAgent"
 
 _SDK_VARIABLES = ("ANDROID_HOME", "ANDROID_SDK_ROOT")
 _PLATFORM_TOOLS = "platform-tools"
@@ -45,6 +46,7 @@ _SERVER_FILE = paths.ANDROID_TOOLS_DIR / f"scrcpy-server-v{CATALOG[SCRCPY]['vers
 _GO_IOS_ARCHIVE: Optional[dict] = CATALOG[GO_IOS]["archives"].get(sys.platform)
 _GO_IOS_EXECUTABLE: Optional[str] = (_GO_IOS_ARCHIVE or {}).get("executables", {}).get(_MACHINES.get(platform.machine().lower(), ""))
 _GO_IOS_FOLDER = paths.IOS_TOOLS_DIR / f"{CATALOG[GO_IOS]['folder']}-{CATALOG[GO_IOS]['version']}"
+_WEBDRIVERAGENT_FILE = paths.IOS_TOOLS_DIR / f"WebDriverAgentRunner-Runner-{CATALOG[WEBDRIVERAGENT]['version']}.zip"
 
 
 def _sdk_homes() -> list[Path]:
@@ -99,8 +101,12 @@ def go_ios_path() -> Optional[str]:
     return str(candidate) if candidate and candidate.is_file() else None
 
 
+def webdriveragent_package() -> Optional[Path]:
+    return _WEBDRIVERAGENT_FILE if _WEBDRIVERAGENT_FILE.is_file() else None
+
+
 def _ios_tools() -> list[tuple[str, object]]:
-    return [(GO_IOS, go_ios_path())] if _GO_IOS_EXECUTABLE else []
+    return [(GO_IOS, go_ios_path()), (WEBDRIVERAGENT, webdriveragent_package())] if _GO_IOS_EXECUTABLE else []
 
 
 def missing() -> list[str]:
@@ -118,6 +124,8 @@ def download_size() -> int:
         total += _ADB_ARCHIVE["size"]
     if GO_IOS in wanted and _GO_IOS_ARCHIVE is not None:
         total += _GO_IOS_ARCHIVE["size"]
+    if WEBDRIVERAGENT in wanted:
+        total += CATALOG[WEBDRIVERAGENT]["size"]
     return total
 
 
@@ -126,6 +134,7 @@ def status() -> dict:
         "adb": adb_path() is not None,
         "scrcpy": scrcpy_server() is not None,
         "go_ios": go_ios_path() is not None,
+        "webdriveragent": webdriveragent_package() is not None,
         "emulator": emulator_path() is not None,
         "missing": missing(),
         "download": download_size(),
@@ -168,6 +177,12 @@ def _install_go_ios() -> None:
         executable.chmod(executable.stat().st_mode | _EXECUTABLE_BITS)
 
 
+def _install_webdriveragent() -> None:
+    data = _fetch(CATALOG[WEBDRIVERAGENT]["url"], CATALOG[WEBDRIVERAGENT]["sha256"])
+    paths.IOS_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+    _WEBDRIVERAGENT_FILE.write_bytes(data)
+
+
 def install() -> None:
     try:
         if adb_path() is None:
@@ -176,5 +191,7 @@ def install() -> None:
             _install_scrcpy()
         if _GO_IOS_EXECUTABLE and go_ios_path() is None:
             _install_go_ios()
+        if _GO_IOS_EXECUTABLE and webdriveragent_package() is None:
+            _install_webdriveragent()
     except (urllib.error.URLError, OSError, zipfile.BadZipFile) as exc:
         raise ToolsError(DOWNLOAD_FAILED, str(exc)) from exc

@@ -49,6 +49,12 @@ class ShareRequest(BaseModel):
     shared: bool
 
 
+class SigningRequest(BaseModel):
+    key_id: str = Field(min_length=1, max_length=64)
+    issuer_id: str = Field(min_length=1, max_length=64)
+    private_key: str = Field(min_length=1, max_length=8192)
+
+
 def _failed(exc: Exception) -> Response:
     data = {"reason": exc.reason, "detail": exc.detail}
     return api_response(status=404 if exc.reason == devices.MISSING else 422, data=data)
@@ -210,6 +216,16 @@ async def share_device(serial: str, body: ShareRequest, x_security_key: str = He
 @router.post("/devices/{serial}/prepare")
 async def prepare_device(serial: str, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _prepare(serial))
+
+
+@router.put("/devices/signing")
+async def set_signing(body: SigningRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _changed(iphones.set_signing(body.key_id, body.issuer_id, body.private_key)))
+
+
+@router.delete("/devices/signing")
+async def forget_signing(x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _changed(iphones.forget_signing()))
 
 
 @router.patch("/devices/saved/{device_id}")

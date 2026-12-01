@@ -8,9 +8,12 @@ import ssl
 import string
 import subprocess
 import sys
+import tempfile
 from collections import deque
 from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Awaitable, Callable, NoReturn, Optional, TypeVar
 from urllib.parse import parse_qs, urlsplit
 
@@ -18,7 +21,7 @@ import httpx
 
 from core import paths
 from core.packages import NO_WINDOW
-from services import bridge_pairing, bridge_tls, device_tools, devices, frames, usbmux, wda
+from services import app_store_connect, bridge_pairing, bridge_tls, device_tools, devices, frames, usbmux, wda
 from services.devices import DeviceError, hub
 from services.device_screen import FRAME, STATE
 from services.iphone_screen import SIZE_PARAM, IphoneScreen
@@ -28,9 +31,11 @@ UNTRUSTED = "untrusted"
 DEVELOPER = "developer"
 CONTROL = "control"
 TOOLS = "tools"
+INSTALLING = "installing"
 GO_IOS_FAILED = "go-ios"
 WDA_FAILED = "wda"
 UNPAIRED = "unpaired"
+SIGNING_FAILED = "signing"
 
 WDA_PORT = 8100
 MJPEG_PORT = 9100
@@ -62,6 +67,8 @@ _READY_DEADLINE = 90.0
 _LOG_WINDOW = 3.0
 _TAIL_LINES = 20
 _SCHEME = "https://"
+_KEYSTORE_FILE = "control.p12"
+_PROFILE_FILE = "control.mobileprovision"
 _HEAD_END = b"\r\n\r\n"
 _PIPE_CHUNK = 65536
 _ERROR_LEVEL = "ERROR"
@@ -104,6 +111,7 @@ class Cable:
     misses: int = 0
     locked: bool = False
     pending: Optional[bridge_pairing.Pending] = None
+    renewal: Optional[asyncio.TimerHandle] = None
     setup: Optional[asyncio.Task] = None
     runner: Optional[asyncio.subprocess.Process] = None
     bridge: Optional[asyncio.AbstractServer] = None
@@ -230,11 +238,13 @@ class Iphones:
         self._screens: dict[str, IphoneScreen] = {}
         self._listener: Optional[asyncio.Task] = None
         self._failure: Optional[str] = None
+        self._signing: Optional[dict] = None
         self._recalled = False
 
     def start(self) -> None:
         if not self._recalled:
             self._recalled = True
+            self._signing = app_store_connect.configured()
             for entry in devices.saved():
                 if entry["platform"] == devices.IOS and entry["address"]:
                     asyncio.create_task(self._recall(entry["address"]))
@@ -256,6 +266,29 @@ class Iphones:
 
     def failure(self) -> Optional[str]:
         return self._failure if sys.platform == "win32" else None
+
+    def signing(self) -> Optional[dict]:
+        return self._signing
+
+    async def set_signing(self, key_id: str, issuer_id: str, private_key: str) -> None:
+        try:
+            await app_store_connect.save(key_id, issuer_id, private_key)
+        except app_store_connect.AppleError as exc:
+            raise DeviceError(SIGNING_FAILED, exc.detail) from exc
+        self._signing = await asyncio.to_thread(app_store_connect.configured)
+        hub.changed()
+        for cable in list(self._cables.values()):
+            if cable.state == CONTROL:
+                self.prepare(cable.udid)
+
+    async def forget_signing(self) -> None:
+        await asyncio.to_thread(app_store_connect.forget)
+        self._signing = None
+        for cable in self._cables.values():
+            if cable.renewal is not None:
+                cable.renewal.cancel()
+                cable.renewal = None
+        hub.changed()
 
     def owns(self, serial: str) -> bool:
         return serial in self._cables or serial in self._remotes
@@ -343,6 +376,8 @@ class Iphones:
         cable.gone.set()
         if cable.setup is not None:
             cable.setup.cancel()
+        if cable.renewal is not None:
+            cable.renewal.cancel()
         if cable.runner is not None and cable.runner.returncode is None:
             cable.runner.terminate()
         self._close_bridge(cable, everyone=True)
@@ -387,14 +422,74 @@ class Iphones:
                 await _go_ios("devmode", "reveal", "--udid", cable.udid)
                 return DEVELOPER
         await self._open_bridge(cable)
-        if await self._answers(cable):
-            return devices.READY
-        runner = await self._runner(cable)
-        if runner is None:
-            return CONTROL
-        await _go_ios("image", "auto", f"--basedir={paths.IOS_IMAGES_DIR}", "--udid", cable.udid)
-        await self._run_control(cable, runner)
+        if self._signing is not None:
+            try:
+                await self._maintain_control(cable)
+            except DeviceError as exc:
+                cable.detail = exc.detail
+                return CONTROL
+        if not await self._answers(cable):
+            runner = await self._runner(cable)
+            if runner is None:
+                return CONTROL
+            await _go_ios("image", "auto", f"--basedir={paths.IOS_IMAGES_DIR}", "--udid", cable.udid)
+            await self._run_control(cable, runner)
+        await self._schedule_renewal(cable)
         return devices.READY
+
+    async def _maintain_control(self, cable: Cable) -> None:
+        runner = await self._runner(cable)
+        if runner is not None and not await self._expiring(cable):
+            return
+        try:
+            await self._install_control(cable)
+        except DeviceError:
+            if runner is None:
+                raise
+
+    async def _expiring(self, cable: Cable) -> bool:
+        expires = await asyncio.to_thread(devices.control_expiry, cable.udid)
+        return expires is not None and expires - app_store_connect.RENEW_BEFORE <= datetime.now(timezone.utc)
+
+    async def _install_control(self, cable: Cable) -> None:
+        package = device_tools.webdriveragent_package()
+        if package is None:
+            raise device_tools.ToolsError(device_tools.MISSING, device_tools.WEBDRIVERAGENT)
+        cable.state = INSTALLING
+        hub.changed()
+        try:
+            signing = await app_store_connect.provision(cable.udid, cable.name)
+        except app_store_connect.AppleError as exc:
+            raise DeviceError(SIGNING_FAILED, exc.detail) from exc
+        running, cable.runner = cable.runner, None
+        if running is not None and running.returncode is None:
+            running.terminate()
+        password = secrets.token_urlsafe(_TOKEN_BYTES)
+        with tempfile.TemporaryDirectory() as folder:
+            keystore = Path(folder) / _KEYSTORE_FILE
+            profile = Path(folder) / _PROFILE_FILE
+            keystore.write_bytes(app_store_connect.keystore(signing.identity, password))
+            profile.write_bytes(signing.profile)
+            code, output, errors = await _go_ios(
+                "ui", "install", "wda", f"--path={package}", f"--p12file={keystore}", f"--p12password={password}",
+                f"--profile={profile}", f"--bundleid={signing.bundle_id}", "--udid", cable.udid,
+            )
+        if code:
+            raise DeviceError(SIGNING_FAILED, _failure_text(errors) or _failure_text(output))
+        await asyncio.to_thread(devices.control_installed, cable.udid, signing.expires)
+        cable.state = devices.BOOTING
+        hub.changed()
+
+    async def _schedule_renewal(self, cable: Cable) -> None:
+        if cable.renewal is not None:
+            cable.renewal.cancel()
+            cable.renewal = None
+        expires = await asyncio.to_thread(devices.control_expiry, cable.udid)
+        if self._signing is None or expires is None:
+            return
+        delay = (expires - app_store_connect.RENEW_BEFORE - datetime.now(timezone.utc)).total_seconds()
+        if delay > 0:
+            cable.renewal = asyncio.get_running_loop().call_later(delay, self.prepare, cable.udid)
 
     async def _credentials(self, cable: Cable) -> None:
         offered = await asyncio.to_thread(devices.offering, cable.udid)
@@ -424,7 +519,8 @@ class Iphones:
             raise DeviceError(GO_IOS_FAILED, _failure_text(errors))
         listed = _last_json(output)
         bundles = [str(app.get("CFBundleIdentifier") or "") for app in listed if isinstance(app, dict)] if isinstance(listed, list) else []
-        return next((bundle for bundle in bundles if bundle.endswith(RUNNER_SUFFIX)), None)
+        runners = [bundle for bundle in bundles if bundle.endswith(RUNNER_SUFFIX)]
+        return next((bundle for bundle in runners if bundle.startswith(app_store_connect.BUNDLE_PREFIX)), runners[0] if runners else None)
 
     async def _run_control(self, cable: Cable, runner: str) -> None:
         process = await _spawn(

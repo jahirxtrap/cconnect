@@ -61,6 +61,11 @@ export const createDevicesApi = (profile: () => Profile) => {
 
     prepare: (serial: string, key: string) => changed(key, "POST", `${device(serial)}/prepare`),
 
+    setSigning: (keyId: string, issuerId: string, privateKey: string, key: string) =>
+      changed(key, "PUT", "/devices/signing", { key_id: keyId, issuer_id: issuerId, private_key: privateKey }),
+
+    forgetSigning: (key: string) => changed(key, "DELETE", "/devices/signing"),
+
     rename: (id: string, name: string, key: string) => changed(key, "PATCH", saved(id), { name }),
 
     forget: (id: string, key: string) => changed(key, "DELETE", saved(id)),
