@@ -26,6 +26,7 @@
   const QR = 0;
   const CODE = 1;
   const ADDRESS = 2;
+  const DESCRIPTIONS = ["DEVICE_PAIR_DESCRIPTION", "DEVICE_PAIR_CODE_DESCRIPTION", "DEVICE_CONNECT_DESCRIPTION"];
   const ADDRESS_HINT = "192.168.1.20:37251";
   const CODE_HINT = "123456";
   const PORT_SUFFIX = /:\d+$/;
@@ -106,7 +107,12 @@
   <LinearProgress />
 {/snippet}
 
-<CompactDialog title={t("DEVICE_PAIR")} description={t("DEVICE_PAIR_DESCRIPTION")} header={waiting ? progress : undefined} {onDismiss}>
+<CompactDialog
+  title={t("DEVICE_PAIR")}
+  description={t(DESCRIPTIONS[selected])}
+  header={waiting ? progress : undefined}
+  {onDismiss}
+>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
     {#if selected !== QR}

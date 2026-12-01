@@ -14,7 +14,7 @@ import type { TerminalInfo } from "./terminalApi";
 
 type Wire = Record<string, unknown>;
 
-export interface ApkSource {
+export interface PackageSource {
   project: string | null;
   path: string;
 }
@@ -57,6 +57,10 @@ export const createDevicesApi = (profile: () => Profile) => {
 
     disconnect: (serial: string, key: string) => changed(key, "POST", `${device(serial)}/disconnect`),
 
+    share: (serial: string, shared: boolean, key: string) => changed(key, "POST", `${device(serial)}/share`, { shared }),
+
+    prepare: (serial: string, key: string) => changed(key, "POST", `${device(serial)}/prepare`),
+
     rename: (id: string, name: string, key: string) => changed(key, "PATCH", saved(id), { name }),
 
     forget: (id: string, key: string) => changed(key, "DELETE", saved(id)),
@@ -69,7 +73,7 @@ export const createDevicesApi = (profile: () => Profile) => {
       return outcome(await keyed(key).call<Wire>("POST", `${device(serial)}/screenshot`, undefined, {}), pathOf);
     },
 
-    async install(serial: string, source: ApkSource, key: string): Promise<DeviceOutcome<string>> {
+    async install(serial: string, source: PackageSource, key: string): Promise<DeviceOutcome<string>> {
       return outcome(await keyed(key).call<Wire>("POST", `${device(serial)}/install`, undefined, source), (data) =>
         typeof data.output === "string" ? data.output : "",
       );

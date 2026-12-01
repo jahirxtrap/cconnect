@@ -1,14 +1,22 @@
 import { t } from "$lib/i18n/index.svelte";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
 
-export type DeviceKind = "usb" | "wifi" | "emulator";
+export type DeviceKind = "usb" | "wifi" | "emulator" | "network";
+
+export type DevicePlatform = "android" | "ios";
 
 export const DEVICE_READY = "device";
 export const DEVICE_UNAUTHORIZED = "unauthorized";
+export const DEVICE_OFFLINE = "offline";
+export const DEVICE_UNTRUSTED = "untrusted";
+export const DEVICE_DEVELOPER = "developer";
+export const DEVICE_CONTROL = "control";
+export const DEVICE_TOOLS = "tools";
 
 export interface DeviceTools {
   adb: boolean;
   scrcpy: boolean;
+  goIos: boolean;
   emulator: boolean;
   missing: string[];
   download: number;
@@ -17,15 +25,19 @@ export interface DeviceTools {
 
 export interface DeviceInfo {
   serial: string;
+  platform: DevicePlatform;
   state: string;
   kind: DeviceKind;
   name: string;
   model: string;
-  android: string;
+  version: string;
   sdk: number | null;
   saved: string | null;
   avd: string | null;
   address: string | null;
+  shared: boolean;
+  shareAddress: string | null;
+  shareCode: string | null;
 }
 
 export interface SavedDevice {
@@ -34,6 +46,7 @@ export interface SavedDevice {
   name: string;
   model: string;
   address: string | null;
+  platform: DevicePlatform;
   seenAt: number | null;
   connected: boolean;
 }
@@ -58,6 +71,7 @@ export interface PairingState {
 export interface DevicesState {
   tools: DeviceTools;
   failure: string | null;
+  iosFailure: string | null;
   scanning: boolean;
   devices: DeviceInfo[];
   saved: SavedDevice[];
@@ -84,21 +98,29 @@ export interface DeviceScreenState {
   failure: string | null;
 }
 
-const KINDS: DeviceKind[] = ["usb", "wifi", "emulator"];
+const KINDS: DeviceKind[] = ["usb", "wifi", "emulator", "network"];
+
+const PLATFORMS: DevicePlatform[] = ["android", "ios"];
 
 const PAIRING_STATUSES: PairingStatus[] = ["waiting", "pairing", "paired", "failed"];
 
+const toPlatform = (raw: Wire): DevicePlatform => PLATFORMS.find((platform) => platform === raw.platform) ?? "android";
+
 const toDevice = (raw: Wire): DeviceInfo => ({
   serial: text(raw, "serial") ?? "",
+  platform: toPlatform(raw),
   state: text(raw, "state") ?? "",
   kind: KINDS.find((kind) => kind === raw.kind) ?? "usb",
   name: text(raw, "name") ?? "",
   model: text(raw, "model") ?? "",
-  android: text(raw, "android") ?? "",
+  version: text(raw, "version") ?? "",
   sdk: number(raw, "sdk"),
   saved: text(raw, "saved"),
   avd: text(raw, "avd"),
   address: text(raw, "address"),
+  shared: flag(raw, "shared"),
+  shareAddress: text(raw, "share_address"),
+  shareCode: text(raw, "share_code"),
 });
 
 const toSaved = (raw: Wire): SavedDevice => ({
@@ -107,6 +129,7 @@ const toSaved = (raw: Wire): SavedDevice => ({
   name: text(raw, "name") ?? "",
   model: text(raw, "model") ?? "",
   address: text(raw, "address"),
+  platform: toPlatform(raw),
   seenAt: number(raw, "seen_at"),
   connected: flag(raw, "connected"),
 });
@@ -136,12 +159,14 @@ export const toDevicesState = (raw: Wire): DevicesState => {
     tools: {
       adb: flag(tools, "adb"),
       scrcpy: flag(tools, "scrcpy"),
+      goIos: flag(tools, "go_ios"),
       emulator: flag(tools, "emulator"),
       missing: strings(tools, "missing"),
       download: number(tools, "download") ?? 0,
       installing: flag(tools, "installing"),
     },
     failure: text(raw, "failure"),
+    iosFailure: text(raw, "ios_failure"),
     scanning: flag(raw, "scanning"),
     devices: list(raw, "devices").map(toDevice),
     saved: list(raw, "saved").map(toSaved),
@@ -167,7 +192,7 @@ export const toDeviceFailure = (raw: unknown): DeviceFailure | null => {
   return reason ? { reason, detail: text(raw as Wire, "detail") ?? "" } : null;
 };
 
-const WITHOUT_DETAIL = new Set(["missing", "unauthorized", "offline", "booting", "tools"]);
+const WITHOUT_DETAIL = new Set(["missing", "unauthorized", "offline", "booting", "tools", "untrusted", "developer", "control", "unpaired"]);
 
 const REASON_KEYS: Record<string, string> = {
   missing: "DEVICE_REASON_MISSING",
@@ -180,28 +205,61 @@ const REASON_KEYS: Record<string, string> = {
   tools: "DEVICE_REASON_TOOLS",
   install: "DEVICE_REASON_INSTALL",
   adb: "DEVICE_REASON_ADB",
+  "go-ios": "DEVICE_REASON_GO_IOS",
+  wda: "DEVICE_REASON_WDA",
+  unpaired: "DEVICE_REASON_UNPAIRED",
   unauthorized: "DEVICE_UNAUTHORIZED",
   offline: "DEVICE_OFFLINE",
   booting: "DEVICE_BOOTING",
+  untrusted: "DEVICE_UNTRUSTED",
+  developer: "DEVICE_DEVELOPER",
+  control: "DEVICE_CONTROL",
 };
 
 export const failureDetail = (detail: string): string => detail.trim().split("\n").at(-1)?.trim() ?? "";
 
-export const deviceFailureText = (failure: DeviceFailure | null): string => {
-  if (!failure) return t("CONNECTION_ERROR");
+export const deviceFailureParts = (failure: DeviceFailure | null): { text: string; detail: string } => {
+  if (!failure) return { text: t("CONNECTION_ERROR"), detail: "" };
   const key = REASON_KEYS[failure.reason];
-  const reason = key ? t(key) : null;
-  return [reason, WITHOUT_DETAIL.has(failure.reason) ? "" : failureDetail(failure.detail)].filter(Boolean).join("\n");
+  const detail = WITHOUT_DETAIL.has(failure.reason) ? "" : failureDetail(failure.detail);
+  return key ? { text: t(key), detail } : { text: detail, detail: "" };
 };
 
-const KIND_KEYS: Record<DeviceKind, string> = { usb: "DEVICE_USB", wifi: "DEVICE_WIFI", emulator: "DEVICE_EMULATOR" };
+export const deviceFailureText = (failure: DeviceFailure | null): string => {
+  const { text, detail } = deviceFailureParts(failure);
+  return [text, detail].filter(Boolean).join("\n");
+};
+
+const KIND_KEYS: Record<DeviceKind, string> = {
+  usb: "DEVICE_USB",
+  wifi: "DEVICE_WIFI",
+  emulator: "DEVICE_EMULATOR",
+  network: "DEVICE_NETWORK",
+};
 
 export const deviceKindText = (kind: DeviceKind): string => t(KIND_KEYS[kind]);
 
+const LOG_KEYS: Record<DevicePlatform, string> = { android: "DEVICE_LOGCAT", ios: "DEVICE_SYSLOG" };
+
+export const deviceLogText = (platform: DevicePlatform): string => t(LOG_KEYS[platform]);
+
+const INSTALL_KEYS: Record<DevicePlatform, string> = { android: "DEVICE_INSTALL_APK", ios: "DEVICE_INSTALL_IPA" };
+
+export const deviceInstallText = (platform: DevicePlatform): string => t(INSTALL_KEYS[platform]);
+
+const VERSION_KEYS: Record<DevicePlatform, string> = { android: "DEVICE_ANDROID", ios: "DEVICE_IOS" };
+
+export const deviceVersionText = (platform: DevicePlatform, version: string): string | null =>
+  version ? t(VERSION_KEYS[platform], version) : null;
+
 const STATE_KEYS: Record<string, string> = {
   [DEVICE_UNAUTHORIZED]: "DEVICE_UNAUTHORIZED",
-  offline: "DEVICE_OFFLINE",
+  [DEVICE_OFFLINE]: "DEVICE_OFFLINE",
   booting: "DEVICE_BOOTING",
+  [DEVICE_UNTRUSTED]: "DEVICE_UNTRUSTED",
+  [DEVICE_DEVELOPER]: "DEVICE_DEVELOPER",
+  [DEVICE_CONTROL]: "DEVICE_CONTROL",
+  [DEVICE_TOOLS]: "DEVICE_TOOLS",
 };
 
 export const deviceStateText = (device: DeviceInfo): string | null =>

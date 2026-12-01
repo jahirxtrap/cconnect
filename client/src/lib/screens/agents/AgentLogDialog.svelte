@@ -47,6 +47,6 @@
   {#if !loading && lines.length}
     <OutputPanel text={lines.join("\n")} />
   {:else}
-    <EmptyState {loading} text={failed ?? t("AGENT_LOG_EMPTY")} class={DIALOG_STATE_CLASS} />
+    <EmptyState {loading} text={failed ?? t("NO_LOGS")} class={DIALOG_STATE_CLASS} />
   {/if}
 </CompactDialog>

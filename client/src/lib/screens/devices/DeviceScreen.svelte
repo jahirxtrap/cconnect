@@ -9,7 +9,7 @@
   import Smartphone from "@lucide/svelte/icons/smartphone";
   import Sun from "@lucide/svelte/icons/sun";
   import Unplug from "@lucide/svelte/icons/unplug";
-  import { deviceFailureText, type DeviceInfo, type DeviceScreenState } from "$lib/data/deviceModels";
+  import { deviceFailureParts, deviceInstallText, deviceLogText, type DeviceInfo, type DeviceScreenState } from "$lib/data/deviceModels";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -34,8 +34,8 @@
     busy: boolean;
     onBack: () => void;
     onScreenshot: () => void;
-    onInstall: () => void;
-    onLogcat: () => void;
+    onInstall: (() => void) | null;
+    onLogcat: (() => void) | null;
     onDisconnect: (() => void) | null;
   }
 
@@ -53,12 +53,13 @@
   let ready = $state(false);
   let connected = $state(false);
   let dropped = $state(false);
-  let failed = $state<string | null>(null);
+  let failed = $state<{ text: string; detail: string } | null>(null);
   let screen = $state<DeviceScreenState | null>(null);
   let displayOff = $state(false);
   let menuOpen = $state(false);
 
-  const keys = $derived(deviceKeys());
+  const keys = $derived(deviceKeys(device.platform));
+  const android = $derived(device.platform === "android");
   const serial = $derived(device.serial);
   const pointers = new Map<number, number>();
 
@@ -100,9 +101,9 @@
         onStream: (info) => painter?.stream(info),
         onState: (state) => {
           screen = state;
-          if (state.failure) failed = deviceFailureText({ reason: "screen", detail: state.failure });
+          if (state.failure) failed = deviceFailureParts({ reason: "screen", detail: state.failure });
         },
-        onError: (failure) => (failed = deviceFailureText(failure)),
+        onError: (failure) => (failed = deviceFailureParts(failure)),
         onConnected: (value) => {
           connected = value;
           dropped = !value;
@@ -250,9 +251,15 @@
       </TooltipIconButton>
     {/snippet}
     <MenuItem icon={RotateCw} text={t("DEVICE_ROTATE")} enabled={ready} onclick={rotate} />
-    <MenuItem icon={PackagePlus} text={t("DEVICE_INSTALL_APK")} enabled={!busy} onclick={picked(onInstall)} />
-    <MenuItem icon={ScrollText} text={t("DEVICE_LOGCAT")} onclick={picked(onLogcat)} />
-    <MenuItem icon={displayOff ? Sun : Moon} text={t(displayOff ? "DEVICE_SCREEN_ON" : "DEVICE_SCREEN_OFF")} enabled={ready} onclick={toggleDisplay} />
+    {#if onInstall}
+      <MenuItem icon={PackagePlus} text={deviceInstallText(device.platform)} enabled={!busy} onclick={picked(onInstall)} />
+    {/if}
+    {#if onLogcat}
+      <MenuItem icon={ScrollText} text={deviceLogText(device.platform)} onclick={picked(onLogcat)} />
+    {/if}
+    {#if android}
+      <MenuItem icon={displayOff ? Sun : Moon} text={t(displayOff ? "DEVICE_SCREEN_ON" : "DEVICE_SCREEN_OFF")} enabled={ready} onclick={toggleDisplay} />
+    {/if}
     {#if onDisconnect}
       <MenuItem icon={Unplug} danger text={t("DISCONNECT")} onclick={picked(onDisconnect)} />
     {/if}
@@ -291,7 +298,7 @@
   {#if serverStatus.unavailable}
     <ServerUnavailable class="absolute inset-0 bg-background" />
   {:else if failed}
-    <EmptyState icon={Smartphone} text={failed} class="absolute inset-0 bg-background" />
+    <EmptyState icon={Smartphone} text={failed.text} detail={failed.detail} class="absolute inset-0 bg-background" />
   {:else if !ready && !connected}
     <EmptyState loading={!dropped} icon={Smartphone} text={t("CONNECTION_ERROR")} class="absolute inset-0 bg-background" />
   {:else if !ready}

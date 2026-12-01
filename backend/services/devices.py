@@ -1,5 +1,3 @@
-"""The Android devices adb sees from this machine, pushed to the panel as adb reports them, with the ones it remembers and the emulators of the SDK."""
-
 import asyncio
 import os
 import re
@@ -9,7 +7,7 @@ import subprocess
 from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, NamedTuple, Optional, Protocol
 
 import psutil
 from loguru import logger
@@ -39,6 +37,9 @@ USB = "usb"
 WIFI = "wifi"
 EMULATOR = "emulator"
 
+ANDROID = "android"
+IOS = "ios"
+
 WAITING = "waiting"
 PAIRING = "pairing"
 PAIRED = "paired"
@@ -63,7 +64,7 @@ _PASSWORD_ALPHABET = string.ascii_letters + string.digits
 _PAIRED_REPLY = "Successfully paired"
 _CONNECTED_REPLIES = ("connected to", "already connected to")
 _RECONNECT_SECONDS = 2
-_ADDRESS = re.compile(r"^\S+:\d{1,5}$")
+_ADDRESS = re.compile(r"^(?:[\w.-]+|\[[\w:.%-]+\]):\d{1,5}$")
 _API_LEVEL = re.compile(r"android-(\d+)")
 _WINDOWS = os.name == "nt"
 
@@ -93,6 +94,14 @@ class DeviceError(Exception):
         self.detail = detail
 
 
+class Offer(NamedTuple):
+    shared: bool
+    port: Optional[int]
+    token: Optional[str]
+    certificate: Optional[str]
+    private_key: Optional[str]
+
+
 def _text(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
@@ -102,7 +111,15 @@ def _epoch(moment: Optional[datetime]) -> Optional[float]:
 
 
 def _saved_entry(row: Device) -> dict:
-    return {"id": row.id, "serial": row.serial, "name": row.name, "model": row.model, "address": row.address, "seen_at": _epoch(row.seen_at)}
+    return {
+        "id": row.id,
+        "serial": row.serial,
+        "name": row.name,
+        "model": row.model,
+        "address": row.address,
+        "platform": row.platform,
+        "seen_at": _epoch(row.seen_at),
+    }
 
 
 def saved() -> list[dict]:
@@ -117,16 +134,25 @@ def _required(row: Optional[Device], device_id: str) -> Device:
     return row
 
 
-def remember(serial: str, name: str, model: str, address: Optional[str]) -> dict:
+def remember(
+    serial: str, name: str, model: str, address: Optional[str], platform: str = ANDROID, token: Optional[str] = None, certificate: Optional[str] = None,
+) -> dict:
     with Session() as session:
         row = session.query(Device).filter(Device.serial == serial).one_or_none()
         if row is None:
             taken = {ident for (ident,) in session.query(Device.id)}
-            row = Device(id=unique(slug(name) or FALLBACK_ID, taken), serial=serial, name=name, model=model, address=address)
+            row = Device(
+                id=unique(slug(name) or FALLBACK_ID, taken), serial=serial, name=name, model=model, address=address, platform=platform, token=token,
+                certificate=certificate,
+            )
             session.add(row)
         else:
             row.model = model
             row.address = address or row.address
+            row.token = token or row.token
+            if certificate:
+                row.certificate = certificate
+                row.private_key = None
             row.seen_at = datetime.now(timezone.utc)
         session.commit()
         return _saved_entry(row)
@@ -151,6 +177,41 @@ def forget(device_id: str) -> None:
 def find_saved(device_id: str) -> dict:
     with Session() as session:
         return _saved_entry(_required(session.get(Device, device_id), device_id))
+
+
+def offering(serial: str) -> Offer:
+    with Session() as session:
+        row = session.query(Device).filter(Device.serial == serial).one_or_none()
+        if row is None:
+            return Offer(False, None, None, None, None)
+        if row.address is not None:
+            return Offer(row.shared, row.port, None, None, None)
+        return Offer(row.shared, row.port, row.token, row.certificate, row.private_key)
+
+
+def offer(serial: str, shared: bool, port: Optional[int], token: Optional[str]) -> None:
+    with Session() as session:
+        row = _required(session.query(Device).filter(Device.serial == serial).one_or_none(), serial)
+        row.shared = shared
+        row.port = port
+        row.token = token
+        row.address = None
+        session.commit()
+
+
+def certify(serial: str, certificate: str, private_key: str) -> None:
+    with Session() as session:
+        row = _required(session.query(Device).filter(Device.serial == serial).one_or_none(), serial)
+        row.certificate = certificate
+        row.private_key = private_key
+        row.address = None
+        session.commit()
+
+
+def credentials_at(address: str) -> tuple[Optional[str], Optional[str]]:
+    with Session() as session:
+        row = session.query(Device).filter(Device.address == address, Device.platform == IOS).order_by(Device.seen_at.desc()).first()
+        return (row.token, row.certificate) if row is not None else (None, None)
 
 
 def kind_of(serial: str) -> str:
@@ -256,7 +317,7 @@ def kill_emulator_process(avd: Optional[str]) -> bool:
     return True
 
 
-def _address(value: str) -> str:
+def checked_address(value: str) -> str:
     address = _text(value)
     if not _ADDRESS.match(address):
         raise DeviceError(INVALID, address)
@@ -265,17 +326,17 @@ def _address(value: str) -> str:
 
 async def pair(address: str, code: str) -> str:
     try:
-        answer = await adb.pair(_address(address), _text(code))
+        answer = await adb.pair(checked_address(address), _text(code))
     except adb.AdbError as exc:
         raise DeviceError(PAIR_FAILED, exc.detail) from exc
     if not answer.startswith(_PAIRED_REPLY):
         raise DeviceError(PAIR_FAILED, answer.strip())
-    hub.note_paired(_address(address))
+    hub.note_paired(checked_address(address))
     return answer.strip()
 
 
 async def connect(address: str) -> str:
-    target = _address(address)
+    target = checked_address(address)
     try:
         if hub.holds_stale(target):
             await adb.disconnect(target)
@@ -316,8 +377,19 @@ async def screenshot(serial: str) -> bytes:
     return image
 
 
+class DeviceSource(Protocol):
+    def start(self) -> None: ...
+
+    def close(self) -> None: ...
+
+    def rows(self) -> list[dict]: ...
+
+    def failure(self) -> Optional[str]: ...
+
+
 class DevicesHub:
     def __init__(self):
+        self._sources: list[DeviceSource] = []
         self._subscribers: set[asyncio.Queue] = set()
         self._rows: dict[str, dict] = {}
         self._dropped: set[str] = set()
@@ -349,10 +421,18 @@ class DevicesHub:
     def unsubscribe(self, queue: asyncio.Queue) -> None:
         self._subscribers.discard(queue)
 
+    def add_source(self, source: DeviceSource) -> None:
+        self._sources.append(source)
+
+    def changed(self) -> None:
+        self._publish()
+
     def start(self) -> None:
         if not self._loaded:
             self._saved = saved()
             self._loaded = True
+        for source in self._sources:
+            source.start()
         if any(not task.done() for task in self._trackers) or device_tools.adb_path() is None:
             return
         self._failure = None
@@ -365,6 +445,8 @@ class DevicesHub:
             await self._listed.wait()
 
     def close(self) -> None:
+        for source in self._sources:
+            source.close()
         for task in [*self._trackers, *self._describing.values(), *self._naming.values()]:
             task.cancel()
         self._trackers = []
@@ -417,12 +499,18 @@ class DevicesHub:
 
     def device(self, serial: str) -> dict:
         found = self._rows.get(serial)
-        if found is None:
+        if found is not None:
+            return self._device(found, self._labels(self._emulators()))
+        listed = next((row for source in self._sources for row in source.rows() if row["serial"] == serial), None)
+        if listed is None:
             raise DeviceError(MISSING, serial)
-        return self._device(found, self._labels(self._emulators()))
+        return listed
 
     def holds_stale(self, serial: str) -> bool:
         return serial in self._rows and self._rows[serial]["state"] != READY
+
+    def has_android(self, serial: str) -> bool:
+        return serial in self._rows or serial in self._connected()
 
     def ready_device(self, serial: str) -> dict:
         found = self.device(serial)
@@ -475,11 +563,13 @@ class DevicesHub:
         emulators = self._emulators()
         labels = self._labels(emulators)
         devices = [self._device(row, labels) for row in self._rows.values() if row["serial"] not in self._dropped]
+        devices += [row for source in self._sources for row in source.rows()]
         listed = {device["saved"] for device in devices if device["saved"]}
         return {
             "type": "state",
             "tools": {**device_tools.status(), "installing": self._installing},
             "failure": self._failure,
+            "ios_failure": next((found for source in self._sources if (found := source.failure())), None),
             "scanning": not self._listed.is_set(),
             "devices": devices,
             "saved": [{**entry, "address": self.address_for(entry), "connected": entry["id"] in listed} for entry in self._saved],
@@ -487,12 +577,11 @@ class DevicesHub:
             "pairing": {key: value for key, value in self._pairing.items() if key != "password"} if self._pairing else None,
         }
 
-    def _saved_for(self, hardware: str) -> Optional[dict]:
+    def saved_for(self, hardware: str) -> Optional[dict]:
         return next((entry for entry in self._saved if entry["serial"] == hardware), None) if hardware else None
 
     def _kept(self, row: dict, info: dict) -> Optional[dict]:
-        """The saved entry of a listed device: by hardware serial, or by Wi-Fi host until adb describes it."""
-        kept = self._saved_for(info.get(SERIAL, ""))
+        kept = self.saved_for(info.get(SERIAL, ""))
         address = self._address_of(row["serial"]) if kept is None and row["kind"] == WIFI else None
         if not address:
             return kept
@@ -517,14 +606,18 @@ class DevicesHub:
             state = READY if info.get(BOOTED) == "1" else BOOTING
         return {
             **row,
+            "platform": ANDROID,
             "state": state,
             "name": (kept or {}).get("name") or (labels or {}).get(avd) or info.get(MARKET_NAME) or info.get(MODEL) or row["serial"],
             "model": info.get(MODEL, ""),
-            "android": info.get(RELEASE, ""),
+            "version": info.get(RELEASE, ""),
             "sdk": int(sdk) if sdk.isdigit() else None,
             "saved": (kept or {}).get("id"),
             "avd": avd or None,
             "address": self._address_of(row["serial"]) if row["kind"] == WIFI else None,
+            "shared": False,
+            "share_address": None,
+            "share_code": None,
         }
 
     def _publish(self) -> None:
@@ -566,7 +659,7 @@ class DevicesHub:
             if item["service"] != CONNECT_SERVICE or item["address"] in self._tried:
                 continue
             hardware = _hardware_of(item["instance"])
-            known = bool(hardware) and self._saved_for(hardware) is not None and hardware not in connected
+            known = bool(hardware) and self.saved_for(hardware) is not None and hardware not in connected
             if known or _host_of(item["address"]) in self._paired_hosts:
                 self._tried.add(item["address"])
                 asyncio.create_task(self._reconnect(item["address"]))

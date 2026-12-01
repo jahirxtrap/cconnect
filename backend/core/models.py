@@ -7,7 +7,7 @@ the model and apply on engines that support comments, e.g. Postgres)."""
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import JSON, text
+from sqlalchemy import JSON, false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db import NOW, Base, Timestamp
@@ -461,6 +461,30 @@ class Device(Base):
         Timestamp,
         server_default=text(NOW),
         comment="When it was last connected, in UTC; the panel lists saved devices newest first",
+    )
+    platform: Mapped[str] = mapped_column(
+        server_default="android",
+        comment="android or ios: an Android device is reached through adb, an iPhone through go-ios and WebDriverAgent",
+    )
+    shared: Mapped[bool] = mapped_column(
+        server_default=false(),
+        comment="An iPhone by cable whose control also answers other machines on the network, not only this one",
+    )
+    port: Mapped[Optional[int]] = mapped_column(
+        nullable=True,
+        comment="Port an iPhone by cable offers its control on, kept so a server that saved its address reaches it again; NULL until first offered",
+    )
+    token: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="Secret an iPhone's control demands: the one this machine hands out for an iPhone by cable, or the one another server gave when paired; NULL for Android",
+    )
+    certificate: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="PEM TLS certificate of an iPhone's control: the one this machine serves for an iPhone by cable, or the one another server presented when paired, which every later connection must present; NULL for Android",
+    )
+    private_key: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="PEM private key of the certificate this machine serves for an iPhone by cable; NULL otherwise",
     )
 
 

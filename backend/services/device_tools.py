@@ -1,9 +1,8 @@
-"""adb and scrcpy's server on the machine running the backend: the system's adb when it has one, else the copies downloaded here."""
-
 import hashlib
 import io
 import json
 import os
+import platform
 import shutil
 import stat
 import sys
@@ -20,6 +19,7 @@ DOWNLOAD_FAILED = "install"
 
 ADB = "adb"
 SCRCPY = "scrcpy"
+GO_IOS = "go-ios"
 
 _SDK_VARIABLES = ("ANDROID_HOME", "ANDROID_SDK_ROOT")
 _PLATFORM_TOOLS = "platform-tools"
@@ -29,6 +29,7 @@ _MACOS = sys.platform == "darwin"
 _SUFFIX = ".exe" if _WINDOWS else ""
 _DOWNLOAD_TIMEOUT = 300
 _EXECUTABLE_BITS = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+_MACHINES = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}
 
 
 class ToolsError(Exception):
@@ -41,6 +42,9 @@ class ToolsError(Exception):
 CATALOG = json.loads(paths.DEVICE_TOOLS_FILE.read_text(encoding="utf-8"))
 _ADB_ARCHIVE: Optional[dict] = CATALOG[ADB]["archives"].get(sys.platform)
 _SERVER_FILE = paths.ANDROID_TOOLS_DIR / f"scrcpy-server-v{CATALOG[SCRCPY]['version']}"
+_GO_IOS_ARCHIVE: Optional[dict] = CATALOG[GO_IOS]["archives"].get(sys.platform)
+_GO_IOS_EXECUTABLE: Optional[str] = (_GO_IOS_ARCHIVE or {}).get("executables", {}).get(_MACHINES.get(platform.machine().lower(), ""))
+_GO_IOS_FOLDER = paths.IOS_TOOLS_DIR / f"{CATALOG[GO_IOS]['folder']}-{CATALOG[GO_IOS]['version']}"
 
 
 def _sdk_homes() -> list[Path]:
@@ -90,8 +94,21 @@ def emulator_path() -> Optional[str]:
     return str(candidate) if candidate and candidate.is_file() else None
 
 
+def go_ios_path() -> Optional[str]:
+    candidate = _GO_IOS_FOLDER / _GO_IOS_EXECUTABLE if _GO_IOS_EXECUTABLE else None
+    return str(candidate) if candidate and candidate.is_file() else None
+
+
+def _ios_tools() -> list[tuple[str, object]]:
+    return [(GO_IOS, go_ios_path())] if _GO_IOS_EXECUTABLE else []
+
+
 def missing() -> list[str]:
-    return [name for name, present in ((ADB, adb_path()), (SCRCPY, scrcpy_server())) if not present]
+    return [name for name, present in [(ADB, adb_path()), (SCRCPY, scrcpy_server()), *_ios_tools()] if not present]
+
+
+def ios_missing() -> list[str]:
+    return [name for name, present in _ios_tools() if not present]
 
 
 def download_size() -> int:
@@ -99,6 +116,8 @@ def download_size() -> int:
     total = CATALOG[SCRCPY]["size"] if SCRCPY in wanted else 0
     if ADB in wanted and _ADB_ARCHIVE is not None:
         total += _ADB_ARCHIVE["size"]
+    if GO_IOS in wanted and _GO_IOS_ARCHIVE is not None:
+        total += _GO_IOS_ARCHIVE["size"]
     return total
 
 
@@ -106,6 +125,7 @@ def status() -> dict:
     return {
         "adb": adb_path() is not None,
         "scrcpy": scrcpy_server() is not None,
+        "go_ios": go_ios_path() is not None,
         "emulator": emulator_path() is not None,
         "missing": missing(),
         "download": download_size(),
@@ -138,11 +158,23 @@ def _install_scrcpy() -> None:
     _SERVER_FILE.write_bytes(data)
 
 
+def _install_go_ios() -> None:
+    data = _fetch(_GO_IOS_ARCHIVE["url"], _GO_IOS_ARCHIVE["sha256"])
+    _GO_IOS_FOLDER.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        archive.extract(_GO_IOS_EXECUTABLE, _GO_IOS_FOLDER)
+    executable = _GO_IOS_FOLDER / _GO_IOS_EXECUTABLE
+    if not _WINDOWS:
+        executable.chmod(executable.stat().st_mode | _EXECUTABLE_BITS)
+
+
 def install() -> None:
     try:
         if adb_path() is None:
             _install_adb()
         if scrcpy_server() is None:
             _install_scrcpy()
+        if _GO_IOS_EXECUTABLE and go_ios_path() is None:
+            _install_go_ios()
     except (urllib.error.URLError, OSError, zipfile.BadZipFile) as exc:
         raise ToolsError(DOWNLOAD_FAILED, str(exc)) from exc

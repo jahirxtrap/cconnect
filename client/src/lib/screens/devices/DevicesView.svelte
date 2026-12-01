@@ -3,9 +3,11 @@
   import Download from "@lucide/svelte/icons/download";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import MonitorSmartphone from "@lucide/svelte/icons/monitor-smartphone";
+  import Network from "@lucide/svelte/icons/network";
   import PackagePlus from "@lucide/svelte/icons/package-plus";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Play from "@lucide/svelte/icons/play";
+  import Plug from "@lucide/svelte/icons/plug";
   import Plus from "@lucide/svelte/icons/plus";
   import ScrollText from "@lucide/svelte/icons/scroll-text";
   import Smartphone from "@lucide/svelte/icons/smartphone";
@@ -14,17 +16,25 @@
   import { untrack } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import {
+    DEVICE_CONTROL,
+    DEVICE_TOOLS,
+    DEVICE_OFFLINE,
     DEVICE_READY,
+    DEVICE_UNTRUSTED,
     deviceFailureText,
+    deviceInstallText,
+    deviceLogText,
     failureDetail,
     deviceKindText,
     deviceStateText,
+    deviceVersionText,
     type DeviceInfo,
+    type DevicePlatform,
     type DevicesState,
     type EmulatorInfo,
     type SavedDevice,
   } from "$lib/data/deviceModels";
-  import { formatSize, joined } from "$lib/data/format";
+  import { formatList, formatSize, joined } from "$lib/data/format";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -39,6 +49,8 @@
   import { uploadAttachment } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import AlertTip from "$lib/ui/AlertTip.svelte";
+  import AndroidIcon from "$lib/ui/AndroidIcon.svelte";
+  import AppleIcon from "$lib/ui/AppleIcon.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import ConnectionError from "$lib/ui/ConnectionError.svelte";
@@ -53,13 +65,22 @@
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
+  import type { IconSource } from "$lib/ui/icons";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import DeviceLogcat from "./DeviceLogcat.svelte";
   import DeviceScreen from "./DeviceScreen.svelte";
   import PairDialog from "./PairDialog.svelte";
 
   const LIST_FRAME = "flex-1 rounded-panel";
-  const APK_TYPES = ".apk,application/vnd.android.package-archive";
+  const PACKAGE_TYPES: Record<DevicePlatform, string> = {
+    android: ".apk,application/vnd.android.package-archive",
+    ios: ".ipa",
+  };
+  const PLATFORM_ICONS: Record<DevicePlatform, IconSource> = {
+    android: AndroidIcon,
+    ios: AppleIcon,
+  };
+  const RETRIED_STATES = new Set([DEVICE_UNTRUSTED, DEVICE_OFFLINE]);
   const PATH_SEPARATORS = /[\\/]/;
 
   const api = createDevicesApi(() => backend.active);
@@ -75,7 +96,7 @@
   let renaming = $state<DeviceInfo | null>(null);
   let unlocking = $state(false);
   let rejected = $state(false);
-  let apkTarget: DeviceInfo | null = null;
+  let packageTarget = $state<DeviceInfo | null>(null);
   let browsing = $state(false);
   let log = $state<{ device: DeviceInfo; session: TerminalInfo } | null>(null);
 
@@ -88,15 +109,13 @@
     snapshot?.devices.find((device) => device.serial === opened && device.state === DEVICE_READY) ?? null,
   );
   const tools = $derived(snapshot?.tools ?? null);
-  const ready = $derived(tools !== null && tools.missing.length === 0);
+  const ready = $derived(tools !== null && tools.adb && tools.scrcpy);
   const connected = $derived(snapshot?.devices ?? []);
   const failure = $derived(failed && failed.on === snapshot ? failed.text : null);
   const saved = $derived((snapshot?.saved ?? []).filter((entry) => !entry.connected));
   const emulators = $derived((snapshot?.emulators ?? []).filter((emulator) => !emulator.serial));
   const empty = $derived(!connected.length && !saved.length && !emulators.length);
-  const toolsDetail = $derived(
-    tools ? t(tools.missing.includes("adb") ? "DEVICES_TOOLS_DETAIL" : "DEVICES_TOOLS_DETAIL_SCRCPY", formatSize(tools.download)) : "",
-  );
+  const toolsDetail = $derived(tools ? t("DEVICES_TOOLS_DETAIL", formatList(tools.missing), formatSize(tools.download)) : "");
 
   $effect(() => {
     if (!snapshot && !serverStatus.unavailable) void devices.refresh(profile);
@@ -163,9 +182,9 @@
     if (session) log = { device, session };
   };
 
-  const pickApk = (device: DeviceInfo) => {
+  const pickPackage = (device: DeviceInfo) => {
     menuId = null;
-    apkTarget = device;
+    packageTarget = device;
     browsing = true;
   };
 
@@ -177,10 +196,10 @@
 
   const deliver = (path: string) => {
     browsing = false;
-    if (apkTarget) void install(path, apkTarget);
+    if (packageTarget) void install(path, packageTarget);
   };
 
-  const uploadApk = async (file: File) => {
+  const uploadPackage = async (file: File) => {
     browsing = false;
     busy = true;
     failed = null;
@@ -195,6 +214,12 @@
     return change((key) => api.disconnect(device.serial, key));
   };
 
+  const share = (device: DeviceInfo) => change((key) => api.share(device.serial, !device.shared, key));
+
+  const prepare = (device: DeviceInfo) => change((key) => api.prepare(device.serial, key));
+
+  const byCable = (device: DeviceInfo) => device.platform === "android" || device.kind === "usb";
+
   const rename = (device: DeviceInfo, name: string) => {
     renaming = null;
     if (device.saved) return change((key) => api.rename(device.saved!, name, key));
@@ -206,10 +231,11 @@
   };
 
   const subtitleOf = (device: DeviceInfo) =>
-    joined(deviceStateText(device), device.android && t("DEVICE_ANDROID", device.android), deviceKindText(device.kind));
+    joined(deviceStateText(device), deviceVersionText(device.platform, device.version), deviceKindText(device.kind));
 
-  const savedSubtitle = (entry: SavedDevice) =>
-    joined(entry.model, t(entry.address ? "DEVICE_WIFI" : "DEVICE_USB"), t("DEVICE_NOT_CONNECTED"));
+  const savedKind = (entry: SavedDevice) => (!entry.address ? "usb" : entry.platform === "ios" ? "network" : "wifi");
+
+  const savedSubtitle = (entry: SavedDevice) => joined(entry.model, deviceKindText(savedKind(entry)), t("DEVICE_NOT_CONNECTED"));
 
   const emulatorSubtitle = (emulator: EmulatorInfo) => joined(emulator.device, emulator.api !== null && t("DEVICE_API", emulator.api));
 </script>
@@ -249,8 +275,21 @@
       </TooltipIconButton>
     {/snippet}
     <MenuItem icon={Camera} text={t("DEVICE_SCREENSHOT")} enabled={!busy} onclick={() => void screenshot(device)} />
-    <MenuItem icon={PackagePlus} text={t("DEVICE_INSTALL_APK")} enabled={!busy} onclick={() => pickApk(device)} />
-    <MenuItem icon={ScrollText} text={t("DEVICE_LOGCAT")} onclick={() => void logcat(device)} />
+    {#if byCable(device)}
+      <MenuItem icon={PackagePlus} text={deviceInstallText(device.platform)} enabled={!busy} onclick={() => pickPackage(device)} />
+      <MenuItem icon={ScrollText} text={deviceLogText(device.platform)} onclick={() => void logcat(device)} />
+    {/if}
+    {#if device.platform === "ios" && device.kind === "usb"}
+      <MenuItem
+        icon={Network}
+        text={t("DEVICE_SHARE")}
+        description={device.shareAddress
+          ? joined(device.shareAddress, device.shareCode ? t("DEVICE_SHARE_CODE", device.shareCode) : t("DEVICE_SHARE_LOCKED"))
+          : undefined}
+        selected={device.shared}
+        onclick={() => void share(device)}
+      />
+    {/if}
     {#if device.saved}
       <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => (renaming = device)} />
     {/if}
@@ -273,8 +312,8 @@
       {busy}
       onBack={() => devices.open(profile, null)}
       onScreenshot={() => void screenshot(device)}
-      onInstall={() => pickApk(device)}
-      onLogcat={() => void logcat(device)}
+      onInstall={byCable(device) ? () => pickPackage(device) : null}
+      onLogcat={byCable(device) ? () => void logcat(device) : null}
       onDisconnect={device.kind === "usb" ? null : () => void disconnect(device)}
     />
   {:else}
@@ -295,7 +334,13 @@
       {:else if snapshot.scanning}
         <CenteredProgress class="min-h-0 flex-1" />
       {:else if empty}
-        <EmptyState icon={Smartphone} text={t("DEVICES_NONE")} detail={t("DEVICES_NONE_DETAIL")} action={pairAction} class="min-h-0 flex-1" />
+        <EmptyState
+          icon={Smartphone}
+          text={t("DEVICES_NONE")}
+          detail={[t("DEVICES_NONE_DETAIL"), snapshot.iosFailure && t("DEVICES_IOS_SERVICE")].filter(Boolean).join(" ")}
+          action={pairAction}
+          class="min-h-0 flex-1"
+        />
       {:else}
         <ScrollCard frame={LIST_FRAME} memory={`devices|${backend.activeId ?? ""}`}>
           <div class="flex flex-col p-1">
@@ -303,12 +348,15 @@
               <SectionHeader label={t("DEVICES_CONNECTED")} />
               {#each connected as device (device.serial)}
                 {@const usable = device.state === DEVICE_READY}
+                {@const missingControl = device.state === DEVICE_CONTROL}
+                {@const missingTools = device.state === DEVICE_TOOLS}
                 <ListRow
                   icon={device.kind === "emulator" ? MonitorSmartphone : Smartphone}
-                  title={device.name}
+                  iconBadge={PLATFORM_ICONS[device.platform]}
+                  title={device.name || t("DEVICE_IPHONE")}
                   subtitle={subtitleOf(device)}
                   subtitleLines={2}
-                  dim={!usable}
+                  dim={!usable && !missingControl && !missingTools}
                   onclick={usable ? () => devices.open(profile, device.serial) : undefined}
                 >
                   {#snippet trailing()}
@@ -317,6 +365,18 @@
                     {:else if device.kind === "emulator"}
                       <TooltipIconButton label={t("DISCONNECT")} onclick={() => void disconnect(device)}>
                         <Unplug />
+                      </TooltipIconButton>
+                    {:else if missingControl}
+                      <TooltipIconButton label={deviceInstallText(device.platform)} enabled={!busy} onclick={() => pickPackage(device)}>
+                        <PackagePlus />
+                      </TooltipIconButton>
+                    {:else if missingTools}
+                      <TooltipIconButton label={t("INSTALL")} enabled={!tools?.installing} onclick={() => void change((key) => api.installTools(key))}>
+                        <Download />
+                      </TooltipIconButton>
+                    {:else if device.platform === "ios" && RETRIED_STATES.has(device.state)}
+                      <TooltipIconButton label={t("CONNECT")} onclick={() => void prepare(device)}>
+                        <Plug />
                       </TooltipIconButton>
                     {/if}
                   {/snippet}
@@ -328,6 +388,7 @@
               {#each saved as entry (entry.id)}
                 <ListRow
                   icon={Smartphone}
+                  iconBadge={PLATFORM_ICONS[entry.platform]}
                   title={entry.name}
                   subtitle={savedSubtitle(entry)}
                   dim={!entry.address}
@@ -346,6 +407,7 @@
               {#each emulators as emulator (emulator.name)}
                 <ListRow
                   icon={MonitorSmartphone}
+                  iconBadge={AndroidIcon}
                   title={emulator.label}
                   subtitle={emulatorSubtitle(emulator)}
                   onclick={() => void change((key) => api.startEmulator(emulator.name, key))}
@@ -366,7 +428,13 @@
 </div>
 
 {#if browsing}
-  <PathPickerDialog mode="file" accept={APK_TYPES} onUpload={(file) => void uploadApk(file)} onConfirm={deliver} onDismiss={() => (browsing = false)} />
+  <PathPickerDialog
+    mode="file"
+    accept={PACKAGE_TYPES[packageTarget?.platform ?? "android"]}
+    onUpload={(file) => void uploadPackage(file)}
+    onConfirm={deliver}
+    onDismiss={() => (browsing = false)}
+  />
 {/if}
 
 {#if pairing}
@@ -382,7 +450,7 @@
   {@const entry = forgetting}
   <ConfirmDialog
     title={t("DEVICE_FORGET")}
-    text={t("DEVICE_FORGET_CONFIRM", entry.name)}
+    text={t(entry.platform === "ios" ? "DEVICE_FORGET_CONFIRM_IPHONE" : "DEVICE_FORGET_CONFIRM", entry.name)}
     confirmLabel={t("DEVICE_FORGET")}
     danger
     onConfirm={() => void forget(entry)}

@@ -1,5 +1,3 @@
-"""The Devices panel: the Android devices adb sees and the emulators of the SDK, behind the security key, each screen mirrored over a socket."""
-
 import asyncio
 import json
 from pathlib import Path
@@ -14,12 +12,17 @@ from core.responses import api_response
 from core.ws import opening_message, refuse, send_event
 from services import adb, device_screen, device_tools, devices, project_files, shared, terminal
 from services.devices import hub
+from services.iphone_screen import IphoneScreen
+from services.iphones import CONTROL, NotIphone, iphones
 
 router = APIRouter(tags=["Devices"])
+
+Screen = device_screen.ScreenSession | IphoneScreen
 
 SCREENSHOTS_FOLDER = "devices"
 PNG = "png"
 LOGCAT = "logcat"
+SYSLOG = "syslog"
 
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError)
 
@@ -37,9 +40,13 @@ class NameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
-class ApkRequest(BaseModel):
+class PackageRequest(BaseModel):
     project: Optional[str] = None
     path: str = Field(min_length=1, max_length=4096)
+
+
+class ShareRequest(BaseModel):
+    shared: bool
 
 
 def _failed(exc: Exception) -> Response:
@@ -72,22 +79,50 @@ async def _saved_changed(work: Callable[[], Any]) -> dict:
     return hub.snapshot()
 
 
+async def _connect(address: str) -> None:
+    try:
+        await iphones.connect(address)
+    except NotIphone:
+        await devices.connect(address)
+
+
+async def _pair(address: str, code: str) -> None:
+    try:
+        await iphones.pair(address, code)
+    except NotIphone:
+        await devices.pair(address, code)
+
+
 async def _connect_saved(device_id: str) -> None:
-    address = hub.address_for(await asyncio.to_thread(devices.find_saved, device_id))
+    entry = await asyncio.to_thread(devices.find_saved, device_id)
+    address = hub.address_for(entry)
     if not address:
         raise devices.DeviceError(devices.INVALID, device_id)
-    await devices.connect(address)
+    if entry["platform"] == devices.IOS:
+        try:
+            await iphones.connect(address)
+        except NotIphone as exc:
+            raise devices.DeviceError(devices.CONNECT_FAILED, str(exc)) from exc
+    else:
+        await devices.connect(address)
+
+
+async def _disconnect(serial: str) -> None:
+    if iphones.owns(serial):
+        await iphones.disconnect(serial)
+    else:
+        await devices.disconnect(serial)
 
 
 async def _screenshot(serial: str) -> dict:
     found = hub.ready_device(serial)
-    image = await devices.screenshot(serial)
+    image = await (iphones.screenshot(serial) if iphones.owns(serial) else devices.screenshot(serial))
     target = shared.dated_file(shared.project_dir("") / SCREENSHOTS_FOLDER, shared.file_safe(found["name"]) or shared.file_safe(serial), PNG)
     await asyncio.to_thread(target.write_bytes, image)
     return {"path": shared.relative(target)}
 
 
-def _apk(body: ApkRequest) -> Optional[Path]:
+def _package(body: PackageRequest) -> Optional[Path]:
     direct = Path(body.path)
     if body.project is None and direct.is_absolute():
         return direct if direct.is_file() else None
@@ -97,17 +132,33 @@ def _apk(body: ApkRequest) -> Optional[Path]:
         raise devices.DeviceError(devices.INVALID, body.path) from exc
 
 
-async def _install(serial: str, body: ApkRequest) -> dict:
-    hub.ready_device(serial)
-    found = _apk(body)
-    if found is None:
+async def _install(serial: str, body: PackageRequest) -> dict:
+    if not (iphones.owns(serial) and hub.device(serial)["state"] == CONTROL):
+        hub.ready_device(serial)
+    package = _package(body)
+    if package is None:
         raise devices.DeviceError(devices.MISSING, body.path)
-    return {"output": await adb.install(serial, str(found))}
+    if iphones.owns(serial):
+        return {"output": await iphones.install(serial, str(package))}
+    return {"output": await adb.install(serial, str(package))}
 
 
 async def _logcat(serial: str) -> dict:
     found = hub.ready_device(serial)
+    if iphones.owns(serial):
+        argv, env = iphones.syslog_command(serial)
+        return terminal.listed(terminal.spawn(None, f"{SYSLOG} {found['name']}", argv=argv, env=env))
     return terminal.listed(terminal.spawn(None, f"{LOGCAT} {found['name']}", argv=[adb.executable(), "-s", serial, LOGCAT]))
+
+
+async def _share(serial: str, shared_on: bool) -> dict:
+    await iphones.share(serial, shared_on)
+    return hub.snapshot()
+
+
+async def _prepare(serial: str) -> dict:
+    iphones.prepare(serial)
+    return hub.snapshot()
 
 
 @router.get("/devices")
@@ -138,17 +189,27 @@ async def stop_pairing(x_security_key: str = Header("")):
 
 @router.post("/devices/pair")
 async def pair_device(body: PairRequest, x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _changed(devices.pair(body.address, body.code)))
+    return await _keyed(x_security_key, lambda: _changed(_pair(body.address, body.code)))
 
 
 @router.post("/devices/connect")
 async def connect_device(body: AddressRequest, x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _changed(devices.connect(body.address)))
+    return await _keyed(x_security_key, lambda: _changed(_connect(body.address)))
 
 
 @router.post("/devices/{serial}/disconnect")
 async def disconnect_device(serial: str, x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _changed(devices.disconnect(serial)))
+    return await _keyed(x_security_key, lambda: _changed(_disconnect(serial)))
+
+
+@router.post("/devices/{serial}/share")
+async def share_device(serial: str, body: ShareRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _share(serial, body.shared))
+
+
+@router.post("/devices/{serial}/prepare")
+async def prepare_device(serial: str, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _prepare(serial))
 
 
 @router.patch("/devices/saved/{device_id}")
@@ -182,7 +243,7 @@ async def screenshot_device(serial: str, x_security_key: str = Header("")):
 
 
 @router.post("/devices/{serial}/install")
-async def install_apk(serial: str, body: ApkRequest, x_security_key: str = Header("")):
+async def install_package(serial: str, body: PackageRequest, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _install(serial, body))
 
 
@@ -216,7 +277,7 @@ async def devices_ws(ws: WebSocket):
         hub.unsubscribe(queue)
 
 
-def _dispatch(session: device_screen.ScreenSession, payload: dict) -> None:
+def _dispatch(session: Screen, payload: dict) -> None:
     kind = payload.get("type")
     if kind == "touch":
         session.touch(str(payload.get("action") or ""), int(payload.get("pointer") or 0), int(payload.get("x") or 0), int(payload.get("y") or 0))
@@ -244,7 +305,7 @@ async def device_screen_ws(ws: WebSocket, serial: str):
     if not key_matches(str(opening.get("key") or "")):
         await refuse(ws)
         return
-    session = device_screen.session(serial)
+    session: Optional[Screen] = None
     viewer: asyncio.Queue = asyncio.Queue()
 
     async def outgoing():
@@ -262,13 +323,17 @@ async def device_screen_ws(ws: WebSocket, serial: str):
         try:
             await hub.ready()
             hub.ready_device(serial)
+            session = iphones.screen(serial) if iphones.owns(serial) else device_screen.session(serial)
             await session.watch(viewer, opening.get("video") is True, int(opening.get("width") or 0), int(opening.get("height") or 0))
         except FAILURES as exc:
             await send_event(ws, {"type": "error", "reason": exc.reason, "detail": exc.detail})
         while True:
-            _dispatch(session, await ws.receive_json())
+            payload = await ws.receive_json()
+            if session is not None:
+                _dispatch(session, payload)
     except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         pass
     finally:
         pump.cancel()
-        await session.unwatch(viewer)
+        if session is not None:
+            await session.unwatch(viewer)

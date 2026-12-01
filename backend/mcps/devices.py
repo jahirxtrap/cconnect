@@ -1,5 +1,3 @@
-"""The Android devices and emulators of the user's Devices panel, for the clients that can show it."""
-
 import asyncio
 import base64
 import shlex
@@ -7,12 +5,13 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 from mcps.definition import Definition, reply
-from services import adb, attachments, device_tools, devices
+from services import adb, attachments, device_tools, devices, wda
 from services.devices import hub
+from services.iphones import CONTROL, DEVELOPER, TOOLS, UNTRUSTED, NotIphone, iphones
 
 CAPABILITY = "devices"
 GROUP = "devices"
-GROUP_SUMMARY = "See and drive the Android devices and emulators of the app's Devices panel."
+GROUP_SUMMARY = "See and drive the Android devices, emulators and iPhones of the app's Devices panel."
 PREFIX = "device_"
 LIST = "device_list"
 SCREENSHOT = "device_screenshot"
@@ -60,17 +59,25 @@ STATES = {
     devices.READY: "authorized",
     devices.UNAUTHORIZED: "unauthorized, waiting for the prompt on the device to be accepted",
     devices.BOOTING: "still booting",
+    UNTRUSTED: "waiting for Trust to be tapped on the iPhone",
+    DEVELOPER: "Developer Mode is off on the iPhone (Settings, Privacy & Security)",
+    CONTROL: "WebDriverAgent is not installed on the iPhone",
+    TOOLS: f"the server lacks the iPhone tools; {MANAGE} with {INSTALL_TOOLS} downloads them",
 }
+PLATFORMS = {devices.ANDROID: "Android", devices.IOS: "iOS"}
+IOS_KEYS = {"enter": "\n", "delete": "\b", "tab": "\t"}
+IOS_BUTTONS = {"volume_up": wda.VOLUME_UP, "volume_down": wda.VOLUME_DOWN}
+NO_SHELL = "an iPhone has no shell"
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError)
 
 SERIAL = {"type": "string", "description": f"The device's serial, from {LIST}; left out when exactly one authorized device is connected."}
 
 DEVICE_LIST = Definition(
     LIST,
-    "The Android devices of the user's Devices panel: the phones, tablets and emulators adb sees from the server,"
-    " each with its serial, name, Android version, how it is connected and whether it is authorized, then the devices"
-    " remembered from before that are not connected, and the emulators of the machine's SDK that are not running."
-    " Call it first, to know which serial to pass.",
+    "The devices of the user's Devices panel: the Android phones, tablets and emulators adb sees from the server and"
+    " the iPhones plugged into it or reached by address, each with its serial, name, system version, how it is"
+    " connected and whether it is ready, then the devices remembered from before that are not connected, and the"
+    " emulators of the machine's SDK that are not running. Call it first, to know which serial to pass.",
 )
 
 DEVICE_SCREENSHOT = Definition(
@@ -82,8 +89,9 @@ DEVICE_SCREENSHOT = Definition(
 
 DEVICE_SHELL = Definition(
     SHELL,
-    "Run a shell command on a device through adb and answer what it prints: dumpsys, pm list packages, am start,"
-    " getprop, settings, ls. It runs as the shell user without a terminal, and a long answer is cut at the end.",
+    "Run a shell command on an Android device through adb and answer what it prints: dumpsys, pm list packages,"
+    " am start, getprop, settings, ls. It runs as the shell user without a terminal, and a long answer is cut at the"
+    " end. iPhones have no shell.",
     {
         "type": "object",
         "properties": {"serial": SERIAL, "command": {"type": "string", "description": "The command line, as typed after adb shell."}},
@@ -93,8 +101,9 @@ DEVICE_SHELL = Definition(
 
 DEVICE_LOGCAT = Definition(
     LOGCAT,
-    "The latest lines of a device's log. Use it to see why an app crashed or what it printed; filter keeps only"
-    " the lines holding a text.",
+    "The latest lines of a device's log: logcat on Android, the system log on an iPhone plugged into the server,"
+    " where only what it prints in the next seconds is read. Use it to see why an app crashed or what it printed;"
+    " filter keeps only the lines holding a text.",
     {
         "type": "object",
         "properties": {
@@ -109,8 +118,9 @@ DEVICE_INPUT = Definition(
     INPUT,
     "Touch and type on a device as a user would. tap presses a point, swipe drags from one point to another, text"
     " types into the focused field and key presses a key by name: back, home, recents, power, volume_up, volume_down,"
-    f" enter, tab, delete, escape or any Android KEYCODE name. Take a {SCREENSHOT} first to know where things are:"
-    " the coordinates are pixels of the screen.",
+    " enter, tab, delete, escape or any Android KEYCODE name; an iPhone takes home, power (locks or unlocks it),"
+    f" volume_up, volume_down, enter, tab and delete. Take a {SCREENSHOT} first to know where things are: the"
+    " coordinates are pixels of the screen.",
     {
         "type": "object",
         "properties": {
@@ -130,30 +140,32 @@ DEVICE_INPUT = Definition(
 
 DEVICE_INSTALL = Definition(
     INSTALL,
-    "Install an APK on a device, replacing the app when it is already there. Use it after building an Android app"
-    " to try it on the user's phone or on an emulator.",
+    "Install an app on a device, replacing it when it is already there: an APK on Android, a signed IPA on an iPhone"
+    " plugged into the server. Use it after building an app to try it on the user's phone or on an emulator.",
     {
         "type": "object",
-        "properties": {"serial": SERIAL, "path": {"type": "string", "description": "The APK on the server, absolute or from the chat's folder."}},
+        "properties": {"serial": SERIAL, "path": {"type": "string", "description": "The APK or IPA on the server, absolute or from the chat's folder."}},
         "required": ["path"],
     },
 )
 
 DEVICE_MANAGE = Definition(
     MANAGE,
-    "Manage the user's Devices panel: its paired devices, the saved ones and the emulators. pair pairs a phone over"
-    " Wi-Fi with the address and code its Wireless debugging screen shows; connect connects a device already paired by"
-    " its address, needed where the server cannot find it by itself, such as over Tailscale; disconnect drops a Wi-Fi"
-    " device or shuts an emulator down; forget removes a saved device and rename gives it the name the panel shows;"
+    "Manage the user's Devices panel: its paired devices, the saved ones and the emulators. pair pairs an Android"
+    " phone over Wi-Fi with the address and code its Wireless debugging screen shows, or an iPhone another server"
+    " offers on the network with the address and code that server's Devices panel shows; connect connects by its"
+    " address a device already paired, needed where the server cannot find it by itself, such as over Tailscale;"
+    " disconnect drops a Wi-Fi device or an iPhone reached by"
+    " address, or shuts an emulator down; forget removes a saved device and rename gives it the name the panel shows;"
     " start boots an emulator by name and stop shuts it down, ending its process when it no longer answers;"
-    " install_tools downloads adb and scrcpy's server when the server lacks them.",
+    " install_tools downloads adb, scrcpy's server and go-ios when the server lacks them.",
     {
         "type": "object",
         "properties": {
             "action": {"type": "string", "enum": ACTIONS},
             "serial": {"type": "string", "description": "disconnect: the device."},
-            "address": {"type": "string", "description": "pair and connect: the phone's IP address and port, as host:port."},
-            "code": {"type": "string", "description": "pair: the six-digit pairing code the phone shows."},
+            "address": {"type": "string", "description": "pair and connect: the device's address and port, as host:port."},
+            "code": {"type": "string", "description": "pair: the six-digit pairing code the phone, or the panel offering the iPhone, shows."},
             "device": {"type": "string", "description": f"forget and rename: the saved device's id, from {LIST}."},
             "name": {"type": "string", "description": "rename: the name the panel shows."},
             "emulator": {"type": "string", "description": f"start and stop: the emulator's name, from {LIST}."},
@@ -169,7 +181,7 @@ def needs_key(name: str, args: dict) -> bool:
 
 def _failure(exc: Exception) -> str:
     if exc.reason == device_tools.MISSING:
-        return f"The server has no adb or scrcpy; {MANAGE} with {INSTALL_TOOLS} downloads them."
+        return f"The server lacks {' and '.join(device_tools.missing())}; {MANAGE} with {INSTALL_TOOLS} downloads them."
     return f"Failed ({exc.reason}){f': {exc.detail}' if exc.detail else ''}"
 
 
@@ -182,8 +194,6 @@ async def _answer(work: Callable[[], Awaitable[str]]) -> dict:
 
 
 def _serial(args: dict) -> str:
-    if device_tools.adb_path() is None:
-        raise device_tools.ToolsError(device_tools.MISSING)
     given = str(args.get("serial") or "")
     if given:
         return hub.ready_device(given)["serial"]
@@ -194,8 +204,18 @@ def _serial(args: dict) -> str:
     raise devices.DeviceError(devices.INVALID, f"pass serial: {choices}" if choices else "no device is connected")
 
 
+def _android(args: dict) -> str:
+    serial = _serial(args)
+    if device_tools.adb_path() is None:
+        raise device_tools.ToolsError(device_tools.MISSING)
+    return serial
+
+
 def _device_line(row: dict) -> str:
-    traits = [f"Android {row['android']}" if row["android"] else "", row["kind"], STATES.get(row["state"], row["state"])]
+    system = f"{PLATFORMS[row['platform']]} {row['version']}" if row["version"] else PLATFORMS[row["platform"]]
+    offered = row.get("share_address") and f"offered at {row['share_address']}"
+    locked = offered and not row.get("share_code") and "pairing locked after wrong codes until sharing is turned off and on"
+    traits = [system, row["kind"], STATES.get(row["state"], row["state"]), offered, locked]
     return f"{row['serial']}: {row['name']}, {', '.join(trait for trait in traits if trait)}"
 
 
@@ -216,6 +236,8 @@ def _list_text() -> str:
         lines.append(f"The server lacks {' and '.join(snapshot['tools']['missing'])}; {MANAGE} with {INSTALL_TOOLS} downloads them.")
     if snapshot["failure"]:
         lines.append(f"adb: {snapshot['failure']}")
+    if snapshot["ios_failure"]:
+        lines.append(f"iPhones by cable are unavailable: {snapshot['ios_failure']}")
     connected = [_device_line(row) for row in snapshot["devices"]]
     lines.append("Connected:\n" + "\n".join(connected) if connected else "No device is connected.")
     saved = [_saved_line(entry) for entry in snapshot["saved"] if not entry["connected"]]
@@ -236,6 +258,41 @@ def _keycode(name: str) -> str:
     plain = name.strip()
     code = KEYS.get(plain.lower(), plain.upper())
     return code if code.startswith(KEYCODE_PREFIX) else f"{KEYCODE_PREFIX}{code}"
+
+
+async def _iphone_input(serial: str, args: dict) -> str:
+    action = args.get("action")
+
+    async def work(control: wda.Wda, scale: float) -> str:
+        x, y = int(args.get("x") or 0), int(args.get("y") or 0)
+        start = wda.TouchPoint(0, x / scale, y / scale)
+        if action == TAP:
+            await control.perform([[start, wda.TouchPoint(0, x / scale, y / scale)]])
+            return f"Tapped ({x}, {y})."
+        if action == SWIPE:
+            x2, y2 = int(args.get("x2") or 0), int(args.get("y2") or 0)
+            await control.perform([[start, wda.TouchPoint(int(args.get("duration") or SWIPE_MILLIS), x2 / scale, y2 / scale)]])
+            return f"Swiped from ({x}, {y}) to ({x2}, {y2})."
+        if action == TEXT:
+            typed = str(args.get("text") or "")
+            await control.type_text(typed)
+            return f"Typed {typed!r}."
+        name = str(args.get("key") or "").strip().lower()
+        if action != KEY:
+            raise devices.DeviceError(devices.INVALID, f"action is one of {', '.join(INPUT_ACTIONS)}")
+        if name == "home":
+            await control.home()
+        elif name == "power":
+            await (control.unlock() if await control.locked() else control.lock())
+        elif name in IOS_BUTTONS:
+            await control.press_button(IOS_BUTTONS[name])
+        elif name in IOS_KEYS:
+            await control.type_text(IOS_KEYS[name])
+        else:
+            raise devices.DeviceError(devices.INVALID, f"an iPhone takes {', '.join(['home', 'power', *IOS_BUTTONS, *IOS_KEYS])}")
+        return f"Pressed {name}."
+
+    return await iphones.drive(serial, work)
 
 
 def _input_command(args: dict) -> tuple[str, str]:
@@ -273,31 +330,41 @@ def make_tools(context: dict) -> list:
         return _list_text()
 
     async def shot(args: dict) -> dict:
-        image = await devices.screenshot(_serial(args))
+        serial = _serial(args)
+        image = await (iphones.screenshot(serial) if iphones.owns(serial) else devices.screenshot(_android(args)))
         encoded = await asyncio.to_thread(attachments.shrunk, image, SHOT_SIDE) or ("image/png", image)
         return {"content": [{"type": "image", "data": base64.b64encode(encoded[1]).decode("ascii"), "mimeType": encoded[0]}]}
 
     async def run_shell(args: dict) -> str:
-        return _tail(await adb.shell(_serial(args), str(args.get("command") or "")))
+        if iphones.owns(_serial(args)):
+            raise devices.DeviceError(devices.INVALID, NO_SHELL)
+        return _tail(await adb.shell(_android(args), str(args.get("command") or "")))
 
     async def read_log(args: dict) -> str:
         count = min(max(int(args.get("lines") or DEFAULT_LINES), 1), MAX_LINES)
         pattern = str(args.get("filter") or "")
+        serial = _serial(args)
+        if iphones.owns(serial):
+            return _tail("\n".join(await iphones.log_lines(serial, count, pattern)))
         command = f"logcat -d -t {count}" + (f" -e {shlex.quote(pattern)}" if pattern else "")
-        return _tail(await adb.shell(_serial(args), command))
+        return _tail(await adb.shell(_android(args), command))
 
     async def inject(args: dict) -> str:
         serial = _serial(args)
+        if iphones.owns(serial):
+            return await _iphone_input(serial, args)
         command, done = _input_command(args)
-        output = (await adb.shell(serial, command)).strip()
+        output = (await adb.shell(_android(args), command)).strip()
         return f"{done} {output}" if output else done
 
-    async def install_apk(args: dict) -> str:
+    async def install_app(args: dict) -> str:
         serial = _serial(args)
         path = located(str(args.get("path") or ""))
         if not path.is_file():
             raise devices.DeviceError(devices.MISSING, str(path))
-        return (await adb.install(serial, str(path))).strip() or f"Installed {path.name}."
+        if iphones.owns(serial):
+            return await iphones.install(serial, str(path)) or f"Installed {path.name}."
+        return (await adb.install(_android(args), str(path))).strip() or f"Installed {path.name}."
 
     async def saved_change(work: Callable[[], object], done: str) -> str:
         await asyncio.to_thread(work)
@@ -310,12 +377,21 @@ def make_tools(context: dict) -> list:
         device_id = str(args.get("device") or "")
         emulator = str(args.get("emulator") or "")
         if action == PAIR:
-            return await devices.pair(address, str(args.get("code") or ""))
+            code = str(args.get("code") or "")
+            try:
+                await iphones.pair(address, code)
+                return f"Paired and connected the iPhone at {address}."
+            except NotIphone:
+                return await devices.pair(address, code)
         if action == CONNECT:
-            return await devices.connect(address)
+            try:
+                await iphones.connect(address)
+                return f"Connected the iPhone at {address}."
+            except NotIphone:
+                return await devices.connect(address)
         if action == DISCONNECT:
             serial = str(args.get("serial") or "")
-            await devices.disconnect(serial)
+            await (iphones.disconnect(serial) if iphones.owns(serial) else devices.disconnect(serial))
             return f"Disconnected {serial}."
         if action == FORGET:
             return await saved_change(lambda: devices.forget(device_id), f"Forgot {device_id}; pair it again to use it over Wi-Fi.")
@@ -330,7 +406,7 @@ def make_tools(context: dict) -> list:
             return f"Stopped {emulator}."
         if action == INSTALL_TOOLS:
             await hub.install_tools()
-            return "Installed adb and scrcpy's server on the server." if not device_tools.missing() else f"Still missing {' and '.join(device_tools.missing())}."
+            return "Installed the device tools on the server." if not device_tools.missing() else f"Still missing {' and '.join(device_tools.missing())}."
         return f"action is one of {', '.join(ACTIONS)}."
 
     @DEVICE_LIST
@@ -359,7 +435,7 @@ def make_tools(context: dict) -> list:
 
     @DEVICE_INSTALL
     async def device_install(args):
-        return await _answer(lambda: install_apk(args))
+        return await _answer(lambda: install_app(args))
 
     @DEVICE_MANAGE
     async def device_manage(args):

@@ -61,6 +61,8 @@ NETWORK_STATE_FILE = CACHE_DIR / "network_state.json"
 CONTEXT_WINDOWS_FILE = CACHE_DIR / "context_windows.json"
 BROWSER_PROFILE_DIR = Path(os.environ.get("BROWSER_PROFILE_DIR") or CACHE_DIR / "browser")
 ANDROID_TOOLS_DIR = CACHE_DIR / "android"
+IOS_TOOLS_DIR = CACHE_DIR / "ios"
+IOS_IMAGES_DIR = IOS_TOOLS_DIR / "devimages"
 
 SERVER_LOG_FILE = LOGS_DIR / "server.jsonl"
 PREVIOUS_SERVER_LOG_FILE = LOGS_DIR / "server.prev.jsonl"
