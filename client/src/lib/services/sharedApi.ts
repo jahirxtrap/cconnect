@@ -15,6 +15,7 @@ export interface SharedEntry {
   items: number;
   link: string;
   missing: boolean;
+  role: string;
 }
 
 export type ClashPolicy = "keep" | "replace" | "skip";
@@ -45,6 +46,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   items: raw.items ?? 0,
   link: raw.link ?? "",
   missing: raw.missing === true,
+  role: raw.role ?? "",
 });
 
 export const sharedPrefix = (profile: Profile = backend.active) => `${baseUrlOf(profile)}/shared/`;

@@ -25,8 +25,11 @@ from services import files, shared_links
 COMPRESS_FORMATS = {"zip": ".zip", "7z": ".7z", "rar": ".rar", "tar.gz": ".tar.gz", "tar.xz": ".tar.xz"}
 _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
 _CHUNK_BYTES = 64 * 1024
+DEVICES_FOLDER = "devices"
+DEVICES_ROLE = "devices"
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _STAMP = "%Y%m%d-%H%M%S"
+_ROLES = {DEVICES_FOLDER: DEVICES_ROLE}
 
 
 def _base() -> Path:
@@ -61,9 +64,13 @@ def _resolve(relpath: str) -> Path:
     return files.resolve(_base(), relpath)
 
 
+def _role_of(path: Path) -> Optional[str]:
+    return _ROLES.get(path.name) if path.parent == _base() and path.is_dir() else None
+
+
 def _entry_for(path: Path) -> dict:
     if not shared_links.is_link(path.name):
-        return {**files.entry(path, path.stat(), path.is_dir()), "file": path.name}
+        return {**files.entry(path, path.stat(), path.is_dir()), "file": path.name, "role": _role_of(path)}
     target = shared_links.target_of(path)
     name = shared_links.visible_name(path.name)
     reachable = target.is_file() if target else False

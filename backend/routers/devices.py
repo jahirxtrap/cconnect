@@ -19,7 +19,6 @@ router = APIRouter(tags=["Devices"])
 
 Screen = device_screen.ScreenSession | IphoneScreen
 
-SCREENSHOTS_FOLDER = "devices"
 PNG = "png"
 LOGCAT = "logcat"
 SYSLOG = "syslog"
@@ -123,7 +122,7 @@ async def _disconnect(serial: str) -> None:
 async def _screenshot(serial: str) -> dict:
     found = hub.ready_device(serial)
     image = await (iphones.screenshot(serial) if iphones.owns(serial) else devices.screenshot(serial))
-    target = shared.dated_file(shared.project_dir("") / SCREENSHOTS_FOLDER, shared.file_safe(found["name"]) or shared.file_safe(serial), PNG)
+    target = shared.dated_file(shared.project_dir("") / shared.DEVICES_FOLDER, shared.file_safe(found["name"]) or shared.file_safe(serial), PNG)
     await asyncio.to_thread(target.write_bytes, image)
     return {"path": shared.relative(target)}
 

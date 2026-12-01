@@ -656,7 +656,7 @@
     settings.sharedHiddenKinds = [...next];
   };
 
-  const iconOf = (entry: SharedEntry) => entryIcon(child(entry.name), entry.isDir, projectKeys, UPLOAD_DIR);
+  const iconOf = (entry: SharedEntry) => entryIcon(child(entry.name), entry.isDir, projectKeys, UPLOAD_DIR, entry.role);
 
 
   const rowTone = (isSelected: boolean, dropping: boolean) =>
@@ -1447,10 +1447,10 @@
     confirmLabel={t("DELETE")}
     danger
     onConfirm={() => {
-      const targets = items.map((entry) => child(entry.file));
+      const chosen = items;
       deleting = null;
-      finishWith(items);
-      void Promise.all(targets.map((target) => sharedApi.remove(target))).then(reload);
+      finishWith(chosen);
+      void Promise.all(chosen.map((entry) => sharedApi.remove(child(entry.file)))).then(reload);
     }}
     onDismiss={() => (deleting = null)}
   />
@@ -1499,10 +1499,10 @@
   <CompressDialog
     defaultName={items.length === 1 ? archiveNameOf(items[0]) : pathLabel(path) || t("SHARED").toLowerCase()}
     onConfirm={(name, format) => {
-      const targets = items.map((entry) => child(entry.file));
+      const chosen = items;
       compressing = null;
-      void sharedApi.compress(targets, format, name).then(() => {
-        finishWith(items);
+      void sharedApi.compress(chosen.map((entry) => child(entry.file)), format, name).then(() => {
+        finishWith(chosen);
         return reload();
       });
     }}
