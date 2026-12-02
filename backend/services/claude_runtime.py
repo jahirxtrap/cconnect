@@ -1112,6 +1112,12 @@ async def run_prompt(
         read_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
     elif adopt and resume and read_from is not None:
         read_offsets[resume] = read_from
+    virtual_results = bool(cli_settings.get("code_mode"))
+    media_awaited: dict[str, list[tuple[int, Optional[str]]]] = {}
+    media_offsets: dict[str, int] = {}
+    if virtual_results and resume and cwd:
+        from services import sessions as _seed
+        media_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
 
     def _withdrawn(chip: dict) -> bool:
         return bool((chip.get("item") or {}).get("withdrawn"))
@@ -1148,6 +1154,20 @@ async def run_prompt(
             "text": "",
             "consumed": sum(1 for c in dropped if c["drained"]),
         }]
+
+    def _written_media(sid: str | None) -> list[dict]:
+        if not media_awaited or not sid or not cwd:
+            return []
+        from services import sessions as _m
+        contents, media_offsets[sid] = _m.contents_written(_m.project_key_for(cwd), sid, set(media_awaited), media_offsets.get(sid, 0))
+        events: list[dict] = []
+        for message_uuid, content in contents.items():
+            for index, tuid in media_awaited.pop(message_uuid):
+                block = content[index] if isinstance(content, list) and index < len(content) else None
+                media = tool_calls.result_media(message_uuid, index, block.get("content") if isinstance(block, dict) else None)
+                if media:
+                    events.append({"type": "tool_result", "tool_use_id": tuid, "media": media})
+        return events
 
     def _flush_users(sid: str | None) -> list[dict]:
         if drain is None or not sid or not cwd:
@@ -1313,6 +1333,9 @@ async def run_prompt(
                 if _msid != current_sid:
                     yield {"type": "session_started", "session_id": _msid}
                 current_sid = _msid
+            if media_awaited and not isinstance(message, StreamEvent):
+                for ev in _written_media(current_sid):
+                    yield ev
             parent = getattr(message, "parent_tool_use_id", None)
             hook_owners.observe(message)
             agent_mode = vis()["tool_use"] if parent else None
@@ -1440,6 +1463,8 @@ async def run_prompt(
                     media = tool_calls.result_media(getattr(message, "uuid", None), index, getattr(block, "content", None))
                     if media:
                         ev["media"] = media
+                    elif virtual_results and not parent and getattr(message, "uuid", None):
+                        media_awaited.setdefault(message.uuid, []).append((index, tuid))
                     if parent:
                         ev["parent"] = parent
                     yield ev

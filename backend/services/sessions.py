@@ -347,6 +347,24 @@ def session_size(project_key: str, session_id: str) -> int:
         return 0
 
 
+def contents_written(project_key: str, session_id: str, uuids: set[str], offset: int) -> tuple[dict[str, Any], int]:
+    """The content of each of `uuids` in the complete lines past `offset`, and where those lines end."""
+    found: dict[str, Any] = {}
+    try:
+        file = _session_file(project_key, session_id)
+        if offset > file.stat().st_size:
+            offset = 0
+        for raw, offset in _complete_lines(file, offset):
+            if not any(uuid.encode() in raw for uuid in uuids):
+                continue
+            entry = _parse(raw)
+            if isinstance(entry, dict) and entry.get("uuid") in uuids:
+                found[entry["uuid"]] = _host_content(entry)
+    except (ValueError, OSError):
+        return found, offset
+    return found, offset
+
+
 def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
     """The user rows in the complete lines written past `offset`, and the offset those lines end at."""
     try:

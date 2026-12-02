@@ -16,6 +16,7 @@ _CONFIG_FOLDERS = ("commands", "skills", "agents", "output-styles")
 _OWN_KEYS = ("models", "account", "fast_mode_state", "fast_mode_disabled_reason")
 _BUILTIN_KEYS = ("available_output_styles", "agents", "commands")
 _BUILTINS = "builtins"
+_SERVER_COMPACTS = "autoCompactWindowsCache"
 
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
@@ -60,9 +61,22 @@ def _save_windows() -> None:
         logger.warning("could not persist context windows")
 
 
+def _server_compacts() -> list:
+    from services import accounts
+
+    found = []
+    for file in (accounts.identity_file(accounts.default_account()), accounts.cli_config_file()):
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = None
+        found.append(data.get(_SERVER_COMPACTS) if isinstance(data, dict) else None)
+    return found
+
+
 def _rebase_compacts() -> None:
     global _compact_basis
-    basis = cli_settings.compact_basis()
+    basis = json.dumps([cli_settings.compact_basis(), _server_compacts()], sort_keys=True)
     if basis != _compact_basis:
         _compacts.clear()
         _compact_basis = basis
@@ -226,6 +240,7 @@ async def server_info(refresh: bool = False, account: Optional[str] = None) -> d
     known = _snapshots.get(target)
     if refresh or known is None or known[0] != await asyncio.to_thread(_stamp):
         return await asyncio.shield(_reread(target))
+    _schedule_warm(models(known[1], target), target)
     return known[1]
 
 
@@ -236,6 +251,8 @@ async def cached_info(account: Optional[str] = None) -> dict[str, Any]:
         return await asyncio.shield(_reread(target))
     if known[0] != await asyncio.to_thread(_stamp):
         _reread(target)
+    else:
+        _schedule_warm(models(known[1], target), target)
     return known[1]
 
 
