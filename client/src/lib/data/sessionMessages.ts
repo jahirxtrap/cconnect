@@ -14,6 +14,7 @@ import {
   type InteractionData,
   type Role,
 } from "./chatModels";
+import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import { list, number, text, type Wire } from "./wire";
 
 type MessageFields =
@@ -43,6 +44,7 @@ type MessageFields =
   | "uuid";
 
 export interface SessionMessage extends Pick<ChatMessage, MessageFields> {
+  resultMedia: MediaRef[] | null;
   type: string | null;
   name: string | null;
   mcp: boolean;
@@ -112,6 +114,15 @@ const parseInteraction = (raw: Wire): InteractionData => {
     resolved,
     options: [{ id: resolved, label: null, description: null, preview: null }],
   };
+};
+
+const resultMediaOf = (raw: Wire): MediaRef[] | null => {
+  const media = list(raw, "result_media").flatMap((item): MediaRef[] => {
+    const ref = text(item, "ref");
+    const kind = text(item, "kind");
+    return ref && (kind === "image" || kind === "pdf") ? [{ ref, kind }] : [];
+  });
+  return media.length ? media : null;
 };
 
 export const parseSessionMessage = (raw: Wire): SessionMessage => {
@@ -186,6 +197,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     labelOnly: raw.label === true || (type === "hook" && !body),
     rawOutput: raw.raw === true,
     result: text(raw, RESULT_FIELD[type ?? ""] ?? "result"),
+    resultMedia: resultMediaOf(raw),
     resume: resumeOf(raw.resume),
     images: images.length ? images : null,
     timestamp: number(raw, "ts"),

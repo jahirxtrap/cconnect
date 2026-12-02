@@ -89,6 +89,21 @@
   />
 {/if}
 
+{#if edits.closingResident}
+  {@const target = edits.closingResident}
+  <ConfirmDialog
+    title={t("CLOSE")}
+    text={t("PERSISTENT_CLOSE_CONFIRM")}
+    confirmLabel={t("CLOSE")}
+    danger
+    onConfirm={() => {
+      void chat.closeResidentOf(target);
+      edits.closingResident = null;
+    }}
+    onDismiss={() => (edits.closingResident = null)}
+  />
+{/if}
+
 {#if edits.forking}
   {@const target = edits.forking}
   <ConfirmDialog

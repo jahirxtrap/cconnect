@@ -692,6 +692,8 @@ _HOST_ENV = {"CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": "1"}
 
 _FULL_PROMPT_ENV = {"CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT": "0"}
 
+_NOTIFICATIONS_ENV = {"CLAUDE_CODE_NOTIFICATIONS_HOST": "1"}
+
 
 def _window_env(account_id: Optional[str], model: Optional[str]) -> dict[str, str]:
     if not cli_info.provider_model(model, account_id):
@@ -715,6 +717,8 @@ def _cli_env(account_id: Optional[str], kept: Optional[bool] = None, model: Opti
         env.update(_NO_BACKGROUND_ENV)
     if accounts.context_scope(account_id)["preset"]:
         env.update(_FULL_PROMPT_ENV)
+    if mods.enabled():
+        env.update(_NOTIFICATIONS_ENV)
     env.update(_window_env(account_id, model))
     return env
 
@@ -1419,7 +1423,7 @@ async def run_prompt(
                         errored=bool(getattr(_b, "is_error", False)),
                         output=getattr(message, "tool_use_result", None) if len(results) == 1 else None,
                     )
-                for block in getattr(message, "content", None) or []:
+                for index, block in enumerate(getattr(message, "content", None) or []):
                     if type(block).__name__ != "ToolResultBlock":
                         continue
                     tuid = getattr(block, "tool_use_id", None)
@@ -1433,6 +1437,9 @@ async def run_prompt(
                     if tu_mode == "full":
                         ev["content"] = _shown_result(getattr(block, "content", None), ev)
                         ev.update(_result_view(tuid, ev["content"]))
+                    media = tool_calls.result_media(getattr(message, "uuid", None), index, getattr(block, "content", None))
+                    if media:
+                        ev["media"] = media
                     if parent:
                         ev["parent"] = parent
                     yield ev

@@ -7,6 +7,7 @@
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
+  import Power from "@lucide/svelte/icons/power";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Tag from "@lucide/svelte/icons/tag";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -33,6 +34,7 @@
     onOpenNewTab?: (() => void) | null;
     onOpenRight?: (() => void) | null;
     onFork?: (() => void) | null;
+    onCloseResident?: (() => void) | null;
     onMove?: ((preset: string | null) => void) | null;
     onDelete?: (() => void) | null;
     trash?: boolean;
@@ -59,6 +61,7 @@
     onOpenNewTab = null,
     onOpenRight = null,
     onFork = null,
+    onCloseResident = null,
     onMove = null,
     onDelete = null,
     trash = false,
@@ -148,6 +151,9 @@
     {/if}
     {#if onFork}
       <MenuItem icon={GitFork} text={t("CHAT_FORK")} enabled={!busy} onclick={() => run(onFork)} />
+    {/if}
+    {#if onCloseResident && isPersistentSession(activity, resident)}
+      <MenuItem icon={Power} text={t("PERSISTENT_CLOSE")} onclick={() => run(onCloseResident)} />
     {/if}
     {#if onPlace}
       <MenuSub icon={Tag} text={t("CATEGORY")}>

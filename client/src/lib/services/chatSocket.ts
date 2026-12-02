@@ -41,6 +41,7 @@ import {
   type ModActionFields,
   type ModComponent,
   type ModDrawn,
+  type ModNotice,
   type ModRenderSite,
   type ModRequest,
   type ModSiteTarget,
@@ -100,6 +101,7 @@ export type ServerEvent =
       type: "tool_result";
       toolUseId: string | null;
       content: string | null;
+      media: Contract.ResultMedia[] | null;
       ms: number | null;
       statements: QueryStatement[] | null;
       failed: boolean;
@@ -141,7 +143,15 @@ export type ServerEvent =
       subagentType: string | null;
       description: string | null;
     } & AgentRun)
-  | { type: "task_running"; id: string | null; description: string | null; tokens: number | null; toolUses: number | null; durationMs: number | null }
+  | {
+      type: "task_running";
+      id: string | null;
+      task: string | null;
+      description: string | null;
+      tokens: number | null;
+      toolUses: number | null;
+      durationMs: number | null;
+    }
   | { type: "task_progress"; id: string | null; tokens: number | null; toolUses: number | null; durationMs: number | null }
   | {
       type: "agent_result";
@@ -158,6 +168,8 @@ export type ServerEvent =
   | { type: "mods"; state: ModState }
   | { type: "commands"; commands: CommandOption[] }
   | { type: "mod_toast"; plugin: string | null; text: string; timeoutMs: number | null }
+  | { type: "mod_notify"; notice: ModNotice }
+  | { type: "mod_notify_cancel"; source: string; key: string | null }
   | { type: "mod_invalidate"; instances: ModSiteTarget[] | null }
   | { type: "mod_tree"; rid: number; component: ModComponent; instanceId: string; drawn: ModDrawn }
   | { type: "mod_reply"; rid: number; answer: unknown }
@@ -809,6 +821,7 @@ export class ChatSocket {
           type: "tool_result",
           toolUseId: event.tool_use_id ?? null,
           content: event.content ?? null,
+          media: event.media ?? null,
           ms: event.ms ?? null,
           statements: statementsOf(wire),
           failed: event.is_error === true,
@@ -942,6 +955,22 @@ export class ChatSocket {
           text: event.text ?? "",
           timeoutMs: event.timeout_ms ?? null,
         };
+      case "mod_notify":
+        return {
+          type: "mod_notify",
+          notice: {
+            plugin: event.plugin ?? null,
+            source: event.source,
+            title: event.title ?? null,
+            text: event.text,
+            key: event.key ?? null,
+            delayMs: event.delay_ms ?? null,
+            at: event.at ?? null,
+            untilBack: event.until_back === true,
+          },
+        };
+      case "mod_notify_cancel":
+        return { type: "mod_notify_cancel", source: event.source, key: event.key ?? null };
       case "mod_invalidate":
         return { type: "mod_invalidate", instances: toModSiteTargets(event.instances) };
       case "mod_tree":
@@ -1002,6 +1031,7 @@ export class ChatSocket {
         return {
           type: "task_running",
           id: event.id ?? null,
+          task: event.task ?? null,
           description: event.description ?? null,
           tokens: event.tokens ?? null,
           toolUses: event.tool_uses ?? null,

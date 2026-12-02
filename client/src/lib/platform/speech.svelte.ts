@@ -33,6 +33,9 @@ export const AUTO_READ_ALWAYS = "always";
 export const AUTO_READ_BACKGROUND = "background";
 export const AUTO_READ_MODES = [AUTO_READ_OFF, AUTO_READ_ALWAYS, AUTO_READ_BACKGROUND];
 
+export const readsNow = (mode: string): boolean =>
+  mode === AUTO_READ_ALWAYS || (mode === AUTO_READ_BACKGROUND && (document.hidden || !document.hasFocus()));
+
 const CHUNK_LENGTH = 220;
 const SYSTEM_EVENT = "speech";
 const systemSpeech = isTauri && systemName() === "linux";

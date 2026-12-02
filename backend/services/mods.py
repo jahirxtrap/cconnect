@@ -5,7 +5,9 @@ import uuid
 from typing import Any, Awaitable, Callable, Optional
 
 from loguru import logger
+from packaging.version import InvalidVersion, Version
 
+from core import cli_manager
 from services import cli_info, control_requests, settings_store
 
 SURFACE = "desktop"
@@ -13,11 +15,15 @@ CLIENT_ID = "cconnect"
 THEME = "Theme"
 CONTROL_TIMEOUT = 15.0
 ANSWER_TIMEOUT = 4.0
-STATE_EVENTS = frozenset({"mod_surface", "mod_panes", "mod_status", "mod_commands"})
-LIVE_EVENTS = frozenset({"mod_toast", "mod_invalidate", "mod_focus", "mod_scroll"})
+STATE_EVENTS = frozenset({"mod_surface", "mod_panes", "mod_status", "mod_commands", "mod_placed"})
+LIVE_EVENTS = frozenset({"mod_toast", "mod_notify", "mod_notify_cancel", "mod_invalidate", "mod_focus", "mod_scroll"})
 ROSTER_ACTIONS = frozenset({"close", "show", "focus"})
 _SUBTYPES = frozenset(
-    {"ui_log", "ui_status", "ui_toast", "ui_panes", "ui_invalidate", "ui_focus", "ui_scroll", "informational", "commands_changed"}
+    {
+        "ui_log", "ui_status", "ui_toast", "ui_notify", "ui_notify_cancel", "ui_panes", "ui_placed", "ui_invalidate", "ui_focus",
+        "ui_scroll",
+        "informational", "commands_changed",
+    }
 )
 _ATTACH_COLUMNS = 80
 _ATTACH_ROWS = 40
@@ -59,7 +65,9 @@ _ANSWERS: dict[str, tuple[str, tuple[str, ...], dict]] = {
     "ui_prompt_read": ("prompt_read", (), {"text": "", "cursor": 0}),
     "ui_copy": ("copy", ("text", "plugin"), {"copied": False}),
     "ui_read_selection": ("selection", (), {}),
+    "ui_view": ("view", ("agent_id",), {"shown": False}),
 }
+_ANSWERED_SINCE = {"ui_view": Version("2.1.333")}
 Answerer = Callable[[str, dict], Awaitable[Optional[dict]]]
 
 
@@ -158,6 +166,13 @@ def _invalidated(raw: Any) -> Optional[list[dict]]:
     ]
 
 
+def _placed(raw: Any) -> list[dict]:
+    return [
+        {"plugin": row["plugin"], "id": row["id"], "request_id": row["request_id"], "after_uuid": row.get("after_uuid")}
+        for row in raw if isinstance(row, dict) and row.get("plugin") and row.get("id") and row.get("request_id")
+    ] if isinstance(raw, list) else []
+
+
 def events(subtype: Optional[str], data: Any) -> list[dict]:
     """What a CLI system message shows; with mods off, only the lines the transcript keeps."""
     if not isinstance(data, dict):
@@ -175,8 +190,24 @@ def events(subtype: Optional[str], data: Any) -> list[dict]:
         return [{"type": "mod_status", "plugin": data.get("plugin"), "text": data.get("text")}]
     if subtype == "ui_toast":
         return [{"type": "mod_toast", "plugin": data.get("plugin"), "text": data.get("text"), "timeout_ms": data.get("timeout_ms")}]
+    if subtype == "ui_notify" and data.get("source") and data.get("text"):
+        return [{
+            "type": "mod_notify",
+            "plugin": data.get("plugin"),
+            "source": data["source"],
+            "title": data.get("title"),
+            "text": data["text"],
+            "key": data.get("key"),
+            "delay_ms": data.get("delay_ms"),
+            "at": data.get("at"),
+            "until_back": bool(data.get("until_back")),
+        }]
+    if subtype == "ui_notify_cancel" and data.get("source"):
+        return [{"type": "mod_notify_cancel", "source": data["source"], "key": data.get("key")}]
     if subtype == "ui_panes":
         return [roster(data)]
+    if subtype == "ui_placed":
+        return [{"type": "mod_placed", "rows": _placed(data.get("rows"))}]
     if subtype == "ui_invalidate":
         return [{"type": "mod_invalidate", "instances": _invalidated(data.get("instances"))}]
     if subtype == "ui_focus":
@@ -209,6 +240,7 @@ class Surface:
         self.focus_requested_id: Optional[str] = None
         self.status: dict[str, str] = {}
         self.commands: list[dict] = []
+        self.placed: list[dict] = []
 
     def apply(self, event: dict) -> None:
         kind = event.get("type")
@@ -216,7 +248,9 @@ class Surface:
             self.attached = bool(event.get("attached"))
             if not self.attached:
                 self.panes, self.shown_id, self.focused_id, self.focus_requested_id = [], None, None, None
-                self.status, self.commands = {}, []
+                self.status, self.commands, self.placed = {}, [], []
+        elif kind == "mod_placed":
+            self.placed = event.get("rows") or []
         elif kind == "mod_commands":
             self.commands = event.get("commands") or []
         elif kind == "mod_panes":
@@ -236,10 +270,11 @@ class Surface:
         panes = [pane for pane in self.panes if pane.get("plugin") not in plugins]
         commands = [command for command in self.commands if command.get("plugin") not in plugins]
         status = {plugin: text for plugin, text in self.status.items() if plugin not in plugins}
-        if (panes, commands, status) == (self.panes, self.commands, self.status):
+        placed = [row for row in self.placed if row.get("plugin") not in plugins]
+        if (panes, commands, status, placed) == (self.panes, self.commands, self.status, self.placed):
             return False
         kept = {pane.get("id") for pane in panes}
-        self.panes, self.commands, self.status = panes, commands, status
+        self.panes, self.commands, self.status, self.placed = panes, commands, status, placed
         self.shown_id, self.focused_id, self.focus_requested_id = (
             pane_id if pane_id in kept else None
             for pane_id in (self.shown_id, self.focused_id, self.focus_requested_id)
@@ -257,6 +292,7 @@ class Surface:
             "focus_requested_id": shown.focus_requested_id,
             "status": [{"plugin": plugin, "text": text} for plugin, text in shown.status.items()],
             "commands": shown.commands,
+            "placed": shown.placed,
         }
 
 
@@ -277,7 +313,7 @@ def settled(kind: str, answer: Any) -> Optional[dict]:
     answer = answer if isinstance(answer, dict) else {}
     if kind == "prompt_fill":
         return {"filled": answer.get("filled") is True}
-    if kind == "prompt_suggest":
+    if kind in ("prompt_suggest", "view"):
         return {"shown": answer.get("shown") is True}
     if kind == "prompt_read":
         text = str(answer.get("text") or "")
@@ -323,6 +359,15 @@ def _viewport(columns: int, rows: int) -> dict:
     return {"columns": columns, "rows": rows, "isFullscreen": True}
 
 
+def _answered() -> list[str]:
+    """The asks the running CLI version knows."""
+    try:
+        version = Version(cli_manager.active_version() or "0")
+    except InvalidVersion:
+        version = Version("0")
+    return [subtype for subtype in _ANSWERS if version >= _ANSWERED_SINCE.get(subtype, version)]
+
+
 async def attach(client: Any) -> bool:
     answer = await request(
         client,
@@ -330,7 +375,7 @@ async def attach(client: Any) -> bool:
         surface=SURFACE,
         client_id=CLIENT_ID,
         viewport=_viewport(_ATTACH_COLUMNS, _ATTACH_ROWS),
-        answers=list(_ANSWERS),
+        answers=_answered(),
         draws=[THEME],
     )
     return SURFACE in ((answer or {}).get("surfaces") or [])

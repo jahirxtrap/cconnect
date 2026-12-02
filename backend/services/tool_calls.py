@@ -10,6 +10,7 @@ import orjson
 
 _BUDGET = 64 * 1024 * 1024
 _INLINE_LINE = 16 * 1024
+_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,28 @@ _total = 0
 _claimed: set[str] = set()
 _waiting: list[tuple[str, Any, asyncio.Future]] = []
 _lock = threading.RLock()
+
+
+def media_kind(block: Any) -> Optional[str]:
+    if not isinstance(block, dict):
+        return None
+    media_type = (block.get("source") or {}).get("media_type")
+    if block.get("type") == "image" and media_type in _IMAGE_TYPES:
+        return "image"
+    if block.get("type") == "document" and media_type == "application/pdf":
+        return "pdf"
+    return None
+
+
+def result_media(message_uuid: Optional[str], index: int, content: Any) -> list[dict]:
+    """Each image or PDF a tool result holds, as a `<message uuid>/<block>/<part>` ref and its kind."""
+    if not message_uuid or not isinstance(content, list):
+        return []
+    return [
+        {"ref": f"{message_uuid}/{index}/{part}", "kind": kind}
+        for part, block in enumerate(content)
+        if (kind := media_kind(block))
+    ]
 
 
 def _settle(future: asyncio.Future, tool_use_id: str) -> None:

@@ -1,5 +1,7 @@
 """Security middleware — headers and request size limits."""
 
+import re
+
 from fastapi import FastAPI, HTTPException
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -10,7 +12,7 @@ from services import pages
 MAX_BODY_SIZE = 500 * 1_048_576
 STREAMED_UPLOAD = ("PUT", "/api/shared/")
 
-FRAMEABLE_PATHS = ("/api/shared/", "/api/shared-archive-file", f"{pages.PATH}/")
+FRAMEABLE_PATHS = re.compile(rf"/api/shared/|/api/shared-archive-file|{re.escape(pages.PATH)}/|/api/sessions/[^/]+/media/")
 
 _HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -34,7 +36,7 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        added = {**_HEADERS, **({} if scope["path"].startswith(FRAMEABLE_PATHS) else _UNFRAMED)}
+        added = {**_HEADERS, **({} if FRAMEABLE_PATHS.match(scope["path"]) else _UNFRAMED)}
 
         async def stamped(message: Message) -> None:
             if message["type"] == "http.response.start":

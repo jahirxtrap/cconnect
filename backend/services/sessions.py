@@ -1859,6 +1859,7 @@ def _normalize(
     from services.claude_runtime import _errored
 
     tool_result_by_id: dict[str, object] = {}
+    tool_media: dict[str, list[dict]] = {}
     tool_errors: dict[str, dict] = {}
     tool_ms = _tool_durations(entries)
     agent_files: dict[str, str] = {}
@@ -1879,12 +1880,13 @@ def _normalize(
         aid = tur.get("agentId") if isinstance(tur, dict) else None
         if not isinstance(content, list):
             continue
-        for block in content:
+        for index, block in enumerate(content):
             if isinstance(block, dict) and block.get("type") == "tool_result":
                 tuid = block.get("tool_use_id")
                 if isinstance(tuid, str):
                     tool_result_by_id[tuid] = block.get("content")
                     tool_errors[tuid] = _errored(block)
+                    tool_media[tuid] = tool_calls.result_media(entry.get("uuid"), index, block.get("content"))
                     if isinstance(aid, str) and aid:
                         agent_files[tuid] = aid
                         agent_results[tuid] = tur
@@ -2190,6 +2192,8 @@ def _normalize(
                         if result:
                             ev["result"] = result
                             ev.update(database_tools.result_view(name, result, inp))
+                    if tool_media.get(bid or ""):
+                        ev["result_media"] = tool_media[bid or ""]
                     messages.append(ev)
                 if exported:
                     messages.append({"type": "shared", "files": packs_tool.exported(pack_id, project_key)})
@@ -2201,12 +2205,13 @@ def _normalize(
     return messages, calls, earlier
 
 
-def get_message_image(
+def get_message_media(
     project_key: str,
     session_id: str,
     uuid: str,
     index: int,
     trashed: bool = False,
+    part: Optional[int] = None,
 ) -> tuple[str, bytes] | None:
     import base64
 
@@ -2217,18 +2222,21 @@ def get_message_image(
     entry = _entry_by_uuid(file, uuid, tail) or (_entry_by_uuid(file, uuid, 0, tail) if tail else None)
     if entry is None:
         return None
-    content = (entry.get("message") or {}).get("content")
+    content = _host_content(entry)
     if not isinstance(content, list) or not (0 <= index < len(content)):
         return None
     block = content[index]
-    if not isinstance(block, dict) or block.get("type") != "image":
+    if part is not None:
+        inner = block.get("content") if isinstance(block, dict) and block.get("type") == "tool_result" else None
+        block = inner[part] if isinstance(inner, list) and 0 <= part < len(inner) else None
+    if tool_calls.media_kind(block) is None:
         return None
     source = block.get("source") or {}
     data = source.get("data")
     if not isinstance(data, str):
         return None
     try:
-        return source.get("media_type") or "image/png", base64.b64decode(data)
+        return source["media_type"], base64.b64decode(data)
     except Exception:
         return None
 

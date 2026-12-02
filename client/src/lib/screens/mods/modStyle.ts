@@ -375,6 +375,12 @@ const artLine = (line: string): boolean => {
   return gaps.length >= 2 || gaps.some((gap) => gap >= 3);
 };
 
+export const treeText = (node: ModNode): string =>
+  node.children.map((kid) => (typeof kid === "string" ? kid : treeText(kid))).join("");
+
+export const treeHolds = (node: ModNode, type: string): boolean =>
+  node.type === type || node.children.some((kid) => typeof kid !== "string" && treeHolds(kid, type));
+
 export const plainText = (node: ModNode): string | null =>
   node.children.every((kid) => typeof kid === "string") ? (node.children as string[]).join("") : null;
 

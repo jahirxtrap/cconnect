@@ -6,6 +6,7 @@
   import Mic from "@lucide/svelte/icons/mic";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Plus from "@lucide/svelte/icons/plus";
+  import Puzzle from "@lucide/svelte/icons/puzzle";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import SquareSlash from "@lucide/svelte/icons/square-slash";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
@@ -40,6 +41,9 @@
   import { ROUND_ACCENT_CLASS, ROUND_BUTTON_CLASS, ROUND_ICON_SIZE } from "$lib/ui/roundButton";
   import StopButton from "$lib/ui/StopButton.svelte";
   import ModDecorations from "$lib/screens/mods/ModDecorations.svelte";
+  import ModInline from "$lib/screens/mods/ModInline.svelte";
+  import { treeHolds, treeText } from "$lib/screens/mods/modStyle";
+  import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
   import type { Attachment, ComposerElement } from "./state.svelte";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
   import { TOOLBAR_GAP_CLASS } from "./toolbarChips";
@@ -84,6 +88,7 @@
     shellLocked?: boolean;
     shellHistory?: string[];
     onShell?: ((command: string) => void) | null;
+    mods?: ModSurface | null;
   }
 
   const {
@@ -122,7 +127,17 @@
     shellLocked = false,
     shellHistory = [],
     onShell = null,
+    mods = null,
   }: Props = $props();
+
+  const COMMAND_ROW_PROPS = {};
+
+  const commandSite = (command: CommandOption) => `site:command-row:${command.name}`;
+
+  const labelSpells = (command: CommandOption): boolean => {
+    const tree = mods?.tree("CommandRow", commandSite(command));
+    return !tree || treeHolds(tree, "engine") || treeText(tree).replace(/^\//, "") === command.name;
+  };
 
   let fieldScroll = $state(0);
   let fieldFocused = $state(false);
@@ -613,12 +628,28 @@
             {#if entry.command}
               {@const command = entry.command}
               {@const alias = typed === null ? null : matchedAlias(command, typed.toLowerCase())}
-              <span class="w-full truncate text-body-md {command.argumentHint ? 'text-on-surface-variant' : ''}">
-                <span class={command.argumentHint ? "text-on-surface" : ""}
-                  >/{command.name}</span
-                >{#if alias}<span class="text-on-surface-variant">&nbsp;({alias})</span
-                  >{/if}{#if command.argumentHint}&nbsp;{command.argumentHint}{/if}
-              </span>
+              {#snippet commandName(_shown: Record<string, unknown>)}
+                <span class={command.argumentHint ? "text-on-surface" : ""}>/{command.name}</span>
+              {/snippet}
+              {#if mods?.state.surface}
+                {@const drawn = !!mods.tree("CommandRow", commandSite(command))}
+                <span class="flex w-full min-w-0 items-center gap-1.5 text-body-md {command.argumentHint ? 'text-on-surface-variant' : ''}">
+                  <ModInline {mods} component="CommandRow" instanceId={commandSite(command)} props={COMMAND_ROW_PROPS} engine={commandName} eager class="min-w-0 shrink" />
+                  <span class="min-w-0 truncate"
+                    >{#if !labelSpells(command)}<span class="text-on-surface-variant">/{command.name}</span>{/if}{#if alias}<span
+                        class="text-on-surface-variant">&nbsp;({alias})</span
+                      >{/if}{#if command.argumentHint}&nbsp;{command.argumentHint}{/if}</span
+                  >
+                  {#if drawn}
+                    <Puzzle class="ml-auto size-3.5 shrink-0 text-on-surface-variant" aria-label={t("MOD")} />
+                  {/if}
+                </span>
+              {:else}
+                <span class="w-full truncate text-body-md {command.argumentHint ? 'text-on-surface-variant' : ''}">
+                  {@render commandName({})}{#if alias}<span class="text-on-surface-variant">&nbsp;({alias})</span
+                    >{/if}{#if command.argumentHint}&nbsp;{command.argumentHint}{/if}
+                </span>
+              {/if}
               {#if command.description}
                 <span class="w-full truncate text-body-sm text-on-surface-variant">{command.description}</span>
               {/if}

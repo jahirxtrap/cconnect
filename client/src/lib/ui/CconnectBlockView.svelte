@@ -74,8 +74,8 @@
   };
 </script>
 
-{#snippet expand(url: string)}
-  <ExpandButton label={fileName(url)} onclick={() => onOpen(url, fileName(url))} />
+{#snippet expand(url: string, title?: string)}
+  <ExpandButton label={title ?? fileName(url)} onclick={() => onOpen(url, fileName(url))} />
 {/snippet}
 
 {#snippet media(item: { url: string; alt?: string; poster?: string }, framed: boolean)}
@@ -168,7 +168,7 @@
           onerror={(missing) => (pdfFailed = missing ? "missing" : "broken")}
         />
       </div>
-      {@render expand(data.url)}
+      {@render expand(data.url, data.title)}
     </div>
   {/if}
 {:else}
@@ -181,6 +181,6 @@
         class="size-full"
       />
     </div>
-    {@render expand(data.url)}
+    {@render expand(data.url, data.title)}
   </div>
 {/if}

@@ -3548,6 +3548,226 @@
       "title": "ModInvalidate",
       "type": "object"
     },
+    "ModNotify": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "mod_notify",
+          "type": "string"
+        },
+        "plugin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "delay_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "until_back": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "text"
+      ],
+      "title": "ModNotify",
+      "type": "object"
+    },
+    "ModNotifyCancel": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "mod_notify_cancel",
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "source"
+      ],
+      "title": "ModNotifyCancel",
+      "type": "object"
+    },
     "ModReply": {
       "additionalProperties": false,
       "properties": {
@@ -3716,6 +3936,17 @@
           "default": null
         },
         "plugin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "agent_id": {
           "anyOf": [
             {
               "type": "string"
@@ -4202,6 +4433,13 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "placed": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlacedRow"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -4475,6 +4713,38 @@
         "mode"
       ],
       "title": "PermissionMode",
+      "type": "object"
+    },
+    "PlacedRow": {
+      "additionalProperties": false,
+      "properties": {
+        "plugin": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "after_uuid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "plugin",
+        "id",
+        "request_id"
+      ],
+      "title": "PlacedRow",
       "type": "object"
     },
     "PluginMessage": {
@@ -5755,6 +6025,27 @@
         "type"
       ],
       "title": "Result",
+      "type": "object"
+    },
+    "ResultMedia": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "image",
+            "pdf"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "kind"
+      ],
+      "title": "ResultMedia",
       "type": "object"
     },
     "ScheduledMessage": {
@@ -7604,6 +7895,20 @@
           ],
           "default": null
         },
+        "media": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ResultMedia"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "ms": {
           "anyOf": [
             {
@@ -7768,6 +8073,20 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "result_media": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ResultMedia"
+              },
+              "type": "array"
             },
             {
               "type": "null"
@@ -8051,6 +8370,8 @@
       "interrupted": "#/$defs/Interrupted",
       "mod_focus": "#/$defs/ModFocus",
       "mod_invalidate": "#/$defs/ModInvalidate",
+      "mod_notify": "#/$defs/ModNotify",
+      "mod_notify_cancel": "#/$defs/ModNotifyCancel",
       "mod_reply": "#/$defs/ModReply",
       "mod_request": "#/$defs/ModRequest",
       "mod_scroll": "#/$defs/ModScroll",
@@ -8210,6 +8531,12 @@
     },
     {
       "$ref": "#/$defs/ModToast"
+    },
+    {
+      "$ref": "#/$defs/ModNotify"
+    },
+    {
+      "$ref": "#/$defs/ModNotifyCancel"
     },
     {
       "$ref": "#/$defs/ModInvalidate"

@@ -202,6 +202,15 @@ async def delete_session(session_id: str, project: str):
     return api_response(message="deleted")
 
 
+@router.post("/sessions/{session_id}/resident/close")
+async def close_resident(session_id: str):
+    session = registry.get_by_session(session_id)
+    if session is None or not session.resident_alive:
+        raise HTTPException(status_code=404, detail="no persistent session")
+    await session.release_resident("closed from the app")
+    return api_response(message="closed")
+
+
 @router.post("/sessions/{session_id}/rename")
 async def rename_session(session_id: str, body: RenameBody):
     try:
@@ -327,19 +336,28 @@ def cancel_rewind(session_id: str):
     return api_response(message="rewind cancelled")
 
 
-@router.get("/sessions/{session_id}/images/{message_uuid}/{index}")
-def get_session_image(request: Request, session_id: str, message_uuid: str, index: int, project: str, trashed: bool = False):
+def _session_media(request: Request, session_id: str, message_uuid: str, index: int, part: Optional[int], project: str, trashed: bool):
     try:
         answer = fixed_response(
             request,
-            f"{session_id}-{message_uuid}-{index}",
-            lambda: sessions_service.get_message_image(project, session_id, message_uuid, index, trashed),
+            f"{session_id}-{message_uuid}-{index}-{part}",
+            lambda: sessions_service.get_message_media(project, session_id, message_uuid, index, trashed, part),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if answer is None:
-        raise HTTPException(status_code=404, detail="image not found")
+        raise HTTPException(status_code=404, detail="media not found")
     return answer
+
+
+@router.get("/sessions/{session_id}/images/{message_uuid}/{index}")
+def get_session_image(request: Request, session_id: str, message_uuid: str, index: int, project: str, trashed: bool = False):
+    return _session_media(request, session_id, message_uuid, index, None, project, trashed)
+
+
+@router.get("/sessions/{session_id}/media/{message_uuid}/{index}/{part}")
+def get_result_media(request: Request, session_id: str, message_uuid: str, index: int, part: int, project: str, trashed: bool = False):
+    return _session_media(request, session_id, message_uuid, index, part, project, trashed)
 
 
 @router.get("/sessions/{session_id}/messages")

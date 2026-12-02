@@ -20,10 +20,12 @@ import {
   type InteractionOption,
   type InteractionRequest,
   type QueuedMessage,
+  type ResultMedia,
   type Role,
   type TodoItem,
   type BackgroundTask,
 } from "$lib/data/chatModels";
+import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import { agentStopText, type AgentState } from "$lib/data/agentModels";
 import { emptyModState, type ModState } from "$lib/data/modModels";
 import {
@@ -42,7 +44,7 @@ import { withElements, type PickedElement } from "$lib/data/pickedElements";
 import { userContent } from "$lib/data/userContent";
 import { reloadText } from "$lib/data/reload";
 import { settings } from "$lib/data/settings.svelte";
-import { AUTO_READ_ALWAYS, AUTO_READ_BACKGROUND, speech, speechKey } from "$lib/platform/speech.svelte";
+import { readsNow, speech, speechKey } from "$lib/platform/speech.svelte";
 import { terminalTabs } from "$lib/data/terminalTabs.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { promptLine, shellInput, shellRunOf } from "$lib/data/shellPrompt";
@@ -275,6 +277,7 @@ export class ChatState {
   contextTokens = $state<number | null>(null);
   promptCache = $state<PromptCache | null>(null);
   autoCompact = $state(true);
+  readonly taskTools = new Map<string, string>();
   compactWindow = $state<number | null>(null);
   requestBytes = $state<number | null>(null);
   mediaBytes = $state<number | null>(null);
@@ -1501,11 +1504,13 @@ export class ChatState {
   }
 
   #readAloud() {
-    const mode = settings.speechAutoRead;
-    const away = document.hidden || !document.hasFocus();
-    if (mode !== AUTO_READ_ALWAYS && !(mode === AUTO_READ_BACKGROUND && away)) return;
+    if (!readsNow(settings.speechAutoRead)) return;
     const last = this.messages.filter((item) => item.role === "assistant" && !item.ephemeral).at(-1);
     if (last?.text.trim()) speech.speakMarkdown(speechKey(this.sessionId, last.id), last.text);
+  }
+
+  #announceAsk(id: number, title: string) {
+    if (readsNow(settings.speechAutoRead)) speech.speakText(speechKey(this.sessionId, id), title);
   }
 
   restoreComposer(text: string) {
@@ -1910,6 +1915,14 @@ export class ChatState {
     return true;
   }
 
+  async closeResidentOf(session: SessionInfo) {
+    if (session.sessionId === this.sessionId) {
+      this.closeResident();
+      return;
+    }
+    await this.#sessions.closeResident(session.sessionId);
+  }
+
   async remove(session: SessionInfo) {
     if (!session.projectKey) return;
     if (!(await this.#sessions.remove(session.sessionId, session.projectKey))) return;
@@ -2249,11 +2262,18 @@ export class ChatState {
     this.#earlierPrompts = page.earlierPrompts;
   }
 
-  #imageUrls(item: SessionMessage, sessionId: string, projectKey: string | null): string[] | null {
-    if (!item.images?.length) return null;
-    const base = baseUrlOf(this.environment);
-    const project = encodeURIComponent(projectKey ?? "");
-    return item.images.map((ref) => `${base}/sessions/${sessionId}/images/${ref}?project=${project}`);
+  #sessionUrl(sessionId: string, projectKey: string | null, path: string): string {
+    return `${baseUrlOf(this.environment)}/sessions/${sessionId}/${path}?project=${encodeURIComponent(projectKey ?? "")}`;
+  }
+
+  #imageUrls(refs: string[] | null, sessionId: string, projectKey: string | null): string[] | null {
+    return refs?.length ? refs.map((ref) => this.#sessionUrl(sessionId, projectKey, `images/${ref}`)) : null;
+  }
+
+  #mediaUrls(media: MediaRef[] | null, sessionId: string, projectKey: string | null): ResultMedia[] | null {
+    return media?.length
+      ? media.map(({ ref, kind }) => ({ kind, url: this.#sessionUrl(sessionId, projectKey, `media/${ref}`) }))
+      : null;
   }
 
   #fromSession(
@@ -2288,8 +2308,9 @@ export class ChatState {
         labelOnly: item.labelOnly,
         rawOutput: item.rawOutput,
         result: item.result,
+        resultMedia: this.#mediaUrls(item.resultMedia, sessionId, projectKey),
         resume: item.resume,
-        images: this.#imageUrls(item, sessionId, projectKey),
+        images: this.#imageUrls(item.images, sessionId, projectKey),
         timestamp: item.timestamp,
         uuid: item.uuid,
       }),
@@ -2713,6 +2734,12 @@ export class ChatState {
       case "mod_toast":
         this.mods.toast(event.plugin, event.text, event.timeoutMs);
         break;
+      case "mod_notify":
+        notifier.book(event.notice, this, (title, text) => this.mods.toast(event.notice.plugin, joined(title, text), null));
+        break;
+      case "mod_notify_cancel":
+        notifier.cancel(event.source, event.key);
+        break;
       case "mod_invalidate":
         this.mods.invalidate(event.instances);
         break;
@@ -2757,6 +2784,7 @@ export class ChatState {
         if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "task_running":
+        if (event.id && event.task) this.taskTools.set(event.task, event.id);
         if (event.id && !this.backgroundToolIds.includes(event.id)) {
           this.backgroundTasks = [
             ...this.backgroundTasks,
@@ -2812,12 +2840,13 @@ export class ChatState {
         if (event.toolUseId) {
           const toolUseId = event.toolUseId;
           this.pendingToolIds = this.pendingToolIds.filter((id) => id !== toolUseId);
-          if (event.content !== null || event.ms !== null || event.failed) {
+          if (event.content !== null || event.media !== null || event.ms !== null || event.failed) {
             this.messages = this.messages.map((item) =>
               item.toolUseId === toolUseId
                 ? {
                     ...item,
                     result: event.content ?? item.result,
+                    resultMedia: this.#mediaUrls(event.media, this.sessionId ?? "", this.projectKey) ?? item.resultMedia,
                     statements: event.statements ?? item.statements,
                     toolMs: event.ms ?? item.toolMs,
                     toolFailed: event.failed || item.toolFailed,
@@ -3031,21 +3060,25 @@ export class ChatState {
           const data = requestedInteraction(event);
           if (event.mod) this.mods.seed("AskUserQuestion", event.mod.instanceId, event.mod.drawn);
           const toolUseId = event.toolUseId;
+          const asked = this.#fromEvent("interaction", {
+            text: event.input ?? "",
+            toolName: event.toolName,
+            toolUseId,
+            interaction: data,
+          });
           this.messages = [
             ...this.messages.filter((item) => !(item.role === "tool" && item.toolUseId === toolUseId)),
-            this.#fromEvent("interaction", {
-              text: event.input ?? "",
-              toolName: event.toolName,
-              toolUseId,
-              interaction: data,
-            }),
+            asked,
           ];
+          const askTitle = t(AWAITING_TITLES[event.awaiting], this.assistantName);
+          const askBody = this.#notificationBody(event.kind, event.blocks, event.toolName, event.input, data.title);
+          if (!event.replay) this.#announceAsk(asked.id, askTitle);
           if (settings.notifyInteraction && !event.replay) {
             const kind = event.kind;
             const silentActions = kind === "component";
             void notifier.notify(
-              t(AWAITING_TITLES[event.awaiting], this.assistantName),
-              this.#notificationBody(kind, event.blocks, event.toolName, event.input, data.title),
+              askTitle,
+              askBody,
               this,
               silentActions
                 ? []

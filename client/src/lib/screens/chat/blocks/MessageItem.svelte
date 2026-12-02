@@ -222,6 +222,9 @@
       {expanded}
       {onToggle}
       resultView={toolResult}
+      media={message.resultMedia}
+      onMedia={onSharedLink}
+      onImageMenu={onSharedMenu}
     />
   {/if}
 {/snippet}

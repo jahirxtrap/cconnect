@@ -1,4 +1,4 @@
-import { sessionLabel, type SessionInfo } from "$lib/data/models";
+import { isBusyActivity, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
 import { undoNotice } from "$lib/ui/undoNotice.svelte";
 import type { ChatState } from "./state.svelte";
@@ -10,6 +10,7 @@ export class ChatListEdits {
   moving = $state<{ session: SessionInfo; preset: string | null } | null>(null);
   categorizing = $state<SessionInfo | null>(null);
   forking = $state<{ session: SessionInfo; open: (forked: SessionInfo) => void } | null>(null);
+  closingResident = $state<SessionInfo | null>(null);
   organizing = $state(false);
 
   #chat: () => ChatState;
@@ -20,6 +21,14 @@ export class ChatListEdits {
 
   get chat(): ChatState {
     return this.#chat();
+  }
+
+  closeResident(session: SessionInfo) {
+    if (isBusyActivity(session.activity)) {
+      this.closingResident = session;
+      return;
+    }
+    void this.chat.closeResidentOf(session);
   }
 
   remove(session: SessionInfo) {

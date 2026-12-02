@@ -1,3 +1,4 @@
+import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import type { ColumnShape } from "./databaseModels";
 import type { ModDrawn } from "./modModels";
 import type { ShellRun } from "./shellPrompt";
@@ -47,6 +48,8 @@ export interface NotebookCell {
   cellId: string | null;
   editMode: string;
 }
+
+export type ResultMedia = Omit<MediaRef, "ref"> & { url: string };
 
 export interface SharedFile {
   name: string;
@@ -281,6 +284,7 @@ export interface ChatMessage {
   labelOnly: boolean;
   rawOutput: boolean;
   result: string | null;
+  resultMedia: ResultMedia[] | null;
   resume: Resume | null;
   ephemeral: boolean;
   attachments: string[] | null;
@@ -532,6 +536,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   labelOnly: false,
   rawOutput: false,
   result: null,
+  resultMedia: null,
   resume: null,
   ephemeral: false,
   attachments: null,

@@ -376,6 +376,7 @@
   });
 
   let composer = $state<Composer | null>(null);
+  let messageList = $state<MessageList | null>(null);
   let lastSelection = "";
 
   const composerFree = () => !chat.sideOpen && !chat.viewOnly && !dialogOpen;
@@ -419,6 +420,15 @@
       },
       copy: (text) => copyText(text),
       selection: () => lastSelection,
+      view: (agentId) => {
+        if (agentId === null) return true;
+        const toolUseId = chat.taskTools.get(agentId);
+        const row = chat.messages.find((item) => item.role === "agent" && item.toolUseId === toolUseId);
+        if (!row) return false;
+        chat.expansion.set(row.id, true);
+        void messageList?.reveal(row.id);
+        return true;
+      },
       pickSuggestion,
     };
     mods.host = host;
@@ -574,6 +584,7 @@
     >
       {#key viewKey}
         <MessageList
+          bind:this={messageList}
           column={!settings.chatFullWidth}
           messages={chat.view}
           pendingToolIds={chat.runningView}
@@ -673,6 +684,7 @@
       {/snippet}
       <Composer
         {band}
+        mods={chat.mods}
         column={!settings.chatFullWidth}
         bind:this={composer}
         ghost={chat.sideOpen ? null : chat.mods.suggestion}

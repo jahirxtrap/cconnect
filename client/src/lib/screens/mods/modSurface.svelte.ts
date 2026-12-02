@@ -46,6 +46,7 @@ export interface ModHost {
   suggest: (text: string) => boolean;
   copy: (text: string) => Promise<boolean>;
   selection: () => string;
+  view: (agentId: string | null) => boolean;
   pickSuggestion: SuggestionPicker | null;
 }
 
@@ -362,6 +363,8 @@ export class ModSurface {
         const text = host?.selection() ?? "";
         return text ? { text } : {};
       }
+      case "view":
+        return { shown: host?.view(request.agentId) ?? false };
     }
   }
 

@@ -1,5 +1,8 @@
 import type * as Contract from "$lib/contract/chatEvents";
+import { joined } from "$lib/data/format";
+import type { ModNotice } from "$lib/data/modModels";
 import type { SessionInfo } from "$lib/data/models";
+import { t } from "$lib/i18n/index.svelte";
 import { settings } from "$lib/data/settings.svelte";
 import { isMobile, isTauri } from "$lib/platform";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
@@ -22,6 +25,14 @@ export const AWAITING_TITLES: Record<Contract.InteractionRequest["awaiting"], st
 const ACTION_TYPE = "interaction";
 const MAX_ACTIONS = 3;
 
+interface Booked {
+  timer: ReturnType<typeof setTimeout>;
+  source: string;
+  untilBack: boolean;
+}
+
+const bookingKey = (source: string, key: string) => `${source}\n${key}`;
+
 class Notifier {
   granted = $state(false);
 
@@ -30,6 +41,8 @@ class Notifier {
   #activate: ((chat: ChatState) => void) | null = null;
   #reveal: ((session: SessionInfo, environmentId: string | null) => void) | null = null;
   #actions: NotificationAction[] = [];
+  #booked = new Map<string, Booked>();
+  #unkeyed = 0;
 
   start(
     onActivate: (chat: ChatState) => void,
@@ -37,7 +50,10 @@ class Notifier {
   ) {
     this.#activate = onActivate;
     this.#reveal = onReveal;
-    const update = () => (this.#foreground = document.visibilityState === "visible" && document.hasFocus());
+    const update = () => {
+      this.#foreground = document.visibilityState === "visible" && document.hasFocus();
+      if (this.#foreground) this.#dropUntilBack();
+    };
     update();
     document.addEventListener("visibilitychange", update);
     window.addEventListener("focus", () => {
@@ -83,6 +99,42 @@ class Notifier {
       notification.close();
       this.#open();
     };
+  }
+
+  book(notice: ModNotice, source: ChatState, inApp: (title: string, text: string) => void) {
+    const id = bookingKey(notice.source, notice.key ?? `#${++this.#unkeyed}`);
+    this.#drop(id);
+    const title = joined(t("NOTIF_MOD", notice.plugin ?? notice.source), notice.title !== notice.plugin && notice.title);
+    const raise = () => {
+      this.#booked.delete(id);
+      if (this.#foreground) inApp(title, notice.text);
+      else void this.notify(title, notice.text, source);
+    };
+    const due = notice.at ?? (notice.delayMs !== null ? Date.now() + notice.delayMs : null);
+    if (due === null || due <= Date.now()) {
+      raise();
+      return;
+    }
+    this.#booked.set(id, { timer: setTimeout(raise, due - Date.now()), source: notice.source, untilBack: notice.untilBack });
+  }
+
+  cancel(source: string, key: string | null) {
+    if (key !== null) {
+      this.#drop(bookingKey(source, key));
+      return;
+    }
+    for (const [id, booked] of this.#booked) if (booked.source === source) this.#drop(id);
+  }
+
+  #drop(id: string) {
+    const booked = this.#booked.get(id);
+    if (!booked) return;
+    clearTimeout(booked.timer);
+    this.#booked.delete(id);
+  }
+
+  #dropUntilBack() {
+    for (const [id, booked] of this.#booked) if (booked.untilBack) this.#drop(id);
   }
 
   async refresh() {

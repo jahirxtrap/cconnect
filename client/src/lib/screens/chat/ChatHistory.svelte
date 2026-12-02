@@ -107,6 +107,7 @@
             onAfterSelect();
           },
         })}
+      onCloseResident={() => edits.closeResident(session)}
       onDelete={() => edits.remove(session)}
       trash={chat.trashEnabled}
       onMove={settings.lockedProject ? null : (preset) => (edits.moving = { session, preset })}

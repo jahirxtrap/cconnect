@@ -180,6 +180,10 @@ export const createSessionsApi = (http: HttpClient) => ({
     return (await http.delete(`/sessions/${sessionId}`, { project })) !== null;
   },
 
+  async closeResident(sessionId: string): Promise<boolean> {
+    return (await http.post(`/sessions/${sessionId}/resident/close`, {})) !== null;
+  },
+
   async rename(sessionId: string, project: string, title: string): Promise<boolean> {
     return (await http.post(`/sessions/${sessionId}/rename`, { project, title })) !== null;
   },

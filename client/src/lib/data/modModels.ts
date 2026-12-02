@@ -13,6 +13,8 @@ export const MOD_COMPONENTS = [
   "ToolGroup",
   "CommandOutput",
   "AskUserQuestion",
+  "Placed",
+  "CommandRow",
   "Theme",
 ] as const;
 
@@ -209,9 +211,17 @@ export interface ModState {
   focusRequestedId: string | null;
   status: ModStatus[];
   commands: ModCommand[];
+  placed: ModPlaced[];
 }
 
-export type ModRequestKind = "prompt_fill" | "prompt_suggest" | "prompt_read" | "copy" | "selection";
+export interface ModPlaced {
+  plugin: string;
+  id: string;
+  requestId: string;
+  afterUuid: string | null;
+}
+
+export type ModRequestKind = "prompt_fill" | "prompt_suggest" | "prompt_read" | "copy" | "selection" | "view";
 
 export type ModFillMode = "replace" | "append" | "insert";
 
@@ -220,6 +230,7 @@ export interface ModRequest {
   kind: ModRequestKind;
   text: string;
   mode: ModFillMode;
+  agentId: string | null;
 }
 
 export interface ModSiteTarget {
@@ -241,6 +252,17 @@ export interface ModToast {
   id: number;
   plugin: string | null;
   text: string;
+}
+
+export interface ModNotice {
+  plugin: string | null;
+  source: string;
+  title: string | null;
+  text: string;
+  key: string | null;
+  delayMs: number | null;
+  at: number | null;
+  untilBack: boolean;
 }
 
 export interface ModActionFields {
@@ -286,9 +308,10 @@ export const emptyModState = (): ModState => ({
   focusRequestedId: null,
   status: [],
   commands: [],
+  placed: [],
 });
 
-const REQUEST_KINDS: ModRequestKind[] = ["prompt_fill", "prompt_suggest", "prompt_read", "copy", "selection"];
+const REQUEST_KINDS: ModRequestKind[] = ["prompt_fill", "prompt_suggest", "prompt_read", "copy", "selection", "view"];
 const FILL_MODES: ModFillMode[] = ["replace", "append", "insert"];
 
 export const toModComponent = (value: unknown): ModComponent =>
@@ -309,7 +332,7 @@ export const toModRequest = (raw: Wire): ModRequest | null => {
   const kind = REQUEST_KINDS.find((item) => item === raw.kind);
   if (!id || !kind) return null;
   const mode = FILL_MODES.find((item) => item === raw.mode) ?? "replace";
-  return { id, kind, text: string(raw, "text") ?? "", mode };
+  return { id, kind, text: string(raw, "text") ?? "", mode, agentId: string(raw, "agent_id") };
 };
 
 const KEY_NAMES: Record<string, string> = {
@@ -604,4 +627,13 @@ export const toModState = (raw: Wire): ModState => ({
   commands: (Array.isArray(raw.commands) ? raw.commands : [])
     .map(toModCommand)
     .filter((command): command is ModCommand => command !== null),
+  placed: (Array.isArray(raw.placed) ? raw.placed : [])
+    .map(record)
+    .filter((row): row is Wire => row !== null && !!string(row, "request_id"))
+    .map((row) => ({
+      plugin: string(row, "plugin") ?? "",
+      id: string(row, "id") ?? "",
+      requestId: string(row, "request_id") ?? "",
+      afterUuid: string(row, "after_uuid"),
+    })),
 });

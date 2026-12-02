@@ -38,6 +38,8 @@ export type ChatEvent =
   | Mods
   | Commands
   | ModToast
+  | ModNotify
+  | ModNotifyCancel
   | ModInvalidate
   | ModTree
   | ModReply
@@ -257,9 +259,14 @@ export interface ToolUse {
   mcp?: boolean | null;
   input?: string | null;
   result?: string | null;
+  result_media?: ResultMedia[] | null;
   ms?: number | null;
   query?: QueryCall | null;
   statements?: QueryStatement[] | null;
+}
+export interface ResultMedia {
+  ref: string;
+  kind: "image" | "pdf";
 }
 export interface QueryCall {
   connection: string;
@@ -310,6 +317,7 @@ export interface ToolResult {
   type: "tool_result";
   tool_use_id?: string | null;
   content?: string | null;
+  media?: ResultMedia[] | null;
   ms?: number | null;
   is_error?: boolean | null;
   blocked_by?: string | null;
@@ -627,10 +635,17 @@ export interface Mods {
   commands: {
     [k: string]: unknown;
   }[];
+  placed?: PlacedRow[];
 }
 export interface StatusLine {
   plugin: string;
   text?: string | null;
+}
+export interface PlacedRow {
+  plugin: string;
+  id: string;
+  request_id: string;
+  after_uuid?: string | null;
 }
 export interface Commands {
   seq?: number | null;
@@ -653,6 +668,32 @@ export interface ModToast {
   plugin?: string | null;
   text: string;
   timeout_ms?: number | null;
+}
+export interface ModNotify {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "mod_notify";
+  plugin?: string | null;
+  source: string;
+  title?: string | null;
+  text: string;
+  key?: string | null;
+  delay_ms?: number | null;
+  at?: number | null;
+  until_back?: boolean;
+}
+export interface ModNotifyCancel {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "mod_notify_cancel";
+  source: string;
+  key?: string | null;
 }
 export interface ModInvalidate {
   seq?: number | null;
@@ -710,6 +751,7 @@ export interface ModRequest {
   text?: string | null;
   mode?: string | null;
   plugin?: string | null;
+  agent_id?: string | null;
 }
 export interface ModFocus {
   seq?: number | null;

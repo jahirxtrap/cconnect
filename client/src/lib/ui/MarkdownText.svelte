@@ -27,6 +27,7 @@
   import { gridHeight } from "./gridHeight";
   import { linkOwner, OWN_LINKS } from "./linkOwner";
   import MarkdownImage from "./MarkdownImage.svelte";
+  import { MEDIA_ROW_CLASS } from "./mediaFrame";
   import { menuPointOf, type SharedMenuHandler } from "./menuSurface";
   import { hscrollbar } from "./scrollbar";
 
@@ -202,7 +203,7 @@
     {#if part.kind === "code"}
       <CodeBlock code={part.code} lang={part.lang} />
     {:else if part.kind === "images"}
-      <div use:gridHeight class="flex w-full flex-wrap justify-center gap-(--chat-gap-sm)">
+      <div use:gridHeight class={MEDIA_ROW_CLASS}>
         {#each part.items as image (image.url)}
           <MarkdownImage url={image.url} alt={image.alt} onOpen={open} />
         {/each}

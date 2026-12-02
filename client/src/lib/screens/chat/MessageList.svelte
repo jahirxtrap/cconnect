@@ -13,6 +13,7 @@
   import ModInline from "$lib/screens/mods/ModInline.svelte";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
+  import type { ModPlaced } from "$lib/data/modModels";
   import type { BlockExpansion } from "./blockExpansion.svelte";
   import ChatScroller from "./ChatScroller.svelte";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
@@ -24,6 +25,9 @@
   import { rowSite } from "./blocks/rowSite";
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import { runSummary, toolRuns, type ToolRun } from "./toolRuns";
+
+  const PLACED_START = "";
+  const PLACED_END = "\n";
 
   interface Visibility {
     thinking: string;
@@ -197,6 +201,17 @@
 
   let openGroups = $state<Record<string, boolean>>({});
 
+  const placedRows = $derived.by(() => {
+    const placed = mods?.state.surface ? mods.state.placed : [];
+    const anchors = new Map(visible.filter((item) => item.uuid).map((item) => [item.uuid, String(item.id)] as const));
+    const rows = new Map<string, ModPlaced[]>();
+    for (const row of placed) {
+      const at = row.afterUuid === null ? PLACED_START : (anchors.get(row.afterUuid) ?? PLACED_END);
+      rows.set(at, [...(rows.get(at) ?? []), row]);
+    }
+    return rows;
+  });
+
   const runs = $derived(mods?.state.surface ? toolRuns(visible) : []);
   const runOf = $derived(new Map(runs.flatMap((run) => run.members.map((id) => [id, run] as const))));
 
@@ -257,6 +272,12 @@
   };
 
   let scroller = $state<ChatScroller | null>(null);
+
+  export const reveal = async (id: number) => {
+    await tick();
+    const node = scroller?.find(`[data-mid="${id}"]`);
+    if (node) scroller?.bringToTop(node);
+  };
   let lastId: number | null = null;
   let headId: number | null = null;
   let shownSession: string | null = untrack(() => sessionId);
@@ -335,6 +356,18 @@
   });
 </script>
 
+{#snippet nothing(_shown: Record<string, unknown>)}{/snippet}
+
+{#snippet placedAt(anchor: string)}
+  {#if mods}
+    {#each placedRows.get(anchor) ?? [] as placed (placed.requestId)}
+      <div class={mods.tree("Placed", placed.requestId) ? "pt-(--chat-gap-sm)" : ""}>
+        <ModInline {mods} component="Placed" instanceId={placed.requestId} props={{ id: placed.id, plugin: placed.plugin }} engine={nothing} inset />
+      </div>
+    {/each}
+  {/if}
+{/snippet}
+
 {#snippet row(item: ChatMessage, index: number, separated: boolean)}
   <MessageItem
     message={item}
@@ -372,6 +405,7 @@
     {#if !visible.length && onEarlier}
       <ChatSeparator {onEarlier} loading={earlierLoading} />
     {/if}
+    {@render placedAt(PLACED_START)}
     {#each visible as item, index (item.id)}
       {@const run = runOf.get(item.id)}
       {#if !run || !groupHides(run, item.id)}
@@ -414,7 +448,9 @@
           {/if}
         </div>
       {/if}
+      {@render placedAt(String(item.id))}
     {/each}
+    {@render placedAt(PLACED_END)}
     {#if status}
       {@const before = visible.at(-1)?.role ?? null}
       <div

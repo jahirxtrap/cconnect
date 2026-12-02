@@ -143,6 +143,8 @@ ModComponent = Literal[
     "ToolGroup",
     "CommandOutput",
     "AskUserQuestion",
+    "Placed",
+    "CommandRow",
     "Theme",
 ]
 

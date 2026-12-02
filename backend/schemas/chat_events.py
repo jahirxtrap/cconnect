@@ -104,6 +104,18 @@ class StatusLine(Shape):
     text: Optional[str] = None
 
 
+class ResultMedia(Shape):
+    ref: str
+    kind: Literal["image", "pdf"]
+
+
+class PlacedRow(Shape):
+    plugin: str
+    id: str
+    request_id: str
+    after_uuid: Optional[str] = None
+
+
 class InteractionOption(Shape):
     id: str
     label: Optional[str] = None
@@ -223,6 +235,7 @@ class ToolUse(Event):
     mcp: Optional[bool] = None
     input: Optional[str] = None
     result: Optional[str] = None
+    result_media: Optional[list[ResultMedia]] = None
     ms: Optional[int] = None
     query: Optional[QueryCall] = None
     statements: Optional[list[QueryStatement]] = None
@@ -232,6 +245,7 @@ class ToolResult(Event):
     type: Literal["tool_result"]
     tool_use_id: Optional[str] = None
     content: Optional[str] = None
+    media: Optional[list[ResultMedia]] = None
     ms: Optional[int] = None
     is_error: Optional[bool] = None
     blocked_by: Optional[str] = None
@@ -432,6 +446,7 @@ class Mods(Event):
     focus_requested_id: Optional[str] = None
     status: list[StatusLine]
     commands: list[dict]
+    placed: list[PlacedRow] = []
 
 
 class Commands(Event):
@@ -444,6 +459,24 @@ class ModToast(Event):
     plugin: Optional[str] = None
     text: str
     timeout_ms: Optional[int] = None
+
+
+class ModNotify(Event):
+    type: Literal["mod_notify"]
+    plugin: Optional[str] = None
+    source: str
+    title: Optional[str] = None
+    text: str
+    key: Optional[str] = None
+    delay_ms: Optional[int] = None
+    at: Optional[int] = None
+    until_back: bool = False
+
+
+class ModNotifyCancel(Event):
+    type: Literal["mod_notify_cancel"]
+    source: str
+    key: Optional[str] = None
 
 
 class ModInvalidate(Event):
@@ -475,6 +508,7 @@ class ModRequest(Event):
     text: Optional[str] = None
     mode: Optional[str] = None
     plugin: Optional[str] = None
+    agent_id: Optional[str] = None
 
 
 class ModFocus(Event):
@@ -674,7 +708,7 @@ ChatEvent = Annotated[
         AssistantText, Thinking, Working, ToolUse, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, Hook, Notification, Notice, Mods, Commands,
-        ModToast, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
+        ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
         PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, RateLimit, Cache, Anchor,
         Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, ShellOutput, ShellExit, HistoryChunk, Tail,
         InteractionRequest, InteractionResolved, Pong,
