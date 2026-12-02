@@ -11,7 +11,7 @@ pub(crate) const PROFILE_STORE: [u8; 16] = *b"cconnect-browser";
 #[cfg(windows)]
 const PROFILE_DATA: &str = "EBWebView/Default";
 #[cfg(windows)]
-const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SkiaGraphite";
 const STATE_EVENT: &str = "browser-state";
 const OPEN_EVENT: &str = "browser-open";
 const PICKED_EVENT: &str = "browser-picked";
@@ -737,20 +737,17 @@ fn profiled<R: Runtime>(
     {
         let bypass = proxy.bypass_hosts().join(";");
         let arguments = match proxy.mode.as_str() {
-            "none" => Some(format!("{WEBVIEW_ARGUMENTS} --no-proxy-server")),
-            "manual" if !proxy.url.trim().is_empty() => Some(match bypass.is_empty() {
+            "none" => format!("{WEBVIEW_ARGUMENTS} --no-proxy-server"),
+            "manual" if !proxy.url.trim().is_empty() => match bypass.is_empty() {
                 true => format!("{WEBVIEW_ARGUMENTS} --proxy-server={}", proxy.url.trim()),
                 false => format!(
                     "{WEBVIEW_ARGUMENTS} --proxy-server={} --proxy-bypass-list={bypass}",
                     proxy.url.trim()
                 ),
-            }),
-            _ => None,
+            },
+            _ => format!("{WEBVIEW_ARGUMENTS} --autoplay-policy=no-user-gesture-required"),
         };
-        Ok(match arguments {
-            Some(arguments) => builder.additional_browser_args(&arguments),
-            None => builder,
-        })
+        Ok(builder.additional_browser_args(&arguments))
     }
     #[cfg(not(windows))]
     {

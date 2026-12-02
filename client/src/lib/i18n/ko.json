@@ -249,7 +249,7 @@
   "AUTO_COMPACT": "자동 압축",
   "AUTO_COMPACT_DESC": "대화가 컨텍스트 창을 가득 채우면 압축합니다",
   "AUTO_COMPACT_WINDOW": "압축 시점",
-  "AUTO_COMPACT_WINDOW_DESC": "압축하기 전에 컨텍스트를 얼마나 채울지 정합니다. 기본적으로 모델의 컨텍스트 창을 따릅니다",
+  "AUTO_COMPACT_WINDOW_DESC": "압축하기 전에 컨텍스트를 얼마나 채울지 정합니다. 기본적으로 Claude Code가 모델마다 정합니다",
   "PRIVACY": "개인정보 보호",
   "PRIVACY_SUMMARY": "이 컴퓨터 밖으로 전송되는 정보",
   "REMOTE_CONTROL": "원격 제어",

@@ -249,7 +249,7 @@
   "AUTO_COMPACT": "自動コンパクト化",
   "AUTO_COMPACT_DESC": "コンテキストウィンドウがいっぱいになると、会話を要約して短くします",
   "AUTO_COMPACT_WINDOW": "コンパクト化するタイミング",
-  "AUTO_COMPACT_WINDOW_DESC": "コンテキストがどこまで埋まったら要約するか。デフォルトではモデルのウィンドウに従います",
+  "AUTO_COMPACT_WINDOW_DESC": "コンテキストがどこまで埋まったら要約するか。デフォルトでは Claude Code がモデルごとに決めます",
   "PRIVACY": "プライバシー",
   "PRIVACY_SUMMARY": "このマシンから送信される情報",
   "REMOTE_CONTROL": "リモートコントロール",

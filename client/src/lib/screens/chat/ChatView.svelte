@@ -745,6 +745,7 @@
       streamTokens={chat.effectiveStreamTokens}
       contextTokens={chat.contextView}
       cache={resident ? chat.cacheView : null}
+      autoCompact={chat.autoCompact}
       compactWindow={chat.compactWindow}
       requestBytes={chat.requestView}
       mediaBytes={chat.mediaView}

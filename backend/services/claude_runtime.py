@@ -1273,6 +1273,7 @@ async def run_prompt(
     first_chunk_pending: set[int] = set()
     streamed_text: dict[int, str] = {}
     streamed_sent: dict[int, int] = {}
+    streamed_agents: set[str] = set()
     compacting_shown = False
 
     retrying = False
@@ -1353,6 +1354,7 @@ async def run_prompt(
                         streamed_sent[idx] = safe
                     if parent:
                         event["parent"] = parent
+                        streamed_agents.add(parent)
                     yield event
             elif isinstance(message, AssistantMessage):
                 if not parent:
@@ -1372,7 +1374,8 @@ async def run_prompt(
                             tool_calls.remember(_bid, tool=getattr(_b, "name", None), input=getattr(_b, "input", None))
                             if _bid:
                                 tool_started[_bid] = loop.time()
-                    for event in _blocks_to_events(message.content, vis(), skip_streamed=partial, hidden_tool_ids=hidden_tool_ids):
+                    streamed = partial and (not parent or parent in streamed_agents)
+                    for event in _blocks_to_events(message.content, vis(), skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids):
                         if parent:
                             event["parent"] = parent
                         yield event

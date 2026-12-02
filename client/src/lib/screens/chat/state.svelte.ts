@@ -274,6 +274,7 @@ export class ChatState {
   todos = $state<TodoItem[]>([]);
   contextTokens = $state<number | null>(null);
   promptCache = $state<PromptCache | null>(null);
+  autoCompact = $state(true);
   compactWindow = $state<number | null>(null);
   requestBytes = $state<number | null>(null);
   mediaBytes = $state<number | null>(null);
@@ -1952,7 +1953,8 @@ export class ChatState {
       this.effort = snapshot.effort;
       this.permissionMode = snapshot.permissionMode;
       this.streamTokens = snapshot.streaming;
-      this.compactWindow = snapshot.autoCompact ? snapshot.autoCompactWindow : null;
+      this.autoCompact = snapshot.autoCompact;
+      this.compactWindow = snapshot.autoCompactWindow;
       this.modsState = snapshot.modSurfaces !== true ? "off" : snapshot.persistentSessions ? "ready" : "needs_persistent";
       if (snapshot.modSurfaces === false) this.mods.applyState(emptyModState());
       this.list?.applySettings(snapshot);

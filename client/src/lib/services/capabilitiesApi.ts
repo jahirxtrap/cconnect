@@ -46,6 +46,7 @@ export interface ModelOption {
   resolvedModel: string;
   effortLevels: string[];
   contextWindow: number | null;
+  compactAt: number | null;
   fastMode: boolean;
   autoMode: boolean;
 }
@@ -105,6 +106,7 @@ interface ModelWire {
   resolved_model?: string;
   effort_levels?: string[];
   context_window?: number | null;
+  compact_at?: number | null;
   fast_mode?: boolean;
   auto_mode?: boolean;
 }
@@ -191,8 +193,17 @@ export const commandIn = (commands: CommandOption[], text: string): CommandOptio
   );
 };
 
-export const contextWindowFor = (capabilities: Capabilities | null, model: string): number | null =>
-  capabilities?.models.find((item) => item.id === model)?.contextWindow ?? null;
+export const contextLimitFor = (
+  capabilities: Capabilities | null,
+  model: string,
+  autoCompact: boolean,
+  compactWindow: number | null,
+): number | null => {
+  const found = capabilities?.models.find((item) => item.id === model);
+  const window = found?.contextWindow ?? null;
+  if (window === null || !autoCompact) return window;
+  return compactWindow !== null ? Math.min(window, compactWindow) : (found?.compactAt ?? window);
+};
 
 export const createCapabilitiesApi = (http: HttpClient) => ({
   async versionInfo(): Promise<VersionInfo | null> {
@@ -217,6 +228,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
           resolvedModel: model.resolved_model ?? "",
           effortLevels: model.effort_levels ?? [],
           contextWindow: model.context_window ?? null,
+          compactAt: model.compact_at ?? null,
           fastMode: model.fast_mode === true,
           autoMode: model.auto_mode === true,
         })),

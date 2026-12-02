@@ -249,7 +249,7 @@
   "AUTO_COMPACT": "Automatisch verdichten",
   "AUTO_COMPACT_DESC": "Die Unterhaltung verdichten, wenn sie das Kontextfenster füllt",
   "AUTO_COMPACT_WINDOW": "Verdichten bei",
-  "AUTO_COMPACT_WINDOW_DESC": "Wie viel vom Kontext sich füllt, bevor verdichtet wird. Standardmäßig richtet sich das nach dem Fenster des Modells",
+  "AUTO_COMPACT_WINDOW_DESC": "Wie viel vom Kontext sich füllt, bevor verdichtet wird. Standardmäßig legt Claude Code das für jedes Modell fest",
   "PRIVACY": "Datenschutz",
   "PRIVACY_SUMMARY": "Was diesen Rechner verlässt",
   "REMOTE_CONTROL": "Fernsteuerung",

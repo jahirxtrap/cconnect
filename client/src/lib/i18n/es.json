@@ -249,7 +249,7 @@
   "AUTO_COMPACT": "Compactado automático",
   "AUTO_COMPACT_DESC": "Condensa la conversación cuando llena la ventana de contexto",
   "AUTO_COMPACT_WINDOW": "Compactar al llegar a",
-  "AUTO_COMPACT_WINDOW_DESC": "Cuánto contexto se llena antes de condensarlo. Por defecto sigue la ventana del modelo",
+  "AUTO_COMPACT_WINDOW_DESC": "Cuánto contexto se llena antes de condensarlo. Por defecto lo elige Claude Code para cada modelo",
   "PRIVACY": "Privacidad",
   "PRIVACY_SUMMARY": "Qué sale de esta máquina",
   "REMOTE_CONTROL": "Control remoto",

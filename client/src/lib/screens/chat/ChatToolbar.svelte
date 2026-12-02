@@ -7,7 +7,7 @@
   import type { PromptCache } from "$lib/data/promptCache";
   import type { LimitWindow } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
-  import { contextWindowFor, effortLevelsFor, optionLabel, type Capabilities } from "$lib/services/capabilitiesApi";
+  import { contextLimitFor, effortLevelsFor, optionLabel, type Capabilities } from "$lib/services/capabilitiesApi";
   import { accountIcon } from "$lib/ui/accountIcon";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSlider from "$lib/ui/MenuSlider.svelte";
@@ -44,6 +44,7 @@
     simpleMode: boolean;
     contextTokens: number | null;
     cache: PromptCache | null;
+    autoCompact: boolean;
     compactWindow: number | null;
     requestBytes: number | null;
     mediaBytes: number | null;
@@ -77,6 +78,7 @@
     simpleMode,
     contextTokens,
     cache,
+    autoCompact,
     compactWindow,
     requestBytes,
     mediaBytes,
@@ -127,10 +129,7 @@
 
   const modelsAvailable = $derived((capabilities?.models.length ?? 0) > 0);
   const modelLabel = $derived(optionLabel(capabilities?.models, model));
-  const modelWindow = $derived(contextWindowFor(capabilities, model));
-  const contextWindow = $derived(
-    modelWindow !== null && compactWindow !== null ? Math.min(modelWindow, compactWindow) : modelWindow,
-  );
+  const contextWindow = $derived(contextLimitFor(capabilities, model, autoCompact, compactWindow));
   const permissionLabel = $derived(optionLabel(capabilities?.permissionModes, permissionMode));
   const permission = $derived(permissionStyle(permissionMode));
   const serverPermission = $derived(capabilities?.defaults.permissionMode ?? "");

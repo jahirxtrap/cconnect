@@ -312,6 +312,18 @@ def _valid(value: Any, expected: type) -> bool:
     return isinstance(value, expected) and (expected is bool or not isinstance(value, bool))
 
 
+def compact_basis() -> str:
+    """The settings the CLI's auto-compact threshold follows, as one comparable string."""
+    data = _read()
+    per_model = data.get("modelSettings")
+    windows = {
+        model: entry.get("autoCompactWindow")
+        for model, entry in (per_model.items() if isinstance(per_model, dict) else [])
+        if isinstance(entry, dict) and "autoCompactWindow" in entry
+    }
+    return json.dumps([data.get("autoCompactEnabled"), data.get("autoCompactWindow"), windows], sort_keys=True)
+
+
 def _stored(key: str) -> Any:
     defn = SETTINGS[key]
     value = defn.read(_read()) if defn.read else lookup(_read(), defn.json_key)

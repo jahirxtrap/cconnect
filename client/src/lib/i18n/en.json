@@ -249,7 +249,7 @@
   "AUTO_COMPACT": "Automatic compaction",
   "AUTO_COMPACT_DESC": "Condense the conversation when it fills the context window",
   "AUTO_COMPACT_WINDOW": "Compact at",
-  "AUTO_COMPACT_WINDOW_DESC": "How much of the context fills before it is condensed. By default it follows the model's window",
+  "AUTO_COMPACT_WINDOW_DESC": "How much of the context fills before it is condensed. By default Claude Code picks it for each model",
   "PRIVACY": "Privacy",
   "PRIVACY_SUMMARY": "What leaves this machine",
   "REMOTE_CONTROL": "Remote control",
