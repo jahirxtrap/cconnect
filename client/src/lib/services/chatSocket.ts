@@ -191,6 +191,7 @@ export type ServerEvent =
       requestBytes: number | null;
       mediaBytes: number | null;
     }
+  | { type: "compact_limit"; model: string; compactAt: number | null }
   | { type: "rate_limit"; windows: LimitWindow[] }
   | { type: "cache"; cache: PromptCache | null }
   | { type: "anchor"; uuid: string }
@@ -1089,6 +1090,8 @@ export class ChatSocket {
           requestBytes: event.request_bytes ?? null,
           mediaBytes: event.media_bytes ?? null,
         };
+      case "compact_limit":
+        return { type: "compact_limit", model: event.model, compactAt: event.compact_at ?? null };
       case "rate_limit":
         return {
           type: "rate_limit",

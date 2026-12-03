@@ -216,16 +216,12 @@ async def login_expiry(account_id: str) -> Optional[str]:
     return expires
 
 
-def cli_config_file() -> Path:
-    configured = os.environ.get("CLAUDE_CONFIG_DIR")
-    return (Path(configured) if configured else Path.home()) / _IDENTITY_FILE
-
-
 def _claude_json(account_id: Optional[str]) -> Path:
     own = identity_file(account_id)
     if own.is_file() or config_dir(account_id):
         return own
-    return cli_config_file()
+    configured = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(configured) / ".claude.json" if configured else Path.home() / ".claude.json"
 
 
 def _credentials(account_id: Optional[str]) -> dict:

@@ -36,6 +36,7 @@ _MIN_OUTPUT_TOKENS = 1024
 CHANNEL_ENV = "CCONNECT_CHANNEL"
 _CLI_DIAGNOSTIC_MARKERS = ("[ede_diagnostic]", "[session_crash]")
 _TURN_CLOCK_SKEW_MS = 5000
+_USAGE_TIMEOUT = 15.0
 _LIVE_MARK = ("model", "permission_mode")
 _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error", "no_response")
 
@@ -862,6 +863,20 @@ class CliControls:
         return True
 
 
+async def _compact_limit(resident: Any, transport: Any, account: Optional[str]) -> Optional[dict]:
+    client = getattr(resident, "client", None)
+    try:
+        if client is not None:
+            usage = await asyncio.wait_for(client.get_context_usage(), _USAGE_TIMEOUT)
+        elif transport is not None:
+            usage = await transport.ask("get_context_usage", _USAGE_TIMEOUT)
+        else:
+            return None
+    except Exception:
+        return None
+    return await asyncio.to_thread(cli_info.observe_compact, account, usage)
+
+
 async def _connect_resident(resident, options) -> None:
     async with resident.connecting:
         if resident.connected:
@@ -1304,6 +1319,7 @@ async def run_prompt(
     lazy = None
     try:
         current_sid: str | None = None
+        transport = None
         if resident is not None:
             resident.bind(persistent_sessions.TurnBinding(emit, ask_user, vis, request_compact, reload, session_info))
             source = _resident_stream(resident, options, prompt_arg, on_transport, adopt, retune)
@@ -1312,7 +1328,6 @@ async def run_prompt(
             lazy = await mcp_lazy.open_for(options, lambda: current_sid or resume)
             if lazy is not None:
                 options = lazy.apply(options)
-            transport = None
             if on_transport is not None:
                 try:
                     transport = control_requests.Answering(
@@ -1518,6 +1533,10 @@ async def run_prompt(
                     yield limits
             elif isinstance(message, ResultMessage):
                 awaiting_cycle = True
+                if getattr(message, "duration_api_ms", 0):
+                    limit = await _compact_limit(resident, transport, account)
+                    if limit is not None:
+                        yield limit
                 for ev in _flush_users(getattr(message, "session_id", None) or current_sid):
                     yield ev
                 if seed is not None and drain is not None and not seed.get("taken"):

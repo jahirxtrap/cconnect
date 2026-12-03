@@ -16,7 +16,6 @@ _CONFIG_FOLDERS = ("commands", "skills", "agents", "output-styles")
 _OWN_KEYS = ("models", "account", "fast_mode_state", "fast_mode_disabled_reason")
 _BUILTIN_KEYS = ("available_output_styles", "agents", "commands")
 _BUILTINS = "builtins"
-_SERVER_COMPACTS = "autoCompactWindowsCache"
 
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
@@ -24,7 +23,7 @@ _shared: tuple[tuple, dict[str, Any]] = ((), {})
 _shared_reading: Optional[asyncio.Task] = None
 _generation = 0
 _windows: dict[str, int] = {}
-_compacts: dict[str, int] = {}
+_compacts: dict[str, dict[str, int]] = {}
 _compact_basis = ""
 _warm_tasks: set[asyncio.Task] = set()
 _provider_models: dict[str, list[dict]] = {}
@@ -45,8 +44,9 @@ def load_windows() -> None:
     if not isinstance(cached, dict):
         return
     _windows.update(_sizes(cached.get("windows")))
-    if cached.get("basis") == cli_settings.compact_basis():
-        _compacts.update(_sizes(cached.get("compacts")))
+    compacts = cached.get("compacts")
+    if cached.get("basis") == cli_settings.compact_basis() and isinstance(compacts, dict):
+        _compacts.update({account: _sizes(models) for account, models in compacts.items() if isinstance(models, dict)})
         _compact_basis = cached["basis"]
 
 
@@ -61,25 +61,32 @@ def _save_windows() -> None:
         logger.warning("could not persist context windows")
 
 
-def _server_compacts() -> list:
-    from services import accounts
-
-    found = []
-    for file in (accounts.identity_file(accounts.default_account()), accounts.cli_config_file()):
-        try:
-            data = json.loads(file.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = None
-        found.append(data.get(_SERVER_COMPACTS) if isinstance(data, dict) else None)
-    return found
-
-
 def _rebase_compacts() -> None:
     global _compact_basis
-    basis = json.dumps([cli_settings.compact_basis(), _server_compacts()], sort_keys=True)
+    basis = cli_settings.compact_basis()
     if basis != _compact_basis:
         _compacts.clear()
         _compact_basis = basis
+
+
+def _compact_at(account: str, model: str) -> Optional[int]:
+    _rebase_compacts()
+    return (_compacts.get(account) or {}).get(model) or None
+
+
+def observe_compact(account: Optional[str], usage: Any) -> Optional[dict]:
+    """The point a chat's CLI condenses at for the model it runs, read after a request to the API."""
+    model = usage.get("model") if isinstance(usage, dict) else None
+    if not isinstance(model, str) or not model:
+        return None
+    threshold = usage.get("autoCompactThreshold") if usage.get("isAutoCompactEnabled") else 0
+    value = threshold if isinstance(threshold, int) and threshold > 0 else 0
+    _rebase_compacts()
+    known = _compacts.setdefault(_target(account), {})
+    if known.get(model) != value:
+        known[model] = value
+        _save_windows()
+    return {"type": "compact_limit", "model": model, "compact_at": value or None}
 
 
 def _options(account: Optional[str] = None, own: bool = False):
@@ -145,15 +152,11 @@ async def _fetch(account: str, stamp: tuple, fresh: bool) -> dict[str, Any]:
 
 
 def _unprobed(listed: list[dict]) -> list[str]:
-    _rebase_compacts()
-    return [
-        entry["id"] for entry in listed
-        if (entry["context_window"] is None and entry["id"] not in _windows) or entry["id"] not in _compacts
-    ]
+    return [entry["id"] for entry in listed if entry["context_window"] is None and entry["id"] not in _windows]
 
 
 async def warm_windows(listed: list[dict], account: Optional[str] = None) -> None:
-    """Probe through one CLI each model's unknown context window and auto-compact threshold."""
+    """Probe through one CLI each model's unknown context window."""
     from claude_agent_sdk import ClaudeSDKClient
 
     missing = _unprobed(listed)
@@ -171,8 +174,6 @@ async def warm_windows(listed: list[dict], account: Optional[str] = None) -> Non
                 size = usage.get("rawMaxTokens") or usage.get("maxTokens")
                 if isinstance(size, int) and size > 0:
                     _windows[model] = size
-                threshold = usage.get("autoCompactThreshold") if usage.get("isAutoCompactEnabled") else 0
-                _compacts[model] = threshold if isinstance(threshold, int) and threshold > 0 else 0
     except Exception as exc:
         logger.warning(f"context windows unavailable: {type(exc).__name__}: {exc}")
     _save_windows()
@@ -354,7 +355,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
         return [
             {**{k: v for k, v in entry.items() if k != "thinking"},
              "effort_levels": levels if entry.get("thinking") else [],
-             "compact_at": _compacts.get(entry["id"]) or None}
+             "compact_at": _compact_at(resolved, entry["id"])}
             for entry in listed
         ]
     if accounts.provider_for(resolved):
@@ -367,7 +368,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
             "resolved_model": entry.get("resolvedModel") or "",
             "effort_levels": _levels(entry),
             "context_window": _windows.get(entry["value"]),
-            "compact_at": _compacts.get(entry["value"]) or None,
+            "compact_at": _compact_at(resolved, entry.get("resolvedModel") or entry["value"]),
             "fast_mode": bool(entry.get("supportsFastMode")),
             "auto_mode": bool(entry.get("supportsAutoMode")),
         }

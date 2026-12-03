@@ -2969,6 +2969,16 @@ export class ChatState {
         this.requestBytes = event.requestBytes;
         this.mediaBytes = event.mediaBytes;
         break;
+      case "compact_limit":
+        if (this.capabilities) {
+          this.capabilities = {
+            ...this.capabilities,
+            models: this.capabilities.models.map((item) =>
+              item.id === event.model || item.resolvedModel === event.model ? { ...item, compactAt: event.compactAt } : item,
+            ),
+          };
+        }
+        break;
       case "cache":
         this.promptCache = event.cache;
         break;

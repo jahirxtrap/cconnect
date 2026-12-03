@@ -202,7 +202,7 @@ export const contextLimitFor = (
   const found = capabilities?.models.find((item) => item.id === model);
   const window = found?.contextWindow ?? null;
   if (window === null || !autoCompact) return window;
-  return compactWindow !== null ? Math.min(window, compactWindow) : (found?.compactAt ?? window);
+  return found?.compactAt ?? (compactWindow !== null ? Math.min(window, compactWindow) : window);
 };
 
 export const createCapabilitiesApi = (http: HttpClient) => ({

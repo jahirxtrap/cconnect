@@ -55,6 +55,7 @@ export type ChatEvent =
   | SessionStarted
   | Result
   | Context
+  | CompactLimit
   | RateLimit
   | Cache
   | Anchor
@@ -872,6 +873,16 @@ export interface Context {
   context_window?: number | null;
   request_bytes?: number | null;
   media_bytes?: number | null;
+}
+export interface CompactLimit {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "compact_limit";
+  model: string;
+  compact_at?: number | null;
 }
 export interface RateLimit {
   seq?: number | null;

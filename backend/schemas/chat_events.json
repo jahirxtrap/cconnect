@@ -1613,6 +1613,90 @@
       "title": "Compact",
       "type": "object"
     },
+    "CompactLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "compact_limit",
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "compact_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "model"
+      ],
+      "title": "CompactLimit",
+      "type": "object"
+    },
     "CompactSummary": {
       "additionalProperties": false,
       "properties": {
@@ -8353,6 +8437,7 @@
       "command": "#/$defs/Command",
       "commands": "#/$defs/Commands",
       "compact": "#/$defs/Compact",
+      "compact_limit": "#/$defs/CompactLimit",
       "compact_summary": "#/$defs/CompactSummary",
       "compacting": "#/$defs/Compacting",
       "compacting_ended": "#/$defs/CompactingEnded",
@@ -8582,6 +8667,9 @@
     },
     {
       "$ref": "#/$defs/Context"
+    },
+    {
+      "$ref": "#/$defs/CompactLimit"
     },
     {
       "$ref": "#/$defs/RateLimit"

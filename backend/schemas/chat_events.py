@@ -582,6 +582,12 @@ class Context(Event):
     media_bytes: Optional[int] = None
 
 
+class CompactLimit(Event):
+    type: Literal["compact_limit"]
+    model: str
+    compact_at: Optional[int] = None
+
+
 class RateLimit(Event):
     type: Literal["rate_limit"]
     windows: list[LimitWindow]
@@ -709,7 +715,7 @@ ChatEvent = Annotated[
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
-        PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, RateLimit, Cache, Anchor,
+        PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor,
         Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, ShellOutput, ShellExit, HistoryChunk, Tail,
         InteractionRequest, InteractionResolved, Pong,
     ],
