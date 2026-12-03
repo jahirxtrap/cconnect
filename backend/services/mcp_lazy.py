@@ -31,7 +31,8 @@ from mcp.server.lowlevel.server import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.shared.exceptions import MCPError
 from mcp.shared.message import ServerMessageMetadata
-from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
+from mcp_types import CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY, PROTOCOL_VERSION_META_KEY
+from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, MODERN_PROTOCOL_VERSIONS
 from pydantic import TypeAdapter
 
 from core.config import PORT
@@ -62,6 +63,11 @@ _LOG_LEVEL = "logging/setLevel"
 _SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 _SKILLS = "skills"
 _SKILLS_LIST = "skills/list"
+_SKILLS_GET = "skills/get"
+_DISCOVER = "server/discover"
+_MODERN = "modern"
+_CALLER_META = (PROTOCOL_VERSION_META_KEY, CLIENT_INFO_META_KEY, CLIENT_CAPABILITIES_META_KEY)
+_CHANGE_STREAMS = ("listChanged", "subscribe")
 _PROBE_TIMEOUT = 10.0
 _VERSION_HEADER = b"mcp-protocol-version"
 _UNSUPPORTED_VERSION = json.dumps({
@@ -285,10 +291,57 @@ async def skills_listed(client: Client) -> Optional[list[Any]]:
     return []
 
 
-async def _skills_of(spec: Spec, env: dict[str, str], cwd: str) -> Optional[list[Any]]:
+async def _modern_list(session: ClientSession, key: str, method: str) -> dict[str, Any]:
+    first: dict[str, Any] = {}
+    items: list[Any] = []
+    cursor = None
+    while True:
+        params = {"cursor": cursor} if cursor else None
+        page = await session.send_request(types.Request[dict[str, Any] | None, str](method=method, params=params), _RAW)
+        first = first or page
+        items.extend(page.get(key) or [])
+        cursor = page.get("nextCursor")
+        if not cursor:
+            return {**{name: value for name, value in first.items() if name != "nextCursor"}, key: items}
+
+
+def _relayable(discovered: types.DiscoverResult) -> dict[str, Any]:
+    wire = _wire(discovered)
+    capabilities = wire.get("capabilities") or {}
+    for name in ("tools", "prompts", "resources"):
+        if isinstance(capabilities.get(name), dict):
+            capabilities[name] = {key: value for key, value in capabilities[name].items() if key not in _CHANGE_STREAMS}
+    return wire
+
+
+async def _modern_snapshot(client: Client) -> Optional[dict[str, Any]]:
+    """What a server with skills answers in the 2026 protocol, replayed to the CLI without starting it."""
+    discovered = client.session.discover_result
+    capabilities = client.server_capabilities
+    if discovered is None or _SKILLS_EXTENSION not in (capabilities.extensions or {}):
+        return None
+    offered = {"tools": capabilities.tools, "prompts": capabilities.prompts, "resources": capabilities.resources}
+    offered["resourceTemplates"] = capabilities.resources
+    snapshot: dict[str, Any] = {_DISCOVER: _relayable(discovered)}
+    for key, method in {**_LISTS, _SKILLS: _SKILLS_LIST}.items():
+        if key != _SKILLS and offered[key] is None:
+            continue
+        try:
+            snapshot[method] = await _modern_list(client.session, key, method)
+        except MCPError as exc:
+            if exc.error.code != types.METHOD_NOT_FOUND:
+                raise
+    return snapshot
+
+
+def _skills_in(modern: Optional[dict[str, Any]]) -> Optional[list[Any]]:
+    return None if modern is None else (modern.get(_SKILLS_LIST) or {}).get(_SKILLS) or []
+
+
+async def _modern_of(spec: Spec, env: dict[str, str], cwd: str) -> Optional[dict[str, Any]]:
     try:
         async with _modern(spec, env, cwd) as client:
-            return await skills_listed(client)
+            return await _modern_snapshot(client)
     except Exception:
         return None
 
@@ -324,12 +377,14 @@ async def read_local(name: str, uri: str, cwd: str) -> Optional[types.ReadResour
 class _Upstream:
     """The real server process and its client session, owned by one task from start to close."""
 
-    def __init__(self, spec: Spec, env: dict[str, str], cwd: str, link: Optional["_Link"] = None):
+    def __init__(self, spec: Spec, env: dict[str, str], cwd: str, link: Optional["_Link"] = None, modern: bool = False):
         self.spec = spec
         self.env = env
         self.cwd = cwd
         self.link = link
+        self.modern = modern
         self.session: Optional[ClientSession] = None
+        self.client: Optional[Client] = None
         self.initialized: Optional[types.InitializeResult] = None
         self.error: Optional[BaseException] = None
         self.ready = anyio.Event()
@@ -347,7 +402,7 @@ class _Upstream:
 
     def _callbacks(self) -> dict[str, Any]:
         link = self.link
-        if link is None:
+        if link is None or link.connection is None:
             return {}
         caps = link.connection.client_capabilities or types.ClientCapabilities()
         out: dict[str, Any] = {"logging_callback": link.on_log, "message_handler": link.on_message}
@@ -364,21 +419,15 @@ class _Upstream:
         params, marker = self._params()
         try:
             with open(os.devnull, "w", encoding="utf-8") as errlog:
-                async with stdio_client(params, errlog=errlog) as (read, write):
-                    async with ClientSession(read, write, **self._callbacks()) as session:
-                        self.initialized = await session.initialize()
-                        if marker is not None:
-                            launched = await asyncio.to_thread(_launched, marker)
-                            if launched is not None:
-                                spawned = params.env or {}
-                                delta = {
-                                    name: value for name, value in launched.env.items()
-                                    if name != SPAWN_MARKER and spawned.get(name) != value
-                                }
-                                _direct[self.spec.key] = Launch(launched.command, launched.args, delta)
-                        self.session = session
-                        self.ready.set()
-                        await self.stop.wait()
+                if self.modern:
+                    async with Client(stdio_client(params, errlog=errlog), mode="auto") as client:
+                        self.client = client
+                        await self._hold(client.session, params, marker)
+                else:
+                    async with stdio_client(params, errlog=errlog) as (read, write):
+                        async with ClientSession(read, write, **self._callbacks()) as session:
+                            self.initialized = await session.initialize()
+                            await self._hold(session, params, marker)
         except BaseException as exc:
             self.error = exc
             if marker is None:
@@ -387,8 +436,20 @@ class _Upstream:
                 raise
         finally:
             self.session = None
+            self.client = None
             self.ready.set()
             self.done.set()
+
+    async def _hold(self, session: ClientSession, params: StdioServerParameters, marker: Optional[str]) -> None:
+        if marker is not None:
+            launched = await asyncio.to_thread(_launched, marker)
+            if launched is not None:
+                spawned = params.env or {}
+                delta = {name: value for name, value in launched.env.items() if name != SPAWN_MARKER and spawned.get(name) != value}
+                _direct[self.spec.key] = Launch(launched.command, launched.args, delta)
+        self.session = session
+        self.ready.set()
+        await self.stop.wait()
 
     async def request(self, method: str, params: Optional[dict[str, Any]], progress: Any = None) -> dict[str, Any]:
         if self.session is None:
@@ -405,7 +466,7 @@ class _Upstream:
 class _Link:
     """One CLI session on one server: the process it starts on first use and the messages that flow back."""
 
-    def __init__(self, served: "_Served", connection: Any):
+    def __init__(self, served: "_Served", connection: Optional[Any]):
         self.served = served
         self.connection = connection
         self.inflight: list[ServerRequestContext] = []
@@ -435,18 +496,21 @@ class _Link:
 
     async def _start(self) -> _Upstream:
         served = self.served
-        upstream = _Upstream(served.spec, served.env(), served.cwd, self)
+        upstream = _Upstream(served.spec, served.env(), served.cwd, self, modern=self.connection is None)
         served.group.start_soon(upstream.run)
         await upstream.ready.wait()
         return upstream
 
     async def _settle(self, upstream: _Upstream) -> None:
+        if upstream.client is not None:
+            await self.served.refresh_modern(upstream.client)
+            return
         initialized = upstream.initialized
         if initialized is None or upstream.session is None:
             return
         lists = await _read_lists(upstream.session, initialized.capabilities)
         current = self.served.catalog
-        fresh = {"initialize": _wire(initialized), **lists, **({_SKILLS: current[_SKILLS]} if _SKILLS in current else {})}
+        fresh = {"initialize": _wire(initialized), **lists, **{key: current[key] for key in (_SKILLS, _MODERN) if key in current}}
         if fresh == current:
             return
         await asyncio.to_thread(_store, self.served.spec, fresh)
@@ -530,20 +594,30 @@ class _Proxy(Server):
         self.served = served
         self.capabilities = initialize.capabilities
         for key, method in _LISTS.items():
-            self.add_request_handler(method, types.PaginatedRequestParams, self._listed(key))
+            self.add_request_handler(method, types.PaginatedRequestParams, self._listed(key, method))
         for method, params_type in _FORWARDED.items():
             self.add_request_handler(method, params_type, self._forward)
+        if _MODERN in served.catalog:
+            self.add_request_handler(_DISCOVER, types.RequestParams, self._discovered)
+            self.add_request_handler(_SKILLS_LIST, types.PaginatedRequestParams, self._listed(_SKILLS, _SKILLS_LIST))
+            self.add_request_handler(_SKILLS_GET, types.RequestParams, self._forward)
         self.add_request_handler(_LOG_LEVEL, types.SetLevelRequestParams, self._set_level)
         self.add_notification_handler("notifications/roots/list_changed", types.NotificationParams, self._roots_changed)
 
     def get_capabilities(self, *args: Any, **kwargs: Any) -> types.ServerCapabilities:
         return self.capabilities
 
-    def _listed(self, key: str) -> Callable:
+    def _listed(self, key: str, method: str) -> Callable:
         async def handler(ctx: ServerRequestContext, params: Any) -> dict[str, Any]:
+            modern = self.served.catalog.get(_MODERN) or {}
+            if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS and method in modern:
+                return modern[method]
             return {key: self.served.catalog.get(key) or []}
 
         return handler
+
+    async def _discovered(self, ctx: ServerRequestContext, params: Any) -> dict[str, Any]:
+        return self.served.catalog[_MODERN][_DISCOVER]
 
     def _link(self, ctx: ServerRequestContext) -> _Link:
         connection = ctx.session._connection
@@ -555,9 +629,9 @@ class _Proxy(Server):
         return link
 
     async def _forward(self, ctx: ServerRequestContext, params: Any) -> dict[str, Any]:
-        link = self._link(ctx)
+        link = self.served.modern_link() if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS else self._link(ctx)
         raw = dict(ctx.params or {})
-        meta = dict(raw.get("_meta") or {})
+        meta = {name: value for name, value in (raw.get("_meta") or {}).items() if name not in _CALLER_META}
         token = meta.pop("progressToken", None)
         if meta:
             raw["_meta"] = meta
@@ -601,12 +675,25 @@ class _Served:
         self.token = secrets.token_urlsafe(24)
         self.group: Any = None
         self.manager: Optional[StreamableHTTPSessionManager] = None
+        self._modern: Optional[_Link] = None
         self._stop = asyncio.Event()
         self._task: Optional[asyncio.Task] = None
 
     @property
     def catalog(self) -> dict[str, Any]:
         return _catalogs.get(self.spec.key) or {}
+
+    def modern_link(self) -> _Link:
+        if self._modern is None:
+            self._modern = _Link(self, None)
+            _links.add(self._modern)
+        return self._modern
+
+    async def refresh_modern(self, client: Client) -> None:
+        modern = await _modern_snapshot(client)
+        current = self.catalog
+        if modern is not None and modern != current.get(_MODERN):
+            await asyncio.to_thread(_store, self.spec, {**current, _MODERN: modern, _SKILLS: _skills_in(modern)})
 
     def env(self) -> dict[str, str]:
         return _spawn_env(self.base, self.spec, self.cwd, self.session_id())
@@ -637,6 +724,8 @@ class _Served:
 
     async def close(self) -> None:
         _served.pop(self.token, None)
+        if self._modern is not None:
+            await self._modern.close()
         self._stop.set()
         if self._task is not None:
             with anyio.CancelScope(shield=True):
@@ -681,7 +770,10 @@ async def _build(spec: Spec, base: dict[str, str], cwd: str) -> None:
                 finally:
                     await upstream.close()
             if catalog is not None:
-                catalog[_SKILLS] = await _skills_of(spec, env, cwd)
+                modern = await _modern_of(spec, env, cwd)
+                catalog[_SKILLS] = _skills_in(modern)
+                if modern is not None:
+                    catalog[_MODERN] = modern
                 await asyncio.to_thread(_store, spec, catalog)
     except Exception as exc:
         logger.debug(f"MCP catalog of {spec.name} unavailable: {type(exc).__name__}: {exc}")
@@ -697,7 +789,7 @@ def _build_later(spec: Spec, base: dict[str, str], cwd: str) -> None:
 
 
 async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Optional[LazyServers]:
-    """Serve local servers with a catalog and no skills through the backend; the CLI starts the rest."""
+    """Serve local servers with a catalog through the backend, those with skills in the 2026 protocol."""
     if "user" not in (options.setting_sources or []):
         return None
     cwd = str(options.cwd or "")
@@ -707,9 +799,10 @@ async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Opt
     served = []
     for spec in specs:
         catalog = _catalogs.get(spec.key)
-        if catalog is None or _SKILLS not in catalog:
+        relayable = catalog is not None and (not offers_skills(catalog) or _MODERN in catalog)
+        if catalog is None or _SKILLS not in catalog or not relayable:
             _build_later(spec, base, cwd)
-        if catalog is not None and not offers_skills(catalog):
+        if relayable:
             item = _Served(spec, base, cwd, session_id)
             await item.start()
             served.append(item)
@@ -736,7 +829,7 @@ async def _answer(send: Any, status: int, body: bytes = b"") -> None:
 
 
 def _handshake_era(scope: dict) -> bool:
-    """The real server is spoken to over stdio in the handshake era, so the CLI gets that same era here."""
+    """Whether the request speaks a handshake-era protocol version."""
     version = next((value.decode("latin-1") for name, value in scope.get("headers") or [] if name == _VERSION_HEADER), None)
     return version is None or version in HANDSHAKE_PROTOCOL_VERSIONS
 
@@ -749,7 +842,7 @@ async def asgi(scope: dict, receive: Any, send: Any) -> None:
     if served is None or served.manager is None:
         await _answer(send, 404)
         return
-    if not _handshake_era(scope):
+    if not _handshake_era(scope) and _MODERN not in served.catalog:
         await _answer(send, 400, _UNSUPPORTED_VERSION)
         return
     await served.manager.handle_request({**scope, "path": "/", "raw_path": b"/"}, receive, send)
