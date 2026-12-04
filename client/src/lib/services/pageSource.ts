@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { isTauri } from "$lib/platform";
 import { backend, baseUrlOf } from "./backend.svelte";
 import { createHttp } from "./http";
-import { fetchBlob, sourceAction, type SourceOptions } from "./mediaSource";
+import { fetchBlob, showInFrame, sourceAction, type SourceOptions } from "./mediaSource";
 import { fileHeaders, projectFileOf, projectFolderUrl } from "./projectFilesApi";
 import { relativeFromUrl, sharedFolderUrl } from "./sharedApi";
 
@@ -77,7 +77,7 @@ export function pageSrc(node: HTMLIFrameElement, options: PageOptions) {
     register,
     (page) => {
       node.setAttribute("sandbox", page.sandbox);
-      node.src = page.src;
+      showInFrame(node, page.src);
     },
     (page) => page.close(),
   );

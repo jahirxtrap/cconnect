@@ -783,22 +783,52 @@ textarea:placeholder-shown::selection {
 
 .markdown ul,
 .markdown ol {
-  padding-inline-start: 20px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0;
+  padding-inline-start: 0;
   list-style: none;
 }
 
 .markdown li {
+  grid-column: 1 / -1;
+}
+
+.markdown li[data-marker] {
   position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: subgrid;
+}
+
+.markdown li[data-marker]::before {
+  content: attr(data-pad) attr(data-marker) "\00a0";
+  min-width: 20px;
+  visibility: hidden;
+}
+
+.markdown li[data-marker]::before,
+.markdown .li-marker {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.markdown .li-body {
+  grid-column: 2;
 }
 
 .markdown .li-marker {
   position: absolute;
-  inset-inline-start: -20px;
-  min-width: 20px;
-  font-variant-numeric: tabular-nums;
+  inset-block-start: 0;
+  inset-inline-start: 0;
 }
 
-.tasks-live .markdown li.task > .li-marker {
+.markdown .li-marker[data-pad]::before {
+  content: attr(data-pad);
+  visibility: hidden;
+}
+
+.tasks-live .markdown li.task > .li-body > .li-marker {
   cursor: pointer;
 }
 

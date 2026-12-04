@@ -947,12 +947,11 @@ async def _compact_limit(resident: Any, transport: Any, account: Optional[str]) 
 
 async def _connect_resident(resident, options) -> None:
     async with resident.connecting:
-        if resident.connected:
-            return
-        await asyncio.to_thread(plugin_secrets.reconcile)
-        resident.lazy = await mcp_lazy.open_for(options, lambda: resident.session_info().get("session_id"))
-        await resident.connect(resident.lazy.apply(options) if resident.lazy is not None else options)
-        resident.listen()
+        if not resident.connected:
+            await asyncio.to_thread(plugin_secrets.reconcile)
+            resident.lazy = await mcp_lazy.open_for(options, lambda: resident.session_info().get("session_id"))
+            await resident.connect(resident.lazy.apply(options) if resident.lazy is not None else options)
+            resident.listen()
         await resident.attach_surface()
 
 

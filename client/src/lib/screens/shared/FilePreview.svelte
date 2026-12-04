@@ -15,7 +15,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { fileInfoAvailable } from "$lib/services/fileInfo";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
-  import { fetchFile, imageSrc, servedSrc } from "$lib/services/mediaSource";
+  import { fetchFile, imageSrc, reloadFrame, servedSrc } from "$lib/services/mediaSource";
   import { relativeFromUrl, sharedApi, videoStillOf } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
@@ -138,7 +138,7 @@
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        if (node.src) node.src = node.src;
+        reloadFrame(node);
       }, PDF_RESIZE_SETTLE_MS);
     });
     observer.observe(node);

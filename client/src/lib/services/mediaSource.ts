@@ -129,6 +129,21 @@ const settled = async () => undefined;
 
 const closeServed = (served: ServedFile) => served.close();
 
+const frameSources = new WeakMap<HTMLIFrameElement, string>();
+
+/** Navigates the frame without adding an entry to the window's history. */
+export const showInFrame = (frame: HTMLIFrameElement, src: string) => {
+  const shown = frameSources.has(frame) ? frame.contentWindow : null;
+  frameSources.set(frame, src);
+  if (shown) shown.location.replace(src);
+  else frame.src = src;
+};
+
+export const reloadFrame = (frame: HTMLIFrameElement) => {
+  const src = frameSources.get(frame);
+  if (src) showInFrame(frame, src);
+};
+
 const loaded = (node: HTMLImageElement) =>
   new Promise<void>((done, fail) => {
     const settled = new AbortController();
@@ -259,7 +274,8 @@ export function servedSrc(node: HTMLMediaElement | HTMLIFrameElement, options: S
     options,
     serveRecalled,
     (served) => {
-      node.src = served.src;
+      if (node instanceof HTMLIFrameElement) showInFrame(node, served.src);
+      else node.src = served.src;
     },
     closeServed,
     undefined,

@@ -8,6 +8,7 @@
   import type { InteractionData, InteractionOption } from "$lib/data/chatModels";
   import { t } from "$lib/i18n/index.svelte";
   import Button from "$lib/ui/Button.svelte";
+  import CodeBlock from "$lib/ui/CodeBlock.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import SummaryLine from "$lib/ui/SummaryLine.svelte";
@@ -116,7 +117,9 @@
         </div>
       {/if}
     {:else}
-      <p class="mt-1 font-mono text-body-sm wrap-anywhere whitespace-pre-wrap text-on-surface-variant">{input}</p>
+      <div class="mt-1.5">
+        <CodeBlock code={input} capped />
+      </div>
     {/if}
   {/if}
   {#if data.reason}

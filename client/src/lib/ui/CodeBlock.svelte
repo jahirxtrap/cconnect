@@ -15,7 +15,7 @@
 
   const { code, lang, capped = false }: Props = $props();
 
-  const PRE_CLASS = "px-2.5 py-2 font-mono text-body-sm";
+  const PRE_CLASS = "selectable px-2.5 py-2 font-mono text-body-sm";
   const CAPPED_CLASS = "max-h-72 overflow-y-auto";
   const LINE_STYLE = "line-height: var(--chat-line-code)";
 

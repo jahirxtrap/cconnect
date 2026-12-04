@@ -223,11 +223,11 @@
         </div>
       </details>
     {:else if part.kind === "list"}
-      <svelte:element this={part.ordered ? "ol" : "ul"} class="chat-gap flex flex-col">
+      <svelte:element this={part.ordered ? "ol" : "ul"} class="chat-gap">
         {#each part.items as item, at (at)}
-          <li class={item.className}>
-            <span class="li-marker">{item.marker}&nbsp;</span>
-            <div class="chat-gap flex min-w-0 flex-col">
+          <li class={item.className} data-marker={item.marker} data-pad={item.pad || undefined}>
+            <div class="li-body chat-gap flex flex-col">
+              <span class="li-marker" data-pad={item.pad || undefined}>{item.marker}&nbsp;</span>
               {@render blocks(item.children)}
             </div>
           </li>

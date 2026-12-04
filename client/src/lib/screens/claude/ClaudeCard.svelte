@@ -10,7 +10,7 @@
   import StatusDot from "$lib/ui/StatusDot.svelte";
 
   export interface CardProgress {
-    text: string;
+    label: string;
     loading: boolean;
     tone: string;
   }
@@ -46,15 +46,9 @@
     {#if tag}
       <span class={TAG_CLASS}>{tag}</span>
     {/if}
-    {#if progress}
-      <span class="ml-auto flex shrink-0 items-center gap-1.5 text-caption text-faint">
-        <StatusDot class={progress.tone} loading={progress.loading} />
-        {progress.text}
-      </span>
-    {:else if enabled !== null}
-      <span class="ml-auto flex shrink-0 items-center gap-1.5 text-caption text-faint">
-        <StatusDot class={enabled ? "bg-green" : "bg-faint"} />
-        {t(enabled ? "OPTION_ON" : "OPTION_OFF")}
+    {#if progress || enabled !== null}
+      <span role="img" aria-label={progress?.label ?? t(enabled ? "OPTION_ON" : "OPTION_OFF")} class="ml-auto flex shrink-0">
+        <StatusDot class={progress?.tone ?? (enabled ? "bg-green" : "bg-faint")} loading={progress?.loading} />
       </span>
     {/if}
   </span>

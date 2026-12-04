@@ -315,7 +315,7 @@
     embedded && PANEL_KINDS.includes(kind) && areaWidth >= (CARD_REM + PANEL_REM) * rem() + cssLength(PAGE_INSET),
   );
 
-  const filterable = $derived(loaded && FILTER_KINDS.includes(kind));
+  const filterable = $derived(FILTER_KINDS.includes(kind));
 
   const skillKey = (skill: Skill) => `${skill.server ?? skill.plugin}/${skill.id}`;
 
@@ -445,18 +445,16 @@
     return status === "queued" || status === "updating";
   };
 
-  const updateLabel = (plugin: Plugin) => {
-    const status = updateOf(plugin)?.status;
-    return status === "updating" ? "PLUGIN_UPDATING" : status === "queued" ? "PLUGIN_QUEUED" : "UPDATE_ACTION";
-  };
+  const updateLabel = (plugin: Plugin) => (pendingOf(plugin) ? "PLUGIN_UPDATING" : "UPDATE_ACTION");
 
   const progressOf = (plugin: Plugin): CardProgress | null => {
     const state = updateOf(plugin);
     if (!state) return null;
+    const pending = pendingOf(plugin);
     return {
-      text: t(state.status === "failed" ? "PLUGIN_UPDATE_FAILED" : updateLabel(plugin)),
-      loading: state.status === "updating",
-      tone: state.status === "failed" ? "bg-red" : "bg-faint",
+      label: t(pending ? "PLUGIN_UPDATING" : "PLUGIN_UPDATE_FAILED"),
+      loading: pending,
+      tone: pending ? "bg-faint" : "bg-red",
     };
   };
 
@@ -944,45 +942,45 @@
   {/if}
 
   {#snippet filters()}
-    {#if kind === "plugins" && loaded}
+    {#if kind === "plugins"}
       <div class={FILTER_ROW_CLASS}>
         {#each pluginFilters as item (item.label)}
           <SelectChip
             label={item.label}
-            count={item.count}
+            count={loaded ? item.count : null}
             selected={sameFilter(item.filter, pluginFilter)}
             onclick={() => (pluginFilter = item.filter)}
           />
         {/each}
       </div>
-    {:else if kind === "mcp" && loaded}
+    {:else if kind === "mcp"}
       <div class={FILTER_ROW_CLASS}>
         {#each mcpFilters as item (item.source ?? "")}
           <SelectChip
             label={item.label}
-            count={item.count}
+            count={loaded ? item.count : null}
             selected={item.source === mcpFilter}
             onclick={() => (mcpFilter = item.source)}
           />
         {/each}
       </div>
-    {:else if kind === "hooks" && loaded}
+    {:else if kind === "hooks"}
       <div class={FILTER_ROW_CLASS}>
         {#each hookFilters as item (item.event ?? "")}
           <SelectChip
             label={item.label}
-            count={item.count}
+            count={loaded ? item.count : null}
             selected={item.event === hookFilter}
             onclick={() => (hookFilter = item.event)}
           />
         {/each}
       </div>
-    {:else if customKind && loaded}
+    {:else if customKind}
       <div class={FILTER_ROW_CLASS}>
         {#each customFilters as item (item.source ?? "")}
           <SelectChip
             label={item.label}
-            count={item.count}
+            count={loaded ? item.count : null}
             selected={item.source === customFilter}
             onclick={() => (customFilter = item.source)}
           />
@@ -1734,7 +1732,7 @@
 
 {#snippet marketBody(market: Marketplace)}
   {#if market.repo}
-    <p class="text-body-sm wrap-anywhere text-on-surface-variant">{market.repo}</p>
+    <p class="selectable text-body-sm wrap-anywhere text-on-surface-variant">{market.repo}</p>
   {/if}
   <SwitchRow
     title={t("MARKETPLACE_AUTO_UPDATE")}

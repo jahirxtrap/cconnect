@@ -594,14 +594,14 @@ class LiveSession:
         self._tail_counts = {key: count + 1 for key, count in self._tail_counts.items()}
         return {"type": "tail", "items": [event], "channel": self.channel}
 
-    def _mod_client(self):
+    async def _mod_client(self):
         resident = self._resident
-        if resident is None or not resident.connected or not self._mods.attached:
+        if resident is None or not resident.connected or not await resident.attach_surface():
             return None
         return resident.client
 
     async def mod_render(self, component, instance_id, props, columns, rows, offset):
-        client = self._mod_client()
+        client = await self._mod_client()
         if client is None:
             return None
         pane = next((pane for pane in self._mods.panes if pane.get("id") == instance_id), None)
@@ -622,7 +622,7 @@ class LiveSession:
         return {**drawn, "props": tool_props.to_page(component, props, sent, drawn["props"])}
 
     async def mod_client_module(self, plugin):
-        client = self._mod_client()
+        client = await self._mod_client()
         return await mods.client_module(client, plugin) if client is not None else None
 
     async def _mod_answer(self, subtype, data):
@@ -653,7 +653,7 @@ class LiveSession:
         return True
 
     async def mod_act(self, action, fields):
-        client = self._mod_client()
+        client = await self._mod_client()
         if client is None:
             return None
         async with self._roster_lock if action in mods.ROSTER_ACTIONS else self._mod_lock:

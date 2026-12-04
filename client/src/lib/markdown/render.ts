@@ -12,6 +12,7 @@ export interface MarkdownImage {
 
 export interface ListItem {
   marker: string;
+  pad: string;
   className: string;
   children: Segment[];
 }
@@ -45,7 +46,15 @@ const CELL_BREAK_RE = /<br\s*\/?>/i;
 const CELL_OPEN = new Set(["td_open", "th_open"]);
 const CELL_CLOSE = new Set(["td_close", "th_close"]);
 
-const markerOf = (token: Token): string => String(token.meta?.marker ?? "");
+const MARKER_PAD = "0";
+
+const digits = (value: number) => String(value).length;
+
+const isTask = (token: Token) => String(token.attrGet("class") ?? "").includes("task");
+
+const markerOf = (token: Token): string => String(token.attrGet("data-marker") ?? "");
+
+const padOf = (token: Token): string => String(token.attrGet("data-pad") ?? "");
 
 const engine = (html: boolean, breaks: boolean) => {
   const instance = new MarkdownIt({ html, linkify: true, breaks }).use(cjkFriendly);
@@ -95,28 +104,36 @@ const engine = (html: boolean, breaks: boolean) => {
   });
 
   instance.core.ruler.push("list_markers", (state) => {
-    const lists: { ordered: boolean; next: number }[] = [];
+    const lists: { ordered: boolean; next: number; widest: number }[] = [];
     let bullets = 0;
-    for (const token of state.tokens) {
-      if (token.type === "ordered_list_open") lists.push({ ordered: true, next: Number(token.attrGet("start") ?? 1) });
-      else if (token.type === "bullet_list_open") {
-        lists.push({ ordered: false, next: 0 });
+    state.tokens.forEach((token, index) => {
+      if (token.type === "ordered_list_open") {
+        const start = Number(token.attrGet("start") ?? 1);
+        const items = state.tokens
+          .slice(index + 1, closing(state.tokens, index))
+          .filter((item) => item.type === "list_item_open" && item.level === token.level + 1 && !isTask(item)).length;
+        lists.push({ ordered: true, next: start, widest: digits(start + Math.max(items, 1) - 1) });
+      } else if (token.type === "bullet_list_open") {
+        lists.push({ ordered: false, next: 0, widest: 0 });
         bullets++;
       } else if (LIST_CLOSE.has(token.type)) {
         if (lists.pop()?.ordered === false) bullets--;
       } else if (token.type === "list_item_open") {
         const list = lists[lists.length - 1];
-        const classes = String(token.attrGet("class") ?? "");
-        const marker = classes.includes("task-done")
+        const task = isTask(token);
+        const number = list?.ordered && !task ? list.next++ : null;
+        const marker = String(token.attrGet("class") ?? "").includes("task-done")
           ? "☑"
-          : classes.includes("task")
+          : task
             ? "☐"
-            : list?.ordered
-              ? `${list.next++}.`
+            : number !== null
+              ? `${number}.`
               : BULLETS[Math.min(Math.max(bullets, 1) - 1, BULLETS.length - 1)];
-        token.meta = { ...token.meta, marker };
+        const pad = number !== null && list ? MARKER_PAD.repeat(list.widest - digits(number)) : "";
+        token.attrSet("data-marker", marker);
+        if (pad) token.attrSet("data-pad", pad);
       }
-    }
+    });
     return true;
   });
 
@@ -136,8 +153,14 @@ const engine = (html: boolean, breaks: boolean) => {
     return true;
   });
 
-  instance.renderer.rules.list_item_open = (tokens, index, options, _env, self) =>
-    `${self.renderToken(tokens, index, options)}<span class="li-marker">${markerOf(tokens[index])}&nbsp;</span>`;
+  instance.renderer.rules.list_item_open = (tokens, index, options, _env, self) => {
+    const pad = padOf(tokens[index]);
+    const padding = pad ? ` data-pad="${pad}"` : "";
+    return `${self.renderToken(tokens, index, options)}<div class="li-body"><span class="li-marker"${padding}>${markerOf(tokens[index])}&nbsp;</span>`;
+  };
+
+  instance.renderer.rules.list_item_close = (tokens, index, options, _env, self) =>
+    `</div>${self.renderToken(tokens, index, options)}`;
 
   return instance;
 };
@@ -305,6 +328,7 @@ const listSegment = (open: Token, inner: Token[], flavor: MarkdownFlavor): Segme
     const body = token.level + 1;
     items.push({
       marker: markerOf(token),
+      pad: padOf(token),
       className: String(token.attrGet("class") ?? ""),
       children: fromTokens(blockTightParagraphs(inner.slice(at + 1, end), body), flavor, body),
     });

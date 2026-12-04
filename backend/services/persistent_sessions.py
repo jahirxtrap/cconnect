@@ -46,6 +46,9 @@ class PersistentSession:
         self.changed: Optional[Callable[[], None]] = None
         self.runner: Optional[Callable[..., Awaitable[bool]]] = None
         self.lazy: Any = None
+        self.surface = False
+        self._attaching = asyncio.Lock()
+        self._reattach: Optional[asyncio.Task] = None
         self._reader: Optional[asyncio.Task] = None
         self._owner: Optional[asyncio.Task] = None
         self._stop = asyncio.Event()
@@ -132,6 +135,7 @@ class PersistentSession:
             async with ClaudeSDKClient(options=options) as client:
                 self.client = client
                 control_requests.serve(client, elicitation.answers(self.ask_user))
+                mods.serve(client, self._answer)
                 self.inbox = asyncio.Queue()
                 if not ready.done():
                     ready.set_result(None)
@@ -161,20 +165,24 @@ class PersistentSession:
             self._reader = asyncio.create_task(self._pump(self.client, self.inbox, self._stop))
         return self.inbox
 
-    async def attach_surface(self) -> None:
-        if not mods.enabled() or not await mods.attach(self.client):
-            return
-        mods.serve(self.client, self._answer)
-        await self._notify({"type": "mod_surface", "attached": True})
-        roster = await mods.panes(self.client)
-        if roster is not None:
-            await self._notify(roster)
-        info = await self.client.get_server_info()
-        await self._notify(mods.commands((info or {}).get("commands")))
+    async def attach_surface(self) -> bool:
+        """Attach CConnect's surface to the CLI unless it already is; whether it is."""
+        async with self._attaching:
+            client = self.client
+            if self.surface or client is None or not mods.enabled() or not await mods.attach(client):
+                return self.surface
+            self.surface = True
+            await self._notify({"type": "mod_surface", "attached": True})
+            roster = await mods.panes(client)
+            if roster is not None:
+                await self._notify(roster)
+            info = await client.get_server_info()
+            await self._notify(mods.commands((info or {}).get("commands")))
+            return True
 
     async def _answer(self, subtype: str, data: dict) -> Optional[dict]:
         answerer = self.answerer
-        return await answerer(subtype, data) if answerer is not None else None
+        return await answerer(subtype, data) if self.surface and answerer is not None else None
 
     async def _notify(self, event: dict) -> None:
         listener = self.listener
@@ -206,6 +214,8 @@ class PersistentSession:
                 if mods.handles(message) and not (reading and mods.prompt_dropped(message)):
                     for event in mods.events(message.subtype, message.data):
                         await self._notify(event)
+                        if event["type"] == "mod_panes" and not self.surface and (self._reattach is None or self._reattach.done()):
+                            self._reattach = asyncio.create_task(self.attach_surface())
                     continue
                 kind = type(message).__name__
                 if kind == "ResultMessage":
@@ -226,6 +236,7 @@ class PersistentSession:
             self._idle.set()
             stop.set()
             await inbox.put(None)
+            self.surface = False
             await self._notify({"type": "mod_surface", "attached": False})
 
     async def request(self, subtype: str, **payload) -> Optional[dict]:

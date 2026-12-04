@@ -16,10 +16,10 @@ const ATTRIBUTES = [
   "itemtype", "label", "lang", "longdesc", "maxlength", "media", "method", "multiple", "name", "nohref", "noshade",
   "nowrap", "open", "progress", "prompt", "readonly", "rel", "rev", "role", "rows", "rowspan", "rules", "scope",
   "selected", "shape", "size", "span", "src", "srcset", "start", "summary", "tabindex", "target", "title", "type",
-  "usemap", "valign", "value", "vspace", "width", "class", "data-alert",
+  "usemap", "valign", "value", "vspace", "width", "class", "data-alert", "data-marker", "data-pad",
 ];
 
-const OWN_CLASS = /^(task|task-done|li-marker|md-alert|md-alert-[a-z]+)$/;
+const OWN_CLASS = /^(task|task-done|li-marker|li-body|md-alert|md-alert-[a-z]+)$/;
 const TEXT_ALIGN = /^text-align:\s*(left|right|center);?$/;
 const ABSOLUTE = /^([a-z][a-z\d+.-]*:|\/\/)/i;
 
