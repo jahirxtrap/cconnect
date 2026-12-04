@@ -1,8 +1,8 @@
 ## Themes and packs
 
 **Theme** in the Client settings picks a light theme, a dark theme and the
-terminal colours apart — CConnect's own and two dozen more, from Claude and
-GitHub to Dracula and Nord — and **Appearance** chooses between them or follows
+terminal colours apart — CConnect's own and three dozen more, from Claude and
+GitHub to Dracula, Nord and the colours of Windows, macOS and Ubuntu — and **Appearance** chooses between them or follows
 the system. The accent colour can come from the theme, **Font** sets the
 typefaces for text, code, symbols and emoji, and **Chat background** puts the
 CConnect logo, a background from a pack or a picture of your own behind the

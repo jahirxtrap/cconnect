@@ -8,11 +8,12 @@ PC:
 - Browse any **marketplace** catalog and install **plugins** from the app;
   enable, disable, update, or uninstall the ones you have. A plugin whose
   marketplace has a newer version shows an **Update** tag, with the version in its
-  detail; updates run on the server one at a time, and the card says queued,
-  updating or failed meanwhile, on every device at once. A plugin the CLI does not
+  detail; updates run on the server one at a time, and the card's dot spins
+  while it updates and turns red if it failed, on every device at once. A plugin the CLI does not
   load, because it needs a newer Claude Code, says so instead of showing as active.
 - Add or remove **MCP servers**, with the credentials or environment variables
-  they need, and marketplaces.
+  they need, and marketplaces. A remote server can go to your account as a
+  **claude.ai connector** instead, to have it on the web, desktop and mobile too.
 - Each plugin and MCP server shows its own **icon** when it declares one — `icon`
   in the plugin's `plugin.json`, pointing at an image inside the plugin, or the
   `icons` an MCP server announces — and the section's icon when it doesn't.

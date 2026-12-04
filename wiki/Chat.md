@@ -1,7 +1,8 @@
 ## In the chat
 
 Claude Code's own slash commands show up in the composer, plus a `/usage` view
-of your plan's token limits. A message that starts with `!` runs as a shell
+of your plan's token limits, and `@` lists your subagents to hand the message
+to one. A message that starts with `!` runs as a shell
 command with the terminal's shell, like `!` in Claude Code: sent while Claude is
 working it waits in the queue like any message, a `cd` carries over to the chat's
 next `!` commands, and one that leaves the chat's folder goes back to it. The menu offers the chat's earlier `!` commands, the same ones arrow up walks
@@ -47,6 +48,17 @@ those back, so they only fork.
 **Fork** copies a chat into a new one and leaves the original as it is: the
 whole conversation from the chat's menu, or up to a point from Rewind or from
 the row under each reply, which also shares and copies it.
+
+**Reply** answers a message from the row under it, or just the part you select
+from the selection's menu: the quote rides above what you write and reaches
+Claude with it, and stays on your message once sent. A tap on the quote scrolls
+to the message and selects what you replied to; a right-click or a long press
+opens the whole message, to copy it or go there.
+
+**Right-click** opens CConnect's own menu: Copy, Reply and Select all on
+selected text, Open and Copy link on a link, and the image's own menu, Copy
+image first, in the viewer and the gallery. Shift + right-click brings the
+system's menu.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
 select — with the voices the system ships. **Read aloud** in the Client settings
