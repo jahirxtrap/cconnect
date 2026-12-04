@@ -23,6 +23,7 @@ export type Role =
   | "interrupted"
   | "plan"
   | "agent"
+  | "program"
   | "notification"
   | "notice"
   | "hook"

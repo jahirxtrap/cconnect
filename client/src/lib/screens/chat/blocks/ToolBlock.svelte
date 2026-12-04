@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { ResultMedia } from "$lib/data/chatModels";
-  import { formatDuration } from "$lib/data/format";
+  import { slowDuration } from "$lib/data/format";
   import { previewKindOf } from "$lib/data/previewKind";
   import { gridHeight } from "$lib/ui/gridHeight";
   import { t } from "$lib/i18n/index.svelte";
@@ -49,7 +49,6 @@
     onImageMenu = null,
   }: Props = $props();
 
-  const SLOW_MS = 1000;
   const FIELD_PREFIX = /^([\w-]+):\s*/;
   const PATH_FIELDS = new Set(["file_path", "path", "notebook_path"]);
 
@@ -74,7 +73,7 @@
     event.preventDefault();
     onImageMenu(url, mediaName("image", index), menuPointOf(event));
   };
-  const elapsed = $derived(took !== null && took >= SLOW_MS ? formatDuration(took) : null);
+  const elapsed = $derived(slowDuration(took));
   const blockedText = $derived(
     [`**${t("HOOK_BLOCKED", blockedBy ?? "")}**`, result?.trim()].filter(Boolean).join("\n\n"),
   );

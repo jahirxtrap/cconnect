@@ -382,6 +382,12 @@ class Agent(Event):
     account: Optional[AgentAccount] = None
 
 
+class Program(Event):
+    type: Literal["program"]
+    id: str
+    name: str
+
+
 class TaskRunning(Event):
     type: Literal["task_running"]
     id: Optional[str] = None
@@ -713,7 +719,7 @@ ChatEvent = Annotated[
         Ready, PermissionMode, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
         AssistantText, Thinking, Working, ToolUse, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
-        Reloaded, Agent, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, Hook, Notification, Notice, Mods, Commands,
+        Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
         PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor,
         Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, ShellOutput, ShellExit, HistoryChunk, Tail,

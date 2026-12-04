@@ -6,6 +6,7 @@
   import { commandPalette } from "$lib/app/paletteState.svelte";
   import { showGalleryItem } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
+  import PageMenu from "$lib/app/PageMenu.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import { isEditing, paneFocus } from "$lib/data/paneFocus.svelte";
   import { serverDefaults } from "$lib/data/serverDefaults.svelte";
@@ -181,6 +182,8 @@
   <UndoToast />
 
   <QrCameraOverlay />
+
+  <PageMenu />
 
   {#if packOffers.current}
     {#key packOffers.current.id}

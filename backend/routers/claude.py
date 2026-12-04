@@ -66,6 +66,7 @@ class McpAddBody(BaseModel):
     transport: str = "stdio"
     auth: ProviderAuth = Field(default_factory=ProviderAuth)
     env: list[str] = Field(default_factory=list)
+    web: bool = False
 
 
 class McpConfig(BaseModel):
@@ -302,6 +303,8 @@ def get_hooks(cwd: str | None = None):
 
 @router.post("/claude/mcp")
 def add_mcp(body: McpAddBody):
+    if body.web:
+        return api_response(data=claude_manage.mcp_add_web(body.name, body.target))
     return api_response(
         data=claude_manage.mcp_add(body.name, body.target, body.transport, body.auth.model_dump(), body.env)
     )

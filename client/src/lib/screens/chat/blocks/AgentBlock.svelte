@@ -8,7 +8,7 @@
   import AgentIcon from "$lib/screens/agents/AgentIcon.svelte";
   import Collapsible from "./Collapsible.svelte";
   import { headStatusOf, type HeadStatus } from "./headTones";
-  import MessageItem from "./MessageItem.svelte";
+  import NestedRows from "./NestedRows.svelte";
 
   interface Props {
     message: ChatMessage;
@@ -84,16 +84,5 @@
   {expanded}
   {onToggle}
 >
-  <div class="flex flex-col">
-    {#each message.children as child, index (child.id)}
-      <MessageItem
-        message={child}
-        prevRole={message.children[index - 1]?.role ?? null}
-        nextRole={message.children[index + 1]?.role ?? null}
-        running={running && index === message.children.length - 1 && (child.role === "thinking" || (child.role === "tool" && child.result === null))}
-        nested
-        {onSharedLink}
-      />
-    {/each}
-  </div>
+  <NestedRows rows={message.children} {running} {onSharedLink} />
 </Collapsible>

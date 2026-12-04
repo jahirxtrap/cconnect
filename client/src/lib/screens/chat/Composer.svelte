@@ -31,6 +31,7 @@
   import { isTouch, systemName } from "$lib/platform";
   import { startDictation, voiceAvailable } from "$lib/platform/voice";
   import { commandIn, commandText, commandToken, takesArguments, type CommandOption } from "$lib/services/capabilitiesApi";
+  import type { Customization } from "$lib/services/claudeApi";
   import { OUTLINE_CLASS } from "$lib/ui/Button.svelte";
   import Chip from "$lib/ui/Chip.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -45,12 +46,15 @@
   import { treeHolds, treeText } from "$lib/screens/mods/modStyle";
   import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
   import type { Attachment, ComposerElement } from "./state.svelte";
+  import { agentMention, agentQuery, atToken } from "./mention";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
   import { TOOLBAR_GAP_CLASS } from "./toolbarChips";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import { elementLabel, splitElements } from "$lib/data/pickedElements";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { MENU_LIST_CLASS, MENU_SCROLL_CLASS } from "$lib/ui/menuSurface";
+
+  type Agent = Pick<Customization, "name" | "description">;
 
   interface Props {
     focused: boolean;
@@ -65,6 +69,8 @@
     onOpenQueued: (item: QueuedMessage) => void;
     commands: CommandOption[];
     onCommand: (command: CommandOption) => void;
+    agents?: Agent[];
+    onMention?: (() => void) | null;
     pendingInput: string | null;
     onConsumePending: () => string | null;
     onSend: (text: string) => void;
@@ -104,6 +110,8 @@
     onOpenQueued,
     commands,
     onCommand,
+    agents = [],
+    onMention = null,
     pendingInput,
     onConsumePending,
     onSend,
@@ -273,6 +281,7 @@
   let dismissed = $state(false);
   let highlighted = $state(0);
   let preview = $state<{ from: string; shown: string } | null>(null);
+  let typedAt = $state(0);
 
   const write = (value: string) => {
     onDraft(value);
@@ -285,8 +294,9 @@
     preview = null;
   };
 
-  const offer = (value: string) => {
+  const offer = (value: string, cursor = value.length) => {
     write(value);
+    typedAt = cursor;
     reopen();
   };
 
@@ -301,7 +311,7 @@
   };
 
   export const adopt = (text: string, cursor: number) => {
-    offer(text);
+    offer(text, cursor);
     field?.setSelectionRange(cursor, cursor);
   };
 
@@ -312,7 +322,7 @@
         : mode === "append"
           ? [draft.length, draft.length]
           : [field?.selectionStart ?? draft.length, field?.selectionEnd ?? draft.length];
-    offer(`${draft.slice(0, start)}${text}${draft.slice(end)}`);
+    offer(`${draft.slice(0, start)}${text}${draft.slice(end)}`, start + text.length);
     field?.focus();
     field?.setSelectionRange(start + text.length, start + text.length);
   };
@@ -364,13 +374,15 @@
     });
   };
 
-  const matchedAlias = (command: CommandOption, token: string) => {
+  type Matchable = Pick<CommandOption, "name" | "aliases">;
+
+  const matchedAlias = (command: Matchable, token: string) => {
     if (command.name.toLowerCase().includes(token)) return null;
     const aliases = command.aliases.filter((alias) => alias.toLowerCase().includes(token));
     return aliases.find((alias) => alias.toLowerCase().startsWith(token)) ?? aliases[0] ?? null;
   };
 
-  const matchRank = (command: CommandOption, token: string) => {
+  const matchRank = (command: Matchable, token: string) => {
     const name = command.name.toLowerCase();
     if (name.startsWith(token)) return 0;
     const alias = matchedAlias(command, token)?.toLowerCase();
@@ -424,31 +436,71 @@
       .map(({ command }) => command);
   });
 
-  type Entry =
-    | { command: CommandOption; row: null; shell: null }
-    | { command: null; row: ModCompletionRow; shell: null }
-    | { command: null; row: null; shell: string };
+  const mention = $derived(dismissed || typed !== null ? null : atToken(query, typedAt));
+  const mentionStart = $derived(mention?.start ?? null);
 
-  const modEntries = $derived<Entry[]>(
-    dismissed || !completions ? [] : completions.rows.map((row) => ({ command: null, row, shell: null })),
+  $effect(() => {
+    if (mentionStart !== null) onMention?.();
+  });
+
+  type RowEntry = { command: null; row: ModCompletionRow; span: { start: number; end: number }; shell: null };
+  type Entry = { command: CommandOption; row: null; shell: null } | RowEntry | { command: null; row: null; shell: string };
+
+  const agentEntries = $derived.by<RowEntry[]>(() => {
+    if (mention === null) return [];
+    const token = agentQuery(mention.typed);
+    const span = { start: mention.start, end: typedAt };
+    const spaced = /^\s/.test(query.slice(typedAt));
+    return agents
+      .map((agent) => ({ agent, rank: matchRank({ name: agent.name, aliases: [] }, token) }))
+      .filter((match): match is { agent: Agent; rank: number } => match.rank !== null)
+      .sort((left, right) => left.rank - right.rank)
+      .map(({ agent }) => ({
+        command: null,
+        row: {
+          text: spaced ? agentMention(agent.name).trimEnd() : agentMention(agent.name),
+          label: `@${agent.name}`,
+          description: agent.description ?? "",
+        },
+        span,
+        shell: null,
+      }));
+  });
+  const modEntries = $derived<RowEntry[]>(
+    dismissed || !completions
+      ? []
+      : completions.rows.map((row) => ({
+          command: null,
+          row,
+          span: { start: completions.start, end: completions.end },
+          shell: null,
+        })),
   );
+  const rowEntries = $derived<RowEntry[]>([...agentEntries, ...modEntries]);
   const entries = $derived<Entry[]>([
     ...suggestions.map((command) => ({ command, row: null, shell: null })),
     ...shellSuggestions.map((shell) => ({ command: null, row: null, shell })),
-    ...modEntries,
+    ...rowEntries,
   ]);
-  const pickable = $derived(argumentFor ? modEntries : entries);
+  const pickable = $derived<Entry[]>(argumentFor ? rowEntries : entries);
   const active = $derived(pickable.length ? highlighted % pickable.length : 0);
   const current = $derived(pickable[active] ?? null);
 
-  const taken = (row: ModCompletionRow): string =>
-    completions ? `${draft.slice(0, completions.start)}${row.text}${draft.slice(completions.end)}` : draft;
+  const taken = (entry: RowEntry): string =>
+    `${query.slice(0, entry.span.start)}${entry.row.text}${query.slice(entry.span.end)}`;
 
-  const take = (row: ModCompletionRow) => {
-    const start = completions?.start ?? draft.length;
-    write(taken(row));
+  const caretAfter = (entry: RowEntry) => {
+    const at = entry.span.start + entry.row.text.length;
+    field?.setSelectionRange(at, at);
+  };
+
+  const take = (entry: RowEntry) => {
+    const text = taken(entry);
+    preview = null;
+    write(text);
+    dismissed = true;
     field?.focus();
-    field?.setSelectionRange(start + row.text.length, start + row.text.length);
+    caretAfter(entry);
   };
 
   let stroke: ModStroke | null = null;
@@ -462,6 +514,7 @@
     const target = event.currentTarget as HTMLTextAreaElement;
     const input = event as InputEvent;
     onDraft(target.value);
+    typedAt = target.selectionStart;
     onEdit?.(
       target.value,
       target.selectionStart,
@@ -471,15 +524,17 @@
     reopen();
   };
 
-  const entryText = (entry: Entry): string | null =>
-    entry.command ? commandText(entry.command) : entry.shell !== null ? `${SHELL_MARK}${entry.shell}` : null;
+  const entryText = (entry: Entry): string =>
+    entry.command ? commandText(entry.command) : entry.shell !== null ? `${SHELL_MARK}${entry.shell}` : taken(entry);
 
   const cycle = (step: number, keepFirst = false) => {
     if (!pickable.length) return;
     highlighted = !keepFirst || preview ? (active + step + pickable.length) % pickable.length : active;
-    const text = entryText(pickable[highlighted]);
-    preview = { from: query, shown: text ?? draft };
-    if (text !== null) write(text);
+    const entry = pickable[highlighted];
+    const text = entryText(entry);
+    preview = { from: query, shown: text };
+    write(text);
+    if (entry.row) caretAfter(entry);
   };
 
   const complete = (command: CommandOption) => {
@@ -501,7 +556,7 @@
   };
 
   const choose = (entry: Entry) =>
-    entry.command ? complete(entry.command) : entry.shell !== null ? runShell(entry.shell) : take(entry.row);
+    entry.command ? complete(entry.command) : entry.shell !== null ? runShell(entry.shell) : take(entry);
 
   const pick = (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;

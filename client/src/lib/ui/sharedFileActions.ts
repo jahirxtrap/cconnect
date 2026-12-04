@@ -18,6 +18,9 @@ import Pencil from "@lucide/svelte/icons/pencil";
 import Save from "@lucide/svelte/icons/save";
 import Share2 from "@lucide/svelte/icons/share-2";
 import Trash from "@lucide/svelte/icons/trash";
+import { previewKindOf } from "$lib/data/previewKind";
+import { canCopyImage, copyImage } from "$lib/platform/clipboard";
+import { fetchFile } from "$lib/services/mediaSource";
 import {
   downloadShared,
   openFileExternally,
@@ -31,6 +34,7 @@ import {
 import type { IconSource } from "./icons";
 
 export const FILE_ACTION_ORDER = [
+  "copyImage",
   "info",
   "bring",
   "extract",
@@ -57,6 +61,7 @@ export const FILE_ACTION_ORDER = [
 export type FileActionId = (typeof FILE_ACTION_ORDER)[number];
 
 export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconSource }> = {
+  copyImage: { label: "COPY_IMAGE", icon: Copy },
   info: { label: "INFORMATION", icon: Info },
   bring: { label: "BRING_HERE", icon: HardDriveDownload },
   extract: { label: "EXTRACT", icon: PackageOpen },
@@ -114,3 +119,8 @@ export const FILE_ACTIONS: readonly FileAction[] = inFileOrder([
 
 export const fileEntries = (actions: readonly FileAction[], source: FileSource, filename: string): FileActionEntry[] =>
   actions.map((action) => ({ id: action.id, run: () => action.run(source, filename) }));
+
+export const copyImageEntries = (url: string, filename: string): FileActionEntry[] =>
+  canCopyImage && previewKindOf(filename) === "image"
+    ? [{ id: "copyImage", run: () => copyImage(fetchFile(url).then((response) => response.blob())) }]
+    : [];

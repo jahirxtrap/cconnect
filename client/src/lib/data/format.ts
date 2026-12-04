@@ -83,6 +83,9 @@ export const compareText = (a: string, b: string): number => collator("text", { 
 export const compareNames = (a: string, b: string): number =>
   collator("name", { sensitivity: "base", numeric: true }).compare(a, b);
 
+export const slowDuration = (millis: number | null): string | null =>
+  millis !== null && millis >= MILLIS_PER_SECOND ? formatDuration(millis) : null;
+
 export const formatDuration = (millis: number): string => {
   if (millis < MILLIS_PER_SECOND) return formatUnit(Math.round(millis), "millisecond");
   if (millis < MILLIS_PER_MINUTE) return formatUnit(millis / MILLIS_PER_SECOND, "second", 1);

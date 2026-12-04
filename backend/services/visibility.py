@@ -112,7 +112,7 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | None:
         _reset(carry)
         return event
 
-    if kind in ("tool_use", "tool_result", "agent"):
+    if kind in ("tool_use", "tool_result", "agent", "program"):
         mode = prefs["tool_use"]
         if mode == "off":
             return _working(event, prefs, carry)

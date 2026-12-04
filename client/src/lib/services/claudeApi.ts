@@ -189,6 +189,10 @@ export interface ActionResult {
   message: string;
 }
 
+export interface ConnectorHandoff extends ActionResult {
+  link: string | null;
+}
+
 export interface PluginChange extends ActionResult {
   held: number;
   updates: Record<string, PluginUpdate> | null;
@@ -532,6 +536,11 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
 
   async mcpAdd(name: string, target: string, transport: string, auth: AuthInput, env: string[]): Promise<ActionResult> {
     return toAction(await client.post<Wire>("/claude/mcp", { name, target, transport, auth: authWire(auth), env }));
+  },
+
+  async mcpAddConnector(name: string, url: string): Promise<ConnectorHandoff> {
+    const data = await client.post<Wire>("/claude/mcp", { name, target: url, web: true });
+    return { ...toAction(data), link: typeof data?.link === "string" ? data.link : null };
   },
 
   async mcpAddConfig(name: string, config: McpConfig): Promise<ActionOutcome> {

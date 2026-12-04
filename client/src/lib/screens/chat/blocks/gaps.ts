@@ -21,6 +21,7 @@ const GROUPED: GapRole[] = [
   "compact",
   "plan",
   "agent",
+  "program",
   "notification",
   "notice",
   "hook",

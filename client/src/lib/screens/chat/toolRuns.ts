@@ -4,6 +4,8 @@ import { plural } from "$lib/i18n/index.svelte";
 
 export type ToolRunKind = "reads" | "searches" | "listings";
 
+type CallKind = ToolRunKind | "commands" | "edits" | "tools";
+
 export interface ToolRun {
   id: string;
   anchor: number;
@@ -13,11 +15,27 @@ export interface ToolRun {
 
 const FOLDED: Record<string, ToolRunKind> = { Read: "reads", Grep: "searches", Glob: "searches", LS: "listings" };
 
-const KIND_LABELS: Record<ToolRunKind, string> = {
+const COUNTED: Record<string, CallKind> = {
+  ...FOLDED,
+  Bash: "commands",
+  PowerShell: "commands",
+  Edit: "edits",
+  MultiEdit: "edits",
+  Write: "edits",
+  NotebookEdit: "edits",
+};
+
+const KIND_LABELS: Record<CallKind, string> = {
   reads: "TOOL_GROUP_READS",
   searches: "TOOL_GROUP_SEARCHES",
   listings: "TOOL_GROUP_LISTINGS",
+  commands: "TOOL_GROUP_COMMANDS",
+  edits: "TOOL_GROUP_EDITS",
+  tools: "TOOL_GROUP_TOOLS",
 };
+
+const kindOf = (call: ChatMessage): CallKind =>
+  call.role === "file_change" ? "edits" : (call.toolName && COUNTED[call.toolName]) || "tools";
 
 const foldedKind = (message: ChatMessage): ToolRunKind | null =>
   message.role === "tool" && message.toolName ? (FOLDED[message.toolName] ?? null) : null;
@@ -58,11 +76,14 @@ export const toolRuns = (messages: ChatMessage[]): ToolRun[] => {
   return runs;
 };
 
-export const runSummary = (run: ToolRun): string => {
-  const counts = new Map<ToolRunKind, number>();
-  for (const call of run.calls) {
-    const kind = foldedKind(call);
-    if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+export const callSummary = (calls: ChatMessage[]): string => {
+  const counts = new Map<CallKind, number>();
+  for (const call of calls) {
+    if (call.role !== "tool" && call.role !== "file_change") continue;
+    const kind = kindOf(call);
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
   return joined(...[...counts].map(([kind, count]) => plural(KIND_LABELS[kind], count, count)));
 };
+
+export const runSummary = (run: ToolRun): string => callSummary(run.calls);

@@ -105,7 +105,7 @@
   const modeFor = (role: ChatMessage["role"]) =>
     role === "thinking"
       ? visibility.thinking
-      : role === "tool" || role === "tool_result" || role === "agent"
+      : role === "tool" || role === "tool_result" || role === "agent" || role === "program"
         ? visibility.toolUse
         : role === "file_change"
           ? visibility.fileChange

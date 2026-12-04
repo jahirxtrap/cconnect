@@ -33,6 +33,43 @@ export const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
+const pngOf = async (image: Blob): Promise<Blob> => {
+  if (image.type === "image/png") return image;
+  const url = URL.createObjectURL(image);
+  try {
+    const element = new Image();
+    element.src = url;
+    await element.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = element.naturalWidth;
+    canvas.height = element.naturalHeight;
+    canvas.getContext("2d")?.drawImage(element, 0, 0);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("png"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+export const canCopyImage =
+  isDesktop || (typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function");
+
+export const copyImage = async (image: Promise<Blob>): Promise<boolean> => {
+  const png = image.then(pngOf);
+  try {
+    if (isDesktop) {
+      const { writeImage } = await import("@tauri-apps/plugin-clipboard-manager");
+      await writeImage(new Uint8Array(await (await png).arrayBuffer()));
+    } else {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const nativePaste = async (): Promise<string | null> => {
   if (!isTauri) return null;
   try {

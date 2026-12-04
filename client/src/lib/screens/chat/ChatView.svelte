@@ -44,7 +44,7 @@
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import type { MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
-  import { FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
+  import { copyImageEntries, FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -75,6 +75,8 @@
   import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
   import BackgroundTasks from "./BackgroundTasks.svelte";
   import TaskIndicator from "./TaskIndicator.svelte";
+  import type { Customization } from "$lib/services/claudeApi";
+  import { mentionIn } from "./mention";
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
   import AgentTabSwitcher from "$lib/screens/agents/AgentTabSwitcher.svelte";
@@ -232,17 +234,20 @@
     const target = sharedLink;
     if (!target) return [];
     const relative = relativeFromUrl(target.url);
-    const actions = fileEntries(FILE_ACTIONS, { url: target.url }, target.filename);
+    const actions = [
+      ...copyImageEntries(target.url, target.filename),
+      ...fileEntries(FILE_ACTIONS, { url: target.url }, target.filename),
+    ];
     if (isPreviewable(target.filename)) {
       actions.push({ id: "view", run: () => openFilePreview(sharedPreview(target.url, target.filename)) });
     }
     if (relative) {
       if (isArchive(target.filename)) actions.push({ id: "openInShared", run: () => navigation.openShared(relative) });
+      const absolute = (then: (path: string) => unknown) => () =>
+        void sharedApi.absolutePaths([relative]).then((paths) => paths && then(paths[0]));
       actions.push({ id: "attach", run: () => chat.addSharedAttachments([{ path: relative, name: target.filename }]) });
-      actions.push({
-        id: "copyPath",
-        run: () => void sharedApi.absolutePaths([relative]).then((paths) => paths && copyText(paths[0])),
-      });
+      actions.push({ id: "mention", run: absolute((path) => mentionIn(chat, path)) });
+      actions.push({ id: "copyPath", run: absolute(copyText) });
     }
     return actions;
   });
@@ -452,6 +457,15 @@
   let reported = "";
   let completions = $state<ModCompletions | null>(null);
   let decorations = $state<ModDecoration[]>([]);
+
+  let subagents = $state.raw<Customization[]>([]);
+
+  const loadSubagents = () => {
+    const cwd = chat.cwd;
+    void chat.claude.customizations(cwd).then((found) => {
+      if (found && chat.cwd === cwd) subagents = found.agents;
+    });
+  };
 
   const promptEdit = (text: string, cursor: number, stroke: ModStroke | null) => {
     reported = text;
@@ -705,6 +719,8 @@
         queue={chat.sideOpen ? [] : chat.visibleQueue}
         onOpenQueued={(item) => (queuedId = item.id)}
         commands={availableCommands}
+        agents={chat.sideOpen || chat.agent ? [] : subagents}
+        onMention={chat.sideOpen || chat.agent ? null : loadSubagents}
         pendingInput={chat.pendingInput}
         onConsumePending={() => chat.consumePendingInput()}
         onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.submit(text))}

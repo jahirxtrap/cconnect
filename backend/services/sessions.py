@@ -1874,7 +1874,7 @@ def _normalize(
             for b in c:
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
-    from services.claude_runtime import _errored
+    from services.claude_runtime import PROGRAM_NAME, PROGRAM_TOOLS, _errored
 
     tool_result_by_id: dict[str, object] = {}
     tool_media: dict[str, list[dict]] = {}
@@ -1927,6 +1927,7 @@ def _normalize(
 
     hidden_ids: set[str] = set()
     compact_block: dict | None = None
+    program: dict | None = None
     for i, entry in enumerate(entries):
         messages.cur_ts = _parse_ts(entry.get("timestamp"))
         messages.cur_parent = None
@@ -1995,6 +1996,12 @@ def _normalize(
         if etype not in _TRAVELLING_TYPES or entry.get("isSidechain"):
             continue
         message = entry.get("message", {})
+        if entry.get("isVirtual") and program is not None:
+            messages.cur_parent = program["id"]
+            if vis.get("timings") and messages.cur_ts is not None and program["ts"] is not None:
+                program["ms"] = messages.cur_ts - program["ts"]
+        elif message.get("role") == "assistant":
+            program = None
         if entry.get("isApiErrorMessage"):
             err_text = _text_from_content(message.get("content")).strip()
             if err_text:
@@ -2055,6 +2062,9 @@ def _normalize(
                 inp = block.get("input")
                 bid = block.get("id")
                 if bid in host_hidden:
+                    if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
+                        program = {"type": "program", "id": bid, "name": PROGRAM_NAME, "ts": messages.cur_ts}
+                        messages.append(program)
                     continue
                 if name == "AskUserQuestion" and isinstance(inp, dict):
                     if isinstance(bid, str):

@@ -5,18 +5,8 @@ import { polyfillFieldSizing } from "$lib/platform/fieldSizing";
 import { trackPressFeedback } from "$lib/platform/pressFeedback";
 import { registerServiceWorker, webApp } from "$lib/platform/pwa.svelte";
 import { SECURE_KEYS, secureStore } from "$lib/platform/secureStorage";
+import { selectableRoot, selectContents } from "$lib/platform/selection";
 import "./app.css";
-
-const SELECTABLE = "input, textarea, [contenteditable], .selectable";
-const NATIVE_MENU = `${SELECTABLE}, [data-native-menu]`;
-
-const matches = (target: EventTarget | null, selector: string) =>
-  target instanceof Element && target.closest(selector) !== null;
-
-const selectableRoot = (node: Node | null) => {
-  const host = node instanceof Element ? node : node?.parentElement;
-  return host?.closest(SELECTABLE) ?? null;
-};
 
 const inFront = (node: Element) => {
   const { x, y, width, height } = node.getBoundingClientRect();
@@ -31,20 +21,11 @@ const focusedRegion = () => {
   return shown.find((node) => !node.closest("[data-unfocused]")) ?? shown[0] ?? null;
 };
 
-document.addEventListener("contextmenu", (event) => {
-  if (!matches(event.target, NATIVE_MENU)) event.preventDefault();
-});
-
 document.addEventListener("selectstart", (event) => {
   if (event.target !== document.body) return;
   event.preventDefault();
   const region = focusedRegion();
-  if (!region) return;
-  const range = document.createRange();
-  range.selectNodeContents(region);
-  const selection = document.getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
+  if (region) selectContents(region);
 });
 
 document.addEventListener("selectionchange", () => {

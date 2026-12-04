@@ -4984,6 +4984,83 @@
       "title": "Pong",
       "type": "object"
     },
+    "Program": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "program",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "name"
+      ],
+      "title": "Program",
+      "type": "object"
+    },
     "QueryCall": {
       "additionalProperties": false,
       "properties": {
@@ -8468,6 +8545,7 @@
       "permission_mode": "#/$defs/PermissionMode",
       "plugin_message": "#/$defs/PluginMessage",
       "pong": "#/$defs/Pong",
+      "program": "#/$defs/Program",
       "queue": "#/$defs/Queue",
       "queued": "#/$defs/Queued",
       "rate_limit": "#/$defs/RateLimit",
@@ -8586,6 +8664,9 @@
     },
     {
       "$ref": "#/$defs/Agent"
+    },
+    {
+      "$ref": "#/$defs/Program"
     },
     {
       "$ref": "#/$defs/TaskRunning"

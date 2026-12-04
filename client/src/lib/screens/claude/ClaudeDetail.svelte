@@ -145,6 +145,7 @@
     type ActionResult,
     type CatalogPlugin,
     type ChatMod,
+    type ConnectorHandoff,
     type Customization,
     type CustomizationDraft,
     type Customizations,
@@ -283,6 +284,9 @@
   let mcpTransport = $state(TRANSPORTS[0]);
   let mcpAuth = $state<AuthInput>(emptyAuth());
   let mcpEnv = $state("");
+  let mcpConnector = $state(false);
+  let connectorHandoff = $state.raw<ConnectorHandoff | null>(null);
+  const connectorShown = $derived(mcpConnector && mcpTransport !== "stdio");
   let mcpSigning = $state<string | null>(null);
   let mcpLogin = $state.raw<{ server: McpServer; account: string; url: string } | null>(null);
   let mcpSubmitting = $state(false);
@@ -1020,6 +1024,7 @@
           mcpTransport = TRANSPORTS[0];
           mcpAuth = emptyAuth();
           mcpEnv = "";
+          mcpConnector = false;
           addingMcp = true;
         }}
       >
@@ -1993,9 +1998,17 @@
       <Button
         onclick={() => {
           addingMcp = false;
-          void runAction(() =>
-            claudeApi.mcpAdd(mcpName.trim(), mcpTarget.trim(), mcpTransport, mcpAuth, mcpEnv.split("\n")),
-          );
+          const name = mcpName.trim();
+          const target = mcpTarget.trim();
+          if (connectorShown) {
+            void runAction(async () => {
+              const handoff = await claudeApi.mcpAddConnector(name, target);
+              if (handoff.ok) connectorHandoff = handoff;
+              return handoff;
+            });
+          } else {
+            void runAction(() => claudeApi.mcpAdd(name, target, mcpTransport, mcpAuth, mcpEnv.split("\n")));
+          }
         }}
         enabled={!!mcpName.trim() && !!mcpTarget.trim()}
       >
@@ -2020,7 +2033,15 @@
           minLines={2}
         />
       {:else}
-        <AuthFields value={mcpAuth} kinds={AUTH_KINDS} onChange={(next) => (mcpAuth = next)} />
+        <SwitchRow
+          title={t("MCP_CLAUDEAI_CONNECTOR")}
+          summary={t("MCP_CLAUDEAI_CONNECTOR_SUMMARY")}
+          checked={mcpConnector}
+          onChange={(checked) => (mcpConnector = checked)}
+        />
+        {#if !mcpConnector}
+          <AuthFields value={mcpAuth} kinds={AUTH_KINDS} onChange={(next) => (mcpAuth = next)} />
+        {/if}
       {/if}
     </div>
   </CompactDialog>
@@ -2037,6 +2058,32 @@
       <Button onclick={() => (actionError = null)}>{t("ACCEPT")}</Button>
     {/snippet}
     <p class="text-body-sm whitespace-pre-line text-on-surface-variant">{message}</p>
+  </CompactDialog>
+{/if}
+
+{#if connectorHandoff}
+  {@const handoff = connectorHandoff}
+  <CompactDialog title={t("MCP_CLAUDEAI_CONNECTOR")} onDismiss={() => (connectorHandoff = null)}>
+    {#snippet buttons()}
+      <Button onclick={() => (connectorHandoff = null)} variant="outlined">{t("CANCEL")}</Button>
+      {#if handoff.link}
+        {@const link = handoff.link}
+        <Button
+          onclick={() => {
+            connectorHandoff = null;
+            openExternal(link);
+          }}
+        >
+          {t("MCP_CLAUDEAI_CONNECTOR_OPEN")}
+        </Button>
+      {/if}
+    {/snippet}
+    <div class="flex flex-col gap-3.5">
+      <p class="text-body-sm text-on-surface-variant">{t("MCP_CLAUDEAI_CONNECTOR_NEXT")}</p>
+      {#if handoff.message}
+        <CodeBlock code={handoff.message} capped />
+      {/if}
+    </div>
   </CompactDialog>
 {/if}
 

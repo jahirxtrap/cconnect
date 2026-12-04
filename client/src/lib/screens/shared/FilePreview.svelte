@@ -43,7 +43,8 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
-  import { FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
+  import { copyImageEntries, FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
+  import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import PageFrame from "$lib/ui/PageFrame.svelte";
   import { pageZoom } from "$lib/ui/pageZoom.svelte";
   import ZoomMenu from "$lib/ui/ZoomMenu.svelte";
@@ -156,6 +157,7 @@
   let version = $state(0);
   let formatted = $state(settings.markdownPreviewFormatted);
   let menu = $state(false);
+  let menuAt = $state<MenuPoint | null>(null);
   let confirmingDelete = $state(false);
   let describing = $state(false);
   let continuing = $state(false);
@@ -225,11 +227,19 @@
       : () => void sharedApi.absolutePaths([relative]).then((paths) => paths && mentionInChat(paths[0])),
   );
 
+  const imageMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    const at = menuPointOf(event);
+    if (at) menuAt = at;
+    else menu = true;
+  };
+
   const menuActions = $derived.by(() => {
     const entries: FileActionEntry[] = [
       ...extraActions,
       ...(drawing ? drawingActions(() => drawn, filename, drawing) : fileEntries(FILE_ACTIONS, { url }, filename)),
     ];
+    entries.push(...copyImageEntries(base, filename));
     if (describable) entries.push({ id: "info", run: () => (describing = true) });
     if (attach) entries.push({ id: "attach", run: attach });
     if (mention) entries.push({ id: "mention", run: mention });
@@ -374,7 +384,7 @@
         }}
         alt={filename}
         draggable="false"
-        data-native-menu
+        oncontextmenu={imageMenu}
         class="h-full w-full object-contain {failed ? 'invisible' : ''}"
       />
       {#if failed}
@@ -478,6 +488,7 @@
                 revision={position === strip.index ? stamp : 0}
                 autoplay={continuing && position === strip.index}
                 onEnded={advance}
+                onmenu={position === strip.index ? imageMenu : undefined}
               />
             {/if}
           </div>
@@ -510,6 +521,12 @@
     </AppTopBar>
     {@render content()}
   </div>
+{/if}
+
+{#if menuAt}
+  <PopupMenu open onOpenChange={(open) => !open && (menuAt = null)} anchor={menuAt} label={filename}>
+    <FileActionItems actions={menuActions} />
+  </PopupMenu>
 {/if}
 
 {#if describing && describable}

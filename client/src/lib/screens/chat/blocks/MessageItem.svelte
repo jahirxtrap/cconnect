@@ -34,6 +34,7 @@
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import AgentBlock from "./AgentBlock.svelte";
+  import ProgramBlock from "./ProgramBlock.svelte";
   import Collapsible from "./Collapsible.svelte";
   import CompactBlock from "./CompactBlock.svelte";
   import SharedBlock from "./SharedBlock.svelte";
@@ -438,6 +439,8 @@
     {:else}
       {@render agentRow(props)}
     {/if}
+  {:else if message.role === "program"}
+    <ProgramBlock {message} {running} {expanded} {onToggle} {onSharedLink} />
   {:else if message.role === "agent_report"}
     <Collapsible
       label={message.toolName || t("AGENT_REPORT")}

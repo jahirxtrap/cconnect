@@ -70,6 +70,7 @@ const ROLES: Record<string, Role> = {
   compact: "compact",
   summary: "summary",
   agent: "agent",
+  program: "program",
   plan: "plan",
   api_error: "api_error",
   stop: "api_error",
@@ -207,7 +208,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
   };
 };
 
-const VISIBLE_ROLES: Role[] = ["tool", "file_change", "working", "interrupted"];
+const VISIBLE_ROLES: Role[] = ["tool", "program", "file_change", "working", "interrupted"];
 
 export const isVisible = (item: SessionMessage): boolean =>
   !!item.text.trim() ||

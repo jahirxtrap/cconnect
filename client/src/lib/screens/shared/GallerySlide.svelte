@@ -25,9 +25,10 @@
     revision: number;
     autoplay?: boolean;
     onEnded?: () => void;
+    onmenu?: (event: MouseEvent) => void;
   }
 
-  const { item, active, revision, autoplay = false, onEnded }: Props = $props();
+  const { item, active, revision, autoplay = false, onEnded, onmenu }: Props = $props();
 
   const kind = $derived(item.kind ?? previewKindOf(item.name));
   const base = $derived(withoutFallback(item.url));
@@ -58,7 +59,7 @@
         }}
         alt={item.name}
         draggable="false"
-        data-native-menu
+        oncontextmenu={onmenu}
         class="h-full w-full object-contain {failed ? 'invisible' : ''}"
       />
       {#if failed}

@@ -586,6 +586,74 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
     return events
 
 
+PROGRAM_TOOLS = frozenset({"REPL", "Eval"})
+PROGRAM_NAME = "Script"
+_SYNTHETIC_MODEL = "<synthetic>"
+_NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
+
+
+def program_call(message: Any) -> bool:
+    """A call a Code Mode script made, which the CLI reports as a synthetic message of its own."""
+    return getattr(message, "model", None) == _SYNTHETIC_MODEL and any(
+        type(block).__name__ == "ToolUseBlock" for block in getattr(message, "content", None) or []
+    )
+
+
+class _Programs:
+    """The Code Mode script the CLI runs out of sight, shown as one row holding the calls it makes."""
+
+    def __init__(self, vis: Callable[[], dict]):
+        self._vis = vis
+        self.current: Optional[str] = None
+        self._started = 0.0
+        self._last: Optional[float] = None
+        self._tools_streamed = False
+        self._parents: dict[str, str] = {}
+
+    def message_started(self) -> list[dict]:
+        self._tools_streamed = False
+        return self.close()
+
+    def tool_streamed(self) -> None:
+        self._tools_streamed = True
+
+    def stopped_for_tools(self) -> list[dict]:
+        return [] if self._tools_streamed else self.open()
+
+    def open(self) -> list[dict]:
+        if self.current is not None or self._vis()["tool_use"] == "off":
+            return []
+        self.current = f"program-{uuid.uuid4().hex}"
+        self._started = time.monotonic()
+        self._last = None
+        return [{"type": "program", "id": self.current, "name": PROGRAM_NAME}]
+
+    def nest(self, events: list[dict]) -> list[dict]:
+        if self.current is None:
+            return events
+        for event in events:
+            if event.get("type") in _NESTED_EVENTS:
+                event["parent"] = self.current
+                if event.get("id"):
+                    self._parents[event["id"]] = self.current
+        return events
+
+    def parent_of(self, tool_use_id: Any, finished: bool = False) -> Optional[str]:
+        parent = self._parents.get(tool_use_id) if isinstance(tool_use_id, str) else None
+        if parent is not None and finished and parent == self.current:
+            self._last = time.monotonic()
+        return parent
+
+    def close(self) -> list[dict]:
+        if self.current is None:
+            return []
+        event: dict = {"type": "tool_result", "tool_use_id": self.current}
+        if self._last is not None and self._vis().get("timings"):
+            event["ms"] = int((self._last - self._started) * 1000)
+        self.current = None
+        return [event]
+
+
 class _Unanswered(Exception):
     pass
 
@@ -1181,7 +1249,10 @@ async def run_prompt(
                 block = content[index] if isinstance(content, list) and index < len(content) else None
                 media = tool_calls.result_media(message_uuid, index, block.get("content") if isinstance(block, dict) else None)
                 if media:
-                    events.append({"type": "tool_result", "tool_use_id": tuid, "media": media})
+                    event = {"type": "tool_result", "tool_use_id": tuid, "media": media}
+                    if parent := programs.parent_of(tuid):
+                        event["parent"] = parent
+                    events.append(event)
         return events
 
     def _flush_users(sid: str | None) -> list[dict]:
@@ -1303,6 +1374,7 @@ async def run_prompt(
 
     hidden_tool_ids: set[str] = set()
     tool_started: dict[str, float] = {}
+    programs = _Programs(vis)
     hook_owners = hook_events.HookOwners()
     awaiting_cycle = True
     context_tokens: Optional[int] = None
@@ -1360,16 +1432,24 @@ async def run_prompt(
                 raw = message.event
                 if vis()["simple"] and _stream_event_is_working(raw):
                     yield {"type": "working"}
+                if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
+                    for ev in programs.message_started():
+                        yield ev
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
                     if total and total != context_tokens:
                         context_tokens = total
                         yield {"type": "context", "context_tokens": total}
+                    if (raw.get("delta") or {}).get("stop_reason") == "tool_use":
+                        for ev in programs.stopped_for_tools():
+                            yield ev
                 idx = raw.get("index") if isinstance(raw, dict) else None
                 if isinstance(raw, dict) and raw.get("type") == "content_block_start":
                     if isinstance(idx, int):
                         first_chunk_pending.add(idx)
                     if not parent:
+                        if (raw.get("content_block") or {}).get("type") == "tool_use":
+                            programs.tool_streamed()
                         for ev in _answer_started():
                             yield ev
                 if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and isinstance(idx, int):
@@ -1416,8 +1496,13 @@ async def run_prompt(
                             tool_calls.remember(_bid, tool=getattr(_b, "name", None), input=getattr(_b, "input", None))
                             if _bid:
                                 tool_started[_bid] = loop.time()
+                    scripted = not parent and program_call(message)
+                    if not parent:
+                        for ev in programs.open() if scripted else programs.close():
+                            yield ev
                     streamed = partial and (not parent or parent in streamed_agents)
-                    for event in _blocks_to_events(message.content, vis(), skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids):
+                    events = _blocks_to_events(message.content, vis(), skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
+                    for event in programs.nest(events) if scripted else events:
                         if parent:
                             event["parent"] = parent
                         yield event
@@ -1482,6 +1567,8 @@ async def run_prompt(
                         media_awaited.setdefault(message.uuid, []).append((index, tuid))
                     if parent:
                         ev["parent"] = parent
+                    elif program := programs.parent_of(tuid, finished=True):
+                        ev["parent"] = program
                     yield ev
                 for event in _task_events_from_result(getattr(message, "tool_use_result", None)):
                     if parent:
@@ -1532,6 +1619,8 @@ async def run_prompt(
                 if limits is not None:
                     yield limits
             elif isinstance(message, ResultMessage):
+                for ev in programs.close():
+                    yield ev
                 awaiting_cycle = True
                 if getattr(message, "duration_api_ms", 0):
                     limit = await _compact_limit(resident, transport, account)

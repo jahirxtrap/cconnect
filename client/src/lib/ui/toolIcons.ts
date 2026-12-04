@@ -4,6 +4,7 @@ import Bot from "@lucide/svelte/icons/bot";
 import Braces from "@lucide/svelte/icons/braces";
 import CalendarClock from "@lucide/svelte/icons/calendar-clock";
 import ClipboardCheck from "@lucide/svelte/icons/clipboard-check";
+import Code from "@lucide/svelte/icons/code";
 import FilePen from "@lucide/svelte/icons/file-pen";
 import FileText from "@lucide/svelte/icons/file-text";
 import GitBranch from "@lucide/svelte/icons/git-branch";
@@ -40,6 +41,7 @@ const TOOL_ICONS: Record<string, IconSource> = {
   Fetch: Globe,
   Skill: Wand,
   LSP: Braces,
+  Script: Code,
   StructuredOutput: Braces,
   ListMcpResourcesTool: Unplug,
   ReadMcpResourceTool: Unplug,

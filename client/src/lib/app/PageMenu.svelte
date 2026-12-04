@@ -1,0 +1,72 @@
+<script lang="ts">
+  import Copy from "@lucide/svelte/icons/copy";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Link2 from "@lucide/svelte/icons/link-2";
+  import SquareDashedText from "@lucide/svelte/icons/square-dashed-text";
+  import TextQuote from "@lucide/svelte/icons/text-quote";
+  import { t } from "$lib/i18n/index.svelte";
+  import { isTouch } from "$lib/platform";
+  import { copyText } from "$lib/platform/clipboard";
+  import { EDITABLE, matches, selectableRoot, selectContents } from "$lib/platform/selection";
+  import { quoteInChat } from "$lib/screens/chat/mention";
+  import MenuItem from "$lib/ui/MenuItem.svelte";
+  import { MENU_DIVIDER_CLASS, type MenuPoint } from "$lib/ui/menuSurface";
+  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+
+  interface PageTarget {
+    at: MenuPoint;
+    region: Element;
+    text: string;
+    link: { element: HTMLElement; href: string } | null;
+  }
+
+  let target = $state.raw<PageTarget | null>(null);
+
+  const linkOf = (element: Element) => {
+    const linked = element.closest<HTMLElement>("a[href], [data-shared]");
+    const href = linked?.getAttribute("href") ?? linked?.dataset.shared;
+    return linked && href ? { element: linked, href } : null;
+  };
+
+  const selectedIn = (region: Element) => {
+    const selection = document.getSelection();
+    if (!selection || selection.isCollapsed || selectableRoot(selection.anchorNode) !== region) return "";
+    return selection.toString().trim() ? selection.toString() : "";
+  };
+
+  const onMouseDown = (event: MouseEvent) => {
+    if (event.button === 2 && event.shiftKey && !matches(event.target, EDITABLE)) event.preventDefault();
+  };
+
+  const onContextMenu = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.shiftKey || matches(event.target, EDITABLE)) return;
+    const element = event.target as Element;
+    const region = selectableRoot(element);
+    if (isTouch && region) return;
+    event.preventDefault();
+    if (!region) return;
+    const text = selectedIn(region);
+    const link = linkOf(element);
+    if (text || link) target = { at: { x: event.clientX, y: event.clientY }, region, text, link };
+  };
+</script>
+
+<svelte:window onmousedown={onMouseDown} oncontextmenu={onContextMenu} />
+
+{#if target}
+  {@const { at, region, text, link } = target}
+  <PopupMenu open onOpenChange={(open) => !open && (target = null)} anchor={at}>
+    {#if link}
+      <MenuItem icon={ExternalLink} text={t("OPEN")} onclick={() => link.element.click()} />
+      <MenuItem icon={Link2} text={t("COPY_LINK")} onclick={() => void copyText(link.href)} />
+    {/if}
+    {#if link && text}
+      <div class={MENU_DIVIDER_CLASS}></div>
+    {/if}
+    {#if text}
+      <MenuItem icon={Copy} text={t("COPY")} onclick={() => void copyText(text)} />
+      <MenuItem icon={TextQuote} text={t("QUOTE_IN_CHAT")} onclick={() => quoteInChat(text)} />
+      <MenuItem icon={SquareDashedText} text={t("SELECT_ALL")} onclick={() => selectContents(region)} />
+    {/if}
+  </PopupMenu>
+{/if}

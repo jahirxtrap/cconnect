@@ -28,6 +28,7 @@ export type ChatEvent =
   | Component
   | Reloaded
   | Agent
+  | Program
   | TaskRunning
   | TaskProgress
   | AgentResult
@@ -534,6 +535,16 @@ export interface Agent {
 }
 export interface AgentAccount {
   provider: boolean;
+}
+export interface Program {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "program";
+  id: string;
+  name: string;
 }
 export interface TaskRunning {
   seq?: number | null;

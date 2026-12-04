@@ -143,6 +143,7 @@ export type ServerEvent =
       subagentType: string | null;
       description: string | null;
     } & AgentRun)
+  | { type: "program"; id: string; name: string }
   | {
       type: "task_running";
       id: string | null;
@@ -1028,6 +1029,8 @@ export class ChatSocket {
         return { type: "shell_exit", prompt: event.prompt };
       case "agent":
         return { type: "agent", id: event.id ?? null, ...agentFieldsOf(wire) };
+      case "program":
+        return { type: "program", id: event.id, name: event.name };
       case "task_running":
         return {
           type: "task_running",

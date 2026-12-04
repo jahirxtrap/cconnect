@@ -209,6 +209,7 @@ const matchKey = (item: ChatMessage): string | null => {
   return text ? `${item.role}:${text}` : null;
 };
 const AGENT_CHILD_ROLES: Role[] = ["thinking", "assistant", "tool", "file_change", "hook"];
+const PARENT_ROLES: Role[] = ["agent", "program"];
 
 const PREVIEW_LENGTH = 120;
 const NOTIFICATION_BODY_LENGTH = 120;
@@ -2329,7 +2330,7 @@ export class ChatState {
         }
         continue;
       }
-      if (item.role === "agent" && item.toolUseId) agentAt.set(item.toolUseId, result.length);
+      if (PARENT_ROLES.includes(item.role) && item.toolUseId) agentAt.set(item.toolUseId, result.length);
       result.push(item);
     }
     return result;
@@ -2378,18 +2379,20 @@ export class ChatState {
         return [...children, this.#fromEvent(role, { text: event.text })];
       }
       case "tool_use":
-        return [...children, this.#fromEvent("tool", toolFields(event))];
+        return [...children, this.#fromEvent("tool", { ...toolFields(event), toolMs: event.ms })];
       case "file_change":
         return [...children, this.#fromEvent("file_change", fileChangeFields(event))];
       case "hook":
         return [...children, this.#fromEvent("hook", hookFields(event))];
       case "tool_result":
-        return event.toolUseId && (event.content !== null || event.failed)
+        return event.toolUseId && (event.content !== null || event.media !== null || event.ms !== null || event.failed)
           ? children.map((kid) =>
               kid.toolUseId === event.toolUseId
                 ? {
                     ...kid,
                     result: event.content ?? kid.result,
+                    resultMedia: this.#mediaUrls(event.media, this.sessionId ?? "", this.projectKey) ?? kid.resultMedia,
+                    toolMs: event.ms ?? kid.toolMs,
                     statements: event.statements ?? kid.statements,
                     toolFailed: event.failed || kid.toolFailed,
                     toolBlockedBy: event.blockedBy ?? kid.toolBlockedBy,
@@ -2404,7 +2407,9 @@ export class ChatState {
 
   #onAgentChild(parent: string, event: ServerEvent) {
     for (const item of this.messages) {
-      if (item.role === "agent" && item.toolUseId === parent) item.children = this.#childrenAfter(item.children, event);
+      if (PARENT_ROLES.includes(item.role) && item.toolUseId === parent) {
+        item.children = this.#childrenAfter(item.children, event);
+      }
     }
 
     if (event.type === "tool_result" && event.toolUseId) {
@@ -2782,6 +2787,11 @@ export class ChatState {
           }),
         );
         if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
+        break;
+      case "program":
+        this.#breakStream();
+        this.#append(this.#fromEvent("program", { toolName: event.name, toolUseId: event.id }));
+        this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "task_running":
         if (event.id && event.task) this.taskTools.set(event.task, event.id);

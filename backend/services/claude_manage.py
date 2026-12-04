@@ -30,6 +30,8 @@ _NOTE = re.compile(r"^\S+ (hooks|calls): (.+)$")
 _NOTE_ITEMS = re.compile(r",\s*(?![^{]*\})")
 _VIA = re.compile(r"\s*\(via [^)]*\)$")
 _COMMAND_HOOK = re.compile(r"^command\.run\{command=([^}]+)\}$")
+_TERMINAL_LINK = re.compile(r"\x1b\]8;[^;\x07\x1b]*;([^\x07\x1b]+)(?:\x07|\x1b\\)")
+_TERMINAL_ESCAPE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]")
 _COPY_SKIPS = (".git", "node_modules")
 _SECURE_GIT = "https://"
 _SKILL_FILE = "SKILL.md"
@@ -381,6 +383,15 @@ def mcp_add(
     if not all(_ENV_ENTRY.match(entry) for entry in entries):
         return {"ok": False, "message": "environment variables go one per line as KEY=value"}
     return _mcp_add(name, transport, command, args, dict(entry.split("=", 1) for entry in entries), {})
+
+
+def mcp_add_web(name: str, url: str) -> dict:
+    if not name or not url:
+        return {"ok": False, "message": "name and url are required", "link": None}
+    env = {**os.environ, **accounts.env_for(accounts.default_account())}
+    result = _run(["mcp", "add", "--web", name, url], env=env)
+    links = _TERMINAL_LINK.findall(result["message"])
+    return {**result, "message": _TERMINAL_ESCAPE.sub("", result["message"]).strip(), "link": links[0] if links else None}
 
 
 def mcp_add_config(name: str, config: dict) -> dict:
