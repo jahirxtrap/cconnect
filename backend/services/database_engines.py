@@ -98,12 +98,15 @@ def file_engine(path: Path) -> str:
     return found
 
 
-def _present(distribution: str) -> bool:
+def _version(distribution: str) -> Optional[str]:
     try:
-        metadata.distribution(distribution)
+        return metadata.version(distribution)
     except metadata.PackageNotFoundError:
-        return False
-    return True
+        return None
+
+
+def _present(distribution: str) -> bool:
+    return _version(distribution) is not None
 
 
 def _loadable(url: str) -> bool:
@@ -146,7 +149,8 @@ def _pins() -> list[str]:
     except metadata.PackageNotFoundError:
         wanted = [CORE_DISTRIBUTION]
     names = {REQUIREMENT_NAME.match(item).group(0) for item in wanted if "extra ==" not in item}
-    return sorted(f"{name}=={metadata.version(name)}" for name in names | {CORE_DISTRIBUTION} if _present(name))
+    versions = {name: _version(name) for name in names | {CORE_DISTRIBUTION}}
+    return sorted(f"{name}=={version}" for name, version in versions.items() if version)
 
 
 def _run(command: list[str]) -> None:

@@ -1,6 +1,7 @@
 """How this backend updates itself: from the git checkout it runs from, or from PyPI."""
 
 import importlib
+import shutil
 import subprocess
 from importlib.metadata import PackageNotFoundError, version as installed_version
 from typing import Optional
@@ -54,16 +55,20 @@ def on_disk() -> str:
     """The version installed in the environment right now."""
     importlib.invalidate_caches()
     try:
-        return installed_version(DISTRIBUTION)
+        return installed_version(DISTRIBUTION) or release.VERSION
     except PackageNotFoundError:
         return release.VERSION
 
 
 def _repair(version: str) -> str:
+    broken = [path.stem.rsplit("-", 1)[0] for path in packages.broken_distributions()]
     try:
-        result = packages.run(packages.repair_command(DISTRIBUTION, version), _UPGRADE_TIMEOUT)
+        result = packages.run(packages.repair_command(DISTRIBUTION, version, broken), _UPGRADE_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as exc:
         return str(exc)
+    if result.returncode == 0:
+        for path in packages.broken_distributions():
+            shutil.rmtree(path, ignore_errors=True)
     return (result.stdout + result.stderr).strip()
 
 

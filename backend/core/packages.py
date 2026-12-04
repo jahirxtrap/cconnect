@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import sys
+import sysconfig
 from itertools import chain
 from pathlib import Path
 
@@ -43,12 +44,18 @@ def in_place_upgrade_command(distribution: str) -> list[str]:
     return [uv, "tool", "upgrade", distribution] if uv else _pip_upgrade(distribution)
 
 
-def repair_command(distribution: str, version: str) -> list[str]:
+def broken_distributions() -> list[Path]:
+    site = Path(sysconfig.get_paths()["purelib"])
+    return sorted(path for path in site.glob("*.dist-info") if not (path / "METADATA").is_file())
+
+
+def repair_command(distribution: str, version: str, broken: list[str] = ()) -> list[str]:
     requirement = f"{distribution}=={version}"
     uv = uv_tool()
     if uv:
-        return [uv, "pip", "install", "--python", sys.executable, requirement]
-    return [sys.executable, "-m", "pip", "install", requirement]
+        reinstalled = chain.from_iterable(("--reinstall-package", name) for name in broken)
+        return [uv, "pip", "install", "--python", sys.executable, *reinstalled, requirement]
+    return [sys.executable, "-m", "pip", "install", *(["--force-reinstall"] if broken else []), requirement]
 
 
 def _pip_upgrade(distribution: str) -> list[str]:
