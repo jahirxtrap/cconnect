@@ -30,6 +30,7 @@ import type { ApiRetry } from "$lib/data/apiRetry";
 import { CLIENT_CAPABILITIES } from "$lib/data/clientCapabilities";
 import type { Reload } from "$lib/data/reload";
 import { promptCacheOf, type PromptCache } from "$lib/data/promptCache";
+import { excerptFrom, type ReplyExcerpt } from "$lib/data/replyTo";
 import { usageOf, type LimitWindow, type Usage } from "$lib/data/usageWindows";
 import {
   toModComponent,
@@ -204,7 +205,14 @@ export type ServerEvent =
   | { type: "closed"; reason: string }
   | { type: "queued"; id: string | null; text: string; replay: boolean }
   | { type: "queue"; items: QueuedMessage[] }
-  | { type: "dequeued"; ids: string[]; text: string | null; ts: number | null }
+  | {
+      type: "dequeued";
+      ids: string[];
+      text: string | null;
+      ts: number | null;
+      uuid: string | null;
+      reply: ReplyExcerpt | null;
+    }
   | { type: "shell_output"; stream: "stdout" | "stderr"; text: string }
   | { type: "shell_exit"; prompt: string }
   | {
@@ -1022,6 +1030,8 @@ export class ChatSocket {
           ids: (event.ids ?? []).filter((id): id is string => typeof id === "string"),
           text: event.text ?? null,
           ts: event.ts ?? null,
+          uuid: event.uuid ?? null,
+          reply: excerptFrom(event.reply),
         };
       case "shell_output":
         return { type: "shell_output", stream: event.stream, text: event.text };

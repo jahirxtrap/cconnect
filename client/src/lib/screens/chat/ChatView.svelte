@@ -57,6 +57,8 @@
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { MOD_BACKGROUND } from "$lib/design/backgrounds";
   import ComponentBlock from "./blocks/ComponentBlock.svelte";
+  import ReplyMessageDialog from "./blocks/ReplyMessageDialog.svelte";
+  import ReplyQuote from "./blocks/ReplyQuote.svelte";
   import { RESUME_LOOK } from "./blocks/resume";
   import AgentStatusCard from "./AgentStatusCard.svelte";
   import AgentToolbar from "./AgentToolbar.svelte";
@@ -86,6 +88,7 @@
   import { drawer } from "./drawer.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import { elementLabel, splitElements } from "$lib/data/pickedElements";
+  import { splitReply, type ReplyMark } from "$lib/data/replyTo";
 
   interface Props {
     chat: ChatState;
@@ -122,6 +125,7 @@
   let purgeViewOpen = $state(false);
   let closingResident = $state(false);
   let queuedId = $state<string | null>(null);
+  let viewedReply = $state<ReplyMark | null>(null);
   let sharedLink = $state<{ url: string; filename: string; at: MenuPoint | null } | null>(null);
   let visibilityOpen = $state(false);
   let sideHeight = $state(SIDE_PEEK);
@@ -186,6 +190,7 @@
     confirmCommand !== null ||
       rewindOpen ||
       queuedId !== null ||
+      viewedReply !== null ||
       sharedLink !== null ||
       visibilityOpen ||
       navigation.previewOverlay ||
@@ -290,10 +295,39 @@
 
   const rewindNotice = $derived(!chat.viewOnly && chat.rewindNotice);
 
+  $effect(() => {
+    if (!chat.replyTo) return;
+    untrack(() => {
+      if (chat.sideOpen) closeSide();
+      composer?.focusEnd();
+    });
+  });
+
+  const seekReply = async (reply: ReplyMark) => {
+    const found = await chat.seek(reply.id);
+    if (found !== null) void messageList?.reveal(found, reply.part);
+  };
+
+  const viewReply = async (reply: ReplyMark) => {
+    if ((await chat.seek(reply.id)) !== null) viewedReply = reply;
+  };
+
   const replyCommands = $derived(
     chat.agent || chat.viewOnly || chat.sessionId === null
       ? null
-      : { fork: (reply: ChatMessage) => (forkingReply = reply) },
+      : { fork: (reply: ChatMessage) => (forkingReply = reply), reply: (id: string) => chat.replyToMessage(id) },
+  );
+
+  const quoted = $derived(
+    chat.agent
+      ? null
+      : {
+          excerpt: (id: string) => chat.replyExcerpt(id),
+          seeking: chat.seeking,
+          seek: (reply: ReplyMark) => void seekReply(reply),
+          view: (reply: ReplyMark) => void viewReply(reply),
+          reply: replyCommands?.reply ?? null,
+        },
   );
 
   const repliesBusy = $derived(!idle || running);
@@ -624,6 +658,7 @@
           sessionId={chat.sessionId}
           timestamps={!chat.agent}
           replies={replyCommands}
+          {quoted}
           {repliesBusy}
           onResume={resumeTurn}
           mods={chat.mods}
@@ -737,10 +772,27 @@
         onCloseSide={chat.sideOpen ? closeSide : null}
         sessionColor={chat.sessionColor}
         controls={chat.sideOpen ? undefined : controls}
+        quote={chat.replyTo && !chat.sideOpen ? replyQuote : null}
       />
     </div>
   {/if}
 </div>
+
+{#snippet replyQuote()}
+  {#if chat.replyTo}
+    {@const reply = chat.replyTo}
+    {@const target = reply.id}
+    <ReplyQuote
+      {reply}
+      excerpt={reply.excerpt ?? chat.replyExcerpt(target)}
+      seeking={chat.seeking === target}
+      onSeek={() => void seekReply(reply)}
+      onView={() => void viewReply(reply)}
+      onRemove={() => chat.clearReply()}
+      class="bg-surface-variant"
+    />
+  {/if}
+{/snippet}
 
 {#snippet controls()}
   {#if chat.agent}
@@ -931,10 +983,29 @@
           {t("DELETE")}
         </Button>
       {/snippet}
-      {@const queued = splitElements(item.text)}
-      {#if queued.text.trim()}
-        <CardPanel dense>
-          <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">{queued.text}</p>
+      {@const replied = splitReply(item.text)}
+      {@const mark = replied.reply}
+      {@const queued = splitElements(replied.text)}
+      {#if mark || queued.text.trim()}
+        <CardPanel dense class="gap-1.5">
+          {#if mark}
+            <ReplyQuote
+              reply={mark}
+              excerpt={chat.replyExcerpt(mark.id)}
+              onSeek={() => {
+                void seekReply(mark);
+                queuedId = null;
+              }}
+              onView={() => {
+                void viewReply(mark);
+                queuedId = null;
+              }}
+              class="bg-hover"
+            />
+          {/if}
+          {#if queued.text.trim()}
+            <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">{queued.text}</p>
+          {/if}
         </CardPanel>
       {/if}
       {#if queued.elements.length}
@@ -961,6 +1032,21 @@
         </div>
       {/if}
     </CompactDialog>
+  {/if}
+{/if}
+
+{#if viewedReply && !navigation.preview}
+  {@const reply = viewedReply}
+  {@const message = chat.messages.find((item) => item.uuid === reply.id) ?? null}
+  {#if message}
+    <ReplyMessageDialog
+      {message}
+      onSeek={() => {
+        void seekReply(reply);
+        viewedReply = null;
+      }}
+      onDismiss={() => (viewedReply = null)}
+    />
   {/if}
 {/if}
 

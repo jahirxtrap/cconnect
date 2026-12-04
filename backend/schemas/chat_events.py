@@ -31,6 +31,12 @@ class QueuedItem(Shape):
     withdrawn: Optional[bool] = None
 
 
+class ReplyExcerpt(Shape):
+    role: str
+    text: str
+    ts: Optional[int] = None
+
+
 class DiffLine(Shape):
     kind: str
     text: str
@@ -648,6 +654,8 @@ class Dequeued(Event):
     type: Literal["dequeued"]
     ids: list[Optional[str]]
     text: Optional[str] = None
+    uuid: Optional[str] = None
+    reply: Optional[ReplyExcerpt] = None
     consumed: int = 0
 
 

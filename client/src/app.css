@@ -900,16 +900,36 @@ a > .md-link-icon:last-child {
   overscroll-behavior-y: auto;
 }
 
+.markdown blockquote,
+.quote-line {
+  --quote-line: var(--c-accent-quote);
+  position: relative;
+  padding-inline-start: 13px;
+}
+
+.markdown blockquote::before,
+.quote-line::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--quote-line);
+}
+
 .markdown blockquote {
   display: flex;
   flex-direction: column;
   gap: var(--chat-gap-sm);
-  border-inline-start: 3px solid var(--c-accent-quote);
-  padding-inline-start: 10px;
 }
 
 .markdown blockquote.md-alert {
-  border-inline-start-color: var(--md-alert);
+  --quote-line: var(--md-alert);
+}
+
+.quote-line-muted {
+  --quote-line: var(--c-outline);
 }
 
 .markdown .md-alert-note {

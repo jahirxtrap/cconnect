@@ -6,10 +6,11 @@
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
   import { copyText } from "$lib/platform/clipboard";
+  import { findText, rangeOver, selectRange } from "$lib/platform/selection";
   import { speech, speechKey } from "$lib/platform/speech.svelte";
   import { plainTextSharing, sharePlainText } from "$lib/services/sharedFiles";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
-  import { withoutSuggestions } from "$lib/markdown/render";
+  import { withoutBlocks } from "$lib/markdown/render";
   import ModInline from "$lib/screens/mods/ModInline.svelte";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
@@ -22,12 +23,14 @@
   import { gapAbove, gapBelow, NO_GAP, rowGap, type GapRole } from "./blocks/gaps";
   import MessageItem from "./blocks/MessageItem.svelte";
   import type { ReplyHandlers } from "./blocks/ReplyActions.svelte";
+  import type { QuoteLinks } from "./blocks/ReplyQuote.svelte";
   import { rowSite } from "./blocks/rowSite";
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import { runSummary, toolRuns, type ToolRun } from "./toolRuns";
 
   const PLACED_START = "";
   const PLACED_END = "\n";
+  const REPLYABLE: ChatMessage["role"][] = ["user", "assistant"];
 
   interface Visibility {
     thinking: string;
@@ -62,6 +65,7 @@
     mods?: ModSurface | null;
     timestamps?: boolean;
     replies?: ReplyCommands | null;
+    quoted?: QuoteLinks | null;
     repliesBusy?: boolean;
     onResume?: ((resume: Resume) => void) | null;
     column?: boolean;
@@ -69,6 +73,7 @@
 
   interface ReplyCommands {
     fork: (reply: ChatMessage) => void;
+    reply: (id: string) => void;
   }
 
   let {
@@ -98,6 +103,7 @@
     mods = null,
     timestamps = true,
     replies = null,
+    quoted = null,
     repliesBusy = false,
     onResume = null,
   }: Props = $props();
@@ -175,6 +181,7 @@
 
   const replyOf = (item: ChatMessage, index: number): ReplyHandlers | null => {
     if (!endsReply(item, index)) return null;
+    const target = item.uuid;
     const last = index === lastReplyAt;
     const start = turnStart(index);
     const selected = picked && picked.first >= start && picked.last <= index ? picked : null;
@@ -182,11 +189,12 @@
       speaking: speech.speaking === speakKey(item) || speech.speaking === selectionKey(item),
       selection: selected !== null,
       onArm: () => (armed = selected),
-      onCopy: () => void copyText(withoutSuggestions(item.text)),
-      onShare: plainTextSharing() ? () => void sharePlainText(withoutSuggestions(item.text)) : null,
+      onCopy: () => void copyText(withoutBlocks(item.text)),
+      onShare: plainTextSharing() ? () => void sharePlainText(withoutBlocks(item.text)) : null,
       onSpeak: speech.available ? () => toggleSpeech(item) : null,
       onFork: replies && item.beforeCompaction === null && (item.uuid || last) ? () => replies.fork(item) : null,
       forkReady: !repliesBusy,
+      onReply: replies && target ? () => replies.reply(target) : null,
     };
   };
 
@@ -273,10 +281,36 @@
 
   let scroller = $state<ChatScroller | null>(null);
 
-  export const reveal = async (id: number) => {
+  const rowOf = (item: ChatMessage) => scroller?.find(`[data-mid="${item.id}"]`) ?? null;
+
+  const bodyOf = (row: HTMLElement) => row.lastElementChild ?? row;
+
+  const responseRows = (index: number) => {
+    const start = turnStart(index);
+    const from = visible[start].role === "user" ? start + 1 : start;
+    const next = visible.findIndex((item, at) => at > index && item.role === "user");
+    return visible
+      .slice(from, next < 0 ? undefined : next)
+      .map(rowOf)
+      .filter((row) => row !== null);
+  };
+
+  const partIn = (index: number, row: HTMLElement, part: string) =>
+    findText(visible[index].role === "user" ? [row] : responseRows(index), part);
+
+  const textOf = (row: HTMLElement) => row.querySelector("[data-reply-text]") ?? row.querySelector("[data-bubble]");
+
+  export const reveal = async (id: number, part: string | null = null) => {
     await tick();
-    const node = scroller?.find(`[data-mid="${id}"]`);
-    if (node) scroller?.bringToTop(node);
+    const index = visible.findIndex((item) => item.id === id);
+    const row = index < 0 ? null : rowOf(visible[index]);
+    if (!scroller || !row) return;
+    const text = textOf(row);
+    const range = (part === null ? null : partIn(index, row, part)) ?? (text && rangeOver(text));
+    scroller.bringToTop(bodyOf(row));
+    if (!range) return;
+    if (!scroller.inView(range)) scroller.bringToTop(range);
+    selectRange(range);
   };
   let lastId: number | null = null;
   let headId: number | null = null;
@@ -388,6 +422,7 @@
     {mods}
     {timestamps}
     reply={replyOf(item, index)}
+    {quoted}
     onResume={index === visible.length - 1 && !streaming ? onResume : null}
   />
 {/snippet}
@@ -412,7 +447,7 @@
         {@const dated = newDays.has(item.id)}
         {@const earlier = index === 0 ? onEarlier : null}
         {@const separated = dated || earlier !== null}
-        <div data-mid={item.id}>
+        <div data-mid={item.id} data-reply={replies && REPLYABLE.includes(item.role) && !item.ephemeral ? item.uuid : null}>
           {#if separated}
             <ChatSeparator millis={dated ? (item.timestamp ?? 0) : null} onEarlier={earlier} loading={earlierLoading} />
           {/if}

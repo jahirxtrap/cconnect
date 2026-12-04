@@ -1002,7 +1002,14 @@ export interface Dequeued {
   type: "dequeued";
   ids: (string | null)[];
   text?: string | null;
+  uuid?: string | null;
+  reply?: ReplyExcerpt | null;
   consumed?: number;
+}
+export interface ReplyExcerpt {
+  role: string;
+  text: string;
+  ts?: number | null;
 }
 export interface ShellOutput {
   seq?: number | null;

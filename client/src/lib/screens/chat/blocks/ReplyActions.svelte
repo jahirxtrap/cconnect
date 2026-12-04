@@ -8,6 +8,7 @@
     onSpeak: (() => void) | null;
     onFork: (() => void) | null;
     forkReady: boolean;
+    onReply: (() => void) | null;
   }
 </script>
 
@@ -15,6 +16,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import GitFork from "@lucide/svelte/icons/git-fork";
+  import Reply from "@lucide/svelte/icons/reply";
   import Share2 from "@lucide/svelte/icons/share-2";
   import Volume2 from "@lucide/svelte/icons/volume-2";
   import { formatClock } from "$lib/data/time";
@@ -27,7 +29,8 @@
     timestamp: number | null;
   }
 
-  const { timestamp, speaking, selection, onArm, onCopy, onShare, onSpeak, onFork, forkReady }: Props = $props();
+  const { timestamp, speaking, selection, onArm, onCopy, onShare, onSpeak, onFork, forkReady, onReply }: Props =
+    $props();
 
   const BUTTON_CLASS = "size-7";
   const STOP_SIZE_CLASS = "[&_svg]:size-3.75";
@@ -49,6 +52,11 @@
     <span class="text-caption text-faint select-none">{formatClock(timestamp)}</span>
   {/if}
   <span class="flex-1"></span>
+  {#if onReply}
+    <TooltipIconButton label={t("REPLY")} onclick={onReply} class={BUTTON_CLASS}>
+      <Reply />
+    </TooltipIconButton>
+  {/if}
   {#if onFork}
     <TooltipIconButton label={t("FORK_FROM_HERE")} enabled={forkReady} onclick={onFork} class={BUTTON_CLASS}>
       <GitFork />

@@ -82,6 +82,7 @@ HISTORY = Definition(
                 "description": "Only the user's messages, your replies or the compaction summaries.",
             },
             "around": {"type": "integer", "description": "A message number from an earlier call. Reads the ones next to it."},
+            "id": {"type": "string", "description": "The id of a `<reply-to>`. Reads that message whole."},
             "limit": {
                 "type": "integer",
                 "description": (
@@ -141,6 +142,8 @@ def _excerpt(text: str, words: list[str]) -> str:
 
 
 def _history_window(rows: list[dict], args: dict) -> tuple[list[int], str, list[str]]:
+    if args.get("id"):
+        return [index for index, row in enumerate(rows) if row.get("uuid") == args["id"]], "", []
     words = _folded(args.get("query") or "").split()
     around = args.get("around")
     near = isinstance(around, int)
@@ -223,7 +226,7 @@ def make_tools(context: dict) -> list:
             if not rows:
                 return reply("No transcript for that session.")
             shown, lead, words = _history_window(rows, args)
-            return reply(_history_text(rows, shown, lead, args.get("limit") == 1, words))
+            return reply(_history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words))
 
         tools.append(history)
 

@@ -219,10 +219,10 @@ const fenceLang = (token: Token): string | null => token.info.trim().split(/\s+/
 const fenceBlock = (token: Token): CconnectBlock | null =>
   token.type === "fence" && fenceLang(token) === CCONNECT_LANG ? parseCconnectBlock(token.content) : null;
 
-export const withoutSuggestions = (markdown: string): string => {
+export const withoutBlocks = (markdown: string): string => {
   const dropped = new Set<number>();
   for (const token of md.parse(markdown, {})) {
-    if (!token.map || fenceBlock(token)?.type !== "suggestions") continue;
+    if (!token.map || !fenceBlock(token)) continue;
     for (let line = token.map[0]; line < token.map[1]; line++) dropped.add(line);
   }
   if (!dropped.size) return markdown;
@@ -255,7 +255,7 @@ export const plainLines = (markdown: string): string[] => {
       blocks.push(row.join(", "));
       row = null;
     } else if (token.type === "inline") (row ?? blocks).push(plainInline(token));
-    else if (CODE_BLOCKS.has(token.type)) blocks.push(token.content);
+    else if (CODE_BLOCKS.has(token.type) && fenceLang(token) !== CCONNECT_LANG) blocks.push(token.content);
     else if (token.type === "html_block") blocks.push(htmlText(token.content));
   }
   return blocks

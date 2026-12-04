@@ -15,6 +15,7 @@ import {
   type Role,
 } from "./chatModels";
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
+import { excerptFrom } from "./replyTo";
 import { list, number, text, type Wire } from "./wire";
 
 type MessageFields =
@@ -41,7 +42,8 @@ type MessageFields =
   | "images"
   | "timestamp"
   | "toolUseId"
-  | "uuid";
+  | "uuid"
+  | "reply";
 
 export interface SessionMessage extends Pick<ChatMessage, MessageFields> {
   resultMedia: MediaRef[] | null;
@@ -205,6 +207,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     parent: text(raw, "parent"),
     toolUseId: text(raw, "id"),
     uuid: text(raw, "uuid"),
+    reply: excerptFrom(raw.reply),
   };
 };
 

@@ -1,5 +1,7 @@
+import { plainLines } from "$lib/markdown/render";
 import { previewKindOf } from "./previewKind";
-import { splitElements, type PickedElement } from "./pickedElements";
+import { readableText, splitElements, type PickedElement } from "./pickedElements";
+import { splitReply, type ReplyExcerpt, type ReplyMark } from "./replyTo";
 import { withFallback } from "./url";
 import type { Profile } from "$lib/services/backend.svelte";
 import { downloadUrl } from "$lib/services/sharedApi";
@@ -15,6 +17,7 @@ export interface UserContent {
   body: string;
   attachments: UserAttachment[];
   elements: PickedElement[];
+  reply: ReplyMark | null;
 }
 
 const IMAGE_MARKER_RE = /\[Image #\d+\]/g;
@@ -36,7 +39,8 @@ export const userContent = (
 ): UserContent => {
   const media: UserAttachment[] = [];
   const files: UserAttachment[] = [];
-  const split = splitElements(message.text);
+  const replied = splitReply(message.text);
+  const split = splitElements(replied.text);
   let body = split.text;
 
   const push = (path: string, url: string) => {
@@ -79,5 +83,20 @@ export const userContent = (
     body: body.replace(IMAGE_MARKER_RE, "").trim(),
     attachments: [...media, ...files],
     elements: split.elements,
+    reply: replied.reply,
   };
 };
+
+const CUT_ELEMENT = "<browser-element ";
+
+const promptBody = (text: string) =>
+  readableText(text)
+    .split(CUT_ELEMENT)[0]
+    .split("\n")
+    .filter((line) => !isMentionLine(line))
+    .join(" ")
+    .replace(IMAGE_MARKER_RE, "")
+    .trim();
+
+export const replyText = (reply: ReplyMark, excerpt: ReplyExcerpt): string =>
+  reply.part ?? (excerpt.role === "user" ? promptBody(excerpt.text) : plainLines(excerpt.text).join(" "));

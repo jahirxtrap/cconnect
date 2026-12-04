@@ -41,6 +41,7 @@ import type { PromptCache } from "$lib/data/promptCache";
 import { liveLimits } from "$lib/data/liveLimits.svelte";
 import { isVisible, parseSessionMessage, type SessionMessage } from "$lib/data/sessionMessages";
 import { withElements, type PickedElement } from "$lib/data/pickedElements";
+import { excerptOf, splitReply, withReply, type ReplyExcerpt, type ReplyTarget } from "$lib/data/replyTo";
 import { userContent } from "$lib/data/userContent";
 import { reloadText } from "$lib/data/reload";
 import { settings } from "$lib/data/settings.svelte";
@@ -374,6 +375,8 @@ export class ChatState {
   #frozen = $state<(HeldView & { messages: ChatMessage[] }) | null>(null);
   attachments = $state<Attachment[]>([]);
   elements = $state<ComposerElement[]>([]);
+  replyTo = $state<ReplyTarget | null>(null);
+  seeking = $state<string | null>(null);
   uploading = $state(false);
   oldestLoadedIndex = $state<number | null>(null);
   transcriptLoading = $state(false);
@@ -550,6 +553,7 @@ export class ChatState {
   #silent = new Set<string>();
   #optimisticChipId: string | null = null;
   #optimisticMessageId: number | null = null;
+  #shownChips = new Map<string, number>();
   #interrupting = false;
   #pendingTrim: ((list: ChatMessage[]) => ChatMessage[]) | null = null;
   #uploadAbort: AbortController | null = null;
@@ -727,6 +731,44 @@ export class ChatState {
     this.elements = this.elements.filter((item) => item.id !== id);
   }
 
+  replyToMessage(id: string, part: string | null = null) {
+    if (!this.uploading) this.replyTo = { id, part: part?.trim() || null, excerpt: this.replyExcerpt(id) };
+  }
+
+  clearReply() {
+    if (!this.uploading) this.replyTo = null;
+  }
+
+  replyExcerpt(id: string): ReplyExcerpt | null {
+    const target = this.messages.find((item) => item.uuid === id);
+    return target ? excerptOf(target) : null;
+  }
+
+  async seek(id: string): Promise<number | null> {
+    this.seeking = id;
+    try {
+      for (;;) {
+        const found = this.messages.find((item) => item.uuid === id);
+        if (found) return found.id;
+        if (!this.transcriptExhausted) this.loadOlder();
+        else if (this.earlierCompaction) this.loadEarlier();
+        else return null;
+        if (!this.transcriptPaging) return null;
+        await new Promise<void>((done) => {
+          const stop = $effect.root(() => {
+            $effect(() => {
+              if (this.transcriptPaging) return;
+              queueMicrotask(() => stop());
+              done();
+            });
+          });
+        });
+      }
+    } finally {
+      if (this.seeking === id) this.seeking = null;
+    }
+  }
+
   #sentTexts(): string[] {
     return [
       ...this.#earlierPrompts,
@@ -737,7 +779,7 @@ export class ChatState {
 
   userHistory(): string[] {
     return this.#sentTexts()
-      .map((text) => promptLine(text.trim()))
+      .map((text) => promptLine(splitReply(text).text.trim()))
       .reduce<string[]>((kept, text) => (text && text !== kept[kept.length - 1] ? [...kept, text] : kept), []);
   }
 
@@ -775,11 +817,12 @@ export class ChatState {
 
   async sendPrompt(text: string) {
     const typed = text.trim();
-    const body = withElements(typed, this.elements);
     const pending = this.attachments;
-    if (!body && !pending.length) return;
+    if (!typed && !this.elements.length && !pending.length) return;
+    const body = withReply(withElements(typed, this.elements), this.replyTo);
     if (!pending.length) {
       this.elements = [];
+      this.replyTo = null;
       this.send(body);
       return;
     }
@@ -822,6 +865,7 @@ export class ChatState {
     this.uploading = false;
     this.attachments = [];
     this.elements = [];
+    this.replyTo = null;
     if (channel !== null && channel !== this.#socket.channel) {
       this.#describeAgent();
       this.#socket.sendPrompt(body, uploaded, this.#nextOutgoingId(), channel);
@@ -843,6 +887,7 @@ export class ChatState {
       this.#unacked.clear();
       this.#optimisticChipId = null;
       this.#optimisticMessageId = null;
+      this.#shownChips.clear();
       this.queue = this.queue.filter((item) => item.uploading);
     }
 
@@ -853,6 +898,7 @@ export class ChatState {
 
     if (silent) {
       const compacting = body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
+      const reply = this.#replyExcerptIn(body);
       this.#breakStream();
       this.#capFromTail(MESSAGE_INITIAL_CAP);
       this.streaming = true;
@@ -864,6 +910,7 @@ export class ChatState {
           newMessage(messageId, "user", {
             text: body,
             attachments: attachments.length ? attachments : null,
+            reply,
           }),
         );
         this.#optimisticChipId = id;
@@ -1520,6 +1567,7 @@ export class ChatState {
     this.elements = [];
     this.addSharedAttachments(restored.attachments);
     for (const element of restored.elements) this.addElement(element);
+    this.replyTo = restored.reply && { ...restored.reply, excerpt: this.replyExcerpt(restored.reply.id) };
     this.pendingInput = promptLine(restored.body);
   }
 
@@ -2150,6 +2198,7 @@ export class ChatState {
     this.#silent.clear();
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
+    this.#shownChips.clear();
     this.#interrupting = false;
     this.#pendingTrim = null;
     this.#frozen = null;
@@ -2171,6 +2220,7 @@ export class ChatState {
     this.#breakStream();
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
+    this.#shownChips.clear();
     this.#sent.clear();
     this.#unacked.clear();
     this.#silent.clear();
@@ -2240,6 +2290,7 @@ export class ChatState {
     }
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
+    this.#shownChips.clear();
     const pending = new Set(this.queue.map((item) => item.id));
     for (const id of [...this.#sent]) if (!pending.has(id)) this.#sent.delete(id);
     for (const id of [...this.#unacked]) if (!pending.has(id)) this.#unacked.delete(id);
@@ -2314,6 +2365,7 @@ export class ChatState {
         images: this.#imageUrls(item.images, sessionId, projectKey),
         timestamp: item.timestamp,
         uuid: item.uuid,
+        reply: item.reply,
       }),
       parent: item.parent,
     };
@@ -2418,16 +2470,37 @@ export class ChatState {
     }
   }
 
-  #alreadyShown(body: string, attachments: string[]): boolean {
+  #alreadyShown(body: string, attachments: string[]): ChatMessage | null {
     const last = this.messages.findLast((item) => item.role === "user");
-    if (!last || last.sourceIndex >= 0 || last.text !== body) return false;
+    if (!last || last.sourceIndex >= 0 || last.text !== body) return null;
     const prefix = `${this.uploadDir}/`;
     const names = (list: string[]) =>
       list.map((item) => (item.startsWith(prefix) ? item.slice(prefix.length) : item)).join("\n");
-    return names(last.attachments ?? []) === names(attachments);
+    return names(last.attachments ?? []) === names(attachments) ? last : null;
   }
 
-  #onDequeued(ids: string[], text: string | null, ts: number | null) {
+  #replyExcerptIn(text: string): ReplyExcerpt | null {
+    const mark = splitReply(text).reply;
+    const target = mark && this.messages.find((item) => item.uuid === mark.id);
+    return target ? excerptOf(target) : null;
+  }
+
+  #tagShown(ids: string[], uuid: string, reply: ReplyExcerpt | null) {
+    const shown = ids.map((id) => this.#shownChips.get(id)).find((id) => id !== undefined);
+    ids.forEach((id) => this.#shownChips.delete(id));
+    if (shown === undefined) return;
+    this.messages = this.messages.map((item) =>
+      item.id === shown ? { ...item, uuid, reply: reply ?? item.reply } : item,
+    );
+  }
+
+  #onDequeued(
+    ids: string[],
+    text: string | null,
+    ts: number | null,
+    uuid: string | null,
+    reply: ReplyExcerpt | null,
+  ) {
     const body = text ?? "";
     const reconcile = this.#optimisticChipId !== null && ids.includes(this.#optimisticChipId);
     const attachments = [
@@ -2441,10 +2514,14 @@ export class ChatState {
 
     if (body || attachments.length) {
       const compacting = body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
+      const excerpt = reply ?? this.#replyExcerptIn(body);
       if (reconcile && this.#optimisticMessageId !== null) {
         const messageId = this.#optimisticMessageId;
         if (!compacting) {
-          this.messages = this.messages.map((item) => (item.id === messageId ? { ...item, text: body } : item));
+          this.messages = this.messages.map((item) =>
+            item.id === messageId ? { ...item, text: body, uuid: uuid ?? item.uuid, reply: excerpt ?? item.reply } : item,
+          );
+          if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
         }
       } else {
         this.#breakStream();
@@ -2454,16 +2531,25 @@ export class ChatState {
           this.compacting = compacting;
           this.streamStatus = null;
         }
-        if (!compacting && !this.#alreadyShown(body, attachments)) {
+        const shown = compacting ? null : this.#alreadyShown(body, attachments);
+        if (shown) {
+          shown.uuid = uuid ?? shown.uuid;
+        } else if (!compacting) {
+          const messageId = this.#nextId++;
           this.#append(
-            newMessage(this.#nextId++, "user", {
+            newMessage(messageId, "user", {
               text: body,
               attachments: attachments.length ? attachments : null,
               timestamp: ts ?? Date.now(),
+              uuid,
+              reply: excerpt,
             }),
           );
+          if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
         }
       }
+    } else if (uuid !== null) {
+      this.#tagShown(ids, uuid, reply);
     }
 
     if (reconcile) {
@@ -2953,7 +3039,7 @@ export class ChatState {
         this.#applyQueueSnapshot(event.items);
         break;
       case "dequeued":
-        this.#onDequeued(event.ids, event.text, event.ts);
+        this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply);
         break;
       case "shell_output":
         this.#onShellOutput(event.stream, event.text);

@@ -16,11 +16,7 @@ export const mentionIn = (chat: Drafting, ...paths: string[]) => {
 
 export const mentionInChat = (...paths: string[]) => mentionIn(panes.focusedChat, ...paths);
 
-export const quoteInChat = (text: string) => {
-  const chat = panes.focusedChat;
-  const quote = text.trim().split("\n").map((line) => (line ? `> ${line}` : ">")).join("\n");
-  chat.pendingInput = chat.draft.trim() ? `${chat.draft.trimEnd()}\n\n${quote}\n\n` : `${quote}\n\n`;
-};
+export const replyInChat = (id: string, part: string | null) => panes.focusedChat.replyToMessage(id, part);
 
 export const atToken = (text: string, cursor: number): { start: number; typed: string } | null => {
   const found = AT_TOKEN.exec(text.slice(0, cursor));

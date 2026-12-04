@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  export const REMOVE_CLASS =
+    "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:text-on-surface";
+</script>
+
 <script lang="ts">
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Camera from "@lucide/svelte/icons/camera";
@@ -51,6 +56,7 @@
   import { TOOLBAR_GAP_CLASS } from "./toolbarChips";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import { elementLabel, splitElements } from "$lib/data/pickedElements";
+  import { splitReply } from "$lib/data/replyTo";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { MENU_LIST_CLASS, MENU_SCROLL_CLASS } from "$lib/ui/menuSurface";
 
@@ -89,6 +95,7 @@
     decorations?: ModDecoration[];
     controls?: Snippet;
     band?: Snippet;
+    quote?: Snippet | null;
     column?: boolean;
     shellAvailable?: boolean;
     shellLocked?: boolean;
@@ -131,6 +138,7 @@
     column = false,
     controls,
     band,
+    quote = null,
     shellAvailable = false,
     shellLocked = false,
     shellHistory = [],
@@ -157,7 +165,7 @@
   const ring = $derived(accent ? ringVars(accent) : undefined);
 
   const queueLabel = (item: QueuedMessage) => {
-    const { text, elements: picked } = splitElements(promptLine(item.text));
+    const { text, elements: picked } = splitElements(promptLine(splitReply(item.text).text));
     return (
       text ||
       [...picked.map(elementLabel), ...item.attachments.map((path) => path.split(/[\\/]/).pop())].join(", ")
@@ -657,7 +665,7 @@
     use:keepFocus
     onclick={onremove}
     aria-label={t("DELETE")}
-    class="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:text-on-surface"
+    class={REMOVE_CLASS}
   >
     <X size={14} />
   </button>
@@ -745,10 +753,14 @@
         </div>
       {/if}
 
+      {#if quote}
+        <div class="mx-2 {queue.length ? 'mt-1.5' : 'mt-2'}">{@render quote()}</div>
+      {/if}
+
       {#if chipped}
         <div
           use:hscrollbar={{ wheel: true }}
-          class="{SCROLL_ROW_CLASS} mx-3.5 flex gap-1.5 {queue.length ? 'mt-1.5' : 'mt-3'}"
+          class="{SCROLL_ROW_CLASS} mx-3.5 flex gap-1.5 {queue.length || quote ? 'mt-1.5' : 'mt-3'}"
         >
           {#each elements as item (item.id)}
             <Chip name={elementLabel(item)} icon={SquareMousePointer}>
@@ -771,7 +783,7 @@
         </div>
       {/if}
 
-      <div class="relative px-3.5 pb-1.5 {queue.length || chipped ? 'pt-1.5' : 'pt-3'}">
+      <div class="relative px-3.5 pb-1.5 {queue.length || chipped || quote ? 'pt-1.5' : 'pt-3'}">
         {#if ghost && !draft && !listening}
           <button
             type="button"

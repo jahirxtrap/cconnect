@@ -1,3 +1,5 @@
+import { splitReply } from "./replyTo";
+
 export type ElementSource = "device" | "server";
 
 export interface ElementPick {
@@ -74,6 +76,6 @@ export const elementLabel = (element: PickedElement) => {
 };
 
 export const readableText = (text: string) => {
-  const split = splitElements(text);
+  const split = splitElements(splitReply(text).text);
   return [split.text, ...split.elements.map(elementLabel)].filter(Boolean).join("\n");
 };

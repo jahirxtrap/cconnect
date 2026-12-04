@@ -107,10 +107,17 @@
 
   export const topEdge = () => container?.getBoundingClientRect().top;
 
-  export const bringToTop = (node: HTMLElement) => {
+  export const bringToTop = (target: Element | Range) => {
     if (!container) return;
-    const delta = node.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    const delta = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
     scrollTo(container.scrollTop + delta);
+  };
+
+  export const inView = (target: Element | Range) => {
+    if (!container) return false;
+    const box = target.getBoundingClientRect();
+    const view = container.getBoundingClientRect();
+    return box.top >= view.top && box.bottom <= view.bottom;
   };
 
   export const items = (): HTMLCollection | null => content?.children ?? null;

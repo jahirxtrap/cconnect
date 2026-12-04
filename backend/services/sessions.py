@@ -53,6 +53,8 @@ _normalized: "OrderedDict[tuple, tuple[tuple, list[dict], list[str], Optional[st
 _normalized_lock = threading.Lock()
 _normalizing: dict[tuple, tuple[tuple, Future]] = {}
 _CONVERSATIONS_KEPT = 2
+_REPLY_RE = re.compile(r'<reply-to id="([\w-]+)"(?:/>|>[\s\S]*?</reply-to>)\s*')
+REPLY_EXCERPT = 300
 _conversations: "OrderedDict[str, tuple[int, list[dict], list[dict]]]" = OrderedDict()
 _BOUNDARY_SCANS_KEPT = 4
 _boundary_scans: "OrderedDict[str, tuple[int, list[tuple[int, dict]]]]" = OrderedDict()
@@ -673,6 +675,8 @@ async def name_untitled(project_key: str, session_id: str, account: str = "") ->
 
 def shown_prompt(text: str) -> str:
     """A prompt as a list shows it: a `!` command is the line that was typed."""
+    replied = _REPLY_RE.match(text)
+    text = text[replied.end():] if replied else text
     found = _SHELL_INPUT_RE.match(text)
     return f"!{found.group(1).strip()}" if found else text
 
@@ -1001,7 +1005,7 @@ def _conversation_row(entry: dict) -> Optional[dict]:
         text = "\n".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
     else:
         role, text = "user", (_user_row(entry) or {}).get("text") or ""
-    return {"role": role, "text": text, "ts": _parse_ts(entry.get("timestamp"))} if text else None
+    return {"role": role, "text": text, "ts": _parse_ts(entry.get("timestamp")), "uuid": entry.get("uuid")} if text else None
 
 
 def _skeleton(entry: dict) -> dict:
@@ -1019,11 +1023,15 @@ def _segment_rows(segment: list[dict], session_id: str) -> list[dict]:
 
 
 def conversation(cwd: str, session_id: str) -> list[dict]:
-    """Rows of the whole conversation; a stretch a compaction closed keeps only its resolved rows."""
     try:
         file = _session_file(project_key_for(cwd), session_id)
     except ValueError:
         return []
+    return _conversation_rows(file, session_id)
+
+
+def _conversation_rows(file: Path, session_id: str) -> list[dict]:
+    """Rows of the whole conversation; a stretch a compaction closed keeps only its resolved rows."""
     if not file.is_file():
         return []
     key = str(file)
@@ -1047,6 +1055,35 @@ def conversation(cwd: str, session_id: str) -> list[dict]:
         while len(_conversations) > _CONVERSATIONS_KEPT:
             _conversations.popitem(last=False)
         return closed + _segment_rows(current, session_id)
+
+
+def reply_target(text: str) -> Optional[str]:
+    found = _REPLY_RE.match(text)
+    return found.group(1) if found else None
+
+
+def _excerpt_of(rows: list[dict], uuid: str) -> Optional[dict]:
+    return next(
+        ({"role": row["role"], "text": row["text"][:REPLY_EXCERPT], "ts": row["ts"]} for row in rows if row.get("uuid") == uuid),
+        None,
+    )
+
+
+def reply_excerpt(cwd: str, session_id: str, text: str) -> Optional[dict]:
+    target = reply_target(text)
+    return _excerpt_of(conversation(cwd, session_id), target) if target else None
+
+
+def _with_replies(items: list[dict], file: Path, session_id: str) -> list[dict]:
+    replies = [
+        item for item in items
+        if item.get("type") == "text" and item.get("role") == "user" and reply_target(item.get("text") or "")
+    ]
+    if replies:
+        rows = _conversation_rows(file, session_id)
+        for item in replies:
+            item["reply"] = _excerpt_of(rows, reply_target(item["text"]))
+    return items
 
 
 _TASK_CREATED_RE = re.compile(r"Task #(\d+) created", re.IGNORECASE)
@@ -1803,6 +1840,7 @@ def session_segment(
     try:
         span = closed or (_last_compact_offset(file), None)
         items, calls, earlier = _normalize(file, project_key, session_id, prefs, span)
+        _with_replies(items, file, session_id)
     except BaseException as error:
         _done_normalizing(key, mine)
         mine.set_exception(error)
@@ -1978,7 +2016,7 @@ def _normalize(
                 consumed = bool(qlines) and all(ln in real_user_texts for ln in qlines)
                 qtext, notifs = _split_notifications(qtext)
                 if qtext and not consumed and not _COMMAND_META_RE.search(qtext) and not _INTERRUPT_RE.match(qtext):
-                    messages.append({"type": "text", "role": "user", "text": qtext})
+                    messages.append({"type": "text", "role": "user", "text": qtext, "uuid": entry.get("uuid")})
                 messages.extend(_once(notifs))
             elif shown_hook := hook_events.shown(hook_events.from_attachment(att), vis["hooks"]):
                 messages.append(shown_hook)
@@ -2021,7 +2059,7 @@ def _normalize(
             text, notifs = _split_notifications(text)
             joined = _joined_shell_output(messages, role, text)
             if text and not joined and not _COMMAND_META_RE.search(text) and not _INTERRUPT_RE.match(text):
-                messages.append({"type": "text", "role": role, "text": text})
+                messages.append({"type": "text", "role": role, "text": text, "uuid": entry.get("uuid")})
             messages.extend(_once(notifs))
             continue
         if not isinstance(content, list):

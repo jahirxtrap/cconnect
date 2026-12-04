@@ -1294,7 +1294,10 @@ async def run_prompt(
             if not chips:
                 if adopt:
                     seen_users.add(uid)
-                    events.append({"type": "dequeued", "ids": [], "text": text, "consumed": 0, "ts": u.get("ts")})
+                    events.append({
+                        "type": "dequeued", "ids": [], "text": text, "consumed": 0, "ts": u.get("ts"),
+                        "uuid": uid, "reply": _q.reply_excerpt(cwd, sid, text),
+                    })
                 continue
             seen_users.add(uid)
             wanted = _flat(text)
@@ -1338,6 +1341,8 @@ async def run_prompt(
                 "text": "" if any(c.get("announced") for c in taken) else text,
                 "consumed": sum(1 for c in taken if c["drained"]),
                 "ts": u.get("ts") or next((c.get("ts") for c in taken if c.get("ts")), None),
+                "uuid": uid,
+                "reply": _q.reply_excerpt(cwd, sid, text),
             })
             for chip in skipped + taken:
                 chip["announced"] = True

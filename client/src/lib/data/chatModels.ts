@@ -1,6 +1,7 @@
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import type { ColumnShape } from "./databaseModels";
 import type { ModDrawn } from "./modModels";
+import type { ReplyExcerpt } from "./replyTo";
 import type { ShellRun } from "./shellPrompt";
 import type { Usage } from "./usageWindows";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
@@ -298,6 +299,7 @@ export interface ChatMessage {
   uuid: string | null;
   beforeCompaction: string | null;
   shell: ShellRun | null;
+  reply: ReplyExcerpt | null;
 }
 
 export interface TodoItem {
@@ -550,5 +552,6 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   uuid: null,
   beforeCompaction: null,
   shell: null,
+  reply: null,
   ...patch,
 });

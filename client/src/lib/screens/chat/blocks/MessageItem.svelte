@@ -1,10 +1,12 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import Bot from "@lucide/svelte/icons/bot";
+  import Copy from "@lucide/svelte/icons/copy";
   import Inbox from "@lucide/svelte/icons/inbox";
   import Info from "@lucide/svelte/icons/info";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
   import Puzzle from "@lucide/svelte/icons/puzzle";
+  import Reply from "@lucide/svelte/icons/reply";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { Snippet } from "svelte";
@@ -12,7 +14,10 @@
   import { formatTokens } from "$lib/data/format";
   import { fileIcon } from "$lib/ui/fileIcons";
   import { gridHeight } from "$lib/ui/gridHeight";
-  import type { SharedMenuHandler } from "$lib/ui/menuSurface";
+  import { menuPointOf, type MenuPoint, type SharedMenuHandler } from "$lib/ui/menuSurface";
+  import MenuItem from "$lib/ui/MenuItem.svelte";
+  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import { copyText } from "$lib/platform/clipboard";
   import { settings } from "$lib/data/settings.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { formatClock } from "$lib/data/time";
@@ -44,6 +49,7 @@
   import PlanBlock from "./PlanBlock.svelte";
   import QueryBlock from "./QueryBlock.svelte";
   import ReplyActions, { type ReplyHandlers } from "./ReplyActions.svelte";
+  import ReplyQuote, { type QuoteLinks } from "./ReplyQuote.svelte";
   import SessionFacts from "./SessionFacts.svelte";
   import ShellOutput from "./ShellOutput.svelte";
   import ToolBlock from "./ToolBlock.svelte";
@@ -74,6 +80,7 @@
     mods?: ModSurface | null;
     timestamps?: boolean;
     reply?: ReplyHandlers | null;
+    quoted?: QuoteLinks | null;
     onResume?: ((resume: Resume) => void) | null;
   }
 
@@ -99,6 +106,7 @@
     mods = null,
     timestamps = true,
     reply = null,
+    quoted = null,
     onResume = null,
   }: Props = $props();
 
@@ -115,6 +123,15 @@
     gluedTop || (nested && prevRole === null) ? NO_GAP : rowGap(prevRole, message.role, gap, spaced),
   );
   const bottom = $derived(nested ? NO_GAP : gapBelow(nextRole));
+
+  let bubbleMenu = $state<MenuPoint | null>(null);
+
+  const openBubbleMenu = (event: MouseEvent) => {
+    const at = menuPointOf(event);
+    if (!at || !quoted?.reply || !message.uuid || !document.getSelection()?.isCollapsed) return;
+    event.preventDefault();
+    bubbleMenu = at;
+  };
 </script>
 
 {#snippet resumeButton(color: string)}
@@ -147,11 +164,30 @@
   {@const chips = content.attachments.length + content.elements.length}
   {@const corners = joinedCorners(prevRole === "user", nextRole === "user", "panel")}
   <div class="w-full px-(--page-inset)">
-    <div class="flex w-full min-w-0 flex-col {corners} bg-surface-variant px-3 py-(--chat-pad-md) {chips || shell ? 'chat-gap' : ''}">
+    <div
+      role="presentation"
+      data-bubble
+      oncontextmenu={openBubbleMenu}
+      class="flex w-full min-w-0 flex-col {corners} bg-surface-variant px-3 py-(--chat-pad-md) {chips || shell || content.reply
+        ? 'chat-gap'
+        : ''}"
+    >
+      {#if content.reply}
+        {@const mark = content.reply}
+        {@const target = mark.id}
+        <ReplyQuote
+          reply={mark}
+          excerpt={message.reply ?? quoted?.excerpt(target) ?? null}
+          seeking={quoted?.seeking === target}
+          onSeek={quoted ? () => quoted.seek(mark) : null}
+          onView={quoted ? () => quoted.view(mark) : null}
+          class="bg-hover"
+        />
+      {/if}
       {#if shell}
         <ShellOutput run={shell} />
       {:else if body}
-        <p class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">{body}</p>
+        <p data-reply-text class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">{body}</p>
       {/if}
       {#if chips || showTime || message.sendStatus === "error"}
         <div class="flex w-full items-end">
@@ -184,10 +220,18 @@
       {/if}
     </div>
   </div>
+  {#if bubbleMenu && quoted?.reply && message.uuid}
+    {@const reply = quoted.reply}
+    {@const target = message.uuid}
+    <PopupMenu open onOpenChange={(open) => !open && (bubbleMenu = null)} anchor={bubbleMenu}>
+      <MenuItem icon={Reply} text={t("REPLY")} onclick={() => reply(target)} />
+      <MenuItem icon={Copy} text={t("COPY")} onclick={() => void copyText(shell?.command ?? body)} />
+    </PopupMenu>
+  {/if}
 {/snippet}
 
 {#snippet assistantRow(props: Record<string, unknown>)}
-  <div class="w-full px-(--page-inset)">
+  <div data-reply-text class="w-full px-(--page-inset)">
     <MarkdownText
       text={typeof props.text === "string" ? props.text : message.text}
       class="markdown-chat"
