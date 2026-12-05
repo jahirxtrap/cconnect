@@ -1,14 +1,14 @@
 import { followTransfer, type TransferState } from "./androidTransfers";
 
-interface AndroidDownloadsBridge {
+export interface AndroidDownloadsBridge {
   enqueue: (url: string, filename: string, headersJson: string) => string;
   cancel: (id: string) => void;
-  saveAs: (url: string, filename: string, headersJson: string) => void;
+  saveAs: (url: string, filename: string, headersJson: string) => string;
   share: (url: string, filename: string, headersJson: string) => void;
   open: (url: string, filename: string, headersJson: string) => void;
   openSaved: (id: string) => boolean;
-  saveData: (filename: string, base64: string) => boolean;
-  saveDataAs: (filename: string, base64: string) => void;
+  saveData: (filename: string, base64: string) => string;
+  saveDataAs: (filename: string, base64: string) => string;
   shareData: (filename: string, base64: string) => void;
   shareText?: (text: string) => void;
   openData: (filename: string, base64: string) => void;
@@ -29,8 +29,8 @@ export const trackAndroidDownload = (
   onProgress: (value: number) => void,
   signal: AbortSignal,
 ) =>
-  new Promise<boolean>((resolve) => {
-    const stop = (result: boolean) => {
+  new Promise<boolean | null>((resolve) => {
+    const stop = (result: boolean | null) => {
       followed.delete(id);
       signal.removeEventListener("abort", abort);
       resolve(result);
@@ -39,6 +39,7 @@ export const trackAndroidDownload = (
       bridge.cancel(id);
       stop(false);
     };
-    followed.set(id, followTransfer(onProgress, stop));
+    const follow = followTransfer(onProgress, stop);
+    followed.set(id, (state) => (state.status === "cancelled" ? stop(null) : follow(state)));
     signal.addEventListener("abort", abort);
   });

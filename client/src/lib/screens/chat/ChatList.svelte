@@ -20,8 +20,6 @@
 </script>
 
 <SideList
-  environmentId={chat.environmentId}
-  onEnvironment={(id) => chat.selectEnvironment(id)}
   onNewChat={() => {
     chat.newSession();
     onAfterSelect();

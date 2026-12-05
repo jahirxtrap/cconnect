@@ -10,6 +10,7 @@
   import { Dialog } from "bits-ui";
   import { untrack, type Snippet } from "svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
+  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { viewportScrollbar } from "./scrollbar";
@@ -45,6 +46,7 @@
   const instant = untrack(() => navigation.returning);
 
   $effect(() => pushDismiss(() => onDismiss()));
+  $effect(holdTitleBarCover);
 </script>
 
 <Dialog.Root open onOpenChange={(open) => !open && onDismiss()}>

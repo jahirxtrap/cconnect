@@ -14,6 +14,7 @@
   import { MILLIS_PER_MINUTE, MILLIS_PER_SECOND } from "$lib/data/time";
   import { ALERT_PERCENT, limitTone, usageWindowLabel, type LimitTone, type LimitWindow } from "$lib/data/usageWindows";
   import { isTouch } from "$lib/platform";
+  import { layout } from "$lib/platform/layout.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import ProgressRing from "$lib/ui/ProgressRing.svelte";
@@ -184,7 +185,7 @@
         {@render ring()}
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content sideOffset={4} class="z-75 {TOOLTIP_CLASS}">
+        <Tooltip.Content sideOffset={4} collisionPadding={layout.menuPadding} class="z-75 {TOOLTIP_CLASS}">
           {@render detail()}
         </Tooltip.Content>
       </Tooltip.Portal>

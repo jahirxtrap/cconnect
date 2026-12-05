@@ -10,6 +10,7 @@ import type { ChatState } from "./state.svelte";
 class WindowBackdrop {
   shown = $state(false);
   owner = $state.raw<ChatState | null>(null);
+  lookCss = $state("");
 }
 
 export const windowBackdrop = new WindowBackdrop();

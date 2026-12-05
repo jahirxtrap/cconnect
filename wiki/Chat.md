@@ -49,16 +49,36 @@ those back, so they only fork.
 whole conversation from the chat's menu, or up to a point from Rewind or from
 the row under each reply, which also shares and copies it.
 
-**Reply** answers a message from the row under it, or just the part you select
-from the selection's menu: the quote rides above what you write and reaches
-Claude with it, and stays on your message once sent. A tap on the quote scrolls
-to the message and selects what you replied to; a right-click or a long press
-opens the whole message, to copy it or go there.
+**Reply** answers a message from the row under it; with part of the reply
+selected, the same button lights up and answers just that part. The quote rides
+above what you write and reaches Claude with it, and stays on your message once
+sent. A tap on the quote scrolls to the message and selects what you replied
+to; a right-click or a long press opens the whole message, to copy it or go
+there.
 
-**Right-click** opens CConnect's own menu: Copy, Reply and Select all on
-selected text, Open and Copy link on a link, and the image's own menu, Copy
-image first, in the viewer and the gallery. Shift + right-click brings the
-system's menu.
+**Capture** turns a reply into an image from the camera in the row under it;
+with part of it selected, only that part: what you could select and copy, drawn
+again as it reads in the chat, with whole lines and line numbers for code and
+the header of a table. Code lines wrap; a wide table widens the image up to
+1200 px and wraps its cells past that. Window adds a title bar, Background puts
+the chat's own background behind it as the chat shows it, and line numbers
+number its code; all start off and are remembered. Copy is the dialog's button,
+and the ⋮ menu saves, saves as, opens or shares the image.
+
+**Right-click** opens CConnect's own menu: Copy, Reply to the selection, Capture
+the selection and Select all on selected text, Open and Copy link on a link, and
+the image's own menu, Copy image first, in the viewer and the gallery. Shift +
+right-click brings the system's menu.
+
+A saved file the app names itself — a capture, a note, a drawing, a browser or
+device screenshot, an export, a backup — is called after what it holds and the
+moment it was made, like `Umbral_de_compactado-20261206-112805.png`, so two never
+overwrite each other.
+
+Every Save and Save as, of a server file or of something made in the app, lands
+in the transfers panel, and a tap there opens the file where it was saved: the
+system's app on the desktop and Android, the viewer in the web app. Backing out
+of Save as leaves nothing behind.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
 select — with the voices the system ships. **Read aloud** in the Client settings
@@ -106,6 +126,9 @@ permission modes run from most to least freedom, starting with **YOLO**, which s
 even what Bypass still asks about, such as risky deletions; picking it asks you to
 confirm first. A chat's model, effort, Ultracode and permission mode follow it on every
 device that has it open.
+With no compaction size set, Claude Code picks one per model and compacts the 1M
+models near 400K. The first chat where that happens says so once, with **Keep 1M** to
+set the size for every model; the context ring shows where the chat compacts.
 The server holds the defaults and every client follows them, but each device can
 decide for itself how much of a turn it receives — including a **simple mode**
 that folds thinking, tool detail and file changes into a single working block, the

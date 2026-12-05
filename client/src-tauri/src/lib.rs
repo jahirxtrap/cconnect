@@ -38,7 +38,7 @@ const TRAY_ID: &str = "cconnect";
 #[cfg(desktop)]
 fn state_flags() -> tauri_plugin_window_state::StateFlags {
     use tauri_plugin_window_state::StateFlags;
-    StateFlags::all() & !StateFlags::VISIBLE
+    StateFlags::all() & !StateFlags::VISIBLE & !StateFlags::DECORATIONS
 }
 
 #[cfg(desktop)]
@@ -77,6 +77,8 @@ fn present_window(app: &tauri::App) {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.set_decorations(false);
     let _ = window.show();
 }
 

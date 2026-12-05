@@ -1,5 +1,5 @@
 export interface TransferState {
-  status: "idle" | "active" | "done" | "failed";
+  status: "idle" | "active" | "done" | "failed" | "cancelled";
   bytes: number;
   total: number;
 }

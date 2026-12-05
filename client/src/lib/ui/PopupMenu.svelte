@@ -27,6 +27,7 @@
     align?: "start" | "center" | "end";
     matchTriggerWidth?: boolean;
     anchor?: MenuPoint | HTMLElement | null;
+    passive?: boolean;
     triggerClass?: string;
     trigger?: Snippet;
     triggerChild?: Snippet<[Record<string, unknown>]>;
@@ -43,6 +44,7 @@
     align = "start",
     matchTriggerWidth = false,
     anchor = null,
+    passive = false,
     triggerClass = "",
     trigger,
     triggerChild,
@@ -86,7 +88,7 @@
   {/each}
 {/snippet}
 
-<MenuScrim {open} onDismiss={() => onOpenChange(false)} />
+<MenuScrim open={open && !passive} onDismiss={() => onOpenChange(false)} />
 
 <DropdownMenu.Root {open} {onOpenChange} onOpenChangeComplete={(next) => !next && drill.reset()}>
   {#if triggerChild}
@@ -109,6 +111,7 @@
     <DropdownMenu.Content
       onOpenAutoFocus={(event) => event.preventDefault()}
       onCloseAutoFocus={(event) => event.preventDefault()}
+      preventScroll={!passive}
       {side}
       {align}
       {customAnchor}

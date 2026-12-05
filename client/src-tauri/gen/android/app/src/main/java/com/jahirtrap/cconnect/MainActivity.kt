@@ -43,7 +43,7 @@ class MainActivity : TauriActivity() {
   private val installer by lazy { Installer(this) { content } }
   private val dictation by lazy { Dictation(this) { content } }
   private val narrator = lazy { Speech(this) { content } }
-  private var pendingSave: ((Uri) -> Unit)? = null
+  private var pendingSave: ((Uri?) -> Unit)? = null
   private var content: WebView? = null
   private var pendingCall: Pair<String, String>? = null
   private var shareAttempts = 0
@@ -101,7 +101,7 @@ class MainActivity : TauriActivity() {
   private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
     val write = pendingSave ?: return@registerForActivityResult
     pendingSave = null
-    if (uri != null) write(uri)
+    write(uri)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,6 +109,7 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     downloads = Downloads(this, { content }) { filename, write ->
+      pendingSave?.invoke(null)
       pendingSave = write
       createDocument.launch(filename)
     }

@@ -30,6 +30,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
+  import { coverTitleBar } from "$lib/app/titleBarCover.svelte";
   import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import { paneRole } from "$lib/screens/chat/paneSurface";
@@ -410,7 +411,7 @@
     {@render content()}
   </div>
 {:else}
-  <div {...OWN_SWIPE} data-full-view class={FULL_VIEW_CLASS}>
+  <div {...OWN_SWIPE} data-full-view use:coverTitleBar class={FULL_VIEW_CLASS}>
     <AppTopBar title={entry?.name ?? t("DATABASES")} subtitle={title} actions={toolbar}>
       {#snippet navigationIcon()}
         <TooltipIconButton label={t("BACK")} onclick={onClose}>

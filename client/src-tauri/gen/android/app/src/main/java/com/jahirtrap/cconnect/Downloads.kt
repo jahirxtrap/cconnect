@@ -37,7 +37,7 @@ private const val SAVED_LIMIT = 50
 class Downloads(
     private val activity: Activity,
     private val webView: () -> WebView?,
-    private val onSaveAs: (String, (Uri) -> Unit) -> Unit,
+    private val onSaveAs: (String, (Uri?) -> Unit) -> Unit,
 ) {
     private val workers = Executors.newCachedThreadPool()
     private val transfers = ConcurrentHashMap<String, Progress>()
@@ -45,18 +45,53 @@ class Downloads(
     private val counter = AtomicInteger()
 
     @JavascriptInterface
-    fun enqueue(url: String, filename: String, headersJson: String): String {
-        val id = counter.incrementAndGet().toString()
-        val progress = Progress(id)
-        transfers[id] = progress
-        workers.execute {
-            val target = runCatching { copyToDownloads(url, filename, headersJson, progress) }.getOrNull()
-            if (target != null) remember(id, target)
-            progress.status = if (target != null) "done" else "failed"
-            transfers.remove(id)
-            report(progress)
+    fun enqueue(url: String, filename: String, headersJson: String): String =
+        start { progress -> fetchInto(url, headersJson, progress) { copy -> writeToDownloads(filename, copy) } }
+
+    @JavascriptInterface
+    fun saveAs(url: String, filename: String, headersJson: String): String =
+        startPicked(filename) { progress, target -> fetchInto(url, headersJson, progress) { copy -> writeToUri(target, copy) } }
+
+    @JavascriptInterface
+    fun saveData(filename: String, base64: String): String =
+        start { writeToDownloads(filename) { out -> out.write(Base64.decode(base64, Base64.NO_WRAP)) } }
+
+    @JavascriptInterface
+    fun saveDataAs(filename: String, base64: String): String =
+        startPicked(filename) { _, target -> writeToUri(target) { out -> out.write(Base64.decode(base64, Base64.NO_WRAP)) } }
+
+    private fun track(): Progress {
+        val progress = Progress(counter.incrementAndGet().toString())
+        transfers[progress.id] = progress
+        return progress
+    }
+
+    private fun start(work: (Progress) -> String?): String {
+        val progress = track()
+        workers.execute { finish(progress, runCatching { work(progress) }.getOrNull()) }
+        return progress.id
+    }
+
+    private fun startPicked(filename: String, work: (Progress, Uri) -> String?): String {
+        val progress = track()
+        activity.runOnUiThread {
+            onSaveAs(filename) { target ->
+                if (target == null) settle(progress, "cancelled")
+                else workers.execute { finish(progress, runCatching { work(progress, target) }.getOrNull()) }
+            }
         }
-        return id
+        return progress.id
+    }
+
+    private fun finish(progress: Progress, target: String?) {
+        if (target != null) remember(progress.id, target)
+        settle(progress, if (target != null) "done" else "failed")
+    }
+
+    private fun settle(progress: Progress, status: String) {
+        progress.status = status
+        transfers.remove(progress.id)
+        report(progress)
     }
 
     @JavascriptInterface
@@ -81,19 +116,6 @@ class Downloads(
     }
 
     @JavascriptInterface
-    fun saveAs(url: String, filename: String, headersJson: String) {
-        activity.runOnUiThread { onSaveAs(filename) { target -> writeUri(url, target, headersJson) } }
-    }
-
-    @JavascriptInterface
-    fun saveDataAs(filename: String, base64: String) {
-        workers.execute {
-            val file = cacheData(filename, base64) ?: return@execute
-            activity.runOnUiThread { onSaveAs(filename) { target -> writeFile(file, target) } }
-        }
-    }
-
-    @JavascriptInterface
     fun share(url: String, filename: String, headersJson: String) {
         workers.execute {
             val file = fetchToCache(url, filename, headersJson) ?: return@execute
@@ -108,10 +130,6 @@ class Downloads(
             openFile(file, filename)
         }
     }
-
-    @JavascriptInterface
-    fun saveData(filename: String, base64: String): Boolean =
-        writeToDownloads(filename) { out -> out.write(Base64.decode(base64, Base64.NO_WRAP)) } != null
 
     @JavascriptInterface
     fun shareData(filename: String, base64: String) {
@@ -148,33 +166,21 @@ class Downloads(
         if (!viewFile(file, filename)) sendFile(file, filename)
     }
 
-    private fun writeUri(url: String, target: Uri, headersJson: String) {
-        workers.execute {
-            runCatching {
-                open(url, headersJson).use { stream ->
-                    activity.contentResolver.openOutputStream(target)?.use { out -> stream.copyTo(out) }
-                }
-            }
+    private fun writeToUri(target: Uri, copy: (OutputStream) -> Unit): String? =
+        activity.contentResolver.openOutputStream(target)?.use { out ->
+            copy(out)
+            target.toString()
         }
-    }
 
-    private fun writeFile(file: File, target: Uri) {
-        workers.execute {
-            runCatching {
-                file.inputStream().use { stream ->
-                    activity.contentResolver.openOutputStream(target)?.use { out -> stream.copyTo(out) }
-                }
-            }
-            file.delete()
-        }
-    }
-
-    private fun copyToDownloads(url: String, filename: String, headersJson: String, progress: Progress): String? {
+    private fun fetchInto(
+        url: String,
+        headersJson: String,
+        progress: Progress,
+        write: ((OutputStream) -> Unit) -> String?,
+    ): String? {
         val connection = connect(url, headersJson)
         progress.total = connection.contentLengthLong
-        return connection.inputStream.use { stream ->
-            writeToDownloads(filename) { out -> pump(stream, out, progress, connection.url.host) }
-        }
+        return connection.inputStream.use { stream -> write { out -> pump(stream, out, progress, connection.url.host) } }
     }
 
     private fun remember(id: String, target: String) {

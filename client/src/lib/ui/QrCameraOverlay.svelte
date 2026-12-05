@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { pushDismiss } from "$lib/app/dismissStack";
+  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { cameraScan, cancelCameraScan, finishBrowserScan } from "$lib/services/qrScanner.svelte";
   import AppTopBar from "./AppTopBar.svelte";
@@ -12,7 +13,12 @@
 
   $effect(() => {
     if (!cameraScan.active) return;
-    return pushDismiss(() => void cancelCameraScan());
+    const release = pushDismiss(() => void cancelCameraScan());
+    const uncover = holdTitleBarCover();
+    return () => {
+      release();
+      uncover();
+    };
   });
 
   $effect(() => {

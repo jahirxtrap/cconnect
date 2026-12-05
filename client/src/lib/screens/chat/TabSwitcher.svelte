@@ -5,6 +5,7 @@
   import { Dialog } from "bits-ui";
   import type { Snippet } from "svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
+  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
@@ -32,7 +33,12 @@
 
   $effect(() => {
     if (!open) return;
-    return pushDismiss(() => (open = false));
+    const release = pushDismiss(() => (open = false));
+    const uncover = holdTitleBarCover();
+    return () => {
+      release();
+      uncover();
+    };
   });
 
   const pick = (id: string) => {

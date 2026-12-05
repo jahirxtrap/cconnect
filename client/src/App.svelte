@@ -8,6 +8,7 @@
   import { navigation } from "$lib/app/navigation.svelte";
   import PageMenu from "$lib/app/PageMenu.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
+  import TitleBar from "$lib/app/TitleBar.svelte";
   import { isEditing, paneFocus } from "$lib/data/paneFocus.svelte";
   import { serverDefaults } from "$lib/data/serverDefaults.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -37,6 +38,7 @@
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import TransfersCloseConfirm from "$lib/ui/TransfersCloseConfirm.svelte";
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
   import UndoToast from "$lib/ui/UndoToast.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
@@ -161,6 +163,9 @@
 />
 
 <BitsConfig defaultPortalTo={fullscreen.portalTarget}>
+  {#if desktop.titleBar}
+    <TitleBar />
+  {/if}
   <div
     class="safe-area bg-background text-on-background"
     style="height: calc(100% - var(--keyboard, 0px))"
@@ -177,7 +182,10 @@
     <CommandPalette onDismiss={() => (commandPalette.open = false)} />
   {/if}
 
-  <TransfersPanel />
+  {#if !desktop.fullBar}
+    <TransfersPanel />
+  {/if}
+  <TransfersCloseConfirm />
 
   <UndoToast />
 

@@ -8,6 +8,7 @@
   import Share from "@lucide/svelte/icons/share";
   import ShieldCheck from "@lucide/svelte/icons/shield-check";
   import SquarePlus from "@lucide/svelte/icons/square-plus";
+  import { appUpdate } from "$lib/data/appUpdate.svelte";
   import { APP_VERSION } from "$lib/data/build";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -22,7 +23,6 @@
     REPO_URL,
     sizedAvatar,
     type Profile,
-    type Release,
   } from "$lib/services/githubApi";
   import { devicePixels } from "$lib/services/imageSize";
   import { isTauri, openExternal, systemName } from "$lib/platform";
@@ -56,8 +56,8 @@
   let homeScreenOpen = $state(false);
   let owner = $state<Profile | null>(null);
   let contributor = $state<Profile | null>(null);
-  const release = $derived(serverStatus.release);
-  const updateAvailable = $derived(serverStatus.updateAvailable && !!release);
+  const release = $derived(appUpdate.release);
+  const updateAvailable = $derived(appUpdate.available);
   const checking = $derived(serverStatus.releaseChecking);
 
   const open = (url: string) => openExternal(url);
@@ -71,40 +71,6 @@
         cli: serverStatus.version?.cliVersion ?? null,
       }),
     );
-
-  const check = () => serverStatus.checkRelease(true);
-
-  const downloadingUpdate = $derived(updater.progress !== null);
-
-  const updateLabel = $derived(
-    downloadingUpdate
-      ? t("CANCEL")
-      : updater.pending
-        ? t("INSTALL")
-        : updateAvailable
-          ? t("UPDATE_ACTION")
-          : checking
-            ? t("CHECKING_UPDATES")
-            : t("CHECK_UPDATES"),
-  );
-
-  const startUpdate = async (target: Release) => {
-    if (!isTauri) {
-      await updater.reload();
-      return;
-    }
-    let ready = target;
-    if (!ready.installerUrl) {
-      await check();
-      ready = serverStatus.release ?? ready;
-    }
-    if (!ready.installerUrl) {
-      open(ready.url);
-      return;
-    }
-    const version = ready.tag.replace(/^v/, "");
-    if (!(await updater.download(ready.installerUrl, version)) && !updater.cancelled) open(ready.url);
-  };
 
   $effect(() => {
     void ownerProfile().then((value) => (owner = value));
@@ -164,17 +130,7 @@
     {#if updater.progress !== null}
       <LinearProgress value={updater.progress} />
     {/if}
-    <ActionButton
-      class="w-full"
-      text={updateLabel}
-      enabled={!checking}
-      onclick={() => {
-        if (downloadingUpdate) updater.cancel();
-        else if (updater.pending) void updater.install();
-        else if (updateAvailable && release) void startUpdate(release);
-        else void check();
-      }}
-    />
+    <ActionButton class="w-full" text={appUpdate.label} enabled={!checking} onclick={() => appUpdate.act()} />
   </div>
 
   {#if webApp.offered}

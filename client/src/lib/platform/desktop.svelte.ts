@@ -3,13 +3,42 @@ import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import { localServer } from "$lib/services/localServer.svelte";
 import { isDesktop, isTauri } from "./index";
+import { layout } from "./layout.svelte";
 
 const TRAY_ID = "cconnect";
 
 class Desktop {
   refreshTick = $state(0);
+  maximized = $state(false);
+  fullscreen = $state(false);
+
+  readonly titleBar = $derived(isDesktop && !this.fullscreen);
+  readonly fullBar = $derived(isDesktop && !layout.mobile);
 
   #trayActive = false;
+
+  async #current() {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    return getCurrentWindow();
+  }
+
+  async minimize() {
+    await (await this.#current()).minimize();
+  }
+
+  async toggleMaximize() {
+    await (await this.#current()).toggleMaximize();
+  }
+
+  async close() {
+    await (await this.#current()).close();
+  }
+
+  async drag(double: boolean) {
+    const current = await this.#current();
+    if (double) await current.toggleMaximize();
+    else await current.startDragging();
+  }
 
   async toggleFullscreen() {
     if (!isTauri) {
@@ -35,6 +64,14 @@ class Desktop {
   async #window() {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     const current = getCurrentWindow();
+
+    if (isDesktop) {
+      const measure = async () => {
+        [this.maximized, this.fullscreen] = await Promise.all([current.isMaximized(), current.isFullscreen()]);
+      };
+      await measure();
+      void current.onResized(measure);
+    }
 
     void current.onCloseRequested(async (event) => {
       if (!settings.minimizeToTray || !this.#trayActive) return;

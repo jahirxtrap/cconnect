@@ -2,6 +2,7 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import { Tooltip } from "bits-ui";
   import { isTouch } from "$lib/platform";
+  import { layout } from "$lib/platform/layout.svelte";
   import { holdFocus, keepFocus } from "./keepFocus";
   import { TOOLTIP_CLASS } from "./menuSurface";
   import TouchTip from "./TouchTip.svelte";
@@ -64,7 +65,7 @@
         <CircleAlert size={ICON_SIZE} />
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content sideOffset={4} class="z-75 {TOOLTIP_CLASS} {TEXT_CLASS}">
+        <Tooltip.Content sideOffset={4} collisionPadding={layout.menuPadding} class="z-75 {TOOLTIP_CLASS} {TEXT_CLASS}">
           {text}
         </Tooltip.Content>
       </Tooltip.Portal>

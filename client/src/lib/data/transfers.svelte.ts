@@ -2,17 +2,19 @@ import { store } from "$lib/platform/storage";
 import { backend, type Profile } from "$lib/services/backend.svelte";
 import type { ClashPolicy } from "$lib/services/sharedApi";
 import { uploadAttachment } from "$lib/services/uploadApi";
+import { Peek } from "$lib/ui/peek.svelte";
 
 const COLLAPSED_KEY = "transfers.collapsed";
 
 export type TransferKind = "upload" | "download";
 export type TransferStatus = "active" | "done" | "failed";
+export type SavedFile = string | Blob;
 
 type TransferRun = (
   onProgress: (value: number) => void,
   signal: AbortSignal,
-  keep: (saved: string) => void,
-) => Promise<boolean>;
+  keep: (saved: SavedFile) => void,
+) => Promise<boolean | null>;
 
 export interface Transfer {
   id: number;
@@ -20,13 +22,15 @@ export interface Transfer {
   name: string;
   dir: string;
   url: string;
-  saved: string;
+  saved: SavedFile | null;
   progress: number;
   status: TransferStatus;
 }
 
 class TransferManager {
   items = $state<Transfer[]>([]);
+  closing = $state(false);
+  readonly peek = new Peek();
 
   #collapsed = $state<boolean>(store.get(COLLAPSED_KEY, false));
   #nextId = 0;
@@ -55,6 +59,16 @@ class TransferManager {
     if (!this.items.length) return 0;
     const total = this.items.reduce((sum, item) => sum + (item.status === "active" ? item.progress : 1), 0);
     return total / this.items.length;
+  }
+
+  get count() {
+    const running = this.active.length > 0;
+    return `${running ? this.finished.length + 1 : this.items.length}/${this.items.length}`;
+  }
+
+  requestClose() {
+    if (this.active.length) this.closing = true;
+    else this.dismiss();
   }
 
   flowingTo(prefix: string, withinMs: number) {
@@ -88,8 +102,9 @@ class TransferManager {
         abort.signal,
         (saved) => this.#patch(id, { saved }),
       );
-      this.#settle(id, done);
-      return done;
+      if (done === null) this.#drop(id);
+      else this.#settle(id, done);
+      return done === true;
     } catch {
       this.#settle(id, false);
       return false;
@@ -97,6 +112,7 @@ class TransferManager {
   }
 
   download(name: string, run: TransferRun, url = "") {
+    this.peek.show();
     return this.task("download", name, run, url);
   }
 
@@ -118,8 +134,15 @@ class TransferManager {
 
   #start(kind: TransferKind, name: string, dir: string, url = "") {
     const id = ++this.#nextId;
-    this.items = [...this.items, { id, kind, name, dir, url, saved: "", progress: 0, status: "active" }];
+    this.items = [...this.items, { id, kind, name, dir, url, saved: null, progress: 0, status: "active" }];
     return id;
+  }
+
+  #drop(id: number) {
+    this.#aborts.delete(id);
+    this.#progressAt.delete(id);
+    this.#cancelled.delete(id);
+    this.items = this.items.filter((item) => item.id !== id);
   }
 
   #settle(id: number, saved: boolean) {

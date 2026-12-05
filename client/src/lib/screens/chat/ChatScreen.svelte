@@ -4,11 +4,13 @@
   import { closeFilePreview } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
+  import { appUpdate } from "$lib/data/appUpdate.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { theme } from "$lib/design/theme.svelte";
   import { serverStatus, type CompatNotice } from "$lib/data/serverStatus.svelte";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { isMobile } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
@@ -35,7 +37,7 @@
   import PaneViewMenu from "./PaneViewMenu.svelte";
   import ChatList from "./ChatList.svelte";
   import ChatListDialogs from "./ChatListDialogs.svelte";
-  import { ChatListEdits } from "./chatListEdits.svelte";
+  import { listControls } from "./listControls.svelte";
   import { panes } from "./panes.svelte";
   import LeftPane, { LEFT_MIN_WIDTH, RAIL_WIDTH } from "./LeftPane.svelte";
   import OrganizeDialog from "./OrganizeDialog.svelte";
@@ -120,8 +122,6 @@
 
   const terminalCwd = $derived([panes.contextChat.workingPath, panes.contextChat.defaultCwd].filter(Boolean));
 
-  const listEdits = new ChatListEdits(() => panes.listChat);
-  let organizing = $state<ChatState | null>(null);
   let dismissed = $state<CompatNotice[]>([]);
   let composerHeight = $state(0);
   let paneFrame = $state<HTMLElement | null>(null);
@@ -149,6 +149,8 @@
   });
 
   const notices = $derived(serverStatus.notices.filter((notice) => !dismissed.includes(notice)));
+
+  const updatesHere = (notice: CompatNotice) => notice === "update_available" && !isMobile;
 
   const dismissNotice = (notice: CompatNotice) => {
     if (notice === "update_available") serverStatus.skipRelease();
@@ -195,12 +197,13 @@
   };
 
   const holePath = $derived.by(() => {
-    const top = gapPx;
-    const bottom = frameHeight - gapPx;
+    const above = layout.safeTop;
+    const top = above + gapPx;
+    const bottom = above + frameHeight - gapPx;
     const centerRight = frameWidth - (rightShown ? panelWidth + 2 * gapPx : gapPx);
     const rightEnd = frameWidth - gapPx;
     return [
-      `M0 0H${frameWidth}V${frameHeight}H0Z`,
+      `M0 0H${frameWidth}V${above + frameHeight}H0Z`,
       roundedHole(leftShown, centerChat ? centerRight : leftShown, top, bottom),
       roundedHole(rightChat ? rightEnd - panelWidth : rightEnd, rightEnd, top, bottom),
     ].join("");
@@ -264,6 +267,7 @@
   $effect(() => {
     windowBackdrop.shown = backdropShown;
     windowBackdrop.owner = owner;
+    windowBackdrop.lookCss = lookCss;
   });
 
   provideWindowVeil({
@@ -375,7 +379,7 @@
   {#if owner && !layerArt}
     {@render windowArt(owner)}
     {#if !layout.mobile}
-      <svg aria-hidden="true" class="behind-keyboard pointer-events-none absolute inset-0 -z-10 h-full w-full">
+      <svg aria-hidden="true" class="behind-status-bar behind-keyboard pointer-events-none absolute inset-0 -z-10 w-full">
         <path class="gutter-veil {still || holeInstant ? 'gutter-veil-still' : ''}" fill-rule="evenodd" style="d: path('{holePath}')" />
       </svg>
     {/if}
@@ -530,10 +534,12 @@
   {#each notices as notice (notice)}
     <NoticeCard
       text={t(NOTICE_KEYS[notice], serverStatus.release?.tag ?? "")}
-      actionLabel={t("SETTINGS")}
+      actionLabel={t(updatesHere(notice) ? "UPDATE_ACTION" : "SETTINGS")}
       onAction={() => {
         dismissNotice(notice);
-        if (notice === "unauthorized" || notice === "token_rejected") navigation.openSettings("environments");
+        if (updatesHere(notice)) {
+          if (!appUpdate.downloading) appUpdate.act();
+        } else if (notice === "unauthorized" || notice === "token_rejected") navigation.openSettings("environments");
         else if (notice === "server_outdated") navigation.openSettings("server");
         else if (notice !== "cli_outdated") navigation.openSettings("about");
         else if (layout.mobile) navigation.openClaude("cli");
@@ -605,12 +611,11 @@
       {drawerMode}
       {onClose}
       {onAfterSelect}
-      onOrganize={(target) => (organizing = target)}
     />
   {:else}
     <ChatList
       chat={listChat}
-      edits={listEdits}
+      edits={listControls.edits}
       {drawerMode}
       {onClose}
       onAfterSelect={() => {
@@ -624,13 +629,13 @@
   {/if}
 {/snippet}
 
-<ChatListDialogs edits={listEdits} onOpenChat={() => (drawer.open = false)} />
+<ChatListDialogs edits={listControls.edits} onOpenChat={() => (drawer.open = false)} />
 
-{#if organizing}
+{#if listControls.organizingAgents}
   <OrganizeDialog
-    chat={organizing}
+    chat={listControls.organizingAgents}
     trash={false}
-    onDismiss={() => (organizing = null)}
+    onDismiss={() => (listControls.organizingAgents = null)}
     onOpenChat={() => (drawer.open = false)}
   />
 {/if}

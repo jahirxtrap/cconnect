@@ -2,6 +2,7 @@
   import { Tooltip } from "bits-ui";
   import type { Snippet } from "svelte";
   import { isTouch } from "$lib/platform";
+  import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import { keyboardNavigation } from "./keyboardNavigation.svelte";
   import { ON_MEDIA_CLASS } from "./mediaFrame";
@@ -203,6 +204,7 @@
         <Tooltip.Portal>
           <Tooltip.Content
             sideOffset={4}
+            collisionPadding={layout.menuPadding}
             class="z-75 flex items-center gap-1.5 {TOOLTIP_CLASS}"
           >
             <span>{label}</span>

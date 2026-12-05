@@ -1,17 +1,11 @@
 <script lang="ts">
-  import ArrowDown from "@lucide/svelte/icons/arrow-down";
-  import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
-  import { openFilePreview } from "$lib/app/filePreview";
-  import { transfers, type Transfer } from "$lib/data/transfers.svelte";
+  import { transfers } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { isDesktop, isTauri } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
-  import { dragSaved, openTransfer } from "$lib/services/sharedFiles";
-  import ConfirmDialog from "./ConfirmDialog.svelte";
   import { dockSpot } from "./dockArea.svelte";
   import FloatDock from "./FloatDock.svelte";
   import { FLOAT_HEAD_CLASS, FLOAT_PANEL_WIDTH, FLOAT_SURFACE_CLASS, MENU_SCROLL_CLASS } from "./menuSurface";
@@ -19,6 +13,7 @@
   import ProgressRing from "./ProgressRing.svelte";
   import { viewportScrollbar } from "./scrollbar";
   import TooltipIconButton from "./TooltipIconButton.svelte";
+  import TransferList from "./TransferList.svelte";
 
   interface Box {
     width: number;
@@ -29,22 +24,10 @@
   const items = $derived(transfers.items);
   const done = $derived(transfers.finished.length);
   const running = $derived(transfers.active.length);
-  const count = $derived(`${running ? done + 1 : items.length}/${items.length}`);
 
   let panelHeight = $state(0);
-  let closing = $state(false);
   let surface = $state<HTMLDivElement | null>(null);
   let from: Box | null = null;
-
-  const open = (item: Transfer) => {
-    if (isTauri) void openTransfer(item.saved, item.url, item.name);
-    else openFilePreview({ url: item.url, name: item.name, onDelete: null });
-  };
-
-  const close = () => {
-    if (running) closing = true;
-    else transfers.dismiss();
-  };
 
   const boxOf = (node: HTMLElement): Box => {
     const rect = node.getBoundingClientRect();
@@ -98,11 +81,11 @@
             {:else}
               <Check size={16} class="shrink-0 text-accent" />
             {/if}
-            <span class="text-label-lg">{count}</span>
+            <span class="text-label-lg">{transfers.count}</span>
           </span>
           <button
             type="button"
-            onclick={close}
+            onclick={() => transfers.requestClose()}
             aria-label={t("CLOSE")}
             class="relative -ml-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface"
           >
@@ -122,77 +105,15 @@
           >
             <ChevronDown />
           </TooltipIconButton>
-          <TooltipIconButton label={t("CLOSE")} tooltip={false} class="size-8" onclick={close}>
+          <TooltipIconButton label={t("CLOSE")} tooltip={false} class="size-8" onclick={() => transfers.requestClose()}>
             <X />
           </TooltipIconButton>
         </div>
 
         <div role="list" class="max-h-64 {MENU_SCROLL_CLASS}" use:viewportScrollbar>
-          {#each items as item (item.id)}
-            {@const openable = item.status === "done" && item.url.length > 0}
-            {@const dragging = isDesktop && item.status === "done" && item.saved.length > 0}
-            <div
-              role="listitem"
-              data-press={openable ? "" : "off"}
-              draggable={dragging}
-              ondragstart={(event) => {
-                if (!dragging) return;
-                event.preventDefault();
-                void dragSaved(item.saved);
-              }}
-              class="flex items-center gap-2.5 rounded-item px-2.5 py-1.5 transition-colors {openable
-                ? 'hover:bg-hover'
-                : ''}"
-            >
-              {#if item.kind === "upload"}
-                <ArrowUp size={16} class="shrink-0 text-on-surface-variant" />
-              {:else}
-                <ArrowDown size={16} class="shrink-0 text-on-surface-variant" />
-              {/if}
-              <button
-                type="button"
-                disabled={!openable}
-                onclick={() => open(item)}
-                class="block min-w-0 flex-1 truncate text-left text-body-md {item.status === 'done'
-                  ? 'text-on-surface-variant'
-                  : ''} {openable ? 'cursor-pointer' : 'cursor-default'}"
-              >
-                {item.name}
-              </button>
-              {#if item.status === "active"}
-                <ProgressRing value={item.progress} size={16} stroke={2} />
-                <button
-                  type="button"
-                  data-press="off"
-                  onclick={() => transfers.cancel(item.id)}
-                  aria-label={t("CANCEL")}
-                  class="cursor-pointer text-on-surface-variant transition-colors hover:text-on-surface"
-                >
-                  <X size={18} />
-                </button>
-              {:else if item.status === "done"}
-                <Check size={18} class="text-accent" />
-              {:else}
-                <X size={18} class="text-red" />
-              {/if}
-            </div>
-          {/each}
+          <TransferList />
         </div>
       {/if}
     </div>
   </FloatDock>
-{/if}
-
-{#if closing}
-  <ConfirmDialog
-    title={t("CLOSE")}
-    text={t("TRANSFERS_CLOSE_CONFIRM")}
-    confirmLabel={t("CLOSE")}
-    danger
-    onConfirm={() => {
-      closing = false;
-      transfers.dismiss();
-    }}
-    onDismiss={() => (closing = false)}
-  />
 {/if}

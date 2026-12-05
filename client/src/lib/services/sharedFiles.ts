@@ -2,7 +2,7 @@ import type { WriteFileOptions } from "@tauri-apps/plugin-fs";
 import { encodeBase64 } from "$lib/data/base64";
 import { transfers } from "$lib/data/transfers.svelte";
 import { isDesktop, isTauri, openExternal } from "$lib/platform";
-import { androidDownloads, trackAndroidDownload } from "$lib/platform/androidDownloads";
+import { androidDownloads, trackAndroidDownload, type AndroidDownloadsBridge } from "$lib/platform/androidDownloads";
 import { copyText } from "$lib/platform/clipboard";
 import { backend } from "./backend.svelte";
 import { fetchFile } from "./mediaSource";
@@ -104,70 +104,120 @@ export const dragSaved = async (path: string) => {
   }
 };
 
-const openSaved = async (path: string): Promise<boolean> => {
+export const openSavedFile = async (saved: string): Promise<boolean> => {
+  const bridge = androidDownloads();
+  if (bridge) return bridge.openSaved(saved);
   try {
     const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(path);
+    await openPath(saved);
     return true;
   } catch {
     return false;
   }
 };
 
-export const downloadShared = (url: string, filename: string) => {
-  const bridge = androidDownloads();
-  if (bridge) {
-    return transfers.download(
-      filename,
-      (onProgress, signal, keep) => {
-        const id = bridge.enqueue(url, filename, headersJson(url));
-        if (!id) return Promise.resolve(false);
-        keep(id);
-        return trackAndroidDownload(bridge, id, onProgress, signal);
-      },
-      url,
-    );
-  }
-  return transfers.download(
+type Load = (onProgress: (value: number) => void, signal: AbortSignal) => Promise<Blob | null>;
+
+const fromUrl =
+  (url: string): Load =>
+  (onProgress, signal) =>
+    fetchTracked(url, onProgress, signal);
+
+const fromBlob =
+  (blob: Blob): Load =>
+  async () =>
+    blob;
+
+const saveLoaded = (filename: string, load: Load, url: string, write: (blob: Blob) => Promise<string | null>) =>
+  transfers.download(
     filename,
     async (onProgress, signal, keep) => {
-      const blob = await fetchTracked(url, onProgress, signal);
+      const blob = await load(onProgress, signal);
       if (!blob) return false;
-      const saved = await saveBlob(blob, filename);
-      if (saved) keep(saved);
-      return saved !== null;
+      const saved = await write(blob);
+      if (saved === null) return false;
+      const kept = saved || (url ? null : blob);
+      if (kept) keep(kept);
+      return true;
     },
     url,
   );
+
+type SavePicker = (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+
+const pickSaveTarget = async (filename: string): Promise<FileSystemFileHandle | null | undefined> => {
+  const host = window as unknown as { showSaveFilePicker?: SavePicker };
+  if (!host.showSaveFilePicker) return undefined;
+  try {
+    return await host.showSaveFilePicker({ suggestedName: filename });
+  } catch {
+    return null;
+  }
 };
 
-const base64Of = async (blob: Blob): Promise<string> => encodeBase64(new Uint8Array(await blob.arrayBuffer()));
+const writeHandle = async (handle: FileSystemFileHandle, blob: Blob) => {
+  const writable = await handle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+};
 
-export const textBlob = (text: string) => new Blob([text], { type: TEXT_TYPE });
-
-export const saveFileToDownloads = async (filename: string, blob: Blob) => {
-  const bridge = androidDownloads();
-  return transfers.download(filename, async (_progress, _signal, keep) => {
-    if (bridge) return bridge.saveData(filename, await base64Of(blob));
-    const saved = await saveBlob(blob, filename);
-    if (saved) keep(saved);
-    return saved !== null;
+const saveLoadedAs = async (filename: string, load: Load, url: string): Promise<boolean> => {
+  if (isTauri) {
+    const target = await askSavePath(filename);
+    if (target === null) return false;
+    return saveLoaded(filename, load, url, async (blob) => {
+      await writeBlob(target, blob);
+      return target;
+    });
+  }
+  const handle = await pickSaveTarget(filename);
+  if (handle === null) return false;
+  if (handle === undefined) return saveLoaded(filename, load, url, (blob) => saveBlob(blob, filename));
+  return saveLoaded(filename, load, url, async (blob) => {
+    await writeHandle(handle, blob);
+    return "";
   });
 };
 
-export const saveFileAs = async (filename: string, blob: Blob) => {
+const androidSave = (bridge: AndroidDownloadsBridge, filename: string, url: string, start: () => string | Promise<string>) =>
+  transfers.download(
+    filename,
+    async (onProgress, signal, keep) => {
+      const id = await start();
+      if (!id) return false;
+      keep(id);
+      return trackAndroidDownload(bridge, id, onProgress, signal);
+    },
+    url,
+  );
+
+const base64Of = async (blob: Blob): Promise<string> => encodeBase64(new Uint8Array(await blob.arrayBuffer()));
+
+export const downloadShared = (url: string, filename: string) => {
   const bridge = androidDownloads();
-  if (bridge) {
-    bridge.saveDataAs(filename, await base64Of(blob));
-    return;
-  }
-  if (!isTauri) {
-    await saveBlobAs(blob, filename);
-    return;
-  }
-  const target = await askSavePath(filename);
-  if (target !== null) await writeBlob(target, blob);
+  if (bridge) return androidSave(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)));
+  return saveLoaded(filename, fromUrl(url), url, (blob) => saveBlob(blob, filename));
 };
+
+export const saveFileToDownloads = (filename: string, blob: Blob) => {
+  const bridge = androidDownloads();
+  if (bridge) return androidSave(bridge, filename, "", async () => bridge.saveData(filename, await base64Of(blob)));
+  return saveLoaded(filename, fromBlob(blob), "", (data) => saveBlob(data, filename));
+};
+
+export const saveSharedAs = (url: string, filename: string) => {
+  const bridge = androidDownloads();
+  if (bridge) return androidSave(bridge, filename, url, () => bridge.saveAs(url, filename, headersJson(url)));
+  return saveLoadedAs(filename, fromUrl(url), url);
+};
+
+export const saveFileAs = (filename: string, blob: Blob) => {
+  const bridge = androidDownloads();
+  if (bridge) return androidSave(bridge, filename, "", async () => bridge.saveDataAs(filename, await base64Of(blob)));
+  return saveLoadedAs(filename, fromBlob(blob), "");
+};
+
+export const textBlob = (text: string) => new Blob([text], { type: TEXT_TYPE });
 
 const nativeShare = async (file: File): Promise<boolean> => {
   if (!navigator.canShare?.({ files: [file] })) return false;
@@ -218,52 +268,6 @@ export const sharePlainText = async (text: string) => {
   }
 };
 
-const saveBlobAs = async (blob: Blob, filename: string) => {
-  const picker = (
-    window as unknown as {
-      showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
-    }
-  ).showSaveFilePicker;
-  if (!picker) {
-    await saveBlob(blob, filename);
-    return;
-  }
-  try {
-    const handle = await picker({ suggestedName: filename });
-    const writable = await handle.createWritable();
-    await writable.write(blob);
-    await writable.close();
-  } catch {
-    return;
-  }
-};
-
-export const saveSharedAs = async (url: string, filename: string) => {
-  const bridge = androidDownloads();
-  if (bridge) {
-    bridge.saveAs(url, filename, headersJson(url));
-    return;
-  }
-  if (!isTauri) {
-    await transfers.download(filename, async (onProgress, signal) => {
-      const blob = await fetchTracked(url, onProgress, signal);
-      if (!blob) return false;
-      await saveBlobAs(blob, filename);
-      return true;
-    });
-    return;
-  }
-  const target = await askSavePath(filename);
-  if (target === null) return;
-  await transfers.download(filename, async (onProgress, signal, keep) => {
-    const blob = await fetchTracked(url, onProgress, signal);
-    if (!blob) return false;
-    await writeBlob(target, blob);
-    keep(target);
-    return true;
-  });
-};
-
 export const saveAllShared = async (items: SharedItem[]) => {
   if (androidDownloads() || !isTauri) {
     for (const item of items) await downloadShared(item.url, item.name);
@@ -273,13 +277,10 @@ export const saveAllShared = async (items: SharedItem[]) => {
   const directory = await open({ directory: true, multiple: false });
   if (typeof directory !== "string") return;
   for (const item of items) {
-    await transfers.download(item.name, async (onProgress, signal, keep) => {
-      const blob = await fetchTracked(item.url, onProgress, signal);
-      if (!blob) return false;
-      const target = `${directory}/${item.name}`;
+    const target = `${directory}/${item.name}`;
+    await saveLoaded(item.name, fromUrl(item.url), item.url, async (blob) => {
       await writeBlob(target, blob);
-      keep(target);
-      return true;
+      return target;
     });
   }
 };
@@ -311,15 +312,6 @@ export const shareShared = async (url: string, filename: string) => {
   const found = blob as Blob | null;
   if (found && (await nativeShare(new File([found], filename, { type: found.type })))) return;
   openExternal(url);
-};
-
-export const openTransfer = async (saved: string, url: string, filename: string) => {
-  const bridge = androidDownloads();
-  if (saved) {
-    if (bridge && bridge.openSaved(saved)) return;
-    if (!bridge && isTauri && (await openSaved(saved))) return;
-  }
-  await openSharedExternally(url, filename);
 };
 
 const SCRIPTABLE_TYPES = ["text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml"];

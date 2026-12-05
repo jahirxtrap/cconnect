@@ -1,27 +1,27 @@
+import { datedName } from "$lib/data/format";
 import { transfers } from "$lib/data/transfers.svelte";
 import { drawingImage, type DrawingSource } from "$lib/markdown/drawing";
 import { FILE_ACTIONS, type FileActionEntry } from "./sharedFileActions";
 
-const IMAGE_EXTENSION = ".png";
-const UNSAFE_NAME = /[\\/:*?"<>|]+/g;
-
-const drawingFilename = (name: string) => `${name.replace(UNSAFE_NAME, " ").trim()}${IMAGE_EXTENSION}`;
+const IMAGE_EXTENSION = "png";
 
 export const drawingActions = (
   drawn: () => SVGSVGElement | null,
   name: string,
   source: DrawingSource,
 ): FileActionEntry[] => {
-  const filename = drawingFilename(name);
-  const withImage = (run: (blob: Blob) => unknown) => async () => {
+  const withImage = (run: (blob: Blob, filename: string) => unknown) => async () => {
     const svg = drawn();
-    if (svg) await run(await drawingImage(svg));
+    if (svg) await run(await drawingImage(svg), datedName(name, IMAGE_EXTENSION));
   };
   return [
-    ...FILE_ACTIONS.map((action) => ({ id: action.id, run: withImage((blob) => action.run({ blob }, filename)) })),
+    ...FILE_ACTIONS.map((action) => ({
+      id: action.id,
+      run: withImage((blob, filename) => action.run({ blob }, filename)),
+    })),
     {
       id: "saveToShared",
-      run: withImage((blob) =>
+      run: withImage((blob, filename) =>
         transfers.upload(new File([blob], filename, { type: blob.type }), source.folder, "keep", source.server),
       ),
     },

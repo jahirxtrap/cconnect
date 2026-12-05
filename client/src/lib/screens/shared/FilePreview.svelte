@@ -38,6 +38,7 @@
   import { fileIcon } from "$lib/ui/fileIcons";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
+  import { coverTitleBar } from "$lib/app/titleBarCover.svelte";
   import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -519,7 +520,7 @@
     {@render content()}
   </div>
 {:else}
-  <div {...OWN_SWIPE} data-full-view class="{FULL_VIEW_CLASS} {androidPdf && kind === 'pdf' ? 'pdf-screen-root' : ''}">
+  <div {...OWN_SWIPE} data-full-view use:coverTitleBar class="{FULL_VIEW_CLASS} {androidPdf && kind === 'pdf' ? 'pdf-screen-root' : ''}">
     <AppTopBar title={t(kind === "drawing" ? "DRAWING" : "VIEW")} subtitle={filename} actions={toolbar}>
       {#snippet navigationIcon()}
         <TooltipIconButton label={t("BACK")} onclick={onClose}>

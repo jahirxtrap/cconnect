@@ -1,28 +1,31 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import Menu from "@lucide/svelte/icons/menu";
   import PanelLeftClose from "@lucide/svelte/icons/panel-left-close";
   import SquarePen from "@lucide/svelte/icons/square-pen";
+  import type { Snippet } from "svelte";
   import ScreenBar from "$lib/app/ScreenBar.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import EnvironmentSelector from "./EnvironmentSelector.svelte";
+  import { listControls } from "./listControls.svelte";
 
   interface Props {
-    environmentId: string | null;
-    onEnvironment: (id: string) => void;
     onNewChat: () => void;
     drawerMode: boolean;
     onClose: (() => void) | null;
     children: Snippet;
   }
 
-  const { environmentId, onEnvironment, onNewChat, drawerMode, onClose, children }: Props = $props();
+  const { onNewChat, drawerMode, onClose, children }: Props = $props();
 </script>
 
 <div class="flex h-full min-h-0 flex-col gap-1 pt-2.5 pb-2">
   <div class="mb-1 flex shrink-0 items-center px-2">
-    <EnvironmentSelector class="flex-1" selected={environmentId} onSelect={onEnvironment} />
+    <EnvironmentSelector
+      class="flex-1"
+      selected={listControls.environmentId}
+      onSelect={(id) => listControls.selectEnvironment(id)}
+    />
     <TooltipIconButton label={t("NEW_CHAT")} onclick={onNewChat}>
       <SquarePen />
     </TooltipIconButton>

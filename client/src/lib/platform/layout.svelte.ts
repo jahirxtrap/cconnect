@@ -108,6 +108,13 @@ class Layout {
     if (dismissed && isTouch && document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
+  reserveTop(height: number) {
+    const root = document.documentElement.style;
+    if (height) root.setProperty("--safe-top", `${height}px`);
+    else root.removeProperty("--safe-top");
+    this.#measureSafeArea();
+  }
+
   #measureSafeArea() {
     const probe = document.createElement("div");
     probe.style.cssText =

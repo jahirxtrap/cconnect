@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Square from "@lucide/svelte/icons/square";
   import SquareCheckBig from "@lucide/svelte/icons/square-check-big";
   import type { TodoItem } from "$lib/data/chatModels";
   import { t } from "$lib/i18n/index.svelte";
+  import DoneBadge from "$lib/ui/DoneBadge.svelte";
   import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
   import HeaderListMenu from "./HeaderListMenu.svelte";
 
@@ -39,22 +39,19 @@
 {#if todos.length}
   <HeaderListMenu label={t("TASKS")} count="{done}/{todos.length}">
     {#snippet trigger()}
-      <span class="relative inline-flex items-center justify-center">
+      {#if complete}
+        <DoneBadge size={PIE} />
+      {:else}
         <svg width={PIE} height={PIE} viewBox="0 0 {PIE} {PIE}" class="shrink-0" aria-hidden="true">
           <circle cx={CENTER} cy={CENTER} r={RADIUS} class="fill-on-surface/15" />
-          {#if doneSweep >= FULL_TURN}
-            <circle cx={CENTER} cy={CENTER} r={RADIUS} class="fill-accent" />
-          {:else if doneSweep > 0}
+          {#if doneSweep > 0}
             <path d={sector(0, doneSweep)} class="fill-accent" />
           {/if}
-          {#if runningSweep > 0 && doneSweep < FULL_TURN}
+          {#if runningSweep > 0}
             <path d={sector(doneSweep, runningSweep)} class="fill-on-surface-variant" />
           {/if}
         </svg>
-        {#if complete}
-          <Check size={12} class="absolute text-on-accent [stroke-width:2.6]" />
-        {/if}
-      </span>
+      {/if}
     {/snippet}
     {#each todos as todo, index (index)}
       {@const finished = todo.status === "completed"}

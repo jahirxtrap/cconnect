@@ -1,5 +1,6 @@
 <script lang="ts">
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import { datedName } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import { textBlob } from "$lib/services/sharedFiles";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
@@ -21,9 +22,11 @@
 
   const { note, open, onOpenChange, onDeleted, duplicable = false, class: className = "" }: Props = $props();
 
+  const NOTE_EXTENSION = "md";
+
   let renaming = $state(false);
 
-  const filename = $derived(t("NOTES_FILENAME"));
+  const filename = $derived(datedName(noteLabel(note), NOTE_EXTENSION));
 
   const actions = $derived<FileActionEntry[]>([
     { id: "rename", run: () => (renaming = true) },

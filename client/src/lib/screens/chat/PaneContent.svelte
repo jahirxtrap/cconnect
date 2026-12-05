@@ -33,6 +33,7 @@
   import TabStrip from "./TabStrip.svelte";
   import TerminalView from "./TerminalView.svelte";
   import { layout } from "$lib/platform/layout.svelte";
+  import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
   import type { PaneDrag } from "./paneDrag";
   import { panes } from "./panes.svelte";
   import { providePaneTail } from "./paneSurface";
@@ -223,7 +224,7 @@
   <PaneTools tools={false} />
 {/snippet}
 {#snippet paneTail()}
-  <span class="mx-1 h-5 w-px shrink-0 bg-outline-variant"></span>
+  <span class={BAR_DIVIDER_CLASS}></span>
   <PaneTools tools={false} />
 {/snippet}
 
