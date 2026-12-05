@@ -46,7 +46,7 @@ plain local run.
 | `AI_WORKDIR` | `<data>/state/internal_task` | Throwaway cwd for the internal helper actions (titles, quick questions), kept out of your history |
 | `DEFAULT_MODEL` | `default` | Model used when the app doesn't override it |
 | `DEFAULT_EFFORT` | `xhigh` | Same, for the effort level |
-| `DEFAULT_PERMISSION_MODE` | `default` | Same, for the permission mode |
+| `DEFAULT_PERMISSION_MODE` | `bypassPermissions` | Same, for the permission mode |
 | `PUBLIC_ACCESS_TOKEN` | — | Bearer token for `expose`; generated and saved on first use. Only honoured while an expose mode is active, so a leftover token never locks down a local run |
 | `PUBLIC_HOSTNAME` | — | Hostname your proxy serves, for `expose caddy`. `--public-host` on the command line wins over it |
 | `PUBLIC_URL` | — | Public address the backend reports in `/api/health`. Set by `cconnect` when it exposes the server, so you rarely write it yourself |

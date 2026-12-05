@@ -136,7 +136,8 @@ was held.
 - Re-attaching with `channel` + `last_seq` replays only when the outbox covers it
   (`LiveSession.covers`); otherwise `ready` says `stale` and the app reopens from the transcript.
   Re-attaching never changes the chat's account (`ready` carries it, only `set_generation`
-  changes it). Model, effort and permission mode answer only the socket that set them.
+  changes it). Model, effort, Ultracode and permission mode are the chat's: `ready` carries
+  them and every change goes to all its sockets as `generation`.
 - `file_change` replaces `tool_use` / `tool_result` for Edit, Write, MultiEdit and NotebookEdit.
   `db_query` / `db_execute` carry `query` and `statements` (`mcps/databases.statements_of`) and,
   like shared files, always arrive whole whatever `show_tool_use` says.
@@ -210,14 +211,15 @@ lives in the `LiveSession`.
   and ACP agents together) and `registry.trim` releases the least recently used idle ones.
 - The grace (`session_grace`) is one timer, started when the last socket leaves or, if work is
   running, when it ends (`_schedule_cooldown`); nothing polls it.
-- A turn whose `mark` differs only in model or permission mode changes them live
-  (`PersistentSession.retune`, inside the bound turn); any other difference (effort, mods,
-  capabilities, scope…) or another account restarts the CLI. A change sent mid-turn
-  (`set_model`, `set_permission_mode`) updates the resident's mark too, so the next turn does not
-  repeat it. A turn the CLI starts on its own is adopted (`own_turn`)
+- A turn whose `mark` differs only in model, permission mode, effort or Ultracode changes them
+  live (`PersistentSession.retune`, inside the bound turn); effort and Ultracode always go
+  together through `apply_flag_settings`, since an effort alone turns Ultracode off. Any other
+  difference (YOLO, mods, capabilities, scope…) or another account restarts the CLI. A change
+  sent mid-turn (`set_model`, `set_permission_mode`, `set_effort`) updates the resident's mark
+  too, so the next turn does not repeat it. A turn the CLI starts on its own is adopted (`own_turn`)
   with `resident(keep=True)` and never reshapes the process.
 - A restart kills the CLI's background tasks, so while `LiveSession.tasks_alive` a differing
-  `mark` does not restart: the model and permission mode change live (`PersistentSession.retune`)
+  `mark` does not restart: what can change live does (`PersistentSession.retune`)
   and the rest waits for a turn without tasks. `retune` runs inside the bound turn, before
   `settle()`: the CLI answers `set_model` with a user line of its own, which an unbound pump
   takes for a turn of the CLI's and waits out.

@@ -117,7 +117,7 @@ Colours are `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. The built-in themes to ex
 | `yellow` | The spinner of a chat retrying a request, degraded service status, warning lines in the server log and the warning alert in Markdown. |
 | `orange` | Warnings, a chat waiting for you, an interrupted turn, the notice of a request being retried, a plan limit running low, a signed-out account, a network without internet and the Don't ask mode. |
 | `cyan` | The Auto permission mode. |
-| `purple` | A chat being renamed, a commit message being written and the important alert in Markdown. |
+| `purple` | A chat being renamed, a commit message being written, the YOLO permission mode and the important alert in Markdown. |
 | `gray` | The Default permission mode, a chat opened from the trash and a service status that could not be read. |
 | `logo` | The tile of the CConnect logo, always dark: in a light theme a dark tone that fits its palette, never white. |
 | `logo-ring` | The faint full circle inside the logo, a tone between logo and logo-mark. |

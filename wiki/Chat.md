@@ -95,15 +95,23 @@ stop it, and the session stays open while any of it is still working. A `/loop` 
 a scheduled task keeps it open too, even with the app closed, and what it asks
 Claude shows in the chat as **Scheduled message**.
 
-Model, effort and the effort subagents run at, permission mode, whether Claude may
-write outside the chat's working folders, how much of each turn you see, when the
-context gets compacted, which of CLAUDE.md and AGENTS.md Claude reads as the
+Model, effort and the effort subagents run at, **Ultracode**, permission mode, whether
+Claude may write outside the chat's working folders, how much of each turn you see,
+when the context gets compacted, which of CLAUDE.md and AGENTS.md Claude reads as the
 project's instructions, and which Claude CLI the backend drives are all set from the app.
+Ultracode is a switch under the effort: Claude splits large tasks into workflows of
+subagents at any effort, and it only shows where your account and the model allow it.
+Changing the effort or Ultracode reaches the running chat without restarting it. The
+permission modes run from most to least freedom, starting with **YOLO**, which skips
+even what Bypass still asks about, such as risky deletions; picking it asks you to
+confirm first. A chat's model, effort, Ultracode and permission mode follow it on every
+device that has it open.
 The server holds the defaults and every client follows them, but each device can
 decide for itself how much of a turn it receives — including a **simple mode**
-that folds thinking and tool detail into a single working block, the way the
-quick chat already reads. What you cannot afford to miss stays visible there:
-file changes, databases, shared files, forms, and what runs under Running.
+that folds thinking, tool detail and file changes into a single working block, the
+way the quick chat already reads, with each edit one tap away inside it. What you
+cannot afford to miss stays visible there: databases, shared files, forms, and what
+runs under Running.
 
 ## Tabs
 
