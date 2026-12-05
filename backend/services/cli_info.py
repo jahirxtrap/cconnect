@@ -8,7 +8,7 @@ from typing import Any, Optional
 from loguru import logger
 
 from core import cli_manager, paths
-from core.config import COMMANDS, DEFAULT_CWD, ULTRACODE_EFFORT
+from core.config import COMMANDS, DEFAULT_CWD
 from services import cli_settings
 
 _CONFIG_FILES = ("settings.json", "settings.local.json", "plugins/installed_plugins.json")
@@ -16,8 +16,11 @@ _CONFIG_FOLDERS = ("commands", "skills", "agents", "output-styles")
 _OWN_KEYS = ("models", "account", "fast_mode_state", "fast_mode_disabled_reason")
 _BUILTIN_KEYS = ("available_output_styles", "agents", "commands")
 _BUILTINS = "builtins"
+_ULTRACODE = "ultracode_available"
 _BYPASS_OFF = "bypass_disabled"
-_SESSION_FLAGS = (_BYPASS_OFF,)
+_SESSION_FLAGS = (_ULTRACODE, _BYPASS_OFF)
+_XHIGH = "xhigh"
+_DEFAULT_MODEL = "default"
 
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
@@ -117,10 +120,23 @@ def _bypass_off(reply: dict[str, Any]) -> bool:
     return isinstance(permissions, dict) and permissions.get("disableBypassPermissionsMode") == "disable"
 
 
+async def _ultracode_on(client: Any, info: dict[str, Any], applied: dict[str, Any]) -> bool:
+    if applied.get("ultracodeAvailable") is not False:
+        return True
+    current = next((entry for entry in _entries(info) if entry["value"] == _DEFAULT_MODEL), None)
+    if current is not None and _XHIGH in _supported(current):
+        return False
+    other = next((entry for entry in _entries(info) if _XHIGH in _supported(entry)), None)
+    if other is None:
+        return False
+    await client.set_model(other["value"])
+    return ((await _cli_settings(client)).get("applied") or {}).get("ultracodeAvailable") is not False
+
+
 async def _session_flags(client: Any, info: dict[str, Any]) -> dict[str, bool]:
     try:
         reply = await _cli_settings(client)
-        return {_BYPASS_OFF: _bypass_off(reply)}
+        return {_BYPASS_OFF: _bypass_off(reply), _ULTRACODE: await _ultracode_on(client, info, reply.get("applied") or {})}
     except Exception as exc:
         logger.warning(f"session flags unknown: {type(exc).__name__}: {exc}")
         return {}
@@ -195,7 +211,7 @@ async def warm_windows(listed: list[dict], account: Optional[str] = None) -> Non
         async with ClaudeSDKClient(_options(account=account, own=True)) as client:
             for model in missing:
                 try:
-                    await client.set_model(None if model == "default" else model)
+                    await client.set_model(None if model == _DEFAULT_MODEL else model)
                     usage = await client.get_context_usage()
                 except Exception as exc:
                     logger.warning(f"context window for {model} unavailable: {type(exc).__name__}: {exc}")
@@ -337,15 +353,17 @@ def _supported(entry: dict) -> list[str]:
     return [level for level in raw if isinstance(level, str)]
 
 
+def ultracode_available(info: dict[str, Any]) -> bool:
+    return info.get(_ULTRACODE) is not False
+
+
 def bypass_disabled(account: Optional[str] = None) -> bool:
     return _snapshot(account).get(_BYPASS_OFF) is True
 
 
 def _levels(entry: dict) -> list[str]:
     levels = _supported(entry)
-    if not levels:
-        return []
-    return ["default", *levels, *([ULTRACODE_EFFORT] if "xhigh" in levels else [])]
+    return ["default", *levels] if levels else []
 
 
 def subagent_efforts(info: dict[str, Any]) -> list[str]:
@@ -392,6 +410,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
         return [
             {**{k: v for k, v in entry.items() if k != "thinking"},
              "effort_levels": levels if entry.get("thinking") else [],
+             "ultracode": bool(entry.get("thinking")) and ultracode_available(info) and _XHIGH in levels,
              "compact_at": _compact_at(resolved, entry["id"])}
             for entry in listed
         ]
@@ -404,6 +423,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
             "description": entry.get("description") or "",
             "resolved_model": entry.get("resolvedModel") or "",
             "effort_levels": _levels(entry),
+            "ultracode": ultracode_available(info) and _XHIGH in _supported(entry),
             "context_window": _windows.get(entry["value"]),
             "compact_at": _compact_at(resolved, entry.get("resolvedModel") or entry["value"]),
             "fast_mode": bool(entry.get("supportsFastMode")),
@@ -494,13 +514,36 @@ def effort_for(
     account: Optional[str] = None,
 ) -> Optional[str]:
     """The `--effort` value to send, or None when this model does not list that level."""
-    wanted = "xhigh" if effort == ULTRACODE_EFFORT else effort
-    if wanted in (None, "", "default"):
+    if effort in (None, "", "default"):
         return None
     if provider_model(model, account):
         listed = next((entry for entry in models(info, account) if entry["id"] == model), None)
-        return wanted if listed and wanted in listed["effort_levels"] else None
+        return effort if listed and effort in listed["effort_levels"] else None
     for entry in _entries(info):
-        if entry["value"] == (model or "default"):
-            return wanted if wanted in _levels(entry) else None
-    return wanted
+        if entry["value"] == (model or _DEFAULT_MODEL):
+            return effort if effort in _supported(entry) else None
+    return effort
+
+
+def ultracode_for(info: dict[str, Any], model: Optional[str], account: Optional[str] = None) -> bool:
+    listed = next((entry for entry in models(info, account) if entry["id"] == (model or _DEFAULT_MODEL)), None)
+    return bool(listed and listed["ultracode"])
+
+
+def ultracode_offered(model: Optional[str], account: Optional[str] = None) -> bool:
+    target = _target(account)
+    return ultracode_for(_snapshot(target), model, target)
+
+
+def effort_settings(
+    info: dict[str, Any],
+    model: Optional[str],
+    effort: Optional[str],
+    ultracode: bool,
+    account: Optional[str] = None,
+) -> tuple[Optional[str], bool]:
+    return effort_for(info, model, effort, account), ultracode and ultracode_for(info, model, account)
+
+
+def effort_flags(level: Optional[str], ultracode: bool) -> dict[str, Any]:
+    return {"effortLevel": level, "ultracode": ultracode}

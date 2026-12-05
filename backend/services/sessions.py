@@ -42,6 +42,7 @@ _SDK_ENTRYPOINT_RE = re.compile(rb'"entrypoint":"sdk-[A-Za-z]+"')
 _CLI_ENTRYPOINT = b'"entrypoint":"cli"'
 
 _TRAVELLING_TYPES = {"user", "assistant"}
+_WORKING_CLOSERS = frozenset({"text", "interaction", "notification", "summary", "compact", "api_error", "interrupted", "hook"})
 _SUBAGENT_TYPES = {*_TRAVELLING_TYPES, "attachment"}
 _MEDIA_TYPES = {"image", "document"}
 _TASK_TOOLS = (b"TaskCreate", b"TaskUpdate")
@@ -1753,6 +1754,31 @@ def _working(messages, vis) -> None:
     messages.append({"type": "working"})
 
 
+def _closes_working(item: dict) -> bool:
+    kind = item.get("type")
+    if item.get("parent"):
+        return False
+    return kind in _WORKING_CLOSERS or (kind == "tool_use" and (item.get("query") or item.get("statements") is not None))
+
+
+def _working_blocks(messages: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    open_id: Optional[str] = None
+    for item in messages:
+        kind = item.get("type")
+        if kind == "working" or kind == "file_change":
+            if open_id is None:
+                open_id = f"{visibility.WORKING_PREFIX}{len(out)}"
+                out.append({"type": "working", "id": open_id, **({"ts": item["ts"]} if "ts" in item else {})})
+            if kind == "file_change":
+                out.append({**item, "parent": open_id})
+            continue
+        if _closes_working(item):
+            open_id = None
+        out.append(item)
+    return out
+
+
 def user_prompts(messages: list[dict], limit: int = 100) -> list[str]:
     """The composer's history, taken from the transcript already normalized for this request."""
     prompts: list[str] = []
@@ -2198,17 +2224,21 @@ def _normalize(
                 if name == "Agent" and isinstance(inp, dict):
                     if isinstance(bid, str):
                         hidden_ids.add(bid)
+                    aid = agent_files.get(bid or "")
+                    sub_file = _subagent_file(file.parent / session_id, aid) if aid else None
                     if vis["tool_use"] != "off":
                         block_event = {**_agent_event(bid, inp), **tool_errors.get(bid or "", {}), "parent": None}
                         done = notified.get(bid or "") or agent_results.get(bid or "")
                         if done is not None:
                             block_event["agent_result"] = _agent_result(done, vis)
                         messages.append(block_event)
-                        aid = agent_files.get(bid or "")
-                        sub_file = _subagent_file(file.parent / session_id, aid) if aid else None
                         if sub_file is not None:
                             for child in _subagent_blocks(sub_file, bid, vis, calls):
                                 messages.append(child)
+                    else:
+                        _working(messages, vis)
+                        if vis.get("simple") and sub_file is not None:
+                            messages.extend(child for child in _subagent_blocks(sub_file, bid, vis, calls) if child["type"] == "file_change")
                     continue
                 if name == delegates.TOOL_ID and isinstance(inp, dict):
                     if isinstance(bid, str):
@@ -2291,7 +2321,7 @@ def _normalize(
                     messages.append({"type": "shared", "files": handed_export})
         if user_images:
             messages.append({"type": "text", "role": role, "text": "", "images": user_images})
-    return messages, calls, earlier
+    return (_working_blocks(messages) if vis.get("simple") else messages), calls, earlier
 
 
 def get_message_media(

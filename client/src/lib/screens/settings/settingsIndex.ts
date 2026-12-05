@@ -53,6 +53,7 @@ import {
   speechValue,
   themeValue,
   toolsValue,
+  ultracodeAvailable,
   userPromptValue,
 } from "./settingsValues";
 
@@ -129,6 +130,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "generation", label: "GENERATION", value: generationValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "model", label: "MODEL", value: modelValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "effort", label: "EFFORT", value: effortValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
+  { id: "ultracode", label: "ULTRACODE", summary: "ULTRACODE_DESC", available: ultracodeAvailable, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "subagent_effort", label: "SUBAGENT_EFFORT", summary: "SUBAGENT_EFFORT_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "output_style", label: "OUTPUT_STYLE", value: outputStyleValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "chat_language", label: "CHAT_LANGUAGE", value: chatLanguageValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
@@ -166,7 +168,6 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "show_file_change", label: "FILE_CHANGES", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_hooks", label: "HOOKS", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_compact", label: "COMPACTED", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
-  { id: "show_working", label: "QUICK_CHAT_WORKING", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
 
   { id: "chats", label: "CHATS", value: chatsValue, section: "server", group: "SETTINGS_SERVER", dialog: "chats" },
   { id: "trash", label: "TRASH", summary: "TRASH_HINT", section: "server", group: "SETTINGS_SERVER", dialog: "chats" },

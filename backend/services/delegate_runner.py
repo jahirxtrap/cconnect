@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, NamedTuple, Optional
 
 from core import cli_manager
+from core.config import BYPASS_MODE, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from services import accounts, agent_sessions, agents, delegates, sessions, settings_store
 from services.acp_events import TOOL_NAMES
 from services.claude_runtime import (
@@ -26,7 +27,6 @@ LOG_LINES = 200
 READ_TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
 BATCH_SUFFIXES = (".cmd", ".bat")
 DEFAULT_MODE = "default"
-BYPASS_MODE = "bypassPermissions"
 EDIT_MODES = ("acceptEdits", "auto")
 ASKING_MODES = (DEFAULT_MODE, *EDIT_MODES)
 READ_KINDS = frozenset({"read", "search", "fetch", "think"})
@@ -72,12 +72,13 @@ def _asking_as(name: str, ask: Ask) -> Ask:
 
 
 def _allowed_kinds(mode: str) -> Optional[frozenset]:
-    if mode == BYPASS_MODE:
+    if cli_permission_mode(mode) == BYPASS_MODE:
         return None
     return EDIT_KINDS if mode in EDIT_MODES else READ_KINDS
 
 
 def _args_for(destination: dict, mode: str) -> list[str]:
+    mode = cli_permission_mode(mode)
     if mode == BYPASS_MODE and destination["bypass_args"]:
         return destination["bypass_args"]
     if mode in (BYPASS_MODE, *EDIT_MODES) and destination["edit_args"]:
@@ -121,7 +122,7 @@ def _account_options(destination: dict, turn: Turn, **extra):
         cwd=turn.cwd,
         model=model,
         cli_path=cli_manager.resolve_cli_path(),
-        env=_cli_env(account, model=model),
+        env={**_cli_env(account, model=model), **(YOLO_ENV if turn.mode == YOLO_MODE else {})},
         **extra,
     )
 
@@ -137,7 +138,7 @@ async def _claude(destination: dict, task: str, turn: Turn) -> str:
         turn,
         system_prompt={"type": "preset", "preset": "claude_code"},
         setting_sources=["project"],
-        permission_mode=turn.mode,
+        permission_mode=cli_permission_mode(turn.mode),
         allowed_tools=READ_TOOLS,
         can_use_tool=_build_can_use_tool(_asking_as(destination["name"], turn.ask)) if turn.ask else None,
     )

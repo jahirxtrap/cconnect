@@ -1,5 +1,6 @@
 """Per-connection chat visibility: what each socket asked to be sent."""
 
+import uuid
 from typing import Any, Callable, Iterable
 
 from services import hook_events, settings_store
@@ -14,6 +15,8 @@ _SIMPLE = {"thinking": "off", "tool_use": "off", "hooks": "off", "compact": "lab
 _STAMPS = ("seq", "channel", "parent")
 
 _FILE_CHANGE_KEEP = ("type", "id", "path")
+
+WORKING_PREFIX = "working-"
 
 _TIMINGS = {"tool_result": "ms", "agent_result": "duration_ms"}
 
@@ -32,14 +35,10 @@ def resolve(prefs: dict | None) -> dict:
     out["simple"] = bool(settings_store.get("simple_mode"))
     out["tokens"] = bool(settings_store.get("show_tokens"))
     out["timings"] = bool(settings_store.get("show_tool_time"))
-    out["working"] = settings_store.get("show_working")
     for key, value in (prefs or {}).items():
         if key in ("simple", "tokens", "timings"):
             if value is not None:
                 out[key] = bool(value)
-        elif key == "working":
-            if value in ("label", "off"):
-                out["working"] = value
         elif key in TYPES and value in _RANK:
             out[key] = value
     return _applied(out)
@@ -67,10 +66,10 @@ def ceiling(everyone: Iterable[dict]) -> dict:
 
 
 def new_carry() -> dict:
-    return {"working": False, "thinking": False}
+    return {"working": None, "thinking": False}
 
 
-def shrink(event: dict, prefs: dict, carry: dict) -> dict | None:
+def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
     """Cut one event down to what this socket wants, or drop it entirely.
     In simple mode a dropped event becomes a single ``working`` marker per batch."""
     kind = event.get("type")
@@ -89,12 +88,9 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | None:
     if not prefs.get("timings") and kind in _TIMINGS:
         event = {key: value for key, value in event.items() if key != _TIMINGS[kind]}
 
-    if kind == "working":
-        if not prefs.get("simple") or carry["working"]:
-            return None
-        carry["working"] = True
-        carry["thinking"] = False
-        return event
+    simple = prefs.get("simple")
+    if kind == "working" or (simple and event.get("parent") and kind != "file_change"):
+        return _working(event, prefs, carry)
 
     if kind == "thinking":
         mode = prefs["thinking"]
@@ -125,11 +121,14 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | None:
         mode = prefs["file_change"]
         if mode == "off":
             return _working(event, prefs, carry)
-        _reset(carry)
-        if mode == "label":
-            kept = {key: value for key, value in event.items() if key in _FILE_CHANGE_KEEP}
-            return {**kept, "label": True, **_stamps(event)}
-        return event
+        kept = {key: value for key, value in event.items() if key in _FILE_CHANGE_KEEP}
+        shown = {**kept, "label": True, **_stamps(event)} if mode == "label" else event
+        if not simple:
+            _reset(carry)
+            return shown
+        opened = _working(event, prefs, carry, numbered=False)
+        inside = {**shown, "parent": carry["working"]}
+        return [opened, inside] if opened else inside
 
     if kind == "hook":
         if prefs["hooks"] == "off":
@@ -146,16 +145,17 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | None:
     return event
 
 
-def _working(event: dict, prefs: dict, carry: dict) -> dict | None:
+def _working(event: dict, prefs: dict, carry: dict, numbered: bool = True) -> dict | None:
     if not prefs.get("simple") or carry["working"]:
         return None
-    carry["working"] = True
+    carry["working"] = f"{WORKING_PREFIX}{uuid.uuid4().hex}"
     carry["thinking"] = False
-    return {"type": "working", **_stamps(event)}
+    stamps = {key: value for key, value in _stamps(event).items() if key != "parent" and (numbered or key != "seq")}
+    return {"type": "working", "id": carry["working"], **stamps}
 
 
 def _reset(carry: dict) -> None:
-    carry["working"] = False
+    carry["working"] = None
     carry["thinking"] = False
 
 
@@ -170,7 +170,7 @@ def sink_for(send: Callable, holder: dict) -> Callable:
 
     async def filtered(payload: dict) -> Any:
         out = shrink(payload, holder["prefs"], carry)
-        if out is not None:
-            await send(out)
+        for item in out if isinstance(out, list) else [out] if out is not None else []:
+            await send(item)
 
     return filtered

@@ -131,6 +131,7 @@ export interface CurrentSession {
   plan: string | null;
   model: string | null;
   effort: string | null;
+  ultracode: boolean;
   permissionMode: string | null;
 }
 

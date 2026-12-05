@@ -140,6 +140,10 @@ class Ready(Event):
     project: Optional[str] = None
     cwd: Optional[str] = None
     account: Optional[str] = None
+    model: Optional[str] = None
+    effort: Optional[str] = None
+    ultracode: Optional[bool] = None
+    permission_mode: Optional[str] = None
     running: bool
     activity: Optional[str] = None
     resident: bool
@@ -154,6 +158,15 @@ class Ready(Event):
 class PermissionMode(Event):
     type: Literal["permission_mode"]
     mode: str
+
+
+class Generation(Event):
+    type: Literal["generation"]
+    account: Optional[str] = None
+    model: Optional[str] = None
+    effort: Optional[str] = None
+    ultracode: Optional[bool] = None
+    permission_mode: Optional[str] = None
 
 
 class Rejected(Event):
@@ -232,6 +245,7 @@ class Thinking(Event):
 
 class Working(Event):
     type: Literal["working"]
+    id: Optional[str] = None
 
 
 class ToolUse(Event):
@@ -350,6 +364,7 @@ class SessionInfo(Event):
     plan: Optional[str] = None
     model: Optional[str] = None
     effort: Optional[str] = None
+    ultracode: Optional[bool] = None
     permission_mode: Optional[str] = None
 
 
@@ -724,7 +739,7 @@ class Pong(Event):
 
 ChatEvent = Annotated[
     Union[
-        Ready, PermissionMode, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
+        Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
         AssistantText, Thinking, Working, ToolUse, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, Hook, Notification, Notice, Mods, Commands,

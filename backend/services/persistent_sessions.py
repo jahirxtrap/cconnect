@@ -9,7 +9,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 import psutil
 from loguru import logger
 
-from services import control_requests, elicitation, mods, settings_store, visibility
+from services import cli_info, control_requests, elicitation, mods, settings_store, visibility
 
 CLOSE_TIMEOUT = 20.0
 OWN_TURN_TIMEOUT = 300.0
@@ -255,11 +255,13 @@ class PersistentSession:
                 await self.client.reconnect_mcp_server(name)
 
     async def retune(self, changes: dict) -> None:
-        """Switch the running CLI's model or permission mode; it answers each with a line of its own, so a turn must be bound."""
+        """Retune the running CLI's model, mode and effort; each answers with a line, so bind a turn."""
         if "model" in changes:
             await self.client.set_model(changes["model"])
         if "permission_mode" in changes:
             await self.client.set_permission_mode(changes["permission_mode"])
+        if "effort" in changes and await self.request("apply_flag_settings", settings=cli_info.effort_flags(changes["effort"], changes["ultracode"])) is None:
+            self.restart_pending = True
 
     async def close(self, reason: str) -> None:
         self.turn = None

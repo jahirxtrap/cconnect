@@ -136,7 +136,6 @@ interface Effective {
   file_change: string;
   hooks: string;
   compact: string;
-  working: string;
 }
 
 interface HeldView {
@@ -175,7 +174,7 @@ import {
   type Capabilities,
   type CommandOption,
 } from "$lib/services/capabilitiesApi";
-import { ChatSocket, type ServerEvent } from "$lib/services/chatSocket";
+import { ChatSocket, type Generation, type ServerEvent } from "$lib/services/chatSocket";
 import { createClaudeApi } from "$lib/services/claudeApi";
 import { createSharedApi } from "$lib/services/sharedApi";
 import { createHttp } from "$lib/services/http";
@@ -212,7 +211,7 @@ const matchKey = (item: ChatMessage): string | null => {
   return text ? `${item.role}:${text}` : null;
 };
 const AGENT_CHILD_ROLES: Role[] = ["thinking", "assistant", "tool", "file_change", "hook"];
-const PARENT_ROLES: Role[] = ["agent", "program"];
+const PARENT_ROLES: Role[] = ["agent", "program", "working"];
 
 const PREVIEW_LENGTH = 120;
 const NOTIFICATION_BODY_LENGTH = 120;
@@ -245,10 +244,13 @@ export type ComposerElement = PickedElement & { id: number };
 export interface ChatOverrides {
   model: string;
   effort: string;
+  ultracode: boolean | null;
   account: string;
   permissionMode: string;
   streaming: boolean | null;
 }
+
+type SyncedField = "model" | "effort" | "ultracode" | "account" | "permissionMode";
 
 export interface ChatContext {
   environmentId: string | null;
@@ -304,6 +306,7 @@ export class ChatState {
   permissionMode = $state(DEFAULTS.permissionMode);
   model = $state(DEFAULTS.model);
   effort = $state(DEFAULTS.effort);
+  ultracode = $state(false);
   account = $state(DEFAULTS.account);
   streamTokens = $state(true);
   serverVisibility = $state<Effective>({
@@ -315,7 +318,6 @@ export class ChatState {
     file_change: "full",
     hooks: "full",
     compact: "full",
-    working: "label",
   });
 
   get effectiveVisibility(): Effective {
@@ -331,7 +333,6 @@ export class ChatState {
       file_change: local.file_change ?? server.file_change,
       hooks: local.hooks ?? server.hooks,
       compact: local.compact ?? server.compact,
-      working: local.working ?? server.working,
     };
     return simple ? { ...merged, thinking: "off", tool_use: "off", hooks: "off" } : merged;
   }
@@ -352,14 +353,10 @@ export class ChatState {
     return this.effectiveVisibility.compact;
   }
 
-  get showWorking() {
-    return this.effectiveVisibility.working;
-  }
-
-
   permissionOverride = $state("");
   modelOverride = $state("");
   effortOverride = $state("");
+  ultracodeOverride = $state<boolean | null>(null);
   accountOverride = $state("");
   switchingAccount = $state(false);
   streamingOverride = $state<boolean | null>(null);
@@ -517,6 +514,7 @@ export class ChatState {
 
   readonly effectiveModel = $derived(this.modelOverride || this.model);
   readonly effectiveEffort = $derived(this.effortOverride || this.effort);
+  readonly effectiveUltracode = $derived(this.ultracodeOverride ?? this.ultracode);
   readonly effectiveAccount = $derived(this.accountOverride || this.account);
   readonly effectivePermissionMode = $derived(this.permissionOverride || this.permissionMode);
   readonly effectiveStreamTokens = $derived(this.streamingOverride ?? this.streamTokens);
@@ -549,6 +547,7 @@ export class ChatState {
   #outgoing = 0;
   #outgoingTag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   #attachmentId = 0;
+  #unsent = new Set<SyncedField>();
   #elementId = 0;
   #sent = new Set<string>();
   #unacked = new Set<string>();
@@ -652,6 +651,7 @@ export class ChatState {
     this.accountOverride = overrides?.account ?? profile?.account ?? "";
     this.modelOverride = overrides?.model ?? profile?.model ?? "";
     this.effortOverride = overrides?.effort ?? profile?.effort ?? "";
+    this.ultracodeOverride = overrides?.ultracode ?? profile?.ultracode ?? null;
     this.permissionOverride = overrides?.permissionMode ?? profile?.permissionMode ?? "";
     this.streamingOverride = overrides?.streaming ?? profile?.streaming ?? null;
   }
@@ -1626,6 +1626,7 @@ export class ChatState {
     this.onOverrides?.({ permissionMode: mode });
     this.permissionOverride = mode;
     if (this.connected) this.#socket.sendSetPermissionMode(mode || this.permissionMode);
+    else this.#unsent.add("permissionMode");
   }
 
   closeResident() {
@@ -1642,6 +1643,13 @@ export class ChatState {
     this.onOverrides?.({ effort });
     this.effortOverride = effort;
     this.#pushGeneration({ effort: effort || this.effort });
+  }
+
+  setUltracode(on: boolean) {
+    const next = on === this.ultracode ? null : on;
+    this.onOverrides?.({ ultracode: next });
+    this.ultracodeOverride = next;
+    this.#pushGeneration({ ultracode: on });
   }
 
   #usesProvider(id: string) {
@@ -1664,6 +1672,38 @@ export class ChatState {
 
   #adoptAccount(account: string | null) {
     if (!this.agent && account && account !== this.effectiveAccount) this.#storeAccount(account);
+  }
+
+  #adoptGeneration({ account, model, effort, ultracode, permissionMode }: Generation) {
+    if (this.agent) return;
+    const kept = (field: SyncedField, value: string | null, current: string): value is string =>
+      !!value && value !== current && !this.#unsent.has(field);
+    const adopted: Partial<ChatOverrides> = {};
+    if (kept("account", account, this.effectiveAccount)) adopted.account = this.accountOverride = account;
+    if (kept("model", model, this.effectiveModel)) adopted.model = this.modelOverride = model;
+    if (kept("effort", effort, this.effectiveEffort)) adopted.effort = this.effortOverride = effort;
+    if (ultracode !== null && ultracode !== this.effectiveUltracode && !this.#unsent.has("ultracode")) {
+      adopted.ultracode = this.ultracodeOverride = ultracode;
+    }
+    if (kept("permissionMode", permissionMode, this.effectivePermissionMode)) {
+      adopted.permissionMode = this.permissionOverride = permissionMode;
+    }
+    if (Object.keys(adopted).length) this.onOverrides?.(adopted);
+    if (adopted.account) void this.refreshServerInfo();
+  }
+
+  #sendUnsent() {
+    const fields = this.#unsent;
+    if (!fields.size) return;
+    this.#unsent = new Set();
+    const patch = {
+      ...(fields.has("model") ? { model: this.effectiveModel } : {}),
+      ...(fields.has("effort") ? { effort: this.effectiveEffort } : {}),
+      ...(fields.has("ultracode") ? { ultracode: this.effectiveUltracode } : {}),
+      ...(fields.has("account") ? { account: this.effectiveAccount } : {}),
+    };
+    if (Object.keys(patch).length) this.#socket.sendSetGeneration(patch);
+    if (fields.has("permissionMode")) this.#socket.sendSetPermissionMode(this.effectivePermissionMode);
   }
 
   setStreamTokens(value: string) {
@@ -1986,7 +2026,11 @@ export class ChatState {
   }
 
   #pushGeneration(patch: Parameters<ChatSocket["sendSetGeneration"]>[0]) {
-    if (this.connected) this.#socket.sendSetGeneration(patch);
+    if (this.connected) {
+      this.#socket.sendSetGeneration(patch);
+      return;
+    }
+    for (const field of ["model", "effort", "ultracode", "account"] as const) if (field in patch) this.#unsent.add(field);
   }
 
   async refreshServerInfo() {
@@ -2013,6 +2057,7 @@ export class ChatState {
     if (snapshot) {
       this.model = servedModel(capabilities ?? this.capabilities, snapshot.model);
       this.effort = snapshot.effort;
+      this.ultracode = snapshot.ultracode;
       this.permissionMode = snapshot.permissionMode;
       this.streamTokens = snapshot.streaming;
       this.autoCompact = snapshot.autoCompact;
@@ -2029,7 +2074,6 @@ export class ChatState {
         file_change: snapshot.showFileChange,
         hooks: snapshot.showHooks,
         compact: snapshot.showCompact,
-        working: snapshot.showWorking,
       };
     }
     this.capabilitiesReady = true;
@@ -2055,6 +2099,7 @@ export class ChatState {
       resume,
       model: this.effectiveModel,
       effort: this.effectiveEffort,
+      ultracode: this.effectiveUltracode,
       partial: this.effectiveStreamTokens,
       account: this.effectiveAccount,
       visibility: settings.visibility,
@@ -2743,7 +2788,8 @@ export class ChatState {
           };
         }
         this.#applyQueueSnapshot(event.queued);
-        this.#adoptAccount(event.account);
+        this.#adoptGeneration(event);
+        this.#sendUnsent();
         void this.refreshServerInfo();
         this.#pumpQueue();
         if (event.stale && this.sessionId) {
@@ -2784,10 +2830,14 @@ export class ChatState {
           }
         }
         break;
-      case "working":
+      case "working": {
         this.#breakStream();
-        if (this.messages.at(-1)?.role !== "working") this.#append(this.#fromEvent("working"));
+        const last = this.messages.at(-1);
+        if (last?.role !== "working" || (event.id !== null && last.toolUseId !== event.id)) {
+          this.#append(this.#fromEvent("working", { toolUseId: event.id }));
+        }
         break;
+      }
       case "command":
         this.#appendShown(this.#fromEvent("assistant", { text: event.markdown, ephemeral: true }), event.local);
         break;
@@ -2977,6 +3027,9 @@ export class ChatState {
         this.activity = event.state;
         this.resident = event.resident;
         if (isBusyActivity(event.state)) this.#adoptAccount(event.account);
+        break;
+      case "generation":
+        this.#adoptGeneration(event);
         break;
       case "agent_state":
         this.agentState = event.state;

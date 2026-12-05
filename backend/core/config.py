@@ -40,17 +40,21 @@ FALLBACK_PERMISSION_MODE = "auto"
 _RUNNING_AS_ROOT = getattr(os, "geteuid", lambda: -1)() == 0
 DEFAULT_EFFORT = os.environ.get("DEFAULT_EFFORT", "xhigh")
 
-ULTRACODE_EFFORT = "ultracode"
-
 DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "default")
 
 REQUEST_LIMIT_BYTES = 32 * 1024 * 1024
+
+BYPASS_MODE = "bypassPermissions"
+YOLO_MODE = "yolo"
+YOLO_ENV = {"CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS": "1"}
+_BY_FREEDOM = (YOLO_MODE, BYPASS_MODE, "auto", "acceptEdits", "default", "dontAsk", "plan")
 
 PERMISSION_LABELS = {
     "default": "Default",
     "acceptEdits": "Accept edits",
     "plan": "Plan",
-    "bypassPermissions": "Bypass",
+    BYPASS_MODE: "Bypass",
+    YOLO_MODE: "YOLO",
     "dontAsk": "Don't ask",
     "auto": "Auto",
 }
@@ -87,13 +91,18 @@ def permission_modes(account: str | None = None) -> tuple[str, ...]:
         modes = tuple(get_args(PermissionMode)) or _FALLBACK_PERMISSION_MODES
     except Exception:
         modes = _FALLBACK_PERMISSION_MODES
-    if _bypass_refused(account):
-        return tuple(mode for mode in modes if mode != "bypassPermissions")
-    return modes
+    offered = [mode for mode in modes if mode != BYPASS_MODE] if _bypass_refused(account) else list(modes)
+    if BYPASS_MODE in offered:
+        offered.append(YOLO_MODE)
+    return tuple(sorted(offered, key=lambda mode: _BY_FREEDOM.index(mode) if mode in _BY_FREEDOM else len(_BY_FREEDOM)))
 
 
 def resolve_permission_mode(mode: str | None, account: str | None = None) -> str:
     return mode if mode in permission_modes(account) else FALLBACK_PERMISSION_MODE
+
+
+def cli_permission_mode(mode: str) -> str:
+    return BYPASS_MODE if mode == YOLO_MODE else mode
 
 
 PUBLIC_ACCESS_TOKEN: str | None = (

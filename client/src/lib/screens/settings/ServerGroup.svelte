@@ -21,14 +21,16 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
-  import { servedModel } from "$lib/services/capabilitiesApi";
+  import { optionLabel, servedModel } from "$lib/services/capabilitiesApi";
   import { databases } from "$lib/services/databases.svelte";
   import { isLocalProfile, localServer } from "$lib/services/localServer.svelte";
   import { type SettingsPatch } from "$lib/services/settingsApi";
   import { systemApi, type ServerUpdate } from "$lib/services/systemApi";
+  import { permissionWarning } from "$lib/screens/chat/permissionStyle";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
+  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import PreferenceSelect from "$lib/ui/PreferenceSelect.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
@@ -69,6 +71,7 @@
   let checkingUpdate = $state(false);
   let updating = $state(false);
   let failure = $state<string | null>(null);
+  let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
 
   const version = $derived(serverStatus.version?.serverVersion ?? null);
 
@@ -149,6 +152,14 @@
     await serverSettings.update(patch);
   };
 
+  const pickPermission = (mode: string) => {
+    const warning = permissionWarning(mode, snapshot?.permissionMode ?? "");
+    if (warning) {
+      dialog = null;
+      confirmingPermission = { mode, warning };
+    } else void apply({ permission_mode: mode });
+  };
+
   const permissionOptions = $derived(
     (capabilities?.permissionModes ?? []).map((item) => ({ value: item.id, label: item.label })),
   );
@@ -224,7 +235,7 @@
       title={t("PERMISSIONS")}
       options={permissionOptions}
       selected={snapshot?.permissionMode ?? ""}
-      onSelect={(value) => void apply({ permission_mode: value })}
+      onSelect={pickPermission}
       enabled={ready && !!snapshot}
       flash={highlight.is("permissions")}
     />
@@ -350,6 +361,7 @@
     {capabilities}
     model={servedModel(capabilities, snapshot.model)}
     effort={snapshot.effort}
+    ultracode={snapshot.ultracode}
     outputStyle={snapshot.outputStyle}
     streaming={snapshot.streaming}
     todoTools={snapshot.todoTools}
@@ -367,6 +379,7 @@
       void apply({
         model: values.model,
         effort: values.effort,
+        ultracode: values.ultracode,
         output_style: values.outputStyle,
         streaming: values.streaming,
         todo_tools: values.todoTools,
@@ -401,7 +414,7 @@
     title={t("PERMISSION_MODE")}
     options={permissionOptions}
     selected={snapshot.permissionMode}
-    onSelect={(value) => void apply({ permission_mode: value })}
+    onSelect={pickPermission}
     onDismiss={() => (dialog = null)}
   />
 {:else if dialog === "visibility" && snapshot}
@@ -412,7 +425,6 @@
     fileChange={snapshot.showFileChange}
     hooks={snapshot.showHooks}
     compact={snapshot.showCompact}
-    working={snapshot.showWorking}
     tokens={snapshot.showTokens ? "on" : "off"}
     timings={snapshot.showToolTime ? "on" : "off"}
     onConfirm={(values) =>
@@ -423,7 +435,6 @@
         show_file_change: values.fileChange,
         show_hooks: values.hooks,
         show_compact: values.compact,
-        show_working: values.working,
         show_tokens: values.tokens === "on",
         show_tool_time: values.timings === "on",
       })}
@@ -475,6 +486,21 @@
     selected={snapshot.account}
     onSelect={(value) => void apply({ account: value })}
     onDismiss={() => (dialog = null)}
+  />
+{/if}
+
+{#if confirmingPermission}
+  {@const { mode, warning } = confirmingPermission}
+  <ConfirmDialog
+    title={optionLabel(capabilities?.permissionModes, mode)}
+    text={t(warning)}
+    confirmLabel={t("CONFIRM")}
+    danger
+    onConfirm={() => {
+      void apply({ permission_mode: mode });
+      confirmingPermission = null;
+    }}
+    onDismiss={() => (confirmingPermission = null)}
   />
 {/if}
 

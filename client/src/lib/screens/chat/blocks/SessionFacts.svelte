@@ -8,6 +8,7 @@
   import Shield from "@lucide/svelte/icons/shield";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import type { CurrentSession } from "$lib/data/chatModels";
+  import { joined } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import InfoRow from "$lib/ui/InfoRow.svelte";
 
@@ -25,7 +26,7 @@
       { icon: Mail, label: t("ACCOUNT_EMAIL"), value: session.email },
       { icon: CreditCard, label: t("ACCOUNT_PLAN"), value: session.plan },
       { icon: Sparkles, label: t("MODEL"), value: session.model },
-      { icon: Gauge, label: t("EFFORT"), value: session.effort },
+      { icon: Gauge, label: t("EFFORT"), value: joined(session.effort, session.ultracode && t("ULTRACODE")) },
       { icon: Shield, label: t("PERMISSIONS"), value: session.permissionMode },
     ].flatMap(({ icon, label, value }) => (value ? [{ icon, label, value }] : [])),
   );

@@ -307,6 +307,7 @@ class Tabs {
     return {
       model: profile?.model ?? "",
       effort: profile?.effort ?? "",
+      ultracode: profile?.ultracode ?? null,
       account: profile?.account ?? "",
       permissionMode: profile?.permissionMode ?? "",
       streaming: profile?.streaming ?? null,

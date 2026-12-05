@@ -11,7 +11,6 @@ export interface VisibilityPrefs {
   file_change: string | null;
   hooks: string | null;
   compact: string | null;
-  working: string | null;
 }
 
 export interface BrowserShield {
@@ -117,7 +116,6 @@ class Settings {
       file_change: this.#read<string>("visibility_file_change") || null,
       hooks: this.#read<string>("visibility_hooks") || null,
       compact: this.#read<string>("visibility_compact") || null,
-      working: this.#read<string>("visibility_working") || null,
     };
   }
 
@@ -130,7 +128,6 @@ class Settings {
     this.#write("visibility_file_change", value.file_change ?? "");
     this.#write("visibility_hooks", value.hooks ?? "");
     this.#write("visibility_compact", value.compact ?? "");
-    this.#write("visibility_working", value.working ?? "");
   }
 
   get notifyTaskDone() {

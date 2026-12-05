@@ -23,7 +23,8 @@ _SHOW_MODES = ("full", "label", "off")
 SETTINGS: dict[str, SettingDef] = {
     "account": SettingDef(None, str, "Claude account used to run chats"),
     "model": SettingDef(DEFAULT_MODEL, str, "Claude model alias used for chat generation"),
-    "effort": SettingDef(DEFAULT_EFFORT, str, "Reasoning effort: low..max, or ultracode (xhigh + workflow orchestration)"),
+    "effort": SettingDef(DEFAULT_EFFORT, str, "Reasoning effort: low..max"),
+    "ultracode": SettingDef(False, bool, "Standing workflow orchestration at any effort, where the account and the model allow it"),
     "permission_mode": SettingDef(DEFAULT_PERMISSION_MODE, str, "Default permission mode for new chat sessions"),
     "streaming": SettingDef(True, bool, "Stream tokens (partial messages) as they are generated"),
     "mcp_disabled": SettingDef("check_progress", str, "Built-in cconnect MCP tools hidden from Claude, by name and comma separated"),
@@ -34,7 +35,6 @@ SETTINGS: dict[str, SettingDef] = {
     "show_file_change": SettingDef("full", str, "How to show file diffs: full, label, or off", allowed=_SHOW_MODES),
     "show_hooks": SettingDef("full", str, "How to show what hooks report (their messages, failures and blocks): full, label, or off", allowed=_SHOW_MODES),
     "show_compact": SettingDef("full", str, "How to show compaction blocks: full summary or just a label", allowed=("full", "label")),
-    "show_working": SettingDef("label", str, "How to show the quick-chat working indicator: label or off", allowed=("label", "off")),
     "show_tokens": SettingDef(False, bool, "Report how many tokens each thinking block and subagent spent"),
     "show_tool_time": SettingDef(False, bool, "Report how long each tool call took, from the call to its result"),
     "simple_mode": SettingDef(False, bool, "Collapse thinking, tools and edits into a single working block, like the quick chat"),

@@ -82,6 +82,7 @@
     onPick?: ((index: number) => void) | null;
     databaseFile?: DatabaseFileSource | null;
     drawing?: DrawingSource | null;
+    file?: Blob | null;
   }
 
   interface Shown {
@@ -116,9 +117,11 @@
     onPick = null,
     databaseFile = null,
     drawing = null,
+    file = null,
   }: Props = $props();
 
   const NUL = String.fromCharCode(0);
+  const SERVED_KINDS: PreviewKind[] = ["html", "database"];
   const PDF_RESIZE_SETTLE_MS = 300;
 
   const centered = paneRole() === "center";
@@ -171,7 +174,10 @@
   const PAGE_ZOOM_KEYS = { in: "preview.zoom.in", out: "preview.zoom.out", reset: "preview.zoom.reset" };
   const TEXT_SCROLL_CLASS = `${TEXT_VIEWPORT_CLASS} selectable min-h-0 flex-1`;
 
-  const kind = $derived(forcedKind ?? previewKindOf(filename));
+  const kind = $derived.by(() => {
+    const own = forcedKind ?? previewKindOf(filename);
+    return file && SERVED_KINDS.includes(own) ? "text" : own;
+  });
   const paged = () => kind === "html";
 
   useShortcut("preview.zoom.in", () => pageZoom.step(1), paged);
@@ -237,7 +243,9 @@
   const menuActions = $derived.by(() => {
     const entries: FileActionEntry[] = [
       ...extraActions,
-      ...(drawing ? drawingActions(() => drawn, filename, drawing) : fileEntries(FILE_ACTIONS, { url }, filename)),
+      ...(drawing
+        ? drawingActions(() => drawn, filename, drawing)
+        : fileEntries(FILE_ACTIONS, file ? { blob: file } : { url }, filename)),
     ];
     entries.push(...copyImageEntries(base, filename));
     if (describable) entries.push({ id: "info", run: () => (describing = true) });

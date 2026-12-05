@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { formatTokens } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
-  import { effortLevelsFor, type Capabilities } from "$lib/services/capabilitiesApi";
+  import { effortLevelsFor, ultracodeFor, type Capabilities } from "$lib/services/capabilitiesApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import InputField from "$lib/ui/InputField.svelte";
@@ -13,6 +13,7 @@
     capabilities: Capabilities;
     model: string;
     effort: string;
+    ultracode: boolean;
     outputStyle: string;
     streaming: boolean;
     todoTools: boolean;
@@ -29,6 +30,7 @@
     onConfirm: (values: {
       model: string;
       effort: string;
+      ultracode: boolean;
       outputStyle: string;
       streaming: boolean;
       todoTools: boolean;
@@ -48,6 +50,7 @@
     capabilities,
     model,
     effort,
+    ultracode,
     outputStyle,
     streaming,
     todoTools,
@@ -73,6 +76,7 @@
 
   let selectedModel = $state(untrack(() => model));
   let selectedEffort = $state(untrack(() => effort));
+  let orchestrate = $state(untrack(() => ultracode));
   let selectedStyle = $state(untrack(() => outputStyle));
   let streamTokens = $state(untrack(() => streaming));
   let taskTools = $state(untrack(() => todoTools));
@@ -128,6 +132,7 @@
         onConfirm({
           model: selectedModel,
           effort: selectedEffort,
+          ultracode: orchestrate,
           outputStyle: selectedStyle,
           streaming: streamTokens,
           todoTools: taskTools,
@@ -160,6 +165,15 @@
         selected={selectedEffort}
         options={levels.map((value) => ({ value, label: value }))}
         onSelect={(value) => (selectedEffort = value)}
+      />
+    {/if}
+    {#if ultracodeFor(capabilities, selectedModel)}
+      <SwitchRow
+        class="-mt-2"
+        title={t("ULTRACODE")}
+        summary={t("ULTRACODE_DESC")}
+        checked={orchestrate}
+        onChange={(value) => (orchestrate = value)}
       />
     {/if}
     {#if capabilities.subagentEfforts.length}

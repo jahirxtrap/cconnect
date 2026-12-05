@@ -43,6 +43,7 @@ export interface PreviewRequest {
   poster?: string | null;
   gallery?: PreviewRequest[] | null;
   drawing?: DrawingSource | null;
+  file?: Blob | null;
 }
 
 const WEB_BLOCKED: Route[] = ["/terminal", "/browser", "/project"];

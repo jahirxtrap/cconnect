@@ -67,6 +67,7 @@ const versioned = (url: string, version: string) => withQuery(url, "v", version)
 type Freshness = "same" | "changed" | "gone";
 
 const SAME: Promise<Freshness> = Promise.resolve("same");
+const LOCAL_SCHEME = "blob:";
 
 const versions = new Map<string, string>();
 
@@ -106,6 +107,7 @@ export interface ServedFile {
 }
 
 export const serveFile = async (url: string, fresh = true): Promise<ServedFile> => {
+  if (url.startsWith(LOCAL_SCHEME)) return { url, src: url, close: () => undefined, freshness: SAME };
   const profile = backend.sharedProfileOf(url);
   const headers = fileHeaders(url, profile);
   const unsent = Object.keys(headers).filter((name) => !(name === AUTHORIZATION && tokenOf(profile)));

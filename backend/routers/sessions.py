@@ -372,7 +372,6 @@ def get_session_messages(
     file_change: str | None = None,
     hooks: str | None = None,
     compact: str | None = None,
-    working: str | None = None,
     tokens: bool | None = None,
     timings: bool | None = None,
     trashed: bool = False,
@@ -390,7 +389,6 @@ def get_session_messages(
             "file_change": file_change,
             "hooks": hooks,
             "compact": compact,
-            "working": working,
             "tokens": tokens,
             "timings": timings,
         }, trashed, until)

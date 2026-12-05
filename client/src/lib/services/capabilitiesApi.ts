@@ -46,6 +46,7 @@ export interface ModelOption {
   description: string;
   resolvedModel: string;
   effortLevels: string[];
+  ultracode: boolean;
   contextWindow: number | null;
   compactAt: number | null;
   fastMode: boolean;
@@ -106,6 +107,7 @@ interface ModelWire {
   description?: string;
   resolved_model?: string;
   effort_levels?: string[];
+  ultracode?: boolean;
   context_window?: number | null;
   compact_at?: number | null;
   fast_mode?: boolean;
@@ -184,6 +186,9 @@ export const servedModel = (capabilities: Capabilities | null, model: string): s
 export const effortLevelsFor = (capabilities: Capabilities | null, model: string): string[] =>
   capabilities?.models.find((item) => item.id === model)?.effortLevels ?? [];
 
+export const ultracodeFor = (capabilities: Capabilities | null, model: string): boolean =>
+  capabilities?.models.find((item) => item.id === model)?.ultracode ?? false;
+
 export const commandToken = (text: string): string | null => {
   const body = text.trimStart();
   if (!body.startsWith("/")) return null;
@@ -239,6 +244,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
           description: model.description ?? "",
           resolvedModel: model.resolved_model ?? "",
           effortLevels: model.effort_levels ?? [],
+          ultracode: model.ultracode === true,
           contextWindow: model.context_window ?? null,
           compactAt: model.compact_at ?? null,
           fastMode: model.fast_mode === true,

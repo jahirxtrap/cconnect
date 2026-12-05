@@ -18,7 +18,6 @@ class VisibilityPrefs(BaseModel):
     file_change: Optional[str] = None
     hooks: Optional[str] = None
     compact: Optional[str] = None
-    working: Optional[str] = None
 
 
 class SetVisibilityMessage(VisibilityPrefs):
@@ -35,6 +34,7 @@ class StartMessage(BaseModel):
     model: Optional[str] = None
     account: Optional[str] = None
     effort: Optional[str] = None
+    ultracode: Optional[bool] = None
     partial: Optional[bool] = None
     channel: Optional[str] = None
     last_seq: int = 0
@@ -61,6 +61,7 @@ class SetGenerationMessage(BaseModel):
     cwd: Optional[str] = None
     model: Optional[str] = None
     effort: Optional[str] = None
+    ultracode: Optional[bool] = None
     partial: Optional[bool] = None
     account: Optional[str] = None
 

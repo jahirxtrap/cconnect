@@ -69,6 +69,7 @@ class _Session:
         self.account: str | None = None
         self.model: str | None = None
         self.effort: str = "max"
+        self.ultracode: bool = False
         self.partial: bool = False
         self.agent: str | None = None
         self.locale: str | None = None
@@ -118,6 +119,7 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                     model=_resolve_model(state.model),
                     account=accounts.resolve(state.account),
                     effort=state.effort,
+                    ultracode=state.ultracode,
                     partial=state.partial,
                     ask_user=ask_user,
                     emit=emit,
@@ -285,6 +287,7 @@ async def _warm_resident(session, capabilities=None):
         model=_resolve_model(state.model),
         account=accounts.resolve(state.account),
         effort=state.effort,
+        ultracode=state.ultracode,
         partial=state.partial,
         reload=lambda kind: session.reload(f"reload-{kind}"),
         capabilities=capabilities,
@@ -322,6 +325,7 @@ def _session_info(state: _Session) -> dict:
         **accounts.signed_in_as(account),
         "model": state.model or None,
         "effort": _effort_sent(state),
+        "ultracode": state.ultracode and cli_info.ultracode_offered(_resolve_model(state.model), state.account),
         "permission_mode": state.permission_mode,
     }
 
@@ -521,6 +525,7 @@ async def chat_ws(ws: WebSocket):
                     state.account = msg.account
                     state.model = msg.model or settings_store.get("model")
                     state.effort = msg.effort or settings_store.get("effort")
+                    state.ultracode = msg.ultracode if msg.ultracode is not None else settings_store.get("ultracode")
                     state.partial = msg.partial if msg.partial is not None else settings_store.get("streaming")
                     session = registry.create(state)
                 session.state.locale = msg.locale or session.state.locale
@@ -532,7 +537,7 @@ async def chat_ws(ws: WebSocket):
                     "session_id": session.state.session_id,
                     "project": sessions_service.project_key_for(session.state.cwd or ""),
                     "cwd": session.state.cwd,
-                    "account": accounts.resolve(session.state.account),
+                    **session.generation(),
                     "channel": session.channel,
                     "running": session.running,
                     "activity": session.activity,
@@ -603,10 +608,21 @@ async def chat_ws(ws: WebSocket):
                         await session.set_model(_resolve_model(msg.model))
                     if msg.effort is not None:
                         session.state.effort = msg.effort
+                    if msg.ultracode is not None:
+                        session.state.ultracode = msg.ultracode
                     if msg.partial is not None:
                         session.state.partial = msg.partial
                     if msg.account is not None:
                         session.state.account = msg.account
+                    retuned = msg.effort is not None or msg.ultracode is not None
+                    if retuned and session.running:
+                        state = session.state
+                        info = await cli_info.cached_info(state.account)
+                        await session.set_effort(*cli_info.effort_settings(
+                            info, _resolve_model(state.model), state.effort, state.ultracode, state.account,
+                        ))
+                    if retuned or msg.model is not None or msg.account is not None:
+                        await session.announce_generation()
 
             elif mtype == "set_permission_mode":
                 if msg.mode not in permission_modes(session.state.account if session is not None else None):
@@ -615,6 +631,7 @@ async def chat_ws(ws: WebSocket):
                 if session is not None:
                     session.state.permission_mode = msg.mode
                     await session.set_permission_mode(msg.mode)
+                    await session.announce_generation()
                 await send({"type": "permission_mode", "mode": msg.mode})
 
             elif mtype == "set_option":

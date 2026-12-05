@@ -39,6 +39,8 @@
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import AgentBlock from "./AgentBlock.svelte";
+  import { callSummary } from "../toolRuns";
+  import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
   import Collapsible from "./Collapsible.svelte";
   import CompactBlock from "./CompactBlock.svelte";
@@ -150,10 +152,15 @@
   <Collapsible
     label={`${typeof props.message === "string" && props.message ? props.message : typeof props.word === "string" ? props.word : t("WORKING")}${typeof props.suffix === "string" ? props.suffix : ""}`}
     icon={Bot}
-    labelOnly
+    preview={callSummary(message.children)}
+    labelOnly={!message.children.length}
     {running}
+    {expanded}
+    {onToggle}
     tone="quiet"
-  />
+  >
+    <NestedRows rows={message.children} {running} {onSharedLink} />
+  </Collapsible>
 {/snippet}
 
 {#snippet userRow(props: Record<string, unknown>)}

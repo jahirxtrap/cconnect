@@ -1,6 +1,7 @@
 export type ChatEvent =
   | Ready
   | PermissionMode
+  | Generation
   | Rejected
   | Activity
   | AgentState
@@ -87,6 +88,10 @@ export interface Ready {
   project?: string | null;
   cwd?: string | null;
   account?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  ultracode?: boolean | null;
+  permission_mode?: string | null;
   running: boolean;
   activity?: string | null;
   resident: boolean;
@@ -114,6 +119,19 @@ export interface PermissionMode {
   replay?: boolean | null;
   type: "permission_mode";
   mode: string;
+}
+export interface Generation {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "generation";
+  account?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  ultracode?: boolean | null;
+  permission_mode?: string | null;
 }
 export interface Rejected {
   seq?: number | null;
@@ -248,6 +266,7 @@ export interface Working {
   parent?: string | null;
   replay?: boolean | null;
   type: "working";
+  id?: string | null;
 }
 export interface ToolUse {
   seq?: number | null;
@@ -482,6 +501,7 @@ export interface SessionInfo {
   plan?: string | null;
   model?: string | null;
   effort?: string | null;
+  ultracode?: boolean | null;
   permission_mode?: string | null;
 }
 export interface Component {

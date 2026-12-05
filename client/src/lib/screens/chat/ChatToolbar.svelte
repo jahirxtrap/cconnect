@@ -2,13 +2,21 @@
   import Gauge from "@lucide/svelte/icons/gauge";
   import Radio from "@lucide/svelte/icons/radio";
   import Sparkles from "@lucide/svelte/icons/sparkles";
+  import Workflow from "@lucide/svelte/icons/workflow";
   import { QUICK_CHAT_ICON } from "$lib/app/screens";
   import { joined } from "$lib/data/format";
   import type { PromptCache } from "$lib/data/promptCache";
   import type { LimitWindow } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
-  import { contextLimitFor, effortLevelsFor, optionLabel, type Capabilities } from "$lib/services/capabilitiesApi";
+  import {
+    contextLimitFor,
+    effortLevelsFor,
+    optionLabel,
+    ultracodeFor,
+    type Capabilities,
+  } from "$lib/services/capabilitiesApi";
   import { accountIcon } from "$lib/ui/accountIcon";
+  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSlider from "$lib/ui/MenuSlider.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
@@ -34,6 +42,7 @@
     model: string;
     modelSelected: string;
     effortSelected: string;
+    ultracode: boolean;
     permissionMode: string;
     permissionSelected: string;
     account: string;
@@ -52,6 +61,7 @@
     quickChatActive: boolean;
     onModel: (value: string) => void;
     onEffort: (value: string) => void;
+    onUltracode: (on: boolean) => void;
     onPermissionMode: (value: string) => void;
     onStreamTokens: (value: string) => void;
     onVisibility: () => void;
@@ -68,6 +78,7 @@
     model,
     modelSelected,
     effortSelected,
+    ultracode,
     permissionMode,
     permissionSelected,
     account,
@@ -86,6 +97,7 @@
     quickChatActive,
     onModel,
     onEffort,
+    onUltracode,
     onPermissionMode,
     onStreamTokens,
     onVisibility,
@@ -99,6 +111,7 @@
     ...(capabilities?.models ?? []).map((item) => ({ value: item.id, label: item.label })),
   ]);
   const effortLevels = $derived(effortLevelsFor(capabilities, model));
+  const ultracodeOffered = $derived(ultracodeFor(capabilities, model));
   const effortOptions = $derived([
     { value: "", label: joined(t("SERVER_DEFAULT"), capabilities?.defaults.effort) },
     ...effortLevels.map((value) => ({ value, label: value })),
@@ -167,6 +180,13 @@
           </MenuSub>
           <div class={MENU_DIVIDER_CLASS}></div>
           <MenuSlider icon={Gauge} options={effortOptions} selected={effortSelected} onPick={onEffort} />
+          {#if ultracodeOffered}
+            <MenuItem text={t("ULTRACODE")} icon={Workflow} closeOnSelect={false} onclick={() => onUltracode(!ultracode)}>
+              {#snippet trailing()}
+                <CompactSwitch checked={ultracode} onCheckedChange={onUltracode} />
+              {/snippet}
+            </MenuItem>
+          {/if}
         {:else}
           {@render choices(modelOptions, modelSelected, onModel)}
         {/if}

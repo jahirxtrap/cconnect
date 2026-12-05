@@ -84,6 +84,7 @@
     onInterrupt: () => void;
     onAttach?: ((files: File[]) => void) | null;
     onRemoveAttachment: (id: number) => void;
+    onOpenAttachment?: ((item: Attachment) => void) | null;
     onCloseSide?: (() => void) | null;
     sessionColor?: string | null;
     blocked?: boolean;
@@ -126,6 +127,7 @@
     onInterrupt,
     onAttach = null,
     onRemoveAttachment,
+    onOpenAttachment = null,
     onCloseSide = null,
     sessionColor = null,
     blocked = false,
@@ -770,7 +772,11 @@
             </Chip>
           {/each}
           {#each attachments as item (item.id)}
-            <Chip name={item.name} icon={fileIcon(item.name)}>
+            <Chip
+              name={item.name}
+              icon={fileIcon(item.name)}
+              onclick={onOpenAttachment ? () => onOpenAttachment(item) : undefined}
+            >
               {#snippet trailing()}
                 {#if uploading}
                   <ProgressRing value={item.progress} size={16} stroke={2} />

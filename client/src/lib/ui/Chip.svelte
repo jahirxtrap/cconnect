@@ -20,7 +20,8 @@
     onmenu(menuPointOf(event));
   };
 
-  const BASE_CLASS = `flex max-w-60 shrink-0 items-center gap-1.5 rounded-full ${OUTLINE_CLASS} px-2.5 py-(--chat-pad-sm) select-none`;
+  const BASE_CLASS = `relative flex max-w-60 shrink-0 items-center gap-1.5 rounded-full ${OUTLINE_CLASS} px-2.5 py-(--chat-pad-sm) select-none`;
+  const pressClass = $derived(onclick ? "cursor-pointer transition-colors hover:bg-hover" : "cursor-default");
 </script>
 
 {#snippet body()}
@@ -28,20 +29,27 @@
     <IconComponent size={14} class="shrink-0 text-accent" />
   {/if}
   <span class="min-w-0 flex-1 truncate text-left text-body-sm">{name}</span>
-  {@render trailing?.()}
 {/snippet}
 
-{#if onclick || onmenu}
-  <button
-    type="button"
-    onclick={() => onclick?.()}
-    oncontextmenu={contextMenu}
-    class="{BASE_CLASS} {onclick ? 'cursor-pointer transition-colors hover:bg-hover' : 'cursor-default'}"
-  >
+{#if (onclick || onmenu) && trailing}
+  <div class={BASE_CLASS}>
+    <button
+      type="button"
+      aria-label={name}
+      onclick={() => onclick?.()}
+      oncontextmenu={contextMenu}
+      class="absolute inset-0 rounded-full {pressClass}"
+    ></button>
+    {@render body()}
+    <span class="relative flex">{@render trailing()}</span>
+  </div>
+{:else if onclick || onmenu}
+  <button type="button" onclick={() => onclick?.()} oncontextmenu={contextMenu} class="{BASE_CLASS} {pressClass}">
     {@render body()}
   </button>
 {:else}
   <div class={BASE_CLASS}>
     {@render body()}
+    {@render trailing?.()}
   </div>
 {/if}

@@ -145,6 +145,9 @@ export const environmentValue = (): string =>
 export const fastModeAvailable = (): boolean =>
   serverSettings.capabilities?.models.some((model) => model.fastMode) === true;
 
+export const ultracodeAvailable = (): boolean =>
+  serverSettings.capabilities?.models.some((model) => model.ultracode) === true;
+
 export const multipleAccounts = (): boolean =>
   (serverSettings.capabilities?.accounts.length ?? 0) > 1;
 

@@ -5,6 +5,7 @@ export interface SettingsSnapshot {
   account: string;
   model: string;
   effort: string;
+  ultracode: boolean;
   permissionMode: string;
   streaming: boolean;
   todoTools: boolean;
@@ -25,7 +26,6 @@ export interface SettingsSnapshot {
   showFileChange: string;
   showHooks: string;
   showCompact: string;
-  showWorking: string;
   showTokens: boolean;
   showToolTime: boolean;
   simpleMode: boolean;
@@ -58,6 +58,7 @@ export interface SettingsPatch {
   account?: string;
   model?: string;
   effort?: string;
+  ultracode?: boolean;
   permission_mode?: string;
   streaming?: boolean;
   todo_tools?: boolean;
@@ -78,7 +79,6 @@ export interface SettingsPatch {
   show_file_change?: string;
   show_hooks?: string;
   show_compact?: string;
-  show_working?: string;
   show_tokens?: boolean;
   show_tool_time?: boolean;
   simple_mode?: boolean;
@@ -152,6 +152,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   account: effectiveStr(wire, "account", ""),
   model: effectiveStr(wire, "model", "default"),
   effort: effectiveStr(wire, "effort", "xhigh"),
+  ultracode: effectiveBool(wire, "ultracode", false),
   permissionMode: effectiveStr(wire, "permission_mode", "bypassPermissions"),
   streaming: effectiveBool(wire, "streaming", true),
   todoTools: effectiveBool(wire, "todo_tools", false),
@@ -172,7 +173,6 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   showFileChange: effectiveStr(wire, "show_file_change", "full"),
   showHooks: effectiveStr(wire, "show_hooks", "full"),
   showCompact: effectiveStr(wire, "show_compact", "full"),
-  showWorking: effectiveStr(wire, "show_working", "label"),
   showTokens: effectiveBool(wire, "show_tokens", false),
   showToolTime: effectiveBool(wire, "show_tool_time", false),
   simpleMode: effectiveBool(wire, "simple_mode", false),

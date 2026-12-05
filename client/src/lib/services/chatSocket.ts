@@ -59,15 +59,22 @@ import { toCommands, type CommandOption, type CommandWire } from "./capabilities
 import { Redial } from "./socket";
 import type { VisibilityPrefs } from "$lib/data/settings.svelte";
 
+export interface Generation {
+  account: string | null;
+  model: string | null;
+  effort: string | null;
+  ultracode: boolean | null;
+  permissionMode: string | null;
+}
+
 export type ServerEvent =
   | { type: "connecting"; resumed?: boolean }
   | { type: "open" }
-  | {
+  | ({
       type: "ready";
       sessionId: string | null;
       project: string | null;
       cwd: string | null;
-      account: string | null;
       channel: string | null;
       running: boolean;
       resumed: boolean;
@@ -77,7 +84,8 @@ export type ServerEvent =
       activity: string | null;
       resident: boolean;
       agent: string | null;
-    }
+    } & Generation)
+  | ({ type: "generation" } & Generation)
   | { type: "rejected"; request: string | null; id: string | null; message: string }
   | { type: "activity"; state: string | null; resident: boolean; account: string | null }
   | { type: "agent_state"; state: AgentState }
@@ -86,7 +94,7 @@ export type ServerEvent =
   | { type: "terminal_opened"; session: TerminalInfo }
   | { type: "assistant_text"; text: string }
   | { type: "thinking"; text: string; labelOnly: boolean }
-  | { type: "working" }
+  | { type: "working"; id: string | null }
   | {
       type: "tool_use";
       id: string | null;
@@ -247,6 +255,7 @@ export interface StartOptions {
   resume: string | null;
   model: string;
   effort: string;
+  ultracode: boolean;
   partial: boolean;
   account: string;
   visibility: VisibilityPrefs;
@@ -257,6 +266,7 @@ export interface StartOptions {
 export interface GenerationPatch {
   model?: string;
   effort?: string;
+  ultracode?: boolean;
   partial?: boolean;
   account?: string;
   cwd?: string;
@@ -277,6 +287,20 @@ export const agentRunOf = (raw: Wire): AgentRun => {
     account: account ? { provider: flag(account, "provider") } : null,
   };
 };
+
+const generationOf = (event: {
+  account?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  ultracode?: boolean | null;
+  permission_mode?: string | null;
+}): Generation => ({
+  account: event.account ?? null,
+  model: event.model ?? null,
+  effort: event.effort ?? null,
+  ultracode: event.ultracode ?? null,
+  permissionMode: event.permission_mode ?? null,
+});
 
 export const agentFieldsOf = (raw: Wire) => ({
   subagentType: text(raw, "subagent_type"),
@@ -538,6 +562,7 @@ export class ChatSocket {
       ...(options.account ? { account: options.account } : {}),
       model: options.model,
       effort: options.effort,
+      ultracode: options.ultracode,
       partial: options.partial,
       visibility: options.visibility,
       locale: options.locale,
@@ -768,7 +793,7 @@ export class ChatSocket {
         sessionId: event.session_id ?? null,
         project: event.project ?? null,
         cwd: event.cwd ?? null,
-        account: event.account ?? null,
+        ...generationOf(event),
         channel,
         running: event.running === true,
         resumed: event.resumed === true,
@@ -813,7 +838,7 @@ export class ChatSocket {
       case "thinking":
         return { type: "thinking", text: event.text ?? "", labelOnly: event.label === true };
       case "working":
-        return { type: "working" };
+        return { type: "working", id: event.id ?? null };
       case "tool_use":
         return {
           type: "tool_use",
@@ -874,6 +899,8 @@ export class ChatSocket {
       }
       case "terminal_opened":
         return { type: "terminal_opened", session: wire as unknown as TerminalInfo };
+      case "generation":
+        return { type: "generation", ...generationOf(event) };
       case "activity":
         return {
           type: "activity",
@@ -923,6 +950,7 @@ export class ChatSocket {
             plan: event.plan ?? null,
             model: event.model ?? null,
             effort: event.effort || null,
+            ultracode: event.ultracode === true,
             permissionMode: event.permission_mode ?? null,
           },
         };

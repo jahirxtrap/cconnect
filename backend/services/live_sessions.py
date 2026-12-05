@@ -13,6 +13,7 @@ import uuid
 
 from loguru import logger
 
+from core.config import cli_permission_mode
 from services import (
     accounts,
     agent_connections,
@@ -771,6 +772,23 @@ class LiveSession:
         for sink in list(self._sinks):
             await self._send_one(sink, payload)
 
+    def generation(self) -> dict:
+        if self.agent is not None:
+            return {}
+        state = self.state
+        return {
+            "account": accounts.resolve(state.account),
+            "model": state.model,
+            "effort": state.effort,
+            "ultracode": state.ultracode,
+            "permission_mode": state.permission_mode,
+        }
+
+    async def announce_generation(self):
+        payload = {"type": "generation", **self.generation(), "channel": self.channel}
+        for sink in list(self._sinks):
+            await self._send_one(sink, payload)
+
     def _settle_dequeued(self, event):
         ids = event.get("ids") or []
         for _id in ids:
@@ -1043,10 +1061,18 @@ class LiveSession:
             self._retuned("model", model)
         return changed
 
-    async def set_permission_mode(self, mode: str) -> bool:
-        changed = await self._send_control("set_permission_mode", mode=mode)
+    async def set_effort(self, level: str | None, ultracode: bool) -> bool:
+        changed = await self._send_control("apply_flag_settings", settings=cli_info.effort_flags(level, ultracode))
         if changed:
-            self._retuned("permission_mode", mode)
+            self._retuned("effort", level)
+            self._retuned("ultracode", ultracode)
+        return changed
+
+    async def set_permission_mode(self, mode: str) -> bool:
+        sent = cli_permission_mode(mode)
+        changed = await self._send_control("set_permission_mode", mode=sent)
+        if changed:
+            self._retuned("permission_mode", sent)
         return changed
 
     async def stop_task(self, tool_use_id: str) -> bool:

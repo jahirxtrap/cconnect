@@ -21,6 +21,7 @@ export interface EnvironmentProfile {
   account: string;
   model: string;
   effort: string;
+  ultracode: boolean | null;
   permissionMode: string;
   streaming: boolean | null;
   accent: string | null;
@@ -49,6 +50,7 @@ export const blankEnvironment = (): EnvironmentProfile => ({
   account: "",
   model: "",
   effort: "",
+  ultracode: null,
   permissionMode: "",
   streaming: null,
   accent: null,

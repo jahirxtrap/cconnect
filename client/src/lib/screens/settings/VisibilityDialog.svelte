@@ -13,7 +13,6 @@
     fileChange: string;
     hooks: string;
     compact: string;
-    working: string;
     tokens: string;
     timings: string;
   }
@@ -21,7 +20,6 @@
   interface Props extends Visibility {
     server?: Visibility | null;
     title?: string;
-    quickChat?: boolean;
     onConfirm: (values: Visibility) => void;
     onDismiss: () => void;
   }
@@ -33,12 +31,10 @@
     fileChange,
     hooks,
     compact,
-    working,
     tokens,
     timings,
     server = null,
     title = t("VISIBILITY"),
-    quickChat = true,
     onConfirm,
     onDismiss,
   }: Props = $props();
@@ -55,11 +51,10 @@
 
   const three = withServer([FULL, LABEL, OFF]);
   const two = withServer([FULL, LABEL]);
-  const labelOff = withServer([LABEL, OFF]);
   const onOff = withServer([ON, NO]);
 
   let values = $state<Visibility>(
-    untrack(() => ({ simple, thinking, toolUse, fileChange, hooks, compact, working, tokens, timings })),
+    untrack(() => ({ simple, thinking, toolUse, fileChange, hooks, compact, tokens, timings })),
   );
 
   const isSimple = $derived((values.simple || server?.simple) === "on");
@@ -132,15 +127,6 @@
       enabled={!isSimple}
       onSelect={(value) => (values = { ...values, compact: value })}
     />
-    {#if quickChat}
-      <SelectField
-        label={t("QUICK_CHAT_WORKING")}
-        selected={values.working}
-        shown={inherited(labelOff, values.working, server?.working ?? "")}
-        options={labelOff}
-        onSelect={(value) => (values = { ...values, working: value })}
-      />
-    {/if}
     {#if server}
       <SelectField
         label={t("SHOW_TOKENS")}

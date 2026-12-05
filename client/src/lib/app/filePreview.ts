@@ -14,6 +14,14 @@ export const openFilePreview = (request: PreviewRequest) => {
   panes.showPreview();
 };
 
+let localUrl: string | null = null;
+
+export const openLocalPreview = (file: Blob, name: string) => {
+  if (localUrl) URL.revokeObjectURL(localUrl);
+  localUrl = URL.createObjectURL(file);
+  openFilePreview({ url: localUrl, name, onDelete: null, file });
+};
+
 export const showGalleryItem = (index: number) => {
   const gallery = navigation.preview?.gallery;
   const item = gallery?.[index];

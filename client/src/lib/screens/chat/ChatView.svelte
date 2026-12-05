@@ -8,7 +8,7 @@
   import SquarePen from "@lucide/svelte/icons/square-pen";
   import Trash from "@lucide/svelte/icons/trash";
   import { untrack, type Snippet } from "svelte";
-  import { openFilePreview } from "$lib/app/filePreview";
+  import { openFilePreview, openLocalPreview } from "$lib/app/filePreview";
   import { navigation, type PreviewRequest } from "$lib/app/navigation.svelte";
   import { screenFor } from "$lib/app/screens";
   import { isEditing } from "$lib/data/paneFocus.svelte";
@@ -24,7 +24,7 @@
   import { clipboardImages, onNativePaste } from "$lib/platform/pastedContent";
   import { isPackFile } from "$lib/design/packs/schema";
   import { offerShared } from "$lib/screens/packs/packIntake";
-  import type { CommandOption } from "$lib/services/capabilitiesApi";
+  import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
   import { provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl, sharedApi } from "$lib/services/sharedApi";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
@@ -81,6 +81,7 @@
   import { mentionIn } from "./mention";
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
+  import { permissionWarning } from "./permissionStyle";
   import AgentTabSwitcher from "$lib/screens/agents/AgentTabSwitcher.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import type { ChatState } from "./state.svelte";
@@ -124,6 +125,7 @@
   let rewindOpen = $state(false);
   let purgeViewOpen = $state(false);
   let closingResident = $state(false);
+  let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
   let queuedId = $state<string | null>(null);
   let viewedReply = $state<ReplyMark | null>(null);
   let sharedLink = $state<{ url: string; filename: string; at: MenuPoint | null } | null>(null);
@@ -188,6 +190,7 @@
 
   const dialogOpen = $derived(
     confirmCommand !== null ||
+      confirmingPermission !== null ||
       rewindOpen ||
       queuedId !== null ||
       viewedReply !== null ||
@@ -196,6 +199,12 @@
       navigation.previewOverlay ||
       (layout.mobile && drawer.showing),
   );
+
+  const pickPermission = (mode: string) => {
+    const warning = permissionWarning(mode || chat.permissionMode, chat.effectivePermissionMode);
+    if (warning) confirmingPermission = { mode, warning };
+    else chat.setPermissionMode(mode);
+  };
 
   const attachPasted = (files: File[]) => {
     if (!files.length || !canAttach || dialogOpen) return;
@@ -697,7 +706,7 @@
     {/if}
     {#if chat.sideOpen}
       <SidePanel
-        messages={chat.showWorking === "label" ? chat.sideMessages : chat.sideMessages.filter((item) => item.role !== "working")}
+        messages={chat.sideMessages}
         height={sideHeight}
         {instant}
         onHeight={(value) => (sideHeight = value)}
@@ -769,6 +778,10 @@
         onShell={(command) => chat.runShell(command)}
         onAttach={chat.sideOpen ? null : (files) => chat.addAttachments(files)}
         onRemoveAttachment={(id) => chat.removeAttachment(id)}
+        onOpenAttachment={(item) =>
+          item.file
+            ? openLocalPreview(item.file, item.name)
+            : openFilePreview({ url: downloadUrl(item.path, chat.environment), name: item.name, onDelete: null })}
         onCloseSide={chat.sideOpen ? closeSide : null}
         sessionColor={chat.sessionColor}
         controls={chat.sideOpen ? undefined : controls}
@@ -816,6 +829,7 @@
       model={chat.effectiveModel}
       modelSelected={chat.modelOverride}
       effortSelected={chat.effortOverride}
+      ultracode={chat.effectiveUltracode}
       permissionMode={chat.effectivePermissionMode}
       permissionSelected={chat.permissionOverride}
       account={chat.effectiveAccount}
@@ -832,7 +846,8 @@
       {limits}
       onModel={(value) => chat.setModel(value)}
       onEffort={(value) => chat.setEffort(value)}
-      onPermissionMode={(value) => chat.setPermissionMode(value)}
+      onUltracode={(on) => chat.setUltracode(on)}
+      onPermissionMode={pickPermission}
       onStreamTokens={(value) => chat.setStreamTokens(value)}
       streamingSelected={chat.streamingOverride === null ? "" : chat.streamingOverride ? "on" : "off"}
       simpleMode={chat.effectiveVisibility.simple}
@@ -918,7 +933,6 @@
       fileChange: remote.file_change,
       hooks: remote.hooks,
       compact: remote.compact,
-      working: remote.working,
       tokens: remote.tokens ? "on" : "off",
       timings: remote.timings ? "on" : "off",
     }}
@@ -928,7 +942,6 @@
     fileChange={local.file_change ?? ""}
     hooks={local.hooks ?? ""}
     compact={local.compact ?? ""}
-    working={local.working ?? ""}
     tokens={local.tokens === null ? "" : local.tokens ? "on" : "off"}
     timings={local.timings === null ? "" : local.timings ? "on" : "off"}
     onConfirm={(values) => {
@@ -939,7 +952,6 @@
         file_change: values.fileChange || null,
         hooks: values.hooks || null,
         compact: values.compact || null,
-        working: values.working || null,
         tokens: values.tokens === "" ? null : values.tokens === "on",
         timings: values.timings === "" ? null : values.timings === "on",
       });
@@ -1061,6 +1073,21 @@
       confirmCommand = null;
     }}
     onDismiss={() => (confirmCommand = null)}
+  />
+{/if}
+
+{#if confirmingPermission}
+  {@const { mode, warning } = confirmingPermission}
+  <ConfirmDialog
+    title={optionLabel(chat.capabilities?.permissionModes, mode || chat.permissionMode)}
+    text={t(warning)}
+    confirmLabel={t("CONFIRM")}
+    danger
+    onConfirm={() => {
+      chat.setPermissionMode(mode);
+      confirmingPermission = null;
+    }}
+    onDismiss={() => (confirmingPermission = null)}
   />
 {/if}
 

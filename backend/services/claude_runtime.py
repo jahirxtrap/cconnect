@@ -14,7 +14,7 @@ from urllib.parse import quote
 from loguru import logger
 
 from core import cli_manager, paths
-from core.config import SHARED_SCHEME, ULTRACODE_EFFORT
+from core.config import SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from mcps import build_cconnect_server, needs_key, tool_guides
 from mcps import databases as database_tools
 from mcps.media import block_types, single_media
@@ -37,7 +37,8 @@ CHANNEL_ENV = "CCONNECT_CHANNEL"
 _CLI_DIAGNOSTIC_MARKERS = ("[ede_diagnostic]", "[session_crash]")
 _TURN_CLOCK_SKEW_MS = 5000
 _USAGE_TIMEOUT = 15.0
-_LIVE_MARK = ("model", "permission_mode")
+_EFFORT_MARK = ("effort", "ultracode")
+_LIVE_MARK = ("model", "permission_mode", *_EFFORT_MARK)
 _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error", "no_response")
 
 
@@ -1077,6 +1078,7 @@ async def run_prompt(
     model: Optional[str] = None,
     account: Optional[str] = None,
     effort: str = "max",
+    ultracode: bool = False,
     partial: bool = False,
     ask_user: Optional[Callable[[dict], Awaitable[dict]]] = None,
     emit: Optional[Callable[[dict], Awaitable[None]]] = None,
@@ -1112,11 +1114,10 @@ async def run_prompt(
     )
 
     vis = wanted or visibility.defaults
-    ultracode = effort == ULTRACODE_EFFORT
     info = await cli_info.server_info(account=account)
     if not _model_offered(info, model, account):
         model = None
-    effort_level = cli_info.effort_for(info, model, effort, account)
+    effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
     extra_args = {}
     if resume and resume_at:
         extra_args["resume-session-at"] = resume_at
@@ -1134,7 +1135,7 @@ async def run_prompt(
 
     options_kwargs: dict[str, Any] = dict(
         cwd=cwd,
-        permission_mode=permission_mode,
+        permission_mode=cli_permission_mode(permission_mode),
         resume=resume,
         fork_session=fork,
         model=model,
@@ -1175,6 +1176,8 @@ async def run_prompt(
         allowed = tools if isinstance(tools, list) else []
         options_kwargs["tools"] = [*allowed, _SHARE_RULE] if scope["guides"] else allowed
     session_env = _cli_env(account, resident is not None, model)
+    if permission_mode == YOLO_MODE:
+        session_env.update(YOLO_ENV)
     if "devices" in (capabilities or ()):
         session_env.update(_adb_env())
     if channel:
@@ -1217,7 +1220,9 @@ async def run_prompt(
         mark = {
             "model": model,
             "effort": effort_level,
-            "permission_mode": permission_mode,
+            "ultracode": ultracode,
+            "permission_mode": cli_permission_mode(permission_mode),
+            "yolo": permission_mode == YOLO_MODE,
             "partial": partial,
             "scope": scope["id"],
             **{key: cli_settings.get(key) for key in _RESTARTING_CLI_SETTINGS},
@@ -1233,6 +1238,8 @@ async def run_prompt(
             changed = [key for key in mark if running.get(key) != mark[key]]
             if tasks_alive or all(key in _LIVE_MARK for key in changed):
                 retune = {key: mark[key] for key in _LIVE_MARK if key in changed}
+                if any(key in retune for key in _EFFORT_MARK):
+                    retune.update({key: mark[key] for key in _EFFORT_MARK})
                 if tasks_alive:
                     mark = {**running, **retune}
             else:
@@ -1500,6 +1507,10 @@ async def run_prompt(
             hook_owners.observe(message)
             agent_mode = vis()["tool_use"] if parent else None
             if parent and agent_mode == "off":
+                if vis()["simple"] and isinstance(message, AssistantMessage) and not getattr(message, "error", None):
+                    for event in _blocks_to_events(message.content, vis(), hidden_tool_ids=hidden_tool_ids):
+                        if event.get("type") == "file_change":
+                            yield {**event, "parent": parent}
                 continue
             if isinstance(message, StreamEvent):
                 raw = message.event
@@ -1815,9 +1826,11 @@ async def ask_side_question(
     side_env = _cli_env(accounts.resolve(account), model=side_model)
     if channel:
         side_env[CHANNEL_ENV] = channel
+    if permission_mode == YOLO_MODE:
+        side_env.update(YOLO_ENV)
     options_kwargs: dict[str, Any] = dict(
         cwd=str(paths.AI_WORKDIR),
-        permission_mode=permission_mode,
+        permission_mode=cli_permission_mode(permission_mode),
         model=side_model,
         system_prompt=None if resume_id else system,
         setting_sources=[],
