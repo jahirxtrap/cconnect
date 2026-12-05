@@ -13,7 +13,7 @@
   import { LINK_LOOKS } from "./linkStatus";
   import { PRESS_FADE_MS } from "./press";
   import { SCROLL_ROW_CLASS } from "./scrollbar";
-  import StatusDot from "./StatusDot.svelte";
+  import ServerDot from "./ServerDot.svelte";
 
   interface Props {
     title: string;
@@ -81,7 +81,7 @@
 </script>
 
 {#snippet serverDot()}
-  <StatusDot class={look?.dot ?? "bg-green"} loading={look?.spinner ?? false} />
+  <ServerDot />
 {/snippet}
 
 <header {style} class="flex h-12 shrink-0 items-center pr-2 {navigationIcon ? 'pl-2' : 'pl-(--page-inset)'} {className}">

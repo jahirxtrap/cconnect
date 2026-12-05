@@ -17,16 +17,17 @@ import sys
 import threading
 import time
 from contextlib import contextmanager, suppress
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+import httpx
 import psutil
 import qrcode
 from dotenv import set_key
 
 from core import cli_manager, detached, log_files, paths, process_tree, release, sdk, self_update
-from core.config import PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
+from core.config import EXPOSE_VAR, PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
 from services import agent_registry, repo, system_monitor
 
 _ENV_PATH = paths.ENV_FILE
@@ -37,6 +38,7 @@ _LIFELINE_VAR = "CCONNECT_LIFELINE"
 _PROVIDERS = ("tailscale", "tailnet", "caddy")
 _PRIVATE_PROVIDERS = ("tailnet",)
 _STOP_TIMEOUT = 10
+_ANSWER_TIMEOUT = 10
 _THREAD_TERMINATE = 0x0001
 _POLL_SECONDS = 0.5
 _WINDOWS_APP = "tailscale-ipn.exe"
@@ -45,7 +47,7 @@ _TAILSCALE_WAIT = 30
 _SIGNED_OUT = ("NeedsLogin", "NoState")
 _STARTING = ("", "NoState")
 _APP = "core.app:app"
-_COMMANDS = ("run", "expose", "stop", "restart", "status", "logs", "doctor", "update", "key")
+_COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "logs", "doctor", "update", "key")
 _TOP_FLAGS = ("-h", "--help", "-v", "--version")
 
 
@@ -344,6 +346,7 @@ def _expose(
         _abort(f"unknown --expose provider: {provider}")
         return
     os.environ["PUBLIC_URL"] = public_url
+    os.environ[EXPOSE_VAR] = provider
     token = "" if private else os.environ[_TOKEN_VAR]
     parsed = urlparse(public_url)
     pub_port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -506,6 +509,8 @@ def _command_parser() -> argparse.ArgumentParser:
     status = commands.add_parser("status", help="Version, where the data lives and what is running.")
     status.add_argument("--json", action="store_true", help="Print it as JSON, for other programs.")
 
+    commands.add_parser("clients", help="The apps connected to the running backend.")
+
     logs = commands.add_parser("logs", help="Print the server log.")
     logs.add_argument("-f", "--follow", action="store_true", help="Keep printing new entries as they arrive.")
 
@@ -555,6 +560,40 @@ def _print_status(as_json: bool) -> None:
     if launcher is not None:
         rows.append(("Detached", f"pid {launcher}"))
     _print_rows(rows)
+
+
+def _connected_at(since: int) -> str:
+    moment = datetime.fromtimestamp(since)
+    return moment.strftime("%H:%M" if moment.date() == date.today() else "%Y-%m-%d %H:%M")
+
+
+def _client_row(client: dict) -> tuple[str, str]:
+    name = client["name"] or "Unknown device"
+    details = [client["version"], client["address"], f"since {_connected_at(client['since'])}"]
+    return f"{name} (web)" if client["web"] else name, ", ".join(filter(None, details))
+
+
+def _print_clients() -> None:
+    live = detached.runtime()
+    if not live:
+        _abort("No backend is running.")
+    token = os.environ.get(_TOKEN_VAR)
+    try:
+        answer = httpx.get(
+            f"http://127.0.0.1:{live['PORT']}/api/clients",
+            headers={"Authorization": f"Bearer {token}"} if token else {},
+            timeout=_ANSWER_TIMEOUT,
+        )
+        answer.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        _abort(f"the backend answered {exc.response.status_code} {exc.response.reason_phrase}.")
+    except httpx.HTTPError as exc:
+        _abort(f"the backend did not answer: {str(exc) or type(exc).__name__}")
+    connected = answer.json()["data"]
+    if not connected:
+        print("No app is connected.")
+        return
+    _print_rows([_client_row(client) for client in connected])
 
 
 def _print_entries(page: dict) -> int:
@@ -725,6 +764,10 @@ def main():
 
     if args.command == "status":
         _print_status(args.json)
+        return
+
+    if args.command == "clients":
+        _print_clients()
         return
 
     if args.command == "logs":

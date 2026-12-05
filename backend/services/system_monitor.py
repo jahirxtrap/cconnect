@@ -19,6 +19,7 @@ from core import log_files, paths
 
 _READ_CAP = 64 * 1024
 _KEPT_LOGS = 5
+_STARTED = psutil.Process().create_time()
 _capture_installed = False
 _listeners: set[Callable[[dict], None]] = set()
 _HIDDEN = "***"
@@ -329,6 +330,7 @@ def snapshot() -> dict:
         "arch": platform.machine(),
         "cpu_name": _cpu_name(),
         "uptime": _uptime(),
+        "server": {"started": _STARTED, "uptime": time.time() - _STARTED},
         "cpu": _cpu(),
         "memory": _memory(),
         "gpu": _gpu(),

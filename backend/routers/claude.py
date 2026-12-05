@@ -191,10 +191,7 @@ def mcp_icon(request: Request, name: str, cwd: str | None = None):
 async def plugin_action(body: PluginActionBody):
     if body.action == plugin_updates.UPDATE:
         return api_response(data={"ok": True, "message": "", "updates": plugin_updates.updates.enqueue(body.plugin)})
-    plugin_updates.updates.forget(body.plugin)
-    async with plugin_updates.updates.lock:
-        result = await asyncio.to_thread(claude_manage.plugin_action, body.action, body.plugin)
-    return api_response(data=await claude_manage.after_plugin_action(body.action, body.plugin, result))
+    return api_response(data=await plugin_updates.updates.act(body.action, body.plugin))
 
 
 @router.post("/claude/plugins/reload")
@@ -228,14 +225,12 @@ def set_plugin_options(body: PluginOptionsBody):
 
 @router.post("/claude/plugins/local")
 async def add_local_plugin(body: LocalPluginBody):
-    result = await asyncio.to_thread(claude_manage.add_local_plugin, body.path)
-    return api_response(data=await claude_manage.reload_after(result))
+    return api_response(data=await claude_manage.add_local_plugin(body.path))
 
 
 @router.post("/claude/marketplaces/action")
 async def marketplace_action(body: MarketplaceActionBody):
-    async with plugin_updates.updates.lock:
-        return api_response(data=await asyncio.to_thread(claude_manage.marketplace_action, body.action, body.target))
+    return api_response(data=await plugin_updates.updates.marketplace(body.action, body.target))
 
 
 @router.post("/claude/marketplaces/auto-update")
@@ -287,8 +282,7 @@ def get_skill_file(skill: str, plugin: str | None = None, file: str = "SKILL.md"
 
 @router.post("/claude/skills/install")
 async def install_skill(body: SkillInstallBody):
-    result = await asyncio.to_thread(claude_manage.install_skill, body.source, body.path, body.ref)
-    return api_response(data=await claude_manage.reload_after(result, "reload-skills"))
+    return api_response(data=await claude_manage.install_skill(body.source, body.path, body.ref))
 
 
 @router.get("/claude/mcp")

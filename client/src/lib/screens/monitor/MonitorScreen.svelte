@@ -9,31 +9,51 @@
   import MonitorActions from "./MonitorActions.svelte";
   import MonitorContent from "./MonitorContent.svelte";
   import MonitorTabs from "./MonitorTabs.svelte";
+  import RestartServerAction from "./RestartServerAction.svelte";
+  import ServerLogs from "./ServerLogs.svelte";
+
+  const LOGS = "logs";
+
+  const logs = $derived(navigation.sub === LOGS);
 
   monitor.forget();
 </script>
 
 <div class="flex h-full flex-col">
-  <AppTopBar title={t("MONITOR")} server>
-    {#snippet navigationIcon()}
-      <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
-        <ArrowLeft />
-      </TooltipIconButton>
-    {/snippet}
-    {#snippet controls()}
-      {#if !layout.mobile}
-        <MonitorTabs />
-      {/if}
-    {/snippet}
-    {#snippet actions()}
-      <MonitorActions />
-    {/snippet}
-  </AppTopBar>
+  {#if logs}
+    <AppTopBar title={t("SERVER_LOGS")}>
+      {#snippet navigationIcon()}
+        <TooltipIconButton label={t("BACK")} onclick={() => navigation.closeSub()}>
+          <ArrowLeft />
+        </TooltipIconButton>
+      {/snippet}
+      {#snippet actions()}
+        <RestartServerAction />
+      {/snippet}
+    </AppTopBar>
+    <ServerLogs />
+  {:else}
+    <AppTopBar title={t("MONITOR")} server>
+      {#snippet navigationIcon()}
+        <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
+          <ArrowLeft />
+        </TooltipIconButton>
+      {/snippet}
+      {#snippet controls()}
+        {#if !layout.mobile}
+          <MonitorTabs />
+        {/if}
+      {/snippet}
+      {#snippet actions()}
+        <MonitorActions />
+      {/snippet}
+    </AppTopBar>
 
-  {#if layout.mobile}
-    <div class="px-(--page-inset) pb-2">
-      <MonitorTabs fill />
-    </div>
+    {#if layout.mobile}
+      <div class="px-(--page-inset) pb-2">
+        <MonitorTabs fill />
+      </div>
+    {/if}
+    <MonitorContent onLogs={() => navigation.openSub(LOGS)} />
   {/if}
-  <MonitorContent />
 </div>

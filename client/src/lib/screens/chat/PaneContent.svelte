@@ -15,6 +15,8 @@
   import ModsView from "$lib/screens/mods/ModsView.svelte";
   import MonitorActions from "$lib/screens/monitor/MonitorActions.svelte";
   import MonitorContent from "$lib/screens/monitor/MonitorContent.svelte";
+  import RestartServerAction from "$lib/screens/monitor/RestartServerAction.svelte";
+  import ServerLogs from "$lib/screens/monitor/ServerLogs.svelte";
   import NotesActions from "$lib/screens/notes/NotesActions.svelte";
   import NotesEditor from "$lib/screens/notes/NotesEditor.svelte";
   import NotesList from "$lib/screens/notes/NotesList.svelte";
@@ -71,6 +73,18 @@
   $effect(() => {
     if (!panes.shows("claude")) panes.claudeDetail = null;
   });
+
+  $effect(() => {
+    if (!panes.shows("monitor")) panes.monitorLogs = false;
+  });
+
+  $effect(() =>
+    navigation.intercept(() => {
+      if (!navigation.chatActive || !panes.shownAt(role) || view !== "monitor" || !panes.monitorLogs) return false;
+      panes.monitorLogs = false;
+      return true;
+    }),
+  );
 
   $effect(() =>
     navigation.intercept(() => {
@@ -136,8 +150,13 @@
       {:else if view === "project"}
         <ProjectFilesScreen {instant} elsewhere={centerView} />
       {:else if view === "monitor"}
-        <PaneHeader title={t("MONITOR")} actions={monitorActions} />
-        <MonitorContent />
+        {#if panes.monitorLogs}
+          <PaneHeader title={t("SERVER_LOGS")} onBack={() => (panes.monitorLogs = false)} actions={restartAction} />
+          <ServerLogs />
+        {:else}
+          <PaneHeader title={t("MONITOR")} actions={monitorActions} />
+          <MonitorContent onLogs={() => (panes.monitorLogs = true)} />
+        {/if}
       {:else if view === "browser"}
         <BrowserView {focused} />
       {:else if view === "mods"}
@@ -221,6 +240,10 @@
 
 {#snippet monitorActions()}
   <MonitorActions />
+{/snippet}
+
+{#snippet restartAction()}
+  <RestartServerAction />
 {/snippet}
 
 {#snippet claudeActions()}

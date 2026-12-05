@@ -89,6 +89,9 @@ export interface VersionInfo {
   sharedScheme: string;
   gated: boolean;
   authorized: boolean;
+  publicUrl: string | null;
+  exposeMode: string | null;
+  sdkVersion: string | null;
 }
 
 interface VersionWire {
@@ -98,7 +101,8 @@ interface VersionWire {
   cli_version?: string;
   supported_cli?: string;
   shared_scheme?: string;
-  exposure?: { gated?: boolean; authorized?: boolean };
+  exposure?: { gated?: boolean; authorized?: boolean; public_url?: string | null; mode?: string | null };
+  sdk?: { version?: string | null };
 }
 
 interface ModelWire {
@@ -152,6 +156,9 @@ const toVersion = (data: VersionWire): VersionInfo => ({
   sharedScheme: data.shared_scheme ?? "",
   gated: data.exposure?.gated === true,
   authorized: data.exposure?.authorized !== false,
+  publicUrl: data.exposure?.public_url ?? null,
+  exposeMode: data.exposure?.mode ?? null,
+  sdkVersion: data.sdk?.version ?? null,
 });
 
 export const toCommands = (raw: CommandWire[] | undefined): CommandOption[] =>

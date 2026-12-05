@@ -8,6 +8,8 @@ const HISTORY_CAP = 90;
 const LOG_CAP = 300;
 const RESOURCES_PAGE = "RESOURCES";
 
+export const ERROR_LEVELS: ReadonlySet<string> = new Set(["ERROR", "CRITICAL"]);
+
 const append = (history: number[], value: number) => [...history, value].slice(-HISTORY_CAP);
 
 type ShownLog = LogEntry & { id: number };
@@ -70,8 +72,8 @@ class Monitor {
   readonly pages = $derived([
     RESOURCES_PAGE,
     "PROCESSES",
+    "SERVER",
     ...(this.network?.supported === true ? ["NETWORK"] : []),
-    "SERVER_LOGS",
   ]);
 
   readonly page = $derived(Math.max(0, this.pages.indexOf(this.#shown)));

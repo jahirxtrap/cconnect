@@ -26,6 +26,13 @@ export interface LocalServerInfo {
 
 export type LocalServerState = "stopped" | "starting" | "running" | "manual" | "failed";
 
+export const RUN_MODE_LABELS: Record<string, string> = {
+  local: "MODE_LOCAL",
+  tailnet: "MODE_TAILNET",
+  tailscale: "MODE_TAILSCALE",
+  caddy: "MODE_CADDY",
+};
+
 export const localServerStateOf = (info: LocalServerInfo): LocalServerState => {
   if (info.error !== null) return "failed";
   if (info.ready) return info.managed ? "running" : "manual";

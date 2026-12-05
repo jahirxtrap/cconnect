@@ -10,31 +10,24 @@
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import Puzzle from "@lucide/svelte/icons/puzzle";
   import Server from "@lucide/svelte/icons/server";
-  import ServerCog from "@lucide/svelte/icons/server-cog";
-  import { joined } from "$lib/data/format";
   import { loads } from "$lib/data/inflight";
   import { screenFor } from "$lib/app/screens";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
-  import { serverStatus } from "$lib/data/serverStatus.svelte";
-  import { plural, t } from "$lib/i18n/index.svelte";
+  import { serverUpdates } from "$lib/data/serverUpdate.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { optionLabel, servedModel } from "$lib/services/capabilitiesApi";
   import { databases } from "$lib/services/databases.svelte";
-  import { isLocalProfile, localServer } from "$lib/services/localServer.svelte";
   import { type SettingsPatch } from "$lib/services/settingsApi";
-  import { systemApi, type ServerUpdate } from "$lib/services/systemApi";
   import { permissionWarning } from "$lib/screens/chat/permissionStyle";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
-  import ActionButton from "$lib/ui/ActionButton.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import ErrorText from "$lib/ui/ErrorText.svelte";
   import PreferenceSelect from "$lib/ui/PreferenceSelect.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
-  import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS } from "$lib/ui/preferenceRow";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import SelectDialog from "$lib/ui/SelectDialog.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
@@ -46,6 +39,7 @@
   import GenerationDialog from "./GenerationDialog.svelte";
   import PrivacyDialog from "./PrivacyDialog.svelte";
   import SessionsDialog from "./SessionsDialog.svelte";
+  import ServerVersion from "./ServerVersion.svelte";
   import { entryFor, entryHint, type SettingsDialog } from "./settingsIndex";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
   import ToolsDialog from "./ToolsDialog.svelte";
@@ -67,65 +61,7 @@
   $effect(() => {
     if (dialog === "drivers") void databases.refresh(backend.active);
   });
-  let repo = $state<ServerUpdate | null>(null);
-  let checkingUpdate = $state(false);
-  let updating = $state(false);
-  let failure = $state<string | null>(null);
   let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
-
-  const version = $derived(serverStatus.version?.serverVersion ?? null);
-
-  const versionSummary = $derived(
-    joined(version ? t("VERSION_LABEL", version) : null, repo?.revision),
-  );
-
-  const packaged = $derived(repo?.source === "package");
-  const updateAvailable = $derived(packaged ? !!repo?.latest : (repo?.behind ?? 0) > 0);
-  const serverModified = $derived((repo?.ahead ?? 0) > 0 || repo?.dirty === true);
-
-  const localInfo = $derived(localServer.info);
-  const managedHere = $derived(
-    localServer.native && localInfo.managed && isLocalProfile(backend.active, localInfo.port),
-  );
-
-  const applyUpdate = async () => {
-    if (!repo?.changed) return;
-    if (packaged && managedHere) localServer.restart();
-    else await systemApi.restart();
-  };
-
-  const updateLabel = $derived(
-    updating
-      ? t("SERVER_UPDATING")
-      : updateAvailable
-        ? t("UPDATE_ACTION")
-        : checkingUpdate
-          ? t("CHECKING_UPDATES")
-          : t("CHECK_UPDATES"),
-  );
-
-  const checkUpdate = async () => {
-    checkingUpdate = true;
-    failure = null;
-    repo = await systemApi.checkUpdate();
-    checkingUpdate = false;
-  };
-
-  const runUpdate = async () => {
-    updating = true;
-    if (packaged && managedHere) {
-      const output = await localServer.update();
-      updating = false;
-      repo = await systemApi.checkUpdate();
-      failure = output === null ? t("SERVER_UPDATE_FAILED") : null;
-      if (!failure) await applyUpdate();
-      return;
-    }
-    const result = await systemApi.update();
-    updating = false;
-    if (result) repo = result;
-    await applyUpdate();
-  };
 
   const snapshot = $derived(serverSettings.snapshot);
   const capabilities = $derived(serverSettings.capabilities);
@@ -136,7 +72,7 @@
     loads.track(
       (async () => {
         await serverSettings.load();
-        if (backend.configured) await checkUpdate();
+        if (backend.configured) await serverUpdates.check();
       })(),
     );
 
@@ -311,45 +247,7 @@
     {/if}
   {/if}
 
-  <div class="{PREFERENCE_ROW_CLASS} {ready ? '' : 'opacity-40'} {flash ? 'flash-highlight' : ''}">
-    <ServerCog size={PREFERENCE_ICON_SIZE} class="shrink-0 text-on-surface-variant" />
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-item-title">{t("SERVER_VERSION")}</p>
-      <p class="truncate text-body-sm text-on-surface-variant">
-        {ready ? versionSummary : loading ? t("CONNECTING") : t("SERVER_UNAVAILABLE")}
-      </p>
-      {#if ready && serverStatus.serverOutdated}
-        <ErrorText text={t("COMPAT_SERVER_OUTDATED")} />
-      {/if}
-      {#if updateAvailable}
-        <p class="text-body-sm text-accent">
-          {packaged ? t("UPDATE_AVAILABLE", repo?.latest ?? "") : plural("SERVER_BEHIND", repo?.behind ?? 0)}
-        </p>
-      {:else if repo && !repo.ok}
-        <p class="text-body-sm text-on-surface-variant">{t("UPDATE_CHECK_FAILED")}</p>
-      {:else if (repo?.tracked || packaged) && repo?.ok}
-        <p class="text-body-sm text-on-surface-variant">
-          {serverModified ? t("SERVER_MODIFIED") : t("UP_TO_DATE")}
-        </p>
-      {/if}
-    </div>
-  </div>
-
-  {#if !repo || repo.tracked || packaged}
-    <div class="px-4 py-3">
-      <ActionButton
-        class="w-full"
-        text={updateLabel}
-        enabled={ready && !checkingUpdate && !updating}
-        onclick={() => void (updateAvailable ? runUpdate() : checkUpdate())}
-      />
-      {#if failure}
-        <ErrorText text={failure} class="mt-2.5" />
-      {:else if repo?.message && !repo.ok}
-        <ErrorText text={repo.message} class="mt-2.5" />
-      {/if}
-    </div>
-  {/if}
+  <ServerVersion {ready} {loading} {flash} />
 </SettingsGroup>
 
 {#if dialog === "environments"}

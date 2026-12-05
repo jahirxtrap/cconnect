@@ -11,10 +11,17 @@ import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from loguru import logger
 
+from core.responses import api_response
 from core.ws import accept_authorized, send_event
+from services import clients
 from services.chat_list import hub
 
 router = APIRouter(tags=["List"])
+
+
+@router.get("/clients")
+def connected_clients():
+    return api_response(data=clients.listed())
 
 
 @router.websocket("/list/ws")
@@ -22,6 +29,7 @@ async def list_ws(ws: WebSocket):
     if not await accept_authorized(ws):
         return
     queue = hub.subscribe()
+    client = clients.connect(ws)
 
     async def pump():
         await send_event(ws, hub.snapshot())
@@ -39,3 +47,4 @@ async def list_ws(ws: WebSocket):
     finally:
         pump_task.cancel()
         hub.unsubscribe(queue)
+        clients.disconnect(client)

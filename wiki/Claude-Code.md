@@ -136,3 +136,10 @@ agent so they're available out of the box from the phone:
   the model you ask for when the destination offers a choice. Claude can also
   install an agent from the catalog when you ask; in a persistent chat the task
   can run in the background while the conversation goes on.
+- **Its own setup.** Claude manages its install the same way the Claude screen
+  does: it installs, updates, turns on and off and uninstalls plugins, adds,
+  updates and removes marketplaces, adds, turns on and off and removes MCP
+  servers, and installs skills. It updates one plugin, a list of them or all at
+  once, through the server's queue the Claude screen shows, and the chats reload
+  them once their turn ends. Like every built-in tool, each one can be turned off
+  under **Tools** in the server settings.

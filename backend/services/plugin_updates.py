@@ -15,6 +15,7 @@ class Updates:
     def __init__(self) -> None:
         self._states: dict[str, dict] = {}
         self._waiting: list[str] = []
+        self._outcomes: dict[str, list[asyncio.Future]] = {}
         self._worker: asyncio.Task | None = None
         self.lock = asyncio.Lock()
 
@@ -35,10 +36,29 @@ class Updates:
             self._announce()
         return self.snapshot()
 
+    async def run(self, plugins: list[str]) -> dict[str, dict]:
+        loop = asyncio.get_running_loop()
+        waits = {}
+        for plugin in plugins:
+            waits[plugin] = loop.create_future()
+            self._outcomes.setdefault(plugin, []).append(waits[plugin])
+            self.enqueue(plugin)
+        return {plugin: await outcome for plugin, outcome in waits.items()}
+
     def forget(self, plugin: str) -> None:
         if self._states.get(plugin, {}).get("status") == FAILED:
             del self._states[plugin]
             self._announce()
+
+    async def act(self, action: str, plugin: str) -> dict:
+        self.forget(plugin)
+        async with self.lock:
+            result = await asyncio.to_thread(claude_manage.plugin_action, action, plugin)
+        return await claude_manage.after_plugin_action(action, plugin, result)
+
+    async def marketplace(self, action: str, target: str) -> dict:
+        async with self.lock:
+            return await asyncio.to_thread(claude_manage.marketplace_action, action, target)
 
     async def _drain(self) -> None:
         while self._waiting:
@@ -48,6 +68,8 @@ class Updates:
             async with self.lock:
                 result = await asyncio.to_thread(claude_manage.plugin_action, UPDATE, plugin)
             result = await claude_manage.after_plugin_action(UPDATE, plugin, result)
+            for outcome in self._outcomes.pop(plugin, []):
+                outcome.set_result(result)
             if result.get("ok"):
                 del self._states[plugin]
                 self._announce([{"plugin": plugin, "held": bool(result.get("held"))}])

@@ -2,13 +2,12 @@
 
 The **Monitor** screen shows what the machine is doing while Claude works:
 CPU, GPU and memory as live graphs (VRAM and temperature included when
-there's an NVIDIA card), storage per disk, the server's own logs streaming
-in over a dedicated WebSocket, and a device card — OS with its brand icon,
-hostname, uptime, CPU/GPU models. If the machine runs on a battery — a laptop,
-or a phone hosting the backend — its charge shows there too, with the time left
-when the system reports it. Switch between resources, processes, network and
-logs, change servers right from the top bar, and **restart the backend
-remotely** — one confirmation, the server relaunches itself and the app
+there's an NVIDIA card), storage per disk, and a device card — OS with its
+brand icon, hostname, uptime, CPU/GPU models. If the machine runs on a battery —
+a laptop, or a phone hosting the backend — its charge shows there too, with the
+time left when the system reports it. Switch between resources, processes,
+server and network, change servers right from the top bar, and **restart the
+backend remotely** — one confirmation, the server relaunches itself and the app
 reconnects on its own.
 
 ### Processes
@@ -21,6 +20,16 @@ a bar of how much of the machine is CConnect's. With a project locked, it lists
 that project's. Chats, agents, terminals, the browser and emulators stop from
 there after a confirmation; a terminal and an emulator also ask for the security
 key.
+
+### Server
+
+A **Server** tab gives an overview of the backend itself: its version, with the
+same update check as Settings, how long it has been running, how it is served
+(local, tailnet, Tailscale or a reverse proxy) with its public address, the
+Claude Code and Agent SDK versions it uses, the devices connected to it right now
+with their app version, address and when they joined, and its logs, streaming in
+over a dedicated WebSocket and opened as a page of their own. `cconnect clients`
+prints the same list of devices in a terminal.
 
 ### Network
 

@@ -32,6 +32,7 @@ behind **More info** in the SmartScreen notice. Only the first time.
 | `cconnect run --port 9000` | Serve on another port than 8723, also with `expose` |
 | `cconnect restart` | Restart the backend that is running |
 | `cconnect status` | Version, where the data lives, what is running |
+| `cconnect clients` | The apps connected right now, with their version and address |
 | `cconnect logs`, `cconnect logs -f` | Print the server log, `-f` to keep following it |
 | `cconnect doctor` | Check the Claude CLI, the SDK, Node.js, Tailscale and the port |
 | `cconnect -v` | Print the version |

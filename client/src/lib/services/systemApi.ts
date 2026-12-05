@@ -1,4 +1,5 @@
 import { securityKeys } from "$lib/data/securityKeys.svelte";
+import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { backend, type Profile } from "./backend.svelte";
 import { createHttp, http, type HttpClient, type HttpResult } from "./http";
 import { ReconnectingSocket } from "./socket";
@@ -45,6 +46,8 @@ export interface SystemInfo {
   arch: string;
   cpuName: string | null;
   uptime: number;
+  serverStarted: number;
+  serverUptime: number;
   cpuPercent: number;
   cpuCores: number;
   memoryUsed: number;
@@ -136,6 +139,8 @@ const parseInfo = (raw: Wire): SystemInfo => ({
   arch: raw.arch ?? "",
   cpuName: raw.cpu_name ?? null,
   uptime: raw.uptime ?? 0,
+  serverStarted: (raw.server?.started ?? 0) * MILLIS_PER_SECOND,
+  serverUptime: raw.server?.uptime ?? 0,
   cpuPercent: raw.cpu?.percent ?? 0,
   cpuCores: raw.cpu?.cores ?? 0,
   memoryUsed: raw.memory?.used ?? 0,

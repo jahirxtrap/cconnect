@@ -109,6 +109,7 @@ class Panes {
   previewing = $state(false);
   centerView = $state(settings.viewInCenter);
   claudeDetail = $state<ClaudeKind | null>(null);
+  monitorLogs = $state(false);
   noteId = $state<string | null>(null);
   history = $state<Record<PaneRole, boolean>>({ center: false, right: false });
 

@@ -30,5 +30,6 @@ def health(request: Request):
             "gated": access.gated(),
             "authorized": http_bearer_ok(request),
             "public_url": config.PUBLIC_URL or None,
+            "mode": config.EXPOSE_MODE,
         },
     })

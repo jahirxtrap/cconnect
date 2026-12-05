@@ -236,7 +236,7 @@ def configure_secrets(plugin: str, values: dict[str, str], storage: str) -> bool
     return result["ok"]
 
 
-def add_local_plugin(source: str) -> dict:
+def _add_local_plugin(source: str) -> dict:
     folder = Path(source).expanduser()
     name = claude_assets.read_manifest(folder).get("name")
     if not isinstance(name, str) or not _FOLDER_NAME.match(name):
@@ -287,7 +287,7 @@ def _fetch_skill(url: str, path: str, ref: str, scratch: Path) -> Path | str:
     return folder
 
 
-def install_skill(source: str, path: str, ref: str) -> dict:
+def _install_skill(source: str, path: str, ref: str) -> dict:
     url = _clone_url(source.strip())
     if url is None:
         return {"ok": False, "message": "the source must be owner/repo on GitHub or an https git URL"}
@@ -314,6 +314,14 @@ def install_skill(source: str, path: str, ref: str) -> dict:
     finally:
         paths.remove_tree(scratch)
     return {"ok": True, "message": ""}
+
+
+async def add_local_plugin(source: str) -> dict:
+    return await reload_after(await asyncio.to_thread(_add_local_plugin, source))
+
+
+async def install_skill(source: str, path: str, ref: str) -> dict:
+    return await reload_after(await asyncio.to_thread(_install_skill, source, path, ref), "reload-skills")
 
 
 def _remove_local(plugin: str) -> dict:

@@ -53,6 +53,7 @@ once: **More info** on Windows, **Privacy & Security → Open anyway** on macOS.
 | `cconnect run --port 9000` | Serve on another port than 8723, also with `expose` |
 | `cconnect restart` | Restart the backend that is running |
 | `cconnect status` | Version, where the data lives, what is running |
+| `cconnect clients` | The apps connected right now, with their version and address |
 | `cconnect logs`, `cconnect logs -f` | Print the server log, `-f` to keep following it |
 | `cconnect doctor` | Check the Claude CLI, the SDK, Node.js, Tailscale and the port |
 | `cconnect -v` | Print the version |
@@ -132,9 +133,9 @@ with the tailnet mode or a public one.
 
 ### The PC
 
-- **Monitor.** CPU, GPU, memory, disks and the server's logs, live. **Processes** shows what
-  CConnect runs and stops any of it; **Network** checks the connection, switches Wi-Fi and runs a
-  speed test.
+- **Monitor.** CPU, GPU, memory and disks, live. **Processes** shows what CConnect runs and
+  stops any of it; **Server** shows the backend's version, how it is served, the connected
+  devices and its logs; **Network** checks the connection, switches Wi-Fi and runs a speed test.
 - **Terminal and SSH.** Shells on the server, in tabs that outlive the app, and an SSH client for
   your other machines.
 - **Browser.** Pages on this device or on the server, with an ad blocker. Claude can open, read and

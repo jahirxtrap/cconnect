@@ -7,7 +7,7 @@
   import QrCode from "@lucide/svelte/icons/qr-code";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
   import { pickPath } from "$lib/ui/pathPicker.svelte";
-  import { localServer } from "$lib/services/localServer.svelte";
+  import { localServer, RUN_MODE_LABELS } from "$lib/services/localServer.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
@@ -44,12 +44,7 @@
     { value: "custom", label: t("PYTHON_CUSTOM") },
   ];
 
-  const MODE_OPTIONS = [
-    { value: "local", label: t("MODE_LOCAL") },
-    { value: "tailnet", label: t("MODE_TAILNET") },
-    { value: "tailscale", label: t("MODE_TAILSCALE") },
-    { value: "caddy", label: t("MODE_CADDY") },
-  ];
+  const MODE_OPTIONS = Object.entries(RUN_MODE_LABELS).map(([value, label]) => ({ value, label: t(label) }));
 
   let browsing = $state<Target | null>(null);
 

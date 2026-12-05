@@ -9,6 +9,7 @@ import {
   type ProjectInfo,
   type SessionInfo,
 } from "./models";
+import { listSocketPath, parseClients, type ConnectedClient } from "./connectedClients";
 import { pluginUpdates } from "./pluginUpdates.svelte";
 import { serverSettings } from "./serverSettings.svelte";
 import { settings } from "./settings.svelte";
@@ -37,6 +38,7 @@ export class ChatListStore {
   );
 
   sessions = $state.raw<SessionInfo[]>([]);
+  clients = $state.raw<ConnectedClient[]>([]);
   categories = $state<ChatCategory[]>([]);
   placement = $state<Record<string, ChatPlacement>>({});
   loading = $state(true);
@@ -59,13 +61,14 @@ export class ChatListStore {
     this.#settings = createSettingsApi(createHttp(() => profile));
     void this.#loadSettings();
     this.#socket = new ReconnectingSocket(
-      "/list/ws",
+      listSocketPath(),
       {
         onOpen: () => (this.connected = true),
         onMessage: (message) => this.#apply(message),
         onDrop: () => {
           this.connected = false;
           this.drops++;
+          this.clients = [];
           this.sessions = this.sessions.map((item) =>
             item.activity || item.resident ? { ...item, activity: null, resident: false } : item,
           );
@@ -258,6 +261,9 @@ export class ChatListStore {
       }
       case "plugin_updates":
         pluginUpdates.adopt(this.#profile, parsePluginUpdates(message.updates), parsePluginFinished(message.finished));
+        break;
+      case "clients":
+        this.clients = parseClients(message.clients);
         break;
     }
   }
