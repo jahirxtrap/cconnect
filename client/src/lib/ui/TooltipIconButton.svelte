@@ -127,9 +127,10 @@
   };
 
   const pressMove = (event: TouchEvent) => {
-    if (timer === null) return;
     const touch = event.touches[0];
-    if (Math.abs(touch.clientX - startX) > PRESS_SLOP || Math.abs(touch.clientY - startY) > PRESS_SLOP) pressEnd();
+    if (Math.abs(touch.clientX - startX) <= PRESS_SLOP && Math.abs(touch.clientY - startY) <= PRESS_SLOP) return;
+    pressEnd();
+    hideTouchTip();
   };
 
   const pressEnd = () => {

@@ -1,4 +1,4 @@
-"""The apps connected right now, one per list socket."""
+"""The apps connected right now, one per running app."""
 
 import ipaddress
 import itertools
@@ -37,7 +37,8 @@ def _announce() -> None:
 
 
 def listed() -> list[dict]:
-    return sorted(_connected.values(), key=lambda client: client["since"])
+    newest = {client["id"] or key: client for key, client in _connected.items()}
+    return sorted(newest.values(), key=lambda client: client["since"])
 
 
 def connect(ws: WebSocket) -> int:

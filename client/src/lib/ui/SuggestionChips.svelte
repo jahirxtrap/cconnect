@@ -14,7 +14,7 @@
 </script>
 
 <div class="flex w-full flex-wrap gap-(--chat-gap-sm) {className}">
-  {#each items as item (item.text)}
+  {#each items as item, index (index)}
     {@const off = !onSelect || (item.mode === "send" && !onSelect.sends)}
     <button
       type="button"

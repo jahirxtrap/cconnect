@@ -10,7 +10,7 @@
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import CopyField from "$lib/ui/CopyField.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
-  import MarkdownText from "$lib/ui/MarkdownText.svelte";
+  import PlainText from "$lib/ui/PlainText.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import AgentsDialog from "$lib/screens/agents/AgentsDialog.svelte";
   import { serverBrowser } from "$lib/screens/browser/serverBrowser.svelte";
@@ -92,7 +92,7 @@
       <p class="text-label-lg text-accent">{t(title, chat.agentName)}</p>
       <div class="scrollbar-thin max-h-36 overflow-y-auto">
         {#if problem && !current.signingIn}
-          <MarkdownText text={problem} dense class="selectable mt-1 text-on-surface-variant" />
+          <PlainText text={problem} class="selectable mt-1 text-on-surface-variant" />
         {/if}
         {#if failed}
           <ErrorText text={failed} class="mt-1" />

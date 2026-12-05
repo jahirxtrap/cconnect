@@ -204,7 +204,7 @@
       <CodeBlock code={part.code} lang={part.lang} />
     {:else if part.kind === "images"}
       <div use:gridHeight class={MEDIA_ROW_CLASS}>
-        {#each part.items as image (image.url)}
+        {#each part.items as image, at (at)}
           <MarkdownImage url={image.url} alt={image.alt} onOpen={open} />
         {/each}
       </div>

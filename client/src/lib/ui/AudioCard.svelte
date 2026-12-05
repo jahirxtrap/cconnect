@@ -73,7 +73,7 @@
   </div>
   {#if listed}
     <div class="flex flex-col">
-      {#each tracks as track, position (track.url)}
+      {#each tracks as track, position (position)}
         {@const playing = position === index}
         <ListRow title={titleOf(track)} onclick={() => select(position)} class={playing ? "text-accent" : ""}>
           {#snippet leading()}

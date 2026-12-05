@@ -55,9 +55,9 @@ async def answer_interaction(body: InteractionAnswer):
     return api_response()
 
 
-def _resolve_model(model: str | None) -> str | None:
-    """Treat empty / "default" as "let the CLI pick"."""
-    return None if model in (None, "", "default") else model
+def _resolve_model(model: str | None) -> str:
+    """The model named to the CLI, its own default when the chat has none."""
+    return model or "default"
 
 
 class _Session:

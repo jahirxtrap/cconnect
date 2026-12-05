@@ -54,9 +54,8 @@
   };
 
   const pressMove = (event: TouchEvent) => {
-    if (timer === null) return;
     const touch = event.touches[0];
-    if (Math.abs(touch.clientX - startX) > PRESS_SLOP || Math.abs(touch.clientY - startY) > PRESS_SLOP) clear();
+    if (Math.abs(touch.clientX - startX) > PRESS_SLOP || Math.abs(touch.clientY - startY) > PRESS_SLOP) hide();
   };
 
   const enter = (event: MouseEvent) => {

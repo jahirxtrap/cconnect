@@ -1,5 +1,4 @@
 import os
-import sys
 
 import psutil
 
@@ -7,10 +6,6 @@ from core import paths
 from core.config import SUPERVISOR_VAR
 
 SHELL = ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
-
-
-def needed() -> bool:
-    return sys.platform == "win32" and paths.INSTALLED
 
 
 def request(supervisor: int | str | None = None) -> None:

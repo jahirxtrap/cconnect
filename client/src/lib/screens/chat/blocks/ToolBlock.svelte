@@ -8,7 +8,7 @@
   import CconnectBlockView from "$lib/ui/CconnectBlockView.svelte";
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
   import MarkdownImage from "$lib/ui/MarkdownImage.svelte";
-  import MarkdownText from "$lib/ui/MarkdownText.svelte";
+  import PlainText from "$lib/ui/PlainText.svelte";
   import { MEDIA_ROW_CLASS } from "$lib/ui/mediaFrame";
   import { menuPointOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
@@ -74,9 +74,6 @@
     onImageMenu(url, mediaName("image", index), menuPointOf(event));
   };
   const elapsed = $derived(slowDuration(took));
-  const blockedText = $derived(
-    [`**${t("HOOK_BLOCKED", blockedBy ?? "")}**`, result?.trim()].filter(Boolean).join("\n\n"),
-  );
 </script>
 
 <Collapsible
@@ -95,8 +92,11 @@
     <p class="font-mono text-body-sm wrap-anywhere whitespace-pre-wrap text-on-surface-variant">{input}</p>
   {/if}
   {#if blockedBy}
-    <div class="mt-1.5">
-      <MarkdownText text={blockedText} dense class="text-on-surface-variant" />
+    <div class="chat-gap mt-1.5 flex flex-col">
+      <PlainText text={t("HOOK_BLOCKED", blockedBy)} class="font-bold text-on-surface-variant" />
+      {#if result?.trim()}
+        <PlainText text={result.trim()} class="text-on-surface-variant" />
+      {/if}
     </div>
   {:else if result?.trim()}
     <div class="mt-1.5">

@@ -102,22 +102,6 @@ def _upgrade_by_supervisor() -> dict:
     return {**_package_status(), "ok": True, "message": "", "changed": False, "handover": True}
 
 
-def upgrade() -> dict:
-    if self_update.needed():
-        return _upgrade_by_supervisor()
-    try:
-        result = packages.run(upgrade_command(), _TIMEOUT)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {**_package_status(), "ok": False, "message": str(exc), "changed": False}
-    changed = on_disk() != release.VERSION
-    return {
-        **_package_status(),
-        "ok": result.returncode == 0 or changed,
-        "message": (result.stdout + result.stderr).strip(),
-        "changed": changed,
-    }
-
-
 def _package_status() -> dict:
     return {
         "source": "package",
@@ -193,7 +177,7 @@ def check() -> dict:
 
 def pull() -> dict:
     if paths.INSTALLED:
-        return upgrade()
+        return _upgrade_by_supervisor()
     before = revision()
     if not before:
         return {**status(), "ok": False, "message": "", "changed": False}

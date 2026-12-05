@@ -8,6 +8,7 @@
   import SquarePen from "@lucide/svelte/icons/square-pen";
   import Trash from "@lucide/svelte/icons/trash";
   import { untrack, type Snippet } from "svelte";
+  import { dismissOpen } from "$lib/app/dismissStack";
   import { openFilePreview, openLocalPreview } from "$lib/app/filePreview";
   import { navigation, type PreviewRequest } from "$lib/app/navigation.svelte";
   import { screenFor } from "$lib/app/screens";
@@ -212,8 +213,10 @@
     composer?.focusEnd();
   };
 
+  const onScreen = $derived(focused && navigation.chatActive);
+
   const onPaste = (event: ClipboardEvent) => {
-    if (!focused || event.defaultPrevented) return;
+    if (!onScreen || dismissOpen() || event.defaultPrevented) return;
     const active = document.activeElement;
     if (active instanceof HTMLInputElement) return;
     const data = event.clipboardData;
@@ -235,8 +238,8 @@
   };
 
   $effect(() => {
-    if (!focused) return;
-    return onNativePaste((files) => canAttach && !dialogOpen && chat.addAttachments(files));
+    if (!onScreen) return;
+    return onNativePaste((files) => canAttach && !dialogOpen && !dismissOpen() && chat.addAttachments(files));
   });
 
   const sharedPreview = (url: string, name: string): PreviewRequest => {

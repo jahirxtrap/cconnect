@@ -94,7 +94,7 @@
           class="no-scrollbar flex w-full snap-x snap-mandatory gap-1.5 overflow-x-auto scroll-smooth"
           style="padding-left: {PEEK}; padding-right: {PEEK};"
         >
-          {#each data.items as item (item.url)}
+          {#each data.items as item, index (index)}
             <div
               class="flex shrink-0 snap-center justify-center"
               style="width: min({IMAGE_WIDTH}, 100%)"

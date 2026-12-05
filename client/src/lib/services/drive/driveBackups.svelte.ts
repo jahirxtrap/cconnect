@@ -1,5 +1,6 @@
 import { backupCounts, exportSettings, importSettings } from "$lib/data/backup";
 import { decryptBackup, encryptBackup } from "$lib/data/backupCrypto";
+import { datedName } from "$lib/data/format";
 import { platformName } from "$lib/platform";
 import { deleteCopy, downloadCopy, listCopies, uploadCopy, type DriveAuth, type DriveCopy } from "./driveApi";
 import { googleSession } from "./googleSession.svelte";
@@ -31,10 +32,7 @@ const auth = (interactive: boolean): DriveAuth => ({
   renew: () => googleSession.renew(interactive),
 });
 
-const fileName = (): string => {
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-  return `cconnect-${DEVICE.toLowerCase()}-${stamp}.json`;
-};
+const fileName = (): string => datedName(`cconnect-${DEVICE.toLowerCase()}`, "json");
 
 class DriveBackups {
   copies = $state<DriveCopy[]>([]);

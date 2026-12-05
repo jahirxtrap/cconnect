@@ -108,6 +108,7 @@
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container);
+    term.textarea?.setAttribute("autocomplete", "off");
 
     let webgl: WebglAddon | null = new WebglAddon();
     try {

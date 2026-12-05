@@ -37,6 +37,7 @@
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
   import { joinedCorners } from "$lib/ui/joinedCorners";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
+  import PlainText from "$lib/ui/PlainText.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import AgentBlock from "./AgentBlock.svelte";
   import { callSummary } from "../toolRuns";
@@ -339,7 +340,7 @@
 {/snippet}
 
 {#snippet resultText(props: Record<string, unknown>)}
-  <MarkdownText text={typeof props.output === "string" ? props.output : message.text} dense />
+  <PlainText text={typeof props.output === "string" ? props.output : message.text} />
 {/snippet}
 
 {#snippet dialogRow()}
@@ -513,7 +514,11 @@
       {expanded}
       {onToggle}
     >
-      <MarkdownText text={message.text} dense class={fromPlugin ? "text-on-surface-variant" : ""} />
+      {#if fromPlugin}
+        <PlainText text={message.text} class="text-on-surface-variant" />
+      {:else}
+        <MarkdownText text={message.text} dense />
+      {/if}
     </Collapsible>
   {:else if message.role === "scheduled_message"}
     <Collapsible
@@ -524,7 +529,7 @@
       {expanded}
       {onToggle}
     >
-      <MarkdownText text={message.text} dense />
+      <PlainText text={message.text} />
     </Collapsible>
   {:else if message.role === "usage" && message.usage}
     <div class="w-full px-(--page-inset) select-none">
@@ -551,7 +556,7 @@
       {expanded}
       {onToggle}
     >
-      <MarkdownText text={message.text} dense class="text-on-surface-variant" />
+      <PlainText text={message.text} class="text-on-surface-variant" />
     </Collapsible>
   {:else if message.role === "notice"}
     {@const warning = message.result === "warning"}
@@ -564,7 +569,7 @@
       {onToggle}
       tone={warning ? "warning" : "process"}
     >
-      <MarkdownText text={message.text} dense class="text-on-surface-variant" />
+      <PlainText text={message.text} class="text-on-surface-variant" />
     </Collapsible>
   {:else if message.role === "hook"}
     <Collapsible
@@ -579,7 +584,7 @@
       {#if message.rawOutput}
         <CodeBlock code={message.text} capped />
       {:else}
-        <MarkdownText text={message.text} dense class="text-on-surface-variant" />
+        <PlainText text={message.text} class="text-on-surface-variant" />
       {/if}
     </Collapsible>
   {:else if message.role === "api_error"}

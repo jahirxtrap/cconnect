@@ -3,6 +3,7 @@
   import { downloadShared } from "$lib/services/sharedFiles";
   import { accountsStore } from "$lib/data/accountsStore.svelte";
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
+  import { datedName } from "$lib/data/format";
   import { formatDay, MILLIS_PER_DAY, parseIsoMillis } from "$lib/data/time";
   import { accountIdOf } from "$lib/screens/settings/settingsIndex";
   import { useSettingsDialog } from "$lib/screens/settings/useSettingsDialog.svelte";
@@ -321,7 +322,7 @@
           onclick={() => {
             const target = account;
             actions = null;
-            void downloadShared(accountsApi.exportUrl(target.id), `${target.id}.zip`);
+            void downloadShared(accountsApi.exportUrl(target.id), datedName(target.id, "zip"));
           }}
           class="w-full"
         />

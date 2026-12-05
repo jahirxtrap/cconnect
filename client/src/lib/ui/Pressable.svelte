@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { LONG_PRESS_MS } from "./press";
+  import { LONG_PRESS_MS, TOUCH_SLOP } from "./press";
 
   interface Props {
     onclick?: () => void;
@@ -27,19 +27,27 @@
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let fired = $state(false);
+  let startX = 0;
+  let startY = 0;
 
   const cancel = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
 
-  const start = () => {
+  const start = (event: PointerEvent) => {
     if (!onlongclick || !enabled) return;
     fired = false;
+    startX = event.clientX;
+    startY = event.clientY;
     timer = setTimeout(() => {
       fired = true;
       onlongclick();
     }, LONG_PRESS_MS);
+  };
+
+  const slip = (event: PointerEvent) => {
+    if (Math.abs(event.clientX - startX) > TOUCH_SLOP || Math.abs(event.clientY - startY) > TOUCH_SLOP) cancel();
   };
 
   const activate = () => {
@@ -59,7 +67,9 @@
     {title}
     onclick={activate}
     onpointerdown={start}
+    onpointermove={slip}
     onpointerup={cancel}
+    onpointercancel={cancel}
     onpointerleave={cancel}
     oncontextmenu={oncontextmenu || onlongclick
       ? (event) => {

@@ -28,6 +28,18 @@ const ARCHIVE_SUFFIXES = [
 
 export const SEPARATOR = " • ";
 
+const UNSAFE_NAME = /[^\p{L}\p{N}_.-]+/gu;
+
+export const fileSafe = (name: string): string => name.replace(UNSAFE_NAME, "_").replace(/^[._-]+|[._-]+$/g, "");
+
+const twoDigits = (value: number) => String(value).padStart(2, "0");
+
+export const datedName = (base: string, extension: string, at = new Date()): string => {
+  const day = `${at.getFullYear()}${twoDigits(at.getMonth() + 1)}${twoDigits(at.getDate())}`;
+  const time = `${twoDigits(at.getHours())}${twoDigits(at.getMinutes())}${twoDigits(at.getSeconds())}`;
+  return `${fileSafe(base) || "cconnect"}-${day}-${time}.${extension}`;
+};
+
 export const joined = (...parts: (string | number | false | null | undefined)[]): string =>
   parts.filter(Boolean).join(SEPARATOR);
 

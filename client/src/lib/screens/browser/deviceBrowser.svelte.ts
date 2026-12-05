@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { decodeBase64 } from "$lib/data/base64";
+import { datedName } from "$lib/data/format";
 import type { ElementPick } from "$lib/data/pickedElements";
 import { settings } from "$lib/data/settings.svelte";
 import { isDesktop, systemName } from "$lib/platform";
@@ -173,7 +174,7 @@ const related = (domain: string, host: string) => {
   return bare === host || bare.endsWith(`.${host}`) || host.endsWith(`.${bare}`);
 };
 
-export const captureName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || CAPTURE_NAME}.png`;
+export const captureName = (title: string) => datedName(title || CAPTURE_NAME, "png");
 
 class DeviceBrowser {
   tabs = $state<DeviceTab[]>([]);

@@ -35,6 +35,7 @@ _TOKEN_VAR = "PUBLIC_ACCESS_TOKEN"
 _SECURITY_KEY_VAR = "SECURITY_KEY"
 _HOSTNAME_VAR = "PUBLIC_HOSTNAME"
 _LIFELINE_VAR = "CCONNECT_LIFELINE"
+_RESUMED_VAR = "CCONNECT_RESUMED"
 _PROVIDERS = ("tailscale", "tailnet", "caddy")
 _PRIVATE_PROVIDERS = ("tailnet",)
 _STOP_TIMEOUT = 10
@@ -253,6 +254,14 @@ def _stop_tailscale_funnel() -> None:
         pass
 
 
+_EXPOSURE_STOPS = {"tailscale": _stop_tailscale_funnel, "tailnet": _stop_tailscale_serve}
+
+
+def _drop_on_exit(provider: str | None) -> None:
+    if provider in _EXPOSURE_STOPS:
+        atexit.register(_EXPOSURE_STOPS[provider])
+
+
 def _local_ipv4() -> list[str]:
     found = []
     for entries in psutil.net_if_addrs().values():
@@ -334,17 +343,15 @@ def _expose(
     generated = False if private else _ensure_public_token()
     if provider == "tailscale":
         public_url = _start_tailscale_funnel(port)
-        if not keep_running:
-            atexit.register(_stop_tailscale_funnel)
     elif provider == "tailnet":
         public_url = _start_tailscale_serve(port)
-        if not keep_running:
-            atexit.register(_stop_tailscale_serve)
     elif provider == "caddy":
         public_url = _caddy_url(public_host, port)
     else:
         _abort(f"unknown --expose provider: {provider}")
         return
+    if not keep_running:
+        _drop_on_exit(provider)
     os.environ["PUBLIC_URL"] = public_url
     os.environ[EXPOSE_VAR] = provider
     token = "" if private else os.environ[_TOKEN_VAR]
@@ -384,11 +391,9 @@ def _terminate_tree(pid: int) -> None:
 
 
 def _close_exposure() -> None:
-    exposed = detached.provider()
-    if exposed == "tailscale":
-        _stop_tailscale_funnel()
-    elif exposed == "tailnet":
-        _stop_tailscale_serve()
+    stop = _EXPOSURE_STOPS.get(detached.provider())
+    if stop:
+        stop()
     paths.DETACHED_PROVIDER_FILE.unlink(missing_ok=True)
 
 
@@ -690,7 +695,7 @@ def _stop_running(live: dict[str, str]) -> None:
         supervisor.wait()
 
 
-def _upgrade_here() -> None:
+def _upgrade_here() -> bool:
     print("\n  Updating CConnect...", flush=True)
     result = repo.upgrade_in_place()
     paths.UPDATE_LOG_FILE.write_text(result["message"], encoding="utf-8")
@@ -701,6 +706,17 @@ def _upgrade_here() -> None:
         print(f"  Updated to {result['version']}. Starting the backend again.\n", flush=True)
     else:
         print(f"  CConnect is up to date ({result['version']}).\n", flush=True)
+    return result["changed"]
+
+
+def _start_over(lifeline: threading.Thread | None) -> None:
+    os.environ[_RESUMED_VAR] = "1"
+    if lifeline is not None:
+        os.environ[_LIFELINE_VAR] = "1"
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.chdir(paths.BACKEND_DIR)
+    os.execv(sys.executable, [sys.executable, "-m", detached.CLI_MODULE, *sys.argv[1:]])
 
 
 def _update_through(live: dict[str, str], supervisor: psutil.Process) -> None:
@@ -734,14 +750,14 @@ def _update(plan: bool) -> None:
         return
     print(f"Updating to {latest}...")
     live = detached.runtime()
-    supervisor = _supervisor(live) if live and self_update.needed() else None
+    supervisor = _supervisor(live) if live else None
     if supervisor is not None:
         _update_through(live, supervisor)
         if repo.on_disk() != latest:
             _abort(f"the update failed. Log: {paths.UPDATE_LOG_FILE}")
         print(f"CConnect updated to {latest}")
         return
-    result = repo.upgrade_in_place() if self_update.needed() else repo.upgrade()
+    result = repo.upgrade_in_place()
     if not result["ok"]:
         if result["message"]:
             print(result["message"])
@@ -814,13 +830,16 @@ def main():
         )
         return
 
-    _refuse_second()
-    system_monitor.reset_log_file()
-    key_generated = _ensure_security_key()
-    if args.expose:
-        _expose(args.expose, port, args.public_host, key_generated=key_generated)
+    if os.environ.pop(_RESUMED_VAR, None):
+        _drop_on_exit(args.expose)
     else:
-        _print_security_key(key_generated)
+        _refuse_second()
+        system_monitor.reset_log_file()
+        key_generated = _ensure_security_key()
+        if args.expose:
+            _expose(args.expose, port, args.public_host, key_generated=key_generated)
+        else:
+            _print_security_key(key_generated)
 
     reload = not paths.INSTALLED and sys.platform != "win32"
 
@@ -861,8 +880,8 @@ def main():
         if stopped or paths.STOP_FLAG.exists():
             paths.STOP_FLAG.unlink(missing_ok=True)
             break
-        if paths.UPGRADE_FLAG.exists():
-            _upgrade_here()
+        if paths.UPGRADE_FLAG.exists() and _upgrade_here() and sys.platform != "win32":
+            _start_over(lifeline)
         if asked or paths.RESTART_FLAG.exists():
             paths.RESTART_FLAG.unlink(missing_ok=True)
             continue
