@@ -590,6 +590,9 @@ PROGRAM_TOOLS = frozenset({"REPL", "Eval"})
 PROGRAM_NAME = "Script"
 _SYNTHETIC_MODEL = "<synthetic>"
 _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
+_LOCAL_AGENT = "local_agent"
+_TASK_UPDATES = frozenset({"task_progress", "task_notification"})
+_AGENT_TOOLS = ("Agent", "Task")
 
 
 def program_call(message: Any) -> bool:
@@ -652,6 +655,71 @@ class _Programs:
             event["ms"] = int((self._last - self._started) * 1000)
         self.current = None
         return [event]
+
+
+class _SubagentTails:
+    def __init__(self, cwd: Optional[str]):
+        self._cwd = cwd
+        self._agents: dict[str, str] = {}
+        self._offsets: dict[str, int] = {}
+        self._rows: set[str] = set()
+        self._relayed: set[str] = set()
+        self._read: set[str] = set()
+
+    async def relay(self, source: AsyncIterator[Any], session_id: Callable[[], Optional[str]]) -> AsyncIterator[Any]:
+        async for message in source:
+            parent = getattr(message, "parent_tool_use_id", None)
+            if parent:
+                self._relayed.add(parent)
+                if getattr(message, "uuid", None) in self._read:
+                    continue
+            closing = list(self._rows) if type(message).__name__ == "ResultMessage" else []
+            for tool_use_id in closing:
+                for unread in await asyncio.to_thread(self._unread, tool_use_id, session_id()):
+                    yield unread
+            yield message
+            for tool_use_id in self._due(message, parent):
+                for unread in await asyncio.to_thread(self._unread, tool_use_id, session_id()):
+                    yield unread
+
+    def _due(self, message: Any, parent: Optional[str]) -> list[str]:
+        from claude_agent_sdk import AssistantMessage, SystemMessage
+
+        if isinstance(message, SystemMessage):
+            data = getattr(message, "data", None) or {}
+            tool_use_id = data.get("tool_use_id")
+            if message.subtype == "task_started" and data.get("task_type") == _LOCAL_AGENT and tool_use_id and data.get("task_id"):
+                self._agents[tool_use_id] = data["task_id"]
+            return [tool_use_id] if message.subtype in _TASK_UPDATES and tool_use_id in self._rows else []
+        if isinstance(message, AssistantMessage) and not parent:
+            started = [
+                block.id for block in message.content or []
+                if type(block).__name__ == "ToolUseBlock" and block.name in _AGENT_TOOLS
+            ]
+            self._rows.update(started)
+            return started
+        return []
+
+    def _unread(self, tool_use_id: str, session_id: Optional[str]) -> list[Any]:
+        from claude_agent_sdk import ClaudeSDKError
+        from claude_agent_sdk._internal.message_parser import parse_message
+        from services import sessions
+
+        agent = self._agents.get(tool_use_id)
+        if agent is None or tool_use_id in self._relayed or not session_id or not self._cwd:
+            return []
+        offset = self._offsets.get(tool_use_id, 0)
+        entries, self._offsets[tool_use_id] = sessions.subagent_entries(sessions.project_key_for(self._cwd), session_id, agent, offset)
+        unread = []
+        for entry in entries:
+            if entry.get("uuid") in self._read:
+                continue
+            self._read.add(entry.get("uuid"))
+            try:
+                unread.append(parse_message({**entry, "parent_tool_use_id": tool_use_id}))
+            except ClaudeSDKError:
+                continue
+        return [message for message in unread if message is not None]
 
 
 class _Unanswered(Exception):
@@ -1379,6 +1447,7 @@ async def run_prompt(
     hidden_tool_ids: set[str] = set()
     tool_started: dict[str, float] = {}
     programs = _Programs(vis)
+    tails = _SubagentTails(cwd)
     hook_owners = hook_events.HookOwners()
     awaiting_cycle = True
     context_tokens: Optional[int] = None
@@ -1415,7 +1484,7 @@ async def run_prompt(
                     logger.warning(f"no interruptible transport: {type(exc).__name__}: {exc}")
                     transport = None
             source = query(prompt=prompt_arg, options=options, transport=transport)
-        async for message in source:
+        async for message in tails.relay(source, lambda: current_sid):
             if retrying and not isinstance(message, SystemMessage) and not getattr(message, "parent_tool_use_id", None):
                 retrying = False
                 yield {"type": "status", "kind": "ok"}

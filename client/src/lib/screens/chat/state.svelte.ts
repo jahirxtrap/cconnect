@@ -169,7 +169,9 @@ import {
   commandIn,
   createCapabilitiesApi,
   effortLevelsFor,
+  modelLabel,
   optionLabel,
+  servedModel,
   type Capabilities,
   type CommandOption,
 } from "$lib/services/capabilitiesApi";
@@ -193,7 +195,7 @@ import { BlockExpansion } from "./blockExpansion.svelte";
 
 const DEFAULTS = {
   permissionMode: "bypassPermissions",
-  model: "opus[1m]",
+  model: "default",
   effort: "xhigh",
   account: "default",
 };
@@ -2009,9 +2011,7 @@ export class ChatState {
     const snapshot = await this.#settings.get();
     if (request !== this.#serverInfoRequest) return;
     if (snapshot) {
-      const served = (capabilities ?? this.capabilities)?.models ?? [];
-      const shared = served.some((item) => item.id === snapshot.model);
-      this.model = shared || !served.length ? snapshot.model : this.model;
+      this.model = servedModel(capabilities ?? this.capabilities, snapshot.model);
       this.effort = snapshot.effort;
       this.permissionMode = snapshot.permissionMode;
       this.streamTokens = snapshot.streaming;
@@ -2093,7 +2093,7 @@ export class ChatState {
     const capabilities = this.capabilities;
     return {
       ...session,
-      model: session.model && optionLabel(capabilities?.models, session.model),
+      model: session.model && modelLabel(capabilities?.models, session.model),
       account: session.account && optionLabel(capabilities?.accounts, session.account),
       permissionMode: session.permissionMode && optionLabel(capabilities?.permissionModes, session.permissionMode),
     };

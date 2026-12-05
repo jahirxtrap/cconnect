@@ -41,6 +41,7 @@
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import { fileIcon, projectIcon } from "$lib/ui/fileIcons";
+  import { middleEllipsis } from "$lib/ui/middleEllipsis";
   import { nearEdge } from "$lib/ui/paging";
   import Pressable from "$lib/ui/Pressable.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
@@ -929,7 +930,7 @@
     {/if}
   </span>
   <Icon size={16} class="shrink-0 text-on-surface-variant" />
-  <span class="min-w-0 flex-1 truncate text-body-md {entryClass(entry)}">{entry.name}</span>
+  <span use:middleEllipsis={entry.name} class="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body-md {entryClass(entry)}"></span>
 {/snippet}
 
 {#snippet fileRow(entry: ProjectEntry, depth: number, open: boolean, action: () => void)}

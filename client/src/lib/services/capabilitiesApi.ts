@@ -1,4 +1,5 @@
 import { CLIENT_CAPABILITIES } from "$lib/data/clientCapabilities";
+import { SEPARATOR } from "$lib/data/format";
 import { http, type HttpClient } from "./http";
 import { CONNECT_TIMEOUT_MS } from "./socket";
 
@@ -168,6 +169,17 @@ const toOptions = (raw: Array<{ id?: string; label?: string }> | undefined): Lab
 
 export const optionLabel = (options: LabeledOption[] | undefined, id: string): string =>
   options?.find((option) => option.id === id)?.label ?? id;
+
+export const modelLabel = (models: ModelOption[] | undefined, id: string): string => {
+  const chosen = models?.find((model) => model.id === id);
+  if (!chosen) return id;
+  return chosen.resolvedModel && chosen.resolvedModel !== id ? `${chosen.label}${SEPARATOR}${chosen.resolvedModel}` : chosen.label;
+};
+
+export const servedModel = (capabilities: Capabilities | null, model: string): string =>
+  !capabilities?.models.length || capabilities.models.some((item) => item.id === model)
+    ? model
+    : capabilities.defaults.model;
 
 export const effortLevelsFor = (capabilities: Capabilities | null, model: string): string[] =>
   capabilities?.models.find((item) => item.id === model)?.effortLevels ?? [];

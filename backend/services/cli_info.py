@@ -16,6 +16,8 @@ _CONFIG_FOLDERS = ("commands", "skills", "agents", "output-styles")
 _OWN_KEYS = ("models", "account", "fast_mode_state", "fast_mode_disabled_reason")
 _BUILTIN_KEYS = ("available_output_styles", "agents", "commands")
 _BUILTINS = "builtins"
+_BYPASS_OFF = "bypass_disabled"
+_SESSION_FLAGS = (_BYPASS_OFF,)
 
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
@@ -106,18 +108,42 @@ def _options(account: Optional[str] = None, own: bool = False):
     )
 
 
-async def _server_info(options: Any) -> dict[str, Any]:
+async def _cli_settings(client: Any) -> dict[str, Any]:
+    return (await client._query._send_control_request({"subtype": "get_settings"})) or {}
+
+
+def _bypass_off(reply: dict[str, Any]) -> bool:
+    permissions = (reply.get("effective") or {}).get("permissions")
+    return isinstance(permissions, dict) and permissions.get("disableBypassPermissionsMode") == "disable"
+
+
+async def _session_flags(client: Any, info: dict[str, Any]) -> dict[str, bool]:
+    try:
+        reply = await _cli_settings(client)
+        return {_BYPASS_OFF: _bypass_off(reply)}
+    except Exception as exc:
+        logger.warning(f"session flags unknown: {type(exc).__name__}: {exc}")
+        return {}
+
+
+async def _server_info(options: Any, flags: bool = False) -> dict[str, Any]:
     from claude_agent_sdk import ClaudeSDKClient
 
     async with ClaudeSDKClient(options) as client:
-        return await client.get_server_info() or {}
+        info = await client.get_server_info() or {}
+        return {**info, **await _session_flags(client, info)} if flags else info
+
+
+async def _chat_flags(account: str) -> dict[str, bool]:
+    info = await _server_info(_options(account=account), flags=True)
+    return {key: info[key] for key in _SESSION_FLAGS if key in info}
 
 
 async def _read_shared(stamp: tuple, generation: int) -> dict[str, Any]:
     global _shared
     from services import accounts
 
-    info = await _server_info(_options(account=accounts.PRIMARY_ID))
+    info = await _server_info(_options(account=accounts.PRIMARY_ID), flags=True)
     if generation == _generation:
         _shared = (stamp, info)
     return info
@@ -133,21 +159,24 @@ async def _shared_info(stamp: tuple, fresh: bool) -> dict[str, Any]:
 
 
 async def _fetch(account: str, stamp: tuple, fresh: bool) -> dict[str, Any]:
+    from services import accounts
+
     await provider_models(account)
-    shared, own = await asyncio.gather(
-        _shared_info(stamp, fresh),
-        _server_info(_options(account=account, own=True)),
-        return_exceptions=True,
-    )
+    reads = [_shared_info(stamp, fresh), _server_info(_options(account=account, own=True))]
+    if account != accounts.PRIMARY_ID:
+        reads.append(_chat_flags(account))
+    shared, own, *chat = await asyncio.gather(*reads, return_exceptions=True)
     if isinstance(shared, BaseException):
         raise shared
+    flags = {**dict.fromkeys(_SESSION_FLAGS), **(chat[0] if isinstance(chat[0], dict) else {})} if chat else {}
     if isinstance(own, BaseException):
         logger.warning(f"CLI info of account {account} unavailable: {type(own).__name__}: {own}")
-        return dict(shared)
+        return {**shared, **flags}
     return {
         **shared,
         **{key: own[key] for key in _OWN_KEYS if key in own},
         _BUILTINS: {key: own[key] for key in _BUILTIN_KEYS if key in own},
+        **flags,
     }
 
 
@@ -308,6 +337,10 @@ def _supported(entry: dict) -> list[str]:
     return [level for level in raw if isinstance(level, str)]
 
 
+def bypass_disabled(account: Optional[str] = None) -> bool:
+    return _snapshot(account).get(_BYPASS_OFF) is True
+
+
 def _levels(entry: dict) -> list[str]:
     levels = _supported(entry)
     if not levels:
@@ -338,6 +371,10 @@ def provider_window(model: Optional[str], account: Optional[str] = None) -> Opti
 
 def provider_model(model: Optional[str], account: Optional[str] = None) -> bool:
     return _provider_entry(model, account) is not None
+
+
+def listed_model(listed: list[dict], model: Optional[str]) -> Optional[str]:
+    return model if not listed or any(entry["id"] == model for entry in listed) else listed[0]["id"]
 
 
 def _cli_levels(info: dict[str, Any]) -> list[str]:

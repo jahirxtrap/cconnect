@@ -76,6 +76,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import { MENU_ICON_SIZE, TOOLTIP_CLASS } from "$lib/ui/menuSurface";
+  import { middleEllipsis } from "$lib/ui/middleEllipsis";
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS, PREFERENCE_TRAILING_CLASS } from "$lib/ui/preferenceRow";
   import RowMenuTrigger from "$lib/ui/RowMenuTrigger.svelte";
   import { RowWindow } from "$lib/ui/rowWindow.svelte";
@@ -1132,7 +1133,10 @@
       {/if}
       <Icon size={iconSize} class="shrink-0 text-on-surface-variant" />
       <span class="flex min-w-0 flex-1 {wide ? 'items-baseline gap-2' : 'flex-col'}">
-        <span class="max-w-full truncate text-body-md {wide ? 'shrink-0' : ''}">{entryLabel(child(entry.file), entry.name)}</span>
+        <span
+          use:middleEllipsis={entryLabel(child(entry.file), entry.name)}
+          class="max-w-full overflow-hidden whitespace-nowrap text-body-md {wide ? 'shrink-0' : ''}"
+        ></span>
         {#if entry.link || entry.missing}
           {@render linkNote(entry, wide ? "flex-1" : "")}
         {:else if !wide}

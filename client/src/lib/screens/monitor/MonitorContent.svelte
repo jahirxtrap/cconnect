@@ -181,7 +181,7 @@
 
   <TabPager selected={monitor.page} onSelect={(index) => monitor.select(index)} class="min-h-0 flex-1">
     <div class={TAB_PAGE_CLASS}>
-      <div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-y-auto {INSET}">
+      <div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}">
         <div class="flex flex-col gap-2.5">
           <div class="grid gap-2.5" style={gridOf(graphColumns)}>
             {#each graphs as item (item.title)}

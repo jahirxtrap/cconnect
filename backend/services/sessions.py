@@ -349,6 +349,25 @@ def session_size(project_key: str, session_id: str) -> int:
         return 0
 
 
+def subagent_entries(project_key: str, session_id: str, agent_id: str, offset: int) -> tuple[list[dict], int]:
+    try:
+        sub_file = _subagent_file(_session_file(project_key, session_id).with_suffix(""), agent_id)
+    except ValueError:
+        return [], offset
+    if sub_file is None:
+        return [], offset
+    entries: list[dict] = []
+    for raw, offset in _complete_lines(sub_file, offset):
+        entry = _parse(raw)
+        if not isinstance(entry, dict):
+            continue
+        content = (entry.get("message") or {}).get("content")
+        replied = isinstance(content, list) and any(isinstance(block, dict) and block.get("type") == "tool_result" for block in content)
+        if entry.get("type") == "assistant" or (entry.get("type") == "user" and replied):
+            entries.append(entry)
+    return entries, offset
+
+
 def contents_written(project_key: str, session_id: str, uuids: set[str], offset: int) -> tuple[dict[str, Any], int]:
     """The content of each of `uuids` in the complete lines past `offset`, and where those lines end."""
     found: dict[str, Any] = {}
@@ -1966,6 +1985,7 @@ def _normalize(
     hidden_ids: set[str] = set()
     compact_block: dict | None = None
     program: dict | None = None
+    programs: dict[str, dict] = {}
     for i, entry in enumerate(entries):
         messages.cur_ts = _parse_ts(entry.get("timestamp"))
         messages.cur_parent = None
@@ -2034,10 +2054,12 @@ def _normalize(
         if etype not in _TRAVELLING_TYPES or entry.get("isSidechain"):
             continue
         message = entry.get("message", {})
-        if entry.get("isVirtual") and program is not None:
-            messages.cur_parent = program["id"]
-            if vis.get("timings") and messages.cur_ts is not None and program["ts"] is not None:
-                program["ms"] = messages.cur_ts - program["ts"]
+        if entry.get("isVirtual"):
+            program = programs.get(entry.get("ranByToolUseId") or "", program)
+            if program is not None:
+                messages.cur_parent = program["id"]
+                if vis.get("timings") and messages.cur_ts is not None and program["ts"] is not None:
+                    program["ms"] = messages.cur_ts - program["ts"]
         elif message.get("role") == "assistant":
             program = None
         if entry.get("isApiErrorMessage"):
@@ -2102,6 +2124,7 @@ def _normalize(
                 if bid in host_hidden:
                     if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
                         program = {"type": "program", "id": bid, "name": PROGRAM_NAME, "ts": messages.cur_ts}
+                        programs[bid] = program
                         messages.append(program)
                     continue
                 if name == "AskUserQuestion" and isinstance(inp, dict):
@@ -2176,7 +2199,7 @@ def _normalize(
                     if isinstance(bid, str):
                         hidden_ids.add(bid)
                     if vis["tool_use"] != "off":
-                        block_event = {**_agent_event(bid, inp), **tool_errors.get(bid or "", {})}
+                        block_event = {**_agent_event(bid, inp), **tool_errors.get(bid or "", {}), "parent": None}
                         done = notified.get(bid or "") or agent_results.get(bid or "")
                         if done is not None:
                             block_event["agent_result"] = _agent_result(done, vis)

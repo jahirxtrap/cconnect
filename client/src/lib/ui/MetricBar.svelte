@@ -3,6 +3,7 @@
   import { ALERT_PERCENT, type LimitTone } from "$lib/data/usageWindows";
   import type { IconSource } from "./icons";
   import LinearProgress from "./LinearProgress.svelte";
+  import { middleEllipsis } from "./middleEllipsis";
 
   interface Props {
     title: string;
@@ -44,18 +45,18 @@
         <IconComponent size={16} class="shrink-0 text-on-surface-variant" />
       {/if}
       {#if inline}
-        <p class="shrink-0 text-item-title">{title}</p>
-        <p class="min-w-0 flex-1 truncate text-body-sm text-on-surface-variant">{subtitle}</p>
+        <p use:middleEllipsis={title} class="min-w-0 overflow-hidden whitespace-nowrap text-item-title"></p>
+        <p class="shrink-0 whitespace-nowrap text-body-sm text-on-surface-variant">{subtitle}</p>
       {:else}
         <div class="min-w-0 flex-1">
           {#if title}
-            <p class="text-item-title">{title}</p>
+            <p class="wrap-anywhere text-item-title">{title}</p>
             <p class="truncate text-body-sm text-on-surface-variant">{subtitle}</p>
           {/if}
         </div>
       {/if}
       {#if showValue}
-        <p class="ml-3 shrink-0 text-body-md">{formatDecimal(percent, 1)}%</p>
+        <p class="ml-auto shrink-0 pl-3 text-body-md">{formatDecimal(percent, 1)}%</p>
       {/if}
     </div>
   {/if}

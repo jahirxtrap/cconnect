@@ -42,7 +42,7 @@ DEFAULT_EFFORT = os.environ.get("DEFAULT_EFFORT", "xhigh")
 
 ULTRACODE_EFFORT = "ultracode"
 
-DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "opus[1m]")
+DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "default")
 
 REQUEST_LIMIT_BYTES = 32 * 1024 * 1024
 
@@ -71,15 +71,15 @@ COMMANDS = [
 ]
 
 
-def _bypass_refused() -> bool:
+def _bypass_refused(account: str | None) -> bool:
     if _RUNNING_AS_ROOT or os.environ.get("CLAUDE_CODE_RESTRICTED") == "1":
         return True
-    from services import cli_settings
+    from services import cli_info
 
-    return cli_settings.bypass_disabled()
+    return cli_info.bypass_disabled(account)
 
 
-def permission_modes() -> tuple[str, ...]:
+def permission_modes(account: str | None = None) -> tuple[str, ...]:
     """Permission modes from the installed SDK, minus the ones this process cannot use."""
     try:
         from typing import get_args
@@ -87,13 +87,13 @@ def permission_modes() -> tuple[str, ...]:
         modes = tuple(get_args(PermissionMode)) or _FALLBACK_PERMISSION_MODES
     except Exception:
         modes = _FALLBACK_PERMISSION_MODES
-    if _bypass_refused():
+    if _bypass_refused(account):
         return tuple(mode for mode in modes if mode != "bypassPermissions")
     return modes
 
 
-def resolve_permission_mode(mode: str | None) -> str:
-    return mode if mode in permission_modes() else FALLBACK_PERMISSION_MODE
+def resolve_permission_mode(mode: str | None, account: str | None = None) -> str:
+    return mode if mode in permission_modes(account) else FALLBACK_PERMISSION_MODE
 
 
 PUBLIC_ACCESS_TOKEN: str | None = (

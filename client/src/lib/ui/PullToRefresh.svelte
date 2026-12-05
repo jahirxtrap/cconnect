@@ -98,7 +98,7 @@
     use:dockArea={{ screen: true }}
     {onscroll}
     {onscrollend}
-    class="rounded-viewport relative h-full overflow-y-auto {className}"
+    class="rounded-viewport relative h-full overflow-x-hidden overflow-y-auto {className}"
   >
     <PullIndicator {pull} {refreshing} />
     {@render children()}

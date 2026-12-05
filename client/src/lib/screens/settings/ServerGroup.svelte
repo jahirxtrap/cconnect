@@ -21,6 +21,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
+  import { servedModel } from "$lib/services/capabilitiesApi";
   import { databases } from "$lib/services/databases.svelte";
   import { isLocalProfile, localServer } from "$lib/services/localServer.svelte";
   import { type SettingsPatch } from "$lib/services/settingsApi";
@@ -347,7 +348,7 @@
 {#if dialog === "generation" && snapshot && capabilities}
   <GenerationDialog
     {capabilities}
-    model={snapshot.model}
+    model={servedModel(capabilities, snapshot.model)}
     effort={snapshot.effort}
     outputStyle={snapshot.outputStyle}
     streaming={snapshot.streaming}

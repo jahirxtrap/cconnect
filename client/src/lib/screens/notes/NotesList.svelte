@@ -84,7 +84,7 @@
   <div class="flex max-h-full min-h-0 flex-col self-start overflow-hidden rounded-panel bg-card">
     <div
       use:viewportScrollbar
-      class="scrollbar-thin rounded-viewport flex min-h-0 flex-col gap-px overflow-y-auto p-1 [--viewport-inset:0px]"
+      class="scrollbar-thin rounded-viewport flex min-h-0 flex-col gap-px overflow-x-hidden overflow-y-auto p-1 [--viewport-inset:0px]"
     >
       {#each listed as note (note.id)}
         {@render row(note)}
@@ -120,7 +120,7 @@
     <div
       use:viewportScrollbar
       use:scrollMemory={"notes|cards"}
-      class="rounded-viewport min-h-0 flex-1 overflow-y-auto {INSET}"
+      class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}"
     >
       <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
         {#each listed as note (note.id)}
@@ -132,7 +132,7 @@
     <div
       use:viewportScrollbar
       use:scrollMemory={"notes|rows"}
-      class="rounded-viewport min-h-0 flex-1 overflow-y-auto {INSET}"
+      class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}"
     >
       <div class="flex flex-col rounded-panel bg-card p-1">
         {#each listed as note (note.id)}

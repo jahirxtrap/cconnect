@@ -9,7 +9,6 @@ from core.config import (
     SERVER_VERSION,
     COLORS,
     DEFAULT_EFFORT,
-    DEFAULT_MODEL,
     DEFAULT_PERMISSION_MODE,
     PERMISSION_LABELS,
     REQUEST_LIMIT_BYTES,
@@ -20,7 +19,7 @@ from core.config import (
     resolve_permission_mode,
 )
 from core.responses import api_response
-from services import accounts, attachments, cli_info, git
+from services import accounts, attachments, cli_info, git, settings_store
 from services.pack_format import SCHEMA as PACK_SCHEMA
 import mcps
 
@@ -34,15 +33,12 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
     info = await cli_info.server_info(account=account)
     await cli_info.provider_models(account)
     listed = cli_info.models(info, account)
-    default_model = DEFAULT_MODEL
-    if listed and not any(model["id"] == DEFAULT_MODEL for model in listed):
-        default_model = listed[0]["id"]
     return api_response(data={
         "version": SERVER_VERSION,
         "supported_app": SUPPORTED_APP,
         "cli_version": await asyncio.to_thread(cli_manager.active_version),
         "supported_cli": SUPPORTED_CLI,
-        "permission_modes": [{"id": m, "label": PERMISSION_LABELS.get(m, m)} for m in permission_modes()],
+        "permission_modes": [{"id": m, "label": PERMISSION_LABELS.get(m, m)} for m in permission_modes(account)],
         "models": listed,
         "subagent_efforts": cli_info.subagent_efforts(info),
         "request_limit": REQUEST_LIMIT_BYTES,
@@ -63,9 +59,9 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
         ],
         "mcp_tools": mcps.tool_specs(client),
         "defaults": {
-            "permission_mode": resolve_permission_mode(DEFAULT_PERMISSION_MODE),
+            "permission_mode": resolve_permission_mode(DEFAULT_PERMISSION_MODE, account),
             "effort": DEFAULT_EFFORT,
-            "model": default_model,
+            "model": cli_info.listed_model(listed, settings_store.get("model")),
             "account": accounts.default_account({a["id"] for a in account_list}),
             "partial": False,
         },

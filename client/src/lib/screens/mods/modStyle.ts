@@ -213,14 +213,6 @@ export const clampStyle = (props: Props): string => {
       ]);
 };
 
-export const middleCut = (text: string, room: number): string => {
-  const glyphs = [...text];
-  if (glyphs.length <= room) return text;
-  if (room <= 1) return "…".slice(0, Math.max(0, room));
-  const head = Math.ceil((room - 1) / 2);
-  return `${glyphs.slice(0, head).join("")}…${glyphs.slice(glyphs.length - (room - 1 - head)).join("")}`;
-};
-
 const EIGHTH = 12.5;
 const HALF = 50;
 const ART_GLYPHS = /[─-▟]/u;

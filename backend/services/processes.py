@@ -217,7 +217,7 @@ def _launched(cmdline: list[str], fallback: str) -> tuple[str, Optional[str]]:
 
 def _label(process: psutil.Process) -> tuple[str, Optional[str]]:
     try:
-        cmdline = process.cmdline()
+        cmdline = [part for part in process.cmdline() if part]
         if len(cmdline) == 1 and " " in cmdline[0] and not os.path.exists(cmdline[0]):
             cmdline = cmdline[0].split()
         return _launched(cmdline, process.name())

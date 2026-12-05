@@ -158,7 +158,7 @@
   </div>
 {/snippet}
 
-<div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-y-auto px-(--page-inset) pb-(--page-inset)">
+<div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
   <div class="flex flex-col gap-3.5 {CARD_CLASS}">
     <UsageSplit
       title="CPU"

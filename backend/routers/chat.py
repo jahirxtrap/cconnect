@@ -320,7 +320,7 @@ def _session_info(state: _Session) -> dict:
         "cwd": state.cwd,
         "account": account,
         **accounts.signed_in_as(account),
-        "model": _resolve_model(state.model),
+        "model": state.model or None,
         "effort": _effort_sent(state),
         "permission_mode": state.permission_mode,
     }
@@ -515,7 +515,7 @@ async def chat_ws(ws: WebSocket):
                     resumed_cwd = await asyncio.to_thread(sessions_service.find_session_cwd, msg.resume) if msg.resume else None
                     state.cwd = resumed_cwd or msg.cwd or DEFAULT_CWD
                     requested = msg.permission_mode or settings_store.get("permission_mode")
-                    state.permission_mode = resolve_permission_mode(requested)
+                    state.permission_mode = resolve_permission_mode(requested, msg.account)
                     state.session_id = msg.resume
                     state.fork = msg.fork
                     state.account = msg.account
@@ -609,7 +609,7 @@ async def chat_ws(ws: WebSocket):
                         session.state.account = msg.account
 
             elif mtype == "set_permission_mode":
-                if msg.mode not in permission_modes():
+                if msg.mode not in permission_modes(session.state.account if session is not None else None):
                     await send(_rejected(raw, f"invalid permission_mode: {msg.mode}"))
                     continue
                 if session is not None:

@@ -9,6 +9,7 @@
   import { FIELD_RING_CLASS } from "$lib/ui/field";
   import { typingOnTouch } from "$lib/ui/keepFocus";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
+  import { middleEllipsis } from "$lib/ui/middleEllipsis";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -21,7 +22,6 @@
     borderOf,
     boxStyle,
     clampStyle,
-    middleCut,
     monoRun,
     monoText,
     plainText,
@@ -230,33 +230,6 @@
     void mods.press(item, site, href);
   };
 
-  const middle = (span: HTMLElement, text: string) => {
-    let current = text;
-    const fit = () => {
-      span.textContent = current;
-      if (span.scrollWidth <= span.clientWidth) return;
-      const glyphs = [...current].length;
-      let low = 1;
-      let high = glyphs - 1;
-      while (low < high) {
-        const room = Math.ceil((low + high) / 2);
-        span.textContent = middleCut(current, room);
-        if (span.scrollWidth <= span.clientWidth) low = room;
-        else high = room - 1;
-      }
-      span.textContent = middleCut(current, low);
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(span.parentElement ?? span);
-    fit();
-    return {
-      update(next: string) {
-        current = next;
-        fit();
-      },
-      destroy: () => observer.disconnect(),
-    };
-  };
 </script>
 
 {#snippet children(item: ModNode, ctx: Context)}{#each item.children as kid, index (index)}{@render render(kid, ctx)}{/each}{/snippet}
@@ -308,7 +281,7 @@
       <span
         style={textStyle(props)}
         class="min-w-0 {WRAP_CLASS.middle} {look}"
-        use:middle={plainText(child) ?? ""}
+        use:middleEllipsis={plainText(child) ?? ""}
         {...pointer(child, null)}
       ></span>
     {:else}

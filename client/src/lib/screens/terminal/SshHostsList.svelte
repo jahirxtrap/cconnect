@@ -61,7 +61,7 @@
     <div
       use:viewportScrollbar
       use:scrollMemory={"ssh-hosts"}
-      class="rounded-viewport min-h-0 flex-1 overflow-y-auto px-(--page-inset) pb-(--page-inset)"
+      class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)"
     >
       <div class="flex flex-col rounded-panel bg-card p-1">
         {#each sshStore.profiles as profile (profile.id)}

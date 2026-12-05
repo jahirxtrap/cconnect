@@ -436,7 +436,7 @@
     chat.viewOnly || working
       ? null
       : {
-          pick: (item) => (item.mode === "draft" ? (chat.pendingInput = item.text) : send(item.text)),
+          pick: (item) => (item.mode === "draft" ? (chat.pendingInput = `${item.text} `) : send(item.text)),
           sends: !blocked,
         };
 

@@ -15,16 +15,17 @@
 
 <div class="flex w-full flex-wrap gap-(--chat-gap-sm) {className}">
   {#each items as item (item.text)}
+    {@const off = !onSelect || (item.mode === "send" && !onSelect.sends)}
     <button
       type="button"
-      disabled={!onSelect || (item.mode === "send" && !onSelect.sends)}
+      disabled={off}
       onclick={() => onSelect?.pick(item)}
-      class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-xl {OUTLINE_CLASS} px-3 py-(--chat-pad-sm) text-left text-body-sm transition-colors select-none enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40"
+      class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-xl {OUTLINE_CLASS} px-3 py-(--chat-pad-sm) text-left text-body-sm transition-colors select-none enabled:hover:bg-hover disabled:cursor-default disabled:text-on-surface-variant"
     >
       {#if item.mode === "draft"}
-        <PenLine size={14} class="shrink-0 text-accent" />
+        <PenLine size={14} class="shrink-0 {off ? 'text-on-surface-variant' : 'text-accent'}" />
       {:else}
-        <CornerDownRight size={14} class="shrink-0 text-accent" />
+        <CornerDownRight size={14} class="shrink-0 {off ? 'text-on-surface-variant' : 'text-accent'}" />
       {/if}
       <span class="min-w-0">{item.text}</span>
     </button>

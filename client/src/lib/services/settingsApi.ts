@@ -150,7 +150,7 @@ const inheritedOf = <T>(wire: SettingsWire, key: string, kind: string): T | null
 
 export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   account: effectiveStr(wire, "account", ""),
-  model: effectiveStr(wire, "model", "opus[1m]"),
+  model: effectiveStr(wire, "model", "default"),
   effort: effectiveStr(wire, "effort", "xhigh"),
   permissionMode: effectiveStr(wire, "permission_mode", "bypassPermissions"),
   streaming: effectiveBool(wire, "streaming", true),

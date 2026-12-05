@@ -102,6 +102,7 @@ class Launch:
 
 
 _catalogs: dict[str, dict[str, Any]] = {}
+_borrowed: set[str] = set()
 _direct: dict[str, Launch] = {}
 _building: set[str] = set()
 _served: dict[str, "_Served"] = {}
@@ -168,17 +169,25 @@ def _specs(cwd: str, env: dict[str, str]) -> list[Spec]:
     return specs
 
 
-def _load_catalogs(keys: list[str]) -> None:
-    wanted = [key for key in keys if key not in _catalogs]
+def _load_catalogs(specs: list[Spec]) -> None:
+    wanted = [spec for spec in specs if spec.key not in _catalogs]
     if not wanted:
         return
     with Session() as session:
-        for row in session.query(McpCatalog).filter(McpCatalog.key.in_(wanted)):
+        for row in session.query(McpCatalog).filter(McpCatalog.key.in_([spec.key for spec in wanted])):
             _catalogs[row.key] = row.catalog
+        missing = {spec.name: spec.key for spec in wanted if spec.key not in _catalogs}
+        if not missing:
+            return
+        earlier = session.query(McpCatalog).filter(McpCatalog.name.in_(list(missing))).order_by(McpCatalog.updated_at)
+        for row in earlier:
+            _catalogs[missing[row.name]] = row.catalog
+            _borrowed.add(missing[row.name])
 
 
 def _store(spec: Spec, catalog: dict[str, Any]) -> None:
     _catalogs[spec.key] = catalog
+    _borrowed.discard(spec.key)
     with Session() as session:
         stale = session.query(McpCatalog).filter(McpCatalog.name == spec.name, McpCatalog.key != spec.key)
         for (key,) in stale.with_entities(McpCatalog.key):
@@ -198,7 +207,7 @@ def _spawn_env(base: dict[str, str], spec: Spec, cwd: str, session_id: Optional[
 
 
 def _short_name(process: psutil.Process) -> str:
-    return process.name().lower().removesuffix(".exe")
+    return process.name().lower().removesuffix(".exe").split(" ", 1)[0]
 
 
 def _is_launcher(process: psutil.Process) -> bool:
@@ -349,7 +358,7 @@ async def _modern_of(spec: Spec, env: dict[str, str], cwd: str) -> Optional[dict
 def _local(cwd: str) -> tuple[list[Spec], dict[str, str]]:
     base = {**os.environ, **_SDK_ENV}
     specs = _specs(cwd, base)
-    _load_catalogs([spec.key for spec in specs])
+    _load_catalogs(specs)
     return specs, base
 
 
@@ -358,9 +367,9 @@ async def local_skills(cwd: str) -> dict[str, list[Any]]:
     found = {}
     for spec in specs:
         catalog = _catalogs.get(spec.key)
-        if catalog is None or _SKILLS not in catalog:
+        if catalog is None or _SKILLS not in catalog or spec.key in _borrowed:
             _build_later(spec, base, cwd)
-        elif catalog[_SKILLS]:
+        if catalog is not None and catalog.get(_SKILLS):
             found[spec.name] = catalog[_SKILLS]
     return found
 
@@ -692,7 +701,7 @@ class _Served:
     async def refresh_modern(self, client: Client) -> None:
         modern = await _modern_snapshot(client)
         current = self.catalog
-        if modern is not None and modern != current.get(_MODERN):
+        if modern is not None and modern != current.get(_MODERN) and self.spec.key not in _borrowed:
             await asyncio.to_thread(_store, self.spec, {**current, _MODERN: modern, _SKILLS: _skills_in(modern)})
 
     def env(self) -> dict[str, str]:
@@ -795,12 +804,12 @@ async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Opt
     cwd = str(options.cwd or "")
     base = {**os.environ, **_SDK_ENV, **(options.env or {})}
     specs = await asyncio.to_thread(_specs, cwd, base)
-    await asyncio.to_thread(_load_catalogs, [spec.key for spec in specs])
+    await asyncio.to_thread(_load_catalogs, specs)
     served = []
     for spec in specs:
         catalog = _catalogs.get(spec.key)
         relayable = catalog is not None and (not offers_skills(catalog) or _MODERN in catalog)
-        if catalog is None or _SKILLS not in catalog or not relayable:
+        if catalog is None or _SKILLS not in catalog or not relayable or spec.key in _borrowed:
             _build_later(spec, base, cwd)
         if relayable:
             item = _Served(spec, base, cwd, session_id)

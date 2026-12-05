@@ -1,6 +1,7 @@
 import { plainLines } from "$lib/markdown/render";
 import { previewKindOf } from "./previewKind";
 import { readableText, splitElements, type PickedElement } from "./pickedElements";
+import { unwrapPastes } from "./pastedText";
 import { splitReply, type ReplyExcerpt, type ReplyMark } from "./replyTo";
 import { withFallback } from "./url";
 import type { Profile } from "$lib/services/backend.svelte";
@@ -40,7 +41,7 @@ export const userContent = (
   const media: UserAttachment[] = [];
   const files: UserAttachment[] = [];
   const replied = splitReply(message.text);
-  const split = splitElements(replied.text);
+  const split = splitElements(unwrapPastes(replied.text));
   let body = split.text;
 
   const push = (path: string, url: string) => {

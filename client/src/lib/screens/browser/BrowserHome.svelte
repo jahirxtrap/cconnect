@@ -48,7 +48,7 @@
   <div
     use:viewportScrollbar
     use:scrollMemory={"browser-home"}
-    class="rounded-viewport h-full overflow-y-auto"
+    class="rounded-viewport h-full overflow-x-hidden overflow-y-auto"
   >
     <div class="flex min-h-full flex-col items-center justify-center gap-8 p-6">
       <AppTitle scale={TITLE_SCALE} />

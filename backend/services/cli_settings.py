@@ -358,11 +358,6 @@ def plugin_options(plugin: str) -> dict[str, Any]:
     return options if isinstance(options, dict) else {}
 
 
-def bypass_disabled() -> bool:
-    permissions = _read().get("permissions")
-    return isinstance(permissions, dict) and permissions.get("disableBypassPermissionsMode") == "disable"
-
-
 def get(key: str) -> Any:
     if key not in SETTINGS:
         raise KeyError(key)

@@ -20,7 +20,7 @@ import { indicatorLabel } from "$lib/screens/claude/serviceStatus";
 import type { Account } from "$lib/services/accountsApi";
 import { agents } from "$lib/services/agents.svelte";
 import { address, backend } from "$lib/services/backend.svelte";
-import { optionLabel } from "$lib/services/capabilitiesApi";
+import { optionLabel, servedModel } from "$lib/services/capabilitiesApi";
 import { localServer, localServerStateOf } from "$lib/services/localServer.svelte";
 import { notifier } from "$lib/services/notifier.svelte";
 import { RETENTION_FOREVER_DAYS } from "$lib/services/settingsApi";
@@ -169,8 +169,8 @@ export const accountSummary = (account: Account): string => {
 export const hasProjects = (): boolean => (chatListFor(backend.active)?.projects.length ?? 0) > 0;
 
 export const modelValue = (): string => {
-  const snapshot = serverSettings.snapshot;
-  return snapshot ? optionLabel(serverSettings.capabilities?.models, snapshot.model) : "";
+  const { snapshot, capabilities } = serverSettings;
+  return snapshot ? optionLabel(capabilities?.models, servedModel(capabilities, snapshot.model)) : "";
 };
 
 export const effortValue = (): string => serverSettings.snapshot?.effort ?? "";

@@ -194,8 +194,8 @@ Everything the backend reads comes from environment variables, taken from the pr
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` | Where Claude Code keeps its sessions |
 | `DEFAULT_CWD` | your home folder | Directory a chat starts in when neither the app nor the connection picks one |
 | `AI_WORKDIR` | `<data>/state/internal_task` | Throwaway cwd for the internal helper actions (titles, quick questions), kept out of your history |
-| `DEFAULT_MODEL` | `opus` | Model used when the app doesn't override it |
-| `DEFAULT_EFFORT` | `max` | Same, for the effort level |
+| `DEFAULT_MODEL` | `default` | Model used when the app doesn't override it |
+| `DEFAULT_EFFORT` | `xhigh` | Same, for the effort level |
 | `DEFAULT_PERMISSION_MODE` | `default` | Same, for the permission mode |
 | `PUBLIC_ACCESS_TOKEN` | — | Bearer token for `expose`; generated and saved on first use. Only honoured while an expose mode is active, so a leftover token never locks down a local run |
 | `PUBLIC_HOSTNAME` | — | Hostname your proxy serves, for `expose caddy`. `--public-host` on the command line wins over it |

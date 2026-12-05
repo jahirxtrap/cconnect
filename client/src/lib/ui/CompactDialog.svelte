@@ -1,7 +1,7 @@
 <script module lang="ts">
-  export const DIALOG_PAGE_CLASS = "scrollbar-thin overflow-y-auto px-5";
+  export const DIALOG_PAGE_CLASS = "scrollbar-thin overflow-x-hidden overflow-y-auto px-5";
 
-  export const DIALOG_LIST_CLASS = "scrollbar-thin flex max-h-[420px] flex-col overflow-y-auto";
+  export const DIALOG_LIST_CLASS = "scrollbar-thin flex max-h-[420px] flex-col overflow-x-hidden overflow-y-auto";
 
   export const DIALOG_STATE_CLASS = "h-18";
 </script>
