@@ -51,6 +51,11 @@ export const screenPixels = (bleed: number) =>
 
 const VIEW_BOX_SIZE = 4;
 
+export const canvasPng = (canvas: HTMLCanvasElement): Promise<Blob> =>
+  new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(LOSSLESS_TYPE))), LOSSLESS_TYPE),
+  );
+
 const encoded = (canvas: HTMLCanvasElement, type: string, fallback: Blob): Promise<Blob> =>
   new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ?? fallback), type, JPEG_QUALITY));
 

@@ -1,4 +1,6 @@
+import { canvasPng } from "$lib/services/imageSize";
 import { isDesktop, isTauri } from "./index";
+import { tightenSelection } from "./selection";
 
 const nativeCopy = async (text: string): Promise<boolean> => {
   if (!isTauri) return false;
@@ -44,9 +46,7 @@ const pngOf = async (image: Blob): Promise<Blob> => {
     canvas.width = element.naturalWidth;
     canvas.height = element.naturalHeight;
     canvas.getContext("2d")?.drawImage(element, 0, 0);
-    return await new Promise((resolve, reject) =>
-      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("png"))), "image/png"),
-    );
+    return await canvasPng(canvas);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -99,6 +99,7 @@ const selectionText = (): string => {
 };
 
 export const mirrorNativeCopy = () => {
+  tightenSelection();
   if (!isDesktop) return;
   const text = selectionText();
   if (text) void nativeCopy(text);

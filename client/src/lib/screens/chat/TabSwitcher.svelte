@@ -6,6 +6,7 @@
   import type { Snippet } from "svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
+  import { holdSelection } from "$lib/platform/selection";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
@@ -35,9 +36,11 @@
     if (!open) return;
     const release = pushDismiss(() => (open = false));
     const uncover = holdTitleBarCover();
+    const restore = holdSelection();
     return () => {
       release();
       uncover();
+      restore?.();
     };
   });
 

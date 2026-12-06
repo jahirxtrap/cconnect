@@ -4,6 +4,7 @@ export const SELECTABLE = `${EDITABLE}, .selectable`;
 
 const SPACE = /\s/;
 const SPACES = /\s+/g;
+const SOLID = /\S/;
 
 export const matches = (target: EventTarget | null, selector: string) =>
   target instanceof Element && target.closest(selector) !== null;
@@ -27,8 +28,73 @@ export const rangeOver = (node: Node) => {
 
 export const selectContents = (node: Node) => selectRange(rangeOver(node));
 
-const copiable = (element: Element) =>
-  element.getClientRects().length > 0 && getComputedStyle(element).userSelect !== "none";
+export const userSelectOf = (element: Element): string => {
+  const style = getComputedStyle(element);
+  return style.userSelect || style.webkitUserSelect || "auto";
+};
+
+export const selectableElement = (element: Element): boolean => {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const value = userSelectOf(node);
+    if (value !== "auto") return value !== "none";
+  }
+  return true;
+};
+
+const textsUnder = (root: Node): Text[] => {
+  if (root instanceof Text) return [root];
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
+  return texts;
+};
+
+export const tightRange = (range: Range): Range => {
+  let first: [Text, number] | null = null;
+  let last: [Text, number] | null = null;
+  const allowed = new Map<Element, boolean>();
+  for (const node of textsUnder(range.commonAncestorContainer)) {
+    const parent = node.parentElement;
+    if (!parent || !range.intersectsNode(node)) continue;
+    if (!allowed.has(parent)) allowed.set(parent, selectableElement(parent));
+    if (!allowed.get(parent)) continue;
+    const from = node === range.startContainer ? range.startOffset : 0;
+    const to = node === range.endContainer ? range.endOffset : node.data.length;
+    const part = node.data.slice(from, to);
+    const lead = part.search(SOLID);
+    if (lead < 0) continue;
+    first ??= [node, from + lead];
+    last = [node, from + part.trimEnd().length];
+  }
+  if (!first || !last) return range.cloneRange();
+  const tight = document.createRange();
+  tight.setStart(first[0], first[1]);
+  tight.setEnd(last[0], last[1]);
+  return tight;
+};
+
+export const tightenSelection = () => {
+  const selection = document.getSelection();
+  if (!selection || selection.isCollapsed || !selection.rangeCount || matches(document.activeElement, EDITABLE)) return;
+  const range = selection.getRangeAt(0);
+  const tight = tightRange(range);
+  const moved =
+    tight.compareBoundaryPoints(Range.START_TO_START, range) !== 0 ||
+    tight.compareBoundaryPoints(Range.END_TO_END, range) !== 0;
+  if (moved) selectRange(tight);
+};
+
+export const holdSelection = () => {
+  const selection = document.getSelection();
+  if (!selection || selection.isCollapsed || !selection.rangeCount || matches(document.activeElement, EDITABLE)) return;
+  const held = selection.getRangeAt(0).cloneRange();
+  selection.removeAllRanges();
+  return () => {
+    if (held.startContainer.isConnected && held.endContainer.isConnected) selectRange(held);
+  };
+};
+
+const copiable = (element: Element) => element.getClientRects().length > 0 && selectableElement(element);
 
 export const findText = (roots: Node[], text: string): Range | null => {
   const wanted = text.replace(SPACES, "");

@@ -9,10 +9,12 @@
     onFork: (() => void) | null;
     forkReady: boolean;
     onReply: (() => void) | null;
+    onCapture: (() => void) | null;
   }
 </script>
 
 <script lang="ts">
+  import Camera from "@lucide/svelte/icons/camera";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import GitFork from "@lucide/svelte/icons/git-fork";
@@ -29,7 +31,7 @@
     timestamp: number | null;
   }
 
-  const { timestamp, speaking, selection, onArm, onCopy, onShare, onSpeak, onFork, forkReady, onReply }: Props =
+  const { timestamp, speaking, selection, onArm, onCopy, onShare, onSpeak, onFork, forkReady, onReply, onCapture }: Props =
     $props();
 
   const BUTTON_CLASS = "size-7";
@@ -47,13 +49,19 @@
   );
 </script>
 
-<div class="flex w-full items-center px-(--page-inset) pt-1">
+<div data-capture-skip class="flex w-full items-center px-(--page-inset) pt-1">
   {#if timestamp !== null}
     <span class="text-caption text-faint select-none">{formatClock(timestamp)}</span>
   {/if}
   <span class="flex-1"></span>
   {#if onReply}
-    <TooltipIconButton label={t("REPLY")} onclick={onReply} class={BUTTON_CLASS}>
+    <TooltipIconButton
+      label={selection ? t("REPLY_SELECTION") : t("REPLY")}
+      active={selection}
+      onclick={onReply}
+      onpointerdown={onArm}
+      class={BUTTON_CLASS}
+    >
       <Reply />
     </TooltipIconButton>
   {/if}
@@ -75,6 +83,17 @@
       {:else}
         <Volume2 />
       {/if}
+    </TooltipIconButton>
+  {/if}
+  {#if onCapture}
+    <TooltipIconButton
+      label={selection ? t("CAPTURE_SELECTION") : t("CAPTURE_RESPONSE")}
+      active={selection}
+      onclick={onCapture}
+      onpointerdown={onArm}
+      class={BUTTON_CLASS}
+    >
+      <Camera />
     </TooltipIconButton>
   {/if}
   {#if onShare}

@@ -18,6 +18,8 @@ export const mentionInChat = (...paths: string[]) => mentionIn(panes.focusedChat
 
 export const replyInChat = (id: string, part: string | null) => panes.focusedChat.replyToMessage(id, part);
 
+export const focusedChatTitle = (): string | null => panes.focusedChat.listed?.title ?? null;
+
 export const atToken = (text: string, cursor: number): { start: number; typed: string } | null => {
   const found = AT_TOKEN.exec(text.slice(0, cursor));
   return found ? { start: cursor - found[1].length - 1, typed: found[1] } : null;

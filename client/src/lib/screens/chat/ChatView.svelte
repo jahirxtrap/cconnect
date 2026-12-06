@@ -327,7 +327,7 @@
   const replyCommands = $derived(
     chat.agent || chat.viewOnly || chat.sessionId === null
       ? null
-      : { fork: (reply: ChatMessage) => (forkingReply = reply), reply: (id: string) => chat.replyToMessage(id) },
+      : { fork: (reply: ChatMessage) => (forkingReply = reply), reply: (id: string, part: string | null) => chat.replyToMessage(id, part) },
   );
 
   const quoted = $derived(
@@ -338,7 +338,7 @@
           seeking: chat.seeking,
           seek: (reply: ReplyMark) => void seekReply(reply),
           view: (reply: ReplyMark) => void viewReply(reply),
-          reply: replyCommands?.reply ?? null,
+          reply: replyCommands ? (id: string) => replyCommands.reply(id, null) : null,
         },
   );
 
@@ -645,6 +645,7 @@
       {#key viewKey}
         <MessageList
           bind:this={messageList}
+          title={chat.listed?.title ?? t("APP_NAME")}
           column={!settings.chatFullWidth}
           messages={chat.view}
           pendingToolIds={chat.runningView}

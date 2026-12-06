@@ -28,6 +28,7 @@
   import { notifier } from "$lib/services/notifier.svelte";
   import { updater } from "$lib/services/updater.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
+  import CaptureDialog from "$lib/screens/chat/CaptureDialog.svelte";
   import ChatScreen from "$lib/screens/chat/ChatScreen.svelte";
   import { panes } from "$lib/screens/chat/panes.svelte";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
@@ -192,6 +193,8 @@
   <QrCameraOverlay />
 
   <PageMenu />
+
+  <CaptureDialog />
 
   {#if packOffers.current}
     {#key packOffers.current.id}

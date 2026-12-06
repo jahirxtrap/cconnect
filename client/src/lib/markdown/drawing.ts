@@ -1,5 +1,6 @@
 import DOMPurify, { type Config } from "dompurify";
 import type { Profile } from "$lib/services/backend.svelte";
+import { canvasPng } from "$lib/services/imageSize";
 
 export interface DrawingSource {
   svg: () => string;
@@ -9,7 +10,6 @@ export interface DrawingSource {
 
 const OUTSIDE = /url\(\s*['"]?\s*(?!#)|@import/i;
 const EXPORT_SCALE = 2;
-const IMAGE_TYPE = "image/png";
 const VECTOR_TYPE = "image/svg+xml";
 const REFERENCE = /url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g;
 const PIXELS = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/;
@@ -110,9 +110,7 @@ export const drawingImage = async (svg: SVGSVGElement): Promise<Blob> => {
     canvas.width = Math.ceil(width * EXPORT_SCALE);
     canvas.height = Math.ceil(height * EXPORT_SCALE);
     canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(IMAGE_TYPE))), IMAGE_TYPE),
-    );
+    return await canvasPng(canvas);
   } finally {
     URL.revokeObjectURL(url);
   }

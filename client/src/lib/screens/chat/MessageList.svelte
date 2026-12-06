@@ -5,8 +5,9 @@
   import { isPending, type ChatMessage, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
+  import { t } from "$lib/i18n/index.svelte";
   import { copyText } from "$lib/platform/clipboard";
-  import { findText, rangeOver, selectRange } from "$lib/platform/selection";
+  import { findText, rangeOver, selectRange, tightRange } from "$lib/platform/selection";
   import { speech, speechKey } from "$lib/platform/speech.svelte";
   import { plainTextSharing, sharePlainText } from "$lib/services/sharedFiles";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
@@ -17,6 +18,7 @@
   import type { ModPlaced } from "$lib/data/modModels";
   import type { BlockExpansion } from "./blockExpansion.svelte";
   import ChatScroller from "./ChatScroller.svelte";
+  import { capture } from "./capture.svelte";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
   import Collapsible from "./blocks/Collapsible.svelte";
   import ChatSeparator from "./blocks/ChatSeparator.svelte";
@@ -31,6 +33,7 @@
   const PLACED_START = "";
   const PLACED_END = "\n";
   const REPLYABLE: ChatMessage["role"][] = ["user", "assistant"];
+  const AFTERWORD: ChatMessage["role"][] = ["notice", "hook", "notification", "info", "system", "usage", "session_info", "plugin_message"];
 
   interface Visibility {
     thinking: string;
@@ -69,11 +72,12 @@
     repliesBusy?: boolean;
     onResume?: ((resume: Resume) => void) | null;
     column?: boolean;
+    title?: string;
   }
 
   interface ReplyCommands {
     fork: (reply: ChatMessage) => void;
-    reply: (id: string) => void;
+    reply: (id: string, part: string | null) => void;
   }
 
   let {
@@ -106,6 +110,7 @@
     quoted = null,
     repliesBusy = false,
     onResume = null,
+    title = t("APP_NAME"),
   }: Props = $props();
 
   const modeFor = (role: ChatMessage["role"]) =>
@@ -129,16 +134,28 @@
 
   const speakKey = (item: ChatMessage) => speechKey(sessionId, item.id);
 
-  const endsReply = (item: ChatMessage, index: number) =>
-    item.role === "assistant" &&
-    !item.ephemeral &&
-    !!item.text.trim() &&
-    (visible[index + 1] ? visible[index + 1].role === "user" : !busy);
+  const replyEnds = $derived.by(() => {
+    const ends = new Set<number>();
+    let open = !busy;
+    for (let index = visible.length - 1; index >= 0; index--) {
+      const item = visible[index];
+      if (item.role === "user") {
+        open = true;
+      } else if (item.role === "assistant" && !item.ephemeral && item.text.trim()) {
+        if (open) ends.add(index);
+        open = false;
+      } else if (!AFTERWORD.includes(item.role)) {
+        open = false;
+      }
+    }
+    return ends;
+  });
 
   interface Picked {
     text: string;
     first: number;
     last: number;
+    range: Range;
   }
 
   let picked = $state<Picked | null>(null);
@@ -152,14 +169,14 @@
   const onselectionchange = () => {
     const selection = window.getSelection();
     const text = selection?.toString() ?? "";
-    const range = selection && !selection.isCollapsed && selection.rangeCount && text.trim() ? selection.getRangeAt(0) : null;
+    const range = selection && !selection.isCollapsed && selection.rangeCount && text.trim() ? tightRange(selection.getRangeAt(0)) : null;
     if (!range || !scroller?.holds(range.commonAncestorContainer)) {
       picked = null;
       return;
     }
     const first = visible.findIndex((item) => item.id === midOf(range.startContainer));
     const last = visible.findIndex((item) => item.id === midOf(range.endContainer));
-    picked = first >= 0 && last >= 0 ? { text, first, last } : null;
+    picked = first >= 0 && last >= 0 ? { text: text.trim(), first, last, range } : null;
   };
 
   const turnStart = (index: number) => {
@@ -177,10 +194,23 @@
     else speech.speakMarkdown(speakKey(item), item.text);
   };
 
-  const lastReplyAt = $derived(visible.findLastIndex((item, index) => endsReply(item, index)));
+  const takeArmed = () => {
+    const chosen = armed;
+    armed = null;
+    return chosen;
+  };
+
+  const captureReply = (item: ChatMessage) => {
+    const chosen = takeArmed();
+    if (chosen && capture.openSelection(chosen.range, title)) return;
+    const row = rowOf(item);
+    if (row) capture.openRow(row, title);
+  };
+
+  const lastReplyAt = $derived(Math.max(-1, ...replyEnds));
 
   const replyOf = (item: ChatMessage, index: number): ReplyHandlers | null => {
-    if (!endsReply(item, index)) return null;
+    if (!replyEnds.has(index)) return null;
     const target = item.uuid;
     const last = index === lastReplyAt;
     const start = turnStart(index);
@@ -194,7 +224,8 @@
       onSpeak: speech.available ? () => toggleSpeech(item) : null,
       onFork: replies && item.beforeCompaction === null && (item.uuid || last) ? () => replies.fork(item) : null,
       forkReady: !repliesBusy,
-      onReply: replies && target ? () => replies.reply(target) : null,
+      onReply: replies && target ? () => replies.reply(target, takeArmed()?.text ?? null) : null,
+      onCapture: () => captureReply(item),
     };
   };
 
