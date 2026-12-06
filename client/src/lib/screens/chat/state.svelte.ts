@@ -1,7 +1,7 @@
 import { tick } from "svelte";
 import type { ApiRetry } from "$lib/data/apiRetry";
 import { chatListFor } from "$lib/data/chatList.svelte";
-import { joined } from "$lib/data/format";
+import { formatTokens, joined } from "$lib/data/format";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 import {
@@ -160,6 +160,7 @@ interface SideChat {
   streaming: boolean;
 }
 import { i18n, t } from "$lib/i18n/index.svelte";
+import { undoNotice } from "$lib/ui/undoNotice.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { createAgentsApi } from "$lib/services/agentsApi";
@@ -285,6 +286,7 @@ export class ChatState {
   autoCompact = $state(true);
   readonly taskTools = new Map<string, string>();
   compactWindow = $state<number | null>(null);
+  compactNoticeAnswered = $state(true);
   requestBytes = $state<number | null>(null);
   mediaBytes = $state<number | null>(null);
   pendingToolIds = $state<string[]>([]);
@@ -518,6 +520,12 @@ export class ChatState {
   readonly effectiveAccount = $derived(this.accountOverride || this.account);
   readonly effectivePermissionMode = $derived(this.permissionOverride || this.permissionMode);
   readonly effectiveStreamTokens = $derived(this.streamingOverride ?? this.streamTokens);
+  readonly loweredCompact = $derived.by(() => {
+    if (this.agent || !this.autoCompact || this.compactWindow !== null || this.compactNoticeAnswered) return null;
+    const model = this.capabilities?.models.find((item) => item.id === this.effectiveModel);
+    if (!model?.contextWindow || !model.compactAt || model.compactSet) return null;
+    return model.compactAt * 2 < model.contextWindow ? { at: model.compactAt, window: model.contextWindow } : null;
+  });
 
   #http = createHttp(() => this.environment);
   #sessions = createSessionsApi(this.#http);
@@ -1639,6 +1647,12 @@ export class ChatState {
     this.#pushGeneration({ model: model || this.model });
   }
 
+  async answerLoweredCompact(window: number | null) {
+    this.compactNoticeAnswered = true;
+    await this.#settings.update({ compact_notice_answered: true, ...(window !== null ? { auto_compact_window: window } : {}) });
+    if (window !== null) undoNotice.offer(t("COMPACT_KEPT", formatTokens(window)), () => this.#settings.update({ auto_compact_window: null }));
+  }
+
   setEffort(effort: string) {
     this.onOverrides?.({ effort });
     this.effortOverride = effort;
@@ -2062,6 +2076,7 @@ export class ChatState {
       this.streamTokens = snapshot.streaming;
       this.autoCompact = snapshot.autoCompact;
       this.compactWindow = snapshot.autoCompactWindow;
+      this.compactNoticeAnswered = snapshot.compactNoticeAnswered;
       this.modsState = snapshot.modSurfaces !== true ? "off" : snapshot.persistentSessions ? "ready" : "needs_persistent";
       if (snapshot.modSurfaces === false) this.mods.applyState(emptyModState());
       this.list?.applySettings(snapshot);

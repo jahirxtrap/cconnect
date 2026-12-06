@@ -194,7 +194,7 @@ SETTINGS: dict[str, CliSettingDef] = {
         json_key="autoCompactWindow",
         default=None,
         type=int,
-        description="Context size, in tokens, at which a conversation compacts; unset follows the model's window",
+        description="Context size, in tokens, at which a conversation compacts; unset lets Claude Code pick per model, near 400K on 1M models",
         minimum=100_000,
         maximum=1_000_000,
     ),
@@ -312,16 +312,24 @@ def _valid(value: Any, expected: type) -> bool:
     return isinstance(value, expected) and (expected is bool or not isinstance(value, bool))
 
 
-def compact_basis() -> str:
-    """The settings the CLI's auto-compact threshold follows, as one comparable string."""
-    data = _read()
+def _model_windows(data: dict) -> dict[str, Any]:
     per_model = data.get("modelSettings")
-    windows = {
+    return {
         model: entry.get("autoCompactWindow")
         for model, entry in (per_model.items() if isinstance(per_model, dict) else [])
         if isinstance(entry, dict) and "autoCompactWindow" in entry
     }
-    return json.dumps([data.get("autoCompactEnabled"), data.get("autoCompactWindow"), windows], sort_keys=True)
+
+
+def model_windows() -> dict[str, Any]:
+    """The auto-compact sizes set for one model each, by model id."""
+    return _model_windows(_read())
+
+
+def compact_basis() -> str:
+    """The settings the CLI's auto-compact threshold follows, as one comparable string."""
+    data = _read()
+    return json.dumps([data.get("autoCompactEnabled"), data.get("autoCompactWindow"), _model_windows(data)], sort_keys=True)
 
 
 def _stored(key: str) -> Any:

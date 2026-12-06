@@ -51,4 +51,5 @@ SETTINGS: dict[str, SettingDef] = {
     "memory_reserve": SettingDef(2048, int, "Megabytes of memory kept free: below it the idle chats let go of their processes, oldest first, and a turn that would start one runs on its own"),
     "mod_surfaces": SettingDef(True, bool, "Show what mods report in every chat, and the panes and band they draw in a persistent one through the CLI's internal UI protocol, which can change between versions; off, only the lines the transcript keeps"),
     "default_category": SettingDef("", str, "Category a new chat is filed into; empty leaves it out of every category"),
+    "compact_notice_answered": SettingDef(False, bool, "Whether the notice that Claude Code compacts 1M models near 400K, with no size set, was answered"),
 }

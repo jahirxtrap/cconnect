@@ -15,7 +15,7 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
   import { type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
-  import { isArchive } from "$lib/data/format";
+  import { formatTokens, isArchive } from "$lib/data/format";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { isPreviewable } from "$lib/data/previewKind";
@@ -682,9 +682,18 @@
         />
       {/key}
     </div>
-    {#if notices || chat.mods.toasts.length || rewindNotice || chat.rewindShortfall}
+    {#if notices || chat.mods.toasts.length || rewindNotice || chat.rewindShortfall || chat.loweredCompact}
       <FloatDock stacked>
         {@render notices?.()}
+        {#if chat.loweredCompact}
+          {@const lowered = chat.loweredCompact}
+          <NoticeCard
+            text={t("COMPACT_LOWERED", formatTokens(lowered.at), formatTokens(lowered.window))}
+            actionLabel={t("COMPACT_KEEP", formatTokens(lowered.window))}
+            onAction={() => void chat.answerLoweredCompact(lowered.window)}
+            onDismiss={() => void chat.answerLoweredCompact(null)}
+          />
+        {/if}
         {#if chat.rewindShortfall}
           {@const shortfall = chat.rewindShortfall}
           <NoticeCard

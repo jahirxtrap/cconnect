@@ -49,6 +49,7 @@ export interface ModelOption {
   ultracode: boolean;
   contextWindow: number | null;
   compactAt: number | null;
+  compactSet: boolean;
   fastMode: boolean;
   autoMode: boolean;
 }
@@ -114,6 +115,7 @@ interface ModelWire {
   ultracode?: boolean;
   context_window?: number | null;
   compact_at?: number | null;
+  compact_set?: boolean;
   fast_mode?: boolean;
   auto_mode?: boolean;
 }
@@ -254,6 +256,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
           ultracode: model.ultracode === true,
           contextWindow: model.context_window ?? null,
           compactAt: model.compact_at ?? null,
+          compactSet: model.compact_set === true,
           fastMode: model.fast_mode === true,
           autoMode: model.auto_mode === true,
         })),

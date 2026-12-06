@@ -41,6 +41,7 @@ export interface SettingsSnapshot {
   autoCompactWindow: number | null;
   autoCompactWindowMin: number | null;
   autoCompactWindowMax: number | null;
+  compactNoticeAnswered: boolean;
   instructionFiles: string | null;
   subagentEffort: string;
   blockOutsideWrites: boolean;
@@ -90,6 +91,7 @@ export interface SettingsPatch {
   always_thinking?: boolean;
   auto_compact?: boolean;
   auto_compact_window?: number | null;
+  compact_notice_answered?: boolean;
   instruction_files?: string | null;
   subagent_effort?: string;
   block_outside_writes?: boolean;
@@ -188,6 +190,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   autoCompactWindow: configured(wire, "auto_compact_window", "number"),
   autoCompactWindowMin: boundOf(wire, "auto_compact_window", "minimum"),
   autoCompactWindowMax: boundOf(wire, "auto_compact_window", "maximum"),
+  compactNoticeAnswered: effectiveBool(wire, "compact_notice_answered", false),
   instructionFiles: wire.instruction_files ? effectiveStr(wire, "instruction_files", "") : null,
   subagentEffort: effectiveStr(wire, "subagent_effort", ""),
   blockOutsideWrites: effectiveBool(wire, "block_outside_writes", false),

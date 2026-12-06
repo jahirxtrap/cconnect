@@ -416,6 +416,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
         ]
     if accounts.provider_for(resolved):
         return []
+    own_windows = cli_settings.model_windows()
     return [
         {
             "id": entry["value"],
@@ -426,6 +427,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
             "ultracode": ultracode_available(info) and _XHIGH in _supported(entry),
             "context_window": _windows.get(entry["value"]),
             "compact_at": _compact_at(resolved, entry.get("resolvedModel") or entry["value"]),
+            "compact_set": (entry.get("resolvedModel") or entry["value"]) in own_windows,
             "fast_mode": bool(entry.get("supportsFastMode")),
             "auto_mode": bool(entry.get("supportsAutoMode")),
         }
