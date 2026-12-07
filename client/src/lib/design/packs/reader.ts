@@ -1,3 +1,4 @@
+import { fileNameOf } from "$lib/data/paths";
 import type { BackgroundEffects } from "../backgrounds";
 import { traitsOf } from "./fontTraits";
 import type {
@@ -89,7 +90,7 @@ export const slugOf = (name: string): string =>
 export const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
 const baseOf = (path: string): string => {
-  const name = path.slice(path.lastIndexOf("/") + 1);
+  const name = fileNameOf(path);
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
 };

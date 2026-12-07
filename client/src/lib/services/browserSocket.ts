@@ -1,5 +1,5 @@
 import type { ElementPick } from "$lib/data/pickedElements";
-import { videoDecodable, type StreamInfo } from "$lib/ui/frameSurface";
+import { streamInfoOf, videoDecodable, type StreamInfo } from "$lib/ui/frameSurface";
 import { http } from "./http";
 import { ReconnectingSocket } from "./socket";
 
@@ -79,11 +79,7 @@ export const browserLink = (hooks: BrowserHooks, viewport: () => BrowserViewport
     },
     onMessage: (data) => {
       if (data.type === "stream") {
-        hooks.onStream({
-          codec: (data.codec as string) ?? "",
-          width: (data.width as number) ?? 0,
-          height: (data.height as number) ?? 0,
-        });
+        hooks.onStream(streamInfoOf(data));
         return;
       }
       if (data.type === "picked") {

@@ -1,4 +1,5 @@
 import { plainLines } from "$lib/markdown/render";
+import { fileNameOf } from "./paths";
 import { previewKindOf } from "./previewKind";
 import { readableText, splitElements, type PickedElement } from "./pickedElements";
 import { unwrapPastes } from "./pastedText";
@@ -32,8 +33,6 @@ const sharedPath = (mention: string): string | null => {
 const isMentionLine = (line: string) =>
   line.startsWith("@") && line.split(" @").every((part) => sharedPath(part) !== null);
 
-const basename = (value: string) => value.split("/").pop() ?? value;
-
 export const userContent = (
   message: Pick<ChatMessage, "text" | "attachments" | "images">,
   profile: Profile,
@@ -45,7 +44,7 @@ export const userContent = (
   let body = split.text;
 
   const push = (path: string, url: string) => {
-    const name = basename(path);
+    const name = fileNameOf(path);
     (previewKindOf(name) === "image" ? media : files).push({ path, url, name });
   };
 
@@ -65,7 +64,7 @@ export const userContent = (
         for (const raw of line.split(" @")) {
           const path = sharedPath(raw);
           if (path === null) continue;
-          const name = basename(path);
+          const name = fileNameOf(path);
           const url = downloadUrl(path, profile);
           if (previewKindOf(name) === "image") {
             const fallback = images[imageIndex];

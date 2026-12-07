@@ -1,3 +1,5 @@
+import { isTouch } from "./index";
+
 export const EDITABLE = "input, textarea, [contenteditable]";
 
 export const SELECTABLE = `${EDITABLE}, .selectable`;
@@ -84,13 +86,38 @@ export const tightenSelection = () => {
   if (moved) selectRange(tight);
 };
 
-export const holdSelection = () => {
+interface Cover {
+  held: Range | null;
+}
+
+const covers: Cover[] = [];
+
+const takeSelection = (): Range | null => {
   const selection = document.getSelection();
-  if (!selection || selection.isCollapsed || !selection.rangeCount || matches(document.activeElement, EDITABLE)) return;
+  if (!isTouch || !selection || selection.isCollapsed || !selection.rangeCount || matches(document.activeElement, EDITABLE)) {
+    return null;
+  }
   const held = selection.getRangeAt(0).cloneRange();
   selection.removeAllRanges();
+  return held;
+};
+
+const putSelection = (held: Range) => {
+  const now = document.getSelection();
+  if (now && !now.isCollapsed) return;
+  if (held.startContainer.isConnected && held.endContainer.isConnected) selectRange(held);
+};
+
+export const coverSelection = (): (() => void) => {
+  const cover: Cover = { held: takeSelection() };
+  covers.push(cover);
   return () => {
-    if (held.startContainer.isConnected && held.endContainer.isConnected) selectRange(held);
+    const index = covers.indexOf(cover);
+    if (index < 0) return;
+    covers.splice(index, 1);
+    const above = covers[index];
+    if (above) above.held = cover.held;
+    else if (cover.held) putSelection(cover.held);
   };
 };
 

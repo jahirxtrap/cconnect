@@ -19,6 +19,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import FileDiff from "@lucide/svelte/icons/file-diff";
   import { projectFilePath } from "$lib/data/models";
+  import { fileNameOf } from "$lib/data/paths";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { copyText } from "$lib/platform/clipboard";
@@ -141,7 +142,7 @@
 
 <FilePreview
   url={projectFileUrl(projectKey, path)}
-  filename={path.split("/").at(-1) ?? path}
+  filename={fileNameOf(path)}
   databaseFile={{ project: projectKey, path }}
   {embedded}
   extraActions={[

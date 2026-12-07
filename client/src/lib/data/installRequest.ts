@@ -1,4 +1,5 @@
 import { decodeBase64 } from "./base64";
+import { pathName } from "./paths";
 
 export const INSTALL_LINK = "cconnect://install/";
 const CURSOR_MCP_LINK = "cursor://anysphere.cursor-deeplink/mcp/install";
@@ -179,4 +180,4 @@ export const installTarget = (request: InstallRequest): string => {
 };
 
 export const skillName = (request: { source: string; path: string }): string =>
-  (request.path || request.source.replace(/\.git$/, "")).replace(EDGE_SLASHES, "").split("/").pop() ?? request.source;
+  pathName(request.path || request.source.replace(/\.git$/, "")) ?? request.source;

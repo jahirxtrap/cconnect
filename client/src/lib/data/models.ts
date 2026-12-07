@@ -1,3 +1,4 @@
+import { pathName } from "./paths";
 import { flag, number, text, type Wire } from "./wire";
 
 export interface ProjectInfo {
@@ -86,9 +87,6 @@ export const parseCategory = (raw: Wire): ChatCategory => ({
 const PROJECT_KEY_SEPARATOR = /[^A-Za-z0-9]/g;
 
 export const projectKeyOf = (path: string): string => path.replace(PROJECT_KEY_SEPARATOR, "-");
-
-export const pathName = (path: string | null | undefined): string | null =>
-  path?.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || null;
 
 export const projectLabel = (project: ProjectInfo): string =>
   project.name ?? pathName(project.path) ?? project.projectKey;

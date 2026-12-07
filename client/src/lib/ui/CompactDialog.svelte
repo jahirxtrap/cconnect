@@ -12,7 +12,6 @@
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { navigation } from "$lib/app/navigation.svelte";
-  import { holdSelection } from "$lib/platform/selection";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { viewportScrollbar } from "./scrollbar";
 
@@ -48,7 +47,6 @@
 
   $effect(() => pushDismiss(() => onDismiss()));
   $effect(holdTitleBarCover);
-  $effect(holdSelection);
 </script>
 
 <Dialog.Root open onOpenChange={(open) => !open && onDismiss()}>

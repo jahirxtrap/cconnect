@@ -5,6 +5,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { holdFocus, keepFocus } from "./keepFocus";
   import { TOOLTIP_CLASS } from "./menuSurface";
+  import { TOUCH_TIP_MS } from "./motion";
   import TouchTip from "./TouchTip.svelte";
 
   interface Props {
@@ -15,7 +16,6 @@
 
   const { label, text, onSeen = null }: Props = $props();
 
-  const TOUCH_HIDE_MS = 2500;
   const HALF = 2;
   const ICON_SIZE = 18;
   const BUTTON_CLASS =
@@ -42,7 +42,7 @@
     }
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     touchTip = { x: box.left + box.width / HALF, top: box.top, bottom: box.bottom };
-    hideTimer = setTimeout(hide, TOUCH_HIDE_MS);
+    hideTimer = setTimeout(hide, TOUCH_TIP_MS);
   };
 
   const onOpenChange = (value: boolean) => {

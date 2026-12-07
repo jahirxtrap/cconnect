@@ -4,7 +4,6 @@
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { holdSelection } from "$lib/platform/selection";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS, MENU_ITEM_CLASS } from "$lib/ui/menuSurface";
   import Pressable from "$lib/ui/Pressable.svelte";
@@ -75,7 +74,6 @@
 
   $effect(() => pushDismiss(() => onDismiss()));
   $effect(holdTitleBarCover);
-  $effect(holdSelection);
 </script>
 
 <Dialog.Root open onOpenChange={(value) => !value && onDismiss()}>

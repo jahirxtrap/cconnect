@@ -11,6 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from loguru import logger
 from pydantic import TypeAdapter, ValidationError
 
+from core.access import key_matches
 from middleware.public_auth import ws_bearer_ok
 
 SEND_BACKLOG = 50_000
@@ -81,6 +82,17 @@ async def opening_message(ws: WebSocket) -> Optional[dict]:
     except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         return None
     if not isinstance(opening, dict):
+        await refuse(ws)
+        return None
+    return opening
+
+
+async def keyed_opening(ws: WebSocket) -> Optional[dict]:
+    """The opening message of a socket that must carry the security key, or None once it is refused."""
+    opening = await opening_message(ws)
+    if opening is None:
+        return None
+    if not key_matches(str(opening.get("key") or "")):
         await refuse(ws)
         return None
     return opening

@@ -22,6 +22,7 @@
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { projectNameOf } from "$lib/data/models";
   import { compareNames, compareText, formatSize, isArchive, visibleName } from "$lib/data/format";
+  import { fileNameOf, parentPath } from "$lib/data/paths";
   import {
     FILE_KINDS,
     fileKindOf,
@@ -43,7 +44,7 @@
     type SharedEntry,
   } from "$lib/services/sharedApi";
   import {
-    downloadShared,
+    downloadAllShared,
     openSharedExternally,
     saveSharedItemsAs,
     shareAllShared,
@@ -236,7 +237,7 @@
   const entryLabel = (path: string, name: string) =>
     projectKeys.has(path) ? projectNameOf(projects, path) : name;
 
-  const pathLabel = (target: string) => entryLabel(target, target.split("/").pop() ?? "");
+  const pathLabel = (target: string) => entryLabel(target, fileNameOf(target));
 
   const crumbPath = $derived(archive === null ? path : [archive, archiveDir].filter(Boolean).join("/"));
   const crumbLabel = $derived(ceiling ? projectNameOf(projects, ceiling) : null);
@@ -270,9 +271,9 @@
     if (!target || compact) return;
     navigation.sharedTarget = null;
     untrack(() => {
-      const name = target.split("/").pop() ?? "";
+      const name = fileNameOf(target);
       const opening = isArchive(visibleName(name));
-      path = target.split("/").slice(0, -1).join("/");
+      path = parentPath(target);
       archive = opening ? target : null;
       archiveDir = "";
       searching = false;
@@ -527,7 +528,7 @@
   };
 
   const saveEntries = (items: SharedEntry[]) => {
-    items.map(sourceOf).forEach((file) => void downloadShared(file.url, file.name));
+    void downloadAllShared(items.map(sourceOf));
     finishWith(items);
   };
 
@@ -592,7 +593,7 @@
       archive,
       members: items.map((entry) => innerChild(entry.name)),
       base: archiveDir,
-      stem: archiveStem(visibleName(archive.split("/").pop() ?? archive)),
+      stem: archiveStem(visibleName(fileNameOf(archive))),
     };
   };
 
@@ -1219,11 +1220,11 @@
     <PopupMenu
       open={actionsMenu}
       onOpenChange={(value) => (actionsMenu = value)}
-      label={t("MORE")}
+      label={t("MORE_OPTIONS")}
       side="top"
     >
       {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("MORE")} class={BAR_ACTION_CLASS} {...props}>
+        <TooltipIconButton label={t("MORE_OPTIONS")} class={BAR_ACTION_CLASS} {...props}>
           <EllipsisVertical />
         </TooltipIconButton>
       {/snippet}

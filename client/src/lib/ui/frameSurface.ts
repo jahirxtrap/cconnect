@@ -4,6 +4,12 @@ export interface StreamInfo {
   height: number;
 }
 
+export const streamInfoOf = (data: Record<string, unknown>): StreamInfo => ({
+  codec: (data.codec as string) ?? "",
+  width: (data.width as number) ?? 0,
+  height: (data.height as number) ?? 0,
+});
+
 export const videoDecodable = typeof VideoDecoder !== "undefined";
 
 interface FrameContext {

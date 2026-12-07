@@ -1,6 +1,6 @@
 import DOMPurify, { type Config } from "dompurify";
 import type { Profile } from "$lib/services/backend.svelte";
-import { canvasPng } from "$lib/services/imageSize";
+import { canvasPng, drawnImage, vectorBlob } from "$lib/services/imageSize";
 
 export interface DrawingSource {
   svg: () => string;
@@ -10,7 +10,6 @@ export interface DrawingSource {
 
 const OUTSIDE = /url\(\s*['"]?\s*(?!#)|@import/i;
 const EXPORT_SCALE = 2;
-const VECTOR_TYPE = "image/svg+xml";
 const REFERENCE = /url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g;
 const PIXELS = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/;
 const LINKS = new Set(["href", "xlink:href"]);
@@ -101,17 +100,6 @@ export const drawingImage = async (svg: SVGSVGElement): Promise<Blob> => {
   copy.setAttribute("width", String(width));
   copy.setAttribute("height", String(height));
   if (!copy.hasAttribute("font-family")) copy.setAttribute("font-family", getComputedStyle(svg).fontFamily);
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: VECTOR_TYPE }));
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(width * EXPORT_SCALE);
-    canvas.height = Math.ceil(height * EXPORT_SCALE);
-    canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await canvasPng(canvas);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const markup = vectorBlob(new XMLSerializer().serializeToString(copy));
+  return canvasPng(await drawnImage(markup, () => [width * EXPORT_SCALE, height * EXPORT_SCALE]));
 };

@@ -10,6 +10,7 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
+  import { parentPath } from "$lib/data/paths";
   import { slugOf } from "$lib/design/packs/reader";
   import { t } from "$lib/i18n/index.svelte";
   import {
@@ -53,7 +54,8 @@
   const texts = $derived(CUSTOM_TEXTS[kind]);
   const scopes = $derived(CUSTOM_SCOPES.filter((option) => folders[option] !== null));
   const stem = $derived(slugOf(name));
-  const directory = $derived(initial?.file?.includes("/") ? initial.file.slice(0, initial.file.lastIndexOf("/") + 1) : "");
+  const initialFolder = $derived(parentPath(initial?.file ?? ""));
+  const directory = $derived(initialFolder ? `${initialFolder}/` : "");
 
   const path = $derived.by(() => {
     const folder = folders[scope] ?? "";

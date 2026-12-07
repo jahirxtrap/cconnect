@@ -134,7 +134,8 @@ def _wait_running() -> None:
     with suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             ["tailscale", "wait", "--timeout", f"{_TAILSCALE_WAIT}s"],
-            capture_output=True, text=True, timeout=_TAILSCALE_WAIT + _STOP_TIMEOUT,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=_TAILSCALE_WAIT + _STOP_TIMEOUT,
         )
 
 
@@ -180,7 +181,9 @@ def _require_tailscale() -> dict:
     if state in _SIGNED_OUT:
         _abort("Tailscale is not signed in. Run 'tailscale up', then try again.")
     if state == "Stopped":
-        subprocess.run(["tailscale", "up"], capture_output=True, text=True, timeout=60)
+        subprocess.run(
+            ["tailscale", "up"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60
+        )
         status = _tailscale_status()
     return status
 

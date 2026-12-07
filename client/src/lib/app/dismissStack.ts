@@ -1,3 +1,4 @@
+import { coverSelection } from "$lib/platform/selection";
 import { pendingRewind, pushEntry, replaceEntry, rewind } from "./historyLedger";
 
 type Handler = () => void;
@@ -5,6 +6,11 @@ type Handler = () => void;
 interface Layer {
   handler: Handler;
   modal: boolean;
+}
+
+interface LayerOptions {
+  modal?: boolean;
+  covering?: boolean;
 }
 
 const stack: Layer[] = [];
@@ -21,9 +27,10 @@ const settle = () => {
   if (extra > 0) rewind(extra);
 };
 
-export const pushDismiss = (handler: Handler, { modal = true }: { modal?: boolean } = {}) => {
+export const pushDismiss = (handler: Handler, { modal = true, covering = true }: LayerOptions = {}) => {
   const layer = { handler, modal };
   const reuse = surplus() > 0;
+  const uncover = covering ? coverSelection() : undefined;
   stack.push(layer);
   const entry = { dismiss: stack.length };
   if (reuse) replaceEntry(entry, window.location.href);
@@ -32,6 +39,7 @@ export const pushDismiss = (handler: Handler, { modal = true }: { modal?: boolea
     const index = stack.lastIndexOf(layer);
     if (index < 0) return;
     stack.splice(index, 1);
+    uncover?.();
     if (settling) return;
     settling = true;
     queueMicrotask(settle);

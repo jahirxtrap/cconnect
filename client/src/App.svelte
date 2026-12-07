@@ -144,11 +144,6 @@
   });
 
   $effect(() => {
-    void navigation.route;
-    getSelection()?.removeAllRanges();
-  });
-
-  $effect(() => {
     if (serverDefaults.revision > 0) tabs.refreshDefaults();
   });
 

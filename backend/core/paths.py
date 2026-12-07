@@ -20,6 +20,12 @@ if not INSTALLED:
 
 HOME_DATA_DIR = Path.home() / ".cconnect" / "data"
 
+CLAUDE_FOLDER = ".claude"
+_CLAUDE_CONFIG_DIR = os.environ.get("CLAUDE_CONFIG_DIR")
+CLAUDE_HOME = Path(_CLAUDE_CONFIG_DIR) if _CLAUDE_CONFIG_DIR else Path.home() / CLAUDE_FOLDER
+CLAUDE_JSON = (Path(_CLAUDE_CONFIG_DIR) if _CLAUDE_CONFIG_DIR else Path.home()) / ".claude.json"
+CLAUDE_INSTALLED_PLUGINS = CLAUDE_HOME / "plugins" / "installed_plugins.json"
+
 DATA_DIR = Path(
     os.environ.get("CCONNECT_DATA_DIR") or (HOME_DATA_DIR if INSTALLED else BACKEND_DIR / "data")
 )

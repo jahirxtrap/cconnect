@@ -7,6 +7,7 @@
   import { keyboardNavigation } from "./keyboardNavigation.svelte";
   import { ON_MEDIA_CLASS } from "./mediaFrame";
   import { TOOLTIP_CLASS } from "./menuSurface";
+  import { TOUCH_TIP_MS } from "./motion";
   import { LONG_PRESS_MS, NEUTRAL_PRESS_CLASS } from "./press";
   import TouchTip from "./TouchTip.svelte";
 
@@ -48,7 +49,6 @@
   const MEDIA_CLASS = `${ON_MEDIA_CLASS} enabled:hover:bg-white/15`;
   const INHERIT_CLASS = `enabled:hover:bg-hover ${NEUTRAL_PRESS_CLASS}`;
   const PRESS_SLOP = 10;
-  const TOUCH_HIDE_MS = 1500;
   const HALF = 2;
 
   const SIZE_CLASS = /(^|\s)(size|w|h)-\S+/;
@@ -123,7 +123,7 @@
       longPressed = true;
       touchTip = { x: box.left + box.width / HALF, top: box.top, bottom: box.bottom };
       if (hideTimer !== null) clearTimeout(hideTimer);
-      hideTimer = setTimeout(hideTouchTip, TOUCH_HIDE_MS);
+      hideTimer = setTimeout(hideTouchTip, TOUCH_TIP_MS);
     }, LONG_PRESS_MS);
   };
 

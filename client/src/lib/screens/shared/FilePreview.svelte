@@ -7,6 +7,7 @@
   import type { PreviewLinks, PreviewRequest } from "$lib/app/navigation.svelte";
   import type { DatabaseFileSource } from "$lib/data/databaseModels";
   import type { DrawingSource } from "$lib/markdown/drawing";
+  import { fileNameOf, parentPath } from "$lib/data/paths";
   import { extensionOf, previewKindOf, readsAsText, type PreviewKind } from "$lib/data/previewKind";
   import { wikiLinks } from "$lib/markdown/render";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
@@ -307,8 +308,8 @@
     const path = relative;
     if (!path) return;
     const watch = new SharedWatch();
-    const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    const name = path.slice(path.lastIndexOf("/") + 1);
+    const folder = parentPath(path);
+    const name = fileNameOf(path);
     let signature: string | null = null;
     watch.connect();
     watch.watch(folder);

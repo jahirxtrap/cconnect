@@ -125,9 +125,9 @@
 </script>
 
 {#snippet moreMenu()}
-  <PopupMenu open={menu} label={t("MORE")} onOpenChange={(open) => (menu = open)}>
+  <PopupMenu open={menu} label={t("MORE_OPTIONS")} onOpenChange={(open) => (menu = open)}>
     {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE")} {...props}>
+      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
         <EllipsisVertical />
       </TooltipIconButton>
     {/snippet}

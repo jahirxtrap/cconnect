@@ -220,8 +220,7 @@ def _claude_json(account_id: Optional[str]) -> Path:
     own = identity_file(account_id)
     if own.is_file() or config_dir(account_id):
         return own
-    configured = os.environ.get("CLAUDE_CONFIG_DIR")
-    return Path(configured) / ".claude.json" if configured else Path.home() / ".claude.json"
+    return paths.CLAUDE_JSON
 
 
 def _credentials(account_id: Optional[str]) -> dict:

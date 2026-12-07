@@ -446,7 +446,7 @@ def compress_entries(relpaths: list[str], fmt: str = "zip", name: Optional[str] 
             ]
             result = subprocess.run(
                 [_rar_tool(), "a", "-ep1", "-idq", str(target), *[str(item) for item in listed]],
-                cwd=str(parent), capture_output=True, text=True,
+                cwd=str(parent), capture_output=True, text=True, encoding="utf-8", errors="replace",
             )
         if result.returncode != 0:
             target.unlink(missing_ok=True)

@@ -1,4 +1,5 @@
 import { unzlibSync } from "fflate";
+import { fileNameOf } from "$lib/data/paths";
 
 export interface FontTraits {
   weight: string;
@@ -86,7 +87,7 @@ const fromTables = (tables: Tables): FontTraits | null => {
 };
 
 const fromName = (file: string): FontTraits => {
-  const name = file.slice(file.lastIndexOf("/") + 1).toLowerCase();
+  const name = fileNameOf(file).toLowerCase();
   const weight = VARIABLE_NAME.test(name)
     ? VARIABLE_RANGE
     : String(WEIGHT_WORDS.find(([pattern]) => pattern.test(name))?.[1] ?? DEFAULT_TRAITS.weight);

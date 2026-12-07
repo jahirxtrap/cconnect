@@ -4,8 +4,8 @@ export interface AndroidDownloadsBridge {
   enqueue: (url: string, filename: string, headersJson: string) => string;
   cancel: (id: string) => void;
   saveAs: (url: string, filename: string, headersJson: string) => string;
-  share: (url: string, filename: string, headersJson: string) => void;
-  open: (url: string, filename: string, headersJson: string) => void;
+  share: (url: string, filename: string, headersJson: string) => string;
+  open: (url: string, filename: string, headersJson: string) => string;
   openSaved: (id: string) => boolean;
   saveData: (filename: string, base64: string) => string;
   saveDataAs: (filename: string, base64: string) => string;

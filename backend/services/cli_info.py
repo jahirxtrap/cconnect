@@ -247,7 +247,7 @@ def _folder_stamp(folder: Path) -> tuple:
 def _stamp() -> tuple:
     from services import accounts
 
-    roots = (accounts.primary_dir(), Path(DEFAULT_CWD) / ".claude")
+    roots = (accounts.primary_dir(), Path(DEFAULT_CWD) / paths.CLAUDE_FOLDER)
     return (
         cli_manager.cli_stamp(),
         tuple(_stat(root / name) for root in roots for name in _CONFIG_FILES),

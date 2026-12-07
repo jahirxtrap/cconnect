@@ -1,4 +1,4 @@
-import { canvasPng } from "$lib/services/imageSize";
+import { pngOf } from "$lib/services/imageSize";
 import { isDesktop, isTauri } from "./index";
 import { tightenSelection } from "./selection";
 
@@ -32,23 +32,6 @@ export const copyText = async (text: string): Promise<boolean> => {
     return true;
   } catch {
     return legacyCopy(text);
-  }
-};
-
-const pngOf = async (image: Blob): Promise<Blob> => {
-  if (image.type === "image/png") return image;
-  const url = URL.createObjectURL(image);
-  try {
-    const element = new Image();
-    element.src = url;
-    await element.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = element.naturalWidth;
-    canvas.height = element.naturalHeight;
-    canvas.getContext("2d")?.drawImage(element, 0, 0);
-    return await canvasPng(canvas);
-  } finally {
-    URL.revokeObjectURL(url);
   }
 };
 

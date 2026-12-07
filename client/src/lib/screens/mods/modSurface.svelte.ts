@@ -31,6 +31,7 @@ import {
 import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { settings } from "$lib/data/settings.svelte";
+import { NOTICE_MS } from "$lib/ui/motion";
 import { ModClients } from "./modClients.svelte";
 
 export interface ModPort {
@@ -64,7 +65,6 @@ class BandState {
 
 export const band = new BandState();
 
-const TOAST_MS = 4000;
 const REPLY_MS = 15000;
 
 type Hooked = "probing" | boolean;
@@ -372,7 +372,7 @@ export class ModSurface {
     for (const old of this.toasts.filter((item) => item.plugin === plugin)) this.dismissToast(old.id);
     const id = ++this.#toastId;
     this.toasts = [...this.toasts, { id, plugin, text }];
-    this.#timers.set(id, setTimeout(() => this.dismissToast(id), timeoutMs ?? TOAST_MS));
+    this.#timers.set(id, setTimeout(() => this.dismissToast(id), timeoutMs ?? NOTICE_MS));
   }
 
   dismissToast(id: number) {

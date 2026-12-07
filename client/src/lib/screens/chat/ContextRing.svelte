@@ -21,6 +21,7 @@
   import TouchTip from "$lib/ui/TouchTip.svelte";
   import { holdFocus, keepFocus } from "$lib/ui/keepFocus";
   import { TOOLTIP_CLASS } from "$lib/ui/menuSurface";
+  import { TOUCH_TIP_MS } from "$lib/ui/motion";
 
   interface Props {
     tokens: number;
@@ -37,7 +38,6 @@
 
   const SIZE = 20;
   const STROKE = 2.5;
-  const TOUCH_HIDE_MS = 2500;
   const HALF = 2;
   const PERCENT = 100;
   const ALERT_RATIO = ALERT_PERCENT / PERCENT;
@@ -84,7 +84,7 @@
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     touchTip = { x: box.left + box.width / HALF, top: box.top, bottom: box.bottom };
     if (hideTimer !== null) clearTimeout(hideTimer);
-    hideTimer = setTimeout(hide, TOUCH_HIDE_MS);
+    hideTimer = setTimeout(hide, TOUCH_TIP_MS);
   };
 
   const progress = $derived(usageRatio(tokens, limit));

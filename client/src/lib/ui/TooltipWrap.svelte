@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { isTouch } from "$lib/platform";
+  import { TOUCH_TIP_MS } from "./motion";
   import { LONG_PRESS_MS } from "./press";
   import TouchTip from "./TouchTip.svelte";
 
@@ -13,7 +14,6 @@
   const { label, class: className = "", children }: Props = $props();
 
   const PRESS_SLOP = 10;
-  const TOUCH_HIDE_MS = 1500;
   const HALF = 2;
 
   let tip = $state<{ x: number; top: number; bottom: number } | null>(null);
@@ -49,7 +49,7 @@
     clear();
     timer = setTimeout(() => {
       tip = anchor;
-      hideTimer = setTimeout(() => (tip = null), TOUCH_HIDE_MS);
+      hideTimer = setTimeout(() => (tip = null), TOUCH_TIP_MS);
     }, LONG_PRESS_MS);
   };
 

@@ -16,6 +16,7 @@
   import { agentUp } from "$lib/data/agentModels";
   import { type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, isArchive } from "$lib/data/format";
+  import { fileNameOf } from "$lib/data/paths";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { isPreviewable } from "$lib/data/previewKind";
@@ -1043,7 +1044,7 @@
       {#if item.attachments.length}
         <div class="{SCROLL_ROW_CLASS} mt-2 flex gap-1.5">
           {#each item.attachments as attachment (attachment)}
-            {@const name = attachment.split("/").pop() ?? attachment}
+            {@const name = fileNameOf(attachment)}
             <Chip
               {name}
               icon={isArchive(name) ? FolderArchive : FileIcon}

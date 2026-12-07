@@ -5,12 +5,12 @@ import os
 from typing import Literal, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Header, HTTPException, WebSocket
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Header, HTTPException, Request, WebSocket
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from core.access import key_matches
-from core.responses import FILE_HEADERS, api_response
+from core.responses import FILE_HEADERS, api_response, file_response
 from core.ws import stream_watch
 from services import agent_registry, agent_sessions, agents, categories, chat_list, terminal
 from services.acp_peer import AcpError
@@ -129,11 +129,11 @@ async def catalog_icon(url: str):
 
 
 @router.get("/agents/{agent_id}/icon")
-def agent_icon(agent_id: str):
+def agent_icon(agent_id: str, request: Request):
     found = agents.icon_file(agent_id)
     if found is None:
         raise HTTPException(status_code=404, detail="not found")
-    return FileResponse(found, media_type=SVG, headers=FILE_HEADERS)
+    return file_response(request, found, media_type=SVG)
 
 
 @router.post("/agents/{agent_id}/install")

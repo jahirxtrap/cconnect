@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from core.access import key_matches
 from core.responses import api_response
-from core.ws import opening_message, refuse, send_event
+from core.ws import keyed_opening, send_event
 from services import adb, device_screen, device_tools, devices, project_files, shared, terminal
 from services.devices import hub
 from services.iphone_screen import IphoneScreen
@@ -269,11 +269,7 @@ async def open_logcat(serial: str, x_security_key: str = Header("")):
 
 @router.websocket("/devices/ws")
 async def devices_ws(ws: WebSocket):
-    opening = await opening_message(ws)
-    if opening is None:
-        return
-    if not key_matches(str(opening.get("key") or "")):
-        await refuse(ws)
+    if await keyed_opening(ws) is None:
         return
     queue = hub.subscribe()
 
@@ -314,11 +310,8 @@ def _dispatch(session: Screen, payload: dict) -> None:
 
 @router.websocket("/devices/{serial}/screen")
 async def device_screen_ws(ws: WebSocket, serial: str):
-    opening = await opening_message(ws)
+    opening = await keyed_opening(ws)
     if opening is None:
-        return
-    if not key_matches(str(opening.get("key") or "")):
-        await refuse(ws)
         return
     session: Optional[Screen] = None
     viewer: asyncio.Queue = asyncio.Queue()

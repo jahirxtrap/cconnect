@@ -17,7 +17,7 @@ export class MenuDrill {
   readonly current = $derived(this.levels.at(-1) ?? null);
 
   open(text: string, children: Snippet, footer: Snippet | undefined, value: () => string | undefined) {
-    const release = pushDismiss(() => this.back());
+    const release = pushDismiss(() => this.back(), { covering: false });
     this.levels = [...this.levels, { text, children, footer, value, release }];
   }
 

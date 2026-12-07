@@ -164,10 +164,10 @@
         menuOpen = value;
         if (value) void refresh();
       }}
-      label={t("MORE")}
+      label={t("MORE_OPTIONS")}
     >
       {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("MORE")} {...props}>
+        <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
           <EllipsisVertical />
         </TooltipIconButton>
       {/snippet}

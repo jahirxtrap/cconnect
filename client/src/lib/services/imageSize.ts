@@ -59,6 +59,34 @@ export const canvasPng = (canvas: HTMLCanvasElement): Promise<Blob> =>
 const encoded = (canvas: HTMLCanvasElement, type: string, fallback: Blob): Promise<Blob> =>
   new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ?? fallback), type, JPEG_QUALITY));
 
+const canvasOf = (image: CanvasImageSource, width: number, height: number): HTMLCanvasElement => {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width);
+  canvas.height = Math.ceil(height);
+  canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+};
+
+export const drawnImage = async (
+  file: Blob,
+  size: (image: HTMLImageElement) => [number, number],
+): Promise<HTMLCanvasElement> => {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return canvasOf(image, ...size(image));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+export const pngOf = async (image: Blob): Promise<Blob> =>
+  image.type === LOSSLESS_TYPE
+    ? image
+    : canvasPng(await drawnImage(image, (decoded) => [decoded.naturalWidth, decoded.naturalHeight]));
+
 const vectorSize = (root: Element): [number, number] | null => {
   const absolute = (name: string) => {
     const value = root.getAttribute(name);
@@ -78,21 +106,11 @@ const vectorStill = async (file: Blob, limit: number, side: ScaledSide, type: st
   if (!size) return file;
   const [width, height] = size;
   const scale = limit / sideIn(side, width, height);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width * scale);
-  canvas.height = Math.ceil(height * scale);
+  const target: [number, number] = [Math.ceil(width * scale), Math.ceil(height * scale)];
   if (!root.hasAttribute("viewBox")) root.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  root.setAttribute("width", String(canvas.width));
-  root.setAttribute("height", String(canvas.height));
-  const url = URL.createObjectURL(vectorBlob(new XMLSerializer().serializeToString(svg)));
-  const image = new Image();
-  image.src = url;
-  try {
-    await image.decode();
-    canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  root.setAttribute("width", String(target[0]));
+  root.setAttribute("height", String(target[1]));
+  const canvas = await drawnImage(vectorBlob(new XMLSerializer().serializeToString(svg)), () => target);
   return encoded(canvas, type ?? LOSSLESS_TYPE, file);
 };
 
@@ -106,10 +124,7 @@ export const scaledImage = async (file: Blob, limit: number, side: ScaledSide = 
     return file;
   }
   const scale = Math.min(1, limit / measured);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(bitmap.width * scale);
-  canvas.height = Math.ceil(bitmap.height * scale);
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const canvas = canvasOf(bitmap, bitmap.width * scale, bitmap.height * scale);
   bitmap.close();
   return encoded(canvas, type ?? (file.type === JPEG_TYPE ? JPEG_TYPE : LOSSLESS_TYPE), file);
 };

@@ -83,7 +83,7 @@
             {t("REWIND_UNTRACKED")}
           {:else if preview.canRewind}
             <span class="text-green">+{preview.insertions}</span>
-            <span class="text-red">−{preview.deletions}</span>
+            <span class="text-red">-{preview.deletions}</span>
             <span>• {t("REWIND_FILES_COUNT", preview.filesChanged.length)}</span>
             {#if target.untracked}
               <span>• {t("REWIND_UNTRACKED_MORE")}</span>

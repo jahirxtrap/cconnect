@@ -7,26 +7,22 @@ from fastapi import APIRouter, Body, Header, WebSocket, WebSocketDisconnect
 
 from core.access import key_matches
 from core.responses import api_response
-from core.ws import opening_message, refuse, send_event
+from core.ws import keyed_opening, refuse, send_event
 from services import terminal
 
 router = APIRouter(tags=["terminal"])
 
 
-def _unlocked(key: str) -> bool:
-    return key_matches(key)
-
-
 @router.get("/terminal/sessions")
 def list_sessions(x_security_key: str = Header("")):
-    if not _unlocked(x_security_key):
+    if not key_matches(x_security_key):
         return api_response(status=403)
     return api_response(data=terminal.listing())
 
 
 @router.post("/terminal/sessions")
 async def open_session(body: dict = Body(default={}), x_security_key: str = Header("")):
-    if not _unlocked(x_security_key):
+    if not key_matches(x_security_key):
         return api_response(status=403)
     requested = body.get("cwd")
     try:
@@ -43,7 +39,7 @@ async def open_session(body: dict = Body(default={}), x_security_key: str = Head
 
 @router.delete("/terminal/sessions/{session_id}")
 def close_session(session_id: str, x_security_key: str = Header("")):
-    if not _unlocked(x_security_key):
+    if not key_matches(x_security_key):
         return api_response(status=403)
     if not terminal.close(session_id):
         return api_response(status=404)
@@ -52,10 +48,10 @@ def close_session(session_id: str, x_security_key: str = Header("")):
 
 @router.websocket("/terminal/sessions/{session_id}/ws")
 async def terminal_ws(ws: WebSocket, session_id: str):
-    opening = await opening_message(ws)
+    opening = await keyed_opening(ws)
     if opening is None:
         return
-    term = terminal.get(session_id) if _unlocked(str(opening.get("key") or "")) else None
+    term = terminal.get(session_id)
     if term is None:
         await refuse(ws)
         return

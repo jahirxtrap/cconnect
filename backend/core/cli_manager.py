@@ -82,7 +82,9 @@ def cli_version(path: Optional[str]) -> Optional[str]:
     if not path:
         return None
     try:
-        result = subprocess.run([path, "-v"], capture_output=True, text=True, timeout=15)
+        result = subprocess.run(
+            [path, "-v"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout.strip() or None
@@ -161,7 +163,9 @@ def update_cli(source: Optional[str] = None, custom_path: Optional[str] = None) 
         return {"ok": False, "message": "No CLI resolved for the current source."}
     before = cli_version(path)
     try:
-        result = subprocess.run([path, "update"], capture_output=True, text=True, timeout=180)
+        result = subprocess.run(
+            [path, "update"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         return {"ok": False, "message": str(exc)}
     output = (result.stdout + result.stderr).strip()

@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { fileNameOf, parentPath } from "$lib/data/paths";
 import { backend, type Profile } from "./backend.svelte";
 import { relativeFromUrl, type SharedEntry } from "./sharedApi";
 import { SharedWatch } from "./sharedWatch.svelte";
@@ -80,9 +81,8 @@ const locate = (url: string): Spot | null => {
   const profile = backend.sharedProfileOf(url);
   const path = relativeFromUrl(url, profile);
   if (!path) return null;
-  const cut = path.lastIndexOf("/");
-  const folder = cut < 0 ? "" : path.slice(0, cut);
-  return { key: `${profile?.id ?? ""}|${folder}`, folder, name: path.slice(cut + 1), profile };
+  const folder = parentPath(path);
+  return { key: `${profile?.id ?? ""}|${folder}`, folder, name: fileNameOf(path), profile };
 };
 
 export const awaitSharedFile = (url: string, arrive: () => void): (() => void) => {

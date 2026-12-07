@@ -22,7 +22,7 @@ SUPPORTED_CLI = release.SUPPORTED_CLI
 
 CLAUDE_PROJECTS_DIR = os.environ.get(
     "CLAUDE_PROJECTS_DIR",
-    str(Path.home() / ".claude" / "projects"),
+    str(paths.CLAUDE_HOME / "projects"),
 )
 
 RESTART_EXIT_CODE = 42

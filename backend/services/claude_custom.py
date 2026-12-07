@@ -5,6 +5,7 @@ from typing import Any, Optional
 
 import yaml
 
+from core import paths
 from core.display import home_relative
 from core.slugs import slug
 from services import claude_assets, cli_info, cli_settings
@@ -45,8 +46,8 @@ def _same(first: Path, second: Path) -> bool:
 
 
 def _roots(cwd: Optional[str]) -> dict[str, Optional[Path]]:
-    user = claude_assets.CLAUDE_DIR
-    project = Path(claude_assets.project_folder(cwd)) / user.name
+    user = paths.CLAUDE_HOME
+    project = Path(claude_assets.project_folder(cwd)) / paths.CLAUDE_FOLDER
     return {_USER: user, _PROJECT: None if _same(project, user) else project}
 
 

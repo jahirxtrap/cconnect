@@ -242,7 +242,7 @@ def _cpu_name() -> str | None:
         if sys.platform == "darwin":
             result = subprocess.run(
                 ["sysctl", "-n", "machdep.cpu.brand_string"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
             )
             return result.stdout.strip() or None
         for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():

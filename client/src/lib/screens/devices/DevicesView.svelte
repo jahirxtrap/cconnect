@@ -37,6 +37,7 @@
   } from "$lib/data/deviceModels";
   import { formatList, formatSize, joined } from "$lib/data/format";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { fileNameOf } from "$lib/data/paths";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -83,12 +84,9 @@
     ios: AppleIcon,
   };
   const RETRIED_STATES = new Set([DEVICE_UNTRUSTED, DEVICE_OFFLINE]);
-  const PATH_SEPARATORS = /[\\/]/;
 
   const api = createDevicesApi(() => backend.active);
   const gate = new KeyGate();
-
-  const fileName = (path: string) => path.split(PATH_SEPARATORS).at(-1) ?? path;
 
   let pairing = $state(false);
   let signingOpen = $state(false);
@@ -176,7 +174,7 @@
     busy = true;
     const path = await run((key) => api.screenshot(device.serial, key));
     busy = false;
-    if (path) await downloadShared(downloadUrl(path, profile), fileName(path));
+    if (path) await downloadShared(downloadUrl(path, profile), fileNameOf(path));
   };
 
   const logcat = async (device: DeviceInfo) => {

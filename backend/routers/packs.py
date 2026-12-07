@@ -1,11 +1,11 @@
 import mimetypes
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Query, WebSocket
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket
+from fastapi.responses import Response
 
 from core.access import key_matches
-from core.responses import FILE_HEADERS, api_response
+from core.responses import FILE_HEADERS, api_response, file_response
 from core.ws import stream_watch
 from services import attachments, packs
 from services.pack_format import MIME, PackFormatError
@@ -30,11 +30,11 @@ def fetch_pack(url: str):
 
 
 @router.get("/packs/{name}")
-async def download_pack(name: str):
+async def download_pack(name: str, request: Request):
     target = packs.file_of(name)
     if target is None:
         raise HTTPException(status_code=404, detail="not found")
-    return FileResponse(target, media_type=MIME, filename=name, headers=FILE_HEADERS)
+    return file_response(request, target, media_type=MIME, filename=name)
 
 
 @router.delete("/packs/{name}")

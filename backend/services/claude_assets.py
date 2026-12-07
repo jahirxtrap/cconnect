@@ -15,13 +15,12 @@ import httpx
 import yaml
 
 from core import paths
-from core.config import DEFAULT_CWD
+from core.config import CLAUDE_PROJECTS_DIR, DEFAULT_CWD
 from core.display import joined
 from services import accounts, asset_icons, claude_manage, cli_settings
 
-CLAUDE_DIR = Path.home() / ".claude"
-SKILLS_DIR = CLAUDE_DIR / "skills"
-_PLUGINS_DIR = CLAUDE_DIR / "plugins"
+SKILLS_DIR = paths.CLAUDE_HOME / "skills"
+_PLUGINS_DIR = paths.CLAUDE_INSTALLED_PLUGINS.parent
 KNOWN_MARKETPLACES = _PLUGINS_DIR / "known_marketplaces.json"
 _PLUGIN_META_DIR = Path(".claude-plugin")
 _CATALOG_FILE = _PLUGIN_META_DIR / "marketplace.json"
@@ -30,14 +29,12 @@ _LOCAL_MARKETPLACES = (_FILE_MARKETPLACE, "directory")
 _MARKETPLACE_ROOT = "."
 _RELATIVE_SOURCE = "./"
 LOCAL_MARKETPLACE = "skills-dir"
-_CHAT_MODS_DIR = CLAUDE_DIR / "dev-mods"
+_CHAT_MODS_DIR = paths.CLAUDE_HOME / "dev-mods"
 _MANIFEST = _PLUGIN_META_DIR / "plugin.json"
 _HOOKS_FILE = "hooks/hooks.json"
 _PROJECT_KEY_RE = re.compile(r"^[A-Za-z0-9-]+$")
-_CLAUDE_JSON = Path.home() / ".claude.json"
-_SETTINGS_FILE = CLAUDE_DIR / "settings.json"
+_SETTINGS_FILE = paths.CLAUDE_HOME / "settings.json"
 _SETTINGS_LOCAL_FILE = "settings.local.json"
-_INSTALLED_PLUGINS = _PLUGINS_DIR / "installed_plugins.json"
 _ENGINE = "claude-code"
 _KEYCHAIN = sys.platform == "darwin"
 _MCP_USER_SOURCE = "user"
@@ -49,7 +46,7 @@ _BUNDLE_SUFFIXES = (".mcpb", ".dxt")
 _BUNDLE_URL = "https://"
 _BUNDLE_MANIFEST = "manifest.json"
 _BUNDLE_RECORDS = "*.metadata.json"
-_MCP_AUTH_CACHE = CLAUDE_DIR / "mcp-needs-auth-cache.json"
+_MCP_AUTH_CACHE = paths.CLAUDE_HOME / "mcp-needs-auth-cache.json"
 _SIGN_IN_TIMEOUT = 5.0
 _SIGN_IN_PING = {"jsonrpc": "2.0", "id": 0, "method": "ping"}
 _SIGN_IN_ACCEPT = {"http": "application/json, text/event-stream", "sse": "text/event-stream"}
@@ -343,7 +340,7 @@ def _local_plugins(taken: set[str], enabled: dict) -> list[dict]:
 
 
 def list_plugins() -> list[dict]:
-    installed = _read_json(_INSTALLED_PLUGINS).get("plugins", {})
+    installed = _read_json(paths.CLAUDE_INSTALLED_PLUGINS).get("plugins", {})
     enabled = _enabled_plugins()
     known = known_marketplaces()
     markets: dict[str, _Marketplace] = {}
@@ -381,7 +378,7 @@ def plugin_root(plugin: str) -> Path | None:
     name, _, marketplace = plugin.partition("@")
     if marketplace == LOCAL_MARKETPLACE:
         return next((Path(item["install_path"]) for item in _local_plugins(set(), {}) if item["name"] == name), None)
-    installs = _read_json(_INSTALLED_PLUGINS).get("plugins", {}).get(plugin)
+    installs = _read_json(paths.CLAUDE_INSTALLED_PLUGINS).get("plugins", {}).get(plugin)
     if not isinstance(installs, list) or not installs:
         return None
     market = _marketplace(known_marketplaces().get(marketplace))
@@ -522,7 +519,7 @@ def _hook_entries(config: dict, source: str, plugin: dict | None = None) -> list
 
 
 def list_hooks(cwd: str | None = None) -> list[dict]:
-    project = Path(project_folder(cwd)) / CLAUDE_DIR.name
+    project = Path(project_folder(cwd)) / paths.CLAUDE_FOLDER
     items = []
     seen: set[Path] = set()
     for source, path in (
@@ -613,7 +610,7 @@ _REPO_MEMORIES = ("CLAUDE.md", "AGENTS.md")
 
 def _memory_file(scope: str, project_key: str, name: str) -> Path:
     if scope == "global":
-        return CLAUDE_DIR / "CLAUDE.md"
+        return paths.CLAUDE_HOME / "CLAUDE.md"
     if scope == "repo":
         root = _project_path(project_key)
         if root is None:
@@ -626,13 +623,13 @@ def _memory_file(scope: str, project_key: str, name: str) -> Path:
             raise ValueError("invalid project key")
         if not _MEMORY_NAME_RE.match(name or ""):
             raise ValueError("invalid memory name")
-        return CLAUDE_DIR / "projects" / project_key / "memory" / name
+        return Path(CLAUDE_PROJECTS_DIR) / project_key / "memory" / name
     raise ValueError("invalid scope")
 
 
 def list_memories(project_key: str | None) -> dict:
     out: dict = {"global": [], "project": []}
-    if (CLAUDE_DIR / "CLAUDE.md").is_file():
+    if (paths.CLAUDE_HOME / "CLAUDE.md").is_file():
         out["global"].append({"scope": "global", "name": "CLAUDE.md", "description": None})
     if project_key:
         root = _project_path(project_key)
@@ -640,7 +637,7 @@ def list_memories(project_key: str | None) -> dict:
             file = root / name
             if file.is_file():
                 out["project"].append({"scope": "repo", "name": name, "description": str(file)})
-        memory_dir = CLAUDE_DIR / "projects" / project_key / "memory"
+        memory_dir = Path(CLAUDE_PROJECTS_DIR) / project_key / "memory"
         if memory_dir.is_dir():
             for file in sorted(memory_dir.glob("*.md")):
                 meta = _skill_meta(file)
@@ -803,7 +800,7 @@ class DeclaredMcp:
 
 
 def _declared_mcp(folder: str) -> list[DeclaredMcp]:
-    config = _read_json(_CLAUDE_JSON)
+    config = _read_json(paths.CLAUDE_JSON)
     projects = config.get("projects")
     local = next(
         (entry for key, entry in projects.items() if isinstance(entry, dict) and _same_folder(key, folder)),
@@ -889,9 +886,9 @@ def _modified(path: Path) -> float:
 
 def mcp_tool_labels() -> dict[str, str]:
     global _tool_labels
-    version = tuple(_modified(path) for path in (_CLAUDE_JSON, _INSTALLED_PLUGINS, _SETTINGS_FILE))
+    version = tuple(_modified(path) for path in (paths.CLAUDE_JSON, paths.CLAUDE_INSTALLED_PLUGINS, _SETTINGS_FILE))
     if _tool_labels[0] != version:
-        connectors = _read_json(_CLAUDE_JSON).get(_CLAUDEAI_CONNECTED)
+        connectors = _read_json(paths.CLAUDE_JSON).get(_CLAUDEAI_CONNECTED)
         labels = {_MCP_TOOL_CHARS.sub("_", server.name): server.label for server in _declared_mcp(DEFAULT_CWD)}
         for name in connectors if isinstance(connectors, list) else []:
             if isinstance(name, str):

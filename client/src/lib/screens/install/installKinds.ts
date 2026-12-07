@@ -1,7 +1,7 @@
 import BotMessageSquare from "@lucide/svelte/icons/bot-message-square";
 import Package from "@lucide/svelte/icons/package";
 import { skillName, type InstallKind, type InstallRequest } from "$lib/data/installRequest";
-import { pathName } from "$lib/data/models";
+import { pathName } from "$lib/data/paths";
 import { CLAUDE_ICONS } from "$lib/screens/claude/ClaudeDetail.svelte";
 import type { IconSource } from "$lib/ui/icons";
 

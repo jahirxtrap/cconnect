@@ -1,7 +1,6 @@
 <script lang="ts">
   import Database from "@lucide/svelte/icons/database";
   import Download from "@lucide/svelte/icons/download";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plug from "@lucide/svelte/icons/plug";
   import Plus from "@lucide/svelte/icons/plus";
@@ -24,7 +23,6 @@
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { isTouch } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -38,7 +36,7 @@
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import RowMenu from "$lib/ui/RowMenu.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
@@ -196,18 +194,8 @@
 {/snippet}
 
 {#snippet treeMenu(target: TreeMenuTarget)}
-  <div class="absolute top-1 right-1 {isTouch || menuId === target.key ? '' : 'opacity-0 group-hover:opacity-100'}">
-    <PopupMenu
-      open={menuId === target.key}
-      onOpenChange={(open) => (menuId = open ? target.key : null)}
-      label={t("MORE_OPTIONS")}
-      align="end"
-    >
-      {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} class="size-6" {...props}>
-          <EllipsisVertical />
-        </TooltipIconButton>
-      {/snippet}
+  <div class="absolute top-1 right-1">
+    <RowMenu open={menuId === target.key} onOpenChange={(open) => (menuId = open ? target.key : null)}>
       {#if target.kind === "connection"}
         {@const connection = target.connection}
         <MenuItem icon={SquareCode} text={t("DATABASE_NEW_CONSOLE")} onclick={() => openConsole(connection)} />
@@ -236,7 +224,7 @@
           />
         {/each}
       {/if}
-    </PopupMenu>
+    </RowMenu>
   </div>
 {/snippet}
 

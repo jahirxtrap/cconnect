@@ -33,7 +33,7 @@
     if (!open) return;
     openCount += 1;
     const close = () => onDismiss();
-    const release = pushDismiss(close);
+    const release = pushDismiss(close, { covering: false });
     window.addEventListener(DISMISS_MENUS, close);
     return () => {
       openCount -= 1;

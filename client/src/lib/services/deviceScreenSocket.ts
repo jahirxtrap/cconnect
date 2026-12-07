@@ -1,5 +1,5 @@
 import { toDeviceFailure, toDeviceScreenState, type DeviceFailure, type DeviceScreenState } from "$lib/data/deviceModels";
-import { videoDecodable, type StreamInfo } from "$lib/ui/frameSurface";
+import { streamInfoOf, videoDecodable, type StreamInfo } from "$lib/ui/frameSurface";
 import type { Profile } from "./backend.svelte";
 import { ReconnectingSocket } from "./socket";
 
@@ -65,11 +65,7 @@ export const deviceScreenLink = (
       onBinary: hooks.onFrame,
       onMessage: (data) => {
         if (data.type === "stream") {
-          hooks.onStream({
-            codec: (data.codec as string) ?? "",
-            width: (data.width as number) ?? 0,
-            height: (data.height as number) ?? 0,
-          });
+          hooks.onStream(streamInfoOf(data));
         } else if (data.type === "state") {
           hooks.onConnected(true);
           hooks.onState(toDeviceScreenState(data));

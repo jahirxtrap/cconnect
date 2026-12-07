@@ -123,7 +123,7 @@
             align="end"
           >
             {#snippet triggerChild(props)}
-              <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
+              <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
                 <EllipsisVertical />
               </TooltipIconButton>
             {/snippet}

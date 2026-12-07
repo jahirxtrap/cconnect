@@ -121,6 +121,7 @@
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
   import { compareText, formatSeconds, joined, SEPARATOR } from "$lib/data/format";
   import { holdRefresh } from "$lib/data/inflight";
+  import { fileNameOf } from "$lib/data/paths";
   import { sessionIdPreview, sessionLabel } from "$lib/data/models";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -1325,8 +1326,8 @@
         <p class="mt-3 mb-1.5 text-label-lg text-accent">{t("REFERENCES")}</p>
         <div class="flex flex-col gap-1.5">
           {#each references as file (file)}
-            <CardPanel onclick={() => openSkillFile(skill, file, file.split("/").pop() ?? file)}>
-              <p class="text-body-md">{file.split("/").pop()}</p>
+            <CardPanel onclick={() => openSkillFile(skill, file, fileNameOf(file))}>
+              <p class="text-body-md">{fileNameOf(file)}</p>
               <p class="text-body-sm text-on-surface-variant">{file}</p>
             </CardPanel>
           {/each}

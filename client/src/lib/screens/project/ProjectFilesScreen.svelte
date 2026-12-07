@@ -17,6 +17,7 @@
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { compareText, isArchive, joined } from "$lib/data/format";
+  import { parentPath } from "$lib/data/paths";
   import { keepUnchanged } from "$lib/data/stableList";
   import { openFilePreview } from "$lib/app/filePreview";
   import { projectFilePath, projectLabel, type ProjectInfo } from "$lib/data/models";
@@ -526,8 +527,6 @@
   let logged = "";
   let synced = "";
 
-  const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
-
   const inRepo = (path: string, known: GitRepo[] | null) =>
     known === null ||
     path.includes(".git/") ||
@@ -584,7 +583,7 @@
     const targets =
       burst.truncated || !known.length || secret !== listedWith
         ? listed
-        : listed.filter((path) => burst.paths.some((changed) => folderOf(changed) === path));
+        : listed.filter((path) => burst.paths.some((changed) => parentPath(changed) === path));
     if (!targets.length) return;
     loading = !known.length;
     const run = ++listingRun;
@@ -868,7 +867,7 @@
     class="{ROW_CLASS} {current ? 'bg-surface-variant' : ''}"
   >
     <Icon size={16} class="shrink-0 text-on-surface-variant" />
-    {@render nameWithFolder(entry, folderOf(entry.path), entryClass(entry))}
+    {@render nameWithFolder(entry, parentPath(entry.path), entryClass(entry))}
   </Pressable>
 {/snippet}
 

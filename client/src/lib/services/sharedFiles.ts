@@ -179,7 +179,12 @@ const saveLoadedAs = async (filename: string, load: Load, url: string): Promise<
   });
 };
 
-const androidSave = (bridge: AndroidDownloadsBridge, filename: string, url: string, start: () => string | Promise<string>) =>
+const androidTransfer = (
+  bridge: AndroidDownloadsBridge,
+  filename: string,
+  url: string,
+  start: () => string | Promise<string>,
+) =>
   transfers.download(
     filename,
     async (onProgress, signal, keep) => {
@@ -195,25 +200,25 @@ const base64Of = async (blob: Blob): Promise<string> => encodeBase64(new Uint8Ar
 
 export const downloadShared = (url: string, filename: string) => {
   const bridge = androidDownloads();
-  if (bridge) return androidSave(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)));
+  if (bridge) return androidTransfer(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)));
   return saveLoaded(filename, fromUrl(url), url, (blob) => saveBlob(blob, filename));
 };
 
 export const saveFileToDownloads = (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
-  if (bridge) return androidSave(bridge, filename, "", async () => bridge.saveData(filename, await base64Of(blob)));
+  if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveData(filename, await base64Of(blob)));
   return saveLoaded(filename, fromBlob(blob), "", (data) => saveBlob(data, filename));
 };
 
 export const saveSharedAs = (url: string, filename: string) => {
   const bridge = androidDownloads();
-  if (bridge) return androidSave(bridge, filename, url, () => bridge.saveAs(url, filename, headersJson(url)));
+  if (bridge) return androidTransfer(bridge, filename, url, () => bridge.saveAs(url, filename, headersJson(url)));
   return saveLoadedAs(filename, fromUrl(url), url);
 };
 
 export const saveFileAs = (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
-  if (bridge) return androidSave(bridge, filename, "", async () => bridge.saveDataAs(filename, await base64Of(blob)));
+  if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveDataAs(filename, await base64Of(blob)));
   return saveLoadedAs(filename, fromBlob(blob), "");
 };
 
@@ -301,7 +306,7 @@ export const shareAllShared = async (items: SharedItem[]) => {
 export const shareShared = async (url: string, filename: string) => {
   const bridge = androidDownloads();
   if (bridge) {
-    bridge.share(url, filename, headersJson(url));
+    await androidTransfer(bridge, filename, url, () => bridge.share(url, filename, headersJson(url)));
     return;
   }
   let blob: Blob | null = null;
@@ -328,10 +333,10 @@ const externalTab = (filename: string, blob: Blob): string => {
   return URL.createObjectURL(new Blob([`<!doctype html>${page.documentElement.outerHTML}`], { type: HTML_TYPE }));
 };
 
-const openData = async (filename: string, blob: Blob): Promise<boolean> => {
+const openData = async (filename: string, blob: Blob): Promise<string | null> => {
   if (!isTauri) {
     window.open(externalTab(filename, blob), "_blank", "noopener");
-    return true;
+    return "";
   }
   try {
     const { mkdir, BaseDirectory } = await import("@tauri-apps/plugin-fs");
@@ -339,22 +344,21 @@ const openData = async (filename: string, blob: Blob): Promise<boolean> => {
     await mkdir("cconnect", { baseDir: BaseDirectory.Temp, recursive: true });
     await writeBlob(target, blob, { baseDir: BaseDirectory.Temp });
     const { tempDir, join } = await import("@tauri-apps/api/path");
-    const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(await join(await tempDir(), target));
-    return true;
+    const path = await join(await tempDir(), target);
+    return (await openSavedFile(path)) ? path : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
-export const openSharedExternally = async (url: string, filename: string) => {
+export const openSharedExternally = (url: string, filename: string) => {
   const bridge = androidDownloads();
-  if (bridge) {
-    bridge.open(url, filename, headersJson(url));
-    return;
-  }
-  const blob = await fetchShared(url);
-  if (blob && !(await openData(filename, blob))) openExternal(url);
+  if (bridge) return androidTransfer(bridge, filename, url, () => bridge.open(url, filename, headersJson(url)));
+  return saveLoaded(filename, fromUrl(url), url, async (blob) => {
+    const opened = await openData(filename, blob);
+    if (opened === null) openExternal(url);
+    return opened ?? "";
+  });
 };
 
 export const openFileExternally = async (filename: string, blob: Blob) => {

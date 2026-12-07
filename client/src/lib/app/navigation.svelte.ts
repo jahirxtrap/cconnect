@@ -3,8 +3,9 @@ import { dismissTop } from "$lib/app/dismissStack";
 import { advance, landed, pushEntry, replaceEntry, retreat } from "$lib/app/historyLedger";
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
-import { isTauri } from "$lib/platform";
+import { isTauri, isTouch } from "$lib/platform";
 import { layout } from "$lib/platform/layout.svelte";
+import { coverSelection } from "$lib/platform/selection";
 
 export const ROUTES = [
   "/settings",
@@ -68,6 +69,8 @@ class Navigation {
 
   readonly previewOverlay = $derived(this.preview !== null && !this.previewPane);
 
+  readonly chatCovered = $derived(this.route !== "/" || this.previewOverlay);
+
   endPreview() {
     this.preview = null;
     this.previewPane = false;
@@ -107,6 +110,15 @@ class Navigation {
       retreat();
       return true;
     };
+
+    $effect(() => {
+      if (this.chatCovered) return coverSelection();
+    });
+
+    $effect(() => {
+      void this.route;
+      if (!isTouch) getSelection()?.removeAllRanges();
+    });
 
     $effect(() => {
       const onPopState = () => {

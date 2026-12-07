@@ -12,6 +12,7 @@
     type ComponentElement,
     type InteractionData,
   } from "$lib/data/chatModels";
+  import { fileNameOf } from "$lib/data/paths";
   import { severityTone } from "$lib/data/usageWindows";
   import { sessionColorLabel, sessionColorOf, sessionColorOptions } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
@@ -75,7 +76,7 @@
 
   const fileNames = (element: ComponentElement) =>
     picked(element.id)
-      .map((path) => path.split("/").pop() ?? path)
+      .map(fileNameOf)
       .join(", ");
 
   const PICKER_ROW =

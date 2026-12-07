@@ -181,7 +181,7 @@
 >
   {#snippet buttons()}
     {#if !request}
-      <Button onclick={onDismiss}>{t("CLOSE")}</Button>
+      <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
     {:else}
       <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
       <Button enabled={!busy && !loading && (request.kind !== "agent" || !!agent)} onclick={() => void install()}>

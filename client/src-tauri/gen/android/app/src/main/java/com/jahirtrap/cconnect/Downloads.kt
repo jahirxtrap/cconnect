@@ -33,6 +33,7 @@ private class Progress(val id: String) {
 }
 
 private const val SAVED_LIMIT = 50
+private const val CACHE_FOLDER = "shared"
 
 class Downloads(
     private val activity: Activity,
@@ -116,20 +117,12 @@ class Downloads(
     }
 
     @JavascriptInterface
-    fun share(url: String, filename: String, headersJson: String) {
-        workers.execute {
-            val file = fetchToCache(url, filename, headersJson) ?: return@execute
-            sendFile(file, filename)
-        }
-    }
+    fun share(url: String, filename: String, headersJson: String): String =
+        start { progress -> cacheFrom(url, filename, headersJson, progress)?.also { sendFile(File(it), filename) } }
 
     @JavascriptInterface
-    fun open(url: String, filename: String, headersJson: String) {
-        workers.execute {
-            val file = fetchToCache(url, filename, headersJson) ?: return@execute
-            openFile(file, filename)
-        }
-    }
+    fun open(url: String, filename: String, headersJson: String): String =
+        start { progress -> cacheFrom(url, filename, headersJson, progress)?.also { openFile(File(it), filename) } }
 
     @JavascriptInterface
     fun shareData(filename: String, base64: String) {
@@ -141,13 +134,10 @@ class Downloads(
 
     @JavascriptInterface
     fun shareText(text: String) {
-        runCatching {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, text)
-            }
-            activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        choose(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        })
     }
 
     @JavascriptInterface
@@ -159,7 +149,7 @@ class Downloads(
     }
 
     private fun cacheData(filename: String, base64: String): File? = runCatching {
-        dedup(File(activity.cacheDir, "shared"), filename).apply { writeBytes(Base64.decode(base64, Base64.NO_WRAP)) }
+        dedup(File(activity.cacheDir, CACHE_FOLDER), filename).apply { writeBytes(Base64.decode(base64, Base64.NO_WRAP)) }
     }.getOrNull()
 
     private fun openFile(file: File, filename: String) {
@@ -190,13 +180,21 @@ class Downloads(
 
     private fun viewSaved(target: String): Boolean = runCatching {
         val uri = if (target.startsWith("content://")) Uri.parse(target) else sharedUri(File(target))
+        view(uri, activity.contentResolver.getType(uri) ?: mimeOf(target))
+    }.getOrDefault(false)
+
+    private fun view(uri: Uri, type: String): Boolean = runCatching {
         val view = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, activity.contentResolver.getType(uri) ?: mimeOf(target))
+            setDataAndType(uri, type)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         activity.startActivity(view)
         true
     }.getOrDefault(false)
+
+    private fun choose(send: Intent) {
+        runCatching { activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 
     private fun pump(stream: InputStream, out: OutputStream, progress: Progress, host: String) {
         val buffer = ByteArray(BUFFER_SIZE)
@@ -213,32 +211,26 @@ class Downloads(
 
     private fun sendFile(file: File, filename: String) {
         runCatching {
-            val send = Intent(Intent.ACTION_SEND).apply {
+            choose(Intent(Intent.ACTION_SEND).apply {
                 type = mimeOf(filename)
                 putExtra(Intent.EXTRA_STREAM, sharedUri(file))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            })
         }
     }
 
-    private fun viewFile(file: File, filename: String): Boolean = runCatching {
-        val view = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(sharedUri(file), mimeOf(filename))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        activity.startActivity(view)
-        true
-    }.getOrDefault(false)
+    private fun viewFile(file: File, filename: String): Boolean = view(sharedUri(file), mimeOf(filename))
 
     private fun sharedUri(file: File): Uri =
         FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
 
-    private fun fetchToCache(url: String, filename: String, headersJson: String): File? = runCatching {
-        val file = dedup(File(activity.cacheDir, "shared"), filename)
-        open(url, headersJson).use { stream -> file.outputStream().use { stream.copyTo(it) } }
-        file
-    }.getOrNull()
+    private fun cacheFrom(url: String, filename: String, headersJson: String, progress: Progress): String? {
+        val file = dedup(File(activity.cacheDir, CACHE_FOLDER), filename)
+        return fetchInto(url, headersJson, progress) { copy ->
+            file.outputStream().use(copy)
+            file.absolutePath
+        }
+    }
 
     private fun connect(url: String, headersJson: String) = (URL(url).openConnection() as HttpURLConnection).apply {
         headersOf(headersJson).forEach { (name, value) -> setRequestProperty(name, value) }
@@ -246,8 +238,6 @@ class Downloads(
         connectTimeout = 30_000
         readTimeout = 30_000
     }
-
-    private fun open(url: String, headersJson: String): InputStream = connect(url, headersJson).inputStream
 
     private fun writeToDownloads(filename: String, copy: (OutputStream) -> Unit): String? = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

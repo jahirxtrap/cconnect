@@ -120,9 +120,8 @@ def version_refused() -> set[str]:
 
 
 def _plugin_install_info(plugin: str) -> tuple[str | None, str | None]:
-    path = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
     try:
-        installs = json.loads(path.read_text(encoding="utf-8")).get("plugins", {}).get(plugin)
+        installs = json.loads(paths.CLAUDE_INSTALLED_PLUGINS.read_text(encoding="utf-8")).get("plugins", {}).get(plugin)
     except (OSError, ValueError):
         return None, None
     if not isinstance(installs, list) or not installs:
@@ -447,7 +446,7 @@ def mcp_set_enabled(name: str, enabled: bool) -> dict:
             _enable(name)
         return result
     try:
-        servers = json.loads((Path.home() / ".claude.json").read_text(encoding="utf-8")).get("mcpServers", {})
+        servers = json.loads(paths.CLAUDE_JSON.read_text(encoding="utf-8")).get("mcpServers", {})
     except (OSError, json.JSONDecodeError):
         servers = {}
     cfg = servers.get(name)
