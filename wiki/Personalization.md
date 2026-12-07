@@ -25,22 +25,13 @@ to make one is in the [[Packs]].
 A search box finds any option by name or by its value, wherever it lives, and
 takes you to it. A **Privacy** section decides what leaves the machine: remote
 control from claude.ai, commit co-authorship, session upload, how much the CLI
-sends to Anthropic and its error reports. Below **Full**, the CLI lists only the
-model families, without versions. The backend
-also updates itself from here, and on desktop the local server is started,
-restarted or stopped from the same place. On the desktop Settings opens in the
-centre beside your chats, the same as Claude, Monitor, Shared and Notes.
+sends to Anthropic and its error reports. The backend also updates itself from
+here, and on desktop the local server is started, restarted or stopped from the
+same place.
 
-The desktop app draws its own title bar: the server the chat list shows, the
-search for chats, screens and actions (`Ctrl K`), the uploads and downloads in
-progress as a dropdown with the same rows as the transfers panel, the app update
-when there is one, and the window buttons. On macOS the system's own window
-buttons stay on the left. Over a file preview, a dialog or anything else that
-covers the window, the bar stays on top with only the logo and the window
-buttons. In a window narrow enough for the phone layout the bar
-keeps only the logo and the window buttons, and the app looks as it does on a
-phone: the web app, Android and that narrow window keep the server at the top of
-the chat list and the floating transfers panel.
+The desktop app has its own title bar: a search for chats, screens and actions
+(`Ctrl K`), the transfers in progress, the app update when there is one, and the
+window buttons.
 
 The app comes in ten languages — English, Spanish, Brazilian Portuguese, French,
 German, Italian, Japanese, Simplified Chinese, Korean and Russian — and follows
@@ -48,13 +39,12 @@ the system's unless you pick one under **Language**.
 
 ## Staying current
 
-The app and the backend declare which versions of each other — and of the
-Claude CLI — they support. When something falls behind, a notice in the chat
-takes you straight to the right place: the app's own update (with its
-changelog), the server requirement, or the CLI update button. On the desktop and
-Android the app also tells you once when a new version of it is out, and on the
-desktop a download button appears in the title bar that fetches it and offers
-to install it. Release notes
+When the app, the server or the Claude CLI falls behind, a notice in the chat
+takes you straight to the right update. On the desktop and Android a notice in
+the chat also tells you when a new version of the app is out: on the desktop its
+**Update** downloads and installs it, as the title bar does, and on Android it
+takes you to Settings → About. When the download is ready, the title bar's update
+menu opens for a moment with **Install**. Release notes
 for both CConnect and Claude Code are readable in the app, and **Report a
 problem** in Settings → About opens a GitHub issue with the app, system, server
 and CLI versions already filled in. Settings → Recovery
@@ -69,6 +59,4 @@ The desktop app can show on your Discord profile what you are working on: the
 action, the elapsed time of the turn, the model, the environment, the project
 folder or the chat title. Each piece is a switch of its own and everything is
 off until you turn the integration on — the content of the messages never goes
-out, at any setting. It talks to the Discord desktop client over its local
-socket, so nothing leaves the machine and there is nothing to publish while it
-is off.
+out, at any setting.

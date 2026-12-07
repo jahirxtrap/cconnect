@@ -46,10 +46,8 @@ runs the installed `cconnect` command, found on its own or at a path you give.
 Choose the mode — local, tailnet only, a Tailscale Funnel or Caddy — and with
 **Start on launch** on it launches the server when the app opens, showing its
 status and, in public mode, the URL and token to connect with. Once the server
-is up it adds itself to Environments as Local server, with the token and the
-security key when the mode needs them, unless an environment already points at
-it; a token or key that changed is updated there instead. It only manages a
-server it started; if one is already running, it steps aside.
+is up it adds itself to Environments as Local server. If a server is already
+running, it leaves it alone.
 
 ## Connecting
 
@@ -75,20 +73,12 @@ environments list itself stays open, so there's always a way back.
 
 ## Web app
 
-The desktop UI also runs in the browser — the same code, nothing to install.
-It's a plain static site, so it can be hosted anywhere and opened from any
-browser.
-
-Because the page is served over HTTPS, the browser only lets it reach a backend
-over **HTTPS/WSS**, so it pairs with either mode that terminates TLS:
+The desktop UI also runs in the browser at https://app.cconnect.dev/, with
+nothing to install. It reaches a backend over HTTPS only, so it pairs with
 `cconnect expose tailnet` for a backend only your tailnet can reach, with no
 token to paste, or `cconnect expose tailscale` for the public Funnel, with its
-token. (For that reason the environment form on web offers only HTTPS; the
-native apps keep plain HTTP for local backends.) Updating is just a reload. It
-is hosted at https://app.cconnect.dev/.
+token.
 
 It can also be installed, and then it opens in its own window without the
-browser bar. **Install app** in Settings → About opens the browser's own
-install dialog on Chrome and Edge; on the iPhone there is no such dialog, and no
-way to open one, so it shows the two steps instead: the share button in Safari's
-own bar, then *Add to Home Screen*. The entry disappears once it is installed.
+browser bar: **Install app** in Settings → About on Chrome and Edge; on the
+iPhone, the share button in Safari, then *Add to Home Screen*.

@@ -51,10 +51,9 @@ The config form takes the same JSON as an entry of `.mcp.json`:
 site that already offers one gets *Add to CConnect* by changing the start of its link.
 
 The dialog lists every environment variable and header the link brings, ready to fill in before
-installing, so a link can leave an API key empty for the user to type. The server goes into the
-user configuration of the Claude Code install of the environment picked in the dialog, the active one
-unless you choose another, the same as adding it from the Claude screen, and one with the same name
-is replaced after a notice.
+installing, so a link can leave an API key empty for the user to type. The server is added to the
+environment picked in the dialog, the same as adding it from the Claude screen, and one with the
+same name is replaced after a notice.
 
 ---
 
@@ -81,10 +80,8 @@ https git URL, `path` the folder inside it (left out when the skill is the whole
 `ref` the branch or tag when it is not the default one. A folder's address on GitHub works on its
 own too, so a link can be made by copying it from the browser.
 
-The CConnect server downloads only that folder and copies it to `~/.claude/skills/<folder name>`,
-leaving out `.git` and any symbolic link, so a skill cannot point at files on the server's machine.
-One with the same name is replaced after a notice, and a local plugin of that name is never
-touched. Open chats pick it up without restarting, and every account on the server gets it.
+The skill lands in `~/.claude/skills/<folder name>`; one with the same name is replaced after a
+notice. Open chats pick it up without restarting, and every account on the server gets it.
 
 ## ACP agents
 

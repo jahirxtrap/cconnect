@@ -27,26 +27,20 @@ A **Server** tab gives an overview of the backend itself: its version, with the
 same update check as Settings, how long it has been running, how it is served
 (local, tailnet, Tailscale or a reverse proxy) with its public address, the
 Claude Code and Agent SDK versions it uses, the devices connected to it right now
-with their app version, address and when they joined, and its logs, streaming in
-over a dedicated WebSocket and opened as a page of their own. `cconnect clients`
-prints the same list of devices in a terminal.
+with their app version, address and when they joined, and its logs. `cconnect
+clients` prints the same list of devices in a terminal.
 
 ### Network
 
 A **Network** tab manages the PC's connection from wherever you are: whether it
 really has internet (a captive portal counts as no), live upload/download, every
 interface with the one carrying traffic marked, the Wi-Fi networks in range with
-their signal, and an on-demand **speed test** against the nearest of Cloudflare's
-speed test servers, with nothing to install. Where Cloudflare can't be reached
-or is throttled, the test starts over on the nearest of M-Lab's ndt7 servers.
+their signal, and an on-demand **speed test**.
 
 You can also act on it — join another Wi-Fi network, turn the radio off, and on
-Linux bring a wired interface up or down. Since a wrong move over a remote link
-would strand you, every change is guarded: an action that would leave the
-machine with no way out is refused outright, and anything else is applied, then
-verified — if the new network has no internet, the previous one is restored on
-its own. A watchdog does the same if the machine ends up offline for any other
-reason. The tab only appears on backends that support it (Windows and Linux).
+Linux bring a wired interface up or down. A change that would leave the machine
+without internet is undone on its own, so a wrong move can't strand you. The tab
+is there on Windows and Linux.
 
 ## Browser
 
@@ -54,13 +48,11 @@ The browser panel opens pages in two places, and a button at the start of its
 tabs switches between them:
 
 - **This device**: the desktop app and Android browse with the system's own
-  engine (WebView2, WebKit or the Android WebView), in a profile of their own
-  apart from the app's, so scrolling, video and signing in work as in any
-  browser. On the phone, going back steps back through the page first.
-- **Server**: a Chrome or Edge already installed on the machine hosting the
-  backend, streamed to the panel, so it reaches that machine's `localhost` and
-  a page that needs your session there stays logged in. It starts only once you
-  open one of its tabs, and it is the only side the web app has.
+  browser engine, so scrolling, video and signing in work as in any browser.
+- **Server**: a Chrome or Edge installed on the machine hosting the backend,
+  streamed to the panel, so it reaches that machine's `localhost` and a page
+  that needs your session there stays logged in. It is the only side the web
+  app has.
 
 Both carry tabs with the site's icon, back and forward, a reload and a home
 button. Home is a start page of CConnect's with a search box and your
@@ -68,27 +60,21 @@ favorites, which you add from ⋮ or from the **+** on that page with the name a
 address you choose, and edit or delete from the tile itself.
 
 ⋮ beside the address holds the rest: **Viewport** loads the page as a phone or a
-tablet (shrunk to fit the panel), or on Android as the mobile or the desktop
-site; **Zoom** is remembered per site, with Ctrl + / − / 0 on the desktop; and
-from there you pick an element (a chip carrying the page it came from, left out
-on touch screens), attach a screenshot of the page to the chat, open it outside
-CConnect, copy its link or add it to your favorites. On Android the page takes
-your touches where you put them, and pulling down from its top reloads it.
+tablet, or on Android as the mobile or the desktop site; **Zoom** is remembered
+per site, with Ctrl + / − / 0 on the desktop; and from there you pick an element
+for the chat, attach a screenshot of the page, open it outside CConnect, copy its
+link or add it to your favorites. On Android, pulling down from the top reloads
+the page.
 
-This device's browser has an ad blocker built in and on by default (EasyList,
-EasyPrivacy and uBlock Origin's filters, with Annoyances and Cookie notices to
-add) that leaves local and tailnet addresses alone; the shield inside the
-address bar turns it off for a site, and its tooltip counts what it blocked.
-**Clear site data** and **Clear browsing data** under ⋮ ask before deleting
-anything. **Browser** in the Client settings picks the lists, sets a proxy (the
-system's, none, or one of your own with the addresses that skip it) and clears
-the browsing data the same way.
+This device's browser has an ad blocker built in and on by default; the shield
+inside the address bar turns it off for a site. **Clear site data** and **Clear
+browsing data** are under ⋮. **Browser** in the Client settings picks the
+blocking lists, sets a proxy and clears the browsing data.
 
-Claude reaches the server side through three tools (open a page, read what is
-on it, take a screenshot) so it can check its own work on a site instead of
-guessing; the tools appear only while the panel is enabled in Settings → Tools,
-and you can take the mouse and the keyboard back at any moment. The panel is
-the only way in: there is no browser screen to open on its own.
+Claude reaches the server side through tools to open a page, read it and take a
+screenshot, so it can check its own work on a site instead of guessing; they are
+there while the panel is enabled in Settings → Tools, and you can take the mouse
+and the keyboard back at any moment.
 
 ## Terminal
 
@@ -113,9 +99,7 @@ hosts to save a target — its address, the SSH port (`22` unless the server
 listens somewhere else), and the credentials you log in with — then open it
 to an embedded terminal. On Linux that's your shell user + password;
 on Windows hosts running OpenSSH it's your account password. Password auth
-must be enabled on the target. A keepalive keeps the session connected, with
-a Wi-Fi lock on mobile when the screen turns off, and Ctrl+V pastes the
-clipboard into the terminal.
+must be enabled on the target. Ctrl+V pastes the clipboard into the terminal.
 
 ### Local
 

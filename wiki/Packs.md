@@ -1,6 +1,5 @@
 A pack is a zip file with the `.ccpack` extension that brings app themes, terminal colours, syntax
-colours, accents, fonts and chat backgrounds. The server and the app read it with the same rules, so
-a pack that installs in one installs in the other.
+colours, accents, fonts and chat backgrounds.
 
 ## Layout
 
@@ -176,14 +175,13 @@ with the same name sets how it shows:
 
 ## Limits
 
-A pack can be up to 500 MB, counting what its files take once unzipped. The app reads it whole
-before installing, so a lighter pack also installs faster on a phone.
+A pack can be up to 500 MB, counting what its files take once unzipped.
 
 ## Build it
 
 Zip the contents of the folder, so that pack.json is at the root of the zip, and rename the file to
-`.ccpack`. Claude can also write one for you: it checks the pack with the server's own rules and
-leaves it in the server's library, where **Packs** offers to install it.
+`.ccpack`. Claude can also write one for you and leave it in the server's library, where **Packs**
+offers to install it.
 
 ## Share it
 

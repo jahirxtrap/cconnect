@@ -20,12 +20,11 @@ cconnect
 cconnect expose tailnet
 ```
 
-Runs `tailscale serve --bg 8723`, so the machine answers at
-`https://<machine>.<tailnet>.ts.net` with a real certificate — reachable only from
-devices signed into your tailnet, never from the internet. No token: the tailnet is
-the gate, the same as the local mode. It is what you want when the browser refuses a
-plain `http://100.x.x.x` because the page itself came over HTTPS. `Ctrl+C` (or
-`cconnect stop`) runs `tailscale serve reset` and the address stops answering.
+The machine answers at `https://<machine>.<tailnet>.ts.net` with a real
+certificate — reachable only from devices signed into your tailnet, never from
+the internet. No token: the tailnet is the gate, the same as the local mode. It is
+what the web app needs to reach a backend on your tailnet. `Ctrl+C` (or
+`cconnect stop`) closes the address.
 
 **Requirement:** Tailscale installed and signed in. HTTPS certificates must be on for
 the tailnet, which is the same switch Funnel needs.
@@ -36,19 +35,11 @@ the tailnet, which is the same switch Funnel needs.
 cconnect expose tailscale
 ```
 
-What this does:
-
-1. Opens the Tailscale app if it is closed (Windows and macOS), then runs
-   `tailscale up` and `tailscale funnel --bg 8723` to publish the backend
-   at `https://<hostname>.<tailnet>.ts.net` (port 443).
-2. If `PUBLIC_ACCESS_TOKEN` is unset, generates one and persists it in
-   `~/.cconnect/data/config/.env` (reused on subsequent runs).
-3. Prints the public URL, the token, and a **scannable QR** encoding
-   `{"url":"...","token":"..."}` for the mobile app.
-4. Gates every `/api/*` route — except `/api/health` — behind
-   `Authorization: Bearer <token>`. The WebSocket handshake checks the same.
-5. On `Ctrl+C` (or process exit) runs `tailscale funnel --https=443 off` to
-   close the funnel.
+It publishes the backend at `https://<hostname>.<tailnet>.ts.net` through a
+Tailscale Funnel and prints the public URL, the token and a **QR** the app scans
+to fill in the connection. The token is generated the first time and kept for the
+next runs, and every request needs it. `Ctrl+C` (or `cconnect stop`) closes the
+funnel.
 
 **Requirement (PC only):** Tailscale installed, signed in, and **Funnel
 enabled for this node** in the tailnet ACL. Your device needs only an internet
@@ -76,12 +67,9 @@ works — your own domain, a free `duckdns.org` subdomain, or nothing at all:
 a name sslip.io resolves straight back to that address with no registration. Set
 `PUBLIC_HOSTNAME` in `~/.cconnect/data/config/.env` to avoid repeating the flag.
 
-Nothing is started or stopped here: the proxy is a service of its own, so this
-mode only publishes where it answers and turns the token on. That means the
-hostname has to be one your proxy actually serves — CConnect warns before
-printing the QR when the name doesn't resolve to this machine or when nothing is
-listening on 443. On a machine behind NAT the sslip.io default can't work, so it
-refuses to guess and asks for a hostname instead.
+CConnect never starts or stops the proxy, so the hostname has to be one your
+proxy actually serves; it warns before printing the QR when the name doesn't
+reach this machine. Behind NAT, pass a hostname yourself.
 
 ## Detached (leave it running over SSH)
 
@@ -97,7 +85,4 @@ goes to `~/.cconnect/data/logs/detached.log`, the funnel stays up, and `cconnect
 shuts both down. It survives the terminal, not a reboot.
 
 If a server is already running in another terminal, `--detach` moves it to the
-background: it stops that one and starts the detached server in its place, so
-the apps reconnect on their own and only a turn in progress is cut. It reports
-`Detached` once the new server answers, and the error if it does not. Starting a
-second server in the foreground while one is running is refused instead.
+background, and the apps reconnect on their own.
