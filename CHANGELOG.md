@@ -1,11 +1,11 @@
-- A new YOLO permission mode skips even what Bypass still asks about, such as risky deletions, after you confirm it
-- Ultracode is a switch under the effort that works with any effort, shown only where your account and the model allow it
-- Changing the effort or Ultracode applies to the running chat without restarting it, so what runs in the background keeps going
-- A chat's model, effort, Ultracode and permission mode follow it on every device that has it open
-- In simple mode and the quick chat the working block also holds the edits, each one a tap away
-- Tap an attachment in the composer to open it before you send it
-- Subagents started from a Code mode script show their steps as they work
-- The permission modes go from most to least freedom, Generation in the Server settings offers the effort again with the default model, `/status` shows the model, long file names in Shared and Project files are cut in the middle, a draft suggestion leaves a space to keep typing, the suggestions of earlier replies stay readable, Code mode scripts keep their calls when you reopen a chat, and MCP servers whose options change keep starting only when a chat uses them
+- The desktop app has its own title bar, with a search for chats, screens and actions (`Ctrl K`), the transfers in progress and the app update, downloaded and installed from there
+- Transfers open for a moment when a download starts, and every Save and Save as lands there: a tap opens the file where it was saved
+- Capture turns a reply, or the part you select, into an image to copy, save or share, with the chat's background, a window and line numbers if you want them
+- Selected text offers Reply and Capture for just that part, also from the right-click menu
+- Monitor has a Server tab with the backend's version, how it is served, the devices connected to it and its logs
+- Claude can install, update, turn on or off and remove plugins, marketplaces, MCP servers and skills, as the Claude screen does
+- When Claude Code compacts a 1M model's chat near 400K, the chat tells you and lets you keep that size or pick your own
+- The update notice in the chat installs the new version on the desktop, an update from the app starts the server again where it was running, a chat resumed without a model picked uses the default one, files the app saves are named after what they hold and when they were made, notices and hook output read as plain text, and on Android the selection survives a dialog or the drawer and the terminal no longer suggests words
 
 > [!NOTE]
 > The web version is available at https://app.cconnect.dev/
