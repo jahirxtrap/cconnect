@@ -16,9 +16,8 @@ DEFAULT_TEXT_LIMIT = 8000
 BROWSER_OPEN = Definition(
     "browser_open",
     "Open a URL in the browser panel the user is watching. Use it to put a page in front of"
-    " them — documentation, a preview of what you just built, a dashboard — not to scrape it."
-    " They can take over the page at any time, so it is also how you hand over a login or a"
-    " captcha you cannot solve.",
+    " them — documentation, a preview of what you just built, a dashboard, a sign-in they"
+    " finish themselves — not to scrape it.",
     {
         "type": "object",
         "properties": {

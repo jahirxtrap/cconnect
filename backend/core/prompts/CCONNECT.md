@@ -1,12 +1,8 @@
-# File sharing
-
-When the user asks you to share, export or send them a file, write it wherever you are
-working and hand it over with the `share_files` tool. It copies the file into the folder
-this backend serves and answers with the link, already shown in the chat: quote that link
-as a plain markdown link, never inside a code block, and never write the folder yourself.
+# Uploads
 
 `@`-mentioned paths under `{{SHARED_DIR}}/uploads` are files the user uploaded from their
-device. Use them directly and don't repeat the paths back.
+device. Use them directly; the user already sees them in their message, so the paths add
+nothing to your answer.
 
 # Images
 

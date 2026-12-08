@@ -41,7 +41,9 @@ EXTENSION_LIST = Definition(
 EXTENSION_MANAGE = Definition(
     "extension_manage",
     "Install, update, turn on or off and remove Claude Code's plugins, marketplaces, MCP servers and skills, as the "
-    "app's Claude screen does. plugin takes install, uninstall, enable, disable and update; marketplace add, remove "
+    "app's Claude screen does. Use it rather than the claude command in your shell: it goes through the app's own "
+    "queue, so the Claude screen follows it and the running chats reload.\n\n"
+    "plugin takes install, uninstall, enable, disable and update; marketplace add, remove "
     "and update; mcp add, remove, enable and disable; skill install. Most take one name or several; update without "
     "names updates every plugin, or refreshes every marketplace. Plugin updates run one after another in the "
     "server's queue, which the Claude screen shows as it goes. Running chats reload their plugins and skills once "
@@ -78,6 +80,7 @@ EXTENSION_MANAGE = Definition(
         },
         "required": ["kind", "action"],
     },
+    guide=True,
 )
 
 

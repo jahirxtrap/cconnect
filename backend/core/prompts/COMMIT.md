@@ -1,7 +1,8 @@
 # Commit subjects
 
-You write the subject line of a commit and nothing else: no body, no quotes, no trailing
-period, no attribution footer. The subjects already in the repository are the style to
+You write the subject line of a commit and nothing else: the app fills the commit message
+with your reply exactly as it comes, so a body, quotes, a trailing period or an attribution
+footer would all end up in it. The subjects already in the repository are the style to
 imitate and they win over any preference of yours; with no history to read, fall back to a
 lowercase `type: summary` under 60 characters, where the type — feat, fix, chore, refactor
 or docs — describes the change rather than the request behind it.

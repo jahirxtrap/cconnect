@@ -2,9 +2,12 @@ import asyncio
 import re
 import time
 import unicodedata
+from typing import Optional
 
 from mcps.components import CAPABILITY as COMPONENTS
 from mcps.definition import Definition, reply
+from services import sessions, todos
+from services.chat_list import hub
 from services.live_sessions import RELOAD_COUNTS
 
 SESSION_KIND = "session"
@@ -15,6 +18,7 @@ HISTORY_LATEST = 10
 HISTORY_MAX = 100
 HISTORY_CHARS = 2000
 HISTORY_EXCERPT = 280
+WORKED_FILES = 40
 
 COMPACT = Definition(
     "compact",
@@ -60,17 +64,18 @@ SESSION_INFO = Definition(
     "What this very conversation is running on: its session id, working directory and project,"
     " the account with its email and plan, and the model, effort and permission mode in use. Call it"
     " when the user asks about the session itself, or when you need its id to read or act on this transcript.",
-    eager=True,
 )
 
 HISTORY = Definition(
     "history",
-    "Earlier messages of this very conversation, before any compaction too: the user's, yours and"
-    " each compaction summary, numbered in order, without the tool calls. Use it only when you truly"
-    " don't remember something and it is no longer in your context, never to re-read what you can"
-    " still see, and instead of reading the transcript file. Search first with query (all its words,"
-    " ignoring case and accents): each match comes as a short excerpt with its number and length."
-    " Then read only the message you need whole with around set to its number and limit 1, or its"
+    "Messages of this conversation or of another chat, numbered in order, without the tool calls: the"
+    " user's, yours and each compaction summary, before any compaction too. For this conversation, use"
+    " it only when you truly don't remember something and it is no longer in your context, not to re-read"
+    " what you can still see, and instead of reading the transcript file. For another chat or project, as"
+    " when the user asks how work left running elsewhere is going, the reading starts with that chat's"
+    " task list and the files it worked with; tell them in your own words. Search first with query (all"
+    " its words, ignoring case and accents): each match comes as a short excerpt with its number and"
+    " length. Then read only the message you need whole with around set to its number and limit 1, or its"
     " neighbours with around alone.",
     {
         "type": "object",
@@ -93,7 +98,12 @@ HISTORY = Definition(
             },
             "session": {
                 "type": "string",
-                "description": "Another chat of this project, by its session id. This conversation when left out.",
+                "description": "Another chat, by its session id. This conversation when left out.",
+            },
+            "project": {
+                "type": "string",
+                "description": "Another project or one of its chats, as the user named it: a folder name, a path"
+                " or words of a chat's title. Reads that chat, or the project's latest one.",
             },
         },
     },
@@ -105,7 +115,6 @@ USAGE = Definition(
     "How much of the user's Claude plan is spent: percentage per limit window and when each one"
     " resets. Call it when they ask about their usage or how much they have left; the chat also"
     " shows the bars, so answer briefly on top of them.",
-    eager=True,
 )
 
 
@@ -187,6 +196,51 @@ def _history_text(rows: list[dict], shown: list[int], lead: str, whole: bool, wo
     return "\n\n".join(blocks) or "No messages match."
 
 
+def _chat_of(reference: str) -> Optional[tuple[str, Optional[str]]]:
+    """The project and, when a chat title matched, the chat a reference names."""
+    needle = reference.strip().lower()
+    if not needle:
+        return None
+    projects = hub.projects()
+    for project in projects:
+        if (project.get("project_key") or "").lower() == needle:
+            return project["project_key"], None
+    for project in projects:
+        if needle in (project.get("path") or "").lower():
+            return project["project_key"], None
+    titled = [chat for chat in hub.sessions() if needle in (chat.get("title") or "").lower()]
+    if not titled:
+        return None
+    best = max(titled, key=lambda chat: chat.get("last_active") or 0)
+    return best["project_key"], best["session_id"]
+
+
+def _target(args: dict, current: dict) -> tuple[str, str] | str:
+    """The project and chat a history call reads, or why there is none."""
+    if args.get("project"):
+        found = _chat_of(str(args["project"]))
+        session = (found[1] or sessions.latest_session(found[0], current.get("session_id"))) if found else None
+        return (found[0], session) if found and session else f"No project or chat matches '{args['project']}'."
+    session = args.get("session") or current.get("session_id")
+    if not session or not current.get("cwd"):
+        return "No conversation yet."
+    listed = next((chat for chat in hub.sessions() if chat.get("session_id") == session), None)
+    return (listed["project_key"] if listed else sessions.project_key_for(current["cwd"])), session
+
+
+def _work(project_key: str, session_id: str) -> str:
+    tasks = sessions.chat_tasks(project_key, session_id) or todos.load(session_id)
+    files = sessions.worked_files(project_key, session_id)
+    parts = []
+    if tasks:
+        parts.append("Tasks:\n" + "\n".join(f"- [{task.get('status', '?')}] {task.get('content', '')}" for task in tasks))
+    if files:
+        shown = files[:WORKED_FILES]
+        more = f"\n(+{len(files) - len(shown)} more)" if len(files) > len(shown) else ""
+        parts.append("Files it worked with:\n" + "\n".join(shown) + more)
+    return "\n\n".join(parts)
+
+
 def make_tools(context: dict) -> list:
     from services import accounts
 
@@ -216,17 +270,21 @@ def make_tools(context: dict) -> list:
 
         @HISTORY
         async def history(args):
-            from services.sessions import conversation
-
             current = info() or {}
-            session = args.get("session") or current.get("session_id")
-            if not session or not current.get("cwd"):
-                return reply("No conversation yet.")
-            rows = await asyncio.to_thread(conversation, current["cwd"], session)
+            target = await asyncio.to_thread(_target, args, current)
+            if isinstance(target, str):
+                return reply(target)
+            project_key, session = target
+            rows = await asyncio.to_thread(sessions.conversation_in, project_key, session)
             if not rows:
-                return reply("No transcript for that session.")
+                return reply("No transcript for that chat.")
             shown, lead, words = _history_window(rows, args)
-            return reply(_history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words))
+            text = _history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words)
+            browsing = args.get("query") or args.get("id") or isinstance(args.get("around"), int)
+            if session == current.get("session_id") or browsing:
+                return reply(text)
+            work = await asyncio.to_thread(_work, project_key, session)
+            return reply(f"{work}\n\n{text}" if work else text)
 
         tools.append(history)
 

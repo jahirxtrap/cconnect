@@ -15,7 +15,6 @@ GROUP_SUMMARY = "See and drive the Android devices, emulators and iPhones of the
 PREFIX = "device_"
 LIST = "device_list"
 SCREENSHOT = "device_screenshot"
-SHELL = "device_shell"
 LOGCAT = "device_logcat"
 INPUT = "device_input"
 INSTALL = "device_install"
@@ -67,7 +66,6 @@ STATES = {
 PLATFORMS = {devices.ANDROID: "Android", devices.IOS: "iOS"}
 IOS_KEYS = {"enter": "\n", "delete": "\b", "tab": "\t"}
 IOS_BUTTONS = {"volume_up": wda.VOLUME_UP, "volume_down": wda.VOLUME_DOWN}
-NO_SHELL = "an iPhone has no shell"
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError)
 
 SERIAL = {"type": "string", "description": f"The device's serial, from {LIST}; left out when exactly one authorized device is connected."}
@@ -83,20 +81,8 @@ DEVICE_LIST = Definition(
 DEVICE_SCREENSHOT = Definition(
     SCREENSHOT,
     "A picture of a device's screen right now. Use it to see what an app shows, check a layout or find out why"
-    f" something looks wrong; for text, {SHELL} and {LOGCAT} cost far less.",
+    f" something looks wrong; for text, {LOGCAT} or adb shell from your shell cost far less.",
     {"type": "object", "properties": {"serial": SERIAL}},
-)
-
-DEVICE_SHELL = Definition(
-    SHELL,
-    "Run a shell command on an Android device through adb and answer what it prints: dumpsys, pm list packages,"
-    " am start, getprop, settings, ls. It runs as the shell user without a terminal, and a long answer is cut at the"
-    " end. iPhones have no shell.",
-    {
-        "type": "object",
-        "properties": {"serial": SERIAL, "command": {"type": "string", "description": "The command line, as typed after adb shell."}},
-        "required": ["command"],
-    },
 )
 
 DEVICE_LOGCAT = Definition(
@@ -335,11 +321,6 @@ def make_tools(context: dict) -> list:
         encoded = await asyncio.to_thread(attachments.shrunk, image, SHOT_SIDE) or ("image/png", image)
         return {"content": [{"type": "image", "data": base64.b64encode(encoded[1]).decode("ascii"), "mimeType": encoded[0]}]}
 
-    async def run_shell(args: dict) -> str:
-        if iphones.owns(_serial(args)):
-            raise devices.DeviceError(devices.INVALID, NO_SHELL)
-        return _tail(await adb.shell(_android(args), str(args.get("command") or "")))
-
     async def read_log(args: dict) -> str:
         count = min(max(int(args.get("lines") or DEFAULT_LINES), 1), MAX_LINES)
         pattern = str(args.get("filter") or "")
@@ -421,10 +402,6 @@ def make_tools(context: dict) -> list:
         except FAILURES as exc:
             return reply(_failure(exc), error=True)
 
-    @DEVICE_SHELL
-    async def device_shell(args):
-        return await _answer(lambda: run_shell(args))
-
     @DEVICE_LOGCAT
     async def device_logcat(args):
         return await _answer(lambda: read_log(args))
@@ -441,4 +418,4 @@ def make_tools(context: dict) -> list:
     async def device_manage(args):
         return await _answer(lambda: manage(args))
 
-    return [device_list, device_screenshot, device_shell, device_logcat, device_input, device_install, device_manage]
+    return [device_list, device_screenshot, device_logcat, device_input, device_install, device_manage]

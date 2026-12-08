@@ -1043,11 +1043,44 @@ def _segment_rows(segment: list[dict], session_id: str) -> list[dict]:
 
 
 def conversation(cwd: str, session_id: str) -> list[dict]:
+    return conversation_in(project_key_for(cwd), session_id)
+
+
+def conversation_in(project_key: str, session_id: str) -> list[dict]:
     try:
-        file = _session_file(project_key_for(cwd), session_id)
+        file = _session_file(project_key, session_id)
     except ValueError:
         return []
     return _conversation_rows(file, session_id)
+
+
+def latest_session(project_key: str, besides: Optional[str] = None) -> Optional[str]:
+    directory = _project_dir(project_key)
+    if not directory.is_dir():
+        return None
+    files = sorted(directory.glob("*.jsonl"), key=lambda path: path.stat().st_mtime, reverse=True)
+    return next((file.stem for file in files if file.stem != besides), None)
+
+
+def worked_files(project_key: str, session_id: str) -> list[str]:
+    """The files a chat's tools were pointed at, in the order it first used them."""
+    try:
+        file = _session_file(project_key, session_id)
+    except ValueError:
+        return []
+    if not file.is_file():
+        return []
+    seen: dict[str, None] = {}
+    for entry in _iter_lines(file):
+        if entry.get("type") not in _TRAVELLING_TYPES:
+            continue
+        content = (entry.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            fields = block.get("input") if isinstance(block, dict) and block.get("type") == "tool_use" else None
+            path = (fields.get("file_path") or fields.get("notebook_path")) if isinstance(fields, dict) else None
+            if isinstance(path, str) and path:
+                seen.setdefault(path)
+    return list(seen)
 
 
 def _conversation_rows(file: Path, session_id: str) -> list[dict]:
@@ -1176,6 +1209,12 @@ def _replay_tasks(entry: Any, calls: dict[str, tuple[str, dict]], tasks: dict[st
         elif status and key in tasks:
             tasks[key]["status"] = status
     return seen
+
+
+def chat_tasks(project_key: str, session_id: str) -> list[dict]:
+    """Every task a chat's list holds, the finished ones too."""
+    replayed = _tasks_from_transcript(project_key, session_id) if _SESSION_RE.match(session_id or "") else None
+    return replayed if replayed is not None else session_tasks(session_id)
 
 
 def session_tasks(session_id: str, project_key: str = "") -> list[dict]:

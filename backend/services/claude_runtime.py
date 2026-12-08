@@ -34,6 +34,7 @@ _RESTARTING_CLI_SETTINGS = ("output_style", "instruction_files", "todo_tools", "
 _OUTPUT_SHARE = 4
 _MIN_OUTPUT_TOKENS = 1024
 CHANNEL_ENV = "CCONNECT_CHANNEL"
+ON_DEMAND_GUIDES = {"install": "INSTALL.md", "mods": "MODS.md"}
 _CLI_DIAGNOSTIC_MARKERS = ("[ede_diagnostic]", "[session_crash]")
 _TURN_CLOCK_SKEW_MS = 5000
 _USAGE_TIMEOUT = 15.0
@@ -119,20 +120,20 @@ def _tools_guide(capabilities: list[str]) -> str:
     return _prompt_file("TOOLS.md").replace("{{TOOLS}}", "\n".join(lines)) if lines else ""
 
 
-def _install_guide(capabilities: list[str]) -> str:
-    return _prompt_file("INSTALL.md") if "install" in capabilities else ""
-
-
 def _suggestions_guide() -> str:
     if not settings_store.get("suggestions"):
         return ""
     return _prompt_file("SUGGESTIONS.md")
 
 
-def _mods_guide() -> str:
-    if not mods.enabled():
-        return ""
-    return _prompt_file("MODS.md")
+def on_demand_guides(capabilities: list[str]) -> dict[str, str]:
+    """The guides read through the guide tool, by topic, as this turn offers them."""
+    offered = {"install": "install" in capabilities, "mods": mods.enabled()}
+    return {topic: file for topic, file in ON_DEMAND_GUIDES.items() if offered[topic]}
+
+
+def guide_text(topic: str, cwd: Optional[str]) -> str:
+    return fill_paths(_prompt_file(ON_DEMAND_GUIDES[topic]), cwd)
 
 
 def _browser_guide(capabilities: list[str]) -> str:
@@ -168,9 +169,7 @@ def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: 
         _tools_guide(caps) if scope["cconnect"] else "",
         _browser_guide(caps) if scope["cconnect"] else "",
         _devices_guide(caps) if scope["cconnect"] else "",
-        _install_guide(caps) if scope["cconnect"] else "",
         _suggestions_guide(),
-        _mods_guide() if scope["project_files"] else "",
     ]
     if not scope["instructions"]:
         return guides
@@ -219,8 +218,10 @@ def system_append(cwd: Optional[str], capabilities: Optional[list[str]], scope: 
     if scope["guides"]:
         for guide in _extra_guides(cwd, capabilities, scope):
             text = _join(text, guide)
-    if not text:
-        return ""
+    return fill_paths(text, cwd) if text else ""
+
+
+def fill_paths(text: str, cwd: Optional[str]) -> str:
     folder = _shared_dir(cwd)
     segment = f"/{quote(folder.name)}" if folder != paths.SHARED_DIR else ""
     return (
