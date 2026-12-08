@@ -459,7 +459,27 @@ class Panes {
     this.commit();
   }
 
+  readonly agentsFocused = $derived<PaneRole | null>(
+    this.shownAt(this.focused) && this.viewAt(this.focused) === AGENTS ? this.focused : null,
+  );
+
+  #agentStep(delta: number, move: boolean) {
+    const role = this.agentsFocused;
+    const current = role ? agentTabs.activeIn(role) : null;
+    if (!role || !current) return;
+    const group = agentTabs.in(role);
+    const index = group.findIndex((tab) => tab.id === current.id);
+    if (move) agentTabs.move(current.id, index + delta);
+    else if (group.length > 1) agentTabs.select(role, group[(index + delta + group.length) % group.length].id);
+  }
+
+  newFocused() {
+    if (this.agentsFocused) agentTabs.newChat(this.agentsFocused);
+    else this.newTab();
+  }
+
   selectSibling(delta: number) {
+    if (this.agentsFocused) return this.#agentStep(delta, false);
     if (this.onTool) return false;
     const group = this.target === "right" ? tabs.right : tabs.center;
     if (group.length < 2) return;
@@ -472,6 +492,7 @@ class Panes {
   }
 
   moveFocused(delta: number) {
+    if (this.agentsFocused) return this.#agentStep(delta, true);
     if (this.onTool) return false;
     const target = this.focusedTab;
     if (!target) return;
@@ -545,7 +566,7 @@ class Panes {
 
   newTab(categoryId: string | null = null, at: PaneRole = this.target) {
     const role = this.#bring(at);
-    const tab = tabs.newTab(categoryId, role);
+    const tab = tabs.newTab(categoryId, role, this.tabAt(role));
     if (role === "right") this.rightTabId = tab.id;
     this.commit();
     return tab;
@@ -569,6 +590,8 @@ class Panes {
   }
 
   closeFocused() {
+    const agent = this.agentsFocused ? agentTabs.activeIn(this.agentsFocused) : null;
+    if (agent) return agentTabs.close(agent.id);
     if (this.onTool) return false;
     if (this.focusedTab) this.close(this.focusedTab.id);
   }

@@ -72,7 +72,7 @@
   $effect(() => publishWatchedSessions());
   void desktop.start();
 
-  useShortcut("tab.new", () => void panes.newTab());
+  useShortcut("tab.new", () => panes.newFocused());
   useShortcut("tab.close", () => panes.closeFocused());
   useShortcut("tab.next", () => panes.selectSibling(1));
   useShortcut("tab.previous", () => panes.selectSibling(-1));

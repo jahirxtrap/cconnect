@@ -145,6 +145,7 @@
       activeId={tab.id}
       onSelect={(id) => agentTabs.select(role, id)}
       onNew={() => agentTabs.newChat(role)}
+      newShortcut="tab.new"
       onClose={(id) => agentTabs.close(id)}
       onMove={(id, index) => agentTabs.move(id, index)}
       onDrop={() => panes.dropTab()}

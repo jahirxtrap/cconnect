@@ -287,7 +287,7 @@ class Tabs {
     for (const entry of this.#states.values()) entry.chat.syncVisibility();
   }
 
-  #blank(environmentId: string | null, cwd: string, pane: PaneRole = "center"): Tab {
+  #blank(environmentId: string | null, cwd: string, pane: PaneRole = "center", source: Tab | null = this.active ?? null): Tab {
     return {
       id: this.#nextId(),
       pane,
@@ -297,8 +297,8 @@ class Tabs {
       projectKey: null,
       title: null,
       color: null,
-      overrides: { ...(this.active?.overrides ?? this.#environmentOverrides(environmentId)) },
-      panelProject: this.active?.panelProject ?? null,
+      overrides: { ...(source?.overrides ?? this.#environmentOverrides(environmentId)) },
+      panelProject: source?.panelProject ?? null,
     };
   }
 
@@ -360,10 +360,6 @@ class Tabs {
     }
   }
 
-  openTab(environmentId: string | null, cwd: string, pane: PaneRole = "center"): Tab {
-    return this.#add(this.#blank(environmentId, cwd, pane));
-  }
-
   #add(tab: Tab): Tab {
     this.list = [...this.list, tab];
     if (tab.pane === "center") {
@@ -374,13 +370,16 @@ class Tabs {
     return tab;
   }
 
-  newTab(categoryId: string | null = null, pane: PaneRole = "center"): Tab {
-    const source = pane === "right" ? (this.right.at(-1) ?? this.active) : this.active;
+  newTab(
+    categoryId: string | null = null,
+    pane: PaneRole = "center",
+    source: Tab | null = (pane === "right" ? this.right.at(-1) : null) ?? this.active ?? null,
+  ): Tab {
     const environmentId = source?.environmentId ?? backend.active?.id ?? null;
     const chosen = source ? this.liveState(source.id) : null;
     const directory =
       chosen?.historyPath ?? backend.environments.find((item) => item.id === environmentId)?.directory ?? "";
-    const tab = this.openTab(environmentId, directory, pane);
+    const tab = this.#add(this.#blank(environmentId, directory, pane, source));
     if (chosen?.historyProject) this.stateFor(tab).selectHistoryProject(chosen.historyProject);
     if (categoryId) this.stateFor(tab).pendingCategoryId = categoryId;
     return tab;
