@@ -134,6 +134,20 @@ def _options(listed: Any) -> list[dict]:
     return options
 
 
+def _carried(remembered: Any, options: list[dict]) -> dict[str, Any]:
+    offered = {option["id"]: option for option in options}
+    carried: dict[str, Any] = {}
+    for option in remembered if isinstance(remembered, list) else []:
+        target = offered.get(option.get("id")) if isinstance(option, dict) else None
+        value = option.get("current") if target is not None else None
+        if value is None or value == target["current"]:
+            continue
+        if target["type"] == SELECT and value not in {choice["value"] for choice in target["choices"]}:
+            continue
+        carried[target["id"]] = value
+    return carried
+
+
 def _modes(modes: Any) -> list[dict]:
     if not isinstance(modes, dict) or not isinstance(modes.get("availableModes"), list):
         return []
@@ -359,15 +373,17 @@ class AgentSession:
         return context
 
     async def _create(self, connection: AgentConnection) -> None:
+        remembered = _defaults(self.agent_id)
         result = await connection.call("session/new", {"cwd": self.cwd, **await self._context(connection)}) or {}
         self.session_id = str(result.get("sessionId") or "")
         connection.bind(self.session_id, self)
         _keep_id(connection, self.agent_id, self.session_id, self.cwd)
         self._setup(result)
-        _remember(self.agent_id, options=self.options)
-        chosen, self._chosen = self._chosen, {}
+        chosen = {**_carried(remembered.options if remembered else None, self.options), **self._chosen}
+        self._chosen = {}
         for option_id, value in chosen.items():
             await self.set_option(option_id, value)
+        _remember(self.agent_id, options=self.options)
 
     async def _resume(self, connection: AgentConnection, session_id: str) -> None:
         """Reopen a session, or start a new one when the agent no longer has it."""
@@ -524,6 +540,11 @@ class AgentSession:
         self._cancelled.set()
         await connection.notify("session/cancel", {"sessionId": self.session_id})
         return True
+
+    async def choose(self, option_id: str, value: Any) -> None:
+        await self.set_option(option_id, value)
+        if self.options:
+            _remember(self.agent_id, options=self.options)
 
     async def set_option(self, option_id: str, value: Any) -> None:
         option = next((item for item in self.options if item["id"] == option_id), None)

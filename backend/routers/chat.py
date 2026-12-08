@@ -636,7 +636,7 @@ async def chat_ws(ws: WebSocket):
 
             elif mtype == "set_option":
                 if session is not None and session.agent is not None:
-                    spawn(session.agent.set_option(msg.id, msg.value))
+                    spawn(session.agent.choose(msg.id, msg.value))
 
             elif mtype == "agent_login":
                 if session is not None and session.agent is not None:
