@@ -58,7 +58,8 @@ the system's menu.
 A file the app saves for you — a capture, a note, a drawing, a screenshot, an
 export, a backup — is named after what it holds and when it was made, like
 `Umbral_de_compactado-20261206-112805.png`. What you save, share or open shows
-up in the transfers panel, and a tap there opens the file.
+up in the transfers panel, and a tap there opens the file; on the desktop
+**Show in folder** reveals a download where it was saved.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
 select — with the voices the system ships. **Read aloud** in the Client settings
@@ -109,7 +110,8 @@ project and environment — start a long task in one, switch to another, and com
 back to find it where you left it. Desktop and web get a tab bar; on mobile a
 switcher does the same. Open any chat or session in a new tab, reorder them, and
 on desktop reach for the keyboard (Ctrl+T to open, Ctrl+W to close, Ctrl+Tab to
-cycle). Chats and ACP agents open in either panel, each panel with its own
+cycle), on chat and ACP agent tabs alike. A new tab starts with the model,
+effort and permission mode of the tab shown in its panel. Chats and ACP agents open in either panel, each panel with its own
 tabs: a tab drags from one bar to the other, **Swap panels** in the panel menu
 trades the two, and the list on the left shows the chats of the panel you are
 in. The tabs you had open come back when you reopen the app. A chat's menu in

@@ -102,7 +102,8 @@ available out of the box from the phone:
   Client Protocol, such as Copilot, Codex or Gemini, installed from the
   official catalog or added by hand, with their chats listed on the left like
   Claude's. They hand you files and answer with galleries, PDFs and next-step
-  buttons like Claude does.
+  buttons like Claude does, show the account they use, and a new chat starts
+  with the model and options you last picked for that agent.
 - **Delegation.** Claude can hand a task to another AI and get its answer
   back: an ACP agent, an agent CLI added under ACP agents, or another of your
   Claude accounts once its sheet says Claude can use it. Claude can also install
