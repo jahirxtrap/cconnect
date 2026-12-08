@@ -740,6 +740,7 @@
   "UPLOAD_FILES": "파일 업로드",
   "ATTACH_FILES": "파일 첨부",
   "NEW_FOLDER": "새 폴더",
+  "SHOW_IN_FOLDER": "폴더에서 보기",
   "SORT_BY": "정렬 기준",
   "SORT_NAME": "이름",
   "SORT_DATE": "날짜",

@@ -5,6 +5,7 @@
   import HeaderListMenu from "$lib/screens/chat/HeaderListMenu.svelte";
   import DoneBadge from "$lib/ui/DoneBadge.svelte";
   import ProgressRing from "$lib/ui/ProgressRing.svelte";
+  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import TransferList from "$lib/ui/TransferList.svelte";
 
   const running = $derived(transfers.active.length > 0);
@@ -25,14 +26,14 @@
       {/if}
     {/snippet}
     {#snippet headerTrailing()}
-      <button
-        type="button"
+      <TooltipIconButton
+        label={t("CLOSE")}
+        tooltip={false}
+        class="-my-1 -mr-1.5 size-7"
         onclick={() => transfers.requestClose()}
-        aria-label={t("CLOSE")}
-        class="-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-hover hover:text-on-surface"
       >
-        <X size={16} />
-      </button>
+        <X />
+      </TooltipIconButton>
     {/snippet}
     <div role="list" class="w-72">
       <TransferList />

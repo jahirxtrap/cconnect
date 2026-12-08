@@ -5,7 +5,7 @@
   import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
-  import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS, MENU_ITEM_CLASS } from "$lib/ui/menuSurface";
+  import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS, MENU_ICON_SIZE, MENU_ITEM_CLASS } from "$lib/ui/menuSurface";
   import Pressable from "$lib/ui/Pressable.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import SearchBar from "$lib/ui/SearchBar.svelte";
@@ -100,7 +100,7 @@
         class="scrollbar-thin min-h-0 flex-1 overflow-y-auto pb-2 {LIST_VIEWPORT_CLASS}"
       >
         {#each groups as section, index (section.group)}
-          <SectionHeader label={t(GROUP_LABELS[section.group])} divider={index > 0} />
+          <SectionHeader label={t(GROUP_LABELS[section.group])} divider={index > 0} menu />
           {#each section.items as command (command.id)}
             {@const index = shown.indexOf(command)}
             <div role="option" tabindex="-1" aria-selected={index === active} onpointermove={() => (active = index)}>
@@ -110,7 +110,7 @@
                 class="{MENU_ITEM_CLASS} text-body-md {index === active ? 'bg-hover' : ''}"
               >
                 {#if command.icon}
-                  <command.icon size={18} class="shrink-0 text-on-surface-variant" />
+                  <command.icon size={MENU_ICON_SIZE} class="shrink-0 text-on-surface-variant" />
                 {/if}
                 <span class="min-w-0 flex-1 truncate text-left">{command.label}</span>
                 {#if command.detail}

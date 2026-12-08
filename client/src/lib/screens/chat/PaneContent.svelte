@@ -224,8 +224,10 @@
   <PaneTools tools={false} />
 {/snippet}
 {#snippet paneTail()}
-  <span class={BAR_DIVIDER_CLASS}></span>
-  <PaneTools tools={false} />
+  <div class="flex shrink-0 items-center gap-1 pl-1">
+    <span class={BAR_DIVIDER_CLASS}></span>
+    <PaneTools tools={false} />
+  </div>
 {/snippet}
 
 {#snippet notesActions()}

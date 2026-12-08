@@ -157,7 +157,5 @@
   {#if trailing}
     <div class="flex min-w-0 shrink items-center">{@render trailing()}</div>
   {/if}
-  {#if tail}
-    <div class="flex shrink-0 items-center">{@render tail()}</div>
-  {/if}
+  {@render tail?.()}
 </div>

@@ -31,7 +31,5 @@
   {#if actions}
     <div class="flex shrink-0 items-center">{@render actions()}</div>
   {/if}
-  {#if tail}
-    <div class="flex shrink-0 items-center">{@render tail()}</div>
-  {/if}
+  {@render tail?.()}
 </div>

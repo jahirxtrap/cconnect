@@ -22,7 +22,7 @@
   import TitleBarUpdate from "./TitleBarUpdate.svelte";
 
   const CONTENT_INSET = "calc(var(--pane-gap) + 0.5rem)";
-  const WINDOW_BUTTON_CLASS = "flex h-full w-11.5 cursor-pointer items-center justify-center text-on-surface-variant transition-colors";
+  const WINDOW_BUTTON_CLASS = "flex h-full w-10 cursor-pointer items-center justify-center text-on-surface-variant transition-colors";
   const INTERACTIVE = "button, a, input, [role='menu']";
 
   let height = $state(0);
@@ -30,7 +30,8 @@
   let maximizeButton = $state<HTMLButtonElement | null>(null);
 
   const commandsHint = $derived(shortcuts.hint("window.commands"));
-  const tools = $derived(desktop.fullBar && titleBarCover.count === 0);
+  const uncovered = $derived(titleBarCover.count === 0);
+  const tools = $derived(desktop.fullBar && uncovered);
 
   $effect(() => {
     layout.reserveTop(height);
@@ -114,6 +115,8 @@
     {#if tools}
       <TitleBarTransfers />
       <TitleBarUpdate />
+    {/if}
+    {#if uncovered}
       <TooltipIconButton
         label={t("WINDOW_ALWAYS_ON_TOP")}
         active={desktop.alwaysOnTop}
@@ -124,29 +127,31 @@
         <Pin />
       </TooltipIconButton>
     {/if}
-    {#if tools}
-      <span class={BAR_DIVIDER_CLASS}></span>
-    {/if}
-    <div class="flex h-full shrink-0">
-      <button type="button" aria-label={t("WINDOW_MINIMIZE")} onclick={() => void desktop.minimize()} class="{WINDOW_BUTTON_CLASS} hover:bg-hover">
-        <Minus size={16} />
-      </button>
-      <button
-        bind:this={maximizeButton}
-        type="button"
-        aria-label={t(desktop.maximized ? "WINDOW_RESTORE" : "WINDOW_MAXIMIZE")}
-        onclick={() => void desktop.toggleMaximize()}
-        class="{WINDOW_BUTTON_CLASS} {desktop.maximizeHover ? 'bg-hover' : 'hover:bg-hover'}"
-      >
-        {#if desktop.maximized}
-          <Copy size={14} class="-scale-x-100" />
-        {:else}
-          <Square size={13} />
-        {/if}
-      </button>
-      <button type="button" aria-label={t("CLOSE")} onclick={() => void desktop.close()} class="{WINDOW_BUTTON_CLASS} hover:bg-red hover:text-on-red">
-        <X size={16} />
-      </button>
+    <div class="flex h-full shrink-0 items-center gap-1">
+      {#if uncovered}
+        <span class={BAR_DIVIDER_CLASS}></span>
+      {/if}
+      <div class="flex h-full">
+        <button type="button" aria-label={t("WINDOW_MINIMIZE")} onclick={() => void desktop.minimize()} class="{WINDOW_BUTTON_CLASS} hover:bg-hover">
+          <Minus size={16} />
+        </button>
+        <button
+          bind:this={maximizeButton}
+          type="button"
+          aria-label={t(desktop.maximized ? "WINDOW_RESTORE" : "WINDOW_MAXIMIZE")}
+          onclick={() => void desktop.toggleMaximize()}
+          class="{WINDOW_BUTTON_CLASS} {desktop.maximizeHover ? 'bg-hover' : 'hover:bg-hover'}"
+        >
+          {#if desktop.maximized}
+            <Copy size={14} class="-scale-x-100" />
+          {:else}
+            <Square size={13} />
+          {/if}
+        </button>
+        <button type="button" aria-label={t("CLOSE")} onclick={() => void desktop.close()} class="{WINDOW_BUTTON_CLASS} hover:bg-red hover:text-on-red">
+          <X size={16} />
+        </button>
+      </div>
     </div>
   </div>
 </header>

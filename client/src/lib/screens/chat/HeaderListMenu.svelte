@@ -55,10 +55,12 @@
     </TooltipIconButton>
   {/snippet}
   {#snippet header()}
-    <p class="flex shrink-0 items-center gap-2 px-2.5 pt-1.5 pb-1 text-label-md text-on-surface-variant" onpointerenter={hold}>
+    <p class="flex shrink-0 items-center gap-2 px-2.5 pt-1.5 pb-1 text-label-lg text-on-surface-variant" onpointerenter={hold}>
       <span class="min-w-0 flex-1 truncate">{label}</span>
-      <span class="text-caption text-faint">{count}</span>
-      {@render headerTrailing?.()}
+      <span class="flex shrink-0 items-center">
+        <span class="text-body-sm text-faint {headerTrailing ? 'px-1.5' : ''}">{count}</span>
+        {@render headerTrailing?.()}
+      </span>
     </p>
   {/snippet}
   <!-- svelte-ignore a11y_no_static_element_interactions -->

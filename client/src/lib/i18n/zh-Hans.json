@@ -740,6 +740,7 @@
   "UPLOAD_FILES": "上传文件",
   "ATTACH_FILES": "附加文件",
   "NEW_FOLDER": "新建文件夹",
+  "SHOW_IN_FOLDER": "在文件夹中显示",
   "SORT_BY": "排序方式",
   "SORT_NAME": "名称",
   "SORT_DATE": "日期",

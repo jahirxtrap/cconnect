@@ -17,7 +17,6 @@ interface CaptureRequest {
   card: HTMLElement | null;
   title: string;
   lang: string | null;
-  width: number;
   code: boolean;
 }
 
@@ -43,6 +42,7 @@ const MAX_SIDE = 16_384;
 const MAX_PIXELS = 16_777_216;
 const MAX_WIDTH = 1200;
 const PADDING = 16;
+const COLUMN_WIDTH = `calc(var(--chat-column) - 2 * var(--page-inset-full) + ${2 * PADDING}px)`;
 const BACKGROUND = "--c-background";
 const VEIL_BAND = "[data-veil-band]";
 const VEIL_EDGES = ["veil-column", "veil-fade"];
@@ -212,11 +212,6 @@ const rowContent = (row: Element): DocumentFragment => {
 
 const hostOf = (node: Node): Element => elementOf(node)?.closest("[data-art-host]") ?? document.body;
 
-const rowOf = (node: Node): Element | null =>
-  elementOf(node)?.closest(MESSAGE) ?? elementOf(node)?.querySelector(MESSAGE) ?? null;
-
-const insetOf = (row: Element) => parseFloat(getComputedStyle(row).getPropertyValue("--page-inset")) || 0;
-
 const scaleFor = (width: number, height: number) =>
   Math.min(
     Math.max(MIN_SCALE, devicePixelRatio),
@@ -307,7 +302,7 @@ const renderContent = async (request: CaptureRequest, lineNumbers: boolean): Pro
   card.className = "text-on-background";
   const bar = frameBar(request.lang ?? request.title);
   const body = document.createElement("div");
-  body.style.cssText = `--page-inset:0px;padding:0 ${PADDING}px ${PADDING}px;width:${request.width + 2 * PADDING}px`;
+  body.style.cssText = `--page-inset:0px;padding:0 ${PADDING}px ${PADDING}px;width:${COLUMN_WIDTH}`;
   body.append(request.content.cloneNode(true));
   trimEdges(body);
   if (lineNumbers) numbered(body);
@@ -421,9 +416,6 @@ class Capture {
     for (const block of rest.querySelectorAll(`[${LANG}]`)) block.remove();
     const onlyCode = blocks.length === 1 && !rest.textContent?.trim() && !rest.querySelector("img, table");
     const host = hostOf(source);
-    const row = rowOf(source);
-    const box = row?.getBoundingClientRect();
-    const inset = row ? insetOf(row) : 0;
     this.#contents.clear();
     this.#blob = null;
     this.image = null;
@@ -436,7 +428,6 @@ class Capture {
       card: elementOf(source)?.closest<HTMLElement>("[data-veil-card]") ?? null,
       title,
       lang: (onlyCode && blocks[0].getAttribute(LANG)) || null,
-      width: box ? box.width - 2 * inset : 640,
       code: blocks.length > 0,
     };
     void this.#draw();

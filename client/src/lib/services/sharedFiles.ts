@@ -116,6 +116,15 @@ export const openSavedFile = async (saved: string): Promise<boolean> => {
   }
 };
 
+export const revealSaved = async (path: string) => {
+  try {
+    const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+    await revealItemInDir(path);
+  } catch {
+    return;
+  }
+};
+
 type Load = (onProgress: (value: number) => void, signal: AbortSignal) => Promise<Blob | null>;
 
 const fromUrl =

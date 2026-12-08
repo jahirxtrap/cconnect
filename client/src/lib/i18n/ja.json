@@ -740,6 +740,7 @@
   "UPLOAD_FILES": "ファイルをアップロード",
   "ATTACH_FILES": "ファイルを添付",
   "NEW_FOLDER": "新しいフォルダー",
+  "SHOW_IN_FOLDER": "フォルダーに表示",
   "SORT_BY": "並べ替え",
   "SORT_NAME": "名前",
   "SORT_DATE": "日付",

@@ -10,12 +10,12 @@ use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, EnableMenuItem, FindWindowExW, GetAncestor, GetCursorPos, GetSystemMenu,
     GetWindowLongPtrW, GetWindowRect, IsWindowVisible, IsZoomed, LoadCursorW, PostMessageW, RegisterClassExW,
-    SetLayeredWindowAttributes, SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPos, ShowWindow, TrackPopupMenu,
-    GA_ROOT, GWLP_HINSTANCE, GWLP_USERDATA, HTMAXBUTTON, HWND_TOP, IDC_ARROW, LWA_ALPHA, MF_BYCOMMAND,
-    MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_KEYMENU, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE,
-    SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_KEYDOWN, WM_NCDESTROY,
+    SetCursor, SetLayeredWindowAttributes, SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TrackPopupMenu, GA_ROOT, GWLP_HINSTANCE, GWLP_USERDATA, HCURSOR, HTMAXBUTTON, HWND_TOP, IDC_HAND, LWA_ALPHA,
+    MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_KEYMENU, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
+    SC_SIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_KEYDOWN, WM_NCDESTROY,
     WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
-    WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
+    WM_SETCURSOR, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
 };
 
 use crate::browser::Area;
@@ -110,12 +110,16 @@ fn sink_class(instance: HINSTANCE) -> *const u16 {
         class.cbSize = size_of::<WNDCLASSEXW>() as u32;
         class.lpfnWndProc = Some(sink_proc);
         class.hInstance = instance;
-        class.hCursor = unsafe { LoadCursorW(std::ptr::null_mut(), IDC_ARROW) };
+        class.hCursor = hand();
         class.lpszClassName = name.as_ptr();
         unsafe { RegisterClassExW(&class) };
         name
     })
     .as_ptr()
+}
+
+fn hand() -> HCURSOR {
+    unsafe { LoadCursorW(std::ptr::null_mut(), IDC_HAND) }
 }
 
 unsafe fn place(parent: HWND, area: Option<Area>, scale: f64, hover: impl Fn(bool) + 'static) {
@@ -175,6 +179,10 @@ unsafe fn place(parent: HWND, area: Option<Area>, scale: f64, hover: impl Fn(boo
 unsafe extern "system" fn sink_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if message == WM_NCHITTEST {
         return HTMAXBUTTON as LRESULT;
+    }
+    if message == WM_SETCURSOR {
+        unsafe { SetCursor(hand()) };
+        return 1;
     }
     let state = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Sink;
     if let Some(sink) = unsafe { state.as_mut() } {

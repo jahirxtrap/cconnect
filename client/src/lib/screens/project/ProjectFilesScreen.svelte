@@ -772,8 +772,8 @@
         {/if}
         {@render headerActions()}
       {/if}
-      {@render tail?.()}
     </div>
+    {@render tail?.()}
   </div>
 {/snippet}
 
