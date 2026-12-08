@@ -3067,7 +3067,7 @@ export class ChatState {
         this.expansion.clear();
         this.#setPaging(event.startIndex, !event.hasMore, null, null);
         this.transcriptPaging = false;
-        this.transcriptLoading = this.#awaitingHistory();
+        this.transcriptLoading = this.#attaching || this.#awaitingHistory();
         break;
       }
       case "stop":
