@@ -36,6 +36,7 @@ STOP_SEVERITY = "warning"
 CANCELLED_REASON = "cancelled"
 CANCELLED = {"outcome": {"outcome": "cancelled"}}
 TERMINAL_METHODS = ("terminal/create", "terminal/output", "terminal/wait_for_exit", "terminal/kill", "terminal/release")
+CLOSE_TIMEOUT = 5.0
 
 Emit = Callable[[dict], Awaitable[Any]]
 Ask = Callable[[dict], Awaitable[dict]]
@@ -43,6 +44,15 @@ Ask = Callable[[dict], Awaitable[dict]]
 
 def _present(capabilities: dict, key: str) -> bool:
     return capabilities.get(key) is not None
+
+
+async def _close(connection: AgentConnection, session_id: str) -> None:
+    if not connection.alive or not _present(connection.session_capabilities, "close"):
+        return
+    try:
+        await asyncio.wait_for(connection.call("session/close", {"sessionId": session_id}), CLOSE_TIMEOUT)
+    except (AcpError, asyncio.TimeoutError):
+        pass
 
 
 def _defaults(agent_id: str) -> Optional[AgentDefaults]:
@@ -238,6 +248,7 @@ class AgentSession:
             },
             "logout": _present(capabilities.get("auth") or {}, "logout"),
             "info": (connection.info.get("agentInfo") if connection is not None else None) or None,
+            "accounts": connection.accounts if connection is not None else [],
         }
 
     def _shown_title(self) -> Optional[str]:
@@ -268,6 +279,8 @@ class AgentSession:
         await self._announce()
         try:
             connection = await self._connect()
+            if await connection.needs_sign_in():
+                raise AcpError(AUTH_REQUIRED, "")
             if resume:
                 await self._resume(connection, resume)
             elif create_now or not self._recall():
@@ -299,10 +312,23 @@ class AgentSession:
         if self.connection is not None and self.connection.alive:
             return self.connection
         if self.connection is not None:
+            self.connection.watchers.discard(self)
             pool.give(self.connection)
             self.connection = None
         self.connection = await pool.take(self.agent_id, self.cwd)
+        self.connection.watchers.add(self)
         return self.connection
+
+    def auth_changed(self) -> None:
+        connection = self.connection
+        if connection is None:
+            return
+        if connection.auth_required and self.status == READY and self._turn is None:
+            self._fail(SIGN_IN, "")
+        elif not connection.auth_required and self.status == SIGN_IN and self._signing_in is None:
+            self.reopen()
+            return
+        asyncio.get_running_loop().create_task(self._announce())
 
     def _process_up(self) -> bool:
         return (self.connection is not None and self.connection.alive) or pool.find(self.agent_id, self.cwd) is not None
@@ -456,6 +482,9 @@ class AgentSession:
             encoded = attachments.encode_image(path) if prompt.get("image") and attachments.is_image(path.name) else None
             if encoded:
                 blocks.append({"type": "image", "mimeType": encoded[0], "data": encoded[1]})
+            heard = attachments.encode_audio(path) if prompt.get("audio") and attachments.is_audio(path.name) else None
+            if heard:
+                blocks.append({"type": "audio", "mimeType": heard[0], "data": heard[1]})
             blocks.append({"type": "resource_link", "uri": path.as_uri(), "name": path.name, **({"mimeType": mime} if (mime := mimetypes.guess_type(path.name)[0]) else {})})
         return blocks
 
@@ -719,8 +748,10 @@ class AgentSession:
         if served is not None:
             await served.close()
         if connection is not None:
+            connection.watchers.discard(self)
             if self.session_id:
                 connection.unbind(self.session_id)
+                await _close(connection, self.session_id)
             pool.give(connection, linger)
 
 

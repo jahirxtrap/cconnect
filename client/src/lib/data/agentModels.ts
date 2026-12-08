@@ -65,6 +65,15 @@ export interface AgentInfo {
   version: string | null;
 }
 
+export interface AgentAccount {
+  label: string;
+  description: string | null;
+  active: boolean | null;
+  name: string | null;
+  email: string | null;
+  organization: string | null;
+}
+
 export interface AgentState {
   agent: string;
   status: AgentStatus;
@@ -82,6 +91,7 @@ export interface AgentState {
   sessions: AgentSessionSupport;
   logout: boolean;
   info: AgentInfo | null;
+  accounts: AgentAccount[];
 }
 
 export type AgentSource = "registry" | "custom";
@@ -218,8 +228,27 @@ export const toAgentState = (raw: Wire): AgentState => {
     },
     logout: flag(raw, "logout"),
     info: toInfo(raw.info),
+    accounts: list(raw, "accounts").flatMap((account) => {
+      const label = text(account, "label");
+      return label
+        ? [{
+            label,
+            description: text(account, "description"),
+            active: typeof account.active === "boolean" ? account.active : null,
+            name: text(account, "name"),
+            email: text(account, "email"),
+            organization: text(account, "organization"),
+          }]
+        : [];
+    }),
   };
 };
+
+export const accountsInUse = (accounts: AgentAccount[]): string =>
+  accounts
+    .filter((account) => account.active !== false)
+    .map((account) => [account.label, account.email ?? account.name, account.organization].filter(Boolean).join(" · "))
+    .join(", ");
 
 export const toInstalledAgent = (raw: Wire): InstalledAgent => ({
   id: text(raw, "id") ?? "",

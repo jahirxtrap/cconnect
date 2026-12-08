@@ -20,6 +20,10 @@ from services.acp_peer import AUTH_REQUIRED, INTERNAL_ERROR, RESOURCE_NOT_FOUND,
 PROTOCOL_VERSION = 1
 ELICIT = "elicitation/create"
 ELICIT_COMPLETE = "elicitation/complete"
+AUTH_STATUS = "auth/status"
+AUTH_STATUS_UPDATE = "auth/status_update"
+UNAUTHENTICATED = "unauthenticated"
+ACCOUNT_FIELDS = ("label", "description", "active", "name", "email", "organization")
 BROWSE_PATH = "/api/agents/browse"
 BROWSE_SCRIPT = paths.SCRIPTS_DIR / "browse.py"
 LOG_LINES = 400
@@ -47,6 +51,16 @@ class Receiver(Protocol):
     async def requested(self, method: str, params: dict) -> Any: ...
 
     def dropped(self) -> None: ...
+
+    def auth_changed(self) -> None: ...
+
+
+def _accounts(listed: Any) -> list[dict]:
+    return [
+        {field: account.get(field) for field in ACCOUNT_FIELDS}
+        for account in listed or []
+        if isinstance(account, dict) and account.get("label")
+    ]
 
 
 def _kill_tree(pid: int) -> None:
@@ -80,7 +94,9 @@ class AgentConnection:
         self.info: dict = {}
         self.users = 0
         self.auth_required = False
+        self.accounts: list[dict] = []
         self.receivers: dict[str, Receiver] = {}
+        self.watchers: set[Receiver] = set()
         self._process: Optional[asyncio.subprocess.Process] = None
         self._peer: Optional[AcpPeer] = None
         self._tasks: list[asyncio.Task] = []
@@ -111,6 +127,23 @@ class AgentConnection:
     @property
     def session_capabilities(self) -> dict:
         return self.capabilities.get("sessionCapabilities") or {}
+
+    @property
+    def reports_auth(self) -> bool:
+        return (self.capabilities.get("auth") or {}).get("status") is not None
+
+    def _auth(self, status: dict) -> None:
+        self.auth_required = status.get("state") == UNAUTHENTICATED
+        self.accounts = _accounts(status.get("accounts"))
+
+    async def needs_sign_in(self) -> bool:
+        if not self.reports_auth:
+            return False
+        try:
+            self._auth(await self.call(AUTH_STATUS, {}) or {})
+        except AcpError:
+            return False
+        return self.auth_required
 
     @property
     def auth_methods(self) -> list[dict]:
@@ -192,6 +225,11 @@ class AgentConnection:
         return elicitation.accepted()
 
     async def _notified(self, method: str, params: dict) -> None:
+        if method == AUTH_STATUS_UPDATE:
+            self._auth(params)
+            for watcher in list(self.watchers):
+                watcher.auth_changed()
+            return
         if method == ELICIT_COMPLETE:
             completed = self._completions.get(str(params.get("elicitationId") or ""))
             if completed is not None:

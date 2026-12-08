@@ -197,6 +197,11 @@ export interface AgentState {
   info?: {
     [k: string]: unknown;
   } | null;
+  accounts?:
+    | {
+        [k: string]: unknown;
+      }[]
+    | null;
 }
 export interface History {
   seq?: number | null;

@@ -4,6 +4,7 @@ can see them."""
 
 import base64
 import io
+import mimetypes
 from math import ceil
 from pathlib import Path
 
@@ -126,6 +127,11 @@ def rendering(path: Path, size: int | None, fit: int | None) -> Rendering | None
 def encode_image(path: Path) -> tuple[str, str] | None:
     encoded = shrunk(path, _MAX_DIMENSION)
     return (encoded[0], base64.b64encode(encoded[1]).decode("ascii")) if encoded else None
+
+
+def encode_audio(path: Path) -> tuple[str, str] | None:
+    mime = mimetypes.guess_type(path.name)[0]
+    return (mime, base64.b64encode(path.read_bytes()).decode("ascii")) if mime and is_audio(path.name) else None
 
 
 def compose_prompt(text: str, relpaths: list[str]) -> tuple[str, list[dict]]:

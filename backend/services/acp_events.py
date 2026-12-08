@@ -19,6 +19,8 @@ TOOL_NAMES = {
     "fetch": "Fetch",
 }
 DEFERRED_KINDS = ("edit", "delete", "move")
+FILE_KINDS = ("read", *DEFERRED_KINDS)
+USER_AUDIENCE = "user"
 TOOL_FAILED = "failed"
 FINISHED = ("completed", TOOL_FAILED)
 COMPACTION_DONE = "completed"
@@ -29,22 +31,33 @@ Share = Callable[[bytes, str, str], Awaitable[Optional[dict]]]
 Watch = Callable[[str, str], None]
 
 
-def tool_input(title: str, raw: Any) -> str:
-    lines = [title, _format_tool_input(raw) if isinstance(raw, dict) and raw else json.dumps(raw) if raw else ""]
+def _located(locations: Any) -> list[str]:
+    return [
+        f"path: {item['path']}" + (f":{item['line']}" if isinstance(item.get("line"), int) else "")
+        for item in locations or []
+        if isinstance(item, dict) and item.get("path")
+    ]
+
+
+def tool_input(title: str, raw: Any, kind: str = "other", locations: Any = None) -> str:
+    paths = _located(locations)
+    body = _format_tool_input(raw) if isinstance(raw, dict) and raw else json.dumps(raw) if raw else ""
+    lines = [*paths, title, body] if kind in FILE_KINDS else [title, *paths, body]
     return "\n".join(line for line in lines if line)
 
 
+def _for_user(content: Any) -> bool:
+    audience = (content.get("annotations") or {}).get("audience") if isinstance(content, dict) else None
+    return not isinstance(audience, list) or not audience or USER_AUDIENCE in audience
+
+
 def _text_of(content: Any) -> str:
-    if isinstance(content, dict) and content.get("type") == "text":
+    if isinstance(content, dict) and content.get("type") == "text" and _for_user(content):
         return str(content.get("text") or "")
     return ""
 
 
-def _output(record: dict) -> str:
-    texts = [_text_of(item.get("content")) for item in record["content"] if item.get("type") == "content"]
-    joined = "\n".join(text for text in texts if text)
-    if joined:
-        return joined
+def _raw_output(record: dict) -> str:
     raw = record.get("raw_output")
     return raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False) if raw else ""
 
@@ -68,7 +81,7 @@ class UpdateReader:
             text = _text_of(update.get("content"))
             return [{"type": "user_text", "text": text}] if replaying and text else []
         if kind in ("tool_call", "tool_call_update"):
-            return self._tool(update)
+            return await self._tool(update)
         if kind == "plan":
             return [self._plan(update.get("entries") or [])]
         if kind == "compaction_update":
@@ -88,7 +101,7 @@ class UpdateReader:
         return []
 
     async def _content(self, content: Any) -> list[dict]:
-        if not isinstance(content, dict):
+        if not isinstance(content, dict) or not _for_user(content):
             return []
         kind = content.get("type")
         if kind == "text":
@@ -120,9 +133,11 @@ class UpdateReader:
         record = self.tools.setdefault(ident, {
             "id": ident,
             "kind": "other",
+            "name": None,
             "title": "",
             "status": "pending",
             "content": [],
+            "locations": [],
             "raw_input": None,
             "raw_output": None,
             "shown": False,
@@ -130,18 +145,32 @@ class UpdateReader:
             "done": False,
             "terminals": set(),
         })
-        for field, key in (("kind", "kind"), ("title", "title"), ("status", "status")):
-            if update.get(key):
-                record[field] = update[key]
-        if isinstance(update.get("content"), list):
-            record["content"] = [item for item in update["content"] if isinstance(item, dict)]
+        for field in ("kind", "name", "title", "status"):
+            if update.get(field):
+                record[field] = update[field]
+        for field in ("content", "locations"):
+            if isinstance(update.get(field), list):
+                record[field] = [item for item in update[field] if isinstance(item, dict)]
         if update.get("rawInput") is not None:
             record["raw_input"] = update["rawInput"]
         if update.get("rawOutput") is not None:
             record["raw_output"] = update["rawOutput"]
         return record
 
-    def _tool(self, update: dict) -> list[dict]:
+    async def _output(self, record: dict) -> tuple[str, list[dict]]:
+        texts: list[str] = []
+        media: list[dict] = []
+        for item in record["content"]:
+            if item.get("type") != "content":
+                continue
+            for event in await self._content(item.get("content")):
+                if event["type"] == "assistant_text":
+                    texts.append(event["text"])
+                else:
+                    media.append(event)
+        return "\n".join(text for text in texts if text) or _raw_output(record), media
+
+    async def _tool(self, update: dict) -> list[dict]:
         record = self._record(update)
         events: list[dict] = []
         for index, item in enumerate(record["content"]):
@@ -157,15 +186,17 @@ class UpdateReader:
             events.append({
                 "type": "tool_use",
                 "id": record["id"],
-                "name": TOOL_NAMES.get(record["kind"]),
+                "name": TOOL_NAMES.get(record["kind"]) or record["name"],
                 "mcp": False,
-                "input": tool_input(record["title"], record["raw_input"]),
+                "input": tool_input(record["title"], record["raw_input"], record["kind"], record["locations"]),
             })
         if finished and not record["done"]:
             record["done"] = True
             failed = {"is_error": True} if record["status"] == TOOL_FAILED else {}
             if not record["file"] and not record["terminals"]:
-                events.append({"type": "tool_result", "tool_use_id": record["id"], "content": _output(record), **failed})
+                text, media = await self._output(record)
+                events.append({"type": "tool_result", "tool_use_id": record["id"], "content": text, **failed})
+                events.extend(media)
             elif failed:
                 events.append({"type": "tool_result", "tool_use_id": record["id"], **failed})
         return events
@@ -218,12 +249,20 @@ def permission(params: dict, tools: dict[str, dict]) -> dict:
     kind = call.get("kind") or record.get("kind") or "other"
     title = call.get("title") or record.get("title") or ""
     raw = call.get("rawInput") if call.get("rawInput") is not None else record.get("raw_input")
+    locations = call.get("locations") if isinstance(call.get("locations"), list) else record.get("locations")
+    content = call.get("content") if isinstance(call.get("content"), list) else record.get("content") or []
+    previews = [
+        line
+        for item in content
+        if isinstance(item, dict) and item.get("type") == "diff" and item.get("path")
+        for line in diffs.unified(str(item.get("oldText") or ""), str(item.get("newText") or ""), str(item["path"]))
+    ]
     return {
         "kind": "permission",
-        "tool_name": TOOL_NAMES.get(kind) or title,
+        "tool_name": TOOL_NAMES.get(kind) or call.get("name") or record.get("name") or title,
         "tool_kind": kind,
         "tool_use_id": call.get("toolCallId"),
-        "input": tool_input(title, raw),
+        "input": "\n".join([title, *previews]) if previews else tool_input(title, raw, kind, locations),
         "options": [
             {"id": str(option.get("optionId")), "label": str(option.get("name") or ""), "kind": option.get("kind")}
             for option in params.get("options") or []

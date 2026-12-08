@@ -202,6 +202,7 @@ class AgentState(Event):
     sessions: Optional[dict] = None
     logout: Optional[bool] = None
     info: Optional[dict] = None
+    accounts: Optional[list[dict]] = None
 
 
 class History(Event):

@@ -3,6 +3,7 @@
   import BotMessageSquare from "@lucide/svelte/icons/bot-message-square";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings2 from "@lucide/svelte/icons/settings-2";
+  import { accountsInUse } from "$lib/data/agentModels";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { agents } from "$lib/services/agents.svelte";
@@ -108,6 +109,7 @@
           <MenuItem
             icon={LogOut}
             text={t("SIGN_OUT")}
+            description={accountsInUse(chat.agentState.accounts)}
             onclick={() => {
               open = false;
               signingOut = true;
