@@ -1,12 +1,10 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import Bot from "@lucide/svelte/icons/bot";
-  import Copy from "@lucide/svelte/icons/copy";
   import Inbox from "@lucide/svelte/icons/inbox";
   import Info from "@lucide/svelte/icons/info";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
   import Puzzle from "@lucide/svelte/icons/puzzle";
-  import Reply from "@lucide/svelte/icons/reply";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { Snippet } from "svelte";
@@ -18,6 +16,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import { copyText } from "$lib/platform/clipboard";
+  import { speech } from "$lib/platform/speech.svelte";
   import { settings } from "$lib/data/settings.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { formatClock } from "$lib/data/time";
@@ -40,6 +39,7 @@
   import PlainText from "$lib/ui/PlainText.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import AgentBlock from "./AgentBlock.svelte";
+  import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
   import { callSummary } from "../toolRuns";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
@@ -128,11 +128,13 @@
   const bottom = $derived(nested ? NO_GAP : gapBelow(nextRole));
 
   let bubbleMenu = $state<MenuPoint | null>(null);
+  let bubbleSpeech = MENU_SPEECH;
 
   const openBubbleMenu = (event: MouseEvent) => {
     const at = menuPointOf(event);
     if (!at || !quoted?.reply || !message.uuid || !document.getSelection()?.isCollapsed) return;
     event.preventDefault();
+    bubbleSpeech = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-speech]")?.dataset.speech ?? MENU_SPEECH;
     bubbleMenu = at;
   };
 </script>
@@ -232,8 +234,17 @@
     {@const reply = quoted.reply}
     {@const target = message.uuid}
     <PopupMenu open onOpenChange={(open) => !open && (bubbleMenu = null)} anchor={bubbleMenu}>
-      <MenuItem icon={Reply} text={t("REPLY")} onclick={() => reply(target)} />
-      <MenuItem icon={Copy} text={t("COPY")} onclick={() => void copyText(shell?.command ?? body)} />
+      {@const spoken = shell?.command ?? body}
+      {#each MENU_TEXT_ACTIONS as action (action)}
+        {@const icon = TEXT_ACTION_ICONS[action]}
+        {#if action === "reply"}
+          <MenuItem {icon} text={t("REPLY")} onclick={() => reply(target)} />
+        {:else if action === "speak" && speech.available}
+          <MenuItem {icon} text={t("SPEECH_LISTEN")} onclick={() => speech.speakText(bubbleSpeech, spoken)} />
+        {:else if action === "copy"}
+          <MenuItem {icon} text={t("COPY")} onclick={() => void copyText(spoken)} />
+        {/if}
+      {/each}
     </PopupMenu>
   {/if}
 {/snippet}

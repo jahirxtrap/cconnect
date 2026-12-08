@@ -209,6 +209,17 @@
 
   const lastReplyAt = $derived(Math.max(-1, ...replyEnds));
 
+  const selectionSpeech = $derived.by(() => {
+    const keys: (string | null)[] = [];
+    let bar: string | null = null;
+    for (let index = visible.length - 1; index >= 0; index--) {
+      if (replyEnds.has(index)) bar = selectionKey(visible[index]);
+      keys[index] = bar;
+      if (visible[index].role === "user") bar = null;
+    }
+    return keys;
+  });
+
   const replyOf = (item: ChatMessage, index: number): ReplyHandlers | null => {
     if (!replyEnds.has(index)) return null;
     const target = item.uuid;
@@ -478,7 +489,11 @@
         {@const dated = newDays.has(item.id)}
         {@const earlier = index === 0 ? onEarlier : null}
         {@const separated = dated || earlier !== null}
-        <div data-mid={item.id} data-reply={replies && REPLYABLE.includes(item.role) && !item.ephemeral ? item.uuid : null}>
+        <div
+          data-mid={item.id}
+          data-reply={replies && REPLYABLE.includes(item.role) && !item.ephemeral ? item.uuid : null}
+          data-speech={selectionSpeech[index]}
+        >
           {#if separated}
             <ChatSeparator millis={dated ? (item.timestamp ?? 0) : null} onEarlier={earlier} loading={earlierLoading} />
           {/if}

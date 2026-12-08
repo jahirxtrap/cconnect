@@ -1,16 +1,15 @@
 <script lang="ts">
-  import Camera from "@lucide/svelte/icons/camera";
-  import Copy from "@lucide/svelte/icons/copy";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Link2 from "@lucide/svelte/icons/link-2";
-  import Reply from "@lucide/svelte/icons/reply";
   import SquareDashedText from "@lucide/svelte/icons/square-dashed-text";
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { copyText } from "$lib/platform/clipboard";
   import { EDITABLE, matches, selectableRoot, selectContents, tightRange } from "$lib/platform/selection";
+  import { speech } from "$lib/platform/speech.svelte";
   import { capture } from "$lib/screens/chat/capture.svelte";
   import { focusedChatTitle, replyInChat } from "$lib/screens/chat/mention";
+  import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
   import { openChosen } from "$lib/ui/linkOwner";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import { MENU_DIVIDER_CLASS, type MenuPoint } from "$lib/ui/menuSurface";
@@ -23,6 +22,7 @@
     link: { element: HTMLElement; href: string } | null;
     reply: string | null;
     range: Range | null;
+    speechKey: string;
   }
 
   let target = $state.raw<PageTarget | null>(null);
@@ -55,14 +55,15 @@
     const reply = element.closest<HTMLElement>("[data-reply]")?.dataset.reply ?? null;
     const selected = text && reply ? document.getSelection() : null;
     const range = selected?.rangeCount ? tightRange(selected.getRangeAt(0)) : null;
-    if (text || link) target = { at: { x: event.clientX, y: event.clientY }, region, text, link, reply, range };
+    const speechKey = element.closest<HTMLElement>("[data-speech]")?.dataset.speech ?? MENU_SPEECH;
+    if (text || link) target = { at: { x: event.clientX, y: event.clientY }, region, text, link, reply, range, speechKey };
   };
 </script>
 
 <svelte:window onmousedown={onMouseDown} oncontextmenu={onContextMenu} />
 
 {#if target}
-  {@const { at, region, text, link, reply, range } = target}
+  {@const { at, region, text, link, reply, range, speechKey } = target}
   <PopupMenu open onOpenChange={(open) => !open && (target = null)} anchor={at}>
     {#if link}
       <MenuItem icon={ExternalLink} text={t("OPEN")} onclick={() => openChosen(link.element)} />
@@ -72,17 +73,22 @@
       <div class={MENU_DIVIDER_CLASS}></div>
     {/if}
     {#if text}
-      <MenuItem icon={Copy} text={t("COPY")} onclick={() => void copyText(text)} />
-      {#if reply}
-        <MenuItem icon={Reply} text={t("REPLY_SELECTION")} onclick={() => replyInChat(reply, text)} />
-      {/if}
-      {#if range}
-        <MenuItem
-          icon={Camera}
-          text={t("CAPTURE_SELECTION")}
-          onclick={() => capture.openSelection(range, focusedChatTitle() ?? t("APP_NAME"))}
-        />
-      {/if}
+      {#each MENU_TEXT_ACTIONS as action (action)}
+        {@const icon = TEXT_ACTION_ICONS[action]}
+        {#if action === "reply" && reply}
+          <MenuItem {icon} text={t("REPLY_SELECTION")} onclick={() => replyInChat(reply, text)} />
+        {:else if action === "speak" && speech.available}
+          <MenuItem {icon} text={t("SPEECH_LISTEN_SELECTION")} onclick={() => speech.speakText(speechKey, text)} />
+        {:else if action === "capture" && range}
+          <MenuItem
+            {icon}
+            text={t("CAPTURE_SELECTION")}
+            onclick={() => capture.openSelection(range, focusedChatTitle() ?? t("APP_NAME"))}
+          />
+        {:else if action === "copy"}
+          <MenuItem {icon} text={t("COPY")} onclick={() => void copyText(text)} />
+        {/if}
+      {/each}
       <MenuItem icon={SquareDashedText} text={t("SELECT_ALL")} onclick={() => selectContents(region)} />
     {/if}
   </PopupMenu>

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import Copy from "@lucide/svelte/icons/copy";
   import CornerDownRight from "@lucide/svelte/icons/corner-down-right";
   import PenLine from "@lucide/svelte/icons/pen-line";
-  import Reply from "@lucide/svelte/icons/reply";
   import { t } from "$lib/i18n/index.svelte";
   import type { SuggestionItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { copyText } from "$lib/platform/clipboard";
+  import { speech } from "$lib/platform/speech.svelte";
   import { replyInChat } from "$lib/screens/chat/mention";
+  import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
   import { OUTLINE_CLASS } from "./Button.svelte";
   import MenuItem from "./MenuItem.svelte";
   import { menuPointOf, type MenuPoint } from "./menuSurface";
@@ -56,10 +56,16 @@
 {#if menu}
   {@const { at, item, reply } = menu}
   <PopupMenu open onOpenChange={(open) => !open && (menu = null)} anchor={at}>
-    {#if reply}
-      <MenuItem icon={Reply} text={t("REPLY")} onclick={() => replyInChat(reply, item.text)} />
-    {/if}
-    <MenuItem icon={Copy} text={t("COPY")} onclick={() => void copyText(item.text)} />
+    {#each MENU_TEXT_ACTIONS as action (action)}
+      {@const icon = TEXT_ACTION_ICONS[action]}
+      {#if action === "reply" && reply}
+        <MenuItem {icon} text={t("REPLY")} onclick={() => replyInChat(reply, item.text)} />
+      {:else if action === "speak" && speech.available}
+        <MenuItem {icon} text={t("SPEECH_LISTEN")} onclick={() => speech.speakText(MENU_SPEECH, item.text)} />
+      {:else if action === "copy"}
+        <MenuItem {icon} text={t("COPY")} onclick={() => void copyText(item.text)} />
+      {/if}
+    {/each}
     {#if onSelect && item.mode === "send"}
       <MenuItem icon={PenLine} text={t("EDIT")} onclick={() => onSelect.pick({ ...item, mode: "draft" })} />
     {/if}
