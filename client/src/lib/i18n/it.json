@@ -696,6 +696,7 @@
   "WINDOW_MINIMIZE": "Riduci a icona",
   "WINDOW_MAXIMIZE": "Ingrandisci",
   "WINDOW_RESTORE": "Ripristina",
+  "WINDOW_ALWAYS_ON_TOP": "Sempre in primo piano",
   "TRANSFERS": "Trasferimenti",
   "APP_UPDATE_AVAILABLE": "Aggiornamento disponibile",
   "TRAY_EXIT": "Esci",

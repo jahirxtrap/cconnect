@@ -720,6 +720,7 @@
   "WINDOW_MINIMIZE": "Свернуть",
   "WINDOW_MAXIMIZE": "Развернуть",
   "WINDOW_RESTORE": "Свернуть в окно",
+  "WINDOW_ALWAYS_ON_TOP": "Поверх всех окон",
   "TRANSFERS": "Передачи",
   "APP_UPDATE_AVAILABLE": "Доступно обновление",
   "TRAY_EXIT": "Выход",

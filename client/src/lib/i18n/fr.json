@@ -696,6 +696,7 @@
   "WINDOW_MINIMIZE": "Réduire",
   "WINDOW_MAXIMIZE": "Agrandir",
   "WINDOW_RESTORE": "Restaurer",
+  "WINDOW_ALWAYS_ON_TOP": "Toujours visible",
   "TRANSFERS": "Transferts",
   "APP_UPDATE_AVAILABLE": "Mise à jour disponible",
   "TRAY_EXIT": "Quitter",

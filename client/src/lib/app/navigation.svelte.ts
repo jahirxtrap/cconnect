@@ -1,6 +1,6 @@
 import { backend } from "$lib/services/backend.svelte";
 import { dismissTop } from "$lib/app/dismissStack";
-import { advance, landed, pushEntry, replaceEntry, retreat } from "$lib/app/historyLedger";
+import { advance, canAdvance, canRetreat, landed, pushEntry, replaceEntry, retreat } from "$lib/app/historyLedger";
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
 import { isTauri, isTouch } from "$lib/platform";
@@ -83,6 +83,9 @@ class Navigation {
   readonly centered = $derived(!layout.mobile && CENTERED.includes(this.route));
 
   routeLocked = $state(false);
+
+  readonly canGoBack = $derived(!this.routeLocked && canRetreat());
+  readonly canGoForward = $derived(!this.routeLocked && canAdvance());
 
   push(state: unknown, url: string) {
     pushEntry(state, url);

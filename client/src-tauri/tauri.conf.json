@@ -22,8 +22,6 @@
         "visible": false,
         "center": true,
         "decorations": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
         "dragDropEnabled": true,
         "backgroundColor": "#0a0a0a",
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SkiaGraphite --autoplay-policy=no-user-gesture-required"

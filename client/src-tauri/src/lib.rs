@@ -2,6 +2,8 @@
 mod android;
 #[cfg(desktop)]
 mod browser;
+#[cfg(windows)]
+mod caption;
 #[cfg(target_os = "linux")]
 mod clipboard;
 mod local_server;
@@ -199,6 +201,8 @@ pub fn run() {
             #[cfg(desktop)]
             present_window(_app);
             #[cfg(windows)]
+            caption::hold_key_menu(_app.handle());
+            #[cfg(windows)]
             browser::hold_keyboard(_app.handle());
             #[cfg(desktop)]
             opened::take(_app.handle(), std::env::args().skip(1).collect());
@@ -292,6 +296,10 @@ pub fn run() {
             browser::browser_clear_data,
             #[cfg(desktop)]
             browser::browser_data_size,
+            #[cfg(windows)]
+            caption::window_maximize_area,
+            #[cfg(windows)]
+            caption::window_menu,
             #[cfg(target_os = "linux")]
             clipboard::clipboard_image,
             #[cfg(target_os = "linux")]

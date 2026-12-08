@@ -29,9 +29,12 @@ sends to Anthropic and its error reports. The backend also updates itself from
 here, and on desktop the local server is started, restarted or stopped from the
 same place.
 
-The desktop app has its own title bar: a search for chats, screens and actions
-(`Ctrl K`), the transfers in progress, the app update when there is one, and the
-window buttons.
+On Windows and Linux the desktop app has its own title bar: back and forward, a
+search for chats, screens and actions (`Ctrl K`), the transfers in progress, the
+app update when there is one, **Always on top**, and the window buttons. On
+Windows a right click on it, or `Alt Space`, opens the window menu, and hovering
+the maximize button shows the snap layouts. On macOS the window keeps the system's
+own title bar, and the transfers show in a floating panel as on the web.
 
 The app comes in ten languages — English, Spanish, Brazilian Portuguese, French,
 German, Italian, Japanese, Simplified Chinese, Korean and Russian — and follows
@@ -42,9 +45,9 @@ the system's unless you pick one under **Language**.
 When the app, the server or the Claude CLI falls behind, a notice in the chat
 takes you straight to the right update. On the desktop and Android a notice in
 the chat also tells you when a new version of the app is out: on the desktop its
-**Update** downloads and installs it, as the title bar does, and on Android it
-takes you to Settings → About. When the download is ready, the title bar's update
-menu opens for a moment with **Install**. Release notes
+**Update** downloads and installs it, as the title bar does on Windows and Linux,
+and on Android it takes you to Settings → About. When the download is ready, the
+title bar's update menu opens for a moment with **Install**. Release notes
 for both CConnect and Claude Code are readable in the app, and **Report a
 problem** in Settings → About opens a GitHub issue with the app, system, server
 and CLI versions already filled in. Settings → Recovery

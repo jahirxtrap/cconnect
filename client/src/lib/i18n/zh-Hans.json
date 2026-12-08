@@ -696,6 +696,7 @@
   "WINDOW_MINIMIZE": "最小化",
   "WINDOW_MAXIMIZE": "最大化",
   "WINDOW_RESTORE": "向下还原",
+  "WINDOW_ALWAYS_ON_TOP": "置于顶层",
   "TRANSFERS": "传输",
   "APP_UPDATE_AVAILABLE": "有可用更新",
   "TRAY_EXIT": "退出",

@@ -1,8 +1,16 @@
 <script lang="ts">
+  import Copy from "@lucide/svelte/icons/copy";
   import CornerDownRight from "@lucide/svelte/icons/corner-down-right";
   import PenLine from "@lucide/svelte/icons/pen-line";
+  import Reply from "@lucide/svelte/icons/reply";
+  import { t } from "$lib/i18n/index.svelte";
   import type { SuggestionItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
+  import { copyText } from "$lib/platform/clipboard";
+  import { replyInChat } from "$lib/screens/chat/mention";
   import { OUTLINE_CLASS } from "./Button.svelte";
+  import MenuItem from "./MenuItem.svelte";
+  import { menuPointOf, type MenuPoint } from "./menuSurface";
+  import PopupMenu from "./PopupMenu.svelte";
 
   interface Props {
     items: SuggestionItem[];
@@ -11,6 +19,16 @@
   }
 
   const { items, onSelect = null, class: className = "" }: Props = $props();
+
+  let menu = $state.raw<{ at: MenuPoint; item: SuggestionItem; reply: string | null } | null>(null);
+
+  const openMenu = (event: MouseEvent, item: SuggestionItem) => {
+    const at = menuPointOf(event);
+    if (!at) return;
+    event.preventDefault();
+    const reply = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-reply]")?.dataset.reply ?? null;
+    menu = { at, item, reply };
+  };
 </script>
 
 <div class="flex w-full flex-wrap gap-(--chat-gap-sm) {className}">
@@ -18,9 +36,12 @@
     {@const off = !onSelect || (item.mode === "send" && !onSelect.sends)}
     <button
       type="button"
-      disabled={off}
-      onclick={() => onSelect?.pick(item)}
-      class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-xl {OUTLINE_CLASS} px-3 py-(--chat-pad-sm) text-left text-body-sm transition-colors select-none enabled:hover:bg-hover disabled:cursor-default disabled:text-on-surface-variant"
+      aria-disabled={off}
+      onclick={() => !off && onSelect?.pick(item)}
+      oncontextmenu={(event) => openMenu(event, item)}
+      class="inline-flex max-w-full items-center gap-1.5 rounded-xl {OUTLINE_CLASS} px-3 py-(--chat-pad-sm) text-left text-body-sm transition-colors select-none {off
+        ? 'cursor-default text-on-surface-variant'
+        : 'cursor-pointer hover:bg-hover'}"
     >
       {#if item.mode === "draft"}
         <PenLine size={14} class="shrink-0 {off ? 'text-on-surface-variant' : 'text-accent'}" />
@@ -31,3 +52,16 @@
     </button>
   {/each}
 </div>
+
+{#if menu}
+  {@const { at, item, reply } = menu}
+  <PopupMenu open onOpenChange={(open) => !open && (menu = null)} anchor={at}>
+    {#if reply}
+      <MenuItem icon={Reply} text={t("REPLY")} onclick={() => replyInChat(reply, item.text)} />
+    {/if}
+    <MenuItem icon={Copy} text={t("COPY")} onclick={() => void copyText(item.text)} />
+    {#if onSelect && item.mode === "send"}
+      <MenuItem icon={PenLine} text={t("EDIT")} onclick={() => onSelect.pick({ ...item, mode: "draft" })} />
+    {/if}
+  </PopupMenu>
+{/if}

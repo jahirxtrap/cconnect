@@ -1,19 +1,25 @@
 import { navigation } from "$lib/app/navigation.svelte";
 import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
+import type { DeviceBounds } from "$lib/screens/browser/deviceBrowser.svelte";
 import { localServer } from "$lib/services/localServer.svelte";
-import { isDesktop, isTauri } from "./index";
+import { isDesktop, isTauri, systemName } from "./index";
 import { layout } from "./layout.svelte";
 
 const TRAY_ID = "cconnect";
+const MAXIMIZE_HOVER_EVENT = "window-maximize-hover";
 
 class Desktop {
   refreshTick = $state(0);
   maximized = $state(false);
   fullscreen = $state(false);
+  maximizeHover = $state(false);
+  alwaysOnTop = $state(false);
 
-  readonly titleBar = $derived(isDesktop && !this.fullscreen);
-  readonly fullBar = $derived(isDesktop && !layout.mobile);
+  readonly ownTitleBar = isDesktop && systemName() !== "macos";
+  readonly titleBar = $derived(this.ownTitleBar && !this.fullscreen);
+  readonly fullBar = $derived(this.ownTitleBar && !layout.mobile);
+  readonly nativeCaption = isDesktop && systemName() === "windows";
 
   #trayActive = false;
 
@@ -38,6 +44,23 @@ class Desktop {
     const current = await this.#current();
     if (double) await current.toggleMaximize();
     else await current.startDragging();
+  }
+
+  async toggleAlwaysOnTop() {
+    const next = !this.alwaysOnTop;
+    await (await this.#current()).setAlwaysOnTop(next);
+    this.alwaysOnTop = next;
+  }
+
+  async systemMenu() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("window_menu");
+  }
+
+  async placeMaximize(area: DeviceBounds | null) {
+    if (!area) this.maximizeHover = false;
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("window_maximize_area", { area });
   }
 
   async toggleFullscreen() {
@@ -71,6 +94,11 @@ class Desktop {
       };
       await measure();
       void current.onResized(measure);
+    }
+
+    if (this.nativeCaption) {
+      const { listen } = await import("@tauri-apps/api/event");
+      void listen<boolean>(MAXIMIZE_HOVER_EVENT, (event) => (this.maximizeHover = event.payload));
     }
 
     void current.onCloseRequested(async (event) => {

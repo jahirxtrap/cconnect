@@ -1,13 +1,36 @@
+import { createSubscriber } from "svelte/reactivity";
+
 let own = [window.history.length - 1];
 let settled = window.history.length;
 let forward = 0;
 let retreating = false;
 let advancing = false;
 const rewinds: number[] = [];
+let changed = () => {};
+
+const observe = createSubscriber((update) => {
+  changed = update;
+  return () => (changed = () => {});
+});
 
 const ahead = () => (window.history.length === settled ? forward : 0);
 
 const position = () => window.history.length - 1 - ahead();
+
+const retreatTarget = () => {
+  const shown = own.filter((entry) => entry <= position());
+  return shown.at(-2) ?? (shown.at(-1) ?? position()) - 1;
+};
+
+export const canRetreat = () => {
+  observe();
+  return retreatTarget() >= 0;
+};
+
+export const canAdvance = () => {
+  observe();
+  return ahead() > 0;
+};
 
 export const pushEntry = (state: unknown, url: string) => {
   const from = position();
@@ -19,6 +42,7 @@ export const pushEntry = (state: unknown, url: string) => {
   forward = 0;
   retreating = false;
   advancing = false;
+  changed();
 };
 
 export const replaceEntry = (state: unknown, url: string) => window.history.replaceState(state, "", url);
@@ -35,8 +59,7 @@ export const rewind = (steps: number) => {
 export const retreat = () => {
   if (retreating) return;
   const at = position();
-  const shown = own.filter((entry) => entry <= at);
-  const target = shown.at(-2) ?? (shown.at(-1) ?? at) - 1;
+  const target = retreatTarget();
   if (target < 0) return;
   forward = ahead() + at - target;
   settled = window.history.length;
@@ -50,7 +73,7 @@ export const advance = () => {
   window.history.forward();
 };
 
-export const landed = () => {
+const settle = () => {
   if (rewinds.shift() !== undefined) return true;
   if (retreating) {
     retreating = false;
@@ -63,4 +86,10 @@ export const landed = () => {
     settled = window.history.length;
   }
   return false;
+};
+
+export const landed = () => {
+  const rewound = settle();
+  changed();
+  return rewound;
 };

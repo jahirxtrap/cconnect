@@ -537,10 +537,10 @@ fn see_through<R: Runtime>(app: &AppHandle<R>) {
 #[derive(Clone, Copy, serde::Deserialize)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct Area {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) width: f64,
+    pub(crate) height: f64,
 }
 
 #[cfg(windows)]
