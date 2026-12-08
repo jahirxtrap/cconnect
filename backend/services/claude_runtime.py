@@ -1658,6 +1658,11 @@ async def run_prompt(
                     if parent:
                         event["parent"] = parent
                     yield event
+                outcome = getattr(message, "tool_use_result", None)
+                if not parent and isinstance(outcome, dict) and outcome.get("agentId") and vis()["tool_use"] != "off":
+                    from services import sessions as _agents
+                    for block in results:
+                        yield {"type": "agent_result", "id": getattr(block, "tool_use_id", None), **_agents._agent_result(outcome, vis())}
             elif isinstance(message, SystemMessage):
                 subtype = getattr(message, "subtype", None)
                 data = getattr(message, "data", None)

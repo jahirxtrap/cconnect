@@ -11,6 +11,7 @@
   import { EDITABLE, matches, selectableRoot, selectContents, tightRange } from "$lib/platform/selection";
   import { capture } from "$lib/screens/chat/capture.svelte";
   import { focusedChatTitle, replyInChat } from "$lib/screens/chat/mention";
+  import { openChosen } from "$lib/ui/linkOwner";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import { MENU_DIVIDER_CLASS, type MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
@@ -64,7 +65,7 @@
   {@const { at, region, text, link, reply, range } = target}
   <PopupMenu open onOpenChange={(open) => !open && (target = null)} anchor={at}>
     {#if link}
-      <MenuItem icon={ExternalLink} text={t("OPEN")} onclick={() => link.element.click()} />
+      <MenuItem icon={ExternalLink} text={t("OPEN")} onclick={() => openChosen(link.element)} />
       <MenuItem icon={Link2} text={t("COPY_LINK")} onclick={() => void copyText(link.href)} />
     {/if}
     {#if link && text}

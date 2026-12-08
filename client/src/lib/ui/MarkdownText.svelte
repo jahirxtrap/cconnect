@@ -14,6 +14,7 @@
   import { isInstallLink } from "$lib/data/installRequest";
   import { t } from "$lib/i18n/index.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
+  import { openExternal } from "$lib/platform";
   import { RELATIVE_SRC } from "$lib/markdown/githubHtml";
   import { createSegmenter, type MarkdownFlavor, type Segment } from "$lib/markdown/render";
   import { installOffers } from "$lib/screens/install/installOffers.svelte";
@@ -25,7 +26,7 @@
   import CodeBlock from "./CodeBlock.svelte";
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
   import { gridHeight } from "./gridHeight";
-  import { linkOwner, OWN_LINKS } from "./linkOwner";
+  import { chosen, linkOwner, OWN_LINKS } from "./linkOwner";
   import MarkdownImage from "./MarkdownImage.svelte";
   import { MEDIA_ROW_CLASS } from "./mediaFrame";
   import { menuPointOf, type SharedMenuHandler } from "./menuSurface";
@@ -76,11 +77,12 @@
     }
   };
 
-  const open = (url: string, filename = filenameOf(url), gallery?: GalleryFile[]) => {
+  const open = (url: string, filename = filenameOf(url), gallery?: GalleryFile[], picked = false) => {
     const target = linkTarget?.(url);
     if (target) target();
     else if (isInstallLink(url)) installOffers.offerLink(url);
     else if (onSharedLink && shared(url)) onSharedLink(url, filename, gallery?.filter((file) => shared(file.url)));
+    else if (picked) openExternal(url);
     else externalLink = url;
   };
 
@@ -89,7 +91,7 @@
     const url = anchor && linkOwner(anchor) === event.currentTarget ? anchor.getAttribute("href") : null;
     if (!url) return;
     event.preventDefault();
-    open(url);
+    open(url, filenameOf(url), undefined, chosen(anchor));
   };
 
   const onContextMenu = (event: MouseEvent) => {

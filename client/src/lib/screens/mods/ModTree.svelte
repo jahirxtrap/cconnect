@@ -5,9 +5,11 @@
   import { SvelteSet } from "svelte/reactivity";
   import type { ModChild, ModComponent, ModNode } from "$lib/data/modModels";
   import { t } from "$lib/i18n/index.svelte";
+  import { openExternal } from "$lib/platform";
   import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
   import { FIELD_RING_CLASS } from "$lib/ui/field";
   import { typingOnTouch } from "$lib/ui/keepFocus";
+  import { chosen } from "$lib/ui/linkOwner";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import { middleEllipsis } from "$lib/ui/middleEllipsis";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -339,7 +341,9 @@
       class="cursor-pointer wrap-anywhere text-accent underline"
       onclick={(event) => {
         event.preventDefault();
-        if (href) externalLink = href;
+        if (!href) return;
+        if (chosen(event.currentTarget)) openExternal(href);
+        else externalLink = href;
       }}
       >{#if child.children.length}{@render children(child, { ...ctx, inText: true })}{:else}{prop(child, "label") ??
           href}{/if}</a

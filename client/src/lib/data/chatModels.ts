@@ -116,6 +116,8 @@ export interface AgentResult {
   toolUses: number | null;
 }
 
+export const AGENT_LAUNCHED = "async_launched";
+
 export interface AgentRun {
   model: string | null;
   effort: string | null;

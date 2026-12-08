@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ChatMessage } from "$lib/data/chatModels";
+  import { AGENT_LAUNCHED, type ChatMessage } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import { agents } from "$lib/services/agents.svelte";
@@ -40,7 +40,6 @@
 
   const COMPLETED = "completed";
   const FAILED = "failed";
-  const BACKGROUND = "async_launched";
 
   const stat = $derived.by(() => {
     const done = message.agentResult;
@@ -48,7 +47,7 @@
       joined(
         message.agentRun?.model,
         message.agentRun?.effort,
-        done?.status === BACKGROUND && keyed("AGENT_", done.status, done.status.replace(/_/g, " ")),
+        done?.status === AGENT_LAUNCHED && keyed("AGENT_", done.status, done.status.replace(/_/g, " ")),
         done && done.durationMs !== null && formatDuration(done.durationMs),
         done && done.tokens !== null && formatTokens(done.tokens),
       ) || null
@@ -59,7 +58,7 @@
     const done = message.agentResult?.status;
     return (
       headStatusOf(message.toolFailed || done === FAILED, message.toolBlockedBy) ??
-      (done && done !== COMPLETED && done !== BACKGROUND ? "stopped" : null)
+      (done && done !== COMPLETED && done !== AGENT_LAUNCHED ? "stopped" : null)
     );
   });
 </script>

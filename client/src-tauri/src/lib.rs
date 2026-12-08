@@ -130,6 +130,22 @@ fn allow_pinch(app: &tauri::App) {
     });
 }
 
+#[cfg(windows)]
+fn size_by_hand(app: &tauri::App) {
+    if let Some(main) = app.get_webview(MAIN_WINDOW) {
+        let _ = main.set_auto_resize(false);
+    }
+}
+
+#[cfg(windows)]
+fn follow_window(app: &tauri::AppHandle, size: tauri::PhysicalSize<u32>) {
+    let Some(main) = app.get_webview(MAIN_WINDOW) else {
+        return;
+    };
+    let minimized = main.window().is_minimized().unwrap_or(false);
+    let _ = main.set_size(if minimized { tauri::PhysicalSize::new(0, 0) } else { size });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -178,6 +194,8 @@ pub fn run() {
             hide_helper_windows();
             #[cfg(windows)]
             allow_pinch(_app);
+            #[cfg(windows)]
+            size_by_hand(_app);
             #[cfg(desktop)]
             present_window(_app);
             #[cfg(windows)]
@@ -297,6 +315,12 @@ pub fn run() {
                 use tauri_plugin_window_state::AppHandleExt;
                 let _ = app.save_window_state(state_flags());
             }
+            #[cfg(windows)]
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Resized(size),
+                ..
+            } if label == MAIN_WINDOW => follow_window(app, size),
             tauri::RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::Destroyed,

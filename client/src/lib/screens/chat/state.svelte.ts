@@ -5,6 +5,7 @@ import { formatTokens, joined } from "$lib/data/format";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 import {
+  AGENT_LAUNCHED,
   componentValues,
   emptyInteraction,
   isPending,
@@ -2962,7 +2963,9 @@ export class ChatState {
         const agentId = event.id;
         if (agentId) {
           this.pendingToolIds = this.pendingToolIds.filter((id) => id !== agentId);
-          this.backgroundTasks = this.backgroundTasks.filter((task) => task.id !== agentId);
+          if (event.status !== AGENT_LAUNCHED) {
+            this.backgroundTasks = this.backgroundTasks.filter((task) => task.id !== agentId);
+          }
           this.messages = this.messages.map((item) =>
             item.toolUseId === agentId
               ? {

@@ -9,18 +9,12 @@ export interface CaptureLook {
   lineNumbers: boolean;
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
-
 interface CaptureRequest {
   id: number;
   content: DocumentFragment;
   host: Element;
   art: HTMLElement | null;
   card: HTMLElement | null;
-  at: Point;
   title: string;
   lang: string | null;
   width: number;
@@ -34,11 +28,12 @@ interface CaptureContent {
   color: string;
 }
 
-interface CaptureBackdrop {
-  canvas: HTMLCanvasElement;
+interface CaptureLayout {
+  bar: number;
+  top: number;
+  width: number;
+  height: number;
   scale: number;
-  frame: DOMRect;
-  area: DOMRect;
 }
 
 const LOOK_KEY = "capture.options";
@@ -50,6 +45,7 @@ const MAX_WIDTH = 1200;
 const PADDING = 16;
 const BACKGROUND = "--c-background";
 const VEIL_BAND = "[data-veil-band]";
+const VEIL_EDGES = ["veil-column", "veil-fade"];
 const MARK = "data-capture-mark";
 const LINE = "data-capture-line";
 const LANG = "data-capture-lang";
@@ -334,98 +330,67 @@ const renderContent = async (request: CaptureRequest, lineNumbers: boolean): Pro
   }
 };
 
-const renderBackdrop = async (art: HTMLElement, card: HTMLElement | null): Promise<CaptureBackdrop> => {
-  const frame = art.getBoundingClientRect();
-  const scale = scaleFor(frame.width, frame.height);
-  const canvas = await domToCanvas(art, {
-    scale,
-    backgroundColor: getComputedStyle(art).getPropertyValue(BACKGROUND).trim() || null,
-    style: { position: "static" },
-  });
-  const band = card?.querySelector<HTMLElement>(VEIL_BAND);
-  if (band) {
-    const area = band.getBoundingClientRect();
-    const veil = await domToCanvas(band, { scale, style: { position: "static" } });
-    canvas.getContext("2d")?.drawImage(veil, (area.left - frame.left) * scale, (area.top - frame.top) * scale);
+const layoutOf = (content: CaptureContent, look: CaptureLook): CaptureLayout => {
+  const { canvas, scale } = content;
+  const bar = Math.round(content.bar * scale);
+  const top = look.frame ? bar : Math.round(PADDING * scale);
+  return { bar, top, width: canvas.width, height: top + canvas.height - bar, scale };
+};
+
+const renderBackdrop = async (host: Element, layers: HTMLElement[], layout: CaptureLayout): Promise<HTMLCanvasElement> => {
+  const stage = document.createElement("div");
+  stage.style.cssText = "position:fixed;left:-100000px;top:0";
+  const frame = document.createElement("div");
+  frame.style.cssText = `position:relative;isolation:isolate;overflow:hidden;width:${layout.width / layout.scale}px;height:${layout.height / layout.scale}px`;
+  for (const layer of layers) {
+    const clone = layer.cloneNode(true) as HTMLElement;
+    clone.style.inset = "0";
+    frame.append(clone);
   }
-  return { canvas, scale, frame, area: card?.getBoundingClientRect() ?? frame };
+  for (const edge of frame.querySelectorAll(VEIL_EDGES.map((name) => `.${name}`).join(", "))) edge.classList.remove(...VEIL_EDGES);
+  stage.append(frame);
+  host.append(stage);
+  try {
+    return await domToCanvas(frame, {
+      scale: layout.scale,
+      backgroundColor: getComputedStyle(layers[0]).getPropertyValue(BACKGROUND).trim() || null,
+    });
+  } finally {
+    stage.remove();
+  }
 };
 
-let backdropCache: { key: string; backdrop: Promise<CaptureBackdrop> } | null = null;
+let backdropCache: { key: string; backdrop: Promise<HTMLCanvasElement> } | null = null;
 
-const placeOf = (element: HTMLElement | null | undefined) => {
-  if (!element) return "";
-  const { left, top, width, height } = element.getBoundingClientRect();
-  return `${left},${top},${width}x${height}`;
-};
-
-const signatureOf = (element: HTMLElement | null | undefined) => `${placeOf(element)}|${element?.outerHTML ?? ""}`;
-
-const backdropOf = (art: HTMLElement, card: HTMLElement | null): Promise<CaptureBackdrop> => {
-  const band = card?.querySelector<HTMLElement>(VEIL_BAND);
-  const key = `${devicePixelRatio}|${signatureOf(art)}|${placeOf(card)}|${signatureOf(band)}`;
-  if (backdropCache?.key !== key) backdropCache = { key, backdrop: renderBackdrop(art, card) };
+const backdropOf = (request: CaptureRequest, art: HTMLElement, layout: CaptureLayout): Promise<HTMLCanvasElement> => {
+  const band = request.card?.querySelector<HTMLElement>(VEIL_BAND);
+  const layers = band ? [art, band] : [art];
+  const key = `${layout.width}x${layout.height}@${layout.scale}|${layers.map((layer) => layer.outerHTML).join("|")}`;
+  if (backdropCache?.key !== key) backdropCache = { key, backdrop: renderBackdrop(request.host, layers, layout) };
   return backdropCache.backdrop;
 };
 
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
-
-const paintBackdrop = (
-  context: CanvasRenderingContext2D,
-  backdrop: CaptureBackdrop,
-  at: Point,
-  width: number,
-  height: number,
-  scale: number,
-) => {
-  const { frame, area } = backdrop;
-  const wide = width / scale;
-  const tall = height / scale;
-  const zoom = Math.max(1, wide / area.width, tall / area.height);
-  const regionWide = wide / zoom;
-  const regionTall = tall / zoom;
-  const x = clamp(at.x, area.left, area.right - regionWide) - frame.left;
-  const y = clamp(at.y, area.top, area.bottom - regionTall) - frame.top;
-  context.drawImage(
-    backdrop.canvas,
-    x * backdrop.scale,
-    y * backdrop.scale,
-    regionWide * backdrop.scale,
-    regionTall * backdrop.scale,
-    0,
-    0,
-    width,
-    height,
-  );
-};
-
 const compose = (
-  request: CaptureRequest,
   content: CaptureContent,
-  backdrop: CaptureBackdrop | null,
+  layout: CaptureLayout,
+  backdrop: HTMLCanvasElement | null,
   look: CaptureLook,
 ): HTMLCanvasElement => {
-  const { canvas: source, scale } = content;
-  const bar = Math.round(content.bar * scale);
-  const top = look.frame ? bar : Math.round(PADDING * scale);
-  const width = source.width;
-  const body = source.height - bar;
-  const height = top + body;
+  const { bar, top, width, height, scale } = layout;
+  const body = height - top;
   const result = document.createElement("canvas");
   result.width = width;
   result.height = height;
   result.style.width = `${width / scale}px`;
   const context = result.getContext("2d");
   if (!context) throw new Error("canvas");
-  if (backdrop) {
-    const at = { x: request.at.x - PADDING, y: request.at.y - top / scale };
-    paintBackdrop(context, backdrop, at, width, height, scale);
-  } else {
+  if (backdrop) context.drawImage(backdrop, 0, 0, width, height);
+  else {
     context.fillStyle = content.color;
     context.fillRect(0, 0, width, height);
   }
-  if (look.frame) context.drawImage(source, 0, 0, width, bar, 0, 0, width, bar);
-  context.drawImage(source, 0, bar, width, body, 0, top, width, body);
+  if (look.frame) context.drawImage(content.canvas, 0, 0, width, bar, 0, 0, width, bar);
+  context.drawImage(content.canvas, 0, bar, width, body, 0, top, width, body);
   return result;
 };
 
@@ -442,15 +407,15 @@ class Capture {
   openSelection(range: Range, title: string): boolean {
     const content = selectionContent(range);
     if (!content) return false;
-    this.#open(content, range.commonAncestorContainer, title, range.getBoundingClientRect().top);
+    this.#open(content, range.commonAncestorContainer, title);
     return true;
   }
 
   openRow(row: Element, title: string) {
-    this.#open(rowContent(row), row, title, row.getBoundingClientRect().top);
+    this.#open(rowContent(row), row, title);
   }
 
-  #open(content: DocumentFragment, source: Node, title: string, top: number) {
+  #open(content: DocumentFragment, source: Node, title: string) {
     const blocks = [...content.querySelectorAll(`[${LANG}]`)];
     const rest = content.cloneNode(true) as DocumentFragment;
     for (const block of rest.querySelectorAll(`[${LANG}]`)) block.remove();
@@ -469,7 +434,6 @@ class Capture {
       host,
       art: host.querySelector<HTMLElement>(":scope > [data-window-art]"),
       card: elementOf(source)?.closest<HTMLElement>("[data-veil-card]") ?? null,
-      at: { x: (box?.left ?? 0) + inset, y: top },
       title,
       lang: (onlyCode && blocks[0].getAttribute(LANG)) || null,
       width: box ? box.width - 2 * inset : 640,
@@ -506,11 +470,12 @@ class Capture {
     const turn = ++this.#turn;
     try {
       const content = await this.#content(request, look.lineNumbers && request.code);
-      const backdrop = look.background && request.art ? await backdropOf(request.art, request.card) : null;
+      const layout = layoutOf(content, look);
+      const backdrop = look.background && request.art ? await backdropOf(request, request.art, layout) : null;
       if (turn !== this.#turn) return;
       this.#blob = null;
       this.failed = false;
-      this.image = compose(request, content, backdrop, look);
+      this.image = compose(content, layout, backdrop, look);
     } catch {
       if (turn === this.#turn) this.failed = true;
     }

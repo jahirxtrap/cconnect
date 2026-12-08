@@ -1706,6 +1706,7 @@ def _notified_results(text: str) -> dict[str, dict]:
 TASK_COMPLETED = "completed"
 TASK_FAILED = "failed"
 TASK_STOPPED = "stopped"
+AGENT_LAUNCHED = "async_launched"
 
 
 def task_notification(tool_use_id: str, status: str, summary: str, result: str, duration_ms: int) -> str:

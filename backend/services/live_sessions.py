@@ -694,6 +694,10 @@ class LiveSession:
                 running.update({key: event.get(key) for key in ("tokens", "tool_uses", "duration_ms")})
             return
         if kind == "agent_result":
+            from services import sessions as sessions_service
+
+            if event.get("status") == sessions_service.AGENT_LAUNCHED:
+                return
             self._background.pop(event.get("id"), None)
             self._schedule_cooldown()
             self._restart_when_due()
