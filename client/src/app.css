@@ -873,6 +873,8 @@ a > .md-link-icon:last-child {
   border-radius: var(--radius-sm);
   padding: 1px 3px;
   line-height: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .markdown pre code {
@@ -987,6 +989,7 @@ a > .md-link-icon:last-child {
   min-width: 140px;
   padding: var(--chat-gap-sm);
   text-align: start;
+  vertical-align: top;
   font-size: calc(var(--text-body-sm) * var(--md-scale));
 }
 

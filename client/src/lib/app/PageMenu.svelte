@@ -47,9 +47,8 @@
     if (event.defaultPrevented || event.shiftKey || matches(event.target, EDITABLE)) return;
     const element = event.target as Element;
     const region = selectableRoot(element);
-    if (isTouch && region) return;
+    if (isTouch || !region || !element.closest("[data-chat-viewport]")) return;
     event.preventDefault();
-    if (!region) return;
     const text = selectedIn(region);
     const link = linkOf(element);
     const reply = element.closest<HTMLElement>("[data-reply]")?.dataset.reply ?? null;

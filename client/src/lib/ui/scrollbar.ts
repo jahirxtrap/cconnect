@@ -54,6 +54,7 @@ export interface ScrollbarOptions {
 }
 
 const THICKNESS = 4;
+const HIT_MARGIN = 4;
 const TOUCH_THICKNESS = 2;
 const GAP = 2;
 const IDLE = 35;
@@ -157,7 +158,7 @@ export function hscrollbar(node: HTMLElement, options: ScrollbarOptions = {}) {
 
   const inZone = (event: PointerEvent) => {
     const band = thumb.getBoundingClientRect();
-    return event.clientY >= band.top && event.clientY <= band.bottom;
+    return event.clientY >= band.top - HIT_MARGIN && event.clientY <= band.bottom + HIT_MARGIN;
   };
 
   const scrollTo = (clientX: number) => {
