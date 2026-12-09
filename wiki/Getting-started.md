@@ -43,7 +43,7 @@ behind **More info** in the SmartScreen notice. Only the first time.
 
 The desktop app can start the backend for you. In Settings → Local server it
 runs the installed `cconnect` command, found on its own or at a path you give.
-Choose the mode — local, tailnet only, a Tailscale Funnel or Caddy — and with
+Choose the mode — Local, Tailnet, Tailscale (a Funnel) or Caddy — and with
 **Start on launch** on it launches the server when the app opens, showing its
 status and, in public mode, the URL and token to connect with. Once the server
 is up it adds itself to Environments as Local server. If a server is already

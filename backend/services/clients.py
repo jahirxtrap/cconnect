@@ -9,6 +9,15 @@ from fastapi import WebSocket
 
 SYSTEM_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
 WEB = "web"
+APP_NAME = "CConnect"
+BROWSERS = (
+    (("Edg/", "EdgA/", "EdgiOS/"), "Edge"),
+    (("OPR/", "OPiOS/"), "Opera"),
+    (("SamsungBrowser/",), "Samsung Internet"),
+    (("Firefox/", "FxiOS/"), "Firefox"),
+    (("Chrome/", "CriOS/"), "Chrome"),
+    (("Safari/",), "Safari"),
+)
 
 _TOKEN = re.compile(r"^[\w.+-]{1,64}$")
 
@@ -30,6 +39,16 @@ def _address(ws: WebSocket) -> str:
     return forwarded if forwarded and behind_proxy else peer
 
 
+def _browser(agent: str) -> str | None:
+    return next((name for tokens, name in BROWSERS if any(token in agent for token in tokens)), None)
+
+
+def _name(web: bool, system: str | None, agent: str) -> str | None:
+    program = _browser(agent) if web else APP_NAME
+    platform = SYSTEM_NAMES.get(system or "")
+    return f"{program} ({platform})" if program and platform else program or platform
+
+
 def _announce() -> None:
     from services import chat_list
 
@@ -44,12 +63,13 @@ def listed() -> list[dict]:
 def connect(ws: WebSocket) -> int:
     query = ws.query_params
     system = query.get("system") if query.get("system") in SYSTEM_NAMES else None
+    web = query.get("platform") == WEB
     key = next(_keys)
     _connected[key] = {
         "id": _token(query.get("client")),
-        "web": query.get("platform") == WEB,
+        "web": web,
         "system": system,
-        "name": SYSTEM_NAMES.get(system or ""),
+        "name": _name(web, system, ws.headers.get("user-agent", "")),
         "version": _token(query.get("version")),
         "address": _address(ws),
         "since": int(time.time()),

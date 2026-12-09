@@ -578,7 +578,7 @@ def _connected_at(since: int) -> str:
 def _client_row(client: dict) -> tuple[str, str]:
     name = client["name"] or "Unknown device"
     details = [client["version"], client["address"], f"since {_connected_at(client['since'])}"]
-    return f"{name} (web)" if client["web"] else name, ", ".join(filter(None, details))
+    return name, ", ".join(filter(None, details))
 
 
 def _print_clients() -> None:

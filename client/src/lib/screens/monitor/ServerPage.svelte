@@ -79,6 +79,7 @@
         <PreferenceRow
           icon={clientIcon(client)}
           title={joined(client.name ?? t("SERVER_CLIENT_UNKNOWN"), client.id === CLIENT_ID && t("SERVER_CLIENT_THIS"))}
+          accent={client.id === CLIENT_ID}
           summary={joined(client.version, client.address, formatRecent(client.since))}
         >
           {#snippet trailing()}

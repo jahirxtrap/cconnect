@@ -13,6 +13,7 @@
   interface Props {
     icon: IconSource;
     title: string;
+    accent?: boolean;
     summary?: string | null;
     alert?: string | null;
     enabled?: boolean;
@@ -25,6 +26,7 @@
   const {
     icon: IconComponent,
     title,
+    accent = false,
     summary,
     alert,
     enabled = true,
@@ -39,7 +41,7 @@
 
 {#snippet row()}
   <Pressable {onclick} {enabled} class="{PREFERENCE_ROW_CLASS} {children ? '' : stateClass}">
-    <IconComponent size={PREFERENCE_ICON_SIZE} class="shrink-0 text-on-surface-variant" />
+    <IconComponent size={PREFERENCE_ICON_SIZE} class="shrink-0 {accent ? 'text-accent' : 'text-on-surface-variant'}" />
     <div class="min-w-0 flex-1">
       <p class="truncate text-item-title">{title}</p>
       {#if summary}

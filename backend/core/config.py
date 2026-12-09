@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 from core import paths, release
 
@@ -28,7 +29,7 @@ CLAUDE_PROJECTS_DIR = os.environ.get(
 RESTART_EXIT_CODE = 42
 SUPERVISOR_VAR = "CCONNECT_SUPERVISOR"
 EXPOSE_VAR = "CCONNECT_EXPOSE"
-EXPOSE_MODE = os.environ.get(EXPOSE_VAR) or (None if PUBLIC_URL else "local")
+TAILSCALE_DOMAIN = ".ts.net"
 
 DEFAULT_CWD = os.environ.get(
     "DEFAULT_CWD", str(Path.home() if paths.INSTALLED else paths.BACKEND_DIR.parent)
@@ -110,6 +111,19 @@ def cli_permission_mode(mode: str) -> str:
 PUBLIC_ACCESS_TOKEN: str | None = (
     os.environ.get("PUBLIC_ACCESS_TOKEN") if os.environ.get("CCONNECT_AUTH_ACTIVE") == "1" else None
 )
+
+
+def _expose_mode() -> str:
+    if os.environ.get(EXPOSE_VAR):
+        return os.environ[EXPOSE_VAR]
+    if not PUBLIC_URL:
+        return "local"
+    if not (urlparse(PUBLIC_URL).hostname or "").endswith(TAILSCALE_DOMAIN):
+        return "caddy"
+    return "tailnet" if PUBLIC_ACCESS_TOKEN is None else "tailscale"
+
+
+EXPOSE_MODE = _expose_mode()
 
 SECURITY_KEY: str | None = os.environ.get("SECURITY_KEY") or None
 
