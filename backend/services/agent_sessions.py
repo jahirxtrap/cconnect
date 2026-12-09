@@ -16,6 +16,7 @@ from services import acp_events, agents, attachments, claude_runtime, elicitatio
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
+from services.api_errors import api_error
 from services.live_sessions import registry
 
 CONNECTING = "connecting"
@@ -518,7 +519,10 @@ class AgentSession:
             if exc.code == AUTH_REQUIRED:
                 self._fail(SIGN_IN, str(exc))
                 await self._announce()
-            return [{"type": "error", "message": str(exc)}]
+                return [{"type": "error", "message": str(exc)}]
+            refused = api_error(str(exc), None)
+            self._turn.append(refused)
+            return [refused]
         except agents.AgentError as exc:
             self._fail(FAILED, exc.detail, exc.reason)
             await self._announce()
