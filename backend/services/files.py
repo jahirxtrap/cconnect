@@ -5,6 +5,9 @@ import os
 from pathlib import Path
 from typing import Any
 
+PRIVATE_DIR = 0o700
+PRIVATE_FILE = 0o600
+
 
 def resolve(base: Path, relpath: str) -> Path:
     root = base.resolve()
@@ -23,6 +26,12 @@ def write_json(path: Path, data: Any) -> None:
     except BaseException:
         staged.unlink(missing_ok=True)
         raise
+
+
+def write_private(path: Path, text: str) -> None:
+    """Writes text only this user can read."""
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE), "w", encoding="utf-8") as handle:
+        handle.write(text)
 
 
 def count_children(path: Path) -> int:

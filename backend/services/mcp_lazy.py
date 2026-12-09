@@ -747,9 +747,11 @@ class LazyServers:
     def __init__(self, served: list[_Served]):
         self._served = served
 
+    def entries(self) -> dict[str, dict]:
+        return {served.spec.name: served.entry for served in self._served}
+
     def apply(self, options: Any) -> Any:
-        entries = {served.spec.name: served.entry for served in self._served}
-        return dataclasses.replace(options, mcp_servers={**entries, **(options.mcp_servers or {})})
+        return dataclasses.replace(options, mcp_servers={**self.entries(), **(options.mcp_servers or {})})
 
     async def prune(self) -> list[str]:
         enabled = {plugin["name"] for plugin in await asyncio.to_thread(claude_assets.list_plugins) if plugin["enabled"]}

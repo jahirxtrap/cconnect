@@ -29,7 +29,7 @@ from services import chat_list
 from services import cli_info
 from services import rewind as rewind_service
 from services import sessions as sessions_service
-from services import settings_store, shell_commands, visibility
+from services import settings_store, shell_commands, terminal, visibility
 from services import todos as todos_store
 from services import usage
 from services.claude_runtime import run_prompt
@@ -419,7 +419,7 @@ async def _send_mod_reply(send, session, rid: int, work):
     await send({"type": "mod_reply", "rid": rid, "answer": answer, "channel": session.channel})
 
 
-def _rejected(raw, reason: str) -> dict:
+def _rejected(raw, reason: str, code: Optional[str] = None) -> dict:
     request = raw.get("type") if isinstance(raw, dict) else None
     mid = raw.get("id") if isinstance(raw, dict) else None
     return {
@@ -427,6 +427,7 @@ def _rejected(raw, reason: str) -> dict:
         "request": request if isinstance(request, str) else None,
         "id": mid if isinstance(mid, str) else None,
         "message": reason,
+        **({"reason": code} if code else {}),
     }
 
 
@@ -583,6 +584,9 @@ async def chat_ws(ws: WebSocket):
                 unlocked = key_matches(msg.security_key or "")
                 if not unlocked and shell_commands.pending_command(msg.text) is not None:
                     await send(_rejected(raw, "a ! command needs the security key"))
+                    continue
+                if terminal.for_chat(target.state.session_id) is not None:
+                    await send(_rejected(raw, "this chat is open in a terminal", "terminal"))
                     continue
                 target.unlocked = unlocked
                 seen["capabilities"] = authorize(seen["offered"], msg.security_key)

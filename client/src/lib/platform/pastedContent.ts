@@ -1,6 +1,10 @@
 import { decodeBase64 } from "$lib/data/base64";
 import { pastedName } from "$lib/data/pastedFile";
 import { isDesktop, systemName } from "$lib/platform";
+import { canvasPng } from "$lib/services/imageSize";
+
+const PASTED_IMAGE = "image.png";
+const PNG_TYPE = "image/png";
 
 interface NativeFile {
   name: string;
@@ -47,9 +51,21 @@ export const listenNativeFiles = (route: Route) => {
   if (isDesktop) void openedOnDesktop(route);
 };
 
+const pluginImage = async (): Promise<File[]> => {
+  const { readImage } = await import("@tauri-apps/plugin-clipboard-manager");
+  const image = await readImage();
+  const [{ width, height }, rgba] = await Promise.all([image.size(), image.rgba()]);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+  return [pastedName(new File([await canvasPng(canvas)], PASTED_IMAGE, { type: PNG_TYPE }))];
+};
+
 export const clipboardImages = async (): Promise<File[]> => {
-  if (!isDesktop || systemName() !== "linux") return [];
+  if (!isDesktop) return [];
   try {
+    if (systemName() !== "linux") return await pluginImage();
     const { invoke } = await import("@tauri-apps/api/core");
     return decoded(await invoke<NativeFile[]>("clipboard_image")).map(pastedName);
   } catch {

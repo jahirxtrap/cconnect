@@ -22,6 +22,7 @@
   import { resizeHandle } from "$lib/ui/resizeHandle";
   import { settling } from "$lib/ui/settling.svelte";
   import AgentList from "$lib/screens/agents/AgentList.svelte";
+  import ChatTerminal from "./ChatTerminal.svelte";
   import ChatView from "./ChatView.svelte";
   import PaneActions from "./PaneActions.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
@@ -456,7 +457,9 @@
             trailing={centerActions}
           />
         {/if}
-        {#if shownTab}
+        {#if shownTab && settings.chatOpenMode === "terminal"}
+          <ChatTerminal tab={shownTab} primary navigationIcon={layout.mobile ? menuButton : undefined} />
+        {:else if shownTab}
           <ChatView
             chat={tabs.stateFor(shownTab)}
             viewKey={shownTab.id}

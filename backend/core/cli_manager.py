@@ -77,6 +77,19 @@ def resolve_cli_path(source: Optional[str] = None, custom_path: Optional[str] = 
     return None
 
 
+def executable() -> Optional[str]:
+    """The CLI the chats run: the one chosen, else the SDK's own copy, else the system's."""
+    resolved = resolve_cli_path()
+    if resolved:
+        return resolved
+    try:
+        import claude_agent_sdk
+    except ImportError:
+        return system_cli()
+    bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / ("claude.exe" if os.name == "nt" else "claude")
+    return str(bundled) if bundled.is_file() else system_cli()
+
+
 def cli_version(path: Optional[str]) -> Optional[str]:
     """Run `<cli> -v` and return the version string. None when it can't be queried."""
     if not path:

@@ -143,6 +143,7 @@ export interface Rejected {
   request?: string | null;
   id?: string | null;
   message: string;
+  reason?: "terminal" | null;
 }
 export interface Activity {
   seq?: number | null;

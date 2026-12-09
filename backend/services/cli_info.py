@@ -20,7 +20,7 @@ _ULTRACODE = "ultracode_available"
 _BYPASS_OFF = "bypass_disabled"
 _SESSION_FLAGS = (_ULTRACODE, _BYPASS_OFF)
 _XHIGH = "xhigh"
-_DEFAULT_MODEL = "default"
+DEFAULT_MODEL = "default"
 
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
@@ -123,7 +123,7 @@ def _bypass_off(reply: dict[str, Any]) -> bool:
 async def _ultracode_on(client: Any, info: dict[str, Any], applied: dict[str, Any]) -> bool:
     if applied.get("ultracodeAvailable") is not False:
         return True
-    current = next((entry for entry in _entries(info) if entry["value"] == _DEFAULT_MODEL), None)
+    current = next((entry for entry in _entries(info) if entry["value"] == DEFAULT_MODEL), None)
     if current is not None and _XHIGH in _supported(current):
         return False
     other = next((entry for entry in _entries(info) if _XHIGH in _supported(entry)), None)
@@ -211,7 +211,7 @@ async def warm_windows(listed: list[dict], account: Optional[str] = None) -> Non
         async with ClaudeSDKClient(_options(account=account, own=True)) as client:
             for model in missing:
                 try:
-                    await client.set_model(None if model == _DEFAULT_MODEL else model)
+                    await client.set_model(None if model == DEFAULT_MODEL else model)
                     usage = await client.get_context_usage()
                 except Exception as exc:
                     logger.warning(f"context window for {model} unavailable: {type(exc).__name__}: {exc}")
@@ -522,13 +522,13 @@ def effort_for(
         listed = next((entry for entry in models(info, account) if entry["id"] == model), None)
         return effort if listed and effort in listed["effort_levels"] else None
     for entry in _entries(info):
-        if entry["value"] == (model or _DEFAULT_MODEL):
+        if entry["value"] == (model or DEFAULT_MODEL):
             return effort if effort in _supported(entry) else None
     return effort
 
 
 def ultracode_for(info: dict[str, Any], model: Optional[str], account: Optional[str] = None) -> bool:
-    listed = next((entry for entry in models(info, account) if entry["id"] == (model or _DEFAULT_MODEL)), None)
+    listed = next((entry for entry in models(info, account) if entry["id"] == (model or DEFAULT_MODEL)), None)
     return bool(listed and listed["ultracode"])
 
 

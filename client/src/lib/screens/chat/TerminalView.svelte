@@ -20,6 +20,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { listTerminals } from "$lib/services/terminalApi";
+  import { uploadForTerminal } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
@@ -240,6 +241,8 @@
             autofocus={false}
             reserved={RESERVED_KEYS}
             pty={tab.pty}
+            upload={tab.local ? (file) => uploadForTerminal(file, backend.find(tab.environment)) : null}
+            server={tab.local ? backend.find(tab.environment) : null}
             onTitle={(title) => terminalTabs.report(tab.id, title)}
           />
         </div>

@@ -2,6 +2,8 @@ import { untrack } from "svelte";
 import { store } from "$lib/platform/storage";
 import { CLIENT_DEFAULTS, CLIENT_SETTINGS, LEGACY_KEYS } from "./settingsRegistry";
 
+export type ChatOpenMode = "interface" | "terminal";
+
 export interface VisibilityPrefs {
   simple: boolean | null;
   tokens: boolean | null;
@@ -205,6 +207,13 @@ class Settings {
   }
   set chatFullWidth(value: boolean) {
     this.#write("chat_full_width", value);
+  }
+
+  get chatOpenMode(): ChatOpenMode {
+    return this.#read<string>("chat_open_mode") === "terminal" ? "terminal" : "interface";
+  }
+  set chatOpenMode(value: ChatOpenMode) {
+    this.#write("chat_open_mode", value);
   }
 
   get backgroundVeil() {

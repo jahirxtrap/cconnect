@@ -101,6 +101,11 @@ def list_entries(relpath: str = "") -> list[dict]:
     return entries
 
 
+def located(relpath: str) -> Path:
+    """Where a Shared path lives on this machine."""
+    return _resolve(relpath)
+
+
 def resolve_file(relpath: str) -> Optional[Path]:
     """A file by the name it shows: a reference answers to its name with or without `.ccref`, and a broken one is missing."""
     path = _resolve(relpath)

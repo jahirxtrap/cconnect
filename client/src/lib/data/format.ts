@@ -183,6 +183,15 @@ const REFERENCE_SUFFIX = ".ccref";
 export const visibleName = (name: string): string =>
   name.endsWith(REFERENCE_SUFFIX) ? name.slice(0, -REFERENCE_SUFFIX.length) : name;
 
+export const linkedFileName = (url: string): string => {
+  const raw = url.split(/[?#]/)[0].split("/").pop() ?? "";
+  try {
+    return visibleName(decodeURIComponent(raw) || raw);
+  } catch {
+    return visibleName(raw);
+  }
+};
+
 export const isArchive = (name: string): boolean => {
   const lower = name.toLowerCase();
   return ARCHIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix));

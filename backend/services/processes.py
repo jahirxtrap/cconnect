@@ -5,7 +5,7 @@ from typing import Optional
 
 import psutil
 
-from services import browser, chat_list, devices, sessions, terminal
+from services import browser, chat_list, chat_terminal, devices, sessions, terminal
 from services.agent_connections import pool as agent_pool
 from services.claude_runtime import CHANNEL_ENV
 from services.live_sessions import registry
@@ -51,16 +51,13 @@ def _project_key(cwd: str, roots: list[tuple[str, str]]) -> Optional[str]:
     return sessions.project_key_for(cwd)
 
 
-def _chat(session, titles: dict, projects: dict, roots: list[tuple[str, str]]) -> dict:
-    listed = titles.get(session.state.session_id) or {}
-    cwd = session.state.cwd or ""
+def _chat(session_id: Optional[str], cwd: str, titles: dict, projects: dict, roots: list[tuple[str, str]]) -> dict:
+    listed = titles.get(session_id) or {}
     return {
         "kind": "chat",
         "title": listed.get("title") or listed.get("preview"),
         "detail": projects.get(cwd) or sessions._project_name(cwd),
         "project_key": _project_key(cwd, roots),
-        "activity": session.activity,
-        "stop": OPEN,
     }
 
 
@@ -74,7 +71,14 @@ async def owners() -> dict:
         reverse=True,
     )
     live = registry.live()
-    chats = {session.channel: _chat(session, titles, projects, roots) for session in live}
+    chats = {
+        session.channel: {
+            **_chat(session.state.session_id, session.state.cwd or "", titles, projects, roots),
+            "activity": session.activity,
+            "stop": OPEN,
+        }
+        for session in live
+    }
     sides = {session.channel: session.state.side_of for session in live if session.state.side_of}
     pids: dict[int, dict] = {}
     for connection in agent_pool.connections():
@@ -86,7 +90,16 @@ async def owners() -> dict:
                 "project_key": _project_key(connection.cwd, roots),
                 "stop": OPEN,
             }
+    hosts: dict[int, int | str] = {}
     for term in terminal.running():
+        if term.chat is not None:
+            channel = chat_terminal.channel_of(term.chat)
+            chats[channel] = {**_chat(term.chat, term.cwd, titles, projects, roots), "stop": KEYED}
+            if term.host_pid is not None:
+                hosts[term.host_pid] = channel
+            continue
+        if term.host_pid is not None:
+            hosts[term.host_pid] = term.pid
         pids[term.pid] = {
             "kind": "terminal",
             "title": term.title,
@@ -103,7 +116,7 @@ async def owners() -> dict:
         for process, avd in running:
             if _parent_pid(process) not in members:
                 pids[process.pid] = {"kind": "emulator", "title": labels.get(avd, avd), "detail": None, "project_key": None, "stop": KEYED}
-    return {"chats": chats, "sides": sides, "pids": pids}
+    return {"chats": chats, "sides": sides, "pids": pids, "hosts": hosts}
 
 
 def _parent_pid(process: psutil.Process) -> Optional[int]:
@@ -254,6 +267,10 @@ def _owner(process: psutil.Process, channel: Optional[str], found: dict) -> tupl
     known = found["pids"].get(process.pid)
     if known is not None:
         return process.pid, known
+    host = found["hosts"].get(process.pid)
+    hosted = found["pids"].get(host) or found["chats"].get(host) if host is not None else None
+    if hosted is not None:
+        return host, hosted
     for key in (found["sides"].get(channel), channel):
         chat = found["chats"].get(key) if key else None
         if chat is not None:
@@ -310,7 +327,7 @@ def snapshot(found: dict) -> dict:
     environs = {process.pid: _environ(process) for process in tops}
     channels = {pid: environ.get(CHANNEL_ENV) for pid, environ in environs.items()}
     grouped: dict[int | str, dict] = {}
-    for process in sorted(tops, key=lambda top: channels[top.pid] in found["sides"]):
+    for process in sorted(tops, key=lambda top: (channels[top.pid] in found["sides"], top.pid in found["hosts"])):
         usage = usage_of(process)
         if usage is None:
             continue
@@ -363,7 +380,7 @@ async def stop(pid: int, unlocked: bool) -> str:
             await agent_pool.stop(connection)
             return STOPPED
     for term in terminal.running():
-        if term.pid == pid:
+        if pid in (term.pid, term.host_pid):
             if not unlocked:
                 return LOCKED
             terminal.close(term.id)
@@ -378,6 +395,12 @@ async def stop(pid: int, unlocked: bool) -> str:
             await devices.stop_emulator(avd)
             return STOPPED
     channel = await asyncio.to_thread(_chat_channel, pid)
+    held = chat_terminal.held_on(channel)
+    if held is not None:
+        if not unlocked:
+            return LOCKED
+        terminal.close(held.id)
+        return STOPPED
     session = registry.get(channel) if channel else None
     if session is None:
         return UNKNOWN

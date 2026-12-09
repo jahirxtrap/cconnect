@@ -720,7 +720,7 @@ export class ChatState {
   }
 
   get uploadDir(): string {
-    return this.projectKey ? `${this.projectKey}/${UPLOAD_DIR}` : UPLOAD_DIR;
+    return this.workingProject ? `${this.workingProject}/${UPLOAD_DIR}` : UPLOAD_DIR;
   }
 
   uploadComponentFile(file: File, onProgress: (value: number) => void) {
@@ -949,8 +949,16 @@ export class ChatState {
   }
 
   #refuseShell(id: string) {
+    if (this.#refusePrompt(id)) securityKeys.judge(this.environment, securityKeys.keyFor(this.environment), false);
+  }
+
+  #refuseInTerminal(id: string) {
+    if (this.#refusePrompt(id)) this.#appendLocal(this.#fromEvent("info", { text: t("CHAT_IN_TERMINAL"), ephemeral: true }));
+  }
+
+  #refusePrompt(id: string) {
     const item = this.queue.find((queued) => queued.id === id);
-    if (!item) return;
+    if (!item) return false;
     if (this.#optimisticChipId === id) {
       const messageId = this.#optimisticMessageId;
       this.messages = this.messages.filter((message) => message.id !== messageId);
@@ -960,7 +968,7 @@ export class ChatState {
     }
     this.#forgetQueued(id);
     this.pendingInput = promptLine(item.text);
-    securityKeys.judge(this.environment, securityKeys.keyFor(this.environment), false);
+    return true;
   }
 
   #pendingShellAt(): number {
@@ -2323,6 +2331,10 @@ export class ChatState {
     void this.#reloadConversation({ keepLive: this.streaming });
   }
 
+  reloadTranscript() {
+    if (this.sessionId && !this.agent) this.#recoverTranscript();
+  }
+
   #recoverTranscript() {
     this.transcriptLoading = this.messages.length === 0;
     void this.#reloadConversation({ keepLive: this.streaming }).then(() => {
@@ -2822,6 +2834,7 @@ export class ChatState {
       }
       case "rejected":
         if (event.request === "load_history") this.#abandonPage();
+        else if (event.request === "prompt" && event.id && event.reason === "terminal") this.#refuseInTerminal(event.id);
         else if (event.request === "prompt" && event.id) this.#refuseShell(event.id);
         break;
       case "assistant_text":

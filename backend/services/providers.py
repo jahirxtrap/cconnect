@@ -31,6 +31,8 @@ CONTEXT_SCOPES = (
 
 AGENT_SCOPE = {"guides": True, "instructions": False, "project_files": False, "cconnect": False}
 
+TERMINAL_SCOPE = {"guides": True, "instructions": True, "project_files": True, "cconnect": True, "chat": False}
+
 SCOPE_IDS = tuple(scope["id"] for scope in CONTEXT_SCOPES)
 FULL_SCOPE = SCOPE_IDS[0]
 DEFAULT_SCOPE = "light"

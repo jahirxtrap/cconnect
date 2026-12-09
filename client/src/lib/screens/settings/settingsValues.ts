@@ -65,6 +65,13 @@ const chosen = (options: SelectOption[], value: string): string =>
 
 export const appearanceValue = (): string => chosen(appearanceOptions(), theme.mode);
 
+export const chatOpenModeOptions = (): SelectOption[] => [
+  { value: "interface", label: t("CHAT_OPEN_INTERFACE") },
+  { value: "terminal", label: t("TERMINAL") },
+];
+
+export const chatOpenModeValue = (): string => chosen(chatOpenModeOptions(), settings.chatOpenMode);
+
 export const BACKGROUND_STYLE_LABELS: Record<BackgroundStyle, string> = {
   sharp: "BACKGROUND_STYLE_SHARP",
   soft: "BACKGROUND_STYLE_SOFT",

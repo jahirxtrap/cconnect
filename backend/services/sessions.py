@@ -11,7 +11,7 @@ from collections import OrderedDict
 from concurrent.futures import Future
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 import orjson
 
@@ -549,9 +549,9 @@ def _write_title(project_key: str, session_id: str, title: str) -> Optional[str]
     if not file.is_file():
         return None
     safe = title.replace("\n", " ").strip()[:80]
-    _pin_meta(session_id, "custom-title", safe)
-    _append_entry(file, _meta_entry("custom-title", safe, session_id))
-    _append_entry(file, _meta_entry("agent-name", safe, session_id))
+    for etype in _NAME_TYPES:
+        _pin_meta(session_id, etype, safe)
+        _append_entry(file, _meta_entry(etype, safe, session_id))
     return safe
 
 
@@ -594,6 +594,7 @@ def set_session_color(project_key: str, session_id: str, color: str) -> bool:
 
 _META_FIELD = {"custom-title": "customTitle", "ai-title": "aiTitle", "agent-name": "agentName", "agent-color": "agentColor"}
 _PINNED_FIELD = {"custom-title": "title", "agent-color": "color"}
+_NAME_TYPES = ("custom-title", "agent-name")
 _pinned: dict[str, dict[str, str]] = {}
 
 
@@ -613,18 +614,33 @@ def reassert_meta(project_key: str, session_id: str) -> None:
     file = _session_file(project_key, session_id)
     if not file.is_file():
         return
-    _, _, title, color, _, _ = _session_meta(file)
-    current = {"custom-title": title or "", "agent-color": color or ""}
+    current = _last_meta(file, pinned)
     for etype, value in pinned.items():
-        if current.get(etype) != value:
+        if current.get(etype, "") != value:
             _append_entry(file, _meta_entry(etype, value, session_id))
+
+
+def _last_meta(file: Path, etypes: Iterable[str]) -> dict[str, str]:
+    wanted = set(etypes)
+    found: dict[str, str] = {}
+    for entry in _meta_entries(file):
+        etype = entry.get("type")
+        if etype in wanted:
+            found[etype] = entry.get(_META_FIELD[etype]) or ""
+    return found
+
+
+def custom_title(session_id: str) -> Optional[str]:
+    """The title the user gave a session, wherever its transcript lives."""
+    file = newest_copy(session_id)
+    return _last_meta(file, ("custom-title",)).get("custom-title") or None if file is not None else None
 
 
 def with_pinned(session_id: str, meta: dict) -> dict:
     pinned = _pinned.get(session_id)
     if not pinned:
         return meta
-    return {**meta, **{_PINNED_FIELD[etype]: value or None for etype, value in pinned.items()}}
+    return {**meta, **{_PINNED_FIELD[etype]: value or None for etype, value in pinned.items() if etype in _PINNED_FIELD}}
 
 
 def forget_pinned(session_id: str) -> None:
@@ -1319,8 +1335,20 @@ def _reply_id(entry: dict) -> Optional[str]:
 
 
 def _host_content(entry: dict) -> Any:
+    if entry.get("type") == "attachment":
+        attachment = entry.get("attachment") or {}
+        return attachment.get("prompt") if attachment.get("type") == "queued_command" else None
     message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
     return entry.get("hostContent") if entry.get("isVirtual") and entry.get("hostContent") else message.get("content")
+
+
+def _image_refs(entry: dict, content: Any) -> Optional[list[dict]]:
+    refs = [
+        {"uuid": entry.get("uuid"), "index": index}
+        for index, block in enumerate(content if isinstance(content, list) else [])
+        if isinstance(block, dict) and block.get("type") == "image"
+    ]
+    return refs or None
 
 
 def _carries_only_tool_results(entry: dict) -> bool:
@@ -1997,7 +2025,7 @@ def _normalize(
             for b in c:
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
-    from services.claude_runtime import PROGRAM_NAME, PROGRAM_TOOLS, _errored
+    from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, polls_program
 
     tool_result_by_id: dict[str, object] = {}
     tool_media: dict[str, list[dict]] = {}
@@ -2097,12 +2125,17 @@ def _normalize(
         if etype == "attachment":
             att = entry.get("attachment") or {}
             if att.get("type") == "queued_command":
-                qtext = _text_from_content(att.get("prompt")).strip()
+                prompt = att.get("prompt")
+                qtext = _text_from_content(prompt).strip()
                 qlines = [ln.strip() for ln in qtext.split("\n") if ln.strip()]
                 consumed = bool(qlines) and all(ln in real_user_texts for ln in qlines)
                 qtext, notifs = _split_notifications(qtext)
                 if qtext and not consumed and not _COMMAND_META_RE.search(qtext) and not _INTERRUPT_RE.match(qtext):
-                    messages.append({"type": "text", "role": "user", "text": qtext, "uuid": entry.get("uuid")})
+                    queued = {"type": "text", "role": "user", "text": qtext, "uuid": entry.get("uuid")}
+                    images = _image_refs(entry, prompt)
+                    if images:
+                        queued["images"] = images
+                    messages.append(queued)
                 messages.extend(_once(notifs))
             elif shown_hook := hook_events.shown(hook_events.from_attachment(att), vis["hooks"]):
                 messages.append(shown_hook)
@@ -2126,7 +2159,7 @@ def _normalize(
                 messages.cur_parent = program["id"]
                 if vis.get("timings") and messages.cur_ts is not None and program["ts"] is not None:
                     program["ms"] = messages.cur_ts - program["ts"]
-        elif message.get("role") == "assistant":
+        elif message.get("role") == "assistant" and not polls_program(message.get("content")):
             program = None
         if entry.get("isApiErrorMessage"):
             err_text = _text_from_content(message.get("content")).strip()
@@ -2152,14 +2185,7 @@ def _normalize(
             continue
         if not isinstance(content, list):
             continue
-        user_images = None
-        if role == "user":
-            refs = [
-                {"uuid": entry.get("uuid"), "index": j}
-                for j, b in enumerate(content)
-                if isinstance(b, dict) and b.get("type") == "image"
-            ]
-            user_images = refs or None
+        user_images = _image_refs(entry, content) if role == "user" else None
         for block in content:
             if not isinstance(block, dict):
                 continue
@@ -2187,7 +2213,7 @@ def _normalize(
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
-                if bid in host_hidden:
+                if bid in host_hidden or name in PROGRAM_TOOLS or name == PROGRAM_POLL:
                     if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
                         program = {"type": "program", "id": bid, "name": PROGRAM_NAME, "ts": messages.cur_ts}
                         programs[bid] = program

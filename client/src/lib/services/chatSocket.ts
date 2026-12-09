@@ -86,7 +86,7 @@ export type ServerEvent =
       agent: string | null;
     } & Generation)
   | ({ type: "generation" } & Generation)
-  | { type: "rejected"; request: string | null; id: string | null; message: string }
+  | { type: "rejected"; request: string | null; id: string | null; message: string; reason: "terminal" | null }
   | { type: "activity"; state: string | null; resident: boolean; account: string | null }
   | { type: "agent_state"; state: AgentState }
   | { type: "history"; items: Record<string, unknown>[]; startIndex: number; hasMore: boolean }
@@ -977,7 +977,13 @@ export class ChatSocket {
           pending: event.pending === true,
         };
       case "rejected":
-        return { type: "rejected", request: event.request ?? null, id: event.id ?? null, message: event.message ?? "" };
+        return {
+          type: "rejected",
+          request: event.request ?? null,
+          id: event.id ?? null,
+          message: event.message ?? "",
+          reason: event.reason ?? null,
+        };
       case "notification":
         return { type: "notification", summary: event.text ?? "", status: event.result ?? null };
       case "notice":

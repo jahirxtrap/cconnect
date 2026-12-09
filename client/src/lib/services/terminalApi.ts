@@ -1,6 +1,6 @@
 import { judgeKey } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
-import { backend } from "./backend.svelte";
+import { authHeadersOf, backend, baseUrlOf, type Profile } from "./backend.svelte";
 import { createHttp } from "./http";
 
 export interface PtyInfo {
@@ -40,4 +40,37 @@ export const listTerminals = async (key = securityKeys.current): Promise<Termina
 
 export const openTerminal = (request: TerminalRequest) => api.post<TerminalInfo>("/terminal/sessions", request);
 
-export const closeTerminal = (id: string) => api.delete(`/terminal/sessions/${id}`);
+export interface ChatTerminalRequest {
+  session: string | null;
+  cwd: string;
+  account: string;
+  model: string;
+  effort: string;
+  ultracode: boolean;
+  permission_mode: string;
+  capabilities: readonly string[];
+  title: string | null;
+  cols: number;
+  rows: number;
+}
+
+export interface ChatTerminalInfo extends TerminalInfo {
+  session: string;
+}
+
+export const openChatTerminal = (profile: Profile, key: string, request: ChatTerminalRequest) =>
+  createHttp(() => profile, () => securityKeys.headers(key)).call<ChatTerminalInfo>("POST", "/terminal/chat", undefined, request);
+
+export const chatTerminalImage = async (profile: Profile, uri: string): Promise<Blob | null> => {
+  try {
+    const response = await fetch(`${baseUrlOf(profile)}/terminal/chat/image?uri=${encodeURIComponent(uri)}`, {
+      headers: { ...authHeadersOf(profile), ...securityKeys.headersFor(profile) },
+    });
+    return response.ok ? await response.blob() : null;
+  } catch {
+    return null;
+  }
+};
+
+export const closeTerminal = (id: string, profile: Profile = backend.active) =>
+  createHttp(() => profile, () => securityKeys.headersFor(profile)).delete(`/terminal/sessions/${id}`);

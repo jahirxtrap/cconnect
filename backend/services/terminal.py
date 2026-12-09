@@ -32,9 +32,13 @@ _DEFAULT_COLS = 80
 _DEFAULT_ROWS = 24
 _TERM = "xterm-256color"
 _CONPTY_BUILD = 17763
+_CONSOLE_HOSTS = frozenset({"openconsole.exe", "winpty-agent.exe"})
 
 ANSI_ESCAPE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[()*+][0-9A-Za-z]|[78=>DEHMNOZc])")
 ANSI_QUERY = re.compile(rb"\x1b\[[0-9;?>=]*[cn]")
+PRIVATE_MODE = re.compile(rb"\x1b\[\?([0-9;]+)([hl])")
+_KEPT_MODES = frozenset({47, 1047, 1049, 1000, 1002, 1003, 1004, 1006, 1015, 2004})
+_MODE_CARRY = 32
 
 _terminals: dict[str, "Terminal"] = {}
 
@@ -50,6 +54,22 @@ def visible_text(raw: str) -> str:
         settled = line.rstrip("\r")
         lines.append(settled.rsplit("\r", 1)[-1])
     return "\n".join(lines)
+
+
+def _console_hosts() -> set[int]:
+    """The console hosts the server runs for its pseudo-terminals, on Windows."""
+    if not _WINDOWS:
+        return set()
+    try:
+        children = psutil.Process().children()
+    except psutil.Error:
+        return set()
+    hosts = set()
+    for child in children:
+        with suppress(psutil.Error):
+            if child.name().lower() in _CONSOLE_HOSTS:
+                hosts.add(child.pid)
+    return hosts
 
 
 def _read(proc) -> bytes:
@@ -119,17 +139,28 @@ class Terminal:
         self.id = session_id
         self.title = title
         self.cwd = cwd
+        self.chat: Optional[str] = None
         self.shell = argv[0]
         self.cols = cols
         self.rows = rows
         self.alive = True
         self.exit_status: Optional[int] = None
         self.exited = asyncio.Event()
+        self.unwatched = asyncio.Event()
+        self.unwatched.set()
+        self.unwatched_at = time.monotonic()
+        self.output_at = time.monotonic()
+        self.redraw: Optional[bytes] = None
+        self._modes: dict[int, bool] = {}
+        self._mode_tail = b""
+        self._shown = False
         self.created_at = time.time()
         spawned = dict(env or os.environ)
         spawned["TERM"] = _TERM
+        hosts = _console_hosts()
         self._proc = PtyProcess.spawn(argv, cwd=cwd, env=spawned, dimensions=(rows, cols))
         self.pid = self._proc.pid
+        self.host_pid: Optional[int] = next(iter(_console_hosts() - hosts), None)
         self._loop = asyncio.get_running_loop()
         self._scrollback = bytearray()
         self._dropped = 0
@@ -150,7 +181,16 @@ class Terminal:
             status = self._proc.wait()
         self._loop.call_soon_threadsafe(self._finish, status)
 
+    def _track_modes(self, data: bytes) -> None:
+        for numbers, state in PRIVATE_MODE.findall(self._mode_tail + data):
+            for number in numbers.split(b";"):
+                if number.isdigit() and int(number) in _KEPT_MODES:
+                    self._modes[int(number)] = state == b"h"
+        self._mode_tail = data[-_MODE_CARRY:]
+
     def _publish(self, data: bytes) -> None:
+        self.output_at = time.monotonic()
+        self._track_modes(data)
         self._scrollback += data
         if len(self._scrollback) > _SCROLLBACK_BYTES:
             self._dropped += len(self._scrollback) - _SCROLLBACK_BYTES
@@ -177,18 +217,27 @@ class Terminal:
             self._proc.setwinsize(rows, cols)
 
     def attach(self, cols: int, rows: int) -> tuple[bytes, asyncio.Queue]:
-        """The scrollback so far, with its terminal queries dropped, plus the live queue."""
+        """The scrollback so far, after the modes still set and with its queries dropped, plus the live queue."""
         queue: asyncio.Queue = asyncio.Queue()
         self._listeners.add(queue)
+        self.unwatched.clear()
         self._sizes[id(queue)] = (cols or self.cols, rows or self.rows)
         self._apply_size()
-        return ANSI_QUERY.sub(b"", bytes(self._scrollback)), queue
+        modes = b"".join(b"\x1b[?%dh" % mode for mode, on in sorted(self._modes.items()) if on)
+        if self._shown and self.redraw:
+            self.write(self.redraw)
+        self._shown = True
+        return modes + ANSI_QUERY.sub(b"", bytes(self._scrollback)), queue
 
     def detach(self, queue: asyncio.Queue) -> None:
         self._listeners.discard(queue)
         self._sizes.pop(id(queue), None)
         self._apply_size()
-        if not self._listeners and not self.alive:
+        if self._listeners:
+            return
+        self.unwatched_at = time.monotonic()
+        self.unwatched.set()
+        if not self.alive:
             _terminals.pop(self.id, None)
 
     def resize(self, queue: asyncio.Queue, cols: int, rows: int) -> None:
@@ -297,7 +346,15 @@ def get(session_id: str) -> Optional[Terminal]:
 
 
 def listing() -> list[dict]:
-    return [meta(term) for term in sorted(_terminals.values(), key=lambda item: item.created_at)]
+    shells = (term for term in _terminals.values() if term.chat is None)
+    return [meta(term) for term in sorted(shells, key=lambda item: item.created_at)]
+
+
+def for_chat(session_id: Optional[str]) -> Optional[Terminal]:
+    """The live terminal a chat is open in, if any."""
+    if not session_id:
+        return None
+    return next((term for term in _terminals.values() if term.chat == session_id and term.alive), None)
 
 
 def running() -> list[Terminal]:

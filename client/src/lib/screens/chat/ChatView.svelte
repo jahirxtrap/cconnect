@@ -9,7 +9,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { untrack, type Snippet } from "svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
-  import { openFilePreview, openLocalPreview } from "$lib/app/filePreview";
+  import { openFilePreview, openLocalPreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
   import { navigation, type PreviewRequest } from "$lib/app/navigation.svelte";
   import { screenFor } from "$lib/app/screens";
   import { isEditing } from "$lib/data/paneFocus.svelte";
@@ -19,16 +19,13 @@
   import { fileNameOf } from "$lib/data/paths";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { projectNameOf, sessionIdPreview } from "$lib/data/models";
-  import { isPreviewable } from "$lib/data/previewKind";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { clipboardImages, onNativePaste } from "$lib/platform/pastedContent";
-  import { isPackFile } from "$lib/design/packs/schema";
-  import { offerShared } from "$lib/screens/packs/packIntake";
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
   import { provideServer, provideSharedFolder } from "$lib/services/serverContext";
-  import { downloadUrl, relativeFromUrl, sharedApi } from "$lib/services/sharedApi";
+  import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -46,7 +43,7 @@
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import type { MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
-  import { copyImageEntries, FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
+  import type { FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -248,45 +245,27 @@
     return { url, name, onDelete: relative ? () => void chat.shared.remove(relative) : null };
   };
 
-  const sharedLinkActions = $derived.by((): FileActionEntry[] => {
+  const linkActions = $derived.by((): FileActionEntry[] => {
     const target = sharedLink;
     if (!target) return [];
-    const relative = relativeFromUrl(target.url);
-    const actions = [
-      ...copyImageEntries(target.url, target.filename),
-      ...fileEntries(FILE_ACTIONS, { url: target.url }, target.filename),
-    ];
-    if (isPreviewable(target.filename)) {
-      actions.push({ id: "view", run: () => openFilePreview(sharedPreview(target.url, target.filename)) });
-    }
-    if (relative) {
-      if (isArchive(target.filename)) actions.push({ id: "openInShared", run: () => navigation.openShared(relative) });
-      const absolute = (then: (path: string) => unknown) => () =>
-        void sharedApi.absolutePaths([relative]).then((paths) => paths && then(paths[0]));
-      actions.push({ id: "attach", run: () => chat.addSharedAttachments([{ path: relative, name: target.filename }]) });
-      actions.push({ id: "mention", run: absolute((path) => mentionIn(chat, path)) });
-      actions.push({ id: "copyPath", run: absolute(copyText) });
-    }
-    return actions;
+    return sharedLinkActions({
+      preview: sharedPreview(target.url, target.filename),
+      attach: (relative) => chat.addSharedAttachments([{ path: relative, name: target.filename }]),
+      mention: (path) => mentionIn(chat, path),
+    });
   });
 
-  const openShared = (url: string, filename: string, gallery?: GalleryFile[]) => {
-    if (isPackFile(filename)) {
-      offerShared(url, filename);
-      return;
-    }
-    if (!isPreviewable(filename)) {
-      sharedLink = { url, filename, at: null };
-      return;
-    }
-    openFilePreview({
-      ...sharedPreview(url, filename),
-      gallery:
-        gallery && gallery.length > 1
-          ? gallery.map((file) => ({ ...sharedPreview(file.url, file.name), poster: file.poster }))
-          : null,
-    });
-  };
+  const openShared = (url: string, filename: string, gallery?: GalleryFile[]) =>
+    openSharedLink(
+      {
+        ...sharedPreview(url, filename),
+        gallery:
+          gallery && gallery.length > 1
+            ? gallery.map((file) => ({ ...sharedPreview(file.url, file.name), poster: file.poster }))
+            : null,
+      },
+      () => (sharedLink = { url, filename, at: null }),
+    );
 
   const activity = $derived(chat.liveActivity);
   const busy = $derived(chat.busy);
@@ -983,12 +962,12 @@
     anchor={sharedLink.at}
     label={sharedLink.filename}
   >
-    <FileActionItems actions={sharedLinkActions} />
+    <FileActionItems actions={linkActions} />
   </PopupMenu>
 {:else if sharedLink}
   <SharedLinkActionsDialog
     filename={sharedLink.filename}
-    actions={sharedLinkActions}
+    actions={linkActions}
     onDismiss={() => (sharedLink = null)}
   />
 {/if}

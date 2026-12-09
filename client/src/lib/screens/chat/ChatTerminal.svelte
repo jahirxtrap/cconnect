@@ -1,0 +1,157 @@
+<script lang="ts">
+  import Keyboard from "@lucide/svelte/icons/keyboard";
+  import SquarePen from "@lucide/svelte/icons/square-pen";
+  import SquareTerminal from "@lucide/svelte/icons/square-terminal";
+  import type { Snippet } from "svelte";
+  import { untrack } from "svelte";
+  import { chatListFor } from "$lib/data/chatList.svelte";
+  import { chatTerminals } from "$lib/data/chatTerminals.svelte";
+  import { KeyGate } from "$lib/data/keyGate.svelte";
+  import { NO_LINK, type TerminalConnector } from "$lib/data/terminalLink";
+  import { t } from "$lib/i18n/index.svelte";
+  import { layout } from "$lib/platform/layout.svelte";
+  import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
+  import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
+  import ActionButton from "$lib/ui/ActionButton.svelte";
+  import AppTopBar from "$lib/ui/AppTopBar.svelte";
+  import EmptyState from "$lib/ui/EmptyState.svelte";
+  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import SoftKeys from "$lib/ui/SoftKeys.svelte";
+  import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
+  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
+  import PaneActions from "./PaneActions.svelte";
+  import { tabs, type Tab } from "./tabs.svelte";
+
+  interface Props {
+    tab: Tab;
+    primary?: boolean;
+    navigationIcon?: Snippet;
+  }
+
+  const { tab, primary = false, navigationIcon }: Props = $props();
+
+  const gate = new KeyGate();
+  const surfaces = $state<Record<string, ReturnType<typeof TerminalSurface> | null>>({});
+
+  const chat = $derived(tabs.stateFor(tab));
+  const held = $derived(chatTerminals.of(tab.id));
+  const problem = $derived(chatTerminals.problemOf(tab.id, chat.sessionId));
+  const layers = $derived(
+    tabs.list.filter((item) => item.pane === tab.pane && (item.id === tab.id || chatTerminals.of(item.id))),
+  );
+  const shown = $derived(surfaces[tab.id] ?? null);
+  const title = $derived(tab.title ?? t("NEW_CHAT"));
+
+  const opener: TerminalConnector = (_hooks, cols, rows) => {
+    void chatTerminals.open(tab.id, chat, tab.title, gate, cols, rows);
+    return NO_LINK;
+  };
+
+  $effect(() => {
+    const session = chat.sessionId;
+    if (held && !chatTerminals.serves(tab.id, session)) untrack(() => chatTerminals.detach(tab.id));
+  });
+
+  $effect(() => {
+    for (const item of layers) {
+      const kept = chatTerminals.of(item.id);
+      const owner = tabs.stateFor(item);
+      if (!kept || kept.requested !== null || owner.sessionId !== null) continue;
+      const listed = chatListFor(owner.environment)?.sessions.find((entry) => entry.sessionId === kept.info.session);
+      if (!listed) continue;
+      untrack(() => {
+        chatTerminals.adopt(item.id);
+        owner.openSession(listed);
+      });
+    }
+  });
+
+  $effect(() => {
+    if (shown && !layout.touch) untrack(() => shown.focus());
+  });
+
+  const startOver = () => {
+    chatTerminals.detach(tab.id);
+    chatTerminals.retry(tab.id);
+    chat.newSession();
+  };
+</script>
+
+{#snippet retryAction()}
+  <ActionButton
+    text={t(problem === "locked" ? "UNLOCK" : problem === "ended" ? "RESTART" : "RETRY")}
+    onclick={() => chatTerminals.retry(tab.id)}
+  />
+{/snippet}
+
+{#if layout.mobile}
+  <AppTopBar {title} subtitle={chat.cwd} {navigationIcon}>
+    {#snippet actions()}
+      {#if primary}
+        <ChatTabSwitcher />
+        <PaneActions />
+      {/if}
+      <TooltipIconButton label={t("NEW_CHAT")} onclick={startOver}>
+        <SquarePen />
+      </TooltipIconButton>
+    {/snippet}
+  </AppTopBar>
+{/if}
+
+<div class="relative min-h-0 flex-1 {SURFACE_FRAME_CLASS} bg-terminal">
+  {#each layers as item (item.id)}
+    {@const kept = chatTerminals.of(item.id)}
+    {#if kept}
+      <div class="absolute inset-0 {item.id === tab.id ? '' : 'pointer-events-none invisible'}">
+        <TerminalSurface
+          bind:this={surfaces[item.id]}
+          connect={kept.connect}
+          autofocus={false}
+          pty={kept.info.pty}
+          upload={kept.upload}
+          server={kept.profile}
+          onStatus={(status) => chatTerminals.report(item.id, status)}
+        />
+      </div>
+    {/if}
+  {/each}
+  {#if !held && !problem}
+    <div class="invisible absolute inset-0">
+      {#key `${tab.id}:${chat.sessionId}`}
+        <TerminalSurface connect={opener} autofocus={false} />
+      {/key}
+    </div>
+  {/if}
+  {#if !held}
+    <EmptyState
+      loading={!problem}
+      icon={SquareTerminal}
+      text={problem === "locked"
+        ? t("TERMINAL_LOCKED")
+        : problem === "ended"
+          ? t("CHAT_TERMINAL_ENDED")
+          : t("CHAT_TERMINAL_FAILED")}
+      action={problem ? retryAction : undefined}
+      class="absolute inset-0"
+    />
+  {/if}
+</div>
+
+{#if layout.touch && held}
+  <div class={SURFACE_KEYS_CLASS}>
+    <SoftKeys keys={TERMINAL_KEYS} onKey={(bytes) => shown?.sendKey(bytes)} />
+    <TooltipIconButton label={t("KEYBOARD")} tooltip={false} class="size-8" onclick={() => shown?.toggleKeyboard()}>
+      <Keyboard />
+    </TooltipIconButton>
+  </div>
+{/if}
+
+{#if gate.asking}
+  <SecurityKeyDialog
+    title={t("TERMINAL_LOCKED")}
+    rejected={gate.rejected}
+    onConfirm={(key) => gate.confirm(key)}
+    onDismiss={() => gate.dismiss()}
+  />
+{/if}

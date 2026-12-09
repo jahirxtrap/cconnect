@@ -164,12 +164,13 @@ def _join(text: str, block: str) -> str:
 
 def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> list[str]:
     caps = list(capabilities or ())
+    chat = scope.get("chat", True)
     guides = [
-        _blocks_guide(caps),
+        _blocks_guide(caps) if chat else "",
         _tools_guide(caps) if scope["cconnect"] else "",
         _browser_guide(caps) if scope["cconnect"] else "",
         _devices_guide(caps) if scope["cconnect"] else "",
-        _suggestions_guide(),
+        _suggestions_guide() if chat else "",
     ]
     if not scope["instructions"]:
         return guides
@@ -214,7 +215,7 @@ def _shared_dir(cwd: Optional[str]) -> Path:
 
 def system_append(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> str:
     """Read on every call so the markdown can be edited without restarting the server."""
-    text = _prompt_file("CCONNECT.md")
+    text = _prompt_file("CCONNECT.md" if scope.get("chat", True) else "TERMINAL.md")
     if scope["guides"]:
         for guide in _extra_guides(cwd, capabilities, scope):
             text = _join(text, guide)
@@ -589,6 +590,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
 
 
 PROGRAM_TOOLS = frozenset({"REPL", "Eval"})
+PROGRAM_POLL = "Poll"
 PROGRAM_NAME = "Script"
 _SYNTHETIC_MODEL = "<synthetic>"
 _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
@@ -601,6 +603,13 @@ def program_call(message: Any) -> bool:
     """A call a Code Mode script made, which the CLI reports as a synthetic message of its own."""
     return getattr(message, "model", None) == _SYNTHETIC_MODEL and any(
         type(block).__name__ == "ToolUseBlock" for block in getattr(message, "content", None) or []
+    )
+
+
+def polls_program(content: Any) -> bool:
+    """An assistant message waiting on what a Code Mode script dispatched."""
+    return isinstance(content, list) and any(
+        isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == PROGRAM_POLL for block in content
     )
 
 
@@ -868,6 +877,44 @@ def _adb_env() -> dict[str, str]:
     if adb is None or str(Path(adb).parent) in search.split(os.pathsep):
         return {}
     return {"PATH": os.pathsep.join([str(Path(adb).parent), search])}
+
+
+async def terminal_launch(
+    account: Optional[str],
+    model: Optional[str],
+    effort: Optional[str],
+    ultracode: bool,
+    permission_mode: str,
+    capabilities: list[str],
+) -> tuple[list[str], dict[str, str], dict[str, Any]]:
+    """The flags, environment and settings of a chat's CLI run in a terminal."""
+    from services import accounts
+
+    info = await cli_info.server_info(account=account)
+    if not _model_offered(info, model, account):
+        model = None
+    effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
+    flags = ["--permission-mode", cli_permission_mode(permission_mode)]
+    if model and model != cli_info.DEFAULT_MODEL:
+        flags += ["--model", model]
+    if effort_level:
+        flags += ["--effort", effort_level]
+    env = _cli_env(account, True, model)
+    if permission_mode == YOLO_MODE:
+        env.update(YOLO_ENV)
+    if "devices" in capabilities:
+        env.update(_adb_env())
+    if settings_store.get("browser_view"):
+        from services import browser
+        attach = await browser.ready_endpoint()
+        if attach:
+            env["CCONNECT_BROWSER_CDP"] = browser.http_endpoint()
+            env["PLAYWRIGHT_MCP_CDP_ENDPOINT"] = attach
+    overrides = _cli_settings(accounts.context_scope(account))
+    overrides["tui"] = "fullscreen"
+    if ultracode:
+        overrides["ultracode"] = True
+    return flags, env, overrides
 
 
 def _denied(reason: str) -> dict:

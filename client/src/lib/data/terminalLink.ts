@@ -12,3 +12,5 @@ export interface TerminalLink {
 }
 
 export type TerminalConnector = (hooks: TerminalHooks, cols: number, rows: number) => TerminalLink;
+
+export const NO_LINK: TerminalLink = { send: () => {}, resize: () => {}, close: () => {} };

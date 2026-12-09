@@ -3,12 +3,12 @@
 import asyncio
 import json
 
-from fastapi import APIRouter, Body, Header, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, Header, Query, Request, WebSocket, WebSocketDisconnect
 
 from core.access import key_matches
-from core.responses import api_response
+from core.responses import api_response, file_response
 from core.ws import keyed_opening, refuse, send_event
-from services import terminal
+from services import chat_terminal, terminal
 
 router = APIRouter(tags=["terminal"])
 
@@ -35,6 +35,40 @@ async def open_session(body: dict = Body(default={}), x_security_key: str = Head
     except (ValueError, OSError) as exc:
         return api_response(status=400, message=str(exc))
     return api_response(data=created)
+
+
+@router.get("/terminal/chat/image")
+def chat_image(request: Request, uri: str = Query(...), x_security_key: str = Header("")):
+    if not key_matches(x_security_key):
+        return api_response(status=403)
+    image = chat_terminal.pasted_image(uri)
+    if image is None:
+        return api_response(status=404)
+    return file_response(request, image)
+
+
+@router.post("/terminal/chat")
+async def open_chat(body: dict = Body(default={}), x_security_key: str = Header("")):
+    if not key_matches(x_security_key):
+        return api_response(status=403)
+    capabilities = body.get("capabilities")
+    try:
+        opened = await chat_terminal.open_chat(
+            session=body.get("session") or None,
+            cwd=str(body.get("cwd") or ""),
+            account=body.get("account") or None,
+            model=body.get("model") or None,
+            effort=body.get("effort") or None,
+            ultracode=bool(body.get("ultracode")),
+            permission_mode=str(body.get("permission_mode") or "default"),
+            capabilities=[str(item) for item in capabilities] if isinstance(capabilities, list) else [],
+            title=body.get("title"),
+            cols=int(body.get("cols") or 0),
+            rows=int(body.get("rows") or 0),
+        )
+    except (ValueError, OSError) as exc:
+        return api_response(status=400, message=str(exc))
+    return api_response(data=opened)
 
 
 @router.delete("/terminal/sessions/{session_id}")

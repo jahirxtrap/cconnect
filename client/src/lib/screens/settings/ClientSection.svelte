@@ -16,9 +16,10 @@
   import SwatchBook from "@lucide/svelte/icons/swatch-book";
   import Type from "@lucide/svelte/icons/type";
   import Volume2 from "@lucide/svelte/icons/volume-2";
+  import { CHAT_VIEW } from "$lib/app/screens";
   import { useHighlight } from "$lib/app/useHighlight.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
-  import { settings } from "$lib/data/settings.svelte";
+  import { settings, type ChatOpenMode } from "$lib/data/settings.svelte";
   import { NO_BACKGROUND } from "$lib/design/backgrounds";
   import { theme, type ThemeMode } from "$lib/design/theme.svelte";
   import { i18n, t, type Locale } from "$lib/i18n/index.svelte";
@@ -43,19 +44,20 @@
   import DiscordDialog from "./DiscordDialog.svelte";
   import FontDialog from "./FontDialog.svelte";
   import { entryHint, entryFor, type SettingsDialog } from "./settingsIndex";
-  import { appearanceOptions, appearanceTabs, localeOptions, themeTabLabel } from "./settingsValues";
+  import { appearanceOptions, appearanceTabs, chatOpenModeOptions, localeOptions, themeTabLabel } from "./settingsValues";
   import ShortcutsDialog from "./ShortcutsDialog.svelte";
   import SpeechDialog from "./SpeechDialog.svelte";
   import ThemeDialog from "./ThemeDialog.svelte";
   import ThemePicker from "./ThemePicker.svelte";
 
-  const ROW_DIALOGS: readonly SettingsDialog[] = ["appearance", "theme", "language", "accent"];
+  const ROW_DIALOGS: readonly SettingsDialog[] = ["appearance", "theme", "language", "accent", "chat_open_mode"];
 
   let dialog = $state<SettingsDialog | null>(null);
   let themeTabIndex = $state(0);
 
   const themeTabs = $derived(appearanceTabs());
   const appearances = $derived(appearanceOptions());
+  const openModes = $derived(chatOpenModeOptions());
   const locales = $derived(localeOptions());
   const appearanceIcon = $derived(theme.mode === "light" ? Sun : theme.mode === "dark" ? Moon : SunMoon);
 
@@ -237,6 +239,30 @@
       {/snippet}
     </PreferenceRow>
   {/if}
+  {#if layout.mobile}
+    <PreferenceRow
+      icon={CHAT_VIEW.icon}
+      title={t("CHAT_OPEN_MODE")}
+      summary={rowSummary("chat_open_mode")}
+      onclick={() => (dialog = "chat_open_mode")}
+    />
+  {:else}
+    <PreferenceRow
+      icon={CHAT_VIEW.icon}
+      title={t("CHAT_OPEN_MODE")}
+      summary={t("CHAT_OPEN_MODE_SUMMARY")}
+      flash={highlight.is("chat_open_mode")}
+    >
+      {#snippet trailing()}
+        <SegmentedButtons
+          options={openModes.map((option) => option.label)}
+          selected={openModes.findIndex((option) => option.value === settings.chatOpenMode)}
+          onSelect={(index) => (settings.chatOpenMode = openModes[index].value as ChatOpenMode)}
+          shortcuts={false}
+        />
+      {/snippet}
+    </PreferenceRow>
+  {/if}
   {#if deviceBrowsing}
     <PreferenceRow
       icon={Globe}
@@ -273,6 +299,14 @@
   />
 {:else if dialog === "theme"}
   <ThemeDialog tabs={themeTabs} onDismiss={() => (dialog = null)} />
+{:else if dialog === "chat_open_mode"}
+  <SelectDialog
+    title={t("CHAT_OPEN_MODE")}
+    options={openModes}
+    selected={settings.chatOpenMode}
+    onSelect={(value) => (settings.chatOpenMode = value as ChatOpenMode)}
+    onDismiss={() => (dialog = null)}
+  />
 {:else if dialog === "language"}
   <SelectDialog
     title={t("LANGUAGE")}

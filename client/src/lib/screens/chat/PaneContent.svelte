@@ -3,6 +3,7 @@
   import { closeFilePreview, expandFilePreview, showGalleryItem } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import { claudeRefresh } from "$lib/data/claudeRefresh.svelte";
+  import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
   import ClaudeActions from "$lib/screens/claude/ClaudeActions.svelte";
@@ -25,6 +26,7 @@
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
   import SharedScreen from "$lib/screens/shared/SharedScreen.svelte";
   import ChatChats from "./ChatChats.svelte";
+  import ChatTerminal from "./ChatTerminal.svelte";
   import ChatView from "./ChatView.svelte";
   import PaneHeader from "./PaneHeader.svelte";
   import PanelPreview, { previewFills } from "./PanelPreview.svelte";
@@ -131,7 +133,11 @@
     {/if}
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if chatShown && shownTab}
-        <ChatView chat={tabs.stateFor(shownTab)} viewKey={shownTab.id} {focused} />
+        {#if settings.chatOpenMode === "terminal"}
+          <ChatTerminal tab={shownTab} />
+        {:else}
+          <ChatView chat={tabs.stateFor(shownTab)} viewKey={shownTab.id} {focused} />
+        {/if}
         {#if history}
           <ChatChats chat={tabs.stateFor(shownTab)} {focused} {role} />
         {/if}

@@ -220,7 +220,7 @@ async def upload_shared(path: str, request: Request, policy: Literal["keep", "re
         raise HTTPException(status_code=499, detail="upload cancelled by client")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return api_response(data={"path": saved})
+    return api_response(data={"path": saved, "file": str(shared_service.located(saved))})
 
 
 @router.get("/shared/{path:path}")

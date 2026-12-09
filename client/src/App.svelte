@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BitsConfig } from "bits-ui";
+  import { untrack } from "svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
   import { activeScope } from "$lib/app/activeScope.svelte";
   import CommandPalette from "$lib/app/CommandPalette.svelte";
@@ -9,7 +10,9 @@
   import PageMenu from "$lib/app/PageMenu.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import TitleBar from "$lib/app/TitleBar.svelte";
+  import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { isEditing, paneFocus } from "$lib/data/paneFocus.svelte";
+  import { settings } from "$lib/data/settings.svelte";
   import { serverDefaults } from "$lib/data/serverDefaults.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -70,6 +73,17 @@
   );
   $effect(() => publishNotificationTitles());
   $effect(() => publishWatchedSessions());
+  let chatOpenMode = settings.chatOpenMode;
+  $effect(() => {
+    const kept = new Set(settings.chatOpenMode === "terminal" ? tabs.list.map((tab) => tab.id) : []);
+    const leaving = chatOpenMode === "terminal" && settings.chatOpenMode !== "terminal";
+    chatOpenMode = settings.chatOpenMode;
+    if (!leaving && !chatTerminals.tabIds.some((id) => !kept.has(id))) return;
+    untrack(() => {
+      const closing = chatTerminals.keepOnly(kept, leaving);
+      if (leaving) void closing.then(() => tabs.list.forEach((tab) => tabs.stateFor(tab).reloadTranscript()));
+    });
+  });
   void desktop.start();
 
   useShortcut("tab.new", () => panes.newFocused());

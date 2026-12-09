@@ -10,7 +10,7 @@
   import OctagonAlert from "@lucide/svelte/icons/octagon-alert";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { GalleryFile } from "$lib/data/chatModels";
-  import { isArchive, visibleName } from "$lib/data/format";
+  import { isArchive, linkedFileName } from "$lib/data/format";
   import { isInstallLink } from "$lib/data/installRequest";
   import { t } from "$lib/i18n/index.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
@@ -68,16 +68,7 @@
   let externalLink = $state<string | null>(null);
   let icons = $state<HTMLElement | null>(null);
 
-  const filenameOf = (url: string) => {
-    const raw = url.split(/[?#]/)[0].split("/").pop() ?? "";
-    try {
-      return visibleName(decodeURIComponent(raw) || raw);
-    } catch {
-      return visibleName(raw);
-    }
-  };
-
-  const open = (url: string, filename = filenameOf(url), gallery?: GalleryFile[], picked = false) => {
+  const open = (url: string, filename = linkedFileName(url), gallery?: GalleryFile[], picked = false) => {
     const target = linkTarget?.(url);
     if (target) target();
     else if (isInstallLink(url)) installOffers.offerLink(url);
@@ -91,7 +82,7 @@
     const url = anchor && linkOwner(anchor) === event.currentTarget ? anchor.getAttribute("href") : null;
     if (!url) return;
     event.preventDefault();
-    open(url, filenameOf(url), undefined, chosen(anchor));
+    open(url, linkedFileName(url), undefined, chosen(anchor));
   };
 
   const onContextMenu = (event: MouseEvent) => {
@@ -102,7 +93,7 @@
       target.closest<HTMLElement>("[data-shared]")?.dataset.shared;
     if (!url || !shared(url)) return;
     event.preventDefault();
-    onSharedMenu(url, filenameOf(url), menuPointOf(event));
+    onSharedMenu(url, linkedFileName(url), menuPointOf(event));
   };
 
   const decorate = (node: HTMLElement) => {
@@ -147,7 +138,7 @@
         const url = anchor.getAttribute("href") ?? "";
         const installing = isInstallLink(url);
         const own = installing || shared(url) || !!linkTarget?.(url);
-        const source = installing ? install : own ? (isArchive(filenameOf(url)) ? archive : file) : external;
+        const source = installing ? install : own ? (isArchive(linkedFileName(url)) ? archive : file) : external;
         const icon = source.cloneNode(true) as SVGElement;
         icon.classList.add("md-link-icon");
         if (own) anchor.prepend(icon);

@@ -18,6 +18,7 @@ import {
   accentValue,
   agentsValue,
   appearanceValue,
+  chatOpenModeValue,
   chatBackgroundValue,
   chatLanguageValue,
   chatsValue,
@@ -74,6 +75,7 @@ export type SettingsDialog =
   | "font"
   | "packs"
   | "accent"
+  | "chat_open_mode"
   | "chat_background"
   | "shortcuts"
   | "discord"
@@ -117,6 +119,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "mod_band_handle", label: "MOD_BAND_HANDLE", summary: "MOD_BAND_HANDLE_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
   { id: "chat_files", label: "CHAT_FILES", summary: "CHAT_FILES_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
   { id: "chat_width", label: "CHAT_FULL_WIDTH", summary: "CHAT_FULL_WIDTH_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
+  { id: "chat_open_mode", label: "CHAT_OPEN_MODE", value: chatOpenModeValue, section: "client", group: "SETTINGS_CLIENT" },
   { id: "discord", label: "DISCORD_PRESENCE", value: discordValue, available: () => isDesktop, section: "client", group: "SETTINGS_CLIENT", dialog: "discord" },
   { id: "browser", label: "BROWSER", summary: "BROWSER_SUMMARY", available: () => deviceBrowsing, section: "client", group: "SETTINGS_CLIENT", dialog: "browser" },
   { id: "speech", label: "SPEECH", value: speechValue, available: () => speech.available, section: "client", group: "SETTINGS_CLIENT", dialog: "speech" },

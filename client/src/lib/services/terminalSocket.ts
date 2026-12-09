@@ -1,7 +1,5 @@
-import type { TerminalHooks, TerminalLink } from "$lib/data/terminalLink";
-import { backend, socketUrlOf } from "./backend.svelte";
-
-const NO_LINK: TerminalLink = { send: () => {}, resize: () => {}, close: () => {} };
+import { NO_LINK, type TerminalHooks, type TerminalLink } from "$lib/data/terminalLink";
+import { backend, socketUrlOf, type Profile } from "./backend.svelte";
 
 export const localLink = (
   sessionId: string,
@@ -9,14 +7,16 @@ export const localLink = (
   hooks: TerminalHooks,
   cols: number,
   rows: number,
+  profile: Profile = backend.active,
 ): TerminalLink => {
-  const url = socketUrlOf(backend.active, `/terminal/sessions/${sessionId}/ws`);
+  const url = socketUrlOf(profile, `/terminal/sessions/${sessionId}/ws`);
   if (!url) {
     hooks.onStatus("failed");
     return NO_LINK;
   }
 
   let attached = false;
+  let exited = false;
   let disposed = false;
   let pending: [number, number] | null = null;
   const socket = new WebSocket(url);
@@ -48,15 +48,17 @@ export const localLink = (
       }
       return;
     }
-    if (payload.type === "exit") hooks.onStatus("closed");
+    if (payload.type !== "exit") return;
+    exited = true;
+    hooks.onStatus("closed");
   };
 
   socket.onclose = () => {
-    if (!disposed) hooks.onStatus(attached ? "closed" : "failed");
+    if (!disposed && !exited) hooks.onStatus("failed");
   };
 
   socket.onerror = () => {
-    if (!disposed) hooks.onStatus("failed");
+    if (!disposed && !exited) hooks.onStatus("failed");
   };
 
   return {

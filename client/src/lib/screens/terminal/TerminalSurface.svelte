@@ -1,12 +1,30 @@
 <script lang="ts">
   import { FitAddon } from "@xterm/addon-fit";
+  import { WebLinksAddon } from "@xterm/addon-web-links";
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
+  import { untrack } from "svelte";
+  import { openLocalPreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
+  import type { PreviewRequest } from "$lib/app/navigation.svelte";
+  import { linkedFileName } from "$lib/data/format";
+  import { fileNameOf } from "$lib/data/paths";
+  import { isInstallLink } from "$lib/data/installRequest";
+  import { clipboardFiles } from "$lib/data/pastedFile";
   import type { TerminalConnector, TerminalLink, TerminalStatus } from "$lib/data/terminalLink";
-  import { isDesktop } from "$lib/platform";
+  import { isDesktop, isTouch } from "$lib/platform";
   import { copyText, pasteText } from "$lib/platform/clipboard";
+  import { clipboardImages } from "$lib/platform/pastedContent";
+  import DropOverlay from "$lib/ui/DropOverlay.svelte";
+  import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
+  import FileActionItems from "$lib/ui/FileActionItems.svelte";
+  import { fileDrop } from "$lib/ui/fileDrop";
+  import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
+  import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
-  import type { PtyInfo } from "$lib/services/terminalApi";
+  import { installOffers } from "$lib/screens/install/installOffers.svelte";
+  import { backend, type Profile } from "$lib/services/backend.svelte";
+  import { openSharedExternally } from "$lib/services/sharedFiles";
+  import { chatTerminalImage, type PtyInfo } from "$lib/services/terminalApi";
   import { theme } from "$lib/design/theme.svelte";
   import { FONT_SIZE, LINE_HEIGHT, terminalContrast, terminalTheme } from "./theme";
   import "@xterm/xterm/css/xterm.css";
@@ -16,11 +34,22 @@
     autofocus?: boolean;
     reserved?: string[];
     pty?: PtyInfo | null;
+    upload?: ((file: File) => Promise<string | null>) | null;
+    server?: Profile | null;
     onStatus?: (status: TerminalStatus) => void;
     onTitle?: (title: string) => void;
   }
 
-  const { connect, autofocus = true, reserved = [], pty = null, onStatus, onTitle }: Props = $props();
+  const {
+    connect,
+    autofocus = true,
+    reserved = [],
+    pty = null,
+    upload = null,
+    server = null,
+    onStatus,
+    onTitle,
+  }: Props = $props();
 
   const ptyBackend = $derived(pty?.backend ?? null);
   const ptyBuild = $derived(pty?.build ?? null);
@@ -39,6 +68,10 @@
   const SPEED_WEIGHT = 0.6;
   const FOCUS_MODE = 1004;
   const FOCUS_REPORTS = new Set(["\x1b[I", "\x1b[O"]);
+  const WEB_SCHEMES = new Set(["http:", "https:"]);
+  const FILE_SCHEME = "file:";
+  const LEFT_BUTTON = 0;
+  const RIGHT_BUTTON = 2;
 
   let host = $state<HTMLDivElement | null>(null);
   let terminal: Terminal | null = null;
@@ -55,13 +88,92 @@
     return true;
   };
 
+  const sharedPreview = (uri: string): PreviewRequest | null => {
+    const scheme = server ? backend.schemeOf(server) : "";
+    if (!server || !scheme || !uri.startsWith(`${scheme}/`)) return null;
+    const url = backend.resolveShared(uri, server);
+    return { url, name: linkedFileName(url), onDelete: null };
+  };
+
+  const openCliImage = async (uri: string, profile: Profile) => {
+    const image = await chatTerminalImage(profile, uri);
+    if (image) openLocalPreview(image, fileNameOf(new URL(uri).pathname));
+  };
+
+  const openLink = (uri: string) => {
+    const shared = sharedPreview(uri);
+    if (isInstallLink(uri)) installOffers.offerLink(uri);
+    else if (shared) openSharedLink(shared, () => void openSharedExternally(shared.url, shared.name));
+    else if (server && uri.startsWith(FILE_SCHEME)) void openCliImage(uri, server);
+    else {
+      const target = URL.parse(uri);
+      if (target && WEB_SCHEMES.has(target.protocol)) externalLink = target.href;
+    }
+  };
+
+  let externalLink = $state<string | null>(null);
+
+  let hoveredLink: PreviewRequest | null = null;
+  let linkMenu = $state<{ shared: PreviewRequest; at: MenuPoint | null } | null>(null);
+
+  const activateLink = (event: MouseEvent, uri: string) => {
+    if (event.button === LEFT_BUTTON) openLink(uri);
+  };
+
+  const hoverLink = (_event: MouseEvent, uri: string) => {
+    hoveredLink = sharedPreview(uri);
+  };
+
+  const leaveLink = () => {
+    hoveredLink = null;
+  };
+
+  const quoted = (path: string) => (/\s/.test(path) ? `"${path}"` : path);
+
+  const mention = (paths: string[]) => terminal?.paste(`${paths.map(quoted).join(" ")} `);
+
+  const sendFiles = async (files: File[]) => {
+    if (!upload || !files.length) return;
+    const paths = (await Promise.all(files.map(upload))).filter((path): path is string => path !== null);
+    if (paths.length) mention(paths);
+  };
+
+  const pasteClipboard = async (term: Terminal) => {
+    const text = await pasteText();
+    if (text) term.paste(text);
+    else await sendFiles(await clipboardImages());
+  };
+
   const clipboardHandled = (term: Terminal, event: KeyboardEvent) => {
     const action = shortcuts.idFor(signature(event), ["terminal"]);
     if (action === "terminal.copy") return copySelection(term);
     if (action !== "terminal.paste" || !isDesktop) return false;
     event.preventDefault();
-    void pasteText().then((text) => text && term.paste(text));
+    void pasteClipboard(term);
     return true;
+  };
+
+  const keepSelection = (event: MouseEvent) => {
+    const selected = !!terminal?.hasSelection();
+    if (isTouch || (!selected && !hoveredLink)) return;
+    const idle = event.type === "mousemove" && event.buttons === 0 && selected;
+    if (idle || (event.type !== "mousemove" && event.button === RIGHT_BUTTON)) event.stopPropagation();
+  };
+
+  const onContextMenu = (event: MouseEvent) => {
+    const term = terminal;
+    if (!term || isTouch) return;
+    event.preventDefault();
+    if (hoveredLink && !term.hasSelection()) linkMenu = { shared: hoveredLink, at: menuPointOf(event) };
+    else if (!copySelection(term) && term.modes.mouseTrackingMode === "none") void pasteClipboard(term);
+  };
+
+  const onPaste = (event: ClipboardEvent) => {
+    const files = clipboardFiles(event.clipboardData);
+    if (!upload || !files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void sendFiles(files);
   };
 
   export function focus() {
@@ -90,10 +202,16 @@
     terminal.options.minimumContrastRatio = terminalContrast();
   });
 
+  const connector = $derived(connect);
+
   $effect(() => {
     const container = host;
-    if (!container) return;
+    const open = connector;
+    const pty = windowsPty;
+    if (container) return untrack(() => mount(container, open, pty));
+  });
 
+  const mount = (container: HTMLDivElement, open: TerminalConnector, pty: typeof windowsPty) => {
     const term = new Terminal({
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-terminal").trim(),
       fontSize: FONT_SIZE,
@@ -103,10 +221,12 @@
       allowProposedApi: true,
       theme: terminalTheme(),
       minimumContrastRatio: terminalContrast(),
-      ...(windowsPty ? { windowsPty } : {}),
+      linkHandler: { activate: activateLink, hover: hoverLink, leave: leaveLink, allowNonHttpProtocols: true },
+      ...(pty ? { windowsPty: pty } : {}),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    term.loadAddon(new WebLinksAddon(activateLink, { hover: hoverLink, leave: leaveLink }));
     term.open(container);
     term.textarea?.setAttribute("autocomplete", "off");
 
@@ -133,7 +253,7 @@
     });
 
     onStatus?.("connecting");
-    const current = connect(
+    const current = open(
       {
         onData: (bytes) => term.write(bytes),
         onStatus: (status) => onStatus?.(status),
@@ -277,9 +397,30 @@
       terminal = null;
       link = null;
     };
-  });
+  };
 </script>
 
-<div class="h-full w-full overflow-hidden bg-terminal px-3.5 py-3">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  use:fileDrop={{ accepts: () => upload !== null, drop: (files) => void sendFiles(files) }}
+  onpastecapture={onPaste}
+  onmousedowncapture={keepSelection}
+  onmouseupcapture={keepSelection}
+  onmousemovecapture={keepSelection}
+  oncontextmenu={onContextMenu}
+  class="relative h-full w-full overflow-hidden bg-terminal px-3.5 py-3"
+>
   <div bind:this={host} class="h-full w-full overflow-hidden touch-none"></div>
+  <DropOverlay framed />
 </div>
+
+{#if externalLink}
+  <ExternalLinkDialog url={externalLink} onDismiss={() => (externalLink = null)} />
+{/if}
+
+{#if linkMenu}
+  {@const shared = linkMenu.shared}
+  <PopupMenu open onOpenChange={(open) => !open && (linkMenu = null)} anchor={linkMenu.at} label={shared.name}>
+    <FileActionItems actions={sharedLinkActions({ preview: shared, mention: (path) => mention([path]) })} />
+  </PopupMenu>
+{/if}

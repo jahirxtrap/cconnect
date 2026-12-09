@@ -6,7 +6,7 @@ import asyncio
 import hmac
 import secrets
 import sys
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from core import paths
 from core.config import PORT
@@ -22,10 +22,16 @@ _served: dict[str, "AgentMcp"] = {}
 
 
 class AgentMcp:
-    def __init__(self, context: dict, instructions: str):
+    def __init__(
+        self,
+        context: dict,
+        instructions: str,
+        only: Optional[Iterable[str]] = (SHARE_TOOL,),
+        exclude: Iterable[str] = (),
+    ):
         from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
-        server = build_cconnect_server(context, only=[SHARE_TOOL])["instance"]
+        server = build_cconnect_server(context, exclude=exclude, only=only)["instance"]
         server.instructions = instructions or None
         self.token = secrets.token_urlsafe(24)
         self._manager = StreamableHTTPSessionManager(app=server, stateless=True, json_response=True)
