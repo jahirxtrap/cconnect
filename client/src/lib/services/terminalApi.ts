@@ -1,4 +1,5 @@
 import { judgeKey } from "$lib/data/keyGate.svelte";
+import type { ChatTerminalScreen } from "$lib/data/settings.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { authHeadersOf, backend, baseUrlOf, type Profile } from "./backend.svelte";
 import { createHttp } from "./http";
@@ -52,6 +53,7 @@ export interface ChatTerminalRequest {
   title: string | null;
   cols: number;
   rows: number;
+  screen: ChatTerminalScreen;
 }
 
 export interface ChatTerminalInfo extends TerminalInfo {

@@ -70,7 +70,7 @@ export class ChatListStore {
           this.drops++;
           this.clients = [];
           this.sessions = this.sessions.map((item) =>
-            item.activity || item.resident ? { ...item, activity: null, resident: false } : item,
+            item.activity || item.resident ? { ...item, activity: null, awaiting: null, resident: false } : item,
           );
           if (!this.projects.length && !this.sessions.length) this.loading = true;
         },

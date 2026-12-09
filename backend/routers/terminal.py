@@ -65,10 +65,16 @@ async def open_chat(body: dict = Body(default={}), x_security_key: str = Header(
             title=body.get("title"),
             cols=int(body.get("cols") or 0),
             rows=int(body.get("rows") or 0),
+            screen=str(body.get("screen") or "fullscreen"),
         )
     except (ValueError, OSError) as exc:
         return api_response(status=400, message=str(exc))
     return api_response(data=opened)
+
+
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}")
+async def chat_hook(token: str, body: dict = Body(default={})):
+    return api_response() if chat_terminal.hook_event(token, body) else api_response(status=404)
 
 
 @router.delete("/terminal/sessions/{session_id}")

@@ -35,6 +35,7 @@ export interface SessionInfo {
   title: string | null;
   color: string | null;
   activity: string | null;
+  awaiting: string | null;
   resident: boolean;
   rewind: string | null;
 }
@@ -48,6 +49,7 @@ export const sessionInfo = (
   title: null,
   color: null,
   activity: null,
+  awaiting: null,
   resident: false,
   rewind: null,
   ...known,
@@ -72,6 +74,7 @@ export const parseSession = (raw: Wire): SessionInfo => ({
   title: text(raw, "title"),
   color: text(raw, "color"),
   activity: text(raw, "activity"),
+  awaiting: text(raw, "awaiting"),
   resident: flag(raw, "resident"),
   rewind: text(raw, "rewind"),
 });

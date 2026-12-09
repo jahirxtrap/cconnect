@@ -1,11 +1,16 @@
+import { t } from "$lib/i18n/index.svelte";
+import { platformName } from "$lib/platform";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import type { Profile } from "$lib/services/backend.svelte";
+import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { closeTerminal, openChatTerminal, type ChatTerminalInfo } from "$lib/services/terminalApi";
 import { localLink } from "$lib/services/terminalSocket";
 import { uploadForTerminal } from "$lib/services/uploadApi";
 import { CLIENT_CAPABILITIES } from "./clientCapabilities";
 import { keyRefused, type KeyGate } from "./keyGate.svelte";
+import { isBusyActivity, sessionLabel, type SessionInfo } from "./models";
 import { securityKeys } from "./securityKeys.svelte";
+import { settings } from "./settings.svelte";
 import type { TerminalConnector, TerminalStatus } from "./terminalLink";
 
 export interface ChatTerminal {
@@ -18,6 +23,11 @@ export interface ChatTerminal {
 
 export type ChatTerminalProblem = "locked" | "failed" | "ended";
 
+const WAITING = "waiting";
+const DEFAULT_AWAITING = "permission";
+
+const working = (activity: string | null) => isBusyActivity(activity) && activity !== WAITING;
+
 interface Problem {
   kind: ChatTerminalProblem;
   session: string | null;
@@ -28,6 +38,7 @@ class ChatTerminals {
   #problems = $state<Record<string, Problem>>({});
   #opening = new Set<string>();
   #linked = new Set<string>();
+  #activities = new Map<string, string | null>();
 
   of(tabId: string): ChatTerminal | null {
     return this.#held[tabId] ?? null;
@@ -61,6 +72,7 @@ class ChatTerminals {
         title,
         cols,
         rows,
+        screen: settings.chatTerminalScreen,
       }),
     );
     this.#opening.delete(slot);
@@ -127,6 +139,32 @@ class ChatTerminals {
     await this.#release(held.info.id, held.profile);
   }
 
+  async end(tabId: string) {
+    const held = this.#held[tabId];
+    if (!held) return;
+    this.#stop(tabId, "ended");
+    await this.#release(held.info.id, held.profile);
+  }
+
+  busySessions(): number {
+    const busy = Object.entries(this.#held).filter(([tabId]) => isBusyActivity(this.#activities.get(tabId) ?? null));
+    return new Set(busy.map(([, held]) => held.info.session)).size;
+  }
+
+  announce(tabId: string, chat: ChatState, listed: SessionInfo | null) {
+    const now = listed?.activity ?? null;
+    const before = this.#activities.get(tabId) ?? null;
+    this.#activities.set(tabId, now);
+    if (platformName() === "android" || now === before) return;
+    const body = listed ? sessionLabel(listed) : null;
+    if (now === WAITING && settings.notifyInteraction) {
+      const awaiting = (listed?.awaiting ?? DEFAULT_AWAITING) as keyof typeof AWAITING_TITLES;
+      void notifier.notify(t(AWAITING_TITLES[awaiting] ?? AWAITING_TITLES[DEFAULT_AWAITING], chat.assistantName), body, chat);
+    } else if (working(before) && !isBusyActivity(now) && settings.notifyTaskDone) {
+      void notifier.notify(t("NOTIF_TASK_DONE", chat.assistantName), body, chat);
+    }
+  }
+
   async keepOnly(tabIds: ReadonlySet<string>, stop: boolean) {
     const dropped = Object.keys(this.#held).filter((tabId) => !tabIds.has(tabId));
     if (stop) await Promise.all(dropped.map((tabId) => this.close(tabId)));
@@ -135,6 +173,7 @@ class ChatTerminals {
 
   #forget(tabId: string) {
     this.#linked.delete(tabId);
+    this.#activities.delete(tabId);
     const { [tabId]: _gone, ...held } = this.#held;
     this.#held = held;
   }

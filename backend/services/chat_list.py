@@ -189,8 +189,13 @@ class ChatListHub:
         return updated
 
     def restore_activity(self, session_id: Optional[str]):
+        from services import chat_terminal
         from services.live_sessions import registry
 
+        held = chat_terminal.state_of(session_id)
+        if held is not None:
+            self.set_activity(session_id, held[0], True, held[1])
+            return
         live = registry.get_by_session(session_id)
         self.set_activity(
             session_id,

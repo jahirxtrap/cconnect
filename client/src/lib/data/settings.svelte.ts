@@ -4,6 +4,8 @@ import { CLIENT_DEFAULTS, CLIENT_SETTINGS, LEGACY_KEYS } from "./settingsRegistr
 
 export type ChatOpenMode = "interface" | "terminal";
 
+export type ChatTerminalScreen = "fullscreen" | "classic";
+
 export interface VisibilityPrefs {
   simple: boolean | null;
   tokens: boolean | null;
@@ -214,6 +216,13 @@ class Settings {
   }
   set chatOpenMode(value: ChatOpenMode) {
     this.#write("chat_open_mode", value);
+  }
+
+  get chatTerminalScreen(): ChatTerminalScreen {
+    return this.#read<string>("chat_terminal_screen") === "classic" ? "classic" : "fullscreen";
+  }
+  set chatTerminalScreen(value: ChatTerminalScreen) {
+    this.#write("chat_terminal_screen", value);
   }
 
   get backgroundVeil() {

@@ -1,5 +1,7 @@
 <script lang="ts">
+  import History from "@lucide/svelte/icons/history";
   import Keyboard from "@lucide/svelte/icons/keyboard";
+  import Power from "@lucide/svelte/icons/power";
   import SquarePen from "@lucide/svelte/icons/square-pen";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import type { Snippet } from "svelte";
@@ -7,6 +9,7 @@
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { KeyGate } from "$lib/data/keyGate.svelte";
+  import { sessionIdPreview } from "$lib/data/models";
   import { NO_LINK, type TerminalConnector } from "$lib/data/terminalLink";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -15,12 +18,17 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
+  import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
+  import StatusDot from "$lib/ui/StatusDot.svelte";
   import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import { activityLook, type StatusLook } from "./activityLook";
   import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
   import PaneActions from "./PaneActions.svelte";
+  import { panes } from "./panes.svelte";
+  import { paneRole } from "./paneSurface";
   import { tabs, type Tab } from "./tabs.svelte";
 
   interface Props {
@@ -41,7 +49,20 @@
     tabs.list.filter((item) => item.pane === tab.pane && (item.id === tab.id || chatTerminals.of(item.id))),
   );
   const shown = $derived(surfaces[tab.id] ?? null);
-  const title = $derived(tab.title ?? t("NEW_CHAT"));
+  const pane = paneRole() ?? "center";
+  const activity = $derived(held ? (chat.listed?.activity ?? null) : null);
+  const sessionCopy = $derived(
+    chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
+  );
+  const status = $derived.by((): StatusLook => {
+    const named = sessionCopy?.label ?? t("NEW_CHAT");
+    if (problem) return { dot: "bg-red", spinner: false, text: named };
+    if (!held) {
+      const look = LINK_LOOKS.connecting;
+      return { dot: look.dot, spinner: look.spinner, text: t(look.text) };
+    }
+    return activityLook(activity, named);
+  });
 
   const opener: TerminalConnector = (_hooks, cols, rows) => {
     void chatTerminals.open(tab.id, chat, tab.title, gate, cols, rows);
@@ -85,19 +106,32 @@
   />
 {/snippet}
 
-{#if layout.mobile}
-  <AppTopBar {title} subtitle={chat.cwd} {navigationIcon}>
-    {#snippet actions()}
-      {#if primary}
-        <ChatTabSwitcher />
-        <PaneActions />
-      {/if}
-      <TooltipIconButton label={t("NEW_CHAT")} onclick={startOver}>
-        <SquarePen />
+<AppTopBar title={t("APP_NAME")} subtitle={status.text} subtitleCopy={sessionCopy} {navigationIcon}>
+  {#snippet subtitleLeading()}
+    <span class="flex" title={status.ring ? t("PERSISTENT_ALIVE") : undefined}>
+      <StatusDot class={status.dot} loading={status.spinner} spinnerClass={status.tone} ring={status.ring} />
+    </span>
+  {/snippet}
+  {#snippet actions()}
+    {#if activity === "persistent"}
+      <TooltipIconButton label={t("PERSISTENT_CLOSE")} onclick={() => void chatTerminals.end(tab.id)}>
+        <Power />
       </TooltipIconButton>
-    {/snippet}
-  </AppTopBar>
-{/if}
+    {/if}
+    {#if !panes.historyInList(pane)}
+      <TooltipIconButton label={t("CHATS")} onclick={() => (panes.history[pane] = true)}>
+        <History />
+      </TooltipIconButton>
+    {/if}
+    {#if layout.mobile && primary}
+      <ChatTabSwitcher />
+      <PaneActions />
+    {/if}
+    <TooltipIconButton label={t("NEW_CHAT")} onclick={startOver}>
+      <SquarePen />
+    </TooltipIconButton>
+  {/snippet}
+</AppTopBar>
 
 <div class="relative min-h-0 flex-1 {SURFACE_FRAME_CLASS} bg-terminal">
   {#each layers as item (item.id)}

@@ -84,6 +84,13 @@
       if (leaving) void closing.then(() => tabs.list.forEach((tab) => tabs.stateFor(tab).reloadTranscript()));
     });
   });
+  $effect(() => {
+    for (const tab of tabs.list) {
+      const chat = tabs.stateFor(tab);
+      const listed = chat.listed;
+      if (chatTerminals.of(tab.id)) untrack(() => chatTerminals.announce(tab.id, chat, listed));
+    }
+  });
   void desktop.start();
 
   useShortcut("tab.new", () => panes.newFocused());

@@ -1,5 +1,6 @@
 import { accountsStore } from "$lib/data/accountsStore.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
+import { settings } from "$lib/data/settings.svelte";
 import { rankLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
 import { isDesktop } from "$lib/platform";
@@ -19,6 +20,7 @@ import {
   agentsValue,
   appearanceValue,
   chatOpenModeValue,
+  chatTerminalScreenValue,
   chatBackgroundValue,
   chatLanguageValue,
   chatsValue,
@@ -76,6 +78,7 @@ export type SettingsDialog =
   | "packs"
   | "accent"
   | "chat_open_mode"
+  | "chat_terminal_screen"
   | "chat_background"
   | "shortcuts"
   | "discord"
@@ -120,6 +123,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "chat_files", label: "CHAT_FILES", summary: "CHAT_FILES_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
   { id: "chat_width", label: "CHAT_FULL_WIDTH", summary: "CHAT_FULL_WIDTH_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
   { id: "chat_open_mode", label: "CHAT_OPEN_MODE", value: chatOpenModeValue, section: "client", group: "SETTINGS_CLIENT" },
+  { id: "chat_terminal_screen", label: "CHAT_TERMINAL_SCREEN", value: chatTerminalScreenValue, available: () => settings.chatOpenMode === "terminal", section: "client", group: "SETTINGS_CLIENT" },
   { id: "discord", label: "DISCORD_PRESENCE", value: discordValue, available: () => isDesktop, section: "client", group: "SETTINGS_CLIENT", dialog: "discord" },
   { id: "browser", label: "BROWSER", summary: "BROWSER_SUMMARY", available: () => deviceBrowsing, section: "client", group: "SETTINGS_CLIENT", dialog: "browser" },
   { id: "speech", label: "SPEECH", value: speechValue, available: () => speech.available, section: "client", group: "SETTINGS_CLIENT", dialog: "speech" },

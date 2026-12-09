@@ -911,7 +911,6 @@ async def terminal_launch(
             env["CCONNECT_BROWSER_CDP"] = browser.http_endpoint()
             env["PLAYWRIGHT_MCP_CDP_ENDPOINT"] = attach
     overrides = _cli_settings(accounts.context_scope(account))
-    overrides["tui"] = "fullscreen"
     if ultracode:
         overrides["ultracode"] = True
     return flags, env, overrides

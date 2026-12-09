@@ -45,6 +45,7 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import type { FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
+  import { activityLook, type StatusLook } from "./activityLook";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ModBand from "$lib/screens/mods/ModBand.svelte";
@@ -348,7 +349,7 @@
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
 
-  const status = $derived.by(() => {
+  const status = $derived.by((): StatusLook => {
     if (chat.viewOnly) return { dot: "bg-gray", spinner: false, text: t("TRASH") };
     if (chat.link !== "connected") {
       const look = LINK_LOOKS[chat.link];
@@ -361,17 +362,10 @@
     }
     if (agentStatus === "auth") return { dot: "bg-orange", spinner: false, text: t("AGENT_SIGN_IN_NEEDED") };
     if (!agentUp(agentStatus)) return { dot: "bg-red", spinner: false, text: t("AGENT_UNAVAILABLE") };
-    if (activity === "waiting") return { dot: "bg-orange", spinner: false, text: t("WAITING_USER") };
-    if (activity === "compacting") return { dot: "bg-gray", spinner: true, tone: "text-blue", text: t("COMPACTING") };
-    if (activity === "retrying") return { dot: "bg-gray", spinner: true, tone: "text-yellow", text: t("WORKING") };
-    if (activity === "working") return { dot: "bg-gray", spinner: true, text: t("WORKING") };
-    const named = { spinner: false, text: sessionCopy?.label ?? t("NEW_CHAT") };
-    if (activity === "failed") return { ...named, dot: "bg-red" };
-    if (activity === "persistent") return { ...named, dot: "bg-green", ring: true };
-    return { ...named, dot: "bg-green" };
+    return activityLook(activity, sessionCopy?.label ?? t("NEW_CHAT"));
   });
 
-  const persistent = $derived(resident || "ring" in status);
+  const persistent = $derived(resident || !!status.ring);
 
   $effect(() =>
     navigation.intercept(() => {
@@ -533,7 +527,7 @@
       <StatusDot
         class={status.dot}
         loading={status.spinner}
-        spinnerClass={"tone" in status ? status.tone : undefined}
+        spinnerClass={status.tone}
         ring={persistent}
       />
     </span>

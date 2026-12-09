@@ -1,6 +1,7 @@
 <script lang="ts">
   import Clock from "@lucide/svelte/icons/clock";
   import Expand from "@lucide/svelte/icons/expand";
+  import Fullscreen from "@lucide/svelte/icons/fullscreen";
   import UnfoldHorizontal from "@lucide/svelte/icons/unfold-horizontal";
   import Globe from "@lucide/svelte/icons/globe";
   import ImageIcon from "@lucide/svelte/icons/image";
@@ -19,10 +20,11 @@
   import { CHAT_VIEW } from "$lib/app/screens";
   import { useHighlight } from "$lib/app/useHighlight.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
-  import { settings, type ChatOpenMode } from "$lib/data/settings.svelte";
+  import { chatTerminals } from "$lib/data/chatTerminals.svelte";
+  import { settings, type ChatOpenMode, type ChatTerminalScreen } from "$lib/data/settings.svelte";
   import { NO_BACKGROUND } from "$lib/design/backgrounds";
   import { theme, type ThemeMode } from "$lib/design/theme.svelte";
-  import { i18n, t, type Locale } from "$lib/i18n/index.svelte";
+  import { i18n, plural, t, type Locale } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { speech } from "$lib/platform/speech.svelte";
@@ -31,6 +33,7 @@
   import PacksDialog from "$lib/screens/packs/PacksDialog.svelte";
   import { useServerPacks } from "$lib/services/serverPacks.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
+  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import DiscordIcon from "$lib/ui/DiscordIcon.svelte";
   import PreferenceSelect from "$lib/ui/PreferenceSelect.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
@@ -44,20 +47,42 @@
   import DiscordDialog from "./DiscordDialog.svelte";
   import FontDialog from "./FontDialog.svelte";
   import { entryHint, entryFor, type SettingsDialog } from "./settingsIndex";
-  import { appearanceOptions, appearanceTabs, chatOpenModeOptions, localeOptions, themeTabLabel } from "./settingsValues";
+  import {
+    appearanceOptions,
+    appearanceTabs,
+    chatOpenModeOptions,
+    chatTerminalScreenOptions,
+    localeOptions,
+    themeTabLabel,
+  } from "./settingsValues";
   import ShortcutsDialog from "./ShortcutsDialog.svelte";
   import SpeechDialog from "./SpeechDialog.svelte";
   import ThemeDialog from "./ThemeDialog.svelte";
   import ThemePicker from "./ThemePicker.svelte";
 
-  const ROW_DIALOGS: readonly SettingsDialog[] = ["appearance", "theme", "language", "accent", "chat_open_mode"];
+  const ROW_DIALOGS: readonly SettingsDialog[] = [
+    "appearance",
+    "theme",
+    "language",
+    "accent",
+    "chat_open_mode",
+    "chat_terminal_screen",
+  ];
 
   let dialog = $state<SettingsDialog | null>(null);
   let themeTabIndex = $state(0);
+  let stoppingTerminals = $state(0);
 
   const themeTabs = $derived(appearanceTabs());
   const appearances = $derived(appearanceOptions());
   const openModes = $derived(chatOpenModeOptions());
+  const screens = $derived(chatTerminalScreenOptions());
+
+  const chooseOpenMode = (mode: ChatOpenMode) => {
+    const working = mode === "interface" ? chatTerminals.busySessions() : 0;
+    if (working) stoppingTerminals = working;
+    else settings.chatOpenMode = mode;
+  };
   const locales = $derived(localeOptions());
   const appearanceIcon = $derived(theme.mode === "light" ? Sun : theme.mode === "dark" ? Moon : SunMoon);
 
@@ -246,6 +271,14 @@
       summary={rowSummary("chat_open_mode")}
       onclick={() => (dialog = "chat_open_mode")}
     />
+    {#if settings.chatOpenMode === "terminal"}
+      <PreferenceRow
+        icon={Fullscreen}
+        title={t("CHAT_TERMINAL_SCREEN")}
+        summary={rowSummary("chat_terminal_screen")}
+        onclick={() => (dialog = "chat_terminal_screen")}
+      />
+    {/if}
   {:else}
     <PreferenceRow
       icon={CHAT_VIEW.icon}
@@ -257,11 +290,28 @@
         <SegmentedButtons
           options={openModes.map((option) => option.label)}
           selected={openModes.findIndex((option) => option.value === settings.chatOpenMode)}
-          onSelect={(index) => (settings.chatOpenMode = openModes[index].value as ChatOpenMode)}
+          onSelect={(index) => chooseOpenMode(openModes[index].value as ChatOpenMode)}
           shortcuts={false}
         />
       {/snippet}
     </PreferenceRow>
+    {#if settings.chatOpenMode === "terminal"}
+      <PreferenceRow
+        icon={Fullscreen}
+        title={t("CHAT_TERMINAL_SCREEN")}
+        summary={t("CHAT_TERMINAL_SCREEN_SUMMARY")}
+        flash={highlight.is("chat_terminal_screen")}
+      >
+        {#snippet trailing()}
+          <SegmentedButtons
+            options={screens.map((option) => option.label)}
+            selected={screens.findIndex((option) => option.value === settings.chatTerminalScreen)}
+            onSelect={(index) => (settings.chatTerminalScreen = screens[index].value as ChatTerminalScreen)}
+            shortcuts={false}
+          />
+        {/snippet}
+      </PreferenceRow>
+    {/if}
   {/if}
   {#if deviceBrowsing}
     <PreferenceRow
@@ -304,7 +354,15 @@
     title={t("CHAT_OPEN_MODE")}
     options={openModes}
     selected={settings.chatOpenMode}
-    onSelect={(value) => (settings.chatOpenMode = value as ChatOpenMode)}
+    onSelect={(value) => chooseOpenMode(value as ChatOpenMode)}
+    onDismiss={() => (dialog = null)}
+  />
+{:else if dialog === "chat_terminal_screen"}
+  <SelectDialog
+    title={t("CHAT_TERMINAL_SCREEN")}
+    options={screens}
+    selected={settings.chatTerminalScreen}
+    onSelect={(value) => (settings.chatTerminalScreen = value as ChatTerminalScreen)}
     onDismiss={() => (dialog = null)}
   />
 {:else if dialog === "language"}
@@ -339,4 +397,18 @@
   <BrowserDialog onDismiss={() => (dialog = null)} />
 {:else if dialog === "speech"}
   <SpeechDialog onDismiss={() => (dialog = null)} />
+{/if}
+
+{#if stoppingTerminals}
+  <ConfirmDialog
+    title={t("CHAT_OPEN_INTERFACE_ACTION")}
+    text={plural("CHAT_OPEN_INTERFACE_CONFIRM", stoppingTerminals, stoppingTerminals)}
+    confirmLabel={t("CHAT_OPEN_INTERFACE_ACTION")}
+    danger
+    onConfirm={() => {
+      settings.chatOpenMode = "interface";
+      stoppingTerminals = 0;
+    }}
+    onDismiss={() => (stoppingTerminals = 0)}
+  />
 {/if}

@@ -13,7 +13,7 @@ import time
 import uuid
 from contextlib import suppress
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import psutil
 
@@ -37,8 +37,11 @@ _CONSOLE_HOSTS = frozenset({"openconsole.exe", "winpty-agent.exe"})
 ANSI_ESCAPE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[()*+][0-9A-Za-z]|[78=>DEHMNOZc])")
 ANSI_QUERY = re.compile(rb"\x1b\[[0-9;?>=]*[cn]")
 PRIVATE_MODE = re.compile(rb"\x1b\[\?([0-9;]+)([hl])")
+WINDOW_TITLE = re.compile(rb"\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)")
+OSC_START = b"\x1b]"
 _KEPT_MODES = frozenset({47, 1047, 1049, 1000, 1002, 1003, 1004, 1006, 1015, 2004})
 _MODE_CARRY = 32
+_TITLE_CARRY = 512
 
 _terminals: dict[str, "Terminal"] = {}
 
@@ -153,6 +156,9 @@ class Terminal:
         self.redraw: Optional[bytes] = None
         self._modes: dict[int, bool] = {}
         self._mode_tail = b""
+        self.window_title: Optional[str] = None
+        self.retitled: Optional[Callable[[str], None]] = None
+        self._title_tail = b""
         self._shown = False
         self.created_at = time.time()
         spawned = dict(env or os.environ)
@@ -188,9 +194,23 @@ class Terminal:
                     self._modes[int(number)] = state == b"h"
         self._mode_tail = data[-_MODE_CARRY:]
 
+    def _track_title(self, data: bytes) -> None:
+        joined = self._title_tail + data
+        end = 0
+        for match in WINDOW_TITLE.finditer(joined):
+            end = match.end()
+            title = match.group(1).decode("utf-8", "replace")
+            if title != self.window_title:
+                self.window_title = title
+                if self.retitled is not None:
+                    self.retitled(title)
+        opened = joined.rfind(OSC_START, end)
+        self._title_tail = joined[opened:] if 0 <= opened and len(joined) - opened <= _TITLE_CARRY else b""
+
     def _publish(self, data: bytes) -> None:
         self.output_at = time.monotonic()
         self._track_modes(data)
+        self._track_title(data)
         self._scrollback += data
         if len(self._scrollback) > _SCROLLBACK_BYTES:
             self._dropped += len(self._scrollback) - _SCROLLBACK_BYTES

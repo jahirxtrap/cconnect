@@ -72,6 +72,13 @@ export const chatOpenModeOptions = (): SelectOption[] => [
 
 export const chatOpenModeValue = (): string => chosen(chatOpenModeOptions(), settings.chatOpenMode);
 
+export const chatTerminalScreenOptions = (): SelectOption[] => [
+  { value: "fullscreen", label: t("CHAT_TERMINAL_FULLSCREEN") },
+  { value: "classic", label: t("CHAT_TERMINAL_CLASSIC") },
+];
+
+export const chatTerminalScreenValue = (): string => chosen(chatTerminalScreenOptions(), settings.chatTerminalScreen);
+
 export const BACKGROUND_STYLE_LABELS: Record<BackgroundStyle, string> = {
   sharp: "BACKGROUND_STYLE_SHARP",
   soft: "BACKGROUND_STYLE_SOFT",
