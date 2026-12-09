@@ -70,12 +70,12 @@ export function hscrollbar(node: HTMLElement, options: ScrollbarOptions = {}) {
   const { touchIndicator = false, wheel = false, gutter = false } = options;
 
   const lane = document.createElement("div");
-  lane.style.cssText = "position:absolute;top:0;left:0;height:0;pointer-events:none";
+  lane.style.cssText = "position:absolute;bottom:0;left:0;height:0;pointer-events:none";
   const rail = document.createElement("div");
   rail.style.cssText = "position:sticky;left:0;height:0";
   const thumb = document.createElement("div");
   thumb.style.cssText =
-    "position:absolute;top:0;left:0;border-radius:999px;pointer-events:none;opacity:0;" +
+    "position:absolute;bottom:0;left:0;border-radius:999px;pointer-events:none;opacity:0;" +
     `transition:opacity ${FADE_MS}ms linear`;
   rail.appendChild(thumb);
   lane.appendChild(rail);
@@ -130,7 +130,7 @@ export function hscrollbar(node: HTMLElement, options: ScrollbarOptions = {}) {
     const alpha = !isTouch && (hovered || dragging) ? ACTIVE : IDLE;
     node.style.cursor = hovered || dragging ? "pointer" : "";
     lane.style.width = `${content}px`;
-    lane.style.top = `${node.scrollTop + node.clientHeight - thickness}px`;
+    lane.style.bottom = `${-node.scrollTop}px`;
     rail.style.left = `${-(parseFloat(getComputedStyle(node).paddingLeft) || 0)}px`;
     rail.style.width = `${viewport}px`;
     thumb.style.opacity = awake || hovered || dragging ? "1" : "0";

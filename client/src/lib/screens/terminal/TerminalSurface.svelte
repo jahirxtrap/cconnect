@@ -21,7 +21,7 @@
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
-  import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
+  import { defaultKeys, shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import { installOffers } from "$lib/screens/install/installOffers.svelte";
   import { backend, type Profile } from "$lib/services/backend.svelte";
   import { chatTerminalImage, type PtyInfo } from "$lib/services/terminalApi";
@@ -72,6 +72,7 @@
   const FILE_SCHEME = "file:";
   const LEFT_BUTTON = 0;
   const RIGHT_BUTTON = 2;
+  const NATIVE_PASTE = defaultKeys("terminal.paste");
 
   let host = $state<HTMLDivElement | null>(null);
   let terminal: Terminal | null = null;
@@ -148,6 +149,7 @@
     const action = shortcuts.idFor(signature(event), ["terminal"]);
     if (action === "terminal.copy") return copySelection(term);
     if (action !== "terminal.paste" || !isDesktop) return false;
+    if (signature(event) === NATIVE_PASTE) return true;
     event.preventDefault();
     void pasteClipboard(term);
     return true;
@@ -169,11 +171,13 @@
   };
 
   const onPaste = (event: ClipboardEvent) => {
+    if (!upload) return;
     const files = clipboardFiles(event.clipboardData);
-    if (!upload || !files.length) return;
+    if (!files.length && event.clipboardData?.getData("text/plain")) return;
     event.preventDefault();
     event.stopPropagation();
-    void sendFiles(files);
+    if (files.length) void sendFiles(files);
+    else void clipboardImages().then(sendFiles);
   };
 
   export function focus() {
