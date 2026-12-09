@@ -20,10 +20,10 @@
   import { fileDrop } from "$lib/ui/fileDrop";
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import { installOffers } from "$lib/screens/install/installOffers.svelte";
   import { backend, type Profile } from "$lib/services/backend.svelte";
-  import { openSharedExternally } from "$lib/services/sharedFiles";
   import { chatTerminalImage, type PtyInfo } from "$lib/services/terminalApi";
   import { theme } from "$lib/design/theme.svelte";
   import { FONT_SIZE, LINE_HEIGHT, terminalContrast, terminalTheme } from "./theme";
@@ -100,10 +100,10 @@
     if (image) openLocalPreview(image, fileNameOf(new URL(uri).pathname));
   };
 
-  const openLink = (uri: string) => {
+  const openLink = (uri: string, at: MenuPoint | null) => {
     const shared = sharedPreview(uri);
     if (isInstallLink(uri)) installOffers.offerLink(uri);
-    else if (shared) openSharedLink(shared, () => void openSharedExternally(shared.url, shared.name));
+    else if (shared) openSharedLink(shared, () => (linkMenu = { shared, at }));
     else if (server && uri.startsWith(FILE_SCHEME)) void openCliImage(uri, server);
     else {
       const target = URL.parse(uri);
@@ -117,7 +117,7 @@
   let linkMenu = $state<{ shared: PreviewRequest; at: MenuPoint | null } | null>(null);
 
   const activateLink = (event: MouseEvent, uri: string) => {
-    if (event.button === LEFT_BUTTON) openLink(uri);
+    if (event.button === LEFT_BUTTON) openLink(uri, menuPointOf(event));
   };
 
   const hoverLink = (_event: MouseEvent, uri: string) => {
@@ -420,7 +420,12 @@
 
 {#if linkMenu}
   {@const shared = linkMenu.shared}
-  <PopupMenu open onOpenChange={(open) => !open && (linkMenu = null)} anchor={linkMenu.at} label={shared.name}>
-    <FileActionItems actions={sharedLinkActions({ preview: shared, mention: (path) => mention([path]) })} />
-  </PopupMenu>
+  {@const actions = sharedLinkActions({ preview: shared, mention: (path) => mention([path]) })}
+  {#if linkMenu.at}
+    <PopupMenu open onOpenChange={(open) => !open && (linkMenu = null)} anchor={linkMenu.at} label={shared.name}>
+      <FileActionItems {actions} />
+    </PopupMenu>
+  {:else}
+    <SharedLinkActionsDialog filename={shared.name} {actions} onDismiss={() => (linkMenu = null)} />
+  {/if}
 {/if}

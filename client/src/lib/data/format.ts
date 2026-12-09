@@ -9,6 +9,7 @@ import {
   MILLIS_PER_YEAR,
   SECONDS_PER_MINUTE,
 } from "./time";
+import { plainFileName } from "./paths";
 
 const BYTES_PER_UNIT = 1024;
 const SIZE_UNITS = ["kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
@@ -186,9 +187,9 @@ export const visibleName = (name: string): string =>
 export const linkedFileName = (url: string): string => {
   const raw = url.split(/[?#]/)[0].split("/").pop() ?? "";
   try {
-    return visibleName(decodeURIComponent(raw) || raw);
+    return visibleName(plainFileName(decodeURIComponent(raw) || raw));
   } catch {
-    return visibleName(raw);
+    return visibleName(plainFileName(raw));
   }
 };
 

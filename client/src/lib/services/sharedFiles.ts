@@ -1,5 +1,6 @@
 import type { WriteFileOptions } from "@tauri-apps/plugin-fs";
 import { encodeBase64 } from "$lib/data/base64";
+import { plainFileName } from "$lib/data/paths";
 import { transfers } from "$lib/data/transfers.svelte";
 import { isDesktop, isTauri, openExternal } from "$lib/platform";
 import { androidDownloads, trackAndroidDownload, type AndroidDownloadsBridge } from "$lib/platform/androidDownloads";
@@ -349,7 +350,9 @@ const openData = async (filename: string, blob: Blob): Promise<string | null> =>
   }
   try {
     const { mkdir, BaseDirectory } = await import("@tauri-apps/plugin-fs");
-    const target = `cconnect/${filename}`;
+    const name = plainFileName(filename);
+    if (!name) return null;
+    const target = `cconnect/${name}`;
     await mkdir("cconnect", { baseDir: BaseDirectory.Temp, recursive: true });
     await writeBlob(target, blob, { baseDir: BaseDirectory.Temp });
     const { tempDir, join } = await import("@tauri-apps/api/path");
