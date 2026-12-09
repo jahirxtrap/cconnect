@@ -981,6 +981,16 @@
         >
           {t("DELETE")}
         </Button>
+        {#if chat.canSendNow(item.id)}
+          <Button
+            onclick={() => {
+              chat.sendQueuedNow(item.id);
+              queuedId = null;
+            }}
+          >
+            {t("SEND_NOW")}
+          </Button>
+        {/if}
       {/snippet}
       {@const replied = splitReply(item.text)}
       {@const mark = replied.reply}

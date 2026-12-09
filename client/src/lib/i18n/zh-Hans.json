@@ -951,6 +951,7 @@
   "WORKING": "正在工作",
   "CLOSE": "关闭",
   "QUEUED_MESSAGE": "排队中的消息",
+  "SEND_NOW": "立即发送",
   "CLEAR": "清除",
   "COMPACTING": "正在压缩",
   "STATUS_RETRYING": "响应时间比平时更长",

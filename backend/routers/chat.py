@@ -602,6 +602,10 @@ async def chat_ws(ws: WebSocket):
                 if session is not None:
                     await session.cancel_queued(msg.id)
 
+            elif mtype == "send_now":
+                if session is not None:
+                    spawn(session.send_now(msg.id))
+
             elif mtype == "set_generation":
                 if session is not None:
                     settled = session.state.session_id is not None or session.running or session.resident_alive

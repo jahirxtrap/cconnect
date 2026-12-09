@@ -38,6 +38,8 @@ ON_DEMAND_GUIDES = {"install": "INSTALL.md", "mods": "MODS.md"}
 _CLI_DIAGNOSTIC_MARKERS = ("[ede_diagnostic]", "[session_crash]")
 _TURN_CLOCK_SKEW_MS = 5000
 _USAGE_TIMEOUT = 15.0
+_STARTED = "started"
+_SETTLED = frozenset({"completed", "cancelled"})
 _EFFORT_MARK = ("effort", "ultracode")
 _LIVE_MARK = ("model", "permission_mode", *_EFFORT_MARK)
 _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error", "no_response")
@@ -286,10 +288,6 @@ def _settled_len(text: str) -> int:
     if link >= 0 and ")" not in text[link:cut]:
         cut = link - 1 if link > 0 and text[link - 1] == "!" else link
     return max(cut, 0)
-
-
-def _flat(text: str) -> str:
-    return " ".join((text or "").split())
 
 
 def _stream_event_to_events(event: Any) -> list[dict]:
@@ -1033,8 +1031,13 @@ def _locked() -> bool:
 class CliControls:
     """Control requests written to a running Claude Code CLI."""
 
-    def __init__(self, transport: Any):
+    def __init__(self, transport: Any, answered: Callable[[str, dict], Awaitable[Optional[dict]]]):
         self._transport = transport
+        self._answered = answered
+
+    async def ask(self, subtype: str, payload: dict) -> Optional[dict]:
+        """A control request and the CLI's answer; None when it failed or went unanswered."""
+        return await self._answered(subtype, payload)
 
     async def control(self, subtype: str, payload: dict) -> bool:
         if self._transport is None:
@@ -1078,7 +1081,7 @@ async def _resident_stream(resident, options, prompt_arg, on_transport, adopt=Fa
 
     client = resident.client
     if on_transport is not None:
-        on_transport(CliControls(getattr(client, "_transport", None)))
+        on_transport(CliControls(getattr(client, "_transport", None), lambda subtype, payload: mods.request(client, subtype, **payload)))
     inbox = resident.listen()
     if retune:
         await resident.retune(retune)
@@ -1302,10 +1305,10 @@ async def run_prompt(
 
     seed: Optional[dict] = None if adopt else {"cli_uuid": str(uuid.uuid4())}
     chips: list[dict] = [] if seed is None else [
-        {"id": seed_id, "sent": prompt, "drained": False, "ts": int(time.time() * 1000), "item": seed},
+        {"id": seed_id, "drained": False, "ts": int(time.time() * 1000), "item": seed},
     ]
-    pending_announce: list[dict] = list(chips)
-    handed: dict[str, dict] = {} if seed is None else {seed["cli_uuid"]: seed}
+    answering: dict[str, dict] = {}
+    early_rows: list[dict] = []
     seen_users: set[str] = set()
     shown_notices: set[str] = set(seen_notices or ())
     carried_seen: set[str] = set()
@@ -1323,33 +1326,36 @@ async def run_prompt(
         from services import sessions as _seed
         media_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
 
-    def _withdrawn(chip: dict) -> bool:
-        return bool((chip.get("item") or {}).get("withdrawn"))
+    def _uuid_of(chip: dict) -> Optional[str]:
+        return (chip.get("item") or {}).get("cli_uuid")
 
-    def _announce_next() -> list[dict]:
-        """The answer to the next message just started, so that message is on screen now."""
-        while pending_announce:
-            chip = pending_announce.pop(0)
-            if chip.get("announced") or _withdrawn(chip):
-                continue
-            chip["announced"] = True
-            return [{
-                "type": "dequeued",
-                "ids": [chip["id"]] if chip.get("id") else [],
-                "text": chip.get("sent") or "",
-                "consumed": 0,
-                "ts": chip.get("ts"),
-            }]
-        return []
+    def _lifecycle(command_uuid: Any, state: Any) -> list[dict]:
+        """Follows a message the CLI reports taken into a turn, answered or dropped."""
+        chip = next((c for c in chips if _uuid_of(c) == command_uuid), None)
+        if state == _STARTED and chip is not None:
+            chip["started"] = True
+            chip["item"]["taken"] = True
+            return _flush_users(current_sid)
+        if state not in _SETTLED or (chip is None and command_uuid not in answering):
+            return []
+        events = _flush_users(current_sid)
+        if chip in chips:
+            chips.remove(chip)
+        chip = answering.pop(command_uuid, chip)
+        events.append({
+            "type": "dequeued",
+            "ids": [chip["id"]] if chip.get("id") else [],
+            "text": "",
+            "consumed": int(chip["drained"]),
+        })
+        return events
 
     def _drop_pending() -> list[dict]:
         """Ends the prompts the CLI joined and dropped before the conversation, replayed or not."""
-        for item in handed.values():
-            item["taken"] = True
-        handed.clear()
+        for chip in chips:
+            chip["item"]["taken"] = True
         dropped = chips[:]
         chips.clear()
-        pending_announce.clear()
         if not dropped:
             return []
         return [{
@@ -1385,7 +1391,8 @@ async def run_prompt(
         except Exception:
             return []
         events: list[dict] = []
-        chips[:] = [chip for chip in chips if not _withdrawn(chip)]
+        users = [*early_rows, *users]
+        early_rows.clear()
         for u in users:
             uid = u["uuid"]
             if uid in seen_users or (u.get("ts") or turn_started_ms) < turn_started_ms - _TURN_CLOCK_SKEW_MS:
@@ -1421,60 +1428,27 @@ async def run_prompt(
                         "uuid": uid, "reply": _q.reply_excerpt(cwd, sid, text),
                     })
                 continue
+            ids = (uid, u.get("source"))
+            row = next((index for index, chip in enumerate(chips) if _uuid_of(chip) in ids), None)
+            if row is not None and not chips[row].get("started"):
+                early_rows.append(u)
+                continue
             seen_users.add(uid)
-            wanted = _flat(text)
-            begin = end = None
-            source = u.get("source")
-            if source:
-                begin = next(
-                    (index for index, chip in enumerate(chips) if (chip.get("item") or {}).get("cli_uuid") == source),
-                    None,
-                )
-                end = None if begin is None else begin + 1
-            for start in range(len(chips) if begin is None else 0):
-                acc = ""
-                for i in range(start, len(chips)):
-                    acc = chips[i]["sent"] if i == start else acc + "\n" + chips[i]["sent"]
-                    flat = _flat(acc)
-                    if flat == wanted:
-                        begin, end = start, i + 1
-                        break
-                    if len(flat) >= len(wanted):
-                        break
-                if begin is not None:
-                    break
-            if begin is None:
-                head = _flat(chips[0]["sent"])
-                if not head or head not in wanted:
-                    continue
-                begin, end = 0, 1
-            skipped, taken = chips[:begin], chips[begin:end]
-            del chips[:end]
-            if skipped:
-                events.append({
-                    "type": "dequeued",
-                    "ids": [c["id"] for c in skipped if c["id"]],
-                    "text": "",
-                    "consumed": sum(1 for c in skipped if c["drained"]),
-                })
+            if row is None:
+                continue
+            taken = [chip for chip in chips[:row] if chip.get("started")] + [chips[row]]
+            chips[:] = [chip for chip in chips if chip not in taken]
+            answering.update((_uuid_of(chip), chip) for chip in taken)
             events.append({
                 "type": "dequeued",
                 "ids": [c["id"] for c in taken if c["id"]],
-                "text": "" if any(c.get("announced") for c in taken) else text,
-                "consumed": sum(1 for c in taken if c["drained"]),
+                "text": text,
+                "consumed": 0,
                 "ts": u.get("ts") or next((c.get("ts") for c in taken if c.get("ts")), None),
                 "uuid": uid,
                 "reply": _q.reply_excerpt(cwd, sid, text),
             })
-            for chip in skipped + taken:
-                chip["announced"] = True
         return events
-
-    def _answer_started() -> list[dict]:
-        nonlocal awaiting_cycle
-        events = _announce_next() if awaiting_cycle else []
-        awaiting_cycle = False
-        return events + _flush_users(current_sid)
 
     async def _prompt_stream():
         if seed is not None:
@@ -1486,15 +1460,10 @@ async def run_prompt(
                 if atts:
                     itext, iimages = attachments_service.compose_prompt(item["text"], atts)
                     icontent = [{"type": "text", "text": itext}, *iimages] if iimages else itext
-                    sent = itext
                 else:
                     icontent = item["text"]
-                    sent = item["text"]
                 item["cli_uuid"] = str(uuid.uuid4())
-                handed[item["cli_uuid"]] = item
-                chip = {"id": item.get("id"), "sent": sent, "drained": True, "ts": item.get("ts"), "item": item}
-                chips.append(chip)
-                pending_announce.append(chip)
+                chips.append({"id": item.get("id"), "drained": True, "ts": item.get("ts"), "item": item})
                 yield {"type": "user", "message": {"role": "user", "content": icontent}, "uuid": item["cli_uuid"]}
     prompt_arg = _prompt_stream() if (adopt or ask_user is not None or images or drain is not None) else prompt
 
@@ -1503,7 +1472,6 @@ async def run_prompt(
     programs = _Programs(vis)
     tails = _SubagentTails(cwd)
     hook_owners = hook_events.HookOwners()
-    awaiting_cycle = True
     context_tokens: Optional[int] = None
     request_started = time.time()
     cache_ttl: Optional[int] = None
@@ -1533,7 +1501,10 @@ async def run_prompt(
                         SubprocessCLITransport(prompt=prompt_arg, options=options),
                         elicitation.answers(turn_ask),
                     )
-                    on_transport(CliControls(transport))
+                    on_transport(CliControls(
+                        transport,
+                        lambda subtype, payload: transport.ask(subtype, mods.CONTROL_TIMEOUT, **payload),
+                    ))
                 except Exception as exc:
                     logger.warning(f"no interruptible transport: {type(exc).__name__}: {exc}")
                     transport = None
@@ -1581,7 +1552,7 @@ async def run_prompt(
                     if not parent:
                         if (raw.get("content_block") or {}).get("type") == "tool_use":
                             programs.tool_streamed()
-                        for ev in _answer_started():
+                        for ev in _flush_users(current_sid):
                             yield ev
                 if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and isinstance(idx, int):
                     held = streamed_text.pop(idx, "")[streamed_sent.pop(idx, 0):]
@@ -1611,7 +1582,7 @@ async def run_prompt(
                     yield event
             elif isinstance(message, AssistantMessage):
                 if not parent:
-                    for ev in _answer_started():
+                    for ev in _flush_users(current_sid):
                         yield ev
                 _err = getattr(message, "error", None)
                 if _err and not parent:
@@ -1657,19 +1628,6 @@ async def run_prompt(
             elif isinstance(message, UserMessage):
                 if not parent:
                     request_started = time.time()
-                taken = handed.pop(getattr(message, "uuid", None) or "", None)
-                if taken is not None:
-                    taken["taken"] = True
-                    chip = next((c for c in chips if c.get("item") is taken and not c.get("announced")), None)
-                    if chip is not None:
-                        chip["announced"] = True
-                        yield {
-                            "type": "dequeued",
-                            "ids": [chip["id"]] if chip.get("id") else [],
-                            "text": chip.get("sent") or "",
-                            "consumed": 0,
-                            "ts": int(time.time() * 1000),
-                        }
                 results = [b for b in getattr(message, "content", None) or [] if type(b).__name__ == "ToolResultBlock"]
                 for _b in results:
                     tool_calls.remember(
@@ -1739,6 +1697,9 @@ async def run_prompt(
                     }
                     context_tokens = meta.get("post_tokens") or None
                     yield {"type": "context", "context_tokens": context_tokens}
+                elif subtype == control_requests.LIFECYCLE and isinstance(data, dict):
+                    for event in _lifecycle(data.get("command_uuid"), data.get("state")):
+                        yield event
                 elif mods.prompt_dropped(message):
                     for event in [*_system_events(subtype, data, vis()), *_drop_pending()]:
                         yield event
@@ -1757,7 +1718,6 @@ async def run_prompt(
             elif isinstance(message, ResultMessage):
                 for ev in programs.close():
                     yield ev
-                awaiting_cycle = True
                 if getattr(message, "duration_api_ms", 0):
                     limit = await _compact_limit(resident, transport, account)
                     if limit is not None:
@@ -1766,10 +1726,6 @@ async def run_prompt(
                     yield ev
                 if seed is not None and drain is not None and not seed.get("taken"):
                     continue
-                _cmd = [c for c in chips if str(c.get("sent") or "").lstrip().startswith("/")]
-                if _cmd:
-                    chips[:] = [c for c in chips if not str(c.get("sent") or "").lstrip().startswith("/")]
-                    yield {"type": "dequeued", "ids": [c["id"] for c in _cmd if c["id"]], "text": "", "consumed": sum(1 for c in _cmd if c["drained"])}
                 if getattr(message, "is_error", None):
                     api_status = getattr(message, "api_error_status", None)
                     errs = _reportable_errors(getattr(message, "errors", None))

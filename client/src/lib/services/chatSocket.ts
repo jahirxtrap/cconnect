@@ -596,6 +596,10 @@ export class ChatSocket {
     return this.#send({ type: "unqueue", id });
   }
 
+  sendNow(id: string) {
+    return this.#send({ type: "send_now", id });
+  }
+
   sendSetPermissionMode(mode: string) {
     this.#send({ type: "set_permission_mode", mode });
   }

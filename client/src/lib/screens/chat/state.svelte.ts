@@ -941,6 +941,14 @@ export class ChatState {
     this.#forgetQueued(id);
   }
 
+  canSendNow(id: string): boolean {
+    return !this.agent && this.busy && this.#sent.has(id);
+  }
+
+  sendQueuedNow(id: string) {
+    if (this.canSendNow(id)) this.#socket.sendNow(id);
+  }
+
   #forgetQueued(id: string) {
     this.queue = this.queue.filter((item) => item.id !== id);
     this.#sent.delete(id);

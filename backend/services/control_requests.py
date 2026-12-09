@@ -11,6 +11,25 @@ Answers = dict[str, Answer]
 CONTROL_REQUEST = "control_request"
 CONTROL_RESPONSE = "control_response"
 CONTROL_CANCEL = "control_cancel_request"
+LIFECYCLE = "command_lifecycle"
+SYSTEM = "system"
+
+
+def lifted(frame: dict) -> dict:
+    """The CLI's per-message lifecycle frame as a system message, which the SDK does not drop."""
+    if frame.get("type") != LIFECYCLE:
+        return frame
+    return {**frame, "type": SYSTEM, "subtype": LIFECYCLE}
+
+
+async def messages(client: Any) -> AsyncIterator[Any]:
+    """A standing client's messages, as `receive_messages` parses them, with the lifecycle frames kept."""
+    from claude_agent_sdk._internal.message_parser import parse_message
+
+    async for data in client._query.receive_messages():
+        message = parse_message(lifted(data))
+        if message is not None:
+            yield message
 
 
 async def _respond(write: Callable[[str], Awaitable[None]], request_id: Any, answer: Answer, data: dict) -> None:
@@ -53,18 +72,19 @@ class Answering:
         try:
             async for message in self._transport.read_messages():
                 if not self._taken(message):
-                    yield message
+                    yield lifted(message)
         finally:
             for task in list(self._pending.values()):
                 task.cancel()
 
-    async def ask(self, subtype: str, timeout: float) -> Optional[dict]:
+    async def ask(self, subtype: str, timeout: float, **payload) -> Optional[dict]:
         """A control request this host sends the CLI, and its answer; None on an error or no answer."""
         request_id = f"req_{subtype}_{uuid.uuid4().hex[:8]}"
         future = asyncio.get_running_loop().create_future()
         self._asked[request_id] = future
+        request = {"subtype": subtype, **payload}
         try:
-            await self._transport.write(json.dumps({"type": CONTROL_REQUEST, "request_id": request_id, "request": {"subtype": subtype}}) + "\n")
+            await self._transport.write(json.dumps({"type": CONTROL_REQUEST, "request_id": request_id, "request": request}) + "\n")
             return await asyncio.wait_for(future, timeout)
         except Exception:
             return None

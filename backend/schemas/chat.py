@@ -81,6 +81,11 @@ class UnqueueMessage(BaseModel):
     id: str
 
 
+class SendNowMessage(BaseModel):
+    type: Literal["send_now"]
+    id: str
+
+
 class StopTaskMessage(BaseModel):
     type: Literal["stop_task"]
     id: str
@@ -246,6 +251,7 @@ ChatMessage = TypeAdapter(Annotated[
         StartMessage,
         PromptMessage,
         UnqueueMessage,
+        SendNowMessage,
         SetGenerationMessage,
         SetPermissionMessage,
         SetOptionMessage,

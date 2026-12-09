@@ -951,6 +951,7 @@
   "WORKING": "Al lavoro",
   "CLOSE": "Chiudi",
   "QUEUED_MESSAGE": "Messaggio in coda",
+  "SEND_NOW": "Invia ora",
   "CLEAR": "Cancella",
   "COMPACTING": "Compattazione in corso",
   "STATUS_RETRYING": "La risposta sta richiedendo più tempo del solito",

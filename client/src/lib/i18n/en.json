@@ -951,6 +951,7 @@
   "WORKING": "Working",
   "CLOSE": "Close",
   "QUEUED_MESSAGE": "Queued message",
+  "SEND_NOW": "Send now",
   "CLEAR": "Clear",
   "COMPACTING": "Compacting",
   "STATUS_RETRYING": "The response is taking longer than usual",

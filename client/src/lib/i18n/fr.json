@@ -951,6 +951,7 @@
   "WORKING": "En cours",
   "CLOSE": "Fermer",
   "QUEUED_MESSAGE": "Message en file d’attente",
+  "SEND_NOW": "Envoyer maintenant",
   "CLEAR": "Effacer",
   "COMPACTING": "Compactage",
   "STATUS_RETRYING": "La réponse prend plus de temps que d’habitude",

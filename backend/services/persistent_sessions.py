@@ -209,7 +209,7 @@ class PersistentSession:
         from claude_agent_sdk import SystemMessage
 
         try:
-            async for message in client.receive_messages():
+            async for message in control_requests.messages(client):
                 reading = self.turn is not None or self._own_turn
                 if mods.handles(message) and not (reading and mods.prompt_dropped(message)):
                     for event in mods.events(message.subtype, message.data):

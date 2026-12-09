@@ -34,6 +34,8 @@ JOINED_KINDS = frozenset({"assistant_text", "thinking"})
 
 STOP_GRACE = 15.0
 
+SEND_NOW_STOPPED = "stopped"
+
 PLUGIN_RELOAD = "reload-plugins"
 
 SESSION_RELOAD = "reload-session"
@@ -86,8 +88,6 @@ class LiveSession:
         self._seen_ids = set()
         self._cancelled = set()
         self._unconsumed = 0
-        self._sent = 0
-        self._results = 0
         self._result_seen = False
         self._compacting = False
         self._health = None
@@ -799,11 +799,21 @@ class LiveSession:
             self._seen_ids.add(_id)
         consumed = event.get("consumed", 0)
         self._unconsumed -= consumed
-        if consumed:
-            self._drained.set()
-        if ids:
-            done = set(ids)
-            self._inflight = [it for it in self._inflight if it.get("id") not in done]
+        left = [it for it in self._inflight if it.get("id") in ids]
+        if left:
+            self._inflight = [it for it in self._inflight if it not in left]
+            if event.get("uuid"):
+                self._drained.set()
+        if consumed and self._result_seen:
+            self._close_when_settled()
+
+    def _close_when_settled(self):
+        """Once the CLI holds none of this turn's messages, the queue stops feeding it."""
+        if self._unconsumed > 0:
+            return
+        self._settled.set()
+        if not self._queued:
+            self._inbox.put_nowait(_CLOSE)
 
     def _publish_queue(self):
         """The queue lives here, not in each socket: every attached client renders this
@@ -889,7 +899,6 @@ class LiveSession:
             except ValueError:
                 pass
             self._unconsumed += 1
-            self._sent += 1
             self._inflight.append(item)
             self._settled.clear()
             yield item
@@ -933,27 +942,35 @@ class LiveSession:
             self._inbox.put_nowait(_CLOSE)
         return True
 
+    async def _ask_cli(self, subtype, **payload):
+        transport = self._transport
+        worker = self._worker
+        if transport is None or worker is None or worker.done():
+            return None
+        return await transport.ask(subtype, payload)
+
     async def _take_back(self, item):
         """Ask the CLI to hand back a message it holds in its own queue, while it has not started on it."""
-        resident = self._resident
-        if not item.get("cli_uuid") or resident is None or not resident.connected:
+        if not item.get("cli_uuid"):
             return False
-        answer = await mods.request(resident.client, "cancel_async_message", message_uuid=item["cli_uuid"])
+        answer = await self._ask_cli("cancel_async_message", message_uuid=item["cli_uuid"])
         return bool((answer or {}).get("cancelled"))
 
-    async def _withdraw(self, mid):
+    async def send_now(self, mid):
+        """Have the CLI answer a queued message now instead of after the running turn."""
         item = next((it for it in self._inflight if it["id"] == mid), None)
-        if item is None or item.get("taken") or not await self._take_back(item):
+        if item is None or item.get("taken") or not item.get("cli_uuid"):
             return False
-        item["withdrawn"] = True
-        self._inflight = [it for it in self._inflight if it is not item]
-        self._unconsumed -= 1
-        self._seen_ids.add(mid)
-        await self._emit({"type": "dequeued", "ids": [mid], "text": "", "consumed": 0})
-        self._publish_queue()
-        if self._result_seen and not self._queued and self._unconsumed <= 0:
-            self._inbox.put_nowait(_CLOSE)
-        return True
+        self._drained.clear()
+        answer = await self._ask_cli("interrupt", send_now=True, message_uuid=item["cli_uuid"])
+        if (answer or {}).get("send_now") == SEND_NOW_STOPPED:
+            await self._hand_over()
+        return answer is not None
+
+    async def _withdraw(self, mid):
+        """Take back a message the CLI still holds; its cancelled lifecycle then ends it here too."""
+        item = next((it for it in self._inflight if it["id"] == mid), None)
+        return item is not None and not item.get("taken") and await self._take_back(item)
 
     async def take_queued(self):
         """Take the next queued item out of the queue so it can run as a fresh turn."""
@@ -1016,8 +1033,6 @@ class LiveSession:
         self._queued = list(carried)
         self._inflight = []
         self._unconsumed = 0
-        self._sent = 1
-        self._results = 0
         self._cancelled.clear()
         self._result_seen = False
         self._compacting = compacting
@@ -1144,9 +1159,14 @@ class LiveSession:
     async def _stop_and_continue(self):
         """Stop the running answer and wait for the queue to take over. False when the CLI
         never got the request; a turn that goes quiet instead falls back to the hard stop."""
+        self._drained.clear()
         if not await self._send_stop():
             return False
-        self._drained.clear()
+        await self._hand_over()
+        return True
+
+    async def _hand_over(self):
+        """The running answer was stopped: show it cut and wait for the queue to take over."""
         self._stopping = True
         await self._emit({"type": "interrupted"})
         waiter = asyncio.create_task(self._drained.wait())
@@ -1155,7 +1175,6 @@ class LiveSession:
         finally:
             waiter.cancel()
         self._stopping = not self._drained.is_set()
-        return True
 
     async def _reclaim_inflight(self):
         """Queue again what the CLI hands back unread; whatever it already holds is never sent twice."""
@@ -1193,13 +1212,7 @@ class LiveSession:
                 await self._emit(event)
                 if event.get("type") == "result":
                     self._result_seen = True
-                    self._results += 1
-                    if self._results >= self._sent and self._unconsumed > 0:
-                        await self._flush_inflight()
-                    if self._unconsumed <= 0:
-                        self._settled.set()
-                    if not self._queued and self._unconsumed <= 0:
-                        self._inbox.put_nowait(_CLOSE)
+                    self._close_when_settled()
         except asyncio.CancelledError:
             self._settle()
             raise

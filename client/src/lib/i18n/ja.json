@@ -951,6 +951,7 @@
   "WORKING": "作業中",
   "CLOSE": "閉じる",
   "QUEUED_MESSAGE": "キュー内のメッセージ",
+  "SEND_NOW": "今すぐ送信",
   "CLEAR": "クリア",
   "COMPACTING": "コンパクト化中",
   "STATUS_RETRYING": "応答にいつもより時間がかかっています",

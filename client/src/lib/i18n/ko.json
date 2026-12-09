@@ -951,6 +951,7 @@
   "WORKING": "작업 중",
   "CLOSE": "닫기",
   "QUEUED_MESSAGE": "대기열의 메시지",
+  "SEND_NOW": "지금 보내기",
   "CLEAR": "지우기",
   "COMPACTING": "압축 중",
   "STATUS_RETRYING": "응답이 평소보다 오래 걸리고 있습니다",
