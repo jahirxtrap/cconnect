@@ -1,0 +1,5 @@
+{
+  "name": "cconnect",
+  "version": "1.0.0",
+  "description": "Keeps a chat opened from CConnect on its own conversation"
+}

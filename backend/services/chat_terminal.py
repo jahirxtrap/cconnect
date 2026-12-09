@@ -40,6 +40,7 @@ REDRAW_KEY = b"\x0c"
 CLI_TEMP_DIR = "claude"
 IMAGES_DIR = "images"
 SETTING_SOURCES = ["user", "project"]
+MOD_FOLDER = "mod"
 HOOK_ROUTE = "/terminal/hook"
 HOOK_PATH = f"/api{HOOK_ROUTE}"
 HOOK_TIMEOUT = 5
@@ -264,6 +265,7 @@ async def open_chat(
         "--append-system-prompt-file", _write(folder, "instructions.md", instructions),
         "--settings", _write(folder, "settings.json", json.dumps(settings)),
         "--mcp-config", _write(folder, "mcp.json", json.dumps({"mcpServers": {**served, NAME: {"type": "http", "url": mcp.url}}})),
+        "--plugin-dir", str(shutil.copytree(paths.TERMINAL_MOD_DIR, folder / MOD_FOLDER)),
         *(["--name", named] if named else []),
         *flags,
     ]
