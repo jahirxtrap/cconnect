@@ -197,6 +197,7 @@ class MainActivity : TauriActivity() {
       .put("left", safeArea.left / density)
       .put("right", safeArea.right / density)
       .put("keyboard", keyboard / density)
+      .put("focused", hasWindowFocus())
       .toString()
   }
 

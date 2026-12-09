@@ -41,7 +41,7 @@ class Layout {
 
   start() {
     const native = watchAndroidInsets((insets) => {
-      if (this.#leftWithKeyboard(insets.keyboard)) return;
+      if (this.#leftWithKeyboard(insets.keyboard, !insets.focused)) return;
       const root = document.documentElement.style;
       root.setProperty("--safe-top", `${insets.top}px`);
       root.setProperty("--safe-bottom", `${insets.bottom}px`);
@@ -95,8 +95,8 @@ class Layout {
     });
   }
 
-  #leftWithKeyboard(height: number) {
-    return document.visibilityState !== "visible" && Math.round(height) < this.keyboard && isEditing();
+  #leftWithKeyboard(height: number, away = false) {
+    return (away || document.visibilityState !== "visible") && Math.round(height) < this.keyboard && isEditing();
   }
 
   #applyKeyboard(height: number) {

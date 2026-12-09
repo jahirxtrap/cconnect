@@ -4,6 +4,7 @@ export interface NativeInsets {
   left: number;
   right: number;
   keyboard: number;
+  focused: boolean;
 }
 
 interface AndroidInsetsBridge {
