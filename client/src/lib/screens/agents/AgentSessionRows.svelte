@@ -1,6 +1,7 @@
 <script lang="ts">
   import History from "@lucide/svelte/icons/history";
   import KeyRound from "@lucide/svelte/icons/key-round";
+  import { sessionTitle } from "$lib/data/agentModels";
   import { t } from "$lib/i18n/index.svelte";
   import CategoryGroups from "$lib/screens/chat/CategoryGroups.svelte";
   import ConversationRow from "$lib/screens/chat/ConversationRow.svelte";
@@ -10,7 +11,7 @@
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import AgentSessionDialogs from "./AgentSessionDialogs.svelte";
-  import { sessionTitle, type AgentSessionList } from "./agentSessions.svelte";
+  import type { AgentSessionList } from "./agentSessions.svelte";
 
   interface Props {
     list: AgentSessionList;

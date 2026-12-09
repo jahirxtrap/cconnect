@@ -1,5 +1,6 @@
 import { t } from "$lib/i18n/index.svelte";
 import { toCommands, type CommandOption, type CommandWire } from "$lib/services/capabilitiesApi";
+import { sessionIdPreview } from "./models";
 import { MILLIS_PER_SECOND, parseIsoMillis } from "./time";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
 
@@ -139,6 +140,8 @@ export interface AgentSession {
   updatedAt: number | null;
   activity: string | null;
 }
+
+export const sessionTitle = (session: AgentSession) => session.title ?? sessionIdPreview(session.sessionId);
 
 export interface AgentLogin {
   command: string[];

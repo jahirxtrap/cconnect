@@ -1,8 +1,10 @@
 import { untrack } from "svelte";
+import { sessionTitle } from "$lib/data/agentModels";
 import { settings } from "$lib/data/settings.svelte";
 import { holdChat, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { tabs, type PaneRole } from "$lib/screens/chat/tabs.svelte";
+import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { backend } from "$lib/services/backend.svelte";
 
@@ -311,9 +313,14 @@ class AgentTabs {
         });
         $effect(() => {
           const session = chat.sessionId;
-          const title = chat.agentTitle;
+          const environment = chat.environment;
+          if (!session || !environment) return;
+          const listed = agentSessionsFor(environment, chat.agent ?? tab.agent, this.folderOf(chat)).sessions?.find(
+            (item) => item.sessionId === session,
+          );
+          const title = listed ? sessionTitle(listed) : chat.agentState?.title || null;
           const talked = chat.messages.length > 0;
-          if (session && talked) untrack(() => this.#update(tab.id, { sessionId: session, title }));
+          if (listed || talked) untrack(() => this.#update(tab.id, title ? { sessionId: session, title } : { sessionId: session }));
         });
       },
     );

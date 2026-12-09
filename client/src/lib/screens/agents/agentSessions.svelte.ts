@@ -1,11 +1,5 @@
-import { agentFailureText, type AgentFailure, type AgentSession } from "$lib/data/agentModels";
-import {
-  placementKey,
-  projectKeyOf,
-  sessionIdPreview,
-  type ChatCategory,
-  type ChatPlacement,
-} from "$lib/data/models";
+import { agentFailureText, sessionTitle, type AgentFailure, type AgentSession } from "$lib/data/agentModels";
+import { placementKey, projectKeyOf, type ChatCategory, type ChatPlacement } from "$lib/data/models";
 import { rankLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
 import { agentSessionsFor, type AgentSessionsWatch } from "$lib/services/agentSessionsWatch.svelte";
@@ -14,8 +8,6 @@ import { panes } from "$lib/screens/chat/panes.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
 import { agentTabs } from "./agentTabs.svelte";
-
-export const sessionTitle = (session: AgentSession) => session.title ?? sessionIdPreview(session.sessionId);
 
 export class AgentSessionList {
   query = $state("");

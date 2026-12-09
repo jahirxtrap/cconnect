@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { sessionTitle } from "$lib/data/agentModels";
   import { t } from "$lib/i18n/index.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
-  import { sessionTitle, type AgentSessionList } from "./agentSessions.svelte";
+  import type { AgentSessionList } from "./agentSessions.svelte";
 
   interface Props {
     list: AgentSessionList;
