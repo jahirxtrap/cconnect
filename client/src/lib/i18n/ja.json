@@ -964,7 +964,7 @@
   "INTERRUPTED": "中断されました",
   "PLAN": "プラン",
   "AGENT": "エージェント",
-  "AGENT_TYPE_FORK": "チャットのフォーク",
+  "AGENT_TYPE_FORK": "フォーク",
   "AGENT_REPORT": "エージェントのレポート",
   "SESSION_MESSAGE": "別のセッションからのメッセージ",
   "PLUGIN_MESSAGE": "Mod からのメッセージ",

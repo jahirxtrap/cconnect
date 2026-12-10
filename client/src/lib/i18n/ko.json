@@ -964,7 +964,7 @@
   "INTERRUPTED": "중단됨",
   "PLAN": "계획",
   "AGENT": "에이전트",
-  "AGENT_TYPE_FORK": "채팅 분기",
+  "AGENT_TYPE_FORK": "분기",
   "AGENT_REPORT": "에이전트 보고서",
   "SESSION_MESSAGE": "다른 세션의 메시지",
   "PLUGIN_MESSAGE": "Mod의 메시지",

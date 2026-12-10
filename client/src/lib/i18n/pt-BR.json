@@ -964,7 +964,7 @@
   "INTERRUPTED": "Interrompido",
   "PLAN": "Plano",
   "AGENT": "Agente",
-  "AGENT_TYPE_FORK": "Bifurcação do chat",
+  "AGENT_TYPE_FORK": "Bifurcação",
   "AGENT_REPORT": "Relatório do agente",
   "SESSION_MESSAGE": "Mensagem de outra sessão",
   "PLUGIN_MESSAGE": "Mensagem de um mod",

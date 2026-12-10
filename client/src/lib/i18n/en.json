@@ -964,7 +964,7 @@
   "INTERRUPTED": "Interrupted",
   "PLAN": "Plan",
   "AGENT": "Agent",
-  "AGENT_TYPE_FORK": "Chat fork",
+  "AGENT_TYPE_FORK": "Fork",
   "AGENT_REPORT": "Agent report",
   "SESSION_MESSAGE": "Message from another session",
   "PLUGIN_MESSAGE": "Message from a mod",

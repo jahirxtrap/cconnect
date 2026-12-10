@@ -1000,7 +1000,7 @@
   "INTERRUPTED": "Прервано",
   "PLAN": "План",
   "AGENT": "Агент",
-  "AGENT_TYPE_FORK": "Ответвление чата",
+  "AGENT_TYPE_FORK": "Ответвление",
   "AGENT_REPORT": "Отчёт агента",
   "SESSION_MESSAGE": "Сообщение из другого сеанса",
   "PLUGIN_MESSAGE": "Сообщение от мода",

@@ -964,7 +964,7 @@
   "INTERRUPTED": "已中断",
   "PLAN": "计划",
   "AGENT": "智能体",
-  "AGENT_TYPE_FORK": "对话分支",
+  "AGENT_TYPE_FORK": "分支",
   "AGENT_REPORT": "智能体报告",
   "SESSION_MESSAGE": "来自其他会话的消息",
   "PLUGIN_MESSAGE": "来自模组的消息",
