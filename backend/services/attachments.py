@@ -134,6 +134,11 @@ def encode_audio(path: Path) -> tuple[str, str] | None:
     return (mime, base64.b64encode(path.read_bytes()).decode("ascii")) if mime and is_audio(path.name) else None
 
 
+def mention(path: Path) -> str:
+    text = str(path)
+    return f'@"{text}"' if any(character.isspace() for character in text) else f"@{text}"
+
+
 def compose_prompt(text: str, relpaths: list[str]) -> tuple[str, list[dict]]:
     images: list[dict] = []
     mentions: list[str] = []
@@ -150,7 +155,7 @@ def compose_prompt(text: str, relpaths: list[str]) -> tuple[str, list[dict]]:
                     "type": "image",
                     "source": {"type": "base64", "media_type": media, "data": data},
                 })
-        mentions.append(f"@{path}")
+        mentions.append(mention(path))
     prompt = body
     if mentions:
         prompt = f"{prompt}\n{' '.join(mentions)}".strip()

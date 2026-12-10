@@ -1,3 +1,4 @@
+import { mentionToken } from "$lib/data/userContent";
 import { panes } from "$lib/screens/chat/panes.svelte";
 
 interface Drafting {
@@ -10,7 +11,7 @@ const PLAIN_NAME = /^[\w:.@-]+$/;
 const AGENT_PREFIX = /^agent-/;
 
 export const mentionIn = (chat: Drafting, ...paths: string[]) => {
-  const mentions = `${paths.map((path) => `@${path}`).join(" ")} `;
+  const mentions = `${paths.map(mentionToken).join(" ")} `;
   chat.pendingInput = !chat.draft || /\s$/.test(chat.draft) ? `${chat.draft}${mentions}` : `${chat.draft} ${mentions}`;
 };
 

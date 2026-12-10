@@ -24,14 +24,40 @@ export interface UserContent {
 
 const IMAGE_MARKER_RE = /\[Image #\d+\]/g;
 const SHARED_RE = /[/\\]shared[/\\](.+)$/;
+const TOKEN_RE = /@"[^"]+"|\S+/g;
+const QUOTED_RE = /^@"(.+)"$/;
+const SPACE_RE = /\s/;
 
-const sharedPath = (mention: string): string | null => {
-  const match = SHARED_RE.exec(mention.replace(/^@/, "").trim());
+export const mentionToken = (path: string) => (SPACE_RE.test(path) ? `@"${path}"` : `@${path}`);
+
+const mentionedPath = (token: string): string | null => {
+  if (!token.startsWith("@")) return null;
+  const match = SHARED_RE.exec(QUOTED_RE.exec(token)?.[1] ?? token.slice(1));
   return match ? match[1].replace(/\\/g, "/") : null;
 };
 
-const isMentionLine = (line: string) =>
-  line.startsWith("@") && line.split(" @").every((part) => sharedPath(part) !== null);
+const splitMentions = (line: string): { paths: string[]; rest: string } => {
+  const tokens = [...line.matchAll(TOKEN_RE)];
+  const pathOf = (index: number) => mentionedPath(tokens[index][0]);
+  let first = 0;
+  while (first < tokens.length && pathOf(first) !== null) first++;
+  let last = tokens.length;
+  while (last > first && pathOf(last - 1) !== null) last--;
+  const edges = [...tokens.keys()].filter((index) => index < first || index >= last);
+  const paths = edges.flatMap((index) => pathOf(index) ?? []);
+  const rest = first < last ? line.slice(tokens[first].index, tokens[last - 1].index + tokens[last - 1][0].length) : "";
+  return { paths, rest };
+};
+
+const withoutMentions = (text: string): { paths: string[]; text: string } => {
+  const paths: string[] = [];
+  const lines = text.split("\n").flatMap((line) => {
+    const split = splitMentions(line);
+    paths.push(...split.paths);
+    return split.paths.length && !split.rest ? [] : [split.paths.length ? split.rest : line];
+  });
+  return { paths, text: lines.join("\n") };
+};
 
 export const userContent = (
   message: Pick<ChatMessage, "text" | "attachments" | "images">,
@@ -41,46 +67,27 @@ export const userContent = (
   const files: UserAttachment[] = [];
   const replied = splitReply(message.text);
   const split = splitElements(unwrapPastes(replied.text));
-  let body = split.text;
+  const mentions = withoutMentions(split.text);
+  const images = message.attachments ? [] : (message.images ?? []);
+  const seen: string[] = [];
+  const known = (path: string) => seen.some((other) => other.endsWith(path) || path.endsWith(other));
+  let imageIndex = 0;
 
-  const push = (path: string, url: string) => {
+  for (const path of [...(message.attachments ?? []), ...mentions.paths]) {
+    if (known(path)) continue;
+    seen.push(path);
     const name = fileNameOf(path);
-    (previewKindOf(name) === "image" ? media : files).push({ path, url, name });
-  };
-
-  if (message.attachments) {
-    for (const path of message.attachments) push(path, downloadUrl(path, profile));
-    body = body
-      .split("\n")
-      .filter((line) => !isMentionLine(line))
-      .join("\n");
-  } else if (body.includes("@")) {
-    const images = message.images ?? [];
-    let imageIndex = 0;
-    body = body
-      .split("\n")
-      .filter((line) => {
-        if (!isMentionLine(line)) return true;
-        for (const raw of line.split(" @")) {
-          const path = sharedPath(raw);
-          if (path === null) continue;
-          const name = fileNameOf(path);
-          const url = downloadUrl(path, profile);
-          if (previewKindOf(name) === "image") {
-            const fallback = images[imageIndex];
-            imageIndex++;
-            media.push({ path, url: withFallback(url, fallback), name });
-          } else {
-            files.push({ path, url, name });
-          }
-        }
-        return false;
-      })
-      .join("\n");
+    const url = downloadUrl(path, profile);
+    if (previewKindOf(name) === "image") {
+      media.push({ path, url: withFallback(url, images[imageIndex]), name });
+      imageIndex++;
+    } else {
+      files.push({ path, url, name });
+    }
   }
 
   return {
-    body: body.replace(IMAGE_MARKER_RE, "").trim(),
+    body: mentions.text.replace(IMAGE_MARKER_RE, "").trim(),
     attachments: [...media, ...files],
     elements: split.elements,
     reply: replied.reply,
@@ -90,10 +97,8 @@ export const userContent = (
 const CUT_ELEMENT = "<browser-element ";
 
 const promptBody = (text: string) =>
-  readableText(text)
-    .split(CUT_ELEMENT)[0]
-    .split("\n")
-    .filter((line) => !isMentionLine(line))
+  withoutMentions(readableText(text).split(CUT_ELEMENT)[0])
+    .text.split("\n")
     .join(" ")
     .replace(IMAGE_MARKER_RE, "")
     .trim();
