@@ -25,6 +25,7 @@ from services import (
     agent_sessions,
     agents,
     attachments,
+    blocks,
     chat_list,
     claude_runtime,
     cli_settings,
@@ -63,6 +64,8 @@ AWAITED = ("permission", "question")
 ACP_BRIDGE = paths.SCRIPTS_DIR / "acp_bridge.py"
 TERMINAL_CLIENT = "cconnect-acp"
 KEPT_ENV = "CCONNECT_CHAT_KEPT"
+BLOCK_ENV = "CCONNECT_BLOCK_URL"
+BLOCK_PATH = "block"
 KEPT = (
     "This chat is open in CConnect, which gives each chat its own tab: "
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
@@ -173,6 +176,13 @@ def hook_event(token: str, body: dict) -> bool:
     if body.get("changed"):
         chat.refresh()
     return True
+
+
+def block_markdown(token: str, source: str) -> Optional[str]:
+    """A terminal chat's cconnect block as the Markdown links a terminal draws, for its own chat only."""
+    if not any(secrets.compare_digest(chat.token, token) for chat in list(_chats)):
+        return None
+    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", images=False)
 
 
 def _chat_of(session_id: Optional[str], agent: Optional[str]) -> Optional[_Chat]:
@@ -392,7 +402,8 @@ async def open_chat(
         *flags,
     ]
     try:
-        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT})
+        block = f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}/{BLOCK_PATH}"
+        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, BLOCK_ENV: block})
     except (OSError, ValueError):
         await _discard(mcp, lazy, folder)
         raise

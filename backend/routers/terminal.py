@@ -4,6 +4,7 @@ import asyncio
 import json
 
 from fastapi import APIRouter, Body, Header, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import PlainTextResponse
 
 from core.access import key_matches
 from core.responses import api_response, file_response
@@ -83,6 +84,14 @@ async def open_chat(body: dict = Body(default={}), x_security_key: str = Header(
     except (ValueError, OSError) as exc:
         return api_response(status=400, message=str(exc))
     return api_response(data=opened)
+
+
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.BLOCK_PATH}")
+async def chat_block(token: str, request: Request):
+    markdown = chat_terminal.block_markdown(token, (await request.body()).decode("utf-8", errors="replace"))
+    if markdown is None:
+        return api_response(status=404)
+    return PlainTextResponse(markdown)
 
 
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}")

@@ -11,7 +11,7 @@ from typing import Any, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from core.config import PORT
-from services import agents
+from services import agents, blocks
 from services.acp_peer import INTERNAL_ERROR, AcpError
 from services.agent_connections import AgentConnection, pool
 
@@ -21,6 +21,8 @@ INITIALIZE = "initialize"
 NEW = "session/new"
 OPENING = ("session/load", "session/resume")
 UPDATE = "session/update"
+MESSAGE = "agent_message_chunk"
+TEXT = "text"
 LOOPBACK = ("127.0.0.1", "::1")
 REFUSED = 1008
 
@@ -53,9 +55,27 @@ class _Session:
     def __init__(self, line: "_Line", session_id: str):
         self.line = line
         self.session_id = session_id
+        self.blocks = blocks.BlockStream(images=False)
+        self.chunk: Optional[dict] = None
+
+    async def _send(self, update: dict) -> None:
+        await self.line.send({"jsonrpc": JSONRPC, "method": UPDATE, "params": {"sessionId": self.session_id, "update": update}})
 
     async def received(self, update: dict) -> None:
-        await self.line.send({"jsonrpc": JSONRPC, "method": UPDATE, "params": {"sessionId": self.session_id, "update": update}})
+        content = update.get("content")
+        if update.get("sessionUpdate") == MESSAGE and isinstance(content, dict) and content.get("type") == TEXT:
+            self.chunk = update
+            text = self.blocks.feed(str(content.get("text") or ""))
+            if text:
+                await self._send({**update, "content": {**content, "text": text}})
+            return
+        await self.flush()
+        await self._send(update)
+
+    async def flush(self) -> None:
+        rest = self.blocks.flush()
+        if rest and self.chunk is not None:
+            await self._send({**self.chunk, "content": {**self.chunk["content"], "text": rest}})
 
     async def requested(self, method: str, params: dict) -> Any:
         return await self.line.ask(method, params)
@@ -125,6 +145,9 @@ class _Line:
             return
         if method == NEW and isinstance(result, dict) and result.get("sessionId"):
             self.bind(str(result["sessionId"]))
+        session = self.sessions.get(str(params.get("sessionId") or ""))
+        if session is not None:
+            await session.flush()
         await self.send({"jsonrpc": JSONRPC, "id": rid, "result": result})
 
     async def received(self, message: dict) -> None:
