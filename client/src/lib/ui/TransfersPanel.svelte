@@ -8,7 +8,14 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { dockSpot } from "./dockArea.svelte";
   import FloatDock from "./FloatDock.svelte";
-  import { FLOAT_HEAD_CLASS, FLOAT_PANEL_WIDTH, FLOAT_SURFACE_CLASS, MENU_SCROLL_CLASS } from "./menuSurface";
+  import {
+    FLOAT_PANEL_WIDTH,
+    FLOAT_SURFACE_CLASS,
+    LIST_HEAD_ACTION_CLASS,
+    LIST_HEAD_CLASS,
+    MENU_HEAD_CLASS,
+    MENU_SCROLL_CLASS,
+  } from "./menuSurface";
   import { PANEL_EASING, TOGGLE_MS } from "./motion";
   import ProgressRing from "./ProgressRing.svelte";
   import { viewportScrollbar } from "./scrollbar";
@@ -22,7 +29,6 @@
   }
 
   const items = $derived(transfers.items);
-  const done = $derived(transfers.finished.length);
   const running = $derived(transfers.active.length);
 
   let panelHeight = $state(0);
@@ -81,7 +87,7 @@
             {:else}
               <Check size={16} class="shrink-0 text-accent" />
             {/if}
-            <span class="text-label-lg">{transfers.count}</span>
+            <span class="text-label-md">{transfers.count}</span>
           </span>
           <button
             type="button"
@@ -93,21 +99,29 @@
           </button>
         </div>
       {:else}
-        <div class={FLOAT_HEAD_CLASS}>
-          <p class="min-w-0 flex-1 truncate pr-1 text-label-lg text-on-surface-variant">
-            {running ? t("TRANSFERS_ACTIVE", `${done + 1}`, `${items.length}`) : t("TRANSFERS_DONE")}
-          </p>
-          <TooltipIconButton
-            label={t("COLLAPSE")}
-            tooltip={false}
-            class="size-8"
-            onclick={() => (transfers.collapsed = true)}
-          >
-            <ChevronDown />
-          </TooltipIconButton>
-          <TooltipIconButton label={t("CLOSE")} tooltip={false} class="size-8" onclick={() => transfers.requestClose()}>
-            <X />
-          </TooltipIconButton>
+        <div class={MENU_HEAD_CLASS}>
+          <div class={LIST_HEAD_CLASS}>
+            <p class="min-w-0 flex-1 truncate">{t("TRANSFERS")}</p>
+            <span class="flex shrink-0 items-center">
+              <span class="px-1.5 text-body-sm text-faint">{transfers.count}</span>
+              <TooltipIconButton
+                label={t("COLLAPSE")}
+                tooltip={false}
+                class={LIST_HEAD_ACTION_CLASS}
+                onclick={() => (transfers.collapsed = true)}
+              >
+                <ChevronDown />
+              </TooltipIconButton>
+              <TooltipIconButton
+                label={t("CLOSE")}
+                tooltip={false}
+                class={LIST_HEAD_ACTION_CLASS}
+                onclick={() => transfers.requestClose()}
+              >
+                <X />
+              </TooltipIconButton>
+            </span>
+          </div>
         </div>
 
         <div role="list" class="max-h-64 {MENU_SCROLL_CLASS}" use:viewportScrollbar>

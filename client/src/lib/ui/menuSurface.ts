@@ -35,6 +35,10 @@ export const MENU_CONTENT_CLASS = `${MENU_LIST_CLASS} ${MENU_BOUNDS}`;
 
 export const MENU_HEAD_CLASS = "shrink-0 px-1 pt-1";
 
+export const LIST_HEAD_CLASS = "flex shrink-0 items-center gap-2 px-2.5 pt-1.5 pb-1 text-label-md text-on-surface-variant";
+
+export const LIST_HEAD_ACTION_CLASS = "-my-1 size-7 last:-mr-1.5";
+
 export const MENU_FOOT_CLASS = "shrink-0 px-1 pb-1";
 
 export const SUBMENU_CONTENT_CLASS = `${MENU_LIST_CLASS} max-h-96 min-w-48 max-w-[min(20rem,calc(100vw-2rem))]`;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
+  import { LIST_HEAD_CLASS } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
@@ -55,7 +56,7 @@
     </TooltipIconButton>
   {/snippet}
   {#snippet header()}
-    <p class="flex shrink-0 items-center gap-2 px-2.5 pt-1.5 pb-1 text-label-lg text-on-surface-variant" onpointerenter={hold}>
+    <p class={LIST_HEAD_CLASS} onpointerenter={hold}>
       <span class="min-w-0 flex-1 truncate">{label}</span>
       <span class="flex shrink-0 items-center">
         <span class="text-body-sm text-faint {headerTrailing ? 'px-1.5' : ''}">{count}</span>

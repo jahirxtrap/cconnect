@@ -1347,8 +1347,6 @@
   "SHORTCUT_WINDOW_FULLSCREEN": "Tela cheia",
   "SHOW": "Mostrar",
   "HIDE": "Ocultar",
-  "TRANSFERS_ACTIVE": "Transferindo {1} de {2}",
-  "TRANSFERS_DONE": "Transferências concluídas",
   "TRANSFERS_CLOSE_CONFIRM": "Fechar as transferências? O que estiver em andamento será interrompido.",
   "EXPAND": "Expandir",
   "COLLAPSE": "Recolher",

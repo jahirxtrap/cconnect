@@ -1423,8 +1423,6 @@
   "SHORTCUT_WINDOW_FULLSCREEN": "Полноэкранный режим",
   "SHOW": "Показать",
   "HIDE": "Скрыть",
-  "TRANSFERS_ACTIVE": "Передача: {1} из {2}",
-  "TRANSFERS_DONE": "Передача завершена",
   "TRANSFERS_CLOSE_CONFIRM": "Закрыть передачу? Всё, что выполняется, остановится.",
   "EXPAND": "Развернуть",
   "COLLAPSE": "Свернуть",
