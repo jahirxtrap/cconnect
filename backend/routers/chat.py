@@ -512,6 +512,7 @@ async def chat_ws(ws: WebSocket):
                         msg.resume,
                         capabilities=msg.capabilities,
                         guided=True,
+                        permission_mode=msg.permission_mode,
                     ))
                     session.agent.released = True
                 else:

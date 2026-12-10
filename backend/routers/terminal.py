@@ -62,7 +62,9 @@ async def open_chat(body: dict = Body(default={}), x_security_key: str = Header(
     take = body.get("take") is not False
     try:
         if body.get("agent"):
-            opened = await chat_terminal.open_agent(str(body["agent"]), session, cwd, capabilities, title, cols, rows, screen, take)
+            opened = await chat_terminal.open_agent(
+                str(body["agent"]), session, cwd, capabilities, title, cols, rows, screen, take, body.get("permission_mode") or None
+            )
         else:
             opened = await chat_terminal.open_chat(
                 session=session,

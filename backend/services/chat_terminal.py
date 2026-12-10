@@ -430,6 +430,7 @@ async def open_agent(
     rows: int = 0,
     screen: str = FULLSCREEN,
     take: bool = True,
+    permission_mode: Optional[str] = None,
 ) -> dict:
     """A chat with an Agent Client Protocol agent, in cconnect-acp through CConnect's bridge."""
     held = terminal.for_chat(session, agent_id)
@@ -463,10 +464,14 @@ async def open_agent(
         "kept": KEPT,
     }
     theme = cli_settings.theme()
+    mode = agent_sessions.wanted_mode(permission_mode)
+    remembered = agent_sessions.remembered_choices(agent_id)
     opened = [
         *(["--resume", session] if session else []),
         SCREEN_FLAGS.get(screen, SCREEN_FLAGS[FULLSCREEN]),
         *(["--theme", theme] if theme and theme != AUTO_THEME else []),
+        *(["--mode", mode] if mode else []),
+        *[part for option, value in remembered.items() for part in ("--option", f"{option}={value}")],
     ]
     command = [client, *opened, "--", sys.executable, str(ACP_BRIDGE), _write(folder, "bridge.json", json.dumps(bridge))]
     try:

@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 from urllib.parse import urlparse
 
+from core.config import cli_permission_mode
 from core.db import Session
 from core.models import AgentDefaults, AgentKnownSession, AgentSessionTitle
 from mcps.shared_files import listing
-from services import acp_events, agents, attachments, claude_runtime, elicitation, event_rows, files, providers, shared, terminal
+from services import acp_events, agents, attachments, claude_runtime, elicitation, event_rows, files, providers, settings_store, shared, terminal
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
@@ -118,7 +119,7 @@ def _choices(options: list) -> list[dict]:
     return choices
 
 
-def _options(listed: Any) -> list[dict]:
+def options_of(listed: Any) -> list[dict]:
     options: list[dict] = []
     for option in listed or []:
         if not isinstance(option, dict) or not option.get("id") or option.get("type") not in (SELECT, BOOLEAN):
@@ -147,6 +148,40 @@ def _carried(remembered: Any, options: list[dict]) -> dict[str, Any]:
             continue
         carried[target["id"]] = value
     return carried
+
+
+def wanted_mode(permission_mode: Optional[str]) -> Optional[str]:
+    """The mode a new agent session starts in, by id: CConnect's permission mode for new chats."""
+    requested = permission_mode or settings_store.get("permission_mode")
+    return cli_permission_mode(requested) if requested else None
+
+
+def remembered_choices(agent_id: str) -> dict[str, Any]:
+    """What this agent was last left on, option by option, shared by the app and the terminal."""
+    remembered = _defaults(agent_id)
+    options = remembered.options if remembered and isinstance(remembered.options, list) else []
+    return {option["id"]: option.get("current") for option in options if isinstance(option, dict) and option.get("id") and option.get("current") is not None}
+
+
+def _starting(agent_id: str, options: list[dict], permission_mode: Optional[str]) -> dict[str, Any]:
+    remembered = _defaults(agent_id)
+    chosen = _carried(remembered.options if remembered else None, options)
+    mode = next((option for option in options if option.get("category") == MODE_OPTION), None)
+    wanted = wanted_mode(permission_mode)
+    if mode is not None and wanted and wanted != mode["current"] and wanted in {choice["value"] for choice in mode["choices"]}:
+        chosen[mode["id"]] = wanted
+    return chosen
+
+
+def remember_choice(agent_id: str, option_id: str, value: Any, options: Optional[list[dict]] = None) -> None:
+    """Keep a choice made in any of the agent's chats as what its next chat starts from."""
+    if options:
+        _remember(agent_id, options=options)
+        return
+    remembered = _defaults(agent_id)
+    known = remembered.options if remembered and isinstance(remembered.options, list) else []
+    if any(isinstance(option, dict) and option.get("id") == option_id for option in known):
+        _remember(agent_id, options=[{**option, "current": value} if option.get("id") == option_id else option for option in known])
 
 
 def _modes(modes: Any) -> list[dict]:
@@ -191,8 +226,10 @@ class AgentSession:
         resume: Optional[str] = None,
         capabilities: Optional[list[str]] = None,
         guided: bool = False,
+        permission_mode: Optional[str] = None,
     ):
         self.agent_id = agent_id
+        self.permission_mode = permission_mode
         self.cwd = cwd
         self.project_key = project_key
         self.capabilities = list(capabilities or ())
@@ -374,13 +411,12 @@ class AgentSession:
         return context
 
     async def _create(self, connection: AgentConnection) -> None:
-        remembered = _defaults(self.agent_id)
         result = await connection.call("session/new", {"cwd": self.cwd, **await self._context(connection)}) or {}
         self.session_id = str(result.get("sessionId") or "")
         connection.bind(self.session_id, self)
         _keep_id(connection, self.agent_id, self.session_id, self.cwd)
         self._setup(result)
-        chosen = {**_carried(remembered.options if remembered else None, self.options), **self._chosen}
+        chosen = {**_starting(self.agent_id, self.options, self.permission_mode), **self._chosen}
         self._chosen = {}
         for option_id, value in chosen.items():
             await self.set_option(option_id, value)
@@ -425,7 +461,7 @@ class AgentSession:
         self._setup(result or {})
 
     def _setup(self, result: dict) -> None:
-        options = _options(result.get("configOptions"))
+        options = options_of(result.get("configOptions"))
         self.options = options or _modes(result.get("modes"))
 
     async def _ensure(self) -> AgentConnection:
@@ -444,7 +480,7 @@ class AgentSession:
     async def received(self, update: dict) -> None:
         kind = update.get("sessionUpdate")
         if kind == "config_option_update":
-            self.options = _options(update.get("configOptions")) or self.options
+            self.options = options_of(update.get("configOptions")) or self.options
         elif kind == "current_mode_update":
             self.options = [{**option, "current": update.get("currentModeId")} if option.get("legacy") else option for option in self.options]
         elif kind == "available_commands_update":
@@ -567,7 +603,7 @@ class AgentSession:
             else:
                 params = {"sessionId": self.session_id, "configId": option_id, "value": value}
                 result = await connection.call("session/set_config_option", {**params, "type": BOOLEAN} if option["type"] == BOOLEAN else params) or {}
-                self.options = _options(result.get("configOptions")) or self.options
+                self.options = options_of(result.get("configOptions")) or self.options
         except AcpError as exc:
             await self._publish({"type": "api_error", "text": str(exc), "severity": "warning"})
         await self._announce()

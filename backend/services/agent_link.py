@@ -11,7 +11,7 @@ from typing import Any, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from core.config import PORT
-from services import agents, blocks
+from services import agent_sessions, agents, blocks
 from services.acp_peer import INTERNAL_ERROR, AcpError
 from services.agent_connections import AgentConnection, pool
 
@@ -21,6 +21,8 @@ INITIALIZE = "initialize"
 NEW = "session/new"
 OPENING = ("session/load", "session/resume")
 UPDATE = "session/update"
+SET_OPTION = "session/set_config_option"
+CHOICES = (SET_OPTION, "session/set_mode")
 MESSAGE = "agent_message_chunk"
 TEXT = "text"
 LOOPBACK = ("127.0.0.1", "::1")
@@ -88,9 +90,10 @@ class _Session:
 
 
 class _Line:
-    def __init__(self, ws: WebSocket, connection: AgentConnection):
+    def __init__(self, ws: WebSocket, connection: AgentConnection, agent_id: str):
         self.ws = ws
         self.connection = connection
+        self.agent_id = agent_id
         self.sessions: dict[str, _Session] = {}
         self.asked: dict[str, asyncio.Future] = {}
         self.ids = itertools.count(1)
@@ -145,10 +148,19 @@ class _Line:
             return
         if method == NEW and isinstance(result, dict) and result.get("sessionId"):
             self.bind(str(result["sessionId"]))
+        if method in CHOICES:
+            self.remember(method, params, result)
         session = self.sessions.get(str(params.get("sessionId") or ""))
         if session is not None:
             await session.flush()
         await self.send({"jsonrpc": JSONRPC, "id": rid, "result": result})
+
+    def remember(self, method: str, params: dict, result: Any) -> None:
+        if method == SET_OPTION:
+            options = agent_sessions.options_of(result.get("configOptions") if isinstance(result, dict) else None)
+            agent_sessions.remember_choice(self.agent_id, str(params.get("configId") or ""), params.get("value"), options)
+        else:
+            agent_sessions.remember_choice(self.agent_id, agent_sessions.MODE_OPTION, params.get("modeId"))
 
     async def received(self, message: dict) -> None:
         method, rid = message.get("method"), message.get("id")
@@ -187,7 +199,7 @@ async def serve(ws: WebSocket, token: str) -> None:
     except (agents.AgentError, AcpError, OSError):
         await ws.close(code=REFUSED)
         return
-    line = _Line(ws, connection)
+    line = _Line(ws, connection, link.agent_id)
     try:
         while True:
             message = json.loads(await ws.receive_text())
