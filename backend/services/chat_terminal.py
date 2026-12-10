@@ -93,8 +93,15 @@ Publish = Callable[[str, Optional[str], Optional[str]], None]
 class _Chat:
     """A terminal chat's activity, from its hooks, window title or bridge, and since when it rests."""
 
-    def __init__(self, session_id: Optional[str], publish: Publish, refresh: Callable[[], None] = lambda: None):
+    def __init__(
+        self,
+        session_id: Optional[str],
+        agent: Optional[str],
+        publish: Publish,
+        refresh: Callable[[], None] = lambda: None,
+    ):
         self.session_id = session_id
+        self.agent = agent
         self.token = secrets.token_urlsafe(24)
         self.publish = publish
         self.refresh = refresh
@@ -168,18 +175,18 @@ def hook_event(token: str, body: dict) -> bool:
     return True
 
 
-def _chat_of(session_id: Optional[str]) -> Optional[_Chat]:
-    return next((chat for chat in list(_chats) if session_id and chat.session_id == session_id), None)
+def _chat_of(session_id: Optional[str], agent: Optional[str]) -> Optional[_Chat]:
+    return next((chat for chat in list(_chats) if session_id and chat.session_id == session_id and chat.agent == agent), None)
 
 
-def state_of(session_id: Optional[str]) -> Optional[tuple[Optional[str], Optional[str]]]:
+def state_of(session_id: Optional[str], agent: Optional[str] = None) -> Optional[tuple[Optional[str], Optional[str]]]:
     """The activity and what it awaits of a chat open in a terminal, or None for any other chat."""
-    chat = _chat_of(session_id)
+    chat = _chat_of(session_id, agent)
     return (chat.activity, chat.awaiting) if chat is not None else None
 
 
-def holds(session_id: Optional[str]) -> bool:
-    return _chat_of(session_id) is not None
+def holds(session_id: Optional[str], agent: Optional[str] = None) -> bool:
+    return _chat_of(session_id, agent) is not None
 
 
 async def _nothing(*_args, **_kwargs) -> None:
@@ -214,8 +221,8 @@ def pasted_image(uri: str) -> Optional[Path]:
     return path if terminal.for_chat(session_folder.name) is not None else None
 
 
-def channel_of(session_id: str) -> str:
-    return f"{CHANNEL_PREFIX}{session_id}"
+def channel_of(session_id: str, agent: Optional[str] = None) -> str:
+    return f"{CHANNEL_PREFIX}{agent}:{session_id}" if agent else f"{CHANNEL_PREFIX}{session_id}"
 
 
 def held_on(channel: Optional[str]) -> Optional[terminal.Terminal]:
@@ -254,7 +261,7 @@ async def _release(
     if chat.session_id:
         chat.publish(chat.session_id, None, None)
         chat.refresh()
-        _reopen_in_app(chat.session_id)
+        _reopen_in_app(chat.session_id, chat.agent)
     await mcp.close()
     if lazy is not None:
         await lazy.close()
@@ -262,9 +269,9 @@ async def _release(
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def _reopen_in_app(session_id: str) -> None:
+def _reopen_in_app(session_id: str, agent: Optional[str]) -> None:
     """An agent chat the app holds open loads again once its terminal closes, so it shows the latest."""
-    live = live_sessions.registry.get_by_session(session_id)
+    live = live_sessions.registry.get_by_session(session_id, agent)
     if live is not None and live.agent is not None and not live.agent.holding:
         live.reopen_agent()
 
@@ -294,8 +301,8 @@ async def _discard(mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: 
     shutil.rmtree(folder, ignore_errors=True)
 
 
-async def _released_from_app(session: Optional[str]) -> None:
-    live = live_sessions.registry.get_by_session(session)
+async def _released_from_app(session: Optional[str], agent: Optional[str]) -> None:
+    live = live_sessions.registry.get_by_session(session, agent)
     if live is None:
         return
     if live.running:
@@ -303,9 +310,9 @@ async def _released_from_app(session: Optional[str]) -> None:
     await live.release_process("opened in a terminal")
 
 
-async def close_held(session_id: Optional[str]) -> bool:
+async def close_held(session_id: Optional[str], agent: Optional[str] = None) -> bool:
     """Close the terminal a chat is open in and wait until it exits."""
-    held = terminal.for_chat(session_id)
+    held = terminal.for_chat(session_id, agent)
     if held is None:
         return False
     terminal.close(held.id)
@@ -333,12 +340,12 @@ async def open_chat(
     program = cli_manager.executable()
     if not program:
         raise ValueError("Claude Code is not installed")
-    await _released_from_app(session)
+    await _released_from_app(session, None)
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
     session_id = session or str(uuid.uuid4())
     offered = [item for item in capabilities if item in CAPABILITIES]
     flags, env, settings = await claude_runtime.terminal_launch(account, model, effort, ultracode, permission_mode, offered)
-    chat = _Chat(session_id, _listed)
+    chat = _Chat(session_id, None, _listed)
     settings["tui"] = SCREENS.get(screen, SCREENS[FULLSCREEN])
     hooks = settings.setdefault("hooks", {})
     for event, entries in _hooks(f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}").items():
@@ -401,7 +408,7 @@ async def open_agent(
     screen: str = FULLSCREEN,
 ) -> dict:
     """A chat with an Agent Client Protocol agent, in cconnect-acp through CConnect's bridge."""
-    held = terminal.for_chat(session)
+    held = terminal.for_chat(session, agent_id)
     if held is not None:
         return {**terminal.meta(held), "session": session}
     if agents.usable(agent_id) is None:
@@ -409,9 +416,10 @@ async def open_agent(
     client = _terminal_client()
     if client is None:
         raise ValueError(f"{TERMINAL_CLIENT} is not installed")
-    await _released_from_app(session)
+    await _released_from_app(session, agent_id)
     chat = _Chat(
         session,
+        agent_id,
         lambda session_id, activity, _awaiting: agent_sessions.watch.activity(agent_id, cwd, session_id, activity),
         lambda: agent_sessions.watch.changed(agent_id, cwd),
     )
@@ -419,7 +427,7 @@ async def open_agent(
     mcp = AgentMcp({"session_info": lambda: {"cwd": cwd, "session_id": chat.session_id}, "emit": _nothing}, instructions)
     await mcp.start()
     folder = _private_folder()
-    channel = channel_of(session or uuid.uuid4().hex)
+    channel = channel_of(session or uuid.uuid4().hex, agent_id)
     link = agent_link.Link(agent_id, cwd)
     bridge = {
         "link": link.url,
@@ -443,6 +451,7 @@ async def open_agent(
         await _discard(mcp, None, folder)
         raise
     held.chat = session
+    held.agent = agent_id
     held.channel = channel
     held.redraw = REDRAW_KEY
     _start(held, chat, mcp, None, folder)

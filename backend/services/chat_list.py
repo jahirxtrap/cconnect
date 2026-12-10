@@ -34,6 +34,13 @@ def _session_sig(s: dict) -> tuple:
             s.get("rewind"))
 
 
+def _relist_agents() -> None:
+    """Agents that keep their sessions in Claude Code's store list them again."""
+    from services import agent_sessions
+
+    agent_sessions.watch.refresh_all()
+
+
 def _project_sig(p: dict) -> tuple:
     return (p.get("path"), p.get("name"), p.get("custom_name"), p.get("session_count"), p.get("last_active"))
 
@@ -65,6 +72,7 @@ class ChatListHub:
         self._awaiting: dict[str, str] = {}
         self._resident: set[str] = set()
         self._hidden: set[str] = set()
+        self._listing: dict[str, Optional[str]] = {}
         self._projects: dict[str, dict] = {}
         self._sig_cache: dict[tuple[str, str], tuple] = {}
         self._folders: dict[str, Folder] = {}
@@ -389,6 +397,7 @@ class ChatListHub:
         except Exception as exc:
             logger.debug(f"chat_list refresh failed: {type(exc).__name__}: {exc}")
             return
+        listing = {sid: session.get("title") for sid, session in new_sessions.items()}
         events: list[dict] = []
         for gone in categories.prune(set(new_sessions) | registry.live_session_ids()):
             events.append({"type": "placement_removed", "session_id": gone})
@@ -412,6 +421,10 @@ class ChatListHub:
             self._sessions = new_sessions
         if events:
             self._emit(events)
+        if listing != self._listing:
+            self._listing = listing
+            if self._loop is not None:
+                self._loop.call_soon_threadsafe(_relist_agents)
 
 
 hub = ChatListHub()

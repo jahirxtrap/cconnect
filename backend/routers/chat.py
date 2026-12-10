@@ -489,12 +489,12 @@ async def chat_ws(ws: WebSocket):
                 seen["offered"] = msg.capabilities
                 seen["capabilities"] = authorize(msg.capabilities, msg.security_key)
                 existing = registry.get(msg.channel) if msg.channel else None
-                if existing is not None and msg.resume and existing.state.session_id != msg.resume:
+                if existing is not None and (existing.state.agent != msg.agent or (msg.resume and existing.state.session_id != msg.resume)):
                     existing = None
                 stale = bool(msg.channel and msg.last_seq) and (existing is None or not existing.covers(msg.last_seq))
                 by_session = None
                 if existing is None and msg.resume:
-                    by_session = registry.get_by_session(msg.resume)
+                    by_session = registry.get_by_session(msg.resume, msg.agent)
                 existing = existing or by_session
                 previous = session
                 if existing is not None:
@@ -585,7 +585,7 @@ async def chat_ws(ws: WebSocket):
                 if not unlocked and shell_commands.pending_command(msg.text) is not None:
                     await send(_rejected(raw, "a ! command needs the security key"))
                     continue
-                await chat_terminal.close_held(target.state.session_id)
+                await chat_terminal.close_held(target.state.session_id, target.state.agent)
                 target.unlocked = unlocked
                 seen["capabilities"] = authorize(seen["offered"], msg.security_key)
                 if target.running:

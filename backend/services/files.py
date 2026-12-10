@@ -9,6 +9,11 @@ PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
 
 
+def folder_key(path: str) -> str:
+    """A folder spelled one way, so two spellings of it compare equal on this system."""
+    return os.path.normcase(os.path.normpath(path))
+
+
 def resolve(base: Path, relpath: str) -> Path:
     root = base.resolve()
     target = (root / relpath).resolve()

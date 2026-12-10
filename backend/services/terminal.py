@@ -143,6 +143,7 @@ class Terminal:
         self.title = title
         self.cwd = cwd
         self.chat: Optional[str] = None
+        self.agent: Optional[str] = None
         self.channel: Optional[str] = None
         self.shell = argv[0]
         self.cols = cols
@@ -377,11 +378,11 @@ def listing() -> list[dict]:
     return [meta(term) for term in sorted(shells, key=lambda item: item.created_at)]
 
 
-def for_chat(session_id: Optional[str]) -> Optional[Terminal]:
-    """The live terminal a chat is open in, if any."""
+def for_chat(session_id: Optional[str], agent: Optional[str] = None) -> Optional[Terminal]:
+    """The live terminal a chat is open in, if any: Claude's when `agent` is None, else that agent's."""
     if not session_id:
         return None
-    return next((term for term in _terminals.values() if term.chat == session_id and term.alive), None)
+    return next((term for term in _terminals.values() if term.chat == session_id and term.agent == agent and term.alive), None)
 
 
 def running() -> list[Terminal]:

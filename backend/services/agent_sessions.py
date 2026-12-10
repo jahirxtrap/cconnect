@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from core.db import Session
 from core.models import AgentDefaults, AgentKnownSession, AgentSessionTitle
 from mcps.shared_files import listing
-from services import acp_events, agents, attachments, claude_runtime, elicitation, event_rows, providers, shared, terminal
+from services import acp_events, agents, attachments, claude_runtime, elicitation, event_rows, files, providers, shared, terminal
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
@@ -806,11 +806,15 @@ def runner(live: Any, session: AgentSession, text: str, files: list[str], seed_i
 
 
 async def _listed(connection: AgentConnection, cwd: str) -> AsyncIterator[dict]:
+    """The agent's sessions in `cwd`, dropping any it lists from another folder despite the filter."""
     cursor: Optional[str] = None
+    folder = files.folder_key(cwd)
     while True:
         result = await connection.call("session/list", {"cwd": cwd, **({"cursor": cursor} if cursor else {})}) or {}
         for item in result.get("sessions") or []:
-            if isinstance(item, dict) and item.get("sessionId"):
+            if not isinstance(item, dict) or not item.get("sessionId"):
+                continue
+            if not isinstance(item.get("cwd"), str) or files.folder_key(item["cwd"]) == folder:
                 yield item
         following = result.get("nextCursor")
         if not following or following == cursor:
@@ -830,20 +834,20 @@ async def _gone(connection: AgentConnection, cwd: str, session_id: str) -> bool:
     return True
 
 
-def _activity(session_id: str) -> Optional[str]:
+def _activity(agent_id: str, session_id: str) -> Optional[str]:
     from services import chat_terminal
 
-    held = chat_terminal.state_of(session_id)
+    held = chat_terminal.state_of(session_id, agent_id)
     if held is not None:
         return held[0]
-    live = registry.get_by_session(session_id)
+    live = registry.get_by_session(session_id, agent_id)
     return live.activity if live else None
 
 
-def _in_terminal(session_id: str) -> bool:
+def _in_terminal(agent_id: str, session_id: str) -> bool:
     from services import chat_terminal
 
-    return chat_terminal.holds(session_id)
+    return chat_terminal.holds(session_id, agent_id)
 
 
 async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
@@ -857,8 +861,8 @@ async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
                     "title": titles.get(str(item["sessionId"])) or item.get("title"),
                     "updated_at": item.get("updatedAt"),
                     "cwd": item.get("cwd"),
-                    "activity": _activity(str(item["sessionId"])),
-                    "terminal": _in_terminal(str(item["sessionId"])),
+                    "activity": _activity(agent_id, str(item["sessionId"])),
+                    "terminal": _in_terminal(agent_id, str(item["sessionId"])),
                 }
                 async for item in _listed(connection, cwd)
             ]
@@ -870,8 +874,8 @@ async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
                 "title": titles.get(session_id),
                 "updated_at": None,
                 "cwd": cwd,
-                "activity": _activity(session_id),
-                "terminal": _in_terminal(session_id),
+                "activity": _activity(agent_id, session_id),
+                "terminal": _in_terminal(agent_id, session_id),
             }
             for session_id, folder in _known(agent_id).items()
             if folder == cwd
@@ -884,7 +888,7 @@ async def rename(agent_id: str, cwd: str, session_id: str, title: str) -> None:
     """Give a session the user's own title over the agent's; an empty title gives it back the agent's."""
     clean = title.strip() or None
     _name(agent_id, session_id, clean)
-    live = registry.get_by_session(session_id)
+    live = registry.get_by_session(session_id, agent_id)
     if live is not None and isinstance(live.agent, AgentSession):
         await live.agent.renamed(clean)
     watch.changed(agent_id, cwd)
@@ -954,6 +958,10 @@ class SessionsWatch:
         for folder in {cwd for agent, cwd in self._watching.values() if agent == agent_id}:
             self.changed(agent_id, folder)
 
+    def refresh_all(self) -> None:
+        for agent_id, cwd in {key for key in self._watching.values() if all(key)}:
+            self.changed(agent_id, cwd)
+
     def activity(self, agent_id: str, cwd: str, session_id: str, activity: Optional[str]) -> None:
         update = {
             "type": "activity",
@@ -961,7 +969,7 @@ class SessionsWatch:
             "cwd": cwd,
             "session_id": session_id,
             "activity": activity,
-            "terminal": _in_terminal(session_id),
+            "terminal": _in_terminal(agent_id, session_id),
         }
         for queue, key in self._watching.items():
             if key == (agent_id, cwd):

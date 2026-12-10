@@ -5,7 +5,7 @@ from typing import Optional
 
 import psutil
 
-from services import browser, chat_list, chat_terminal, devices, sessions, terminal
+from services import browser, chat_list, chat_terminal, devices, files, sessions, terminal
 from services.agent_connections import pool as agent_pool
 from services.claude_runtime import CHANNEL_ENV
 from services.live_sessions import registry
@@ -37,14 +37,10 @@ _DETAIL_LIMIT = 80
 _tracked: dict[int, psutil.Process] = {}
 
 
-def _folder(path: str) -> str:
-    return os.path.normcase(os.path.normpath(path))
-
-
 def _project_key(cwd: str, roots: list[tuple[str, str]]) -> Optional[str]:
     if not cwd:
         return None
-    folder = _folder(cwd)
+    folder = files.folder_key(cwd)
     for root, key in roots:
         if folder == root or folder.startswith(root.rstrip(os.sep) + os.sep):
             return key
@@ -66,7 +62,7 @@ async def owners() -> dict:
     listed = chat_list.hub.projects()
     projects = {item.get("path"): item.get("name") for item in listed}
     roots = sorted(
-        ((_folder(item["path"]), item["project_key"]) for item in listed if item.get("path") and item.get("project_key")),
+        ((files.folder_key(item["path"]), item["project_key"]) for item in listed if item.get("path") and item.get("project_key")),
         key=lambda root: len(root[0]),
         reverse=True,
     )
@@ -98,7 +94,7 @@ async def owners() -> dict:
             chats[channel] = {
                 **listed,
                 "title": listed["title"] or term.title,
-                "activity": (chat_terminal.state_of(term.chat) or (None, None))[0],
+                "activity": (chat_terminal.state_of(term.chat, term.agent) or (None, None))[0],
                 "stop": KEYED,
             }
             if term.host_pid is not None:

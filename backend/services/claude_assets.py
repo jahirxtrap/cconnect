@@ -17,7 +17,7 @@ import yaml
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR, DEFAULT_CWD
 from core.display import joined
-from services import accounts, asset_icons, claude_manage, cli_settings
+from services import accounts, asset_icons, claude_manage, cli_settings, files
 
 SKILLS_DIR = paths.CLAUDE_HOME / "skills"
 _PLUGINS_DIR = paths.CLAUDE_INSTALLED_PLUGINS.parent
@@ -784,10 +784,6 @@ def _plugin_mcp(root: Path) -> dict:
     return servers
 
 
-def _same_folder(first: str, second: str) -> bool:
-    return os.path.normcase(os.path.normpath(first)) == os.path.normcase(os.path.normpath(second))
-
-
 @dataclass(frozen=True)
 class DeclaredMcp:
     name: str
@@ -803,7 +799,7 @@ def _declared_mcp(folder: str) -> list[DeclaredMcp]:
     config = _read_json(paths.CLAUDE_JSON)
     projects = config.get("projects")
     local = next(
-        (entry for key, entry in projects.items() if isinstance(entry, dict) and _same_folder(key, folder)),
+        (entry for key, entry in projects.items() if isinstance(entry, dict) and files.folder_key(key) == files.folder_key(folder)),
         {},
     ) if isinstance(projects, dict) else {}
     skipped = local.get("disabledMcpjsonServers") or []

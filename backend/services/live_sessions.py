@@ -49,10 +49,10 @@ AGENT_EVENTS = ("agent_state", "history")
 _CLOSE = object()
 
 
-def _in_terminal(session_id):
+def _in_terminal(session_id, agent):
     from services import chat_terminal
 
-    return chat_terminal.holds(session_id)
+    return chat_terminal.holds(session_id, agent)
 
 
 def _awaiting_of(payload):
@@ -140,7 +140,7 @@ class LiveSession:
         agent.bind(self._emit, self._ask)
 
     async def open_agent(self, resume=None):
-        if _in_terminal(resume):
+        if _in_terminal(resume, self.state.agent):
             return
         await registry.relieve(self.channel)
         await self.agent.open(resume)
@@ -148,7 +148,7 @@ class LiveSession:
 
     def wake_agent(self):
         """Open the agent of a chat a device shows, unless it has it open or shows it in a terminal."""
-        if self.agent is None or not self.agent.released or _in_terminal(self.agent.session_id):
+        if self.agent is None or not self.agent.released or _in_terminal(self.agent.session_id, self.state.agent):
             return
         self.reopen_agent()
 
@@ -1302,11 +1302,12 @@ class SessionRegistry:
     def get(self, channel):
         return self._sessions.get(channel)
 
-    def get_by_session(self, session_id):
+    def get_by_session(self, session_id, agent=None):
+        """The live chat of a session: Claude's when `agent` is None, else that agent's."""
         if not session_id:
             return None
         for session in self._sessions.values():
-            if session.state.session_id == session_id:
+            if session.state.session_id == session_id and session.state.agent == agent:
                 return session
         return None
 
@@ -1322,7 +1323,7 @@ class SessionRegistry:
 
     async def end_session(self, session_id):
         for channel, session in list(self._sessions.items()):
-            if session.state.session_id != session_id:
+            if session.state.session_id != session_id or session.state.agent is not None:
                 continue
             del self._sessions[channel]
             self._idle_since.pop(channel, None)
@@ -1336,8 +1337,8 @@ class SessionRegistry:
         return list(self._sessions.values())
 
     def live_session_ids(self):
-        """Ids of the chats alive in this process, transcript on disk or not yet."""
-        return {s.state.session_id for s in self._sessions.values() if s.state.session_id}
+        """Ids of the Claude chats alive in this process, transcript on disk or not yet."""
+        return {s.state.session_id for s in self._sessions.values() if s.state.session_id and s.state.agent is None}
 
     def committed_cut(self, session_id):
         session = self.get_by_session(session_id)
