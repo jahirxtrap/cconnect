@@ -10,7 +10,7 @@
   import MarkdownImage from "$lib/ui/MarkdownImage.svelte";
   import PlainText from "$lib/ui/PlainText.svelte";
   import { MEDIA_ROW_CLASS } from "$lib/ui/mediaFrame";
-  import { menuPointOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
+  import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import Collapsible from "./Collapsible.svelte";
   import { headStatusOf } from "./headTones";
@@ -66,12 +66,13 @@
   const mediaName = (kind: ResultMedia["kind"], index: number) =>
     previewKindOf(readName) === kind ? readName : `${name ?? t("TOOLS")}-${index + 1}.${kind === "pdf" ? "pdf" : "png"}`;
 
-  const imageMenu = (event: MouseEvent) => {
-    const url = (event.target as HTMLElement).closest<HTMLElement>("[data-shared]")?.dataset.shared;
-    const index = url ? images.indexOf(url) : -1;
-    if (!url || index < 0 || !onImageMenu) return;
+  const mediaMenu = (event: MouseEvent) => {
+    const holder = sharedHolderOf(event.target);
+    const url = holder && holderUrl(holder);
+    const kind = url ? media?.find((item) => item.url === url)?.kind : undefined;
+    if (!url || !kind || !onImageMenu) return;
     event.preventDefault();
-    onImageMenu(url, mediaName("image", index), menuPointOf(event));
+    onImageMenu(url, mediaName(kind, urlsOf(kind).indexOf(url)), menuPointOf(event));
   };
   const elapsed = $derived(slowDuration(took));
 </script>
@@ -107,23 +108,25 @@
       {/if}
     </div>
   {/if}
-  {#if !blockedBy}
-    {#if images.length}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div use:gridHeight class="mt-1.5 {MEDIA_ROW_CLASS}" oncontextmenu={imageMenu}>
-        {#each images as url, index (url)}
-          <MarkdownImage {url} alt={headline} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
-        {/each}
-      </div>
-    {/if}
-    {#each pdfs as url, index (url)}
-      <div class="mt-1.5">
-        <CconnectBlockView
-          data={{ type: "pdf", url, title: mediaName("pdf", index) }}
-          compact
-          onOpen={(src) => onMedia?.(src, mediaName("pdf", index))}
-        />
-      </div>
-    {/each}
+  {#if !blockedBy && media?.length}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="contents" oncontextmenu={mediaMenu}>
+      {#if images.length}
+        <div use:gridHeight class="mt-1.5 {MEDIA_ROW_CLASS}">
+          {#each images as url, index (url)}
+            <MarkdownImage {url} alt={headline} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
+          {/each}
+        </div>
+      {/if}
+      {#each pdfs as url, index (url)}
+        <div class="mt-1.5">
+          <CconnectBlockView
+            data={{ type: "pdf", url, title: mediaName("pdf", index) }}
+            compact
+            onOpen={(src) => onMedia?.(src, mediaName("pdf", index))}
+          />
+        </div>
+      {/each}
+    </div>
   {/if}
 </Collapsible>

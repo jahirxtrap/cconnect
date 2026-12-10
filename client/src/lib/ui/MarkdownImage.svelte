@@ -72,6 +72,7 @@
   <div
     use:nearView={() => (near = true)}
     bind:clientHeight={frameHeight}
+    data-shared={resolved}
     class="relative flex max-w-full shrink items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card select-none {compact
       ? 'h-40'
       : 'h-70'}"

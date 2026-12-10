@@ -157,7 +157,7 @@
       {data.title ?? fileName(data.url)}
     </a>
   {:else}
-    <div class="relative w-full select-none">
+    <div data-shared={data.url} class="relative w-full select-none">
       <div
         class="flex w-full overflow-hidden {MEDIA_FRAME_CLASS} bg-card"
         style="height: {DOC_HEIGHT}"
@@ -172,7 +172,7 @@
     </div>
   {/if}
 {:else}
-  <div class="relative w-full select-none">
+  <div data-shared={data.url} class="relative w-full select-none">
     <div class="flex w-full overflow-hidden {MEDIA_FRAME_CLASS} bg-card" style="height: {MEDIA_HEIGHT}">
       <PageFrame
         url={data.url}

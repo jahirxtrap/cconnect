@@ -60,6 +60,7 @@
   };
 </script>
 
+<div data-shared={listed ? undefined : current.url} class="contents">
 <CardPanel dense class="w-full gap-1 {MEDIA_FRAME_CLASS}">
   <div class="flex min-w-0 items-center pl-3">
     {#if listed}
@@ -75,6 +76,7 @@
     <div class="flex flex-col">
       {#each tracks as track, position (position)}
         {@const playing = position === index}
+        <div data-shared={track.url} class="contents">
         <ListRow title={titleOf(track)} onclick={() => select(position)} class={playing ? "text-accent" : ""}>
           {#snippet leading()}
             <span class="flex size-5 shrink-0 items-center justify-center">
@@ -93,6 +95,7 @@
             {/if}
           {/snippet}
         </ListRow>
+        </div>
       {/each}
     </div>
   {/if}
@@ -108,3 +111,4 @@
     />
   {/key}
 </CardPanel>
+</div>

@@ -28,7 +28,7 @@
   let target = $state.raw<PageTarget | null>(null);
 
   const linkOf = (element: Element) => {
-    const linked = element.closest<HTMLElement>("a[href], [data-shared]");
+    const linked = element.closest<HTMLElement>("a[href], button[data-shared]");
     const href = linked?.getAttribute("href") ?? linked?.dataset.shared;
     return linked && href ? { element: linked, href } : null;
   };

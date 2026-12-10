@@ -11,6 +11,20 @@ export const menuPointOf = (event: MouseEvent): MenuPoint | null =>
 
 export type SharedMenuHandler = (url: string, filename: string, at: MenuPoint | null) => void;
 
+export const SHARED_HOLDER = "a[href], [data-shared]";
+const PLAYER_CONTROL = "[data-media-player] button, [data-media-player] input";
+
+export const sharedHolderOf = (target: EventTarget | null): HTMLElement | null => {
+  const element = target instanceof Element ? target : null;
+  const holder = element?.closest<HTMLElement>(SHARED_HOLDER) ?? null;
+  if (!holder || element?.closest(PLAYER_CONTROL)) return null;
+  const selection = document.getSelection();
+  const selected = !!selection && !selection.isCollapsed && !!selection.toString().trim() && selection.containsNode(holder, true);
+  return selected ? null : holder;
+};
+
+export const holderUrl = (holder: HTMLElement) => holder.getAttribute("href") ?? holder.dataset.shared ?? null;
+
 export const MENU_PADDING = 4;
 
 const FLOAT = "bg-float shadow-float";

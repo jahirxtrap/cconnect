@@ -290,6 +290,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     bind:this={frame}
+    data-media-player
     tabindex="0"
     role="region"
     aria-label={t("MEDIA_PLAYER")}
@@ -394,6 +395,7 @@
 {:else}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
+    data-media-player
     tabindex="0"
     role="region"
     aria-label={t("MEDIA_PLAYER")}

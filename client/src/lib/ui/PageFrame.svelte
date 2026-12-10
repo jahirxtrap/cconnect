@@ -10,12 +10,14 @@
   import { fileIcon } from "./fileIcons";
   import { frameScrollbars, themedPage } from "./frameScrollbars.svelte";
   import { framePage } from "./framePage.svelte";
+  import { SHARED_HOLDER } from "./menuSurface";
 
   const CHANNEL = "cconnect-frame";
 
   interface FrameNotice {
     shown?: boolean;
     missing?: string;
+    menu?: { x: number; y: number };
   }
 
   interface Props {
@@ -33,6 +35,7 @@
   let missing = $state(false);
   let renewing = false;
   let wasOffline = false;
+  let menuOffered = false;
 
   const offline = $derived(backend.sharedProfileOf(url)?.id === backend.active?.id && serverStatus.unavailable);
 
@@ -53,7 +56,19 @@
     const onMessage = (event: MessageEvent) => {
       if (!frame || event.source !== frame.contentWindow) return;
       const notice = (event.data as Record<string, FrameNotice> | null)?.[CHANNEL];
-      if (notice?.shown) renewing = false;
+      if (notice?.shown) {
+        renewing = false;
+        menuOffered = !!frame.closest(SHARED_HOLDER);
+        frame.contentWindow?.postMessage({ [CHANNEL]: { menu: menuOffered } }, "*");
+      }
+      const point = notice?.menu;
+      if (menuOffered && point && Number.isFinite(point.x) && Number.isFinite(point.y) && document.activeElement === frame) {
+        const box = frame.getBoundingClientRect();
+        const within = (value: number, size: number) => Math.min(Math.max(value, 0), size);
+        const at = { clientX: box.left + within(point.x, box.width), clientY: box.top + within(point.y, box.height) };
+        frame.blur();
+        frame.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, ...at }));
+      }
       if (notice?.missing === "page" && !renewing) {
         renewing = true;
         reopen();

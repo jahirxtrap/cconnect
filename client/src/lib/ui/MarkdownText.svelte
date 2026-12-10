@@ -29,7 +29,7 @@
   import { chosen, linkOwner, OWN_LINKS } from "./linkOwner";
   import MarkdownImage from "./MarkdownImage.svelte";
   import { MEDIA_ROW_CLASS } from "./mediaFrame";
-  import { menuPointOf, type SharedMenuHandler } from "./menuSurface";
+  import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "./menuSurface";
   import { hscrollbar } from "./scrollbar";
 
   interface Props {
@@ -87,10 +87,8 @@
 
   const onContextMenu = (event: MouseEvent) => {
     if (!onSharedMenu) return;
-    const target = event.target as HTMLElement;
-    const url =
-      target.closest("a")?.getAttribute("href") ??
-      target.closest<HTMLElement>("[data-shared]")?.dataset.shared;
+    const holder = sharedHolderOf(event.target);
+    const url = holder && holderUrl(holder);
     if (!url || !shared(url)) return;
     event.preventDefault();
     onSharedMenu(url, linkedFileName(url), menuPointOf(event));

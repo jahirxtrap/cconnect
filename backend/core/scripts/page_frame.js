@@ -1,7 +1,9 @@
 (() => {
   const CHANNEL = 'cconnect-frame';
   const SYMBOLS = { '+': 'Equal', '=': 'Equal', '-': 'Minus' };
+  const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
   let wanted = [];
+  let menu = false;
   const codeOf = (event) =>
     SYMBOLS[event.key] ??
     (/^[0-9]$/.test(event.key)
@@ -38,6 +40,15 @@
     if (!message) return;
     if (typeof message.zoom === 'number') document.documentElement.style.zoom = String(message.zoom);
     if (Array.isArray(message.keys)) wanted = message.keys;
+    if (typeof message.menu === 'boolean') menu = message.menu;
+  });
+  addEventListener('contextmenu', (event) => {
+    if (!menu || event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest(EDITABLE)) return;
+    const selection = getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    event.preventDefault();
+    tell({ menu: { x: event.clientX, y: event.clientY } });
   });
   addEventListener(
     'wheel',
