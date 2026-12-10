@@ -466,8 +466,10 @@ async def open_agent(
     theme = cli_settings.theme()
     mode = agent_sessions.wanted_mode(permission_mode)
     remembered = agent_sessions.remembered_choices(agent_id)
+    name = agent_sessions.given_title(agent_id, session)
     opened = [
         *(["--resume", session] if session else []),
+        *(["--name", name] if name else []),
         SCREEN_FLAGS.get(screen, SCREEN_FLAGS[FULLSCREEN]),
         *(["--theme", theme] if theme and theme != AUTO_THEME else []),
         *(["--mode", mode] if mode else []),

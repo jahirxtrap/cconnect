@@ -102,6 +102,15 @@ def _titles(agent_id: str) -> dict[str, str]:
         return {row.session_id: row.title for row in session.query(AgentSessionTitle).filter(AgentSessionTitle.agent == agent_id)}
 
 
+def given_title(agent_id: str, session_id: Optional[str]) -> Optional[str]:
+    """The title the user gave a session, if any."""
+    if not session_id:
+        return None
+    with Session() as session:
+        row = session.get(AgentSessionTitle, (agent_id, session_id))
+        return row.title if row is not None else None
+
+
 def _name(agent_id: str, session_id: str, title: Optional[str]) -> None:
     """Keep the title the user gave a session, or drop it when `title` is None."""
     with Session() as session:
