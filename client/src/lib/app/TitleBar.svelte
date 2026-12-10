@@ -30,8 +30,9 @@
   let maximizeButton = $state<HTMLButtonElement | null>(null);
 
   const commandsHint = $derived(shortcuts.hint("window.commands"));
-  const uncovered = $derived(titleBarCover.count === 0);
+  const uncovered = $derived(titleBarCover.dialogs === 0);
   const tools = $derived(desktop.fullBar && uncovered);
+  const searchable = $derived(tools && titleBarCover.views === 0);
 
   $effect(() => {
     layout.reserveTop(height);
@@ -95,7 +96,7 @@
 
   {#if desktop.fullBar}
     <div class="min-w-0 px-4">
-      {#if tools}
+      {#if searchable}
       <button
         type="button"
         onclick={() => (commandPalette.open = true)}
