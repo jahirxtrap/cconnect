@@ -18,8 +18,10 @@ from services import rewind as rewind_service
 from services import sessions as sessions_service
 from services.event_rows import page
 from services.live_sessions import registry
+from services.tool_calls import READ_PART, SVG_TYPE
 
 router = APIRouter(tags=["Sessions"])
+SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
 
 class RenameBody(BaseModel):
@@ -339,7 +341,7 @@ def cancel_rewind(session_id: str):
     return api_response(message="rewind cancelled")
 
 
-def _session_media(request: Request, session_id: str, message_uuid: str, index: int, part: Optional[int], project: str, trashed: bool):
+def _session_media(request: Request, session_id: str, message_uuid: str, index: int, part: int | str | None, project: str, trashed: bool):
     try:
         answer = fixed_response(
             request,
@@ -350,12 +352,19 @@ def _session_media(request: Request, session_id: str, message_uuid: str, index: 
         raise HTTPException(status_code=400, detail=str(exc))
     if answer is None:
         raise HTTPException(status_code=404, detail="media not found")
+    if answer.media_type == SVG_TYPE:
+        answer.headers["Content-Security-Policy"] = SVG_POLICY
     return answer
 
 
 @router.get("/sessions/{session_id}/images/{message_uuid}/{index}")
 def get_session_image(request: Request, session_id: str, message_uuid: str, index: int, project: str, trashed: bool = False):
     return _session_media(request, session_id, message_uuid, index, None, project, trashed)
+
+
+@router.get(f"/sessions/{{session_id}}/media/{{message_uuid}}/{{index}}/{READ_PART}")
+def get_read_media(request: Request, session_id: str, message_uuid: str, index: int, project: str, trashed: bool = False):
+    return _session_media(request, session_id, message_uuid, index, READ_PART, project, trashed)
 
 
 @router.get("/sessions/{session_id}/media/{message_uuid}/{index}/{part}")

@@ -2055,7 +2055,7 @@ def _normalize(
                 if isinstance(tuid, str):
                     tool_result_by_id[tuid] = block.get("content")
                     tool_errors[tuid] = _errored(block)
-                    tool_media[tuid] = tool_calls.result_media(entry.get("uuid"), index, block.get("content"))
+                    tool_media[tuid] = tool_calls.result_media(entry.get("uuid"), index, block.get("content"), entry.get("toolUseResult"))
                     if isinstance(aid, str) and aid:
                         agent_files[tuid] = aid
                         agent_results[tuid] = tur
@@ -2396,7 +2396,7 @@ def get_message_media(
     uuid: str,
     index: int,
     trashed: bool = False,
-    part: Optional[int] = None,
+    part: int | str | None = None,
 ) -> tuple[str, bytes] | None:
     import base64
 
@@ -2411,6 +2411,9 @@ def get_message_media(
     if not isinstance(content, list) or not (0 <= index < len(content)):
         return None
     block = content[index]
+    if part == tool_calls.READ_PART:
+        svg = tool_calls.read_svg(entry.get("toolUseResult")) if isinstance(block, dict) and block.get("type") == "tool_result" else None
+        return (tool_calls.SVG_TYPE, svg.encode("utf-8")) if svg is not None else None
     if part is not None:
         inner = block.get("content") if isinstance(block, dict) and block.get("type") == "tool_result" else None
         block = inner[part] if isinstance(inner, list) and 0 <= part < len(inner) else None

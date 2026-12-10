@@ -1649,7 +1649,9 @@ async def run_prompt(
                     if tu_mode == "full":
                         ev["content"] = _shown_result(getattr(block, "content", None), ev)
                         ev.update(_result_view(tuid, ev["content"]))
-                    media = tool_calls.result_media(getattr(message, "uuid", None), index, getattr(block, "content", None))
+                    media = tool_calls.result_media(
+                        getattr(message, "uuid", None), index, getattr(block, "content", None), getattr(message, "tool_use_result", None)
+                    )
                     if media:
                         ev["media"] = media
                     elif virtual_results and not parent and getattr(message, "uuid", None):

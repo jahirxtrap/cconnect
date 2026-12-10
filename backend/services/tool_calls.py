@@ -11,6 +11,9 @@ import orjson
 _BUDGET = 64 * 1024 * 1024
 _INLINE_LINE = 16 * 1024
 _IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
+SVG_SUFFIX = ".svg"
+SVG_TYPE = "image/svg+xml"
+READ_PART = "read"
 
 
 @dataclass(frozen=True)
@@ -38,15 +41,28 @@ def media_kind(block: Any) -> Optional[str]:
     return None
 
 
-def result_media(message_uuid: Optional[str], index: int, content: Any) -> list[dict]:
+def read_svg(read: Any) -> Optional[str]:
+    """The whole SVG a Read returned as text, the way the CLI records it in `toolUseResult`."""
+    file = read.get("file") if isinstance(read, dict) and read.get("type") == "text" else None
+    if not isinstance(file, dict) or not str(file.get("filePath") or "").lower().endswith(SVG_SUFFIX):
+        return None
+    content, shown, total = file.get("content"), file.get("numLines"), file.get("totalLines")
+    whole = file.get("startLine", 1) == 1 and (not isinstance(total, int) or not isinstance(shown, int) or shown >= total)
+    return content if isinstance(content, str) and whole and content.strip() else None
+
+
+def result_media(message_uuid: Optional[str], index: int, content: Any, read: Any = None) -> list[dict]:
     """Each image or PDF a tool result holds, as a `<message uuid>/<block>/<part>` ref and its kind."""
-    if not message_uuid or not isinstance(content, list):
+    if not message_uuid:
         return []
-    return [
+    held = [
         {"ref": f"{message_uuid}/{index}/{part}", "kind": kind}
-        for part, block in enumerate(content)
+        for part, block in enumerate(content if isinstance(content, list) else [])
         if (kind := media_kind(block))
     ]
+    if read_svg(read) is not None:
+        held.append({"ref": f"{message_uuid}/{index}/{READ_PART}", "kind": "image"})
+    return held
 
 
 def _settle(future: asyncio.Future, tool_use_id: str) -> None:
