@@ -16,7 +16,7 @@
   import SquareSlash from "@lucide/svelte/icons/square-slash";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import X from "@lucide/svelte/icons/x";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import type { QueuedMessage } from "$lib/data/chatModels";
   import { promptLine, SHELL_MARK } from "$lib/data/shellPrompt";
   import {
@@ -179,6 +179,13 @@
   $effect(() => {
     if (focused) return paneFocus.register("chat", () => field?.focus());
     if (field && document.activeElement === field) field.blur();
+  });
+
+  let attachedCount = untrack(() => attachments.length);
+  $effect(() => {
+    const count = attachments.length;
+    if (count > attachedCount && focused && !isTouch) untrack(() => field?.focus());
+    attachedCount = count;
   });
   let picker = $state<HTMLInputElement | null>(null);
 
