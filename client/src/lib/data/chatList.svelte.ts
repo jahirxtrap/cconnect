@@ -1,3 +1,5 @@
+import { untrack } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import {
   parseCategory,
   parsePlacement,
@@ -270,17 +272,31 @@ export class ChatListStore {
 }
 
 const stores = new Map<string, ChatListStore>();
+const holders = new SvelteMap<string, number>();
 
 $effect.root(() => {
   $effect(() => {
     const saved = new Set(backend.environments.map(profileKey));
+    const active = profileKey(backend.active);
     for (const [key, list] of stores) {
-      if (saved.has(key)) continue;
+      if (saved.has(key) && (key === active || (holders.get(key) ?? 0) > 0)) continue;
       list.close();
       stores.delete(key);
     }
   });
 });
+
+export const holdChatList = (profile: Profile): (() => void) => {
+  if (!isConfigured(profile)) return () => {};
+  const key = profileKey(profile);
+  untrack(() => holders.set(key, (holders.get(key) ?? 0) + 1));
+  return () =>
+    untrack(() => {
+      const left = (holders.get(key) ?? 1) - 1;
+      if (left > 0) holders.set(key, left);
+      else holders.delete(key);
+    });
+};
 
 export const openChatList = (profile: Profile): ChatListStore | null =>
   isConfigured(profile) ? (stores.get(profileKey(profile)) ?? null) : null;

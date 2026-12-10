@@ -1,6 +1,6 @@
 import { tick } from "svelte";
 import type { ApiRetry } from "$lib/data/apiRetry";
-import { chatListFor } from "$lib/data/chatList.svelte";
+import { chatListFor, holdChatList } from "$lib/data/chatList.svelte";
 import { formatTokens, joined } from "$lib/data/format";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
@@ -630,6 +630,7 @@ export class ChatState {
     this.transcriptLoading = this.#initial !== null || (this.agent !== null && context.sessionId !== null);
     this.#loadOverrides(context.overrides);
     this.#connect();
+    $effect(() => holdChatList(this.environment));
   }
 
   dispose() {
