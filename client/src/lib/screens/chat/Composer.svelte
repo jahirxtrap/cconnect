@@ -18,6 +18,8 @@
   import X from "@lucide/svelte/icons/x";
   import { untrack, type Snippet } from "svelte";
   import type { QueuedMessage } from "$lib/data/chatModels";
+  import { formatList } from "$lib/data/format";
+  import { fileNameOf } from "$lib/data/paths";
   import { promptLine, SHELL_MARK } from "$lib/data/shellPrompt";
   import {
     SPACE_KEY,
@@ -170,7 +172,7 @@
     const { text, elements: picked } = splitElements(promptLine(splitReply(item.text).text));
     return (
       text ||
-      [...picked.map(elementLabel), ...item.attachments.map((path) => path.split(/[\\/]/).pop())].join(", ")
+      formatList([...picked.map(elementLabel), ...item.attachments.map(fileNameOf)])
     );
   };
 

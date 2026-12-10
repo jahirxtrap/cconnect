@@ -1,5 +1,6 @@
 import { t } from "$lib/i18n/index.svelte";
 import { toCommands, type CommandOption, type CommandWire } from "$lib/services/capabilitiesApi";
+import { formatList, joined } from "./format";
 import { sessionIdPreview } from "./models";
 import { MILLIS_PER_SECOND, parseIsoMillis } from "./time";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
@@ -251,10 +252,11 @@ export const toAgentState = (raw: Wire): AgentState => {
 };
 
 export const accountsInUse = (accounts: AgentAccount[]): string =>
-  accounts
-    .filter((account) => account.active !== false)
-    .map((account) => [account.label, account.email ?? account.name, account.organization].filter(Boolean).join(" · "))
-    .join(", ");
+  formatList(
+    accounts
+      .filter((account) => account.active !== false)
+      .map((account) => joined(account.label, account.email ?? account.name, account.organization)),
+  );
 
 export const toInstalledAgent = (raw: Wire): InstalledAgent => ({
   id: text(raw, "id") ?? "",

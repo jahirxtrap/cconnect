@@ -14,7 +14,8 @@
     type ComponentElement,
     type InteractionData,
   } from "$lib/data/chatModels";
-  import { masked } from "$lib/data/format";
+  import { formatList, masked } from "$lib/data/format";
+  import { fileNameOf } from "$lib/data/paths";
   import { t } from "$lib/i18n/index.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
@@ -172,23 +173,18 @@
   const shownValue = (element: ComponentElement, raw: string) => {
     if (element.secret) return masked(raw.length);
     if (element.type === "select" || element.type === "buttons") {
-      return raw
-        .split(VALUE_SEPARATOR)
-        .filter(Boolean)
-        .map((item) => {
-          const option = element.options.find((candidate) => candidate.value === item);
-          return option?.label || keyed(option?.labelKey ?? null) || item;
-        })
-        .join(", ");
+      return formatList(
+        raw
+          .split(VALUE_SEPARATOR)
+          .filter(Boolean)
+          .map((item) => {
+            const option = element.options.find((candidate) => candidate.value === item);
+            return option?.label || keyed(option?.labelKey ?? null) || item;
+          }),
+      );
     }
     if (element.type === "toggle") return raw === "true" ? t("YES") : t("NO");
-    if (element.type === "file") {
-      return raw
-        .split(VALUE_SEPARATOR)
-        .filter(Boolean)
-        .map((path) => path.split(/[\\/]/).pop() ?? path)
-        .join(", ");
-    }
+    if (element.type === "file") return formatList(raw.split(VALUE_SEPARATOR).filter(Boolean).map(fileNameOf));
     return raw;
   };
 

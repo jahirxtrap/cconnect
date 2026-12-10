@@ -12,6 +12,7 @@
     type ComponentElement,
     type InteractionData,
   } from "$lib/data/chatModels";
+  import { formatList } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
   import { severityTone } from "$lib/data/usageWindows";
   import { sessionColorLabel, sessionColorOf, sessionColorOptions } from "$lib/design/sessionColors";
@@ -74,10 +75,7 @@
 
   const colorOptions = $derived(sessionColorOptions(colors));
 
-  const fileNames = (element: ComponentElement) =>
-    picked(element.id)
-      .map(fileNameOf)
-      .join(", ");
+  const fileNames = (element: ComponentElement) => formatList(picked(element.id).map(fileNameOf));
 
   const PICKER_ROW =
     "flex w-full items-center gap-2 rounded-item px-3 py-1.5 transition-colors select-none hover:bg-hover";

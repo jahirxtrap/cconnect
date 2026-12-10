@@ -3,6 +3,7 @@
   import Plug from "@lucide/svelte/icons/plug";
   import Trash from "@lucide/svelte/icons/trash";
   import { databaseFailureText, engineLabel, type DatabaseEngine } from "$lib/data/databaseModels";
+  import { formatList } from "$lib/data/format";
   import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -54,7 +55,7 @@
       key,
       engine: members[0],
       title: members[0].packages.join(" ") || engineLabel(members[0], members[0].id),
-      engines: members[0].packages.length ? members.map((member) => engineLabel(member, member.id)).join(", ") : t("DATABASE_DRIVER_BUILTIN"),
+      engines: members[0].packages.length ? formatList(members.map((member) => engineLabel(member, member.id))) : t("DATABASE_DRIVER_BUILTIN"),
     }));
   });
   const installed = $derived(drivers.filter((driver) => driver.engine.installed));

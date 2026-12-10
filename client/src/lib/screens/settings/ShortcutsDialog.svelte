@@ -1,5 +1,6 @@
 <script lang="ts">
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import { formatList } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import {
     conflicts,
@@ -156,7 +157,7 @@
       {/each}
     {/each}
     {#if clash.length}
-      <ErrorText text={t("SHORTCUTS_CONFLICT", clash.map((shortcut) => t(shortcut.label)).join(", "))} class="px-2" />
+      <ErrorText text={t("SHORTCUTS_CONFLICT", formatList(clash.map((shortcut) => t(shortcut.label))))} class="px-2" />
     {/if}
   </div>
 </CompactDialog>
