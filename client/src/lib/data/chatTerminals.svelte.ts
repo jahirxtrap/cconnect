@@ -6,6 +6,7 @@ import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { closeTerminal, openChatTerminal, type ChatTerminalInfo } from "$lib/services/terminalApi";
 import { localLink } from "$lib/services/terminalSocket";
 import { uploadForTerminal } from "$lib/services/uploadApi";
+import { chatListFor } from "./chatList.svelte";
 import { CLIENT_CAPABILITIES } from "./clientCapabilities";
 import { keyRefused, type KeyGate } from "./keyGate.svelte";
 import { isBusyActivity, sessionLabel, type SessionInfo } from "./models";
@@ -21,16 +22,19 @@ export interface ChatTerminal {
   profile: Profile;
 }
 
-export type ChatTerminalProblem = "locked" | "failed" | "ended";
+export type ChatTerminalProblem = "locked" | "failed" | "ended" | "offline";
 
 const WAITING = "waiting";
 const DEFAULT_AWAITING = "permission";
+const UNREACHABLE = 0;
 
 const working = (activity: string | null) => isBusyActivity(activity) && activity !== WAITING;
 
 interface Problem {
   kind: ChatTerminalProblem;
   session: string | null;
+  drops: number;
+  listed: boolean;
 }
 
 class ChatTerminals {
@@ -82,7 +86,8 @@ class ChatTerminals {
       return;
     }
     if (!info) {
-      this.#problems = { ...this.#problems, [tabId]: { kind: keyRefused(result) ? "locked" : "failed", session: requested } };
+      const kind = keyRefused(result) ? "locked" : result.status === UNREACHABLE ? "offline" : "failed";
+      this.#fail(tabId, kind, requested, profile);
       return;
     }
     const key = securityKeys.keyFor(profile);
@@ -114,6 +119,17 @@ class ChatTerminals {
     this.#problems = problems;
   }
 
+  reconnected(tabId: string, profile: Profile): boolean {
+    const problem = this.#problems[tabId];
+    const list = chatListFor(profile);
+    return problem?.kind === "offline" && !!list?.connected && (list.drops > problem.drops || !problem.listed);
+  }
+
+  #fail(tabId: string, kind: ChatTerminalProblem, session: string | null, profile: Profile) {
+    const list = chatListFor(profile);
+    this.#problems = { ...this.#problems, [tabId]: { kind, session, drops: list?.drops ?? 0, listed: !!list?.connected } };
+  }
+
   report(tabId: string, status: TerminalStatus) {
     if (status === "connected") this.#linked.add(tabId);
     else if (status === "closed") this.#stop(tabId, "ended");
@@ -125,7 +141,7 @@ class ChatTerminals {
     const held = this.#held[tabId];
     if (!held) return;
     this.#forget(tabId);
-    this.#problems = { ...this.#problems, [tabId]: { kind, session: held.requested } };
+    this.#fail(tabId, kind, held.requested, held.profile);
   }
 
   detach(tabId: string) {

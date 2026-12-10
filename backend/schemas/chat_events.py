@@ -174,7 +174,6 @@ class Rejected(Event):
     request: Optional[str] = None
     id: Optional[str] = None
     message: str
-    reason: Optional[Literal["terminal"]] = None
 
 
 class Activity(Event):

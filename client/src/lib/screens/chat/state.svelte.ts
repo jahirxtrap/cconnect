@@ -445,6 +445,7 @@ export class ChatState {
   );
   readonly list = $derived(chatListFor(this.environment));
   readonly listed = $derived(this.list?.sessions.find((session) => session.sessionId === this.sessionId) ?? null);
+  readonly inTerminal = $derived(this.listed?.terminal ?? false);
   readonly liveActivity = $derived(this.activity === undefined ? (this.listed?.activity ?? null) : this.activity);
   readonly listedRewind = $derived(this.list?.loading === false ? (this.listed?.rewind ?? null) : undefined);
   readonly busy = $derived(this.streaming || isBusyActivity(this.liveActivity));
@@ -958,10 +959,6 @@ export class ChatState {
 
   #refuseShell(id: string) {
     if (this.#refusePrompt(id)) securityKeys.judge(this.environment, securityKeys.keyFor(this.environment), false);
-  }
-
-  #refuseInTerminal(id: string) {
-    if (this.#refusePrompt(id)) this.#appendLocal(this.#fromEvent("info", { text: t("CHAT_IN_TERMINAL"), ephemeral: true }));
   }
 
   #refusePrompt(id: string) {
@@ -1655,7 +1652,8 @@ export class ChatState {
   }
 
   closeResident() {
-    if (this.connected) this.#socket.sendCloseResident();
+    if (this.connected && !this.inTerminal) this.#socket.sendCloseResident();
+    else if (this.sessionId) void this.#sessions.closeResident(this.sessionId);
   }
 
   setModel(model: string) {
@@ -2842,7 +2840,6 @@ export class ChatState {
       }
       case "rejected":
         if (event.request === "load_history") this.#abandonPage();
-        else if (event.request === "prompt" && event.id && event.reason === "terminal") this.#refuseInTerminal(event.id);
         else if (event.request === "prompt" && event.id) this.#refuseShell(event.id);
         break;
       case "assistant_text":

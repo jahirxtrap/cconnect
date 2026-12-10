@@ -30,6 +30,7 @@
   import { speech } from "$lib/platform/speech.svelte";
   import { deviceBrowsing } from "$lib/screens/browser/deviceEngine";
   import ChatBackdrop from "$lib/screens/chat/ChatBackdrop.svelte";
+  import { tabs } from "$lib/screens/chat/tabs.svelte";
   import PacksDialog from "$lib/screens/packs/PacksDialog.svelte";
   import { useServerPacks } from "$lib/services/serverPacks.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
@@ -71,16 +72,19 @@
 
   let dialog = $state<SettingsDialog | null>(null);
   let themeTabIndex = $state(0);
-  let stoppingTerminals = $state(0);
+  let switching = $state<{ mode: ChatOpenMode; working: number } | null>(null);
 
   const themeTabs = $derived(appearanceTabs());
   const appearances = $derived(appearanceOptions());
   const openModes = $derived(chatOpenModeOptions());
   const screens = $derived(chatTerminalScreenOptions());
 
+  const workingInApp = () => tabs.opened().filter((chat) => chat.busy && !chat.inTerminal).length;
+
   const chooseOpenMode = (mode: ChatOpenMode) => {
-    const working = mode === "interface" ? chatTerminals.busySessions() : 0;
-    if (working) stoppingTerminals = working;
+    if (mode === settings.chatOpenMode) return;
+    const working = mode === "interface" ? chatTerminals.busySessions() : workingInApp();
+    if (working) switching = { mode, working };
     else settings.chatOpenMode = mode;
   };
   const locales = $derived(localeOptions());
@@ -399,16 +403,18 @@
   <SpeechDialog onDismiss={() => (dialog = null)} />
 {/if}
 
-{#if stoppingTerminals}
+{#if switching}
+  {@const target = switching}
+  {@const action = t(target.mode === "interface" ? "CHAT_OPEN_INTERFACE_ACTION" : "CHAT_OPEN_TERMINAL_ACTION")}
   <ConfirmDialog
-    title={t("CHAT_OPEN_INTERFACE_ACTION")}
-    text={plural("CHAT_OPEN_INTERFACE_CONFIRM", stoppingTerminals, stoppingTerminals)}
-    confirmLabel={t("CHAT_OPEN_INTERFACE_ACTION")}
+    title={action}
+    text={plural("CHAT_OPEN_MODE_CONFIRM", target.working, target.working)}
+    confirmLabel={action}
     danger
     onConfirm={() => {
-      settings.chatOpenMode = "interface";
-      stoppingTerminals = 0;
+      settings.chatOpenMode = target.mode;
+      switching = null;
     }}
-    onDismiss={() => (stoppingTerminals = 0)}
+    onDismiss={() => (switching = null)}
   />
 {/if}

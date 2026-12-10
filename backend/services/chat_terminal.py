@@ -125,6 +125,16 @@ def state_of(session_id: Optional[str]) -> Optional[tuple[Optional[str], Optiona
     return (chat.activity, chat.awaiting) if chat is not None else None
 
 
+async def close_held(session_id: Optional[str]) -> bool:
+    """Close the terminal a chat is open in and wait until it exits."""
+    held = terminal.for_chat(session_id)
+    if held is None:
+        return False
+    terminal.close(held.id)
+    await held.exited.wait()
+    return True
+
+
 async def _nothing(*_args, **_kwargs) -> None:
     return None
 
@@ -224,9 +234,9 @@ async def open_chat(
     if not program:
         raise ValueError("Claude Code is not installed")
     live = live_sessions.registry.get_by_session(session)
-    if live is not None and live.running:
-        raise ValueError("this chat is busy")
     if live is not None:
+        if live.running:
+            await live.give_up_turn()
         await live.release_process("opened in a terminal")
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
     session_id = session or str(uuid.uuid4())

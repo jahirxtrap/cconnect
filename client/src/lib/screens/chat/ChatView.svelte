@@ -15,7 +15,7 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
   import { type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
-  import { formatTokens, isArchive } from "$lib/data/format";
+  import { formatTokens, isArchive, joined } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { projectNameOf, sessionIdPreview } from "$lib/data/models";
@@ -348,12 +348,17 @@
   const sessionCopy = $derived(
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
+  const shownActivity = $derived(chat.inTerminal ? (chat.listed?.activity ?? null) : activity);
 
   const status = $derived.by((): StatusLook => {
     if (chat.viewOnly) return { dot: "bg-gray", spinner: false, text: t("TRASH") };
     if (chat.link !== "connected") {
       const look = LINK_LOOKS[chat.link];
       return { dot: look.dot, spinner: look.spinner, text: t(look.text) };
+    }
+    if (chat.inTerminal) {
+      const look = activityLook(shownActivity, sessionCopy?.label ?? t("NEW_CHAT"));
+      return { ...look, text: joined(look.text, t("TERMINAL")) };
     }
     const agentStatus = chat.agent ? (chat.agentState?.status ?? "connecting") : "ready";
     if (agentStatus === "connecting") {
@@ -552,10 +557,10 @@
           <RotateCcw />
         </TooltipIconButton>
       {/if}
-      {#if activity === "persistent"}
+      {#if shownActivity === "persistent"}
         <TooltipIconButton
           label={t("PERSISTENT_CLOSE")}
-          onclick={() => (running ? (closingResident = true) : chat.closeResident())}
+          onclick={() => (running && !chat.inTerminal ? (closingResident = true) : chat.closeResident())}
         >
           <Power />
         </TooltipIconButton>

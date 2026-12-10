@@ -1,3 +1,4 @@
+import { PERSISTENT_ACTIVITY } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
 
 export interface StatusLook {
@@ -14,6 +15,6 @@ export const activityLook = (activity: string | null | undefined, named: string)
   if (activity === "retrying") return { dot: "bg-gray", spinner: true, tone: "text-yellow", text: t("WORKING") };
   if (activity === "working") return { dot: "bg-gray", spinner: true, text: t("WORKING") };
   if (activity === "failed") return { dot: "bg-red", spinner: false, text: named };
-  if (activity === "persistent") return { dot: "bg-green", spinner: false, text: named, ring: true };
+  if (activity === PERSISTENT_ACTIVITY) return { dot: "bg-green", spinner: false, text: named, ring: true };
   return { dot: "bg-green", spinner: false, text: named };
 };

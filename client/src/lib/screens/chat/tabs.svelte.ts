@@ -278,13 +278,17 @@ class Tabs {
     for (const entry of this.#states.values()) entry.chat.reconnect();
   }
 
+  opened(): ChatState[] {
+    return [...this.#states.values()].map((entry) => entry.chat);
+  }
+
   refreshDefaults() {
-    for (const entry of this.#states.values()) void entry.chat.refreshServerInfo();
+    for (const chat of this.opened()) void chat.refreshServerInfo();
   }
 
   applyVisibility(prefs: VisibilityPrefs) {
     settings.visibility = prefs;
-    for (const entry of this.#states.values()) entry.chat.syncVisibility();
+    for (const chat of this.opened()) chat.syncVisibility();
   }
 
   #blank(environmentId: string | null, cwd: string, pane: PaneRole = "center", source: Tab | null = this.active ?? null): Tab {

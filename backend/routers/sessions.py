@@ -10,6 +10,7 @@ from core.config import COLORS
 from core.responses import api_response, fixed_response
 from services import categories as categories_service
 from services import chat_list
+from services import chat_terminal
 from services import projects as projects_service
 from services import prompt_cache
 from services import trash as trash_service
@@ -204,6 +205,8 @@ async def delete_session(session_id: str, project: str):
 
 @router.post("/sessions/{session_id}/resident/close")
 async def close_resident(session_id: str):
+    if await chat_terminal.close_held(session_id):
+        return api_response(message="closed")
     session = registry.get_by_session(session_id)
     if session is None or not session.resident_alive:
         raise HTTPException(status_code=404, detail="no persistent session")

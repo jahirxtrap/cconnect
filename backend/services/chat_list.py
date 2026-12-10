@@ -30,7 +30,8 @@ Folder = tuple[Optional[dict], dict[str, dict], set[str]]
 
 def _session_sig(s: dict) -> tuple:
     return (s.get("title"), s.get("color"), s.get("preview"), s.get("last_active"),
-            s.get("size"), s.get("path"), s.get("project_key"), s.get("activity"), s.get("resident"), s.get("rewind"))
+            s.get("size"), s.get("path"), s.get("project_key"), s.get("activity"), s.get("resident"), s.get("terminal"),
+            s.get("rewind"))
 
 
 def _project_sig(p: dict) -> tuple:
@@ -172,9 +173,15 @@ class ChatListHub:
         self._emit([{"type": "session_changed", "session": updated}])
 
     def _with_activity(self, session_id: str, entry: dict) -> dict:
+        from services import chat_terminal
+
         updated = {
-            key: value for key, value in entry.items() if key not in ("activity", "awaiting", "resident", "rewind")
+            key: value
+            for key, value in entry.items()
+            if key not in ("activity", "awaiting", "resident", "terminal", "rewind")
         }
+        if chat_terminal.state_of(session_id) is not None:
+            updated["terminal"] = True
         activity = self._activity.get(session_id)
         if activity:
             updated["activity"] = activity

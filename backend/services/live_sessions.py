@@ -930,6 +930,25 @@ class LiveSession:
         await self._emit({"type": "shell_exit", "prompt": prompt})
         return prompt
 
+    async def give_up_turn(self):
+        """Stop the running turn and drop what waits in its queue, for a terminal taking the chat over."""
+        for item in list(self._queued):
+            await self.cancel_queued(item["id"])
+        worker = self._worker
+        if worker is None or worker.done():
+            return
+        if self._shell_stop is None:
+            await self.interrupt()
+            await asyncio.wait({worker}, timeout=STOP_GRACE)
+        if worker.done():
+            return
+        if self._shell_stop is not None:
+            self._shell_stop.set()
+        try:
+            await self._cancel_worker(worker, False)
+        finally:
+            self._publish_activity(self.activity)
+
     async def cancel_queued(self, mid):
         item = next((it for it in self._queued if it["id"] == mid), None)
         if item is None:
@@ -1141,20 +1160,23 @@ class LiveSession:
                 self._stopping = True
                 if await self._ask_cli_to_stop():
                     return
-            undelivered = self._transport is None
-            worker.cancel()
-            try:
-                await worker
-            except asyncio.CancelledError:
-                pass
-            if worker.cancelled():
-                await self._reclaim_inflight()
-                if undelivered and self._prompt_id:
-                    await self._emit({"type": "dequeued", "ids": [self._prompt_id], "text": self._prompt_text, "consumed": 0})
-                if not announced:
-                    await self._emit({"type": "interrupted"})
+            await self._cancel_worker(worker, announced)
         finally:
             self._publish_activity(self.activity)
+
+    async def _cancel_worker(self, worker, announced: bool):
+        undelivered = self._transport is None
+        worker.cancel()
+        try:
+            await worker
+        except asyncio.CancelledError:
+            pass
+        if worker.cancelled():
+            await self._reclaim_inflight()
+            if undelivered and self._prompt_id:
+                await self._emit({"type": "dequeued", "ids": [self._prompt_id], "text": self._prompt_text, "consumed": 0})
+            if not announced:
+                await self._emit({"type": "interrupted"})
 
     async def _stop_and_continue(self):
         """Stop the running answer and wait for the queue to take over. False when the CLI

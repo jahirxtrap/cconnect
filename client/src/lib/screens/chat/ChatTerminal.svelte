@@ -9,7 +9,8 @@
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { KeyGate } from "$lib/data/keyGate.svelte";
-  import { sessionIdPreview } from "$lib/data/models";
+  import { joined } from "$lib/data/format";
+  import { isBusyActivity, PERSISTENT_ACTIVITY as PERSISTENT, sessionIdPreview } from "$lib/data/models";
   import { NO_LINK, type TerminalConnector } from "$lib/data/terminalLink";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -20,6 +21,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
@@ -50,15 +52,21 @@
   );
   const shown = $derived(surfaces[tab.id] ?? null);
   const pane = paneRole() ?? "center";
-  const activity = $derived(held ? (chat.listed?.activity ?? null) : null);
+  const listed = $derived(chat.listed);
+  const inApp = $derived(!held && !!listed && !listed.terminal && (listed.resident || isBusyActivity(listed.activity)));
+  const activity = $derived(held ? (listed?.activity ?? null) : inApp ? (listed?.activity ?? PERSISTENT) : null);
   const sessionCopy = $derived(
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
   const status = $derived.by((): StatusLook => {
     const named = sessionCopy?.label ?? t("NEW_CHAT");
-    if (problem) return { dot: "bg-red", spinner: false, text: named };
+    if (inApp) {
+      const look = activityLook(activity, named);
+      return { ...look, text: joined(look.text, t("CHAT_OPEN_INTERFACE")) };
+    }
+    if (problem && problem !== "offline") return { dot: "bg-red", spinner: false, text: named };
     if (!held) {
-      const look = LINK_LOOKS.connecting;
+      const look = problem === "offline" ? LINK_LOOKS.disconnected : LINK_LOOKS.connecting;
       return { dot: look.dot, spinner: look.spinner, text: t(look.text) };
     }
     return activityLook(activity, named);
@@ -89,6 +97,10 @@
   });
 
   $effect(() => {
+    if (problem === "offline" && chatTerminals.reconnected(tab.id, chat.environment)) untrack(() => chatTerminals.retry(tab.id));
+  });
+
+  $effect(() => {
     if (shown && !layout.touch) untrack(() => shown.focus());
   });
 
@@ -113,8 +125,11 @@
     </span>
   {/snippet}
   {#snippet actions()}
-    {#if activity === "persistent"}
-      <TooltipIconButton label={t("PERSISTENT_CLOSE")} onclick={() => void chatTerminals.end(tab.id)}>
+    {#if activity === PERSISTENT}
+      <TooltipIconButton
+        label={t("PERSISTENT_CLOSE")}
+        onclick={() => (held ? void chatTerminals.end(tab.id) : chat.closeResident())}
+      >
         <Power />
       </TooltipIconButton>
     {/if}
@@ -157,7 +172,9 @@
       {/key}
     </div>
   {/if}
-  {#if !held}
+  {#if !held && problem === "offline"}
+    <ServerUnavailable class="absolute inset-0" />
+  {:else if !held}
     <EmptyState
       loading={!problem}
       icon={SquareTerminal}

@@ -37,6 +37,7 @@ export interface SessionInfo {
   activity: string | null;
   awaiting: string | null;
   resident: boolean;
+  terminal: boolean;
   rewind: string | null;
 }
 
@@ -51,6 +52,7 @@ export const sessionInfo = (
   activity: null,
   awaiting: null,
   resident: false,
+  terminal: false,
   rewind: null,
   ...known,
 });
@@ -76,6 +78,7 @@ export const parseSession = (raw: Wire): SessionInfo => ({
   activity: text(raw, "activity"),
   awaiting: text(raw, "awaiting"),
   resident: flag(raw, "resident"),
+  terminal: flag(raw, "terminal"),
   rewind: text(raw, "rewind"),
 });
 
@@ -105,8 +108,10 @@ const BUSY_ACTIVITIES = ["waiting", "working", "retrying", "compacting"];
 
 export const isBusyActivity = (activity: string | null): boolean => BUSY_ACTIVITIES.includes(activity ?? "");
 
+export const PERSISTENT_ACTIVITY = "persistent";
+
 export const isPersistentSession = (activity: string | null, resident: boolean): boolean =>
-  resident || activity === "persistent";
+  resident || activity === PERSISTENT_ACTIVITY;
 
 export const projectFilePath = (base: string | null, relative: string): string => {
   if (!base) return relative;

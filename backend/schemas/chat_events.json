@@ -6117,18 +6117,6 @@
         },
         "message": {
           "type": "string"
-        },
-        "reason": {
-          "anyOf": [
-            {
-              "const": "terminal",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         }
       },
       "required": [
