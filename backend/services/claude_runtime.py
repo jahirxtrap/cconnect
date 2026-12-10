@@ -1382,6 +1382,19 @@ async def run_prompt(
                     events.append(event)
         return events
 
+    emitting: set[asyncio.Task] = set()
+
+    async def _emit_all(events: list[dict]) -> None:
+        for event in events:
+            await turn_emit(event)
+
+    def _media_written(written: set[str]) -> None:
+        events = _written_media(current_sid) if media_awaited and current_sid in written else []
+        if events:
+            task = asyncio.ensure_future(_emit_all(events))
+            emitting.add(task)
+            task.add_done_callback(emitting.discard)
+
     def _flush_users(sid: str | None) -> list[dict]:
         if drain is None or not sid or not cwd:
             return []
@@ -1484,8 +1497,11 @@ async def run_prompt(
 
     retrying = False
     lazy = None
+    current_sid: str | None = None
+    from services.chat_list import hub as transcripts
+
+    unfollow = transcripts.follow_transcripts(_media_written) if virtual_results and turn_emit is not None else None
     try:
-        current_sid: str | None = None
         transport = None
         if resident is not None:
             resident.bind(persistent_sessions.TurnBinding(emit, ask_user, vis, request_compact, reload, session_info))
@@ -1749,6 +1765,8 @@ async def run_prompt(
         detail = "; ".join(reportable) or getattr(exc, "stderr", None) or str(exc)
         yield {"type": "error", "message": _clean_error_text(detail)}
     finally:
+        if unfollow is not None:
+            unfollow()
         if resident is not None:
             resident.unbind()
         if lazy is not None:
