@@ -55,6 +55,7 @@ export interface ChatTerminalRequest {
   cols: number;
   rows: number;
   screen: ChatTerminalScreen;
+  take: boolean;
 }
 
 export interface ChatTerminalInfo extends TerminalInfo {

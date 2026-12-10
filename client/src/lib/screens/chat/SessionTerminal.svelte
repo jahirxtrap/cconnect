@@ -69,7 +69,7 @@
       const look = activityLook(activity, named);
       return { ...look, text: joined(look.text, t("CHAT_OPEN_INTERFACE")) };
     }
-    if (problem && problem !== "offline") return { dot: "bg-red", spinner: false, text: named };
+    if (problem && problem !== "offline" && problem !== "busy") return { dot: "bg-red", spinner: false, text: named };
     if (!held) {
       const look = problem === "offline" ? LINK_LOOKS.disconnected : LINK_LOOKS.connecting;
       return { dot: look.dot, spinner: look.spinner, text: t(look.text) };
@@ -113,6 +113,9 @@
     if (chatTerminals.reconnected(tab.id, chat.environment)) untrack(() => chatTerminals.retry(tab.id));
   });
   $effect(() => {
+    if (chatTerminals.freed(tab.id, listed?.activity ?? null)) untrack(() => chatTerminals.retry(tab.id));
+  });
+  $effect(() => {
     const shownTab = tab.id;
     untrack(() => {
       if (chatTerminals.problemOf(shownTab, chat.sessionId) === "failed") chatTerminals.retry(shownTab);
@@ -131,7 +134,10 @@
 </script>
 
 {#snippet retryAction()}
-  <ActionButton text={t(problem === "locked" ? "UNLOCK" : "RESTART")} onclick={() => chatTerminals.retry(tab.id)} />
+  <ActionButton
+    text={t(problem === "locked" ? "UNLOCK" : problem === "busy" ? "OPEN_HERE" : "RESTART")}
+    onclick={() => chatTerminals.retry(tab.id, true)}
+  />
 {/snippet}
 
 <AppTopBar title={chat.agent ? chat.agentName : t("APP_NAME")} subtitle={status.text} subtitleCopy={sessionCopy} {navigationIcon}>
@@ -202,7 +208,9 @@
         ? t("TERMINAL_LOCKED")
         : problem === "ended"
           ? t("CHAT_TERMINAL_ENDED", chat.agent ? chat.agentName : t("CLAUDE_CODE"))
-          : t("CHAT_TERMINAL_FAILED")}
+          : problem === "busy"
+            ? t("CHAT_TERMINAL_BUSY", chat.agent ? chat.agentName : t("CLAUDE_CODE"))
+            : t("CHAT_TERMINAL_FAILED")}
       action={problem && !RETRIED.includes(problem) ? retryAction : undefined}
       class="absolute inset-0"
     />

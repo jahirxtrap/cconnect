@@ -86,6 +86,8 @@
   "CHAT_OPEN_INTERFACE": "インターフェース",
   "CHAT_TERMINAL_FAILED": "チャットをターミナルで開けませんでした",
   "CHAT_TERMINAL_ENDED": "{1} が終了しました",
+  "CHAT_TERMINAL_BUSY": "{1} はインターフェースで作業中です。終わるとここで開きます",
+  "OPEN_HERE": "ここで開く",
   "CHAT_TERMINAL_SCREEN": "Claude Code の画面",
   "CHAT_TERMINAL_SCREEN_SUMMARY": "クラシックは画面全体を使わずにターミナルに書き込みます",
   "CHAT_TERMINAL_FULLSCREEN": "全画面",

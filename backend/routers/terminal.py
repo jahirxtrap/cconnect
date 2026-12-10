@@ -58,9 +58,10 @@ async def open_chat(body: dict = Body(default={}), x_security_key: str = Header(
     title = body.get("title")
     cols, rows = int(body.get("cols") or 0), int(body.get("rows") or 0)
     screen = str(body.get("screen") or chat_terminal.FULLSCREEN)
+    take = body.get("take") is not False
     try:
         if body.get("agent"):
-            opened = await chat_terminal.open_agent(str(body["agent"]), session, cwd, capabilities, title, cols, rows, screen)
+            opened = await chat_terminal.open_agent(str(body["agent"]), session, cwd, capabilities, title, cols, rows, screen, take)
         else:
             opened = await chat_terminal.open_chat(
                 session=session,
@@ -75,7 +76,10 @@ async def open_chat(body: dict = Body(default={}), x_security_key: str = Header(
                 cols=cols,
                 rows=rows,
                 screen=screen,
+                take=take,
             )
+    except chat_terminal.ChatBusy:
+        return api_response(status=409, message="this chat is working in the app")
     except (ValueError, OSError) as exc:
         return api_response(status=400, message=str(exc))
     return api_response(data=opened)

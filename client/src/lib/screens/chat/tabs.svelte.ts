@@ -3,6 +3,7 @@ import { navigation, ROUTES } from "$lib/app/navigation.svelte";
 import { chatListFor, onSessionForgotten } from "$lib/data/chatList.svelte";
 import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
 import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from "$lib/data/models";
+import { restoredTabs } from "$lib/data/restoredTabs";
 import { backend } from "$lib/services/backend.svelte";
 import { holdChat, type HeldChat } from "./heldChats.svelte";
 import type { ChatOverrides, ChatState } from "./state.svelte";
@@ -108,6 +109,7 @@ class Tabs {
   constructor() {
     const restored = this.#restore();
     this.list = restored.tabs;
+    for (const tab of this.list) restoredTabs.set(tab.id, tab.sessionId);
     const opened = this.list.filter((tab) => tab.pane === "center");
     let activeId = opened[Math.min(Math.max(restored.active, 0), opened.length - 1)]?.id ?? this.list[0].id;
 

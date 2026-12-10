@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { restoredTabs } from "$lib/data/restoredTabs";
 import { settings } from "$lib/data/settings.svelte";
 import { holdChat, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
@@ -100,6 +101,7 @@ class AgentTabs {
         ];
       });
     }
+    for (const tab of this.list) restoredTabs.set(tab.id, tab.sessionId);
     for (const pane of PANES) {
       const group = this.in(pane);
       this.active[pane] = group[Math.min(saved.active?.[pane] ?? 0, group.length - 1)]?.id ?? null;

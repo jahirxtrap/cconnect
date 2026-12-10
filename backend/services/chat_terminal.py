@@ -301,6 +301,16 @@ async def _discard(mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: 
     shutil.rmtree(folder, ignore_errors=True)
 
 
+class ChatBusy(Exception):
+    """The chat is working in the app and the terminal was asked not to take it."""
+
+
+def _check_free(session: Optional[str], agent: Optional[str], take: bool) -> None:
+    live = live_sessions.registry.get_by_session(session, agent)
+    if not take and live is not None and live.working:
+        raise ChatBusy(session)
+
+
 async def _released_from_app(session: Optional[str], agent: Optional[str]) -> None:
     live = live_sessions.registry.get_by_session(session, agent)
     if live is None:
@@ -333,6 +343,7 @@ async def open_chat(
     cols: int = 0,
     rows: int = 0,
     screen: str = FULLSCREEN,
+    take: bool = True,
 ) -> dict:
     held = terminal.for_chat(session)
     if held is not None:
@@ -340,6 +351,7 @@ async def open_chat(
     program = cli_manager.executable()
     if not program:
         raise ValueError("Claude Code is not installed")
+    _check_free(session, None, take)
     await _released_from_app(session, None)
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
     session_id = session or str(uuid.uuid4())
@@ -406,6 +418,7 @@ async def open_agent(
     cols: int = 0,
     rows: int = 0,
     screen: str = FULLSCREEN,
+    take: bool = True,
 ) -> dict:
     """A chat with an Agent Client Protocol agent, in cconnect-acp through CConnect's bridge."""
     held = terminal.for_chat(session, agent_id)
@@ -416,6 +429,7 @@ async def open_agent(
     client = _terminal_client()
     if client is None:
         raise ValueError(f"{TERMINAL_CLIENT} is not installed")
+    _check_free(session, agent_id, take)
     await _released_from_app(session, agent_id)
     chat = _Chat(
         session,
