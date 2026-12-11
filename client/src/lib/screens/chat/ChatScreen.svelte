@@ -457,7 +457,7 @@
             trailing={centerActions}
           />
         {/if}
-        {#if shownTab && settings.chatOpenMode === "terminal"}
+        {#if shownTab && tabs.inTerminal(shownTab)}
           <ChatTerminal tab={shownTab} primary navigationIcon={layout.mobile ? menuButton : undefined} />
         {:else if shownTab}
           <ChatView

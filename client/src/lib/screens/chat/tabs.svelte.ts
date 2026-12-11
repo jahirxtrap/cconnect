@@ -256,6 +256,10 @@ class Tabs {
     return this.#states.get(id)?.chat ?? null;
   }
 
+  inTerminal(tab: Tab): boolean {
+    return settings.chatOpenMode === "terminal" && !this.stateFor(tab).viewOnly;
+  }
+
   running(tab: Tab): boolean {
     const chat = this.liveState(tab.id);
     if (chat) return chat.busy;

@@ -385,7 +385,7 @@ export class ChatState {
   #serverInfoRequest = 0;
 
   #chosenProject = $state<Chosen<string | null> | null>(null);
-  viewOnly = $state<TrashedSession | null>(null);
+  viewOnly = $state.raw<TrashedSession | null>(null);
   pendingCategoryId: string | null = null;
   draft = $state("");
 

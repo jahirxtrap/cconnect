@@ -3,7 +3,6 @@
   import { closeFilePreview, expandFilePreview, showGalleryItem } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import { claudeRefresh } from "$lib/data/claudeRefresh.svelte";
-  import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
   import ClaudeActions from "$lib/screens/claude/ClaudeActions.svelte";
@@ -133,7 +132,7 @@
     {/if}
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if chatShown && shownTab}
-        {#if settings.chatOpenMode === "terminal"}
+        {#if tabs.inTerminal(shownTab)}
           <ChatTerminal tab={shownTab} />
         {:else}
           <ChatView chat={tabs.stateFor(shownTab)} viewKey={shownTab.id} {focused} />
