@@ -355,7 +355,7 @@
   <div
     data-art-host
     data-veil-card
-    class="safe-area fixed inset-x-0 top-0 z-40 {layerArt ? 'over-backdrop' : 'bg-background'} {paneLayer
+    class="safe-area fixed inset-x-0 top-0 z-40 bg-background {layerArt ? 'over-backdrop' : ''} {paneLayer
       ? ''
       : 'invisible'}"
     style="height: calc(100% - var(--keyboard, 0px)); {rightAccent}; {layerArt ? lookCss : ''}"
