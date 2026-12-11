@@ -20,6 +20,7 @@ BROWSERS = (
 )
 
 _TOKEN = re.compile(r"^[\w.+-]{1,64}$")
+LABEL_LIMIT = 200
 
 _connected: dict[int, dict] = {}
 _keys = itertools.count(1)
@@ -73,9 +74,26 @@ def connect(ws: WebSocket) -> int:
         "version": _token(query.get("version")),
         "address": _address(ws),
         "since": int(time.time()),
+        "environment": None,
+        "project": None,
     }
     _announce()
     return key
+
+
+def describe(key: int, environment: object, project: object) -> None:
+    """Keep what the app has locked, its environment's name and its project key, as the app reports them."""
+    client = _connected.get(key)
+    if client is None:
+        return
+    locked = {"environment": _label(environment), "project": _label(project)}
+    if any(client.get(field) != value for field, value in locked.items()):
+        client.update(locked)
+        _announce()
+
+
+def _label(value: object) -> str | None:
+    return value.strip()[:LABEL_LIMIT] or None if isinstance(value, str) else None
 
 
 def disconnect(key: int) -> None:

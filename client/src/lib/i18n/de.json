@@ -782,6 +782,8 @@
   "SERVER_STATE": "Status",
   "SERVER_CLIENTS": "Verbundene Geräte",
   "SERVER_CLIENT_THIS": "Aktuell",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "Umgebung {1} gesperrt",
+  "SERVER_CLIENT_PROJECT_LOCKED": "Projekt {1} gesperrt",
   "SERVER_CLIENT_UNKNOWN": "Unbekanntes Gerät",
   "LOGS": "Protokolle",
   "CLAUDE_CODE": "Claude Code",

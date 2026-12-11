@@ -10,6 +10,8 @@ export interface ConnectedClient {
   version: string | null;
   address: string;
   since: number;
+  environment: string | null;
+  project: string | null;
 }
 
 export const CLIENT_ID = crypto.randomUUID();
@@ -28,4 +30,6 @@ export const parseClients = (raw: unknown): ConnectedClient[] =>
     version: typeof client.version === "string" ? client.version : null,
     address: String(client.address ?? ""),
     since: Number(client.since ?? 0) * MILLIS_PER_SECOND,
+    environment: typeof client.environment === "string" ? client.environment : null,
+    project: typeof client.project === "string" ? client.project : null,
   }));

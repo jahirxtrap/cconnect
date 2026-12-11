@@ -7,6 +7,7 @@ directory changes — including edits made externally by the Claude CLI.
 """
 
 import asyncio
+import json
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from loguru import logger
@@ -17,6 +18,7 @@ from services import clients
 from services.chat_list import hub
 
 router = APIRouter(tags=["List"])
+PRESENCE = "presence"
 
 
 @router.get("/clients")
@@ -39,7 +41,13 @@ async def list_ws(ws: WebSocket):
     pump_task = asyncio.create_task(pump())
     try:
         while True:
-            await ws.receive_text()
+            message = await ws.receive_text()
+            try:
+                said = json.loads(message)
+            except ValueError:
+                continue
+            if isinstance(said, dict) and said.get("type") == PRESENCE:
+                clients.describe(client, said.get("environment"), said.get("project"))
     except WebSocketDisconnect:
         pass
     except Exception as exc:

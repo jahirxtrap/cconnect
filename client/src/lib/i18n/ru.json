@@ -808,6 +808,8 @@
   "SERVER_STATE": "Состояние",
   "SERVER_CLIENTS": "Подключённые устройства",
   "SERVER_CLIENT_THIS": "Текущее",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "Среда {1} закреплена",
+  "SERVER_CLIENT_PROJECT_LOCKED": "Проект {1} закреплён",
   "SERVER_CLIENT_UNKNOWN": "Неизвестное устройство",
   "LOGS": "Журналы",
   "CLAUDE_CODE": "Claude Code",

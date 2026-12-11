@@ -782,6 +782,8 @@
   "SERVER_STATE": "状态",
   "SERVER_CLIENTS": "已连接的设备",
   "SERVER_CLIENT_THIS": "当前",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "已锁定环境 {1}",
+  "SERVER_CLIENT_PROJECT_LOCKED": "已锁定项目 {1}",
   "SERVER_CLIENT_UNKNOWN": "未知设备",
   "LOGS": "日志",
   "CLAUDE_CODE": "Claude Code",

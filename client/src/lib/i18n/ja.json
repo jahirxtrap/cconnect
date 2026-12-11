@@ -782,6 +782,8 @@
   "SERVER_STATE": "ステータス",
   "SERVER_CLIENTS": "接続中のデバイス",
   "SERVER_CLIENT_THIS": "現在",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "環境 {1} をロック中",
+  "SERVER_CLIENT_PROJECT_LOCKED": "プロジェクト {1} をロック中",
   "SERVER_CLIENT_UNKNOWN": "不明なデバイス",
   "LOGS": "ログ",
   "CLAUDE_CODE": "Claude Code",

@@ -782,6 +782,8 @@
   "SERVER_STATE": "État",
   "SERVER_CLIENTS": "Appareils connectés",
   "SERVER_CLIENT_THIS": "Actuel",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "Environnement {1} verrouillé",
+  "SERVER_CLIENT_PROJECT_LOCKED": "Projet {1} verrouillé",
   "SERVER_CLIENT_UNKNOWN": "Appareil inconnu",
   "LOGS": "Journaux",
   "CLAUDE_CODE": "Claude Code",

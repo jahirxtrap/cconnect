@@ -782,6 +782,8 @@
   "SERVER_STATE": "상태",
   "SERVER_CLIENTS": "연결된 기기",
   "SERVER_CLIENT_THIS": "현재",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "환경 {1} 잠김",
+  "SERVER_CLIENT_PROJECT_LOCKED": "프로젝트 {1} 잠김",
   "SERVER_CLIENT_UNKNOWN": "알 수 없는 기기",
   "LOGS": "로그",
   "CLAUDE_CODE": "Claude Code",

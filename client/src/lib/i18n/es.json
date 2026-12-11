@@ -782,6 +782,8 @@
   "SERVER_STATE": "Estado",
   "SERVER_CLIENTS": "Dispositivos conectados",
   "SERVER_CLIENT_THIS": "Actual",
+  "SERVER_CLIENT_ENVIRONMENT_LOCKED": "Entorno {1} bloqueado",
+  "SERVER_CLIENT_PROJECT_LOCKED": "Proyecto {1} bloqueado",
   "SERVER_CLIENT_UNKNOWN": "Dispositivo desconocido",
   "LOGS": "Logs",
   "CLAUDE_CODE": "Claude Code",

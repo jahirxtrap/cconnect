@@ -66,7 +66,10 @@ export class ChatListStore {
     this.#socket = new ReconnectingSocket(
       listSocketPath(),
       {
-        onOpen: () => (this.connected = true),
+        onOpen: () => {
+          this.connected = true;
+          this.tell(presenceFor(profileKey(profile)));
+        },
         onMessage: (message) => this.#apply(message),
         onDrop: () => {
           this.connected = false;
@@ -91,6 +94,10 @@ export class ChatListStore {
 
   close() {
     this.#socket.close();
+  }
+
+  tell(presence: Presence) {
+    this.#socket.send({ type: PRESENCE, ...presence });
   }
 
   async #loadSettings() {
@@ -275,8 +282,29 @@ export class ChatListStore {
 
 const stores = new Map<string, ChatListStore>();
 const holders = new SvelteMap<string, number>();
+const PRESENCE = "presence";
+
+interface Presence {
+  environment: string | null;
+  project: string | null;
+}
+
+const locks = () => ({
+  owner: profileKey(backend.active),
+  environment: settings.environmentLocked ? (backend.active?.name ?? null) : null,
+  project: settings.lockedProject || null,
+});
+
+const presenceFor = (key: string, now = locks()): Presence => ({
+  environment: now.environment,
+  project: key === now.owner ? now.project : null,
+});
 
 $effect.root(() => {
+  $effect(() => {
+    const now = locks();
+    for (const [key, list] of stores) list.tell(presenceFor(key, now));
+  });
   $effect(() => {
     const saved = new Set(backend.environments.map(profileKey));
     const active = profileKey(backend.active);
