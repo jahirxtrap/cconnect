@@ -1056,11 +1056,16 @@ class LiveSession:
         await self._emit({"type": "dequeued", "ids": [mid], "text": "", "consumed": 0})
 
     async def commit_user(self, mid, text):
+        """Record the prompt a turn opens with, and show it to every device before the turn's first event."""
         self._prompt_id, self._prompt_text = mid, text
-        if mid:
-            self._seen_ids.add(mid)
-        if mid and (text or "").strip().startswith("/"):
+        if not mid:
+            return
+        announced = mid in self._seen_ids
+        self._seen_ids.add(mid)
+        if (text or "").strip().startswith("/"):
             await self._emit({"type": "dequeued", "ids": [mid], "text": "", "consumed": 0})
+        elif not announced and self.agent is None:
+            await self._emit({"type": "dequeued", "ids": [mid], "text": text, "consumed": 0})
 
     def start(self, runner_factory, seed_id=None, compacting=False):
         if self.running:

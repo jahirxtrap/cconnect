@@ -2619,12 +2619,17 @@ export class ChatState {
     return target ? excerptOf(target) : null;
   }
 
-  #tagShown(ids: string[], uuid: string, reply: ReplyExcerpt | null) {
+  #shownRow(ids: string[]): number | undefined {
     const shown = ids.map((id) => this.#shownChips.get(id)).find((id) => id !== undefined);
-    ids.forEach((id) => this.#shownChips.delete(id));
+    return this.messages.some((item) => item.id === shown) ? shown : undefined;
+  }
+
+  #tagShown(ids: string[], uuid: string | null, reply: ReplyExcerpt | null, text = "") {
+    const shown = this.#shownRow(ids);
+    if (uuid !== null) ids.forEach((id) => this.#shownChips.delete(id));
     if (shown === undefined) return;
     this.messages = this.messages.map((item) =>
-      item.id === shown ? { ...item, uuid, reply: reply ?? item.reply } : item,
+      item.id === shown ? { ...item, text: text || item.text, uuid: uuid ?? item.uuid, reply: reply ?? item.reply } : item,
     );
   }
 
@@ -2657,6 +2662,8 @@ export class ChatState {
           );
           if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
         }
+      } else if (this.#shownRow(ids) !== undefined) {
+        this.#tagShown(ids, uuid, excerpt, compacting ? "" : body);
       } else {
         this.#breakStream();
         if (!this.streaming) {
