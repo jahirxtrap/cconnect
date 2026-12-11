@@ -170,6 +170,8 @@ pub fn run() {
                 .build(),
         );
         builder = builder.plugin(tauri_plugin_drag::init());
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+        builder = builder.plugin(tauri_plugin_process::init());
         builder = builder.manage(browser::BrowserKeys::default());
         builder = builder.on_page_load(|webview, payload| {
             use tauri::Manager;
@@ -236,8 +238,6 @@ pub fn run() {
             local_server::local_server_restart,
             local_server::local_server_update,
             system::system_accent,
-            system::install_update,
-            system::installer_kind,
             secret::secret_protect,
             secret::secret_unprotect,
             secret::secret_available,

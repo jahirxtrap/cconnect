@@ -357,6 +357,8 @@
   "UP_TO_DATE": "Vous avez la dernière version",
   "UPDATE_CHECK_FAILED": "Impossible de vérifier",
   "UPDATE_ACTION": "Mettre à jour",
+  "UPDATING": "Mise à jour",
+  "APP_UPDATED_TAP": "Mise à jour terminée. Touchez pour ouvrir.",
   "UPDATE_TAG": "Mise à jour",
   "PLUGIN_UPDATING": "Mise à jour en cours",
   "PLUGIN_UPDATE_FAILED": "Échec de la mise à jour",

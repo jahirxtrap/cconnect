@@ -208,6 +208,7 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    dismissUpdateNotice(this)
     link.onForeground()
     browser.resume()
     content?.evaluateJavascript("window.__cconnectResume && window.__cconnectResume()", null)

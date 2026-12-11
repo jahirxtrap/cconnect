@@ -130,7 +130,12 @@
     {#if updater.progress !== null}
       <LinearProgress value={updater.progress} />
     {/if}
-    <ActionButton class="w-full" text={appUpdate.label} enabled={!checking} onclick={() => appUpdate.act()} />
+    <ActionButton
+      class="w-full"
+      text={appUpdate.label}
+      enabled={!checking && appUpdate.actionable}
+      onclick={() => appUpdate.act()}
+    />
   </div>
 
   {#if webApp.offered}

@@ -357,6 +357,8 @@
   "UP_TO_DATE": "最新バージョンです",
   "UPDATE_CHECK_FAILED": "確認できませんでした",
   "UPDATE_ACTION": "アップデート",
+  "UPDATING": "アップデート中",
+  "APP_UPDATED_TAP": "アップデートしました。タップして開きます。",
   "UPDATE_TAG": "アップデートあり",
   "PLUGIN_UPDATING": "アップデート中",
   "PLUGIN_UPDATE_FAILED": "アップデートに失敗しました",

@@ -6,6 +6,8 @@
   "windows": ["main"],
   "permissions": [
     "drag:default",
+    "updater:default",
+    "process:allow-restart",
     "clipboard-manager:allow-write-image",
     "clipboard-manager:allow-read-image",
     "core:window:allow-minimize",

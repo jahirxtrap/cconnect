@@ -357,6 +357,8 @@
   "UP_TO_DATE": "Você tem a versão mais recente",
   "UPDATE_CHECK_FAILED": "Não foi possível verificar",
   "UPDATE_ACTION": "Atualizar",
+  "UPDATING": "Atualizando",
+  "APP_UPDATED_TAP": "Atualizado. Toque para abrir.",
   "UPDATE_TAG": "Atualização",
   "PLUGIN_UPDATING": "Atualizando",
   "PLUGIN_UPDATE_FAILED": "Falha ao atualizar",

@@ -12,10 +12,6 @@
   let changelogOpen = $state(false);
 
   const version = $derived(appUpdate.release?.tag.replace(/^v/, "") ?? "");
-
-  const start = () => {
-    if (!appUpdate.downloading && !updater.pending) appUpdate.act();
-  };
 </script>
 
 {#if appUpdate.offered}
@@ -23,7 +19,6 @@
     label={t("APP_UPDATE_AVAILABLE")}
     count={version}
     tip={version ? t("UPDATE_AVAILABLE", version) : t("APP_UPDATE_AVAILABLE")}
-    onOpen={start}
     compact
     peek={appUpdate.peek.shown}
   >
@@ -36,7 +31,12 @@
       {/if}
       <div class="flex gap-2">
         <ActionButton class="flex-1" text={t("CHANGELOG")} enabled={!!version} onclick={() => (changelogOpen = true)} />
-        <ActionButton class="flex-1" text={appUpdate.label} onclick={() => appUpdate.act()} />
+        <ActionButton
+          class="flex-1"
+          text={appUpdate.label}
+          enabled={appUpdate.actionable}
+          onclick={() => appUpdate.act()}
+        />
       </div>
     </div>
   </HeaderListMenu>

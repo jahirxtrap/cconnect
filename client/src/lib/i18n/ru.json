@@ -371,6 +371,8 @@
   "UP_TO_DATE": "У вас последняя версия",
   "UPDATE_CHECK_FAILED": "Не удалось проверить",
   "UPDATE_ACTION": "Обновить",
+  "UPDATING": "Обновление",
+  "APP_UPDATED_TAP": "Обновлено. Нажмите, чтобы открыть.",
   "UPDATE_TAG": "Обновление",
   "PLUGIN_UPDATING": "Обновляется",
   "PLUGIN_UPDATE_FAILED": "Не удалось обновить",

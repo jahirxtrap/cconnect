@@ -1,5 +1,5 @@
 import { withQuery } from "$lib/data/url";
-import { isTauri, platformName } from "$lib/platform";
+import { platformName } from "$lib/platform";
 import { store } from "$lib/platform/storage";
 
 const OWNER = "jahirxtrap";
@@ -25,7 +25,7 @@ export const issueUrl = (fields: Record<string, string | null>) => {
 export interface Release {
   tag: string;
   url: string;
-  installerUrl: string | null;
+  apkUrl: string | null;
 }
 
 export interface Profile {
@@ -41,12 +41,7 @@ interface ReleaseWire {
   assets?: Array<{ name?: string; browser_download_url?: string }>;
 }
 
-const installerExtension = async (): Promise<string | null> => {
-  if (platformName() === "android") return ".apk";
-  if (!isTauri) return null;
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<string>("installer_kind").catch(() => null);
-};
+const APK = ".apk";
 
 interface ProfileWire {
   login?: string;
@@ -89,8 +84,8 @@ const fetchJson = async <T>(url: string): Promise<T | null> => {
   }
 };
 
-const installerFor = (assets: ReleaseWire["assets"], extension: string | null): string | null =>
-  (extension && assets?.find((asset) => asset.browser_download_url?.endsWith(extension))?.browser_download_url) || null;
+const apkOf = (assets: ReleaseWire["assets"]): string | null =>
+  (platformName() === "android" && assets?.find((asset) => asset.browser_download_url?.endsWith(APK))?.browser_download_url) || null;
 
 export const latestRelease = async (): Promise<Release | null> => {
   const data = await fetchJson<ReleaseWire>(`https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`);
@@ -98,7 +93,7 @@ export const latestRelease = async (): Promise<Release | null> => {
   return {
     tag: data.tag_name,
     url: data.html_url ?? RELEASES_URL,
-    installerUrl: installerFor(data.assets, await installerExtension()),
+    apkUrl: apkOf(data.assets),
   };
 };
 

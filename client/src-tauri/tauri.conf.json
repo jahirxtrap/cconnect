@@ -44,7 +44,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi", "deb", "rpm", "appimage", "dmg"],
+    "targets": ["nsis", "msi", "deb", "rpm", "appimage", "app", "dmg"],
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -97,6 +98,10 @@
       "desktop": {
         "schemes": ["cconnect"]
       }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBEMzdFQzdEMTQ1OUZCNEUKUldSTysxa1VmZXczRFg2ZGliT1VtYWZNek9xa3ptdU5HYjZ4U3ZXS3MvSXQxbEZkVGtXc1VUbTUK",
+      "endpoints": ["https://github.com/jahirxtrap/cconnect/releases/latest/download/latest.json"]
     }
   }
 }

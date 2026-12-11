@@ -29,7 +29,6 @@
   import { shortcuts, type ShortcutScope } from "$lib/platform/shortcuts.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { notifier } from "$lib/services/notifier.svelte";
-  import { updater } from "$lib/services/updater.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import CaptureDialog from "$lib/screens/chat/CaptureDialog.svelte";
   import ChatScreen from "$lib/screens/chat/ChatScreen.svelte";
@@ -58,7 +57,6 @@
   agentTabs.start();
   panes.syncEnvironment();
   serverStatus.start();
-  void updater.consumeIfInstalled();
   notifier.start(
     (chat) => {
       const agentTab = chat.agent ? agentTabs.tabOf(chat) : null;

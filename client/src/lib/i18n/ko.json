@@ -357,6 +357,8 @@
   "UP_TO_DATE": "최신 버전입니다",
   "UPDATE_CHECK_FAILED": "확인하지 못했습니다",
   "UPDATE_ACTION": "업데이트",
+  "UPDATING": "업데이트 중",
+  "APP_UPDATED_TAP": "업데이트되었습니다. 탭하여 여세요.",
   "UPDATE_TAG": "업데이트 있음",
   "PLUGIN_UPDATING": "업데이트 중",
   "PLUGIN_UPDATE_FAILED": "업데이트 실패",
