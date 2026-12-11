@@ -48,6 +48,8 @@ YES = "yes"
 NO = "no"
 EXPORTED = re.compile(r"^Wrote (.+) and showed it to the user", re.MULTILINE)
 ESCAPES = {"t": "\t", "n": "\n", "r": "\r"}
+MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]()#<>!|~])")
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 CONNECTION = {"type": "string", "description": f"The connection's id, from {INSPECT}."}
 DATABASE = {
@@ -87,6 +89,7 @@ DB_QUERY = Definition(
         "properties": {"connection": CONNECTION, "database": DATABASE, "sql": SQL, "limit": LIMIT, "offset": OFFSET},
         "required": ["connection", "sql"],
     },
+    terminal=lambda _args, result, _project: _terminal(result),
 )
 
 DB_EXECUTE = Definition(
@@ -96,6 +99,7 @@ DB_EXECUTE = Definition(
     " no transaction admits (CREATE DATABASE, VACUUM, CREATE INDEX CONCURRENTLY) runs without one and cannot be"
     f" undone. Answers like {QUERY}. Only for a change the user asked for; refused on a read-only connection.",
     DB_QUERY.schema,
+    terminal=DB_QUERY.terminal,
 )
 
 DB_MANAGE = Definition(
@@ -290,6 +294,43 @@ def _change_of(row: list[Optional[str]]) -> dict:
         "default": default,
         "was_type": was,
     }
+
+
+def _table_size(line: str) -> Optional[int]:
+    if match := ROWS_HEADER.match(line):
+        return int(match.group(2))
+    if (match := CHANGED_HEADER.match(line)) and match.group(3) is not None:
+        return int(match.group(3))
+    match = CHANGES_HEADER.match(line) or STRUCTURE_HEADER.match(line)
+    return int(match.group(2)) if match else None
+
+
+def _literal(text: str) -> str:
+    return MARKDOWN_SPECIAL.sub(r"\\\1", CONTROL_CHARS.sub(" ", text))
+
+
+def _markdown_row(cells: list[Optional[str]], escape: bool = True) -> str:
+    shown = [_literal(NULL if cell is None else cell) if escape else str(cell) for cell in cells]
+    return f"| {' | '.join(shown)} |"
+
+
+def _terminal(result: str) -> Optional[str]:
+    lines = result.split("\n")
+    drawn: list[str] = []
+    index = 0
+    tabled = False
+    while index < len(lines):
+        line = lines[index]
+        drawn.append(_literal(line))
+        index += 1
+        count = _table_size(line)
+        if count is None:
+            continue
+        columns, rows = _table_at(lines, index, count)
+        drawn.extend(["", _markdown_row(columns), _markdown_row(["---"] * len(columns), escape=False), *map(_markdown_row, rows), ""])
+        index += 1 + count
+        tabled = True
+    return "\n".join(drawn) if tabled else None
 
 
 def statements_of(text: str) -> list[dict]:

@@ -96,6 +96,13 @@ async def chat_block(token: str, request: Request):
     return PlainTextResponse(markdown)
 
 
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.TOOL_PATH}")
+async def chat_tool(token: str, body: dict = Body(default={})):
+    args = body.get("input") if isinstance(body.get("input"), dict) else {}
+    markdown = chat_terminal.tool_markdown(token, str(body.get("tool") or ""), args, str(body.get("result") or ""))
+    return PlainTextResponse(markdown) if markdown else api_response(status=404)
+
+
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}")
 async def chat_hook(token: str, body: dict = Body(default={})):
     return api_response() if chat_terminal.hook_event(token, body) else api_response(status=404)

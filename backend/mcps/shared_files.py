@@ -1,7 +1,9 @@
 """Handing a file to the user: puts it in the folder this backend serves and links it."""
 
+import re
 import shutil
 from pathlib import Path
+from typing import Optional
 from urllib.parse import quote
 
 from core.config import SHARED_SCHEME
@@ -9,13 +11,21 @@ from mcps.definition import Definition, reply
 from services import sessions, shared, shared_links
 
 TOOL = "share_files"
+SHARED_LINK = re.compile(rf"\[([^\]\n]+)\]\(({re.escape(SHARED_SCHEME)}[^)\s]*)\)")
+
+
+def _terminal(args: dict, result: str, project_key: str) -> Optional[str]:
+    found = SHARED_LINK.findall(result) or [(item["name"], item["url"]) for item in listing(args, project_key)]
+    return f"Shared {', '.join(f'[{name}]({url})' for name, url in found)}" if found else None
+
 
 SHARE_FILES = Definition(
     TOOL,
     "Give the user a file to download. Write the file wherever you are working, pass its "
     "path and this copies it into the folder this backend serves, then answers with a ready "
     "link for each one. Use it whenever the user asks you to share, send, export or pass them "
-    "something. Quote each link it returns as a plain markdown link: inside a code block it "
+    "something. Always put each link it returns in your reply, as the plain markdown link it gives: "
+    "a terminal, a phone or another agent may not show this call, inside a code block a link "
     "cannot be tapped, and a folder you write yourself only resolves on this machine. "
     "One call takes every file you are handing over, however many there are: splitting "
     "them across calls only litters the chat with repeated blocks. "
@@ -41,6 +51,7 @@ SHARE_FILES = Definition(
         "required": ["paths"],
     },
     eager=True,
+    terminal=_terminal,
 )
 
 
@@ -100,7 +111,7 @@ def make_tools(context: dict) -> list:
 
         if emit is not None:
             await emit({"type": "shared", "files": delivered})
-        listed = "\n".join(f"{item['name']}: {item['url']}" for item in delivered)
-        return reply(f"Shared, and already shown to the user:\n{listed}")
+        listed = "\n".join(f"[{item['name']}]({item['url']})" for item in delivered)
+        return reply(f"Shared. Put these links in your reply, as they are: the user may not see this call.\n{listed}")
 
     return [share_files]

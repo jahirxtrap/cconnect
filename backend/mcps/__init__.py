@@ -53,6 +53,12 @@ def _definitions() -> dict[str, Definition]:
     }
 
 
+def terminal_markdown(tool: str, args: dict, result: str, project_key: str) -> Optional[str]:
+    """A tool call as the Markdown a terminal draws, or None to leave the CLI's own."""
+    definition = _definitions().get(tool.removeprefix(_TOOL_PREFIX)) if tool.startswith(_TOOL_PREFIX) else None
+    return definition.terminal(args, result, project_key) if definition is not None and definition.terminal is not None else None
+
+
 def _declared(tool: Any, definitions: dict[str, Definition], flag: str) -> bool:
     return getattr(definitions.get(_tool_name(tool)), flag, False)
 

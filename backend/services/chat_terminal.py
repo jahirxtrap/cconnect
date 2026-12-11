@@ -18,6 +18,7 @@ from typing import Callable, Optional
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
+import mcps
 from core import cli_manager, paths
 from core.config import PORT
 from services import (
@@ -66,6 +67,8 @@ TERMINAL_CLIENT = "cconnect-acp"
 KEPT_ENV = "CCONNECT_CHAT_KEPT"
 BLOCK_ENV = "CCONNECT_BLOCK_URL"
 BLOCK_PATH = "block"
+TOOL_ENV = "CCONNECT_TOOL_URL"
+TOOL_PATH = "tool"
 KEPT = (
     "This chat is open in CConnect, which gives each chat its own tab: "
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
@@ -178,11 +181,20 @@ def hook_event(token: str, body: dict) -> bool:
     return True
 
 
+def _known(token: str) -> bool:
+    return any(secrets.compare_digest(chat.token, token) for chat in list(_chats))
+
+
 def block_markdown(token: str, source: str) -> Optional[str]:
     """A terminal chat's cconnect block as the Markdown links a terminal draws, for its own chat only."""
-    if not any(secrets.compare_digest(chat.token, token) for chat in list(_chats)):
-        return None
-    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", images=False)
+    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", images=False) if _known(token) else None
+
+
+def tool_markdown(token: str, tool: str, args: dict, result: str) -> Optional[str]:
+    """A cconnect tool call as a terminal chat draws it, for its own chat only."""
+    chat = next((chat for chat in list(_chats) if secrets.compare_digest(chat.token, token)), None)
+    folder = chat.held.cwd if chat is not None and chat.held is not None else None
+    return mcps.terminal_markdown(tool, args, result, sessions.project_key_for(folder) if folder else "") if chat else None
 
 
 def _chat_of(session_id: Optional[str], agent: Optional[str]) -> Optional[_Chat]:
@@ -402,8 +414,9 @@ async def open_chat(
         *flags,
     ]
     try:
-        block = f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}/{BLOCK_PATH}"
-        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, BLOCK_ENV: block})
+        hook = f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}"
+        rendering = {BLOCK_ENV: f"{hook}/{BLOCK_PATH}", TOOL_ENV: f"{hook}/{TOOL_PATH}"}
+        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, **rendering})
     except (OSError, ValueError):
         await _discard(mcp, lazy, folder)
         raise

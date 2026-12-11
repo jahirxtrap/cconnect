@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Optional
 
 from claude_agent_sdk import SdkMcpTool, tool
 
@@ -11,6 +11,7 @@ class Definition:
     schema: dict = field(default_factory=dict)
     eager: bool = False
     guide: bool = False
+    terminal: Optional[Callable[[dict, str, str], Optional[str]]] = None
 
     def __call__(self, handler: Callable[[dict], Awaitable[dict]]) -> SdkMcpTool:
         return tool(self.name, self.description, self.schema)(handler)

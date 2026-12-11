@@ -4,14 +4,16 @@ import asyncio
 import hmac
 import itertools
 import json
+import re
 import secrets
 from contextlib import suppress
 from typing import Any, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+import mcps
 from core.config import PORT
-from services import agent_sessions, agents, blocks
+from services import agent_sessions, agents, blocks, sessions
 from services.acp_peer import INTERNAL_ERROR, AcpError
 from services.agent_connections import AgentConnection, pool
 
@@ -24,7 +26,13 @@ UPDATE = "session/update"
 SET_OPTION = "session/set_config_option"
 CHOICES = (SET_OPTION, "session/set_mode")
 MESSAGE = "agent_message_chunk"
+TOOL_CALL = "tool_call"
+TOOL_UPDATE = "tool_call_update"
+COMPLETED = "completed"
 TEXT = "text"
+OWN_TOOL = re.compile(rf"{mcps.SERVER}(?:__|_|\.|/|: ?| - )([a-z][a-z0-9_]*)", re.IGNORECASE)
+MARKDOWN_LINK = re.compile(r"(?<!\\)\[([^\]\n]+)\]\(([^)\s]+)\)")
+MARKDOWN_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 LOOPBACK = ("127.0.0.1", "::1")
 REFUSED = 1008
 
@@ -53,12 +61,33 @@ def _find(token: str) -> Optional[Link]:
     return next((link for key, link in _links.items() if token and hmac.compare_digest(key, token)), None)
 
 
+def _own_tool(update: dict) -> Optional[str]:
+    meta = update.get("_meta") if isinstance(update.get("_meta"), dict) else {}
+    named = (meta.get("claudeCode") or {}).get("toolName") if isinstance(meta.get("claudeCode"), dict) else None
+    for text in (update.get("name"), named, update.get("title")):
+        found = OWN_TOOL.search(text) if isinstance(text, str) else None
+        if found:
+            return f"mcp__{mcps.SERVER}__{found.group(1).lower()}"
+    return None
+
+
+def _result_text(update: dict) -> str:
+    pieces = [
+        str(item["content"].get("text") or "")
+        for item in update.get("content") or []
+        if isinstance(item, dict) and isinstance(item.get("content"), dict) and item["content"].get("type") == TEXT
+    ]
+    output = update.get("rawOutput")
+    return "\n".join(pieces) if pieces else output if isinstance(output, str) else ""
+
+
 class _Session:
     def __init__(self, line: "_Line", session_id: str):
         self.line = line
         self.session_id = session_id
         self.blocks = blocks.BlockStream(images=False)
         self.chunk: Optional[dict] = None
+        self.calls: dict[str, tuple[str, dict]] = {}
 
     async def _send(self, update: dict) -> None:
         await self.line.send({"jsonrpc": JSONRPC, "method": UPDATE, "params": {"sessionId": self.session_id, "update": update}})
@@ -72,7 +101,26 @@ class _Session:
                 await self._send({**update, "content": {**content, "text": text}})
             return
         await self.flush()
-        await self._send(update)
+        await self._send(self._drawn(update))
+
+    def _drawn(self, update: dict) -> dict:
+        kind = update.get("sessionUpdate")
+        call = str(update.get("toolCallId") or "")
+        if kind not in (TOOL_CALL, TOOL_UPDATE) or not call:
+            return update
+        tool, args = self.calls.get(call) or (_own_tool(update), {})
+        if not tool:
+            return update
+        given = update.get("rawInput")
+        args = given if isinstance(given, dict) and given else args
+        self.calls[call] = (tool, args)
+        if update.get("status") != COMPLETED:
+            return update
+        markdown = mcps.terminal_markdown(tool, args, _result_text(update), sessions.project_key_for(self.line.connection.cwd))
+        if not markdown:
+            return update
+        plain = MARKDOWN_ESCAPE.sub(r"\1", MARKDOWN_LINK.sub(lambda link: f"{link.group(1)} ({link.group(2)})", markdown))
+        return {**update, "content": [{"type": "content", "content": {"type": TEXT, "text": plain}}]}
 
     async def flush(self) -> None:
         rest = self.blocks.flush()
