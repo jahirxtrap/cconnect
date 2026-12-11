@@ -302,6 +302,11 @@
     if (found !== null) void messageList?.reveal(found, reply.part);
   };
 
+  const seekTask = async (toolUseId: string) => {
+    const found = await chat.seekTool(toolUseId);
+    if (found !== null) void messageList?.reveal(found, null, true);
+  };
+
   const viewReply = async (reply: ReplyMark) => {
     if ((await chat.seek(reply.id)) !== null) viewedReply = reply;
   };
@@ -566,7 +571,11 @@
           <Power />
         </TooltipIconButton>
       {/if}
-      <BackgroundTasks tasks={chat.backgroundView} onStop={(id) => chat.stopTask(id)} />
+      <BackgroundTasks
+        tasks={chat.backgroundView}
+        onSeek={(id) => void seekTask(id)}
+        onStop={(id) => chat.stopTask(id)}
+      />
       <TaskIndicator todos={chat.todosView} />
       {#if chatsWindow}
         <TooltipIconButton label={t("CHATS")} onclick={() => (panes.history[pane] = true)}>

@@ -351,7 +351,14 @@
 
   const textOf = (row: HTMLElement) => row.querySelector("[data-reply-text]") ?? row.querySelector("[data-bubble]");
 
-  export const reveal = async (id: number, part: string | null = null) => {
+  const shownRowOf = (id: number) => {
+    const run = runOf.get(id);
+    return run && groupHides(run, id) ? run.anchor : id;
+  };
+
+  export const reveal = async (target: number, part: string | null = null, open = false) => {
+    const id = shownRowOf(target);
+    if (open) expansion.set(id, true);
     await tick();
     const index = visible.findIndex((item) => item.id === id);
     const row = index < 0 ? null : rowOf(visible[index]);

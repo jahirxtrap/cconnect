@@ -8,6 +8,7 @@ import {
   AGENT_LAUNCHED,
   componentValues,
   emptyInteraction,
+  holdsTool,
   isPending,
   message as newMessage,
   VALUE_SEPARATOR,
@@ -806,11 +807,15 @@ export class ChatState {
     return target ? excerptOf(target) : null;
   }
 
-  async seek(id: string): Promise<number | null> {
+  seekTool(toolUseId: string): Promise<number | null> {
+    return this.seek(toolUseId, (item) => holdsTool(item, toolUseId));
+  }
+
+  async seek(id: string, matches: (item: ChatMessage) => boolean = (item) => item.uuid === id): Promise<number | null> {
     this.seeking = id;
     try {
       for (;;) {
-        const found = this.messages.find((item) => item.uuid === id);
+        const found = this.messages.find(matches);
         if (found) return found.id;
         if (!this.transcriptExhausted) this.loadOlder();
         else if (this.earlierCompaction) this.loadEarlier();

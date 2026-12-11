@@ -490,6 +490,9 @@ export const componentBlocked = (blocks: ComponentElement[], values: Record<stri
     return componentInvalid(element, values);
   });
 
+export const holdsTool = (item: ChatMessage, toolUseId: string): boolean =>
+  item.toolUseId === toolUseId || item.children.some((child) => holdsTool(child, toolUseId));
+
 export const isPending = (data: InteractionData): boolean =>
   data.kind === "component"
     ? componentAnswerable(data.blocks) && !(data.submitted || data.declined)

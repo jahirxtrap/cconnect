@@ -3,21 +3,28 @@
   import type { BackgroundTask } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
+  import MenuItem from "$lib/ui/MenuItem.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
-  import StopButton from "$lib/ui/StopButton.svelte";
+  import StopIcon from "$lib/ui/StopIcon.svelte";
+  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
   import HeaderListMenu from "./HeaderListMenu.svelte";
 
   interface Props {
     tasks: BackgroundTask[];
+    onSeek: (id: string) => void;
     onStop: (id: string) => void;
   }
 
-  const { tasks, onStop }: Props = $props();
+  const { tasks, onSeek, onStop }: Props = $props();
 
-  const statOf = (task: BackgroundTask): string | null =>
-    joined(task.durationMs !== null && formatDuration(task.durationMs), task.tokens !== null && formatTokens(task.tokens)) || null;
+  const statOf = (task: BackgroundTask): string =>
+    joined(task.durationMs !== null && formatDuration(task.durationMs), task.tokens !== null && formatTokens(task.tokens));
 </script>
+
+{#snippet running()}
+  <StatusDot box={MENU_ICON_SIZE} loading />
+{/snippet}
 
 {#if tasks.length}
   <HeaderListMenu label={t("RUNNING_TASKS")} count={String(tasks.length)}>
@@ -25,16 +32,21 @@
       <CirclePlay size={18} class="text-accent" />
     {/snippet}
     {#each tasks as task (task.id)}
-      <div class="flex min-h-8 items-center gap-2 py-0.5 pr-0.5 pl-2.5">
-        <StatusDot box={MENU_ICON_SIZE} loading />
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-body-md">{task.description || t("AGENT")}</p>
-          {#if statOf(task)}
-            <p class="truncate text-body-sm text-on-surface-variant">{statOf(task)}</p>
-          {/if}
-        </div>
-        <StopButton onclick={() => onStop(task.id)} />
-      </div>
+      {#snippet stop()}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <span class="-my-1 -mr-1.5 flex shrink-0" onclick={(event) => event.stopPropagation()}>
+          <TooltipIconButton label={t("STOP")} class="size-7" onclick={() => onStop(task.id)}>
+            <StopIcon />
+          </TooltipIconButton>
+        </span>
+      {/snippet}
+      <MenuItem
+        text={task.description || t("AGENT")}
+        description={statOf(task)}
+        leading={running}
+        trailing={stop}
+        onclick={() => onSeek(task.id)}
+      />
     {/each}
   </HeaderListMenu>
 {/if}
