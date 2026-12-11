@@ -15,7 +15,7 @@ from loguru import logger
 
 from core import cli_manager, paths
 from core.config import SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
-from mcps import build_cconnect_server, needs_key, tool_guides
+from mcps import build_cconnect_server, needs_key, standalone, tool_guides
 from mcps import databases as database_tools
 from mcps.media import block_types, single_media
 from mcps.packs import TOOL as PACKS_TOOL
@@ -259,7 +259,7 @@ def _display_tool_name(name: str) -> str:
 
 
 def _tool_naming(name: str) -> dict:
-    return {"name": _display_tool_name(name), "mcp": (name or "").startswith(_MCP_PREFIX)}
+    return {"name": _display_tool_name(name), "mcp": (name or "").startswith(_MCP_PREFIX), "standalone": standalone(name or "")}
 
 
 def _called(tool_use_id: Any) -> dict:

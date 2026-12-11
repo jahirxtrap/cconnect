@@ -270,6 +270,7 @@ export interface ChatMessage {
   text: string;
   toolName: string | null;
   toolMcp: boolean;
+  toolStandalone: boolean;
   toolUseId: string | null;
   interaction: InteractionData | null;
   path: string | null;
@@ -523,6 +524,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   text: "",
   toolName: null,
   toolMcp: false,
+  toolStandalone: false,
   toolUseId: null,
   interaction: null,
   path: null,

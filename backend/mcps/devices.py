@@ -83,6 +83,7 @@ DEVICE_SCREENSHOT = Definition(
     "A picture of a device's screen right now. Use it to see what an app shows, check a layout or find out why"
     f" something looks wrong; for text, {LOGCAT} or adb shell from your shell cost far less.",
     {"type": "object", "properties": {"serial": SERIAL}},
+    standalone=True,
 )
 
 DEVICE_LOGCAT = Definition(

@@ -43,7 +43,7 @@
   import { entryFor, entryHint, type SettingsDialog } from "./settingsIndex";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
   import ToolsDialog from "./ToolsDialog.svelte";
-  import VisibilityDialog from "./VisibilityDialog.svelte";
+  import VisibilityDialog, { flagText } from "./VisibilityDialog.svelte";
 
   interface Props {
     tick?: number;
@@ -317,18 +317,20 @@
   />
 {:else if dialog === "visibility" && snapshot}
   <VisibilityDialog
-    simple={snapshot.simpleMode ? "on" : "off"}
+    simple={flagText(snapshot.simpleMode)}
+    steps={flagText(snapshot.groupSteps)}
     thinking={snapshot.showThinking}
     toolUse={snapshot.showToolUse}
     fileChange={snapshot.showFileChange}
     hooks={snapshot.showHooks}
     notices={snapshot.showNotices}
     compact={snapshot.showCompact}
-    tokens={snapshot.showTokens ? "on" : "off"}
-    timings={snapshot.showToolTime ? "on" : "off"}
+    tokens={flagText(snapshot.showTokens)}
+    timings={flagText(snapshot.showToolTime)}
     onConfirm={(values) =>
       void apply({
         simple_mode: values.simple === "on",
+        group_steps: values.steps === "on",
         show_thinking: values.thinking,
         show_tool_use: values.toolUse,
         show_file_change: values.fileChange,

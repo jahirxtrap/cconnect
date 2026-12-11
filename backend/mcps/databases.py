@@ -90,6 +90,7 @@ DB_QUERY = Definition(
         "required": ["connection", "sql"],
     },
     terminal=lambda _args, result, _project: _terminal(result),
+    standalone=True,
 )
 
 DB_EXECUTE = Definition(
@@ -100,6 +101,7 @@ DB_EXECUTE = Definition(
     f" undone. Answers like {QUERY}. Only for a change the user asked for; refused on a read-only connection.",
     DB_QUERY.schema,
     terminal=DB_QUERY.terminal,
+    standalone=DB_QUERY.standalone,
 )
 
 DB_MANAGE = Definition(

@@ -65,7 +65,8 @@
     </span>
   {:else}
     <span class="min-w-0 flex-1 truncate text-block {summary ? colors.preview : colors.label}"
-      ><span class={colors.label}>{label}</span>{#if summary}<span class="ml-2 {colors.preview}">{summary}</span
+      >{#if label}<span class={colors.label}>{label}</span>{/if}{#if summary}<span
+          class="{label ? 'ml-2' : ''} {colors.preview}">{summary}</span
         >{/if}</span
     >
   {/if}

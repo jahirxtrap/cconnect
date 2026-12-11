@@ -8,6 +8,7 @@ export type ChatTerminalScreen = "fullscreen" | "classic";
 
 export interface VisibilityPrefs {
   simple: boolean | null;
+  steps: boolean | null;
   tokens: boolean | null;
   timings: boolean | null;
   thinking: string | null;
@@ -108,14 +109,21 @@ class Settings {
     this.#write(key, KINDS.get(key) === "strings" ? (value as string[]).join(",") : value);
   }
 
+  #readFlag(key: string): boolean | null {
+    const value = this.#read<string>(key);
+    return value === "" ? null : value === "on";
+  }
+
+  #writeFlag(key: string, value: boolean | null) {
+    this.#write(key, value === null ? "" : value ? "on" : "off");
+  }
+
   get visibility(): VisibilityPrefs {
-    const simple = this.#read<string>("visibility_simple");
-    const tokens = this.#read<string>("visibility_tokens");
-    const timings = this.#read<string>("visibility_timings");
     return {
-      simple: simple === "" ? null : simple === "on",
-      tokens: tokens === "" ? null : tokens === "on",
-      timings: timings === "" ? null : timings === "on",
+      simple: this.#readFlag("visibility_simple"),
+      steps: this.#readFlag("visibility_steps"),
+      tokens: this.#readFlag("visibility_tokens"),
+      timings: this.#readFlag("visibility_timings"),
       thinking: this.#read<string>("visibility_thinking") || null,
       tool_use: this.#read<string>("visibility_tool_use") || null,
       file_change: this.#read<string>("visibility_file_change") || null,
@@ -126,9 +134,10 @@ class Settings {
   }
 
   set visibility(value: VisibilityPrefs) {
-    this.#write("visibility_simple", value.simple === null ? "" : value.simple ? "on" : "off");
-    this.#write("visibility_tokens", value.tokens === null ? "" : value.tokens ? "on" : "off");
-    this.#write("visibility_timings", value.timings === null ? "" : value.timings ? "on" : "off");
+    this.#writeFlag("visibility_simple", value.simple);
+    this.#writeFlag("visibility_steps", value.steps);
+    this.#writeFlag("visibility_tokens", value.tokens);
+    this.#writeFlag("visibility_timings", value.timings);
     this.#write("visibility_thinking", value.thinking ?? "");
     this.#write("visibility_tool_use", value.tool_use ?? "");
     this.#write("visibility_file_change", value.file_change ?? "");

@@ -53,7 +53,7 @@
   import { BAND_ID, type ModHost } from "$lib/screens/mods/modSurface.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { copyText } from "$lib/platform/clipboard";
-  import VisibilityDialog from "$lib/screens/settings/VisibilityDialog.svelte";
+  import VisibilityDialog, { flagOf, flagText } from "$lib/screens/settings/VisibilityDialog.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { MOD_BACKGROUND } from "$lib/design/backgrounds";
   import ComponentBlock from "./blocks/ComponentBlock.svelte";
@@ -639,6 +639,7 @@
             toolUse: chat.showToolUse,
             fileChange: chat.showFileChange,
             compact: chat.showCompact,
+            steps: chat.effectiveVisibility.steps,
           }}
           onAnswer={(requestId, optionId) => chat.answerInteraction(requestId, optionId)}
           onLoadOlder={() => chat.loadOlder()}
@@ -842,7 +843,7 @@
       onUltracode={(on) => chat.setUltracode(on)}
       onPermissionMode={pickPermission}
       onStreamTokens={(value) => chat.setStreamTokens(value)}
-      streamingSelected={chat.streamingOverride === null ? "" : chat.streamingOverride ? "on" : "off"}
+      streamingSelected={flagText(chat.streamingOverride)}
       simpleMode={chat.effectiveVisibility.simple}
       onVisibility={() => (visibilityOpen = true)}
       onQuickChat={() => (chat.sideOpen ? closeSide() : chat.openSideChat())}
@@ -920,36 +921,39 @@
   {@const remote = chat.serverVisibility}
   <VisibilityDialog
     server={{
-      simple: remote.simple ? "on" : "off",
+      simple: flagText(remote.simple),
+      steps: flagText(remote.steps),
       thinking: remote.thinking,
       toolUse: remote.tool_use,
       fileChange: remote.file_change,
       hooks: remote.hooks,
       notices: remote.notices,
       compact: remote.compact,
-      tokens: remote.tokens ? "on" : "off",
-      timings: remote.timings ? "on" : "off",
+      tokens: flagText(remote.tokens),
+      timings: flagText(remote.timings),
     }}
-    simple={local.simple === null ? "" : local.simple ? "on" : "off"}
+    simple={flagText(local.simple)}
+    steps={flagText(local.steps)}
     thinking={local.thinking ?? ""}
     toolUse={local.tool_use ?? ""}
     fileChange={local.file_change ?? ""}
     hooks={local.hooks ?? ""}
     notices={local.notices ?? ""}
     compact={local.compact ?? ""}
-    tokens={local.tokens === null ? "" : local.tokens ? "on" : "off"}
-    timings={local.timings === null ? "" : local.timings ? "on" : "off"}
+    tokens={flagText(local.tokens)}
+    timings={flagText(local.timings)}
     onConfirm={(values) => {
       tabs.applyVisibility({
-        simple: values.simple === "" ? null : values.simple === "on",
+        simple: flagOf(values.simple),
+        steps: flagOf(values.steps),
         thinking: values.thinking || null,
         tool_use: values.toolUse || null,
         file_change: values.fileChange || null,
         hooks: values.hooks || null,
         notices: values.notices || null,
         compact: values.compact || null,
-        tokens: values.tokens === "" ? null : values.tokens === "on",
-        timings: values.timings === "" ? null : values.timings === "on",
+        tokens: flagOf(values.tokens),
+        timings: flagOf(values.timings),
       });
       agentTabs.syncVisibility();
       visibilityOpen = false;

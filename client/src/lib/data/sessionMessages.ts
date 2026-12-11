@@ -50,6 +50,7 @@ export interface SessionMessage extends Pick<ChatMessage, MessageFields> {
   type: string | null;
   name: string | null;
   mcp: boolean;
+  standalone: boolean;
   index: number;
   parent: string | null;
 }
@@ -158,6 +159,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
         ? joined(text(raw, "event"), text(raw, "matcher"))
         : (text(raw, "name") ?? text(raw, "tool_name") ?? text(raw, "subagent_type")),
     mcp: raw.mcp === true,
+    standalone: raw.standalone === true,
     path: text(raw, "path"),
     interaction: type === "interaction" ? parseInteraction(raw) : null,
     diffLines:

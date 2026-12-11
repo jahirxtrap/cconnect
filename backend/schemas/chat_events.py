@@ -254,6 +254,7 @@ class ToolUse(Event):
     id: Optional[str] = None
     name: Optional[str] = None
     mcp: Optional[bool] = None
+    standalone: bool = False
     input: Optional[str] = None
     result: Optional[str] = None
     result_media: Optional[list[ResultMedia]] = None

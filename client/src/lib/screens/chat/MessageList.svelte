@@ -27,8 +27,9 @@
   import type { ReplyHandlers } from "./blocks/ReplyActions.svelte";
   import type { QuoteLinks } from "./blocks/ReplyQuote.svelte";
   import { rowSite } from "./blocks/rowSite";
+  import RunBlock from "./blocks/RunBlock.svelte";
   import StatusProgress from "./blocks/StatusProgress.svelte";
-  import { runSummary, toolRuns, type ToolRun } from "./toolRuns";
+  import { foldedRuns, runSummary, stepRuns, type ToolRun } from "./toolRuns";
 
   const PLACED_START = "";
   const PLACED_END = "\n";
@@ -40,6 +41,7 @@
     toolUse: string;
     fileChange: string;
     compact: string;
+    steps: boolean;
   }
 
   interface Props {
@@ -262,7 +264,7 @@
     return rows;
   });
 
-  const runs = $derived(mods?.state.surface ? toolRuns(visible) : []);
+  const runs = $derived(visibility.steps ? stepRuns(visible) : mods?.state.surface ? foldedRuns(visible) : []);
   const runOf = $derived(new Map(runs.flatMap((run) => run.members.map((id) => [id, run] as const))));
 
   const activeRun = $derived.by(() => {
@@ -274,25 +276,32 @@
 
   const runActive = (run: ToolRun) => run.id === activeRun;
 
+  const runRunning = (run: ToolRun) =>
+    runActive(run) || run.calls.some((call) => !!call.toolUseId && pendingToolIds.includes(call.toolUseId));
+
   const groupProps = (run: ToolRun) => ({
     calls: run.calls.map((call) => ({
       tool_use_id: call.toolUseId ?? String(call.id),
       tool: call.toolName ?? "",
       input: call.text,
       isRunning: !!call.toolUseId && pendingToolIds.includes(call.toolUseId),
-      isErrored: false,
+      isErrored: call.toolFailed,
       isInterrupted: false,
       ...(call.result === null || call.result === undefined ? {} : { output: call.result }),
     })),
     isActive: runActive(run),
-    isExpanded: true,
+    isExpanded: run.kind === "folded" || expansion.isOpen(run.anchor),
     isCallsOnly: true,
   });
 
-  const groupFolded = (run: ToolRun) => mods?.drawing("ToolGroup", run.id)?.props?.isExpanded === false;
+  const groupFolded = (run: ToolRun) =>
+    run.kind === "folded" && mods?.drawing("ToolGroup", run.id)?.props?.isExpanded === false;
 
   const groupHides = (run: ToolRun, id: number) =>
-    id !== run.anchor && (!!mods?.tree("ToolGroup", run.id) || (groupFolded(run) && !openGroups[run.id]));
+    id !== run.anchor &&
+    (run.kind !== "folded" || !!mods?.tree("ToolGroup", run.id) || (groupFolded(run) && !openGroups[run.id]));
+
+  const modGroup = (run: ToolRun) => !!mods && (run.kind === "steps" || run.kind === "folded");
 
   const rowTree = (item: ChatMessage | undefined) => {
     const site = item ? rowSite(item) : null;
@@ -469,6 +478,24 @@
   />
 {/snippet}
 
+{#snippet runBlock(run: ToolRun, index: number, separated: boolean)}
+  {@const before = visible[index - 1]?.role ?? null}
+  {@const last = visible.findIndex((member) => member.id === run.members.at(-1))}
+  <div
+    class="w-full"
+    style="padding-top: {separated ? NO_GAP : rowGap(before, 'tool', gapAbove(before, 'tool'), spacedAt(index))}; padding-bottom: {gapBelow(roleAfter(last))}"
+  >
+    <RunBlock
+      {run}
+      running={runRunning(run)}
+      expanded={expansion.isOpen(run.anchor)}
+      onToggle={() => scroller?.toggleBlock(run.anchor, expansion)}
+      labelMode={(role) => modeFor(role) === "label"}
+      {onSharedLink}
+    />
+  </div>
+{/snippet}
+
 <ChatScroller
   bind:this={scroller}
   bind:follow
@@ -497,7 +524,9 @@
           {#if separated}
             <ChatSeparator millis={dated ? (item.timestamp ?? 0) : null} onEarlier={earlier} loading={earlierLoading} />
           {/if}
-          {#if mods && run?.anchor === item.id}
+          {#if run?.anchor === item.id && !modGroup(run)}
+            {@render runBlock(run, index, separated)}
+          {:else if mods && run?.anchor === item.id}
             {#snippet group(shown: Record<string, unknown>)}
               {#if mods?.tree("ToolGroup", run.id)}
                 {#each run.members as id (id)}
@@ -506,6 +535,8 @@
                     {@render row(visible[at], at, at === index && separated)}
                   {/if}
                 {/each}
+              {:else if run.kind !== "folded"}
+                {@render runBlock(run, index, separated)}
               {:else if shown.isExpanded === false}
                 <Collapsible
                   label={runSummary(run)}

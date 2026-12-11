@@ -1,29 +1,39 @@
 import type { ChatMessage } from "$lib/data/chatModels";
 import { joined } from "$lib/data/format";
+import { toolHeadline } from "$lib/data/toolInput";
 import { plural } from "$lib/i18n/index.svelte";
 
-export type ToolRunKind = "reads" | "searches" | "listings";
+export type ToolRunKind = "steps" | "scripts" | "agents" | "folded";
 
-type CallKind = ToolRunKind | "commands" | "edits" | "tools";
+type CallKind = "reads" | "searches" | "listings" | "commands" | "edits" | "tools";
 
 export interface ToolRun {
   id: string;
+  kind: ToolRunKind;
   anchor: number;
   members: number[];
+  rows: ChatMessage[];
   calls: ChatMessage[];
 }
 
-const FOLDED: Record<string, ToolRunKind> = { Read: "reads", Grep: "searches", Glob: "searches", LS: "listings" };
-
-const COUNTED: Record<string, CallKind> = {
-  ...FOLDED,
-  Bash: "commands",
-  PowerShell: "commands",
+const NAMED: Record<string, CallKind> = {
+  Read: "reads",
+  Grep: "searches",
+  Glob: "searches",
+  Search: "searches",
+  LS: "listings",
   Edit: "edits",
   MultiEdit: "edits",
   Write: "edits",
   NotebookEdit: "edits",
 };
+
+const SHELLS = new Set(["Bash", "PowerShell", "Execute"]);
+const UNCOUNTED = new Set(["ToolSearch"]);
+const FOLDED = new Set(["Read", "Grep", "Glob", "LS"]);
+const SHELL_PARTS = /\s*(?:&&|\|\||[;|])\s*/;
+const LISTERS = new Set(["ls", "dir", "Get-ChildItem"]);
+const READERS = new Set(["cat", "head", "tail", "Get-Content"]);
 
 const KIND_LABELS: Record<CallKind, string> = {
   reads: "TOOL_GROUP_READS",
@@ -34,56 +44,96 @@ const KIND_LABELS: Record<CallKind, string> = {
   tools: "TOOL_GROUP_TOOLS",
 };
 
-const kindOf = (call: ChatMessage): CallKind =>
-  call.role === "file_change" ? "edits" : (call.toolName && COUNTED[call.toolName]) || "tools";
+const shellKind = (command: string): CallKind => {
+  const programs = command.split(SHELL_PARTS).map((part) => part.trim().split(/\s+/)[0]);
+  if (programs.every((program) => LISTERS.has(program))) return "listings";
+  if (programs.every((program) => READERS.has(program))) return "reads";
+  return "commands";
+};
+
+const kindOf = (call: ChatMessage): CallKind | null => {
+  if (call.role === "file_change") return "edits";
+  const name = call.toolName ?? "";
+  if (UNCOUNTED.has(name)) return null;
+  if (SHELLS.has(name)) return shellKind(toolHeadline(call.text).text);
+  return NAMED[name] ?? "tools";
+};
+
+const isCall = (message: ChatMessage) => message.role === "tool" || message.role === "file_change";
+
+const stepKind = (message: ChatMessage): ToolRunKind | null => {
+  if (message.role === "program") return "scripts";
+  if (message.role === "agent") return "agents";
+  return message.role === "tool" && !message.toolStandalone && kindOf(message) !== "edits" ? "steps" : null;
+};
 
 const foldedKind = (message: ChatMessage): ToolRunKind | null =>
-  message.role === "tool" && message.toolName ? (FOLDED[message.toolName] ?? null) : null;
+  message.role === "tool" && FOLDED.has(message.toolName ?? "") ? "folded" : null;
 
-const runOf = (members: ChatMessage[]): ToolRun => {
-  const calls = members.filter((member) => member.role === "tool");
+const counted = (kind: ToolRunKind, rows: ChatMessage[]) => {
+  if (kind === "agents") return rows.filter((row) => row.role === "agent").length > 1;
+  if (kind === "scripts") return rows.some((row) => row.role === "program");
+  return rows.some((row) => row.role === "tool" && kindOf(row) !== null);
+};
+
+const runOf = (kind: ToolRunKind, rows: ChatMessage[]): ToolRun => {
+  const calls = rows.filter((row) => row.role !== "thinking" && row.role !== "tool_result");
+  const first = calls[0];
   return {
-    id: `group:${calls[0].toolUseId ?? calls[0].id}`,
-    anchor: members[0].id,
-    members: members.map((member) => member.id),
+    id: `group:${first.toolUseId ?? first.id}`,
+    kind,
+    anchor: rows[0].id,
+    members: rows.map((row) => row.id),
+    rows,
     calls,
   };
 };
 
-export const toolRuns = (messages: ChatMessage[]): ToolRun[] => {
+const runsOf = (messages: ChatMessage[], kindFor: (message: ChatMessage) => ToolRunKind | null, thinkingJoins: boolean): ToolRun[] => {
   const runs: ToolRun[] = [];
-  let current: ChatMessage[] = [];
+  let kind: ToolRunKind | null = null;
+  let rows: ChatMessage[] = [];
   let between: ChatMessage[] = [];
   const close = () => {
-    if (current.length) runs.push(runOf(current));
-    current = [];
-    between = [];
+    if (kind && counted(kind, rows)) runs.push(runOf(kind, rows));
+    kind = null;
+    rows = [];
   };
   for (const message of messages) {
-    if (foldedKind(message)) {
-      current.push(...between, message);
+    const joins = kindFor(message);
+    if (joins) {
+      if (joins !== kind || (joins === "agents" && between.length)) close();
+      if (joins !== "agents" && (rows.length || thinkingJoins)) rows.push(...between);
       between = [];
-    } else if (message.role === "thinking" && current.length) {
+      kind = joins;
+      rows.push(message);
+    } else if (message.role === "thinking") {
       between.push(message);
-    } else if (message.role === "tool_result" && current.some((call) => call.toolUseId === message.toolUseId)) {
-      current.push(...between, message);
+    } else if (message.role === "tool_result" && rows.some((row) => row.toolUseId === message.toolUseId)) {
+      rows.push(...between, message);
       between = [];
     } else {
       close();
+      between = [];
     }
   }
+  if (thinkingJoins && kind !== "agents") rows.push(...between);
   close();
   return runs;
 };
 
+export const stepRuns = (messages: ChatMessage[]): ToolRun[] => runsOf(messages, stepKind, true);
+
+export const foldedRuns = (messages: ChatMessage[]): ToolRun[] => runsOf(messages, foldedKind, false);
+
 export const callSummary = (calls: ChatMessage[]): string => {
   const counts = new Map<CallKind, number>();
   for (const call of calls) {
-    if (call.role !== "tool" && call.role !== "file_change") continue;
-    const kind = kindOf(call);
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    const kind = isCall(call) ? kindOf(call) : null;
+    if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
   return joined(...[...counts].map(([kind, count]) => plural(KIND_LABELS[kind], count, count)));
 };
 
-export const runSummary = (run: ToolRun): string => callSummary(run.calls);
+export const runSummary = (run: ToolRun): string =>
+  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.calls);

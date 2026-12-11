@@ -58,7 +58,7 @@
   const isExpanded = $derived(expanded ?? localExpanded);
   const opaqueHead = $derived(sticky && isExpanded && windowBackdrop.shown);
 
-  const summary = $derived(isExpanded ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
+  const summary = $derived(isExpanded && label ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 
   const toggle = () => {
     if (onToggle) onToggle();

@@ -3,6 +3,7 @@
   import type { ResultMedia } from "$lib/data/chatModels";
   import { slowDuration } from "$lib/data/format";
   import { previewKindOf } from "$lib/data/previewKind";
+  import { toolHeadline } from "$lib/data/toolInput";
   import { gridHeight } from "$lib/ui/gridHeight";
   import { t } from "$lib/i18n/index.svelte";
   import CconnectBlockView from "$lib/ui/CconnectBlockView.svelte";
@@ -49,12 +50,9 @@
     onImageMenu = null,
   }: Props = $props();
 
-  const FIELD_PREFIX = /^([\w-]+):\s*/;
-  const PATH_FIELDS = new Set(["file_path", "path", "notebook_path"]);
-
-  const firstLine = $derived(input.split("\n").find((line) => line.trim()) ?? "");
-  const headline = $derived(firstLine.replace(FIELD_PREFIX, ""));
-  const headlinePath = $derived(PATH_FIELDS.has(firstLine.match(FIELD_PREFIX)?.[1] ?? ""));
+  const headed = $derived(toolHeadline(input));
+  const headline = $derived(headed.text);
+  const headlinePath = $derived(headed.path);
 
   const empty = $derived(!input.trim() && !result?.trim() && !media?.length);
   const readName = $derived(headlinePath ? (headline.split(/[\\/]/).pop() ?? "") : "");

@@ -52,6 +52,7 @@ SHARE_FILES = Definition(
     },
     eager=True,
     terminal=_terminal,
+    standalone=True,
 )
 
 

@@ -100,6 +100,7 @@ export type ServerEvent =
       id: string | null;
       name: string | null;
       mcp: boolean;
+      standalone: boolean;
       input: string | null;
       result: string | null;
       ms: number | null;
@@ -850,6 +851,7 @@ export class ChatSocket {
           id: event.id ?? null,
           name: event.name ?? null,
           mcp: event.mcp === true,
+          standalone: event.standalone === true,
           input: event.input ?? null,
           result: event.result ?? null,
           ms: event.ms ?? null,

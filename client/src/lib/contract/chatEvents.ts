@@ -283,6 +283,7 @@ export interface ToolUse {
   id?: string | null;
   name?: string | null;
   mcp?: boolean | null;
+  standalone?: boolean;
   input?: string | null;
   result?: string | null;
   result_media?: ResultMedia[] | null;

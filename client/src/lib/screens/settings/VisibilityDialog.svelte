@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  export const flagText = (value: boolean | null): string => (value === null ? "" : value ? "on" : "off");
+
+  export const flagOf = (text: string): boolean | null => (text === "" ? null : text === "on");
+</script>
+
 <script lang="ts">
   import { untrack } from "svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -8,6 +14,7 @@
 
   interface Visibility {
     simple: string;
+    steps: string;
     thinking: string;
     toolUse: string;
     fileChange: string;
@@ -27,6 +34,7 @@
 
   const {
     simple,
+    steps,
     thinking,
     toolUse,
     fileChange,
@@ -55,9 +63,13 @@
   const two = withServer([FULL, LABEL]);
   const fullOrOff = withServer([FULL, OFF]);
   const onOff = withServer([ON, NO]);
+  const stepModes = withServer([
+    { value: "on", label: t("STEPS_GROUPED") },
+    { value: "off", label: t("STEPS_EACH") },
+  ]);
 
   let values = $state<Visibility>(
-    untrack(() => ({ simple, thinking, toolUse, fileChange, hooks, notices, compact, tokens, timings })),
+    untrack(() => ({ simple, steps, thinking, toolUse, fileChange, hooks, notices, compact, tokens, timings })),
   );
 
   const isSimple = $derived((values.simple || server?.simple) === "on");
@@ -92,7 +104,15 @@
       />
     {/if}
     <SelectField
-      label={t("THINKING")}
+      label={t("STEPS")}
+      selected={values.steps}
+      shown={isSimple ? null : inherited(stepModes, values.steps, server?.steps ?? "")}
+      options={stepModes}
+      enabled={!isSimple}
+      onSelect={(value) => (values = { ...values, steps: value })}
+    />
+    <SelectField
+      label={t("THOUGHT")}
       selected={isSimple ? "off" : values.thinking}
       shown={isSimple ? null : inherited(three, values.thinking, server?.thinking ?? "")}
       options={three}

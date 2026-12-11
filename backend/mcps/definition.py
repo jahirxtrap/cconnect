@@ -12,6 +12,7 @@ class Definition:
     eager: bool = False
     guide: bool = False
     terminal: Optional[Callable[[dict, str, str], Optional[str]]] = None
+    standalone: bool = False
 
     def __call__(self, handler: Callable[[dict], Awaitable[dict]]) -> SdkMcpTool:
         return tool(self.name, self.description, self.schema)(handler)

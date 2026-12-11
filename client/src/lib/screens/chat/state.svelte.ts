@@ -98,6 +98,7 @@ const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   text: event.input ?? "",
   toolName: event.name,
   toolMcp: event.mcp,
+  toolStandalone: event.standalone,
   toolUseId: event.id,
   result: event.result,
   query: event.query,
@@ -130,6 +131,7 @@ const compactOf = ({ trigger, preTokens, postTokens, summary }: CompactData): Co
 
 interface Effective {
   simple: boolean;
+  steps: boolean;
   tokens: boolean;
   timings: boolean;
   thinking: string;
@@ -324,6 +326,7 @@ export class ChatState {
   streamTokens = $state(true);
   serverVisibility = $state<Effective>({
     simple: false,
+    steps: true,
     tokens: false,
     timings: false,
     thinking: "full",
@@ -340,6 +343,7 @@ export class ChatState {
     const simple = local.simple ?? server.simple;
     const merged = {
       simple,
+      steps: local.steps ?? server.steps,
       tokens: local.tokens ?? server.tokens,
       timings: local.timings ?? server.timings,
       thinking: local.thinking ?? server.thinking,
@@ -2143,6 +2147,7 @@ export class ChatState {
       this.list?.applySettings(snapshot);
       this.serverVisibility = {
         simple: snapshot.simpleMode,
+        steps: snapshot.groupSteps,
         tokens: snapshot.showTokens,
         timings: snapshot.showToolTime,
         thinking: snapshot.showThinking,
@@ -2469,6 +2474,7 @@ export class ChatState {
         text: item.text,
         toolName: item.name,
         toolMcp: item.mcp,
+        toolStandalone: item.standalone,
         toolUseId: item.toolUseId,
         path: item.path,
         interaction: item.interaction,

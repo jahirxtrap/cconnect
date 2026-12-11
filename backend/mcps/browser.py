@@ -33,6 +33,7 @@ BROWSER_SCREENSHOT = Definition(
     "A picture of what the browser panel shows right now. Use it when the layout matters:"
     " checking a design, confirming a page rendered, seeing why something looks wrong."
     " For reading text, browser_read costs far less.",
+    standalone=True,
 )
 
 BROWSER_READ = Definition(

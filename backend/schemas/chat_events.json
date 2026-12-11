@@ -8463,6 +8463,10 @@
           ],
           "default": null
         },
+        "standalone": {
+          "default": false,
+          "type": "boolean"
+        },
         "input": {
           "anyOf": [
             {
