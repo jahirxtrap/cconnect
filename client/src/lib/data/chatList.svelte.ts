@@ -53,7 +53,10 @@ export class ChatListStore {
   settingsReady = $state(false);
   settingsRevision = $state(0);
 
+  simpleMode = $state(false);
+
   #local = new Set<string>();
+  #told = "";
 
   #socket: ReconnectingSocket;
   #settings: ReturnType<typeof createSettingsApi>;
@@ -68,11 +71,14 @@ export class ChatListStore {
       {
         onOpen: () => {
           this.connected = true;
-          this.tell(presenceFor(profileKey(profile)));
+          this.#told = "";
+          this.tell(presenceFor(profileKey(profile), this));
+          linked.set(profileKey(profile), this);
         },
         onMessage: (message) => this.#apply(message),
         onDrop: () => {
           this.connected = false;
+          linked.delete(profileKey(profile));
           this.drops++;
           this.clients = [];
           this.sessions = this.sessions.map((item) =>
@@ -94,9 +100,13 @@ export class ChatListStore {
 
   close() {
     this.#socket.close();
+    linked.delete(profileKey(this.#profile));
   }
 
   tell(presence: Presence) {
+    const told = JSON.stringify(presence);
+    if (told === this.#told) return;
+    this.#told = told;
     this.#socket.send({ type: PRESENCE, ...presence });
   }
 
@@ -108,6 +118,7 @@ export class ChatListStore {
 
   applySettings(snapshot: SettingsSnapshot) {
     this.chatOrder = snapshot.chatOrder;
+    this.simpleMode = snapshot.simpleMode;
     this.defaultCategory = snapshot.defaultCategory;
     this.trashEnabled = snapshot.trashEnabled;
   }
@@ -281,13 +292,27 @@ export class ChatListStore {
 }
 
 const stores = new Map<string, ChatListStore>();
+const linked = new SvelteMap<string, ChatListStore>();
 const holders = new SvelteMap<string, number>();
 const PRESENCE = "presence";
 
-interface Presence {
+export interface ChatActivity {
+  chats: number;
+  working: number;
+  models: string[];
+}
+
+interface Presence extends Partial<ChatActivity> {
   environment: string | null;
   project: string | null;
+  simple: boolean;
 }
+
+let activityOf = $state.raw<((key: string) => ChatActivity) | null>(null);
+
+export const followActivity = (source: (key: string) => ChatActivity) => {
+  activityOf = source;
+};
 
 const locks = () => ({
   owner: profileKey(backend.active),
@@ -295,15 +320,17 @@ const locks = () => ({
   project: settings.lockedProject || null,
 });
 
-const presenceFor = (key: string, now = locks()): Presence => ({
+const presenceFor = (key: string, list: ChatListStore, now = locks()): Presence => ({
   environment: now.environment,
   project: key === now.owner ? now.project : null,
+  simple: settings.visibility.simple ?? list.simpleMode,
+  ...activityOf?.(key),
 });
 
 $effect.root(() => {
   $effect(() => {
     const now = locks();
-    for (const [key, list] of stores) list.tell(presenceFor(key, now));
+    for (const [key, list] of linked) list.tell(presenceFor(key, list, now));
   });
   $effect(() => {
     const saved = new Set(backend.environments.map(profileKey));

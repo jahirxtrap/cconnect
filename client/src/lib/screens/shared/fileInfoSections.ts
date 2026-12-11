@@ -2,16 +2,7 @@ import { formatDecimal, formatSize, formatUnit } from "$lib/data/format";
 import { formatDateTime, formatMediaTime, MILLIS_PER_SECOND, parseIsoMillis } from "$lib/data/time";
 import { plural, t } from "$lib/i18n/index.svelte";
 import type { AudioStream, FileInfo, ImageInfo, MediaInfo, MediaTag, PdfInfo, VideoStream } from "$lib/services/fileInfo";
-
-export interface InfoLine {
-  label: string;
-  value: string;
-}
-
-export interface InfoSection {
-  title: string;
-  lines: InfoLine[];
-}
+import { line, section, type InfoSection } from "$lib/ui/infoSections";
 
 const BITS_PER_KILOBIT = 1000;
 const HERTZ_PER_KILOHERTZ = 1000;
@@ -30,13 +21,6 @@ const TAG_LABELS: Record<MediaTag, string> = {
   composer: "FILE_INFO_COMPOSER",
 };
 
-const line = (key: string, value: string | number | null | undefined): InfoLine[] =>
-  value === null || value === undefined || value === "" ? [] : [{ label: t(key), value: String(value) }];
-
-const section = (key: string, lines: InfoLine[][]): InfoSection[] => {
-  const flat = lines.flat();
-  return flat.length ? [{ title: t(key), lines: flat }] : [];
-};
 
 const isoDate = (value: string | null) => {
   const millis = value ? parseIsoMillis(value) : null;

@@ -4,8 +4,7 @@
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog, { DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
-  import InfoRow from "$lib/ui/InfoRow.svelte";
-  import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
+  import InfoSections from "$lib/ui/InfoSections.svelte";
   import { fileInfoSections } from "./fileInfoSections";
 
   interface Props {
@@ -40,14 +39,6 @@
   {#if !info}
     <EmptyState loading={info === undefined} text={t("FILE_INFO_UNAVAILABLE")} class={DIALOG_STATE_CLASS} />
   {:else}
-    <div class="flex flex-col gap-1 pb-1">
-      {#each sections as group (group.title)}
-        <SettingsGroup label={group.title}>
-          {#each group.lines as entry (entry.label)}
-            <InfoRow label={entry.label} value={entry.value} class="selectable px-3" />
-          {/each}
-        </SettingsGroup>
-      {/each}
-    </div>
+    <InfoSections {sections} />
   {/if}
 </CompactDialog>

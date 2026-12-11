@@ -47,7 +47,7 @@ async def list_ws(ws: WebSocket):
             except ValueError:
                 continue
             if isinstance(said, dict) and said.get("type") == PRESENCE:
-                clients.describe(client, said.get("environment"), said.get("project"))
+                clients.describe(client, said)
     except WebSocketDisconnect:
         pass
     except Exception as exc:

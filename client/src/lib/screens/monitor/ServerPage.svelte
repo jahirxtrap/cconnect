@@ -22,8 +22,9 @@
   import ServerDot from "$lib/ui/ServerDot.svelte";
   import { viewportScrollbar } from "$lib/ui/scrollbar";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
-  import StatusDot from "$lib/ui/StatusDot.svelte";
   import TrailingIcon from "$lib/ui/TrailingIcon.svelte";
+  import { clientTitle } from "./clientDetails";
+  import ClientDetailsDialog from "./ClientDetailsDialog.svelte";
   import { ERROR_LEVELS, monitor } from "./monitor.svelte";
 
   interface Props {
@@ -40,6 +41,8 @@
     const project = list?.projects.find((item) => item.projectKey === projectKey);
     return project ? projectLabel(project) : projectKey;
   };
+  let detail = $state<ConnectedClient | null>(null);
+  const shownDetail = $derived(detail && (clients.find((client) => client.id !== null && client.id === detail?.id) ?? detail));
   const modeKey = $derived(version?.exposeMode ? RUN_MODE_LABELS[version.exposeMode] : undefined);
   const errors = $derived(monitor.logs.filter((entry) => ERROR_LEVELS.has(entry.level)).length);
 
@@ -84,20 +87,11 @@
       {#each clients as client}
         <PreferenceRow
           icon={clientIcon(client)}
-          title={joined(client.name ?? t("SERVER_CLIENT_UNKNOWN"), client.id === CLIENT_ID && t("SERVER_CLIENT_THIS"))}
+          title={clientTitle(client)}
           accent={client.id === CLIENT_ID}
-          summary={joined(
-            client.version,
-            client.address,
-            formatRecent(client.since),
-            client.environment && t("SERVER_CLIENT_ENVIRONMENT_LOCKED", client.environment),
-            client.project && t("SERVER_CLIENT_PROJECT_LOCKED", projectName(client.project)),
-          )}
-        >
-          {#snippet trailing()}
-            <StatusDot class="bg-green" box={20} />
-          {/snippet}
-        </PreferenceRow>
+          summary={joined(client.version, formatRecent(client.since))}
+          onclick={() => (detail = client)}
+        />
       {/each}
     </SettingsGroup>
   {/if}
@@ -115,3 +109,7 @@
     </PreferenceRow>
   </SettingsGroup>
 </div>
+
+{#if shownDetail}
+  <ClientDetailsDialog client={shownDetail} {projectName} onDismiss={() => (detail = null)} />
+{/if}

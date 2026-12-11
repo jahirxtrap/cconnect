@@ -2,6 +2,8 @@ import { APP_VERSION } from "./build";
 import { MILLIS_PER_SECOND } from "./time";
 import { platformName, systemName, type SystemName } from "$lib/platform";
 
+export type ClientNetwork = "same" | "tailnet" | "lan" | "internet";
+
 export interface ConnectedClient {
   id: string | null;
   web: boolean;
@@ -9,10 +11,19 @@ export interface ConnectedClient {
   name: string | null;
   version: string | null;
   address: string;
+  network: ClientNetwork | null;
   since: number;
   environment: string | null;
   project: string | null;
+  chats: number | null;
+  working: number | null;
+  models: string[];
+  simple: boolean | null;
 }
+
+const NETWORKS: readonly ClientNetwork[] = ["same", "tailnet", "lan", "internet"];
+
+const countOf = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
 export const CLIENT_ID = crypto.randomUUID();
 
@@ -29,7 +40,12 @@ export const parseClients = (raw: unknown): ConnectedClient[] =>
     name: typeof client.name === "string" ? client.name : null,
     version: typeof client.version === "string" ? client.version : null,
     address: String(client.address ?? ""),
+    network: NETWORKS.find((network) => network === client.network) ?? null,
     since: Number(client.since ?? 0) * MILLIS_PER_SECOND,
     environment: typeof client.environment === "string" ? client.environment : null,
     project: typeof client.project === "string" ? client.project : null,
+    chats: countOf(client.chats),
+    working: countOf(client.working),
+    models: Array.isArray(client.models) ? client.models.filter((model): model is string => typeof model === "string") : [],
+    simple: typeof client.simple === "boolean" ? client.simple : null,
   }));

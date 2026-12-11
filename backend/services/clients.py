@@ -21,6 +21,14 @@ BROWSERS = (
 
 _TOKEN = re.compile(r"^[\w.+-]{1,64}$")
 LABEL_LIMIT = 200
+COUNT_LIMIT = 10_000
+MODELS_LIMIT = 20
+
+TAILNETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+NETWORK_SAME = "same"
+NETWORK_TAILNET = "tailnet"
+NETWORK_LAN = "lan"
+NETWORK_INTERNET = "internet"
 
 _connected: dict[int, dict] = {}
 _keys = itertools.count(1)
@@ -38,6 +46,21 @@ def _address(ws: WebSocket) -> str:
     except ValueError:
         behind_proxy = False
     return forwarded if forwarded and behind_proxy else peer
+
+
+def _network(address: str) -> str | None:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return None
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip.is_loopback:
+        return NETWORK_SAME
+    if any(ip in network for network in TAILNETS):
+        return NETWORK_TAILNET
+    if ip.is_private or ip.is_link_local:
+        return NETWORK_LAN
+    return NETWORK_INTERNET
 
 
 def _browser(agent: str) -> str | None:
@@ -66,34 +89,56 @@ def connect(ws: WebSocket) -> int:
     system = query.get("system") if query.get("system") in SYSTEM_NAMES else None
     web = query.get("platform") == WEB
     key = next(_keys)
+    address = _address(ws)
     _connected[key] = {
         "id": _token(query.get("client")),
         "web": web,
         "system": system,
         "name": _name(web, system, ws.headers.get("user-agent", "")),
         "version": _token(query.get("version")),
-        "address": _address(ws),
+        "address": address,
+        "network": _network(address),
         "since": int(time.time()),
-        "environment": None,
-        "project": None,
+        **_presence({}),
     }
     _announce()
     return key
 
 
-def describe(key: int, environment: object, project: object) -> None:
-    """Keep what the app has locked, its environment's name and its project key, as the app reports them."""
+def describe(key: int, said: dict) -> None:
+    """Keep what the app reports of itself: what it has locked and what its chats are doing."""
     client = _connected.get(key)
     if client is None:
         return
-    locked = {"environment": _label(environment), "project": _label(project)}
-    if any(client.get(field) != value for field, value in locked.items()):
-        client.update(locked)
+    told = _presence(said)
+    if any(client.get(field) != value for field, value in told.items()):
+        client.update(told)
         _announce()
+
+
+def _presence(said: dict) -> dict:
+    simple = said.get("simple")
+    return {
+        "environment": _label(said.get("environment")),
+        "project": _label(said.get("project")),
+        "chats": _count(said.get("chats")),
+        "working": _count(said.get("working")),
+        "models": _labels(said.get("models")),
+        "simple": simple if isinstance(simple, bool) else None,
+    }
 
 
 def _label(value: object) -> str | None:
     return value.strip()[:LABEL_LIMIT] or None if isinstance(value, str) else None
+
+
+def _count(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= COUNT_LIMIT else None
+
+
+def _labels(value: object) -> list[str]:
+    labels = [label for label in map(_label, value if isinstance(value, list) else []) if label]
+    return list(dict.fromkeys(labels))[:MODELS_LIMIT]
 
 
 def disconnect(key: int) -> None:

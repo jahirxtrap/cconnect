@@ -556,6 +556,7 @@ export class ChatState {
   readonly visibleQueue = $derived(this.queueView.filter((item) => !this.#silent.has(item.id)));
 
   readonly effectiveModel = $derived(this.modelOverride || this.model);
+  readonly modelName = $derived(optionLabel(this.capabilities?.models, this.effectiveModel));
   readonly effectiveEffort = $derived(this.effortOverride || this.effort);
   readonly effectiveUltracode = $derived(this.ultracodeOverride ?? this.ultracode);
   readonly effectiveAccount = $derived(this.accountOverride || this.account);

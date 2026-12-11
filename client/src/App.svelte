@@ -24,6 +24,7 @@
   import { desktop } from "$lib/platform/desktop.svelte";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { watchPresence } from "$lib/platform/discordPresence.svelte";
+  import { reportActivity } from "$lib/screens/chat/appActivity.svelte";
   import { mirrorNativeCopy } from "$lib/platform/clipboard";
   import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts, type ShortcutScope } from "$lib/platform/shortcuts.svelte";
@@ -173,6 +174,7 @@
   });
 
   watchPresence();
+  reportActivity();
 </script>
 
 <svelte:window

@@ -3,6 +3,7 @@ import { joined } from "$lib/data/format";
 import { settings } from "$lib/data/settings.svelte";
 import { plural, t } from "$lib/i18n/index.svelte";
 import { isDesktop } from "$lib/platform";
+import { runningTabs } from "$lib/screens/chat/appActivity.svelte";
 import { panes } from "$lib/screens/chat/panes.svelte";
 import { tabs } from "$lib/screens/chat/tabs.svelte";
 import { backend } from "$lib/services/backend.svelte";
@@ -31,7 +32,7 @@ export function presenceLines(): Lines | null {
   const prefs = settings.discord;
   if (!prefs.enabled) return null;
 
-  const running = tabs.list.filter((tab) => tabs.running(tab));
+  const running = runningTabs();
   const tab = panes.focusedTab ?? null;
   const chat = tab ? tabs.stateFor(tab) : null;
   const stage: Stage = running.length ? "working" : chat?.activity === "waiting" ? "waiting" : "idle";
@@ -47,10 +48,7 @@ export function presenceLines(): Lines | null {
     const name = backend.find(tab?.environmentId ?? null)?.name;
     if (name) pieces.push(name);
   }
-  const model = chat?.effectiveModel;
-  if (prefs.model && model) {
-    pieces.push(chat?.capabilities?.models.find((item) => item.id === model)?.label ?? model);
-  }
+  if (prefs.model && chat?.modelName) pieces.push(chat.modelName);
 
   return {
     details,
@@ -105,7 +103,7 @@ export function watchPresence() {
 
   $effect(() => {
     if (!settings.discord.enabled) return;
-    const busy = tabs.list.some((tab) => tabs.running(tab));
+    const busy = runningTabs().length > 0;
     if (busy && startedAt === null) startedAt = Date.now();
     if (!busy) startedAt = null;
   });
