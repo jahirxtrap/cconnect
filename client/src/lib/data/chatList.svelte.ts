@@ -51,6 +51,7 @@ export class ChatListStore {
   defaultCategory = $state("");
   trashEnabled = $state(false);
   settingsReady = $state(false);
+  settingsRevision = $state(0);
 
   #local = new Set<string>();
 
@@ -259,6 +260,7 @@ export class ChatListStore {
         const snapshot = parseSettings((message.settings as SettingsWire) ?? {});
         this.applySettings(snapshot);
         serverSettings.adopt(this.#profile, snapshot);
+        this.settingsRevision += 1;
         break;
       }
       case "plugin_updates":

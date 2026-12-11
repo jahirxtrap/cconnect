@@ -8,8 +8,6 @@ from core import cli_manager
 from core.config import (
     SERVER_VERSION,
     COLORS,
-    DEFAULT_EFFORT,
-    DEFAULT_PERMISSION_MODE,
     PERMISSION_LABELS,
     REQUEST_LIMIT_BYTES,
     SHARED_SCHEME,
@@ -59,8 +57,8 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
         ],
         "mcp_tools": mcps.tool_specs(client),
         "defaults": {
-            "permission_mode": resolve_permission_mode(DEFAULT_PERMISSION_MODE, account),
-            "effort": DEFAULT_EFFORT,
+            "permission_mode": resolve_permission_mode(settings_store.get("permission_mode"), account),
+            "effort": settings_store.get("effort"),
             "model": cli_info.listed_model(listed, settings_store.get("model")),
             "account": accounts.default_account({a["id"] for a in account_list}),
             "partial": False,

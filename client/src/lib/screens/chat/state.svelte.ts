@@ -1,4 +1,4 @@
-import { tick } from "svelte";
+import { tick, untrack } from "svelte";
 import type { ApiRetry } from "$lib/data/apiRetry";
 import { chatListFor, holdChatList } from "$lib/data/chatList.svelte";
 import { formatTokens, joined } from "$lib/data/format";
@@ -631,6 +631,9 @@ export class ChatState {
     this.#loadOverrides(context.overrides);
     this.#connect();
     $effect(() => holdChatList(this.environment));
+    $effect(() => {
+      if (this.list?.settingsRevision) untrack(() => void this.refreshServerInfo());
+    });
   }
 
   dispose() {
