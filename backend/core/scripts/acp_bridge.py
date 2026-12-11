@@ -78,7 +78,7 @@ def report() -> None:
             pass
 
 
-def context(params: dict) -> dict:
+def context(params: dict, method: str) -> dict:
     with lock:
         caps = state["caps"]
     served = spec["mcp"]["http" if (caps.get("mcpCapabilities") or {}).get("http") else "stdio"]
@@ -86,6 +86,9 @@ def context(params: dict) -> dict:
     added = {"mcpServers": [*servers, served]}
     if spec["system"] and (caps.get("sessionCapabilities") or {}).get("systemPrompt") is not None and "systemPrompt" not in params:
         added["systemPrompt"] = {"mode": "append", "content": [{"type": "text", "text": spec["system"]}]}
+    meta = spec["meta"].get("_meta")
+    if meta and method != NEW:
+        added["_meta"] = {**(params.get("_meta") or {}), **meta}
     return {**params, **added}
 
 
@@ -115,14 +118,14 @@ def session_call(message: dict, method: str, rid, params: dict) -> None:
             pending[rid] = (reopen, target, message)
             state["holding"] = target
         params = {key: value for key, value in params.items() if key != "sessionId"}
-        to_agent_line(encode({"jsonrpc": "2.0", "id": rid, "method": reopen, "params": context({**params, "sessionId": target})}))
+        to_agent_line(encode({"jsonrpc": "2.0", "id": rid, "method": reopen, "params": context({**params, "sessionId": target}, reopen)}))
         return
     sid = params.get("sessionId")
     fresh = method == NEW and current is None
     if fresh or (method in (LOAD, RESUME) and (sid == current or (current is None and sid == target))):
         with lock:
             pending[rid] = (method, sid, None)
-        to_agent_line(encode({**message, "params": context(params)}))
+        to_agent_line(encode({**message, "params": context(params, method)}))
         return
     refuse(rid)
 
@@ -187,7 +190,7 @@ def answered(entry: tuple, message: dict, rid) -> bool:
             state["target"] = None
             pending[rid] = (NEW, None, None)
         params = {key: value for key, value in (original.get("params") or {}).items() if key != "sessionId"}
-        to_agent_line(encode({**original, "params": context(params)}))
+        to_agent_line(encode({**original, "params": context(params, NEW)}))
         return True
     to_client_line(encode({"jsonrpc": "2.0", "id": rid, "result": {**result, "sessionId": sid}}))
     for line in waiting:

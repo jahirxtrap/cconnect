@@ -30,9 +30,9 @@ TOOL_CALL = "tool_call"
 TOOL_UPDATE = "tool_call_update"
 COMPLETED = "completed"
 TEXT = "text"
+RESOURCE = "resource"
+MARKDOWN = "text/markdown"
 OWN_TOOL = re.compile(rf"{mcps.SERVER}(?:__|_|\.|/|: ?| - )([a-z][a-z0-9_]*)", re.IGNORECASE)
-MARKDOWN_LINK = re.compile(r"(?<!\\)\[([^\]\n]+)\]\(([^)\s]+)\)")
-MARKDOWN_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 LOOPBACK = ("127.0.0.1", "::1")
 REFUSED = 1008
 
@@ -119,8 +119,8 @@ class _Session:
         markdown = mcps.terminal_markdown(tool, args, _result_text(update), sessions.project_key_for(self.line.connection.cwd))
         if not markdown:
             return update
-        plain = MARKDOWN_ESCAPE.sub(r"\1", MARKDOWN_LINK.sub(lambda link: f"{link.group(1)} ({link.group(2)})", markdown))
-        return {**update, "content": [{"type": "content", "content": {"type": TEXT, "text": plain}}]}
+        resource = {"uri": f"{mcps.SERVER}:{call}", "mimeType": MARKDOWN, "text": markdown}
+        return {**update, "content": [{"type": "content", "content": {"type": RESOURCE, "resource": resource}}]}
 
     async def flush(self) -> None:
         rest = self.blocks.flush()

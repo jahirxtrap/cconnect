@@ -13,7 +13,7 @@ from core.config import cli_permission_mode
 from core.db import Session
 from core.models import AgentDefaults, AgentKnownSession, AgentSessionTitle
 from mcps.shared_files import listing
-from services import acp_events, agents, attachments, claude_runtime, elicitation, event_rows, files, providers, settings_store, shared, terminal
+from services import acp_events, agents, attachments, claude_runtime, cli_settings, elicitation, event_rows, files, providers, settings_store, shared, terminal
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
@@ -177,6 +177,13 @@ def wanted_mode(permission_mode: Optional[str]) -> Optional[str]:
     """The mode a new agent session starts in, by id: CConnect's permission mode for new chats."""
     requested = permission_mode or settings_store.get("permission_mode")
     return cli_permission_mode(requested) if requested else None
+
+
+def session_meta() -> dict:
+    """The Claude Code settings an agent session needs to resume this machine's chats."""
+    if not cli_settings.get("code_mode"):
+        return {}
+    return {"_meta": {"claudeCode": {"options": {"settings": {"env": {cli_settings.CODE_MODE_VAR: "1"}}}}}}
 
 
 def remembered_choices(agent_id: str) -> dict[str, Any]:
@@ -453,7 +460,7 @@ class AgentSession:
     async def _attach(self, connection: AgentConnection, session_id: str, replay: bool) -> None:
         self.session_id = session_id
         connection.bind(session_id, self)
-        params = {"sessionId": session_id, "cwd": self.cwd, **await self._context(connection)}
+        params = {"sessionId": session_id, "cwd": self.cwd, **await self._context(connection), **session_meta()}
         if replay and connection.capabilities.get("loadSession"):
             self._replaying, self._replayed = True, []
             try:

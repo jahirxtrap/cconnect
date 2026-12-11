@@ -485,6 +485,7 @@ async def open_agent(
         "session": session,
         "mcp": {"http": mcp.entry(True), "stdio": mcp.entry(False)},
         "system": instructions,
+        "meta": agent_sessions.session_meta(),
         "hook": f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}",
         "kept": KEPT,
     }
