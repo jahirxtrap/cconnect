@@ -11,6 +11,7 @@
   import { settings } from "$lib/data/settings.svelte";
   import { sessionColorOf, sessionColorOptions } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
+  import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ColorDialog from "$lib/ui/ColorDialog.svelte";
@@ -394,9 +395,11 @@
     text={t("DELETE_PROJECT_CONFIRM", projectLabel(target))}
     confirmLabel={t("DELETE")}
     danger
-    onConfirm={() => {
-      void chat.deleteProject(target.projectKey);
+    onConfirm={async () => {
       deletingProject = null;
+      const shown = chat.historyProject === target.projectKey;
+      await chat.deleteProject(target.projectKey);
+      if (shown && chat.agent) agentTabs.selectProject(chat, chat.contextProject);
     }}
     onDismiss={() => (deletingProject = null)}
   />

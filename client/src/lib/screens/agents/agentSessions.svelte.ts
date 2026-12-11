@@ -59,9 +59,9 @@ export class AgentSessionList {
         .map((item) => item.session);
     });
     this.rightOpenable = $derived(panes.canOpenRight(role()));
-    this.forkable = $derived(!!chat()?.agentState?.sessions.fork);
+    this.forkable = $derived(!!this.watch?.support?.fork);
     this.removable = $derived.by(() => {
-      const support = chat()?.agentState?.sessions;
+      const support = this.watch?.support;
       return !!support && (support.delete || !support.list);
     });
     this.projectKey = $derived(projectKeyOf(folder()));

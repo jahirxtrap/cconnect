@@ -1,5 +1,5 @@
-import { toAgentSession, type AgentSession, type AgentStatus } from "$lib/data/agentModels";
-import type { Wire } from "$lib/data/wire";
+import { toAgentSession, toSessionSupport, type AgentSession, type AgentSessionSupport, type AgentStatus } from "$lib/data/agentModels";
+import { record, type Wire } from "$lib/data/wire";
 import { profileKey, type Profile } from "./backend.svelte";
 import { ReconnectingSocket } from "./socket";
 
@@ -7,6 +7,7 @@ const SIGNED_OUT: AgentStatus = "auth";
 
 export class AgentSessionsWatch {
   sessions = $state.raw<AgentSession[] | null>(null);
+  support = $state.raw<AgentSessionSupport | null>(null);
   failed = $state(false);
   signedOut = $state(false);
 
@@ -51,6 +52,7 @@ export class AgentSessionsWatch {
     this.signedOut = listed === null && message.reason === SIGNED_OUT;
     this.failed = listed === null && !this.signedOut;
     this.sessions = listed?.flatMap((item) => toAgentSession(item) ?? []) ?? null;
+    this.support = listed ? toSessionSupport(record(message, "support")) : null;
   }
 }
 

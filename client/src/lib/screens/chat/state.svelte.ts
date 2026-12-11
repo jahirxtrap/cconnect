@@ -2049,7 +2049,7 @@ export class ChatState {
   async deleteProject(projectKey: string) {
     if (!(await this.#sessions.deleteProject(projectKey))) return;
     this.list?.forgetProject(projectKey);
-    if (this.historyProject === projectKey) this.selectHistoryProject(null);
+    if (this.historyProject === projectKey && !this.agent) this.selectHistoryProject(null);
     if (this.projectKey === projectKey) this.newSession();
   }
 

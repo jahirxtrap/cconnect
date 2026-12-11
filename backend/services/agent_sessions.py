@@ -48,6 +48,20 @@ def _present(capabilities: dict, key: str) -> bool:
     return capabilities.get(key) is not None
 
 
+def session_support(connection: Optional[AgentConnection]) -> dict[str, bool]:
+    """What the agent lets the app do with its sessions, as its connection announced it."""
+    capabilities = connection.capabilities if connection is not None else {}
+    sessions = connection.session_capabilities if connection is not None else {}
+    return {
+        "list": _present(sessions, "list"),
+        "load": bool(capabilities.get("loadSession")),
+        "resume": _present(sessions, "resume"),
+        "close": _present(sessions, "close"),
+        "delete": _present(sessions, "delete"),
+        "fork": _present(sessions, "fork"),
+    }
+
+
 async def _close(connection: AgentConnection, session_id: str) -> None:
     if not connection.alive or not _present(connection.session_capabilities, "close"):
         return
@@ -273,7 +287,6 @@ class AgentSession:
     def snapshot(self) -> dict:
         connection = self.connection
         capabilities = connection.capabilities if connection is not None else {}
-        sessions = connection.session_capabilities if connection is not None else {}
         prompt = capabilities.get("promptCapabilities") or {}
         return {
             "type": "agent_state",
@@ -290,14 +303,7 @@ class AgentSession:
             "signing_in": self._signing_in is not None,
             "login_url": connection.login_url if connection is not None and self._signing_in is not None else None,
             "prompt": {"image": bool(prompt.get("image")), "audio": bool(prompt.get("audio")), "embedded": bool(prompt.get("embeddedContext"))},
-            "sessions": {
-                "list": _present(sessions, "list"),
-                "load": bool(capabilities.get("loadSession")),
-                "resume": _present(sessions, "resume"),
-                "close": _present(sessions, "close"),
-                "delete": _present(sessions, "delete"),
-                "fork": _present(sessions, "fork"),
-            },
+            "sessions": session_support(connection),
             "logout": _present(capabilities.get("auth") or {}, "logout"),
             "info": (connection.info.get("agentInfo") if connection is not None else None) or None,
             "accounts": connection.accounts if connection is not None else [],
@@ -886,38 +892,42 @@ def _in_terminal(agent_id: str, session_id: str) -> bool:
     return chat_terminal.holds(session_id, agent_id)
 
 
-async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
+async def all_sessions(agent_id: str, cwd: str) -> tuple[list[dict], dict[str, bool]]:
     connection = await pool.take(agent_id, cwd)
-    titles = _titles(agent_id)
     try:
-        if _present(connection.session_capabilities, "list"):
-            return [
-                {
-                    "session_id": str(item["sessionId"]),
-                    "title": titles.get(str(item["sessionId"])) or item.get("title"),
-                    "updated_at": item.get("updatedAt"),
-                    "cwd": item.get("cwd"),
-                    "activity": _activity(agent_id, str(item["sessionId"])),
-                    "terminal": _in_terminal(agent_id, str(item["sessionId"])),
-                }
-                async for item in _listed(connection, cwd)
-            ]
-        if not (connection.capabilities.get("loadSession") or _present(connection.session_capabilities, "resume")):
-            return []
-        return [
-            {
-                "session_id": session_id,
-                "title": titles.get(session_id),
-                "updated_at": None,
-                "cwd": cwd,
-                "activity": _activity(agent_id, session_id),
-                "terminal": _in_terminal(agent_id, session_id),
-            }
-            for session_id, folder in _known(agent_id).items()
-            if folder == cwd
-        ]
+        return await _sessions_of(connection, agent_id, cwd), session_support(connection)
     finally:
         pool.give(connection)
+
+
+async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> list[dict]:
+    titles = _titles(agent_id)
+    if _present(connection.session_capabilities, "list"):
+        return [
+            {
+                "session_id": str(item["sessionId"]),
+                "title": titles.get(str(item["sessionId"])) or item.get("title"),
+                "updated_at": item.get("updatedAt"),
+                "cwd": item.get("cwd"),
+                "activity": _activity(agent_id, str(item["sessionId"])),
+                "terminal": _in_terminal(agent_id, str(item["sessionId"])),
+            }
+            async for item in _listed(connection, cwd)
+        ]
+    if not (connection.capabilities.get("loadSession") or _present(connection.session_capabilities, "resume")):
+        return []
+    return [
+        {
+            "session_id": session_id,
+            "title": titles.get(session_id),
+            "updated_at": None,
+            "cwd": cwd,
+            "activity": _activity(agent_id, session_id),
+            "terminal": _in_terminal(agent_id, session_id),
+        }
+        for session_id, folder in _known(agent_id).items()
+        if folder == cwd
+    ]
 
 
 async def rename(agent_id: str, cwd: str, session_id: str, title: str) -> None:
@@ -957,15 +967,16 @@ async def fork(agent_id: str, cwd: str, session_id: str) -> str:
 
 async def _snapshot(agent_id: str, cwd: str) -> dict:
     reason = None
+    support = session_support(None)
     try:
-        listed = await all_sessions(agent_id, cwd)
+        listed, support = await all_sessions(agent_id, cwd)
     except AcpError as exc:
         listed = None
         reason = SIGN_IN if exc.code == AUTH_REQUIRED else FAILED
     except (agents.AgentError, OSError):
         listed = None
         reason = FAILED
-    return {"type": "sessions", "agent": agent_id, "cwd": cwd, "sessions": listed, "reason": reason}
+    return {"type": "sessions", "agent": agent_id, "cwd": cwd, "sessions": listed, "support": support, "reason": reason}
 
 
 class SessionsWatch:

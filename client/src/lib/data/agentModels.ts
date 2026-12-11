@@ -199,6 +199,15 @@ const toInfo = (raw: unknown): AgentInfo | null => {
   return { name: text(wire, "name"), title: text(wire, "title"), version: text(wire, "version") };
 };
 
+export const toSessionSupport = (raw: Wire): AgentSessionSupport => ({
+  list: flag(raw, "list"),
+  load: flag(raw, "load"),
+  resume: flag(raw, "resume"),
+  close: flag(raw, "close"),
+  delete: flag(raw, "delete"),
+  fork: flag(raw, "fork"),
+});
+
 export const toAgentState = (raw: Wire): AgentState => {
   const status = text(raw, "status") as AgentStatus | null;
   const prompt = record(raw, "prompt");
@@ -222,14 +231,7 @@ export const toAgentState = (raw: Wire): AgentState => {
     signingIn: flag(raw, "signing_in"),
     loginUrl: text(raw, "login_url"),
     prompt: { image: flag(prompt, "image"), audio: flag(prompt, "audio"), embedded: flag(prompt, "embedded") },
-    sessions: {
-      list: flag(sessions, "list"),
-      load: flag(sessions, "load"),
-      resume: flag(sessions, "resume"),
-      close: flag(sessions, "close"),
-      delete: flag(sessions, "delete"),
-      fork: flag(sessions, "fork"),
-    },
+    sessions: toSessionSupport(sessions),
     logout: flag(raw, "logout"),
     info: toInfo(raw.info),
     accounts: list(raw, "accounts").flatMap((account) => {
