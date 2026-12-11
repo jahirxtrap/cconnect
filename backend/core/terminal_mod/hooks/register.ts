@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 const OWN_TOOLS = /^mcp__cconnect__/
 const GROUP_INDENT = 2
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const drawn = new Map<string, string | null>()
 
 const textOf = (output: unknown): string => {
@@ -15,7 +16,7 @@ async function markdownOf($: EngineInterface, id: string, tool: string, input: u
   if (!drawn.has(id)) {
     const url = await $.env.get('CCONNECT_TOOL_URL')
     const body = JSON.stringify({ tool, input, result: output === undefined ? '' : textOf(output) })
-    const answer = url ? await $.http.fetch(url, { method: 'POST', body }) : null
+    const answer = url ? await $.http.fetch(url, { method: 'POST', headers: JSON_HEADERS, body }) : null
     drawn.set(id, answer?.ok ? answer.text : null)
   }
   return drawn.get(id) ?? null
@@ -45,7 +46,7 @@ export const register: Register = (on) => {
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     const finished = e.props.calls.filter((call) => OWN_TOOLS.test(call.tool) && call.tool_use_id && !call.isRunning && !call.isErrored)
     if (e.props.isExpanded || !finished.length) return next(e)
-    const shown = await Promise.all(finished.map((call) => markdownOf($, `${call.tool_use_id}:group`, call.tool, call.input, undefined)))
+    const shown = await Promise.all(finished.map((call) => markdownOf($, `${call.tool_use_id}:group`, call.tool, call.input, call.output)))
     const texts = shown.filter((text): text is string => !!text)
     if (!texts.length) return next(e)
     const { Box, Markdown } = $.ui.resolve(e)
