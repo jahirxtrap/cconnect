@@ -1,6 +1,6 @@
 import type { ChatMessage } from "$lib/data/chatModels";
 import { joined } from "$lib/data/format";
-import { toolHeadline } from "$lib/data/toolInput";
+import { SHELL_TOOLS, toolHeadline } from "$lib/data/toolInput";
 import { plural } from "$lib/i18n/index.svelte";
 
 export type ToolRunKind = "steps" | "scripts" | "agents" | "folded";
@@ -28,7 +28,6 @@ const NAMED: Record<string, CallKind> = {
   NotebookEdit: "edits",
 };
 
-const SHELLS = new Set(["Bash", "PowerShell", "Execute"]);
 const UNCOUNTED = new Set(["ToolSearch"]);
 const FOLDED = new Set(["Read", "Grep", "Glob", "LS"]);
 const SHELL_PARTS = /\s*(?:&&|\|\||[;|])\s*/;
@@ -55,7 +54,7 @@ const kindOf = (call: ChatMessage): CallKind | null => {
   if (call.role === "file_change") return "edits";
   const name = call.toolName ?? "";
   if (UNCOUNTED.has(name)) return null;
-  if (SHELLS.has(name)) return shellKind(toolHeadline(call.text).text);
+  if (SHELL_TOOLS.has(name)) return shellKind(toolHeadline(call.text).text);
   return NAMED[name] ?? "tools";
 };
 

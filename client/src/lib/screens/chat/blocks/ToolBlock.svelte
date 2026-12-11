@@ -50,7 +50,7 @@
     onImageMenu = null,
   }: Props = $props();
 
-  const headed = $derived(toolHeadline(input));
+  const headed = $derived(toolHeadline(input, name));
   const headline = $derived(headed.text);
   const headlinePath = $derived(headed.path);
 
