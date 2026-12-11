@@ -4,7 +4,7 @@
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
   import { untrack } from "svelte";
-  import { openLocalPreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
+  import { localPreview, openFilePreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
   import { linkedFileName } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
@@ -26,6 +26,7 @@
   import { backend, type Profile } from "$lib/services/backend.svelte";
   import { chatTerminalImage, type PtyInfo } from "$lib/services/terminalApi";
   import { theme } from "$lib/design/theme.svelte";
+  import { sharedLinkProvider } from "./sharedLinks";
   import { FONT_SIZE, LINE_HEIGHT, terminalContrast, terminalTheme } from "./theme";
   import "@xterm/xterm/css/xterm.css";
 
@@ -96,9 +97,20 @@
     return { url, name: linkedFileName(url), onDelete: null };
   };
 
-  const openCliImage = async (uri: string, profile: Profile) => {
+  const cliImage = async (uri: string, profile: Profile): Promise<PreviewRequest | null> => {
     const image = await chatTerminalImage(profile, uri);
-    if (image) openLocalPreview(image, fileNameOf(new URL(uri).pathname));
+    return image ? localPreview(image, fileNameOf(new URL(uri).pathname)) : null;
+  };
+
+  const openCliImage = async (uri: string, profile: Profile) => {
+    const image = await cliImage(uri, profile);
+    if (image) openFilePreview(image);
+  };
+
+  const showLinkMenu = async (uri: string, at: MenuPoint | null) => {
+    const shared = sharedPreview(uri) ?? (server && uri.startsWith(FILE_SCHEME) ? await cliImage(uri, server) : null);
+    if (shared) linkMenu = { shared, at };
+    return !!shared;
   };
 
   const openLink = (uri: string, at: MenuPoint | null) => {
@@ -114,7 +126,7 @@
 
   let externalLink = $state<string | null>(null);
 
-  let hoveredLink: PreviewRequest | null = null;
+  let hoveredLink: string | null = null;
   let linkMenu = $state<{ shared: PreviewRequest; at: MenuPoint | null } | null>(null);
 
   const activateLink = (event: MouseEvent, uri: string) => {
@@ -122,7 +134,7 @@
   };
 
   const hoverLink = (_event: MouseEvent, uri: string) => {
-    hoveredLink = sharedPreview(uri);
+    hoveredLink = sharedPreview(uri) || uri.startsWith(FILE_SCHEME) ? uri : null;
   };
 
   const leaveLink = () => {
@@ -166,8 +178,9 @@
     const term = terminal;
     if (!term || isTouch) return;
     event.preventDefault();
-    if (hoveredLink && !term.hasSelection()) linkMenu = { shared: hoveredLink, at: menuPointOf(event) };
-    else if (!copySelection(term) && term.modes.mouseTrackingMode === "none") void pasteClipboard(term);
+    const otherwise = () => !copySelection(term) && term.modes.mouseTrackingMode === "none" && void pasteClipboard(term);
+    if (hoveredLink && !term.hasSelection()) void showLinkMenu(hoveredLink, menuPointOf(event)).then((shown) => shown || otherwise());
+    else otherwise();
   };
 
   const onPaste = (event: ClipboardEvent) => {
@@ -231,6 +244,9 @@
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new WebLinksAddon(activateLink, { hover: hoverLink, leave: leaveLink }));
+    const sharedLinks = term.registerLinkProvider(
+      sharedLinkProvider(term, () => (server ? backend.schemeOf(server) : ""), { activate: activateLink, hover: hoverLink, leave: leaveLink }),
+    );
     term.open(container);
     term.textarea?.setAttribute("autocomplete", "off");
 
@@ -395,6 +411,7 @@
       binary.dispose();
       resized.dispose();
       titled.dispose();
+      sharedLinks.dispose();
       webgl?.dispose();
       current.close();
       term.dispose();

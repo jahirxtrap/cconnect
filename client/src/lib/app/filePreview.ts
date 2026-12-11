@@ -34,9 +34,9 @@ interface SharedLinkUse {
 }
 
 export const sharedLinkActions = ({ preview, attach = null, mention = null }: SharedLinkUse): FileActionEntry[] => {
-  const { url, name } = preview;
+  const { url, name, file } = preview;
   const relative = relativeFromUrl(url);
-  const actions = [...copyImageEntries(url, name), ...fileEntries(FILE_ACTIONS, { url }, name)];
+  const actions = [...copyImageEntries(url, name), ...fileEntries(FILE_ACTIONS, file ? { blob: file } : { url }, name)];
   if (isPreviewable(name)) actions.push({ id: "view", run: () => openFilePreview(preview) });
   if (!relative) return actions;
   const absolute = (then: (path: string) => unknown) => () =>
@@ -50,11 +50,13 @@ export const sharedLinkActions = ({ preview, attach = null, mention = null }: Sh
 
 let localUrl: string | null = null;
 
-export const openLocalPreview = (file: Blob, name: string) => {
+export const localPreview = (file: Blob, name: string): PreviewRequest => {
   if (localUrl) URL.revokeObjectURL(localUrl);
   localUrl = URL.createObjectURL(file);
-  openFilePreview({ url: localUrl, name, onDelete: null, file });
+  return { url: localUrl, name, onDelete: null, file };
 };
+
+export const openLocalPreview = (file: Blob, name: string) => openFilePreview(localPreview(file, name));
 
 export const showGalleryItem = (index: number) => {
   const gallery = navigation.preview?.gallery;

@@ -8,4 +8,6 @@ on whichever device they are using, so use it whenever they want a file on that 
 
 The terminal draws plain text and Markdown only. Never write `cconnect` blocks or suggestion
 buttons here, even when earlier messages of this conversation, written in the app, used them:
-they would show up as raw JSON.
+they would show up as raw JSON. To point at a file you wrote under `{{SHARED_DIR}}`, write a
+Markdown link to it instead, `[name]({{SHARED_URL}}/<path>)`: a click opens it in the app, on
+whichever device the user is using.
