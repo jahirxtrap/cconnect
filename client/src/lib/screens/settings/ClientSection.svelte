@@ -20,7 +20,6 @@
   import { CHAT_VIEW } from "$lib/app/screens";
   import { useHighlight } from "$lib/app/useHighlight.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
-  import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { settings, type ChatOpenMode, type ChatTerminalScreen } from "$lib/data/settings.svelte";
   import { NO_BACKGROUND } from "$lib/design/backgrounds";
   import { theme, type ThemeMode } from "$lib/design/theme.svelte";
@@ -73,7 +72,7 @@
 
   let dialog = $state<SettingsDialog | null>(null);
   let themeTabIndex = $state(0);
-  let switching = $state<{ mode: ChatOpenMode; working: number } | null>(null);
+  let switching = $state<number | null>(null);
 
   const themeTabs = $derived(appearanceTabs());
   const appearances = $derived(appearanceOptions());
@@ -84,8 +83,8 @@
 
   const chooseOpenMode = (mode: ChatOpenMode) => {
     if (mode === settings.chatOpenMode) return;
-    const working = mode === "interface" ? chatTerminals.busySessions() : workingInApp();
-    if (working) switching = { mode, working };
+    const working = mode === "terminal" ? workingInApp() : 0;
+    if (working) switching = working;
     else settings.chatOpenMode = mode;
   };
   const locales = $derived(localeOptions());
@@ -405,15 +404,13 @@
 {/if}
 
 {#if switching}
-  {@const target = switching}
-  {@const action = t(target.mode === "interface" ? "CHAT_OPEN_INTERFACE_ACTION" : "CHAT_OPEN_TERMINAL_ACTION")}
   <ConfirmDialog
-    title={action}
-    text={plural("CHAT_OPEN_MODE_CONFIRM", target.working, target.working)}
-    confirmLabel={action}
+    title={t("CHAT_OPEN_TERMINAL_ACTION")}
+    text={plural("CHAT_OPEN_MODE_CONFIRM", switching, switching)}
+    confirmLabel={t("CHAT_OPEN_TERMINAL_ACTION")}
     danger
     onConfirm={() => {
-      settings.chatOpenMode = target.mode;
+      settings.chatOpenMode = "terminal";
       switching = null;
     }}
     onDismiss={() => (switching = null)}

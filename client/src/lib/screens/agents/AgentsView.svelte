@@ -72,7 +72,7 @@
 
   $effect(() => {
     const listing = chat?.environment && chat.agent ? agentSessionsFor(chat.environment, chat.agent, chat.historyFolder) : null;
-    if (listing && settings.chatOpenMode === "terminal") return listing.watch();
+    if (listing && (settings.chatOpenMode === "terminal" || chat?.inTerminal)) return listing.watch();
   });
 
   $effect(() => {

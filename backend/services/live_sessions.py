@@ -55,6 +55,14 @@ def _in_terminal(session_id, agent):
     return chat_terminal.holds(session_id, agent)
 
 
+async def _out_of_terminal(session_id, agent):
+    """Wait until the terminal holding a chat rests, then close it, which reopens the chat in the app."""
+    from services import chat_terminal
+
+    await chat_terminal.rested(session_id, agent)
+    await chat_terminal.close_held(session_id, agent)
+
+
 def _awaiting_of(payload):
     if payload.get("kind") != "component":
         return "permission"
@@ -132,6 +140,7 @@ class LiveSession:
         self.turn_start_index = 0
         self.turn_split = False
         self.agent = None
+        self._takeover = None
         self.terminal_view = False
         self.used_at = time.monotonic()
 
@@ -147,10 +156,13 @@ class LiveSession:
         await registry.trim(self.channel)
 
     def wake_agent(self):
-        """Open the agent of a chat a device shows, unless it has it open or shows it in a terminal."""
-        if self.agent is None or not self.agent.released or _in_terminal(self.agent.session_id, self.state.agent):
+        """Open the agent of a chat a device shows, taking it from its terminal once that rests."""
+        if self.agent is None or not self.agent.released or self.terminal_view:
             return
-        self.reopen_agent()
+        if not _in_terminal(self.agent.session_id, self.state.agent):
+            self.reopen_agent()
+        elif self._takeover is None or self._takeover.done():
+            self._takeover = asyncio.get_running_loop().create_task(_out_of_terminal(self.agent.session_id, self.state.agent))
 
     def reopen_agent(self):
         """Bind the agent to this chat again and load its session, when a device shows it."""

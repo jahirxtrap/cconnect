@@ -189,23 +189,11 @@ class ChatTerminals {
     this.#forget(tabId);
   }
 
-  async close(tabId: string) {
-    const held = this.#held[tabId];
-    if (!held) return;
-    this.#forget(tabId);
-    await this.#release(held.info.id, held.profile);
-  }
-
   async end(tabId: string) {
     const held = this.#held[tabId];
     if (!held) return;
     this.#stop(tabId, "ended");
     await this.#release(held.info.id, held.profile);
-  }
-
-  busySessions(): number {
-    const busy = Object.entries(this.#held).filter(([tabId]) => isBusyActivity(this.#activities.get(tabId) ?? null));
-    return new Set(busy.map(([, held]) => held.info.session)).size;
   }
 
   announce(tabId: string, chat: ChatState, listed: ListedEntry | null) {
@@ -222,10 +210,10 @@ class ChatTerminals {
     }
   }
 
-  async keepOnly(tabIds: ReadonlySet<string>, stop: boolean) {
-    const dropped = Object.keys(this.#held).filter((tabId) => !tabIds.has(tabId));
-    if (stop) await Promise.all(dropped.map((tabId) => this.close(tabId)));
-    else dropped.forEach((tabId) => this.detach(tabId));
+  keepOnly(tabIds: ReadonlySet<string>) {
+    Object.keys(this.#held)
+      .filter((tabId) => !tabIds.has(tabId))
+      .forEach((tabId) => this.detach(tabId));
   }
 
   #forget(tabId: string) {

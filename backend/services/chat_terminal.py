@@ -61,6 +61,7 @@ WAITING = "waiting"
 IDLE = "persistent"
 IDLE_TITLE = "✳"
 BRIDGED = (WORKING, WAITING, IDLE)
+BUSY = (WORKING, WAITING)
 AWAITED = ("permission", "question")
 ACP_BRIDGE = paths.SCRIPTS_DIR / "acp_bridge.py"
 TERMINAL_CLIENT = "cconnect-acp"
@@ -209,6 +210,15 @@ def state_of(session_id: Optional[str], agent: Optional[str] = None) -> Optional
 
 def holds(session_id: Optional[str], agent: Optional[str] = None) -> bool:
     return _chat_of(session_id, agent) is not None
+
+
+async def rested(session_id: Optional[str], agent: Optional[str] = None) -> None:
+    """Wait until the terminal a chat is open in stops working, or closes."""
+    while (chat := _chat_of(session_id, agent)) is not None:
+        chat.changed.clear()
+        if chat.activity not in BUSY:
+            return
+        await chat.changed.wait()
 
 
 async def _nothing(*_args, **_kwargs) -> None:

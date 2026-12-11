@@ -179,6 +179,7 @@
   const welcomeProject = $derived(
     chat.historyProject ? projectNameOf(chat.historyProjects, chat.historyProject, chat.cwd) : null,
   );
+  const keptInTerminal = $derived(!!chat.agent && chat.inTerminal);
   const welcomeLink = $derived(
     chat.agent &&
       !chat.agentStarted &&
@@ -608,7 +609,7 @@
   <div class="relative min-h-0 flex-1" style="--composer-height: {composerHeight}px">
     {#if opening}
       <CenteredProgress class="absolute inset-0 z-10" />
-    {:else if !chat.view.length && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streaming}
+    {:else if !chat.view.length && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streaming}
       <ChatWelcome
         project={welcomeProject}
         link={welcomeLink}

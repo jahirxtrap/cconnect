@@ -283,6 +283,7 @@ class AgentSession:
         self._terminals: dict[str, terminal.Terminal] = {}
         self._limits: dict[str, int] = {}
         self._opening: Optional[asyncio.Task] = None
+        self._loading = asyncio.Lock()
         self._signing_in: Optional[asyncio.Task] = None
         self._chosen: dict[str, Any] = {}
         if self._process_up():
@@ -345,13 +346,14 @@ class AgentSession:
         self.reason, self.detail = None, ""
         await self._announce()
         try:
-            connection = await self._connect()
-            if await connection.needs_sign_in():
-                raise AcpError(AUTH_REQUIRED, "")
-            if resume:
-                await self._resume(connection, resume)
-            elif create_now or not self._recall():
-                await self._create(connection)
+            async with self._loading:
+                connection = await self._connect()
+                if await connection.needs_sign_in():
+                    raise AcpError(AUTH_REQUIRED, "")
+                if resume:
+                    await self._resume(connection, resume)
+                elif create_now or not self._recall():
+                    await self._create(connection)
             self.status = READY
         except AcpError as exc:
             if exc.code == AUTH_REQUIRED:
@@ -480,14 +482,15 @@ class AgentSession:
         self.options = options or _modes(result.get("modes"))
 
     async def _ensure(self) -> AgentConnection:
-        connection = self.connection
-        if connection is not None and connection.alive and self.session_id in connection.receivers:
-            return connection
-        connection = await self._connect()
-        if self.session_id:
-            await self._attach(connection, self.session_id, replay=False)
-        else:
-            await self._create(connection)
+        async with self._loading:
+            connection = self.connection
+            if connection is not None and connection.alive and self.session_id in connection.receivers:
+                return connection
+            connection = await self._connect()
+            if self.session_id:
+                await self._attach(connection, self.session_id, replay=False)
+            else:
+                await self._create(connection)
         self.status = READY
         await self._announce()
         return connection
@@ -1005,30 +1008,39 @@ class SessionsWatch:
             self._watching[queue] = (agent_id, cwd)
             asyncio.get_running_loop().create_task(self._push(agent_id, cwd, [queue]))
 
+    def _watchers(self, agent_id: str, cwd: str) -> dict[str, list[asyncio.Queue]]:
+        """The queues watching a folder, by the spelling each one watches it with."""
+        wanted = files.folder_key(cwd)
+        found: dict[str, list[asyncio.Queue]] = {}
+        for queue, (agent, folder) in self._watching.items():
+            if agent == agent_id and folder and files.folder_key(folder) == wanted:
+                found.setdefault(folder, []).append(queue)
+        return found
+
     def changed(self, agent_id: str, cwd: str) -> None:
-        watching = [queue for queue, key in self._watching.items() if key == (agent_id, cwd)]
-        if watching:
-            asyncio.get_running_loop().create_task(self._push(agent_id, cwd, watching))
+        for folder, queues in self._watchers(agent_id, cwd).items():
+            asyncio.get_running_loop().create_task(self._push(agent_id, folder, queues))
 
     def refresh(self, agent_id: str) -> None:
-        for folder in {cwd for agent, cwd in self._watching.values() if agent == agent_id}:
+        for folder in {files.folder_key(cwd): cwd for agent, cwd in self._watching.values() if agent == agent_id and cwd}.values():
             self.changed(agent_id, folder)
 
     def refresh_all(self) -> None:
-        for agent_id, cwd in {key for key in self._watching.values() if all(key)}:
+        for agent_id, cwd in {(agent, files.folder_key(cwd)): (agent, cwd) for agent, cwd in self._watching.values() if agent and cwd}.values():
             self.changed(agent_id, cwd)
 
     def activity(self, agent_id: str, cwd: str, session_id: str, activity: Optional[str]) -> None:
-        update = {
-            "type": "activity",
-            "agent": agent_id,
-            "cwd": cwd,
-            "session_id": session_id,
-            "activity": activity,
-            "terminal": _in_terminal(agent_id, session_id),
-        }
-        for queue, key in self._watching.items():
-            if key == (agent_id, cwd):
+        terminal = _in_terminal(agent_id, session_id)
+        for folder, queues in self._watchers(agent_id, cwd).items():
+            update = {
+                "type": "activity",
+                "agent": agent_id,
+                "cwd": folder,
+                "session_id": session_id,
+                "activity": activity,
+                "terminal": terminal,
+            }
+            for queue in queues:
                 queue.put_nowait(update)
 
     async def _push(self, agent_id: str, cwd: str, queues: list[asyncio.Queue]) -> None:

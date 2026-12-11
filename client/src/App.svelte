@@ -81,12 +81,10 @@
     chatOpenMode = settings.chatOpenMode;
     if (!switched && !chatTerminals.tabIds.some((id) => !kept.has(id))) return;
     untrack(() => {
-      const closing = chatTerminals.keepOnly(kept, leaving);
+      chatTerminals.keepOnly(kept);
       if (!switched) return;
-      void closing.then(() => {
-        agentTabs.opened().forEach((chat) => chat.reloadTranscript());
-        if (leaving) tabs.list.forEach((tab) => tabs.stateFor(tab).reloadTranscript());
-      });
+      agentTabs.opened().forEach((chat) => chat.reloadTranscript());
+      if (leaving) tabs.list.forEach((tab) => tabs.stateFor(tab).reloadTranscript());
     });
   });
   $effect(() => {

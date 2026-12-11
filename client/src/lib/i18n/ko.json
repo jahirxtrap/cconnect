@@ -92,7 +92,6 @@
   "CHAT_TERMINAL_SCREEN_SUMMARY": "클래식은 화면 전체를 차지하지 않고 터미널에 출력합니다",
   "CHAT_TERMINAL_FULLSCREEN": "전체 화면",
   "CHAT_TERMINAL_CLASSIC": "클래식",
-  "CHAT_OPEN_INTERFACE_ACTION": "인터페이스로 전환",
   "CHAT_OPEN_TERMINAL_ACTION": "터미널로 전환",
   "CHAT_OPEN_MODE_CONFIRM_ONE": "채팅 {1}개에서 Claude Code의 작업이 중지됩니다.",
   "CHAT_OPEN_MODE_CONFIRM_OTHER": "채팅 {1}개에서 Claude Code의 작업이 중지됩니다.",

@@ -92,7 +92,6 @@
   "CHAT_TERMINAL_SCREEN_SUMMARY": "Clássica escreve no terminal sem ocupar a tela inteira",
   "CHAT_TERMINAL_FULLSCREEN": "Tela cheia",
   "CHAT_TERMINAL_CLASSIC": "Clássica",
-  "CHAT_OPEN_INTERFACE_ACTION": "Mudar para Interface",
   "CHAT_OPEN_TERMINAL_ACTION": "Mudar para Terminal",
   "CHAT_OPEN_MODE_CONFIRM_ONE": "O Claude Code interrompe o que está fazendo em {1} chat.",
   "CHAT_OPEN_MODE_CONFIRM_OTHER": "O Claude Code interrompe o que está fazendo em {1} chats.",

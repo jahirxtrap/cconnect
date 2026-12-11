@@ -634,6 +634,13 @@ export class ChatState {
     $effect(() => {
       if (this.list?.settingsRevision) untrack(() => void this.refreshServerInfo());
     });
+    let terminalWorking = false;
+    $effect(() => {
+      const working = !this.agent && this.inTerminal && isBusyActivity(this.listedEntry?.activity ?? null);
+      const finished = terminalWorking && !working;
+      terminalWorking = working;
+      if (finished && settings.chatOpenMode !== "terminal") untrack(() => this.reloadTranscript());
+    });
   }
 
   dispose() {
