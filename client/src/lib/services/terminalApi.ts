@@ -43,6 +43,7 @@ export const openTerminal = (request: TerminalRequest) => api.post<TerminalInfo>
 
 export interface ChatTerminalRequest {
   session: string | null;
+  agent: string | null;
   cwd: string;
   account: string;
   model: string;
@@ -57,7 +58,7 @@ export interface ChatTerminalRequest {
 }
 
 export interface ChatTerminalInfo extends TerminalInfo {
-  session: string;
+  session: string | null;
 }
 
 export const openChatTerminal = (profile: Profile, key: string, request: ChatTerminalRequest) =>

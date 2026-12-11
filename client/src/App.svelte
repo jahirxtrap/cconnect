@@ -75,20 +75,28 @@
   $effect(() => publishWatchedSessions());
   let chatOpenMode = settings.chatOpenMode;
   $effect(() => {
-    const kept = new Set(settings.chatOpenMode === "terminal" ? tabs.list.map((tab) => tab.id) : []);
-    const leaving = chatOpenMode === "terminal" && settings.chatOpenMode !== "terminal";
+    const kept = new Set(settings.chatOpenMode === "terminal" ? [...tabs.list, ...agentTabs.list].map((tab) => tab.id) : []);
+    const switched = chatOpenMode !== settings.chatOpenMode;
+    const leaving = switched && settings.chatOpenMode !== "terminal";
     chatOpenMode = settings.chatOpenMode;
-    if (!leaving && !chatTerminals.tabIds.some((id) => !kept.has(id))) return;
+    if (!switched && !chatTerminals.tabIds.some((id) => !kept.has(id))) return;
     untrack(() => {
       const closing = chatTerminals.keepOnly(kept, leaving);
-      if (leaving) void closing.then(() => tabs.list.forEach((tab) => tabs.stateFor(tab).reloadTranscript()));
+      if (!switched) return;
+      void closing.then(() => {
+        agentTabs.opened().forEach((chat) => chat.reloadTranscript());
+        if (leaving) tabs.list.forEach((tab) => tabs.stateFor(tab).reloadTranscript());
+      });
     });
   });
   $effect(() => {
-    for (const tab of tabs.list) {
-      const chat = tabs.stateFor(tab);
-      const listed = chat.listed;
-      if (chatTerminals.of(tab.id)) untrack(() => chatTerminals.announce(tab.id, chat, listed));
+    const held = [
+      ...tabs.list.filter((tab) => chatTerminals.of(tab.id)).map((tab) => [tab.id, tabs.stateFor(tab)] as const),
+      ...agentTabs.list.filter((tab) => chatTerminals.of(tab.id)).map((tab) => [tab.id, agentTabs.stateFor(tab)] as const),
+    ];
+    for (const [id, chat] of held) {
+      const listed = chat.listedEntry;
+      untrack(() => chatTerminals.announce(id, chat, listed));
     }
   });
   void desktop.start();

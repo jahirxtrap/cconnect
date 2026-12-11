@@ -831,8 +831,19 @@ async def _gone(connection: AgentConnection, cwd: str, session_id: str) -> bool:
 
 
 def _activity(session_id: str) -> Optional[str]:
+    from services import chat_terminal
+
+    held = chat_terminal.state_of(session_id)
+    if held is not None:
+        return held[0]
     live = registry.get_by_session(session_id)
     return live.activity if live else None
+
+
+def _in_terminal(session_id: str) -> bool:
+    from services import chat_terminal
+
+    return chat_terminal.holds(session_id)
 
 
 async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
@@ -847,6 +858,7 @@ async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
                     "updated_at": item.get("updatedAt"),
                     "cwd": item.get("cwd"),
                     "activity": _activity(str(item["sessionId"])),
+                    "terminal": _in_terminal(str(item["sessionId"])),
                 }
                 async for item in _listed(connection, cwd)
             ]
@@ -859,6 +871,7 @@ async def all_sessions(agent_id: str, cwd: str) -> list[dict]:
                 "updated_at": None,
                 "cwd": cwd,
                 "activity": _activity(session_id),
+                "terminal": _in_terminal(session_id),
             }
             for session_id, folder in _known(agent_id).items()
             if folder == cwd
@@ -942,7 +955,14 @@ class SessionsWatch:
             self.changed(agent_id, folder)
 
     def activity(self, agent_id: str, cwd: str, session_id: str, activity: Optional[str]) -> None:
-        update = {"type": "activity", "agent": agent_id, "cwd": cwd, "session_id": session_id, "activity": activity}
+        update = {
+            "type": "activity",
+            "agent": agent_id,
+            "cwd": cwd,
+            "session_id": session_id,
+            "activity": activity,
+            "terminal": _in_terminal(session_id),
+        }
         for queue, key in self._watching.items():
             if key == (agent_id, cwd):
                 queue.put_nowait(update)

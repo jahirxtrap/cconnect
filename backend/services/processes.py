@@ -92,10 +92,12 @@ async def owners() -> dict:
             }
     hosts: dict[int, int | str] = {}
     for term in terminal.running():
-        if term.chat is not None:
-            channel = chat_terminal.channel_of(term.chat)
+        if term.channel is not None:
+            channel = term.channel
+            listed = _chat(term.chat, term.cwd, titles, projects, roots)
             chats[channel] = {
-                **_chat(term.chat, term.cwd, titles, projects, roots),
+                **listed,
+                "title": listed["title"] or term.title,
                 "activity": (chat_terminal.state_of(term.chat) or (None, None))[0],
                 "stop": KEYED,
             }

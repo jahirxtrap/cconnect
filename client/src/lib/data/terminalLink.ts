@@ -3,6 +3,7 @@ export type TerminalStatus = "connecting" | "connected" | "closed" | "failed";
 export interface TerminalHooks {
   onData: (bytes: Uint8Array) => void;
   onStatus: (status: TerminalStatus) => void;
+  onSession?: (session: string) => void;
 }
 
 export interface TerminalLink {

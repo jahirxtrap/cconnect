@@ -27,7 +27,7 @@ import {
   type BackgroundTask,
 } from "$lib/data/chatModels";
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
-import { agentStopText, type AgentState } from "$lib/data/agentModels";
+import { agentStopText, sessionTitle, type AgentState } from "$lib/data/agentModels";
 import { emptyModState, type ModState } from "$lib/data/modModels";
 import {
   isBusyActivity,
@@ -163,6 +163,7 @@ interface SideChat {
 import { i18n, t } from "$lib/i18n/index.svelte";
 import { undoNotice } from "$lib/ui/undoNotice.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
+import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { createAgentsApi } from "$lib/services/agentsApi";
 import { backend, baseUrlOf } from "$lib/services/backend.svelte";
@@ -242,6 +243,14 @@ export type Attachment =
   | (AttachmentBase & { path: string; file?: undefined });
 
 export type ComposerElement = PickedElement & { id: number };
+
+export interface ListedEntry {
+  activity: string | null;
+  awaiting: string | null;
+  resident: boolean;
+  terminal: boolean;
+  label: string;
+}
 
 export interface ChatOverrides {
   model: string;
@@ -445,7 +454,29 @@ export class ChatState {
   );
   readonly list = $derived(chatListFor(this.environment));
   readonly listed = $derived(this.list?.sessions.find((session) => session.sessionId === this.sessionId) ?? null);
-  readonly inTerminal = $derived(this.listed?.terminal ?? false);
+  readonly listedEntry = $derived.by((): ListedEntry | null => {
+    if (!this.sessionId) return null;
+    if (!this.agent) {
+      const listed = this.listed;
+      return listed
+        ? {
+            activity: listed.activity,
+            awaiting: listed.awaiting,
+            resident: listed.resident,
+            terminal: listed.terminal,
+            label: sessionLabel(listed),
+          }
+        : null;
+    }
+    const profile = this.environment;
+    const found = profile
+      ? agentSessionsFor(profile, this.agent, this.historyFolder).sessions?.find((item) => item.sessionId === this.sessionId)
+      : null;
+    return found
+      ? { activity: found.activity, awaiting: null, resident: false, terminal: found.terminal, label: sessionTitle(found) }
+      : null;
+  });
+  readonly inTerminal = $derived(this.listedEntry?.terminal ?? false);
   readonly liveActivity = $derived(this.activity === undefined ? (this.listed?.activity ?? null) : this.activity);
   readonly listedRewind = $derived(this.list?.loading === false ? (this.listed?.rewind ?? null) : undefined);
   readonly busy = $derived(this.streaming || isBusyActivity(this.liveActivity));
@@ -478,6 +509,7 @@ export class ChatState {
     return this.withDefaultProject([...visible, ...kept]);
   });
   readonly historyPath = $derived(this.#projectPath(this.historyProject));
+  readonly historyFolder = $derived(this.historyPath ?? this.cwd);
   readonly contextProject = $derived.by(() => {
     if (settings.lockedProject) return settings.lockedProject;
     const listed = this.historyProjects.map((item) => item.projectKey);
@@ -2135,6 +2167,7 @@ export class ChatState {
       visibility: settings.visibility,
       agent: this.agent,
       locale: i18n.resolved,
+      terminal: settings.chatOpenMode === "terminal",
     });
   }
 
@@ -2338,7 +2371,8 @@ export class ChatState {
   }
 
   reloadTranscript() {
-    if (this.sessionId && !this.agent) this.#recoverTranscript();
+    if (this.agent) this.#startSession(this.sessionId);
+    else if (this.sessionId) this.#recoverTranscript();
   }
 
   #recoverTranscript() {

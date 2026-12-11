@@ -348,7 +348,7 @@
   const sessionCopy = $derived(
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
-  const shownActivity = $derived(chat.inTerminal ? (chat.listed?.activity ?? null) : activity);
+  const shownActivity = $derived(chat.inTerminal ? (chat.listedEntry?.activity ?? null) : activity);
 
   const status = $derived.by((): StatusLook => {
     if (chat.viewOnly) return { dot: "bg-gray", spinner: false, text: t("TRASH") };

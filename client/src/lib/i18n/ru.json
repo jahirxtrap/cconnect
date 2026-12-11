@@ -85,7 +85,7 @@
   "CHAT_OPEN_MODE_SUMMARY": "В терминале каждый чат открывается в самом Claude Code",
   "CHAT_OPEN_INTERFACE": "Интерфейс",
   "CHAT_TERMINAL_FAILED": "Не удалось открыть чат в терминале",
-  "CHAT_TERMINAL_ENDED": "Claude Code закрылся",
+  "CHAT_TERMINAL_ENDED": "{1} закрылся",
   "CHAT_TERMINAL_SCREEN": "Экран Claude Code",
   "CHAT_TERMINAL_SCREEN_SUMMARY": "Классический пишет в терминал, не занимая весь экран",
   "CHAT_TERMINAL_FULLSCREEN": "Полный экран",

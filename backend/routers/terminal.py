@@ -51,22 +51,31 @@ def chat_image(request: Request, uri: str = Query(...), x_security_key: str = He
 async def open_chat(body: dict = Body(default={}), x_security_key: str = Header("")):
     if not key_matches(x_security_key):
         return api_response(status=403)
-    capabilities = body.get("capabilities")
+    listed = body.get("capabilities")
+    capabilities = [str(item) for item in listed] if isinstance(listed, list) else []
+    session = body.get("session") or None
+    cwd = str(body.get("cwd") or "")
+    title = body.get("title")
+    cols, rows = int(body.get("cols") or 0), int(body.get("rows") or 0)
+    screen = str(body.get("screen") or chat_terminal.FULLSCREEN)
     try:
-        opened = await chat_terminal.open_chat(
-            session=body.get("session") or None,
-            cwd=str(body.get("cwd") or ""),
-            account=body.get("account") or None,
-            model=body.get("model") or None,
-            effort=body.get("effort") or None,
-            ultracode=bool(body.get("ultracode")),
-            permission_mode=str(body.get("permission_mode") or "default"),
-            capabilities=[str(item) for item in capabilities] if isinstance(capabilities, list) else [],
-            title=body.get("title"),
-            cols=int(body.get("cols") or 0),
-            rows=int(body.get("rows") or 0),
-            screen=str(body.get("screen") or "fullscreen"),
-        )
+        if body.get("agent"):
+            opened = await chat_terminal.open_agent(str(body["agent"]), session, cwd, capabilities, title, cols, rows, screen)
+        else:
+            opened = await chat_terminal.open_chat(
+                session=session,
+                cwd=cwd,
+                account=body.get("account") or None,
+                model=body.get("model") or None,
+                effort=body.get("effort") or None,
+                ultracode=bool(body.get("ultracode")),
+                permission_mode=str(body.get("permission_mode") or "default"),
+                capabilities=capabilities,
+                title=title,
+                cols=cols,
+                rows=rows,
+                screen=screen,
+            )
     except (ValueError, OSError) as exc:
         return api_response(status=400, message=str(exc))
     return api_response(data=opened)
@@ -104,6 +113,9 @@ async def terminal_ws(ws: WebSocket, session_id: str):
             if chunk is None:
                 await send_event(ws, {"type": "exit", "status": term.exit_status})
                 return
+            if isinstance(chunk, dict):
+                await send_event(ws, chunk)
+                continue
             await ws.send_bytes(chunk)
 
     await send_event(ws, {"type": "attached", **terminal.meta(term)})

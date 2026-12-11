@@ -7,21 +7,27 @@ import json
 import os
 import secrets
 import shutil
+import sys
+import sysconfig
 import tempfile
 import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from core import cli_manager, paths
 from core.config import PORT
 from services import (
+    agent_link,
+    agent_sessions,
+    agents,
     attachments,
     chat_list,
     claude_runtime,
+    cli_settings,
     files,
     live_sessions,
     mcp_lazy,
@@ -44,11 +50,23 @@ MOD_FOLDER = "mod"
 HOOK_ROUTE = "/terminal/hook"
 HOOK_PATH = f"/api{HOOK_ROUTE}"
 HOOK_TIMEOUT = 5
-SCREENS = {"fullscreen": "fullscreen", "classic": "default"}
+FULLSCREEN = "fullscreen"
+SCREENS = {FULLSCREEN: "fullscreen", "classic": "default"}
+SCREEN_FLAGS = {FULLSCREEN: "--fullscreen", "classic": "--classic"}
+AUTO_THEME = "auto"
 WORKING = "working"
 WAITING = "waiting"
 IDLE = "persistent"
 IDLE_TITLE = "✳"
+BRIDGED = (WORKING, WAITING, IDLE)
+AWAITED = ("permission", "question")
+ACP_BRIDGE = paths.SCRIPTS_DIR / "acp_bridge.py"
+TERMINAL_CLIENT = "cconnect-acp"
+KEPT_ENV = "CCONNECT_CHAT_KEPT"
+KEPT = (
+    "This chat is open in CConnect, which gives each chat its own tab: "
+    "open another chat or start a new one from CConnect's chat list. Nothing was changed."
+)
 _HOOKED: dict[str, Optional[str]] = {
     "UserPromptSubmit": None,
     "PostToolUse": None,
@@ -69,12 +87,18 @@ _STATES: dict[str, tuple[str, Optional[str]]] = {
 }
 
 
-class _Chat:
-    """A chat CLI's activity, from its hooks and its window title, and since when it rests."""
+Publish = Callable[[str, Optional[str], Optional[str]], None]
 
-    def __init__(self, session_id: str, token: str):
+
+class _Chat:
+    """A terminal chat's activity, from its hooks, window title or bridge, and since when it rests."""
+
+    def __init__(self, session_id: Optional[str], publish: Publish, refresh: Callable[[], None] = lambda: None):
         self.session_id = session_id
-        self.token = token
+        self.token = secrets.token_urlsafe(24)
+        self.publish = publish
+        self.refresh = refresh
+        self.held: Optional[terminal.Terminal] = None
         self.activity: Optional[str] = None
         self.awaiting: Optional[str] = None
         self.idle_at = time.monotonic()
@@ -87,8 +111,19 @@ class _Chat:
         if activity == IDLE and self.activity != IDLE:
             self.idle_at = time.monotonic()
         self.activity, self.awaiting = activity, awaiting
-        chat_list.hub.set_activity(self.session_id, activity, True, awaiting)
+        if self.session_id:
+            self.publish(self.session_id, activity, awaiting)
         self.changed.set()
+
+    def adopt(self, session_id: str) -> None:
+        if session_id == self.session_id:
+            return
+        self.session_id = session_id
+        if self.held is not None:
+            self.held.chat = session_id
+            self.held.announce({"type": "session", "session": session_id})
+        self.publish(session_id, self.activity, self.awaiting)
+        self.refresh()
 
     def retitled(self, title: str) -> None:
         busy = not title.startswith(IDLE_TITLE)
@@ -97,7 +132,11 @@ class _Chat:
         self._busy_title = busy
 
 
-_chats: dict[str, _Chat] = {}
+_chats: set[_Chat] = set()
+
+
+def _listed(session_id: str, activity: Optional[str], awaiting: Optional[str]) -> None:
+    chat_list.hub.set_activity(session_id, activity, activity is not None, awaiting)
 
 
 def _hooks(url: str) -> dict:
@@ -109,30 +148,38 @@ def _hooks(url: str) -> dict:
 
 
 def hook_event(token: str, body: dict) -> bool:
-    """Moves a chat to what one of its CLI's hooks reports."""
-    chat = next((item for item in _chats.values() if secrets.compare_digest(item.token, token)), None)
+    """Moves a chat to what its CLI's hooks or its agent bridge report."""
+    chat = next((item for item in list(_chats) if secrets.compare_digest(item.token, token)), None)
     if chat is None:
         return False
-    state = _STATES.get(str(body.get("hook_event_name") or ""))
-    if state is not None:
-        chat.move(*state)
+    if "hook_event_name" in body:
+        state = _STATES.get(str(body.get("hook_event_name") or ""))
+        if state is not None:
+            chat.move(*state)
+        return True
+    session = body.get("session")
+    if isinstance(session, str) and session:
+        chat.adopt(session)
+    if body.get("activity") in BRIDGED:
+        awaiting = body.get("awaiting")
+        chat.move(body["activity"], awaiting if awaiting in AWAITED else None)
+    if body.get("changed"):
+        chat.refresh()
     return True
+
+
+def _chat_of(session_id: Optional[str]) -> Optional[_Chat]:
+    return next((chat for chat in list(_chats) if session_id and chat.session_id == session_id), None)
 
 
 def state_of(session_id: Optional[str]) -> Optional[tuple[Optional[str], Optional[str]]]:
     """The activity and what it awaits of a chat open in a terminal, or None for any other chat."""
-    chat = _chats.get(session_id or "")
+    chat = _chat_of(session_id)
     return (chat.activity, chat.awaiting) if chat is not None else None
 
 
-async def close_held(session_id: Optional[str]) -> bool:
-    """Close the terminal a chat is open in and wait until it exits."""
-    held = terminal.for_chat(session_id)
-    if held is None:
-        return False
-    terminal.close(held.id)
-    await held.exited.wait()
-    return True
+def holds(session_id: Optional[str]) -> bool:
+    return _chat_of(session_id) is not None
 
 
 async def _nothing(*_args, **_kwargs) -> None:
@@ -175,7 +222,7 @@ def held_on(channel: Optional[str]) -> Optional[terminal.Terminal]:
     """The chat terminal whose processes carry this channel."""
     if not channel or not channel.startswith(CHANNEL_PREFIX):
         return None
-    return terminal.for_chat(channel[len(CHANNEL_PREFIX):])
+    return next((term for term in terminal.running() if term.channel == channel), None)
 
 
 async def _close_unwatched(held: terminal.Terminal, chat: _Chat) -> None:
@@ -203,14 +250,67 @@ async def _release(
 ) -> None:
     await held.exited.wait()
     chat.changed.set()
-    if _chats.get(chat.session_id) is chat:
-        del _chats[chat.session_id]
-        chat_list.hub.set_activity(chat.session_id, None, False)
+    _chats.discard(chat)
+    if chat.session_id:
+        chat.publish(chat.session_id, None, None)
+        chat.refresh()
+        _reopen_in_app(chat.session_id)
     await mcp.close()
     if lazy is not None:
         await lazy.close()
     _folders.discard(folder.name)
     shutil.rmtree(folder, ignore_errors=True)
+
+
+def _reopen_in_app(session_id: str) -> None:
+    """An agent chat the app holds open loads again once its terminal closes, so it shows the latest."""
+    live = live_sessions.registry.get_by_session(session_id)
+    if live is not None and live.agent is not None and not live.agent.holding:
+        live.reopen_agent()
+
+
+def _start(held: terminal.Terminal, chat: _Chat, mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: Path) -> None:
+    chat.held = held
+    _chats.add(chat)
+    chat.move(IDLE, None)
+    asyncio.create_task(_release(held, chat, mcp, lazy, folder))
+    asyncio.create_task(_close_unwatched(held, chat))
+
+
+def _private_folder() -> Path:
+    _sweep()
+    folder = FILES_DIR / uuid.uuid4().hex[:12]
+    FILES_DIR.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(mode=files.PRIVATE_DIR)
+    _folders.add(folder.name)
+    return folder
+
+
+async def _discard(mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: Path) -> None:
+    await mcp.close()
+    if lazy is not None:
+        await lazy.close()
+    _folders.discard(folder.name)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+async def _released_from_app(session: Optional[str]) -> None:
+    live = live_sessions.registry.get_by_session(session)
+    if live is None:
+        return
+    if live.running:
+        await live.give_up_turn()
+    await live.release_process("opened in a terminal")
+
+
+async def close_held(session_id: Optional[str]) -> bool:
+    """Close the terminal a chat is open in and wait until it exits."""
+    held = terminal.for_chat(session_id)
+    if held is None:
+        return False
+    terminal.close(held.id)
+    await held.exited.wait()
+    return True
 
 
 async def open_chat(
@@ -225,7 +325,7 @@ async def open_chat(
     title: Optional[str] = None,
     cols: int = 0,
     rows: int = 0,
-    screen: str = "fullscreen",
+    screen: str = FULLSCREEN,
 ) -> dict:
     held = terminal.for_chat(session)
     if held is not None:
@@ -233,21 +333,18 @@ async def open_chat(
     program = cli_manager.executable()
     if not program:
         raise ValueError("Claude Code is not installed")
-    live = live_sessions.registry.get_by_session(session)
-    if live is not None:
-        if live.running:
-            await live.give_up_turn()
-        await live.release_process("opened in a terminal")
+    await _released_from_app(session)
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
     session_id = session or str(uuid.uuid4())
     offered = [item for item in capabilities if item in CAPABILITIES]
     flags, env, settings = await claude_runtime.terminal_launch(account, model, effort, ultracode, permission_mode, offered)
-    chat = _Chat(session_id, secrets.token_urlsafe(24))
-    settings["tui"] = SCREENS.get(screen, SCREENS["fullscreen"])
+    chat = _Chat(session_id, _listed)
+    settings["tui"] = SCREENS.get(screen, SCREENS[FULLSCREEN])
     hooks = settings.setdefault("hooks", {})
     for event, entries in _hooks(f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}").items():
         hooks[event] = [*hooks.get(event, []), *entries]
-    env[claude_runtime.CHANNEL_ENV] = channel_of(session_id)
+    channel = channel_of(session_id)
+    env[claude_runtime.CHANNEL_ENV] = channel
     lazy = await mcp_lazy.open_for(SimpleNamespace(setting_sources=SETTING_SOURCES, cwd=folder_of_chat, env=env), lambda: session_id)
     mcp = AgentMcp(
         {
@@ -261,11 +358,7 @@ async def open_chat(
         exclude=APP_ONLY_TOOLS,
     )
     await mcp.start()
-    _sweep()
-    folder = FILES_DIR / uuid.uuid4().hex[:12]
-    FILES_DIR.mkdir(parents=True, exist_ok=True)
-    folder.mkdir(mode=files.PRIVATE_DIR)
-    _folders.add(folder.name)
+    folder = _private_folder()
     instructions = claude_runtime.system_append(folder_of_chat, offered, providers.TERMINAL_SCOPE)
     served = lazy.entries() if lazy is not None else {}
     named = sessions.custom_title(session) if session else None
@@ -280,19 +373,83 @@ async def open_chat(
         *flags,
     ]
     try:
-        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env})
+        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT})
     except (OSError, ValueError):
-        await mcp.close()
-        if lazy is not None:
-            await lazy.close()
-        _folders.discard(folder.name)
-        shutil.rmtree(folder, ignore_errors=True)
+        await _discard(mcp, lazy, folder)
         raise
     held.chat = session_id
+    held.channel = channel
     held.redraw = REDRAW_KEY
     held.retitled = chat.retitled
-    _chats[session_id] = chat
-    chat.move(IDLE, None)
-    asyncio.create_task(_release(held, chat, mcp, lazy, folder))
-    asyncio.create_task(_close_unwatched(held, chat))
+    _start(held, chat, mcp, lazy, folder)
     return {**terminal.listed(held), "session": session_id}
+
+
+def _terminal_client() -> Optional[str]:
+    """cconnect-acp from this server's own environment, where its package installs it, else from the PATH."""
+    return shutil.which(TERMINAL_CLIENT, path=sysconfig.get_path("scripts")) or shutil.which(TERMINAL_CLIENT)
+
+
+async def open_agent(
+    agent_id: str,
+    session: Optional[str],
+    cwd: str,
+    capabilities: list[str],
+    title: Optional[str] = None,
+    cols: int = 0,
+    rows: int = 0,
+    screen: str = FULLSCREEN,
+) -> dict:
+    """A chat with an Agent Client Protocol agent, in cconnect-acp through CConnect's bridge."""
+    held = terminal.for_chat(session)
+    if held is not None:
+        return {**terminal.meta(held), "session": session}
+    if agents.usable(agent_id) is None:
+        raise ValueError("this agent is not available")
+    client = _terminal_client()
+    if client is None:
+        raise ValueError(f"{TERMINAL_CLIENT} is not installed")
+    await _released_from_app(session)
+    chat = _Chat(
+        session,
+        lambda session_id, activity, _awaiting: agent_sessions.watch.activity(agent_id, cwd, session_id, activity),
+        lambda: agent_sessions.watch.changed(agent_id, cwd),
+    )
+    instructions = claude_runtime.system_append(cwd, capabilities, providers.AGENT_TERMINAL_SCOPE)
+    mcp = AgentMcp({"session_info": lambda: {"cwd": cwd, "session_id": chat.session_id}, "emit": _nothing}, instructions)
+    await mcp.start()
+    folder = _private_folder()
+    channel = channel_of(session or uuid.uuid4().hex)
+    link = agent_link.Link(agent_id, cwd)
+    bridge = {
+        "link": link.url,
+        "session": session,
+        "mcp": {"http": mcp.entry(True), "stdio": mcp.entry(False)},
+        "system": instructions,
+        "hook": f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}",
+        "kept": KEPT,
+    }
+    theme = cli_settings.theme()
+    opened = [
+        *(["--resume", session] if session else []),
+        SCREEN_FLAGS.get(screen, SCREEN_FLAGS[FULLSCREEN]),
+        *(["--theme", theme] if theme and theme != AUTO_THEME else []),
+    ]
+    command = [client, *opened, "--", sys.executable, str(ACP_BRIDGE), _write(folder, "bridge.json", json.dumps(bridge))]
+    try:
+        held = terminal.spawn([cwd], title, cols, rows, argv=command, env={**os.environ, claude_runtime.CHANNEL_ENV: channel})
+    except (OSError, ValueError):
+        link.close()
+        await _discard(mcp, None, folder)
+        raise
+    held.chat = session
+    held.channel = channel
+    held.redraw = REDRAW_KEY
+    _start(held, chat, mcp, None, folder)
+    asyncio.create_task(_drop_link(held, link))
+    return {**terminal.listed(held), "session": session}
+
+
+async def _drop_link(held: terminal.Terminal, link: agent_link.Link) -> None:
+    await held.exited.wait()
+    link.close()

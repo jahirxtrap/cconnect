@@ -85,7 +85,7 @@
   "CHAT_OPEN_MODE_SUMMARY": "Terminal öffnet jeden Chat direkt in Claude Code",
   "CHAT_OPEN_INTERFACE": "Oberfläche",
   "CHAT_TERMINAL_FAILED": "Der Chat konnte nicht im Terminal geöffnet werden",
-  "CHAT_TERMINAL_ENDED": "Claude Code wurde beendet",
+  "CHAT_TERMINAL_ENDED": "{1} wurde beendet",
   "CHAT_TERMINAL_SCREEN": "Claude-Code-Ansicht",
   "CHAT_TERMINAL_SCREEN_SUMMARY": "Klassisch schreibt ins Terminal, ohne den ganzen Bildschirm zu belegen",
   "CHAT_TERMINAL_FULLSCREEN": "Vollbild",

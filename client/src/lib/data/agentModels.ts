@@ -139,6 +139,7 @@ export interface AgentSession {
   title: string | null;
   updatedAt: number | null;
   activity: string | null;
+  terminal: boolean;
 }
 
 export const sessionTitle = (session: AgentSession) => session.title ?? sessionIdPreview(session.sessionId);
@@ -299,6 +300,7 @@ export const toAgentSession = (raw: Wire): AgentSession | null => {
         title: text(raw, "title") || null,
         updatedAt: timeOf(raw.updated_at),
         activity: text(raw, "activity") || null,
+        terminal: raw.terminal === true,
       }
     : null;
 };

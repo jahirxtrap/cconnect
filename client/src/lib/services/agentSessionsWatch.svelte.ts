@@ -39,9 +39,11 @@ export class AgentSessionsWatch {
     if (message.agent !== this.agent || message.cwd !== this.cwd) return;
     if (message.type === "activity") {
       const activity = typeof message.activity === "string" ? message.activity : null;
+      const terminal = message.terminal === true;
       this.sessions =
-        this.sessions?.map((session) => (session.sessionId === message.session_id ? { ...session, activity } : session)) ??
-        null;
+        this.sessions?.map((session) =>
+          session.sessionId === message.session_id ? { ...session, activity, terminal } : session,
+        ) ?? null;
       return;
     }
     if (message.type !== "sessions") return;

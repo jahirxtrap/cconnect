@@ -85,7 +85,7 @@
   "CHAT_OPEN_MODE_SUMMARY": "터미널은 각 채팅을 Claude Code 자체로 엽니다",
   "CHAT_OPEN_INTERFACE": "인터페이스",
   "CHAT_TERMINAL_FAILED": "채팅을 터미널에서 열 수 없습니다",
-  "CHAT_TERMINAL_ENDED": "Claude Code가 종료되었습니다",
+  "CHAT_TERMINAL_ENDED": "{1}이(가) 종료되었습니다",
   "CHAT_TERMINAL_SCREEN": "Claude Code 화면",
   "CHAT_TERMINAL_SCREEN_SUMMARY": "클래식은 화면 전체를 차지하지 않고 터미널에 출력합니다",
   "CHAT_TERMINAL_FULLSCREEN": "전체 화면",

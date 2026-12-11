@@ -261,6 +261,7 @@ export interface StartOptions {
   visibility: VisibilityPrefs;
   agent: string | null;
   locale: string;
+  terminal: boolean;
 }
 
 export interface GenerationPatch {
@@ -566,7 +567,7 @@ export class ChatSocket {
       partial: options.partial,
       visibility: options.visibility,
       locale: options.locale,
-      ...(options.agent ? { agent: options.agent } : {}),
+      ...(options.agent ? { agent: options.agent, terminal: options.terminal } : {}),
       ...(this.#channel ? { channel: this.#channel } : {}),
       last_seq: this.#lastSeq,
       capabilities: CLIENT_CAPABILITIES,

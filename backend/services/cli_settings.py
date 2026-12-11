@@ -354,6 +354,11 @@ def declare_auto_update(name: str, enabled: bool) -> None:
     _write(data)
 
 
+def theme() -> Optional[str]:
+    value = _read().get("theme")
+    return value if isinstance(value, str) else None
+
+
 def env() -> dict[str, str]:
     declared = _read().get("env")
     return {name: value for name, value in declared.items() if isinstance(value, str)} if isinstance(declared, dict) else {}

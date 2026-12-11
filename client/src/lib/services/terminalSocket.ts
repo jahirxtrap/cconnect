@@ -33,12 +33,13 @@ export const localLink = (
       hooks.onData(new Uint8Array(event.data as ArrayBuffer));
       return;
     }
-    let payload: { type?: string };
+    let payload: { type?: string; session?: string | null };
     try {
-      payload = JSON.parse(event.data) as { type?: string };
+      payload = JSON.parse(event.data) as { type?: string; session?: string | null };
     } catch {
       return;
     }
+    if (payload.session && (payload.type === "attached" || payload.type === "session")) hooks.onSession?.(payload.session);
     if (payload.type === "attached") {
       attached = true;
       hooks.onStatus("connected");

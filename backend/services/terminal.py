@@ -143,6 +143,7 @@ class Terminal:
         self.title = title
         self.cwd = cwd
         self.chat: Optional[str] = None
+        self.channel: Optional[str] = None
         self.shell = argv[0]
         self.cols = cols
         self.rows = rows
@@ -249,6 +250,11 @@ class Terminal:
         self._shown = True
         return modes + ANSI_QUERY.sub(b"", bytes(self._scrollback)), queue
 
+    def announce(self, event: dict) -> None:
+        """Tells every device showing this terminal something about it beside its output."""
+        for queue in self._listeners:
+            queue.put_nowait(event)
+
     def detach(self, queue: asyncio.Queue) -> None:
         self._listeners.discard(queue)
         self._sizes.pop(id(queue), None)
@@ -319,6 +325,7 @@ def meta(term: Terminal) -> dict:
         "busy": busy(term),
         "exit_status": term.exit_status,
         "created_at": term.created_at,
+        "session": term.chat,
     }
 
 
@@ -366,7 +373,7 @@ def get(session_id: str) -> Optional[Terminal]:
 
 
 def listing() -> list[dict]:
-    shells = (term for term in _terminals.values() if term.chat is None)
+    shells = (term for term in _terminals.values() if term.channel is None)
     return [meta(term) for term in sorted(shells, key=lambda item: item.created_at)]
 
 

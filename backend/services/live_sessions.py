@@ -49,6 +49,12 @@ AGENT_EVENTS = ("agent_state", "history")
 _CLOSE = object()
 
 
+def _in_terminal(session_id):
+    from services import chat_terminal
+
+    return chat_terminal.holds(session_id)
+
+
 def _awaiting_of(payload):
     if payload.get("kind") != "component":
         return "permission"
@@ -126,6 +132,7 @@ class LiveSession:
         self.turn_start_index = 0
         self.turn_split = False
         self.agent = None
+        self.terminal_view = False
         self.used_at = time.monotonic()
 
     def bind_agent(self, agent):
@@ -133,13 +140,21 @@ class LiveSession:
         agent.bind(self._emit, self._ask)
 
     async def open_agent(self, resume=None):
+        if _in_terminal(resume):
+            return
         await registry.relieve(self.channel)
         await self.agent.open(resume)
         await registry.trim(self.channel)
 
     def wake_agent(self):
-        """Reopen an agent the idle timer released, now that a device is back."""
-        if self.agent is None or not self.agent.released:
+        """Open the agent of a chat a device shows, unless it has it open or shows it in a terminal."""
+        if self.agent is None or not self.agent.released or _in_terminal(self.agent.session_id):
+            return
+        self.reopen_agent()
+
+    def reopen_agent(self):
+        """Bind the agent to this chat again and load its session, when a device shows it."""
+        if self.agent is None or not self.attached or self.terminal_view:
             return
         self.agent.bind(self._emit, self._ask)
         asyncio.get_running_loop().create_task(self.open_agent(self.agent.session_id))

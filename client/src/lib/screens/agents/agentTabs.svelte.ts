@@ -1,10 +1,8 @@
 import { untrack } from "svelte";
-import { sessionTitle } from "$lib/data/agentModels";
 import { settings } from "$lib/data/settings.svelte";
 import { holdChat, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { tabs, type PaneRole } from "$lib/screens/chat/tabs.svelte";
-import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { backend } from "$lib/services/backend.svelte";
 
@@ -273,7 +271,7 @@ class AgentTabs {
   }
 
   folderOf(chat: ChatState): string {
-    return chat.historyPath ?? chat.cwd;
+    return chat.historyFolder;
   }
 
   selectProject(chat: ChatState, projectKey: string | null) {
@@ -292,8 +290,12 @@ class AgentTabs {
     chat.startAgentSession(folder);
   }
 
+  opened(): ChatState[] {
+    return [...this.#held.values()].map((entry) => entry.chat);
+  }
+
   syncVisibility() {
-    for (const { chat } of this.#held.values()) chat.syncVisibility();
+    for (const chat of this.opened()) chat.syncVisibility();
   }
 
   usableState(tab: AgentTab | null): ChatState | null {
@@ -313,12 +315,9 @@ class AgentTabs {
         });
         $effect(() => {
           const session = chat.sessionId;
-          const environment = chat.environment;
-          if (!session || !environment) return;
-          const listed = agentSessionsFor(environment, chat.agent ?? tab.agent, this.folderOf(chat)).sessions?.find(
-            (item) => item.sessionId === session,
-          );
-          const title = listed ? sessionTitle(listed) : chat.agentState?.title || null;
+          if (!session) return;
+          const listed = chat.listedEntry;
+          const title = listed ? listed.label : chat.agentState?.title || null;
           const talked = chat.messages.length > 0;
           if (listed || talked) untrack(() => this.#update(tab.id, title ? { sessionId: session, title } : { sessionId: session }));
         });

@@ -1,6 +1,6 @@
 import { t } from "$lib/i18n/index.svelte";
 import { platformName } from "$lib/platform";
-import type { ChatState } from "$lib/screens/chat/state.svelte";
+import type { ChatState, ListedEntry } from "$lib/screens/chat/state.svelte";
 import type { Profile } from "$lib/services/backend.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { closeTerminal, openChatTerminal, type ChatTerminalInfo } from "$lib/services/terminalApi";
@@ -9,7 +9,7 @@ import { uploadForTerminal } from "$lib/services/uploadApi";
 import { chatListFor } from "./chatList.svelte";
 import { CLIENT_CAPABILITIES } from "./clientCapabilities";
 import { keyRefused, type KeyGate } from "./keyGate.svelte";
-import { isBusyActivity, sessionLabel, type SessionInfo } from "./models";
+import { isBusyActivity } from "./models";
 import { securityKeys } from "./securityKeys.svelte";
 import { settings } from "./settings.svelte";
 import type { TerminalConnector, TerminalStatus } from "./terminalLink";
@@ -17,12 +17,15 @@ import type { TerminalConnector, TerminalStatus } from "./terminalLink";
 export interface ChatTerminal {
   info: ChatTerminalInfo;
   requested: string | null;
+  agent: string | null;
   connect: TerminalConnector;
   upload: (file: File) => Promise<string | null>;
   profile: Profile;
 }
 
 export type ChatTerminalProblem = "locked" | "failed" | "ended" | "offline";
+
+export const RETRIED: readonly ChatTerminalProblem[] = ["offline", "failed"];
 
 const WAITING = "waiting";
 const DEFAULT_AWAITING = "permission";
@@ -59,13 +62,15 @@ class ChatTerminals {
 
   async open(tabId: string, chat: ChatState, title: string | null, gate: KeyGate, cols: number, rows: number) {
     const requested = chat.sessionId;
-    const slot = `${tabId}:${requested}`;
+    const agent = chat.agent;
+    const slot = `${tabId}:${agent}:${requested}`;
     if (this.#held[tabId] || this.#opening.has(slot)) return;
     this.#opening.add(slot);
     const profile = chat.environment;
     const result = await gate.run((key) =>
       openChatTerminal(profile, key, {
         session: requested,
+        agent,
         cwd: chat.cwd,
         account: chat.effectiveAccount,
         model: chat.effectiveModel,
@@ -81,7 +86,7 @@ class ChatTerminals {
     );
     this.#opening.delete(slot);
     const info = result.ok ? result.data : null;
-    if (chat.sessionId !== requested || this.#held[tabId]) {
+    if (chat.sessionId !== requested || chat.agent !== agent || this.#held[tabId]) {
       if (info) void this.#release(info.id, profile);
       return;
     }
@@ -97,16 +102,25 @@ class ChatTerminals {
       [tabId]: {
         info,
         requested,
+        agent,
         profile,
-        connect: (hooks, width, height) => localLink(info.id, key, hooks, width, height, profile),
+        connect: (hooks, width, height) =>
+          localLink(info.id, key, { ...hooks, onSession: (session) => this.#learned(tabId, info.id, session) }, width, height, profile),
         upload: (file) => uploadForTerminal(file, profile, chat.uploadDir),
       },
     };
   }
 
-  serves(tabId: string, session: string | null) {
+  #learned(tabId: string, terminalId: string, session: string) {
     const held = this.#held[tabId];
-    return !held || held.requested === session || held.info.session === session;
+    if (held && held.info.id === terminalId && held.info.session !== session) {
+      this.#held = { ...this.#held, [tabId]: { ...held, info: { ...held.info, session } } };
+    }
+  }
+
+  serves(tabId: string, session: string | null, agent: string | null) {
+    const held = this.#held[tabId];
+    return !held || (held.agent === agent && (held.requested === session || held.info.session === session));
   }
 
   adopt(tabId: string) {
@@ -122,7 +136,7 @@ class ChatTerminals {
   reconnected(tabId: string, profile: Profile): boolean {
     const problem = this.#problems[tabId];
     const list = chatListFor(profile);
-    return problem?.kind === "offline" && !!list?.connected && (list.drops > problem.drops || !problem.listed);
+    return !!problem && RETRIED.includes(problem.kind) && !!list?.connected && (list.drops > problem.drops || !problem.listed);
   }
 
   #fail(tabId: string, kind: ChatTerminalProblem, session: string | null, profile: Profile) {
@@ -167,12 +181,12 @@ class ChatTerminals {
     return new Set(busy.map(([, held]) => held.info.session)).size;
   }
 
-  announce(tabId: string, chat: ChatState, listed: SessionInfo | null) {
+  announce(tabId: string, chat: ChatState, listed: ListedEntry | null) {
     const now = listed?.activity ?? null;
     const before = this.#activities.get(tabId) ?? null;
     this.#activities.set(tabId, now);
     if (platformName() === "android" || now === before) return;
-    const body = listed ? sessionLabel(listed) : null;
+    const body = listed?.label ?? null;
     if (now === WAITING && settings.notifyInteraction) {
       const awaiting = (listed?.awaiting ?? DEFAULT_AWAITING) as keyof typeof AWAITING_TITLES;
       void notifier.notify(t(AWAITING_TITLES[awaiting] ?? AWAITING_TITLES[DEFAULT_AWAITING], chat.assistantName), body, chat);

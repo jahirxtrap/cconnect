@@ -513,7 +513,7 @@ async def chat_ws(ws: WebSocket):
                         capabilities=msg.capabilities,
                         guided=True,
                     ))
-                    spawn(session.open_agent(msg.resume))
+                    session.agent.released = True
                 else:
                     state = _Session()
                     resumed_cwd = await asyncio.to_thread(sessions_service.find_session_cwd, msg.resume) if msg.resume else None
@@ -529,6 +529,7 @@ async def chat_ws(ws: WebSocket):
                     state.partial = msg.partial if msg.partial is not None else settings_store.get("streaming")
                     session = registry.create(state)
                 session.state.locale = msg.locale or session.state.locale
+                session.terminal_view = msg.terminal
                 if previous is not None and previous is not session:
                     await previous.detach(sink)
                 committed = await asyncio.to_thread(_committed_index, session, seen["prefs"]) if by_session else None

@@ -85,7 +85,7 @@
   "CHAT_OPEN_MODE_SUMMARY": "Terminal abre cada chat no próprio Claude Code",
   "CHAT_OPEN_INTERFACE": "Interface",
   "CHAT_TERMINAL_FAILED": "Não foi possível abrir o chat no terminal",
-  "CHAT_TERMINAL_ENDED": "O Claude Code foi fechado",
+  "CHAT_TERMINAL_ENDED": "{1} foi fechado",
   "CHAT_TERMINAL_SCREEN": "Tela do Claude Code",
   "CHAT_TERMINAL_SCREEN_SUMMARY": "Clássica escreve no terminal sem ocupar a tela inteira",
   "CHAT_TERMINAL_FULLSCREEN": "Tela cheia",

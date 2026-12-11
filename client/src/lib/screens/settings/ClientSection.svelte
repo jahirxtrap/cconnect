@@ -28,6 +28,7 @@
   import { isDesktop } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { speech } from "$lib/platform/speech.svelte";
+  import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import { deviceBrowsing } from "$lib/screens/browser/deviceEngine";
   import ChatBackdrop from "$lib/screens/chat/ChatBackdrop.svelte";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
@@ -79,7 +80,7 @@
   const openModes = $derived(chatOpenModeOptions());
   const screens = $derived(chatTerminalScreenOptions());
 
-  const workingInApp = () => tabs.opened().filter((chat) => chat.busy && !chat.inTerminal).length;
+  const workingInApp = () => [...tabs.opened(), ...agentTabs.opened()].filter((chat) => chat.busy && !chat.inTerminal).length;
 
   const chooseOpenMode = (mode: ChatOpenMode) => {
     if (mode === settings.chatOpenMode) return;

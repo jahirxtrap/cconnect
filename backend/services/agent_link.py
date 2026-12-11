@@ -1,0 +1,177 @@
+"""A terminal client's line to the agent process CConnect already runs."""
+
+import asyncio
+import hmac
+import itertools
+import json
+import secrets
+from contextlib import suppress
+from typing import Any, Optional
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+from core.config import PORT
+from services import agents
+from services.acp_peer import INTERNAL_ERROR, AcpError
+from services.agent_connections import AgentConnection, pool
+
+PATH = "/api/agents/link"
+JSONRPC = "2.0"
+INITIALIZE = "initialize"
+NEW = "session/new"
+OPENING = ("session/load", "session/resume")
+UPDATE = "session/update"
+LOOPBACK = ("127.0.0.1", "::1")
+REFUSED = 1008
+
+
+class Link:
+    """One terminal chat's way in, minted when its terminal opens and dropped when it closes."""
+
+    def __init__(self, agent_id: str, cwd: str):
+        self.agent_id = agent_id
+        self.cwd = cwd
+        self.token = secrets.token_urlsafe(24)
+        _links[self.token] = self
+
+    @property
+    def url(self) -> str:
+        return f"ws://127.0.0.1:{PORT}{PATH}/{self.token}"
+
+    def close(self) -> None:
+        _links.pop(self.token, None)
+
+
+_links: dict[str, Link] = {}
+
+
+def _find(token: str) -> Optional[Link]:
+    return next((link for key, link in _links.items() if token and hmac.compare_digest(key, token)), None)
+
+
+class _Session:
+    def __init__(self, line: "_Line", session_id: str):
+        self.line = line
+        self.session_id = session_id
+
+    async def received(self, update: dict) -> None:
+        await self.line.send({"jsonrpc": JSONRPC, "method": UPDATE, "params": {"sessionId": self.session_id, "update": update}})
+
+    async def requested(self, method: str, params: dict) -> Any:
+        return await self.line.ask(method, params)
+
+    def dropped(self) -> None:
+        self.line.drop()
+
+    def auth_changed(self) -> None:
+        return None
+
+
+class _Line:
+    def __init__(self, ws: WebSocket, connection: AgentConnection):
+        self.ws = ws
+        self.connection = connection
+        self.sessions: dict[str, _Session] = {}
+        self.asked: dict[str, asyncio.Future] = {}
+        self.ids = itertools.count(1)
+        self.sending = asyncio.Lock()
+        self.tasks: set[asyncio.Task] = set()
+
+    async def send(self, message: dict) -> None:
+        async with self.sending:
+            with suppress(WebSocketDisconnect, RuntimeError):
+                await self.ws.send_text(json.dumps(message, separators=(",", ":")))
+
+    async def ask(self, method: str, params: dict) -> Any:
+        rid = f"cconnect-{next(self.ids)}"
+        answer = asyncio.get_running_loop().create_future()
+        self.asked[rid] = answer
+        await self.send({"jsonrpc": JSONRPC, "id": rid, "method": method, "params": params})
+        try:
+            message = await answer
+        finally:
+            self.asked.pop(rid, None)
+        error = message.get("error")
+        if isinstance(error, dict):
+            raise AcpError(int(error.get("code") or INTERNAL_ERROR), str(error.get("message") or ""), error.get("data"))
+        return message.get("result")
+
+    def drop(self) -> None:
+        asyncio.get_running_loop().create_task(self.ws.close())
+
+    def bind(self, session_id: str) -> None:
+        session = _Session(self, session_id)
+        self.sessions[session_id] = session
+        self.connection.bind(session_id, session)
+
+    def unbind(self, session_id: str) -> None:
+        session = self.sessions.pop(session_id, None)
+        if session is not None and self.connection.receivers.get(session_id) is session:
+            self.connection.unbind(session_id)
+
+    async def answer(self, rid: Any, method: str, params: dict) -> None:
+        if method == INITIALIZE:
+            await self.send({"jsonrpc": JSONRPC, "id": rid, "result": self.connection.info})
+            return
+        opened = str(params.get("sessionId") or "") if method in OPENING else ""
+        if opened:
+            self.bind(opened)
+        try:
+            result = await self.connection.call(method, params)
+        except AcpError as exc:
+            if opened:
+                self.unbind(opened)
+            await self.send({"jsonrpc": JSONRPC, "id": rid, "error": {"code": exc.code, "message": str(exc), "data": exc.data}})
+            return
+        if method == NEW and isinstance(result, dict) and result.get("sessionId"):
+            self.bind(str(result["sessionId"]))
+        await self.send({"jsonrpc": JSONRPC, "id": rid, "result": result})
+
+    async def received(self, message: dict) -> None:
+        method, rid = message.get("method"), message.get("id")
+        if method is None:
+            answer = self.asked.get(str(rid))
+            if answer is not None and not answer.done():
+                answer.set_result(message)
+            return
+        params = message.get("params") if isinstance(message.get("params"), dict) else {}
+        if rid is None:
+            await self.connection.notify(str(method), params)
+            return
+        task = asyncio.create_task(self.answer(rid, str(method), params))
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    def close(self) -> None:
+        for session_id in list(self.sessions):
+            self.unbind(session_id)
+        for answer in self.asked.values():
+            if not answer.done():
+                answer.set_exception(AcpError(INTERNAL_ERROR, "the terminal closed"))
+        for task in self.tasks:
+            task.cancel()
+
+
+async def serve(ws: WebSocket, token: str) -> None:
+    """Relay one terminal chat's messages to its agent's shared process while the socket is open."""
+    link = _find(token)
+    if link is None or ws.client is None or ws.client.host not in LOOPBACK:
+        await ws.close(code=REFUSED)
+        return
+    await ws.accept()
+    try:
+        connection = await pool.take(link.agent_id, link.cwd)
+    except (agents.AgentError, AcpError, OSError):
+        await ws.close(code=REFUSED)
+        return
+    line = _Line(ws, connection)
+    try:
+        while True:
+            message = json.loads(await ws.receive_text())
+            if isinstance(message, dict):
+                await line.received(message)
+    except (WebSocketDisconnect, RuntimeError, ValueError):
+        pass
+    finally:
+        line.close()
+        pool.give(connection)

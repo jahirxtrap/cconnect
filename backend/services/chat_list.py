@@ -180,7 +180,7 @@ class ChatListHub:
             for key, value in entry.items()
             if key not in ("activity", "awaiting", "resident", "terminal", "rewind")
         }
-        if chat_terminal.state_of(session_id) is not None:
+        if chat_terminal.holds(session_id):
             updated["terminal"] = True
         activity = self._activity.get(session_id)
         if activity:

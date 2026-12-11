@@ -4,8 +4,11 @@
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import { accountsInUse } from "$lib/data/agentModels";
+  import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
+  import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
   import { agents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
@@ -23,6 +26,7 @@
   import type { PaneDrag } from "$lib/screens/chat/paneDrag";
   import { panes } from "$lib/screens/chat/panes.svelte";
   import { paneRole } from "$lib/screens/chat/paneSurface";
+  import SessionTerminal from "$lib/screens/chat/SessionTerminal.svelte";
   import TabStrip from "$lib/screens/chat/TabStrip.svelte";
   import AgentChats from "./AgentChats.svelte";
   import AgentIcon from "./AgentIcon.svelte";
@@ -59,6 +63,17 @@
   const principal = $derived(layout.mobile && role === "center");
   const history = $derived(panes.historyShown(role));
   const iconOf = (id: string) => agents.iconOf(profile, id);
+  const layers = $derived(
+    agentTabs
+      .in(role)
+      .filter((item) => item.id === tab?.id || chatTerminals.of(item.id))
+      .map((item) => ({ id: item.id, chat: agentTabs.stateFor(item) })),
+  );
+
+  $effect(() => {
+    const listing = chat?.environment && chat.agent ? agentSessionsFor(chat.environment, chat.agent, chat.historyFolder) : null;
+    if (listing && settings.chatOpenMode === "terminal") return listing.watch();
+  });
 
   $effect(() => {
     if (!tab && usable.length) untrack(() => agentTabs.ensure(role));
@@ -160,7 +175,11 @@
     />
   {/if}
   <div class="relative flex min-h-0 flex-1 flex-col">
-    <ChatView {chat} viewKey={tab.id} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
+    {#if settings.chatOpenMode === "terminal"}
+      <SessionTerminal {tab} {chat} {layers} primary={principal} navigationIcon={principal ? navigation : switcher} />
+    {:else}
+      <ChatView {chat} viewKey={tab.id} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
+    {/if}
     {#if history}
       <AgentChats {chat} {focused} {role} />
     {/if}

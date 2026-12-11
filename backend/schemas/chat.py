@@ -41,6 +41,7 @@ class StartMessage(BaseModel):
     capabilities: list[str] = []
     security_key: Optional[str] = None
     agent: Optional[str] = None
+    terminal: bool = False
     locale: Optional[str] = None
     side_channel: Optional[str] = None
     side_resume: Optional[str] = None

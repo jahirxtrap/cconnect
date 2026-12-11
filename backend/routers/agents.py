@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from core.access import key_matches
 from core.responses import FILE_HEADERS, api_response, file_response
 from core.ws import stream_watch
-from services import agent_registry, agent_sessions, agents, categories, chat_list, terminal
+from services import agent_link, agent_registry, agent_sessions, agents, categories, chat_list, terminal
 from services.acp_peer import AcpError
 from services.agent_connections import pool
 
@@ -214,6 +214,11 @@ def _watch_message(queue: asyncio.Queue, message: dict):
 @router.websocket("/agents/ws")
 async def agents_ws(ws: WebSocket):
     await stream_watch(ws, agent_sessions.watch, _watch_message)
+
+
+@router.websocket("/agents/link/{token}")
+async def agents_link(ws: WebSocket, token: str):
+    await agent_link.serve(ws, token)
 
 
 @router.post("/agents/{agent_id}/sessions/fork")
