@@ -17,13 +17,14 @@
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
   import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import Collapsible from "./Collapsible.svelte";
+  import type { Running } from "../activityLook";
   import { headStatusOf } from "./headTones";
 
   interface Props {
     query: QueryCall;
     statements: QueryStatement[] | null;
     result: string | null;
-    running: boolean;
+    running: Running;
     failed?: boolean;
     blockedBy?: string | null;
     expanded?: boolean | null;

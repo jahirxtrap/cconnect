@@ -388,6 +388,30 @@ def contents_written(project_key: str, session_id: str, uuids: set[str], offset:
     return found, offset
 
 
+def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[tuple[str, str, str]], int]:
+    """Code Mode script calls past `offset` with their message and description, and where those lines end."""
+    from services.claude_runtime import PROGRAM_TOOLS
+
+    found: list[tuple[str, str, str]] = []
+    try:
+        file = _session_file(project_key, session_id)
+        if offset > file.stat().st_size:
+            offset = 0
+        for raw, offset in _complete_lines(file, offset):
+            if not any(f'"{name}"'.encode() in raw for name in PROGRAM_TOOLS):
+                continue
+            message = (_parse(raw) or {}).get("message") or {}
+            content = message.get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in PROGRAM_TOOLS:
+                    description = (block.get("input") or {}).get("description")
+                    if block.get("id") and message.get("id") and isinstance(description, str) and description.strip():
+                        found.append((block["id"], message["id"], description.strip()))
+    except (ValueError, OSError):
+        return found, offset
+    return found, offset
+
+
 def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
     """The user rows in the complete lines written past `offset`, and the offset those lines end at."""
     try:
@@ -1539,7 +1563,7 @@ def _thinking_tokens(message: dict) -> Optional[int]:
     return tokens if isinstance(tokens, int) and tokens > 0 else None
 
 
-def _thinking_item(block: dict, message: dict, vis: dict) -> Optional[dict]:
+def _thinking_item(block: dict, entry: dict, vis: dict) -> Optional[dict]:
     if vis["thinking"] == "label":
         item: dict = {"type": "thinking", "label": True}
     else:
@@ -1547,9 +1571,12 @@ def _thinking_item(block: dict, message: dict, vis: dict) -> Optional[dict]:
         if not text:
             return None
         item = {"type": "thinking", "text": text}
-    tokens = _thinking_tokens(message) if vis.get("tokens") else None
+    tokens = _thinking_tokens(entry.get("message") or {}) if vis.get("tokens") else None
     if tokens:
         item["tokens"] = tokens
+    took = entry.get("thinkingDurationMs")
+    if isinstance(took, int):
+        item["ms"] = took
     return item
 
 
@@ -1615,7 +1642,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                     out.append({"type": "text", "role": "assistant", "text": text, "parent": parent_id})
                 continue
             if block.get("type") == "thinking":
-                item = _thinking_item(block, message, vis) if vis["thinking"] != "off" else None
+                item = _thinking_item(block, entry, vis) if vis["thinking"] != "off" else None
                 if item:
                     out.append({**item, "parent": parent_id})
                 continue
@@ -2205,9 +2232,8 @@ def _normalize(
                 messages.extend(_once(notifs))
             elif btype == "thinking":
                 if vis["thinking"] == "off":
-                    _working(messages, vis)
                     continue
-                item = _thinking_item(block, message, vis)
+                item = _thinking_item(block, entry, vis)
                 if item:
                     messages.append(item)
             elif btype == "tool_use":
@@ -2218,7 +2244,7 @@ def _normalize(
                 bid = block.get("id")
                 if bid in host_hidden or name in PROGRAM_TOOLS or name == PROGRAM_POLL:
                     if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
-                        program = {"type": "program", "id": bid, "name": PROGRAM_NAME, "ts": messages.cur_ts}
+                        program = {"type": "program", "id": bid, "name": PROGRAM_NAME, "ts": messages.cur_ts, "description": inp.get("description") if isinstance(inp, dict) else None}
                         programs[bid] = program
                         messages.append(program)
                     continue

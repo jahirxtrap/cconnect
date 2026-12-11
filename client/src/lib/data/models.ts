@@ -110,6 +110,11 @@ export const isBusyActivity = (activity: string | null): boolean => BUSY_ACTIVIT
 
 export const PERSISTENT_ACTIVITY = "persistent";
 
+export const BACKGROUND_ACTIVITY = "background";
+
+export const isIdleResident = (activity: string | null): boolean =>
+  activity === PERSISTENT_ACTIVITY || activity === BACKGROUND_ACTIVITY;
+
 export const isPersistentSession = (activity: string | null, resident: boolean): boolean =>
   resident || activity === PERSISTENT_ACTIVITY;
 

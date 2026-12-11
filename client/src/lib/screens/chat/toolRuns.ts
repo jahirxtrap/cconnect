@@ -1,7 +1,9 @@
-import type { ChatMessage } from "$lib/data/chatModels";
-import { joined } from "$lib/data/format";
+import type { ChatMessage, WorkingStep } from "$lib/data/chatModels";
+import { formatDuration, joined } from "$lib/data/format";
+import { BACKGROUND_ACTIVITY } from "$lib/data/models";
 import { SHELL_TOOLS, toolHeadline } from "$lib/data/toolInput";
-import { plural } from "$lib/i18n/index.svelte";
+import { plural, t } from "$lib/i18n/index.svelte";
+import type { Running } from "./activityLook";
 
 export type ToolRunKind = "steps" | "scripts" | "agents" | "folded";
 
@@ -112,6 +114,7 @@ const runsOf = (messages: ChatMessage[], kindFor: (message: ChatMessage) => Tool
       rows.push(...between, message);
       between = [];
     } else {
+      if (thinkingJoins && kind !== "agents") rows.push(...between);
       close();
       between = [];
     }
@@ -125,14 +128,54 @@ export const stepRuns = (messages: ChatMessage[]): ToolRun[] => runsOf(messages,
 
 export const foldedRuns = (messages: ChatMessage[]): ToolRun[] => runsOf(messages, foldedKind, false);
 
-export const callSummary = (calls: ChatMessage[]): string => {
+export const callSummary = (rows: ChatMessage[]): string => {
   const counts = new Map<CallKind, number>();
-  for (const call of calls) {
-    const kind = isCall(call) ? kindOf(call) : null;
+  let thought = 0;
+  for (const row of rows) {
+    if (row.role === "thinking") thought += row.durationMs ?? 0;
+    const kind = isCall(row) ? kindOf(row) : null;
     if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
-  return joined(...[...counts].map(([kind, count]) => plural(KIND_LABELS[kind], count, count)));
+  return joined(
+    thought > 0 && t("THOUGHT_FOR", formatDuration(thought)),
+    ...[...counts].map(([kind, count]) => plural(KIND_LABELS[kind], count, count)),
+  );
 };
 
+const lastPart = (path: string) => path.split(/[\\/]/).pop() || path;
+
+const named = (tool: string | null, target: string) => [tool ?? t("TOOLS"), target].filter(Boolean).join(": ");
+
+const stepLabel = (tool: string | null, input: string): string => {
+  const { text, path } = toolHeadline(input, tool);
+  return named(tool, path ? lastPart(text) : text);
+};
+
+export const currentStep = (rows: ChatMessage[]): string | null => {
+  const last = rows.findLast((row) => row.role !== "tool_result");
+  if (!last) return null;
+  if (last.role === "thinking") return t("THINKING");
+  if (last.role === "file_change") return named(last.toolName, last.path ? lastPart(last.path) : "");
+  return stepLabel(last.toolName, last.text);
+};
+
+export const workingLabel = (step: WorkingStep | null): string | null => {
+  if (step?.thinking) return t("THINKING");
+  return step?.tool ? stepLabel(step.tool, step.input) : null;
+};
+
+export type RowRunning = (row: ChatMessage, last: boolean) => Running;
+
+export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): Running => {
+  const ids = rows.flatMap((row) => [row, ...row.children]).flatMap((row) => (row.toolUseId ? [row.toolUseId] : []));
+  if (ids.some((id) => pendingIds.includes(id))) return true;
+  return ids.some((id) => backgroundIds.includes(id)) && BACKGROUND_ACTIVITY;
+};
+
+export const rowRunning =
+  (pendingIds: string[], backgroundIds: string[], active: boolean): RowRunning =>
+  (row, last) =>
+    row.toolUseId ? runningIn([row], pendingIds, backgroundIds) : active && last && row.role === "thinking";
+
 export const runSummary = (run: ToolRun): string =>
-  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.calls);
+  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.rows);

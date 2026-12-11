@@ -175,7 +175,7 @@
     {/if}
     {#if server}
       <SelectField
-        label={t("SHOW_TOOL_TIME")}
+        label={t("SHOW_TIMINGS")}
         selected={values.timings}
         shown={inherited(onOff, values.timings, server.timings)}
         options={onOff}
@@ -183,8 +183,8 @@
       />
     {:else}
       <SwitchRow
-        title={t("SHOW_TOOL_TIME")}
-        summary={t("SHOW_TOOL_TIME_SUMMARY")}
+        title={t("SHOW_TIMINGS")}
+        summary={t("SHOW_TIMINGS_SUMMARY")}
         checked={values.timings === "on"}
         onChange={(checked) => (values = { ...values, timings: checked ? "on" : "off" })}
       />

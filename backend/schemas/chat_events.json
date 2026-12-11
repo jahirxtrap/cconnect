@@ -5212,6 +5212,17 @@
         },
         "name": {
           "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -8039,6 +8050,79 @@
       "title": "Thinking",
       "type": "object"
     },
+    "ThinkingTime": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "thinking_time",
+          "type": "string"
+        },
+        "ms": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "ms"
+      ],
+      "title": "ThinkingTime",
+      "type": "object"
+    },
     "ThinkingTokens": {
       "additionalProperties": false,
       "properties": {
@@ -8746,6 +8830,39 @@
             }
           ],
           "default": null
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "thinking": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -8828,6 +8945,7 @@
       "task_running": "#/$defs/TaskRunning",
       "terminal_opened": "#/$defs/TerminalOpened",
       "thinking": "#/$defs/Thinking",
+      "thinking_time": "#/$defs/ThinkingTime",
       "thinking_tokens": "#/$defs/ThinkingTokens",
       "todos": "#/$defs/Todos",
       "tool_result": "#/$defs/ToolResult",
@@ -8942,6 +9060,9 @@
     },
     {
       "$ref": "#/$defs/ThinkingTokens"
+    },
+    {
+      "$ref": "#/$defs/ThinkingTime"
     },
     {
       "$ref": "#/$defs/Hook"

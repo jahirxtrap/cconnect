@@ -28,7 +28,7 @@ export interface SettingsSnapshot {
   showNotices: string;
   showCompact: string;
   showTokens: boolean;
-  showToolTime: boolean;
+  showTimings: boolean;
   groupSteps: boolean;
   simpleMode: boolean;
   chatOrder: string;
@@ -84,7 +84,7 @@ export interface SettingsPatch {
   show_notices?: string;
   show_compact?: string;
   show_tokens?: boolean;
-  show_tool_time?: boolean;
+  show_timings?: boolean;
   group_steps?: boolean;
   simple_mode?: boolean;
   chat_order?: string;
@@ -181,7 +181,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   showNotices: effectiveStr(wire, "show_notices", "full"),
   showCompact: effectiveStr(wire, "show_compact", "full"),
   showTokens: effectiveBool(wire, "show_tokens", false),
-  showToolTime: effectiveBool(wire, "show_tool_time", false),
+  showTimings: effectiveBool(wire, "show_timings", false),
   groupSteps: effectiveBool(wire, "group_steps", true),
   simpleMode: effectiveBool(wire, "simple_mode", false),
   chatOrder: effectiveStr(wire, "chat_order", "auto"),

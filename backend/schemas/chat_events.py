@@ -247,6 +247,9 @@ class Thinking(Event):
 class Working(Event):
     type: Literal["working"]
     id: Optional[str] = None
+    tool: Optional[str] = None
+    input: Optional[str] = None
+    thinking: Optional[bool] = None
 
 
 class ToolUse(Event):
@@ -409,6 +412,7 @@ class Program(Event):
     type: Literal["program"]
     id: str
     name: str
+    description: Optional[str] = None
 
 
 class TaskRunning(Event):
@@ -441,6 +445,11 @@ class AgentResult(Event):
 class ThinkingTokens(Event):
     type: Literal["thinking_tokens"]
     tokens: int
+
+
+class ThinkingTime(Event):
+    type: Literal["thinking_time"]
+    ms: int
 
 
 class Hook(Event):
@@ -744,7 +753,7 @@ ChatEvent = Annotated[
         Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
         AssistantText, Thinking, Working, ToolUse, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
-        Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, Hook, Notification, Notice, Mods, Commands,
+        Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
         PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor,
         Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, ShellOutput, ShellExit, HistoryChunk, Tail,

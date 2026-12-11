@@ -33,6 +33,7 @@ _MAX_CLI_MESSAGE_BYTES = 32 * 1024 * 1024
 _RESTARTING_CLI_SETTINGS = ("output_style", "instruction_files", "todo_tools", "code_mode")
 _OUTPUT_SHARE = 4
 _MIN_OUTPUT_TOKENS = 1024
+_THINKING_BLOCKS = ("thinking", "redacted_thinking")
 CHANNEL_ENV = "CCONNECT_CHANNEL"
 ON_DEMAND_GUIDES = {"install": "INSTALL.md", "mods": "MODS.md"}
 _CLI_DIAGNOSTIC_MARKERS = ("[ede_diagnostic]", "[session_crash]")
@@ -266,7 +267,13 @@ def _called(tool_use_id: Any) -> dict:
     return tool_calls.recall(tool_use_id) or {}
 
 
+def _edits(tool_use_id: Any) -> bool:
+    return _called(tool_use_id).get("tool") in _FILE_EDIT_TOOLS
+
+
 def _result_mode(tool_use_id: Any, vis: dict) -> str:
+    if _edits(tool_use_id):
+        return vis["file_change"]
     return database_tools.tool_mode(str(_called(tool_use_id).get("tool") or ""), vis["tool_use"])
 
 
@@ -464,7 +471,7 @@ def _notebook_cell(name: str, raw_input: dict) -> dict[str, str]:
     }
 
 
-def _file_change_event(block: Any, raw_input: Any, hidden: set[str]) -> dict | None:
+def _file_change_event(block: Any, raw_input: Any) -> dict | None:
     if not isinstance(raw_input, dict):
         return None
     path = raw_input.get("file_path") or raw_input.get("notebook_path")
@@ -472,22 +479,21 @@ def _file_change_event(block: Any, raw_input: Any, hidden: set[str]) -> dict | N
         return None
     name = (getattr(block, "name", None) or "").strip()
     diff_lines = _build_file_diff(name, raw_input, path)
-    bid = getattr(block, "id", None)
-    if bid:
-        hidden.add(bid)
     return {
-        "type": "file_change", "id": bid, "name": name, "path": path, "diff_lines": diff_lines,
+        "type": "file_change", "id": getattr(block, "id", None), "name": name, "path": path, "diff_lines": diff_lines,
         **_notebook_cell(name, raw_input),
     }
 
 
-def _mark_working(events: list[dict], vis: dict) -> None:
+def _mark_working(events: list[dict], vis: dict, state: dict | None = None) -> None:
     """In simple mode a hidden block still says "working", once per run."""
     if not vis.get("simple"):
         return
     if events and events[-1].get("type") == "working":
+        if state is not None:
+            events[-1] = {"type": "working", **state}
         return
-    events.append({"type": "working"})
+    events.append({"type": "working", **(state or {})})
 
 
 def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None) -> list[dict]:
@@ -507,7 +513,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
         elif kind == "ThinkingBlock":
             mode = vis["thinking"]
             if mode == "off":
-                _mark_working(events, vis)
+                _mark_working(events, vis, visibility.THINKING)
                 continue
             if mode == "label":
                 events.append({"type": "thinking", "label": True})
@@ -531,7 +537,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
             if name in ("Agent", "Task", delegates.TOOL_ID) and isinstance(raw_input, dict):
                 mode = vis["tool_use"]
                 if mode == "off":
-                    _mark_working(events, vis)
+                    _mark_working(events, vis, visibility.activity(_agent_event(None, _agent_input(name, raw_input))))
                 if mode != "off":
                     events.append(_agent_event(getattr(block, "id", None), _agent_input(name, raw_input)))
                 continue
@@ -545,7 +551,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                     "status": raw_input.get("status"),
                 })
             elif name in _FILE_EDIT_TOOLS:
-                event = _file_change_event(block, raw_input, hidden)
+                event = _file_change_event(block, raw_input)
                 mode = vis["file_change"]
                 if event is not None and mode == "off":
                     _mark_working(events, vis)
@@ -562,7 +568,8 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                     hidden.add(bid)
             elif not name.startswith("Task"):
                 if database_tools.tool_mode(name, vis["tool_use"]) == "off":
-                    _mark_working(events, vis)
+                    hidden_call = {"type": "tool_use", **_tool_naming(name), "input": _format_tool_input(raw_input)}
+                    _mark_working(events, vis, visibility.activity(hidden_call))
                     continue
                 events.append({
                     "type": "tool_use",
@@ -580,7 +587,9 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                 _mark_working(events, vis)
                 continue
             ev = {"type": "tool_result", "tool_use_id": tuid, **_errored(block)}
-            if mode == "full":
+            if _edits(tuid):
+                ev["content"] = ""
+            elif mode == "full":
                 ev["content"] = _shown_result(getattr(block, "content", None), ev).strip()
                 ev.update(_result_view(tuid, ev["content"]))
             events.append(ev)
@@ -621,9 +630,20 @@ class _Programs:
         self._last: Optional[float] = None
         self._tools_streamed = False
         self._parents: dict[str, str] = {}
+        self._message: Optional[str] = None
+        self._opened: dict[str, str] = {}
+        self._said: dict[str, str] = {}
 
-    def message_started(self) -> list[dict]:
+    def describe(self, message_id: str, description: str) -> list[dict]:
+        program = self._opened.get(message_id)
+        if program is None:
+            self._said[message_id] = description
+            return []
+        return [{"type": "program", "id": program, "name": PROGRAM_NAME, "description": description}]
+
+    def message_started(self, message_id: Optional[str]) -> list[dict]:
         self._tools_streamed = False
+        self._message = message_id
         return self.close()
 
     def tool_streamed(self) -> None:
@@ -638,7 +658,11 @@ class _Programs:
         self.current = f"program-{uuid.uuid4().hex}"
         self._started = time.monotonic()
         self._last = None
-        return [{"type": "program", "id": self.current, "name": PROGRAM_NAME}]
+        said = None
+        if self._message:
+            self._opened[self._message] = self.current
+            said = self._said.pop(self._message, None)
+        return [{"type": "program", "id": self.current, "name": PROGRAM_NAME, **({"description": said} if said else {})}]
 
     def nest(self, events: list[dict]) -> list[dict]:
         if self.current is None:
@@ -1322,9 +1346,11 @@ async def run_prompt(
     virtual_results = bool(cli_settings.get("code_mode"))
     media_awaited: dict[str, list[tuple[int, Optional[str]]]] = {}
     media_offsets: dict[str, int] = {}
+    script_offsets: dict[str, int] = {}
+    scripts_seen: set[str] = set()
     if virtual_results and resume and cwd:
         from services import sessions as _seed
-        media_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
+        media_offsets[resume] = script_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
 
     def _uuid_of(chip: dict) -> Optional[str]:
         return (chip.get("item") or {}).get("cli_uuid")
@@ -1388,8 +1414,24 @@ async def run_prompt(
         for event in events:
             await turn_emit(event)
 
-    def _media_written(written: set[str]) -> None:
-        events = _written_media(current_sid) if media_awaited and current_sid in written else []
+    def _written_scripts(sid: str | None) -> list[dict]:
+        if not sid or not cwd:
+            return []
+        from services import sessions as _m
+        found, script_offsets[sid] = _m.scripts_written(_m.project_key_for(cwd), sid, script_offsets.get(sid, 0))
+        events: list[dict] = []
+        for call_id, message_id, description in found:
+            if call_id in scripts_seen:
+                continue
+            scripts_seen.add(call_id)
+            if vis()["tool_use"] != "off":
+                events.extend(programs.describe(message_id, description))
+            elif vis()["simple"]:
+                events.append({"type": "working", **visibility.activity({"type": "program", "name": PROGRAM_NAME, "description": description})})
+        return events
+
+    def _transcript_written(written: set[str]) -> None:
+        events = [*_written_media(current_sid), *_written_scripts(current_sid)] if current_sid in written else []
         if events:
             task = asyncio.ensure_future(_emit_all(events))
             emitting.add(task)
@@ -1493,6 +1535,7 @@ async def run_prompt(
     streamed_text: dict[int, str] = {}
     streamed_sent: dict[int, int] = {}
     streamed_agents: set[str] = set()
+    thinking_began: dict[tuple[Optional[str], int], float] = {}
     compacting_shown = False
 
     retrying = False
@@ -1500,7 +1543,7 @@ async def run_prompt(
     current_sid: str | None = None
     from services.chat_list import hub as transcripts
 
-    unfollow = transcripts.follow_transcripts(_media_written) if virtual_results and turn_emit is not None else None
+    unfollow = transcripts.follow_transcripts(_transcript_written) if virtual_results and turn_emit is not None else None
     try:
         transport = None
         if resident is not None:
@@ -1549,9 +1592,9 @@ async def run_prompt(
             if isinstance(message, StreamEvent):
                 raw = message.event
                 if vis()["simple"] and _stream_event_is_working(raw):
-                    yield {"type": "working"}
+                    yield {"type": "working", **(visibility.THINKING if _stream_event_thinks(raw) else {})}
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
-                    for ev in programs.message_started():
+                    for ev in programs.message_started((raw.get("message") or {}).get("id")):
                         yield ev
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
@@ -1565,6 +1608,8 @@ async def run_prompt(
                 if isinstance(raw, dict) and raw.get("type") == "content_block_start":
                     if isinstance(idx, int):
                         first_chunk_pending.add(idx)
+                        if (raw.get("content_block") or {}).get("type") in _THINKING_BLOCKS:
+                            thinking_began[(parent, idx)] = time.monotonic()
                     if not parent:
                         if (raw.get("content_block") or {}).get("type") == "tool_use":
                             programs.tool_streamed()
@@ -1577,6 +1622,12 @@ async def run_prompt(
                         if parent:
                             tail["parent"] = parent
                         yield tail
+                    began = thinking_began.pop((parent, idx), None)
+                    if began is not None and vis()["thinking"] != "off":
+                        timed = {"type": "thinking_time", "ms": int((time.monotonic() - began) * 1000)}
+                        if parent:
+                            timed["parent"] = parent
+                        yield timed
                 stream_thinking = vis()["thinking"] == "full"
                 for event in _stream_event_to_events(raw):
                     if event.get("type") == "thinking" and not stream_thinking:
@@ -1662,7 +1713,9 @@ async def run_prompt(
                     began = tool_started.pop(tuid, None)
                     if began is not None and vis().get("timings"):
                         ev["ms"] = int((loop.time() - began) * 1000)
-                    if tu_mode == "full":
+                    if _edits(tuid):
+                        ev["content"] = ""
+                    elif tu_mode == "full":
                         ev["content"] = _shown_result(getattr(block, "content", None), ev)
                         ev.update(_result_view(tuid, ev["content"]))
                     media = tool_calls.result_media(
@@ -1939,7 +1992,12 @@ def _stream_event_is_working(ev) -> bool:
     if not isinstance(ev, dict):
         return False
     if ev.get("type") == "content_block_start":
-        return ((ev.get("content_block") or {}).get("type")) in ("thinking", "redacted_thinking", "tool_use", "server_tool_use")
+        return ((ev.get("content_block") or {}).get("type")) in (*_THINKING_BLOCKS, "tool_use", "server_tool_use")
     if ev.get("type") == "content_block_delta":
         return ((ev.get("delta") or {}).get("type")) == "thinking_delta"
     return False
+
+
+def _stream_event_thinks(ev: dict) -> bool:
+    """True for the raw stream events of a thinking block."""
+    return ((ev.get("content_block") or {}).get("type")) in _THINKING_BLOCKS or ((ev.get("delta") or {}).get("type")) == "thinking_delta"

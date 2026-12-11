@@ -29,7 +29,8 @@
   import { rowSite } from "./blocks/rowSite";
   import RunBlock from "./blocks/RunBlock.svelte";
   import StatusProgress from "./blocks/StatusProgress.svelte";
-  import { foldedRuns, runSummary, stepRuns, type ToolRun } from "./toolRuns";
+  import type { Running } from "./activityLook";
+  import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, type ToolRun } from "./toolRuns";
 
   const PLACED_START = "";
   const PLACED_END = "\n";
@@ -47,6 +48,7 @@
   interface Props {
     messages: ChatMessage[];
     pendingToolIds: string[];
+    backgroundIds: string[];
     streaming: boolean;
     busy: boolean;
     compacting: boolean;
@@ -86,6 +88,7 @@
     column = false,
     messages,
     pendingToolIds,
+    backgroundIds,
     streaming,
     busy,
     compacting,
@@ -246,10 +249,10 @@
     visible.reduce((last, item, index) => (item.role === "user" ? index : last), -1),
   );
 
-  const runningAt = (item: ChatMessage, index: number) =>
+  const runningAt = (item: ChatMessage, index: number): Running =>
     item.role === "thinking" || item.role === "working" || item.role === "assistant"
       ? index === visible.length - 1 && streaming
-      : !!item.toolUseId && pendingToolIds.includes(item.toolUseId);
+      : runningIn([item], pendingToolIds, backgroundIds);
 
   let openGroups = $state<Record<string, boolean>>({});
 
@@ -276,15 +279,14 @@
 
   const runActive = (run: ToolRun) => run.id === activeRun;
 
-  const runRunning = (run: ToolRun) =>
-    runActive(run) || run.calls.some((call) => !!call.toolUseId && pendingToolIds.includes(call.toolUseId));
+  const runRunning = (run: ToolRun): Running => runActive(run) || runningIn(run.rows, pendingToolIds, backgroundIds);
 
   const groupProps = (run: ToolRun) => ({
     calls: run.calls.map((call) => ({
       tool_use_id: call.toolUseId ?? String(call.id),
       tool: call.toolName ?? "",
       input: call.text,
-      isRunning: !!call.toolUseId && pendingToolIds.includes(call.toolUseId),
+      isRunning: !!call.toolUseId && (pendingToolIds.includes(call.toolUseId) || backgroundIds.includes(call.toolUseId)),
       isErrored: call.toolFailed,
       isInterrupted: false,
       ...(call.result === null || call.result === undefined ? {} : { output: call.result }),
@@ -466,6 +468,7 @@
     prevRole={visible[index - 1]?.role ?? null}
     nextRole={roleAfter(index)}
     running={runningAt(item, index)}
+    runningRow={item.role === "program" ? rowRunning(pendingToolIds, backgroundIds, runningAt(item, index) === true) : null}
     gluedTop={separated}
     spaced={spacedAt(index)}
     labelMode={modeFor(item.role) === "label"}
@@ -495,10 +498,14 @@
     <RunBlock
       {run}
       running={runRunning(run)}
+      active={runActive(run)}
+      pendingIds={pendingToolIds}
+      {backgroundIds}
       expanded={expansion.isOpen(run.anchor)}
       onToggle={() => scroller?.toggleBlock(run.anchor, expansion)}
       labelMode={(role) => modeFor(role) === "label"}
       {onSharedLink}
+      {onSharedMenu}
     />
   </div>
 {/snippet}

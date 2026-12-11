@@ -169,7 +169,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "visibility", label: "VISIBILITY", summary: "VISIBILITY_SUMMARY", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "simple_mode", label: "SIMPLE_MODE", summary: "SIMPLE_MODE_SUMMARY", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_tokens", label: "SHOW_TOKENS", summary: "SHOW_TOKENS_SUMMARY", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
-  { id: "show_tool_time", label: "SHOW_TOOL_TIME", summary: "SHOW_TOOL_TIME_SUMMARY", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
+  { id: "show_timings", label: "SHOW_TIMINGS", summary: "SHOW_TIMINGS_SUMMARY", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "group_steps", label: "STEPS", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_thinking", label: "THOUGHT", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_tool_use", label: "TOOLS", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },

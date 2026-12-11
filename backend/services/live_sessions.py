@@ -210,6 +210,8 @@ class LiveSession:
             return "retrying" if self._health == "retrying" else "working"
         if self._health == "failed":
             return "failed"
+        if self._background:
+            return "background"
         return "persistent" if self._resident is not None and self._resident.connected else None
 
     @property
@@ -715,6 +717,7 @@ class LiveSession:
                 "task": event.get("task"),
                 "description": event.get("description"),
             }
+            self._publish_activity(self.activity)
             return
         if kind == "task_progress":
             running = self._background.get(event.get("id"))
@@ -729,6 +732,7 @@ class LiveSession:
             self._background.pop(event.get("id"), None)
             self._schedule_cooldown()
             self._restart_when_due()
+            self._publish_activity(self.activity)
             return
         if kind in ("done", "interrupted") and not self.resident_alive:
             self._end_background()

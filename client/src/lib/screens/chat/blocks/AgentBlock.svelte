@@ -5,17 +5,20 @@
   import { agents } from "$lib/services/agents.svelte";
   import { contextServer } from "$lib/services/serverContext";
   import { accountIcon } from "$lib/ui/accountIcon";
+  import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import AgentIcon from "$lib/screens/agents/AgentIcon.svelte";
   import Collapsible from "./Collapsible.svelte";
+  import type { Running } from "../activityLook";
   import { headStatusOf, type HeadStatus } from "./headTones";
   import NestedRows from "./NestedRows.svelte";
 
   interface Props {
     message: ChatMessage;
-    running: boolean;
+    running: Running;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
     onSharedLink?: (url: string, filename: string) => void;
+    onSharedMenu?: SharedMenuHandler | null;
   }
 
   const {
@@ -24,6 +27,7 @@
     expanded = null,
     onToggle = null,
     onSharedLink,
+    onSharedMenu = null,
   }: Props = $props();
 
   const server = contextServer();
@@ -83,5 +87,5 @@
   {expanded}
   {onToggle}
 >
-  <NestedRows rows={message.children} {running} {onSharedLink} />
+  <NestedRows rows={message.children} {running} {onSharedLink} {onSharedMenu} />
 </Collapsible>

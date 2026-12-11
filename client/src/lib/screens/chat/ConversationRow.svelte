@@ -19,6 +19,7 @@
   import Pressable from "$lib/ui/Pressable.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
+  import { SPINNER_TONES } from "./activityLook";
 
   interface Props {
     title: string;
@@ -78,13 +79,6 @@
 
   const holdMenu = $derived(sortable ? undefined : () => (menu = true));
 
-  const SPINNERS: Record<string, string> = {
-    renaming: "text-purple",
-    compacting: "text-blue",
-    retrying: "text-yellow",
-    working: "text-accent",
-  };
-
   const DOTS: Record<string, string> = {
     waiting: "bg-orange",
     failed: "bg-red",
@@ -117,8 +111,8 @@
     title={activity === "persistent" ? t("PERSISTENT_ALIVE") : undefined}
   >
     <StatusDot
-      loading={!!activity && activity in SPINNERS}
-      spinnerClass={activity ? SPINNERS[activity] : undefined}
+      loading={!!activity && activity in SPINNER_TONES}
+      spinnerClass={activity ? SPINNER_TONES[activity] : undefined}
       class={activity && DOTS[activity] ? DOTS[activity] : "bg-faint"}
       color={activity && DOTS[activity] ? null : color}
       ring={isPersistentSession(activity, resident)}

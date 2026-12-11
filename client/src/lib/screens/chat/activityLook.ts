@@ -1,4 +1,4 @@
-import { PERSISTENT_ACTIVITY } from "$lib/data/models";
+import { BACKGROUND_ACTIVITY, PERSISTENT_ACTIVITY } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
 
 export interface StatusLook {
@@ -9,11 +9,25 @@ export interface StatusLook {
   ring?: boolean;
 }
 
+export const SPINNER_TONES: Record<string, string> = {
+  renaming: "text-purple",
+  compacting: "text-blue",
+  retrying: "text-yellow",
+  working: "text-accent",
+  [BACKGROUND_ACTIVITY]: "text-gray",
+};
+
+export type Running = boolean | typeof BACKGROUND_ACTIVITY;
+
+export const runningTone = (running: Running): string =>
+  SPINNER_TONES[running === BACKGROUND_ACTIVITY ? BACKGROUND_ACTIVITY : "working"];
+
+const spinning = (activity: string, text: string): StatusLook => ({ dot: "bg-gray", spinner: true, tone: SPINNER_TONES[activity], text });
+
 export const activityLook = (activity: string | null | undefined, named: string): StatusLook => {
   if (activity === "waiting") return { dot: "bg-orange", spinner: false, text: t("WAITING_USER") };
-  if (activity === "compacting") return { dot: "bg-gray", spinner: true, tone: "text-blue", text: t("COMPACTING") };
-  if (activity === "retrying") return { dot: "bg-gray", spinner: true, tone: "text-yellow", text: t("WORKING") };
-  if (activity === "working") return { dot: "bg-gray", spinner: true, text: t("WORKING") };
+  if (activity === "compacting") return spinning(activity, t("COMPACTING"));
+  if (activity === "retrying" || activity === "working" || activity === BACKGROUND_ACTIVITY) return spinning(activity, t("WORKING"));
   if (activity === "failed") return { dot: "bg-red", spinner: false, text: named };
   if (activity === PERSISTENT_ACTIVITY) return { dot: "bg-green", spinner: false, text: named, ring: true };
   return { dot: "bg-green", spinner: false, text: named };

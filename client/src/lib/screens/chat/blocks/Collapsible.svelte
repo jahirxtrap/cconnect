@@ -6,6 +6,7 @@
   import { insideCard, provideCardFrame } from "./cards";
   import CollapsibleHead from "./CollapsibleHead.svelte";
   import HeadVeil from "./HeadVeil.svelte";
+  import type { Running } from "../activityLook";
   import type { HeadStatus, HeadTone } from "./headTones";
   import { provideStickyHeads, stickyHeads } from "./stickyHeads";
 
@@ -15,10 +16,11 @@
     leading?: Snippet<[string]>;
     preview?: string | null;
     previewTail?: boolean;
+    previewOpen?: boolean;
     stat?: string | null;
     meta?: Snippet;
     labelOnly?: boolean;
-    running?: boolean;
+    running?: Running;
     status?: HeadStatus | null;
     tone?: HeadTone;
     bodyClass?: string;
@@ -33,6 +35,7 @@
     leading,
     preview = null,
     previewTail = false,
+    previewOpen = false,
     stat = null,
     meta,
     labelOnly = false,
@@ -58,7 +61,7 @@
   const isExpanded = $derived(expanded ?? localExpanded);
   const opaqueHead = $derived(sticky && isExpanded && windowBackdrop.shown);
 
-  const summary = $derived(isExpanded && label ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
+  const summary = $derived(isExpanded && label && !previewOpen ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 
   const toggle = () => {
     if (onToggle) onToggle();

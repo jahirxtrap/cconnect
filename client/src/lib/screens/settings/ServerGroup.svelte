@@ -326,7 +326,7 @@
     notices={snapshot.showNotices}
     compact={snapshot.showCompact}
     tokens={flagText(snapshot.showTokens)}
-    timings={flagText(snapshot.showToolTime)}
+    timings={flagText(snapshot.showTimings)}
     onConfirm={(values) =>
       void apply({
         simple_mode: values.simple === "on",
@@ -338,7 +338,7 @@
         show_notices: values.notices,
         show_compact: values.compact,
         show_tokens: values.tokens === "on",
-        show_tool_time: values.timings === "on",
+        show_timings: values.timings === "on",
       })}
     onDismiss={() => (dialog = null)}
   />

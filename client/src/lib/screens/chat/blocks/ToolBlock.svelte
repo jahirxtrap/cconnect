@@ -14,6 +14,7 @@
   import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import Collapsible from "./Collapsible.svelte";
+  import type { Running } from "../activityLook";
   import { headStatusOf } from "./headTones";
 
   interface Props {
@@ -21,7 +22,7 @@
     mcp?: boolean;
     input: string;
     result: string | null;
-    running: boolean;
+    running: Running;
     took?: number | null;
     failed?: boolean;
     blockedBy?: string | null;

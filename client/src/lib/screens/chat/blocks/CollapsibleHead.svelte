@@ -5,6 +5,7 @@
   import type { IconSource } from "$lib/ui/icons";
   import { t } from "$lib/i18n/index.svelte";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
+  import { runningTone, type Running } from "../activityLook";
   import { HEAD_STATUS, HEAD_TONES, type HeadStatus, type HeadTone } from "./headTones";
 
   interface Props {
@@ -16,7 +17,7 @@
     stat?: string | null;
     meta?: Snippet;
     labelOnly?: boolean;
-    running?: boolean;
+    running?: Running;
     status?: HeadStatus | null;
     expanded?: boolean;
     tone?: HeadTone;
@@ -77,7 +78,7 @@
     <span class="shrink-0 text-body-sm text-faint group-data-[stuck]/head:hidden">{stat}</span>
   {/if}
   {#if running}
-    <LoadingIndicator class="{GLYPH} text-accent group-data-[stuck]/head:hidden" />
+    <LoadingIndicator class="{GLYPH} {runningTone(running)} group-data-[stuck]/head:hidden" />
   {:else if mark}
     <mark.icon
       class="{GLYPH} {mark.color} group-data-[stuck]/head:hidden"

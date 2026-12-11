@@ -18,7 +18,7 @@
   import { formatTokens, isArchive, joined } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
-  import { projectNameOf, sessionIdPreview } from "$lib/data/models";
+  import { isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -274,6 +274,7 @@
   const resident = $derived(chat.resident && chat.link === "connected");
   const idle = $derived(chat.link === "connected" && !chat.transcriptLoading && !busy);
   const running = $derived(chat.backgroundView.length > 0);
+  const backgroundIds = $derived(chat.backgroundView.map((task) => task.id));
   const blocked = $derived(
     chat.switching ||
       chat.link === "disconnected" ||
@@ -563,7 +564,7 @@
           <RotateCcw />
         </TooltipIconButton>
       {/if}
-      {#if shownActivity === "persistent"}
+      {#if isIdleResident(shownActivity)}
         <TooltipIconButton
           label={t("PERSISTENT_CLOSE")}
           onclick={() => (running && !chat.inTerminal ? (closingResident = true) : chat.closeResident())}
@@ -637,7 +638,8 @@
           title={chat.listed?.title ?? t("APP_NAME")}
           column={!settings.chatFullWidth}
           messages={chat.view}
-          pendingToolIds={chat.runningView}
+          pendingToolIds={chat.pendingView}
+          {backgroundIds}
           streaming={chat.streaming}
           {busy}
           compacting={chat.compacting || activity === "compacting"}

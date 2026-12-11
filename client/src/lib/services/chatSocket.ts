@@ -94,7 +94,7 @@ export type ServerEvent =
   | { type: "terminal_opened"; session: TerminalInfo }
   | { type: "assistant_text"; text: string }
   | { type: "thinking"; text: string; labelOnly: boolean }
-  | { type: "working"; id: string | null }
+  | { type: "working"; id: string | null; tool: string | null; input: string; thinking: boolean }
   | {
       type: "tool_use";
       id: string | null;
@@ -153,7 +153,7 @@ export type ServerEvent =
       subagentType: string | null;
       description: string | null;
     } & AgentRun)
-  | { type: "program"; id: string; name: string }
+  | { type: "program"; id: string; name: string; description: string | null }
   | {
       type: "task_running";
       id: string | null;
@@ -173,6 +173,7 @@ export type ServerEvent =
       toolUses: number | null;
     }
   | { type: "thinking_tokens"; tokens: number }
+  | { type: "thinking_time"; ms: number }
   | { type: "hook"; event: string | null; matcher: string | null; text: string; level: string | null; raw: boolean }
   | { type: "notification"; summary: string; status: string | null }
   | { type: "notice"; name: string | null; text: string; level: string | null }
@@ -844,7 +845,13 @@ export class ChatSocket {
       case "thinking":
         return { type: "thinking", text: event.text ?? "", labelOnly: event.label === true };
       case "working":
-        return { type: "working", id: event.id ?? null };
+        return {
+          type: "working",
+          id: event.id ?? null,
+          tool: event.tool ?? null,
+          input: event.input ?? "",
+          thinking: event.thinking === true,
+        };
       case "tool_use":
         return {
           type: "tool_use",
@@ -1080,7 +1087,7 @@ export class ChatSocket {
       case "agent":
         return { type: "agent", id: event.id ?? null, ...agentFieldsOf(wire) };
       case "program":
-        return { type: "program", id: event.id, name: event.name };
+        return { type: "program", id: event.id, name: event.name, description: event.description ?? null };
       case "task_running":
         return {
           type: "task_running",
@@ -1110,6 +1117,8 @@ export class ChatSocket {
         };
       case "thinking_tokens":
         return { type: "thinking_tokens", tokens: event.tokens ?? 0 };
+      case "thinking_time":
+        return { type: "thinking_time", ms: event.ms };
       case "hook":
         return {
           type: "hook",

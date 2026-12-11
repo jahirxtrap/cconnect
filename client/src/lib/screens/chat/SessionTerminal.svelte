@@ -10,7 +10,7 @@
   import { chatTerminals, RETRIED } from "$lib/data/chatTerminals.svelte";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { joined } from "$lib/data/format";
-  import { isBusyActivity, PERSISTENT_ACTIVITY as PERSISTENT, sessionIdPreview } from "$lib/data/models";
+  import { isBusyActivity, isIdleResident, PERSISTENT_ACTIVITY as PERSISTENT, sessionIdPreview } from "$lib/data/models";
   import { NO_LINK, type TerminalConnector } from "$lib/data/terminalLink";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -147,7 +147,7 @@
     </span>
   {/snippet}
   {#snippet actions()}
-    {#if activity === PERSISTENT}
+    {#if isIdleResident(activity)}
       <TooltipIconButton
         label={t("PERSISTENT_CLOSE")}
         onclick={() => (held ? void chatTerminals.end(tab.id) : chat.closeResident())}

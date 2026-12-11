@@ -32,7 +32,7 @@ type MessageFields =
   | "agentRun"
   | "agentResult"
   | "thinkingTokens"
-  | "toolMs"
+  | "durationMs"
   | "toolFailed"
   | "toolBlockedBy"
   | "labelOnly"
@@ -136,7 +136,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
       ? ""
       : type === "interaction"
         ? (text(raw, "input") ?? "")
-        : type === "agent"
+        : type === "agent" || type === "program"
           ? (text(raw, "description") ?? "")
           : type === "stop"
             ? agentStopText(text(raw, "reason"))
@@ -183,7 +183,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
           }
         : null,
     thinkingTokens: type === "thinking" ? number(raw, "tokens") : null,
-    toolMs: number(raw, "ms"),
+    durationMs: number(raw, "ms"),
     toolFailed: raw.is_error === true,
     toolBlockedBy: text(raw, "blocked_by"),
     agentRun: type === "agent" ? agentRunOf(raw) : null,

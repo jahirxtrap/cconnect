@@ -18,6 +18,12 @@ _FILE_CHANGE_KEEP = ("type", "id", "path")
 
 WORKING_PREFIX = "working-"
 
+THINKING = {"thinking": True}
+
+_AGENT = "Agent"
+
+_DESCRIPTION = "description: "
+
 _TIMINGS = {"tool_result": "ms", "agent_result": "duration_ms"}
 
 _CLOSERS = frozenset({
@@ -34,7 +40,7 @@ def resolve(prefs: dict | None) -> dict:
     out = {name: settings_store.visibility_mode(name) for name in TYPES}
     out["simple"] = bool(settings_store.get("simple_mode"))
     out["tokens"] = bool(settings_store.get("show_tokens"))
-    out["timings"] = bool(settings_store.get("show_tool_time"))
+    out["timings"] = bool(settings_store.get("show_timings"))
     for key, value in (prefs or {}).items():
         if key in ("simple", "tokens", "timings"):
             if value is not None:
@@ -66,7 +72,33 @@ def ceiling(everyone: Iterable[dict]) -> dict:
 
 
 def new_carry() -> dict:
-    return {"working": None, "thinking": False}
+    return {"working": None, "thinking": False, "edits": set(), "activity": {}}
+
+
+def _step(tool: Any, given: Any) -> dict:
+    return {"tool": tool, "input": given} if isinstance(tool, str) and tool else {}
+
+
+def _described(description: Any) -> str:
+    return f"{_DESCRIPTION}{description.strip()}" if isinstance(description, str) and description.strip() else ""
+
+
+def activity(event: dict) -> dict | None:
+    """What the working marker says while this event's call runs; None leaves it as it is."""
+    kind = event.get("type")
+    if kind == "working":
+        return {key: event[key] for key in ("tool", "input", "thinking") if event.get(key)}
+    if kind == "thinking":
+        return THINKING
+    if kind == "tool_use":
+        return _step(event.get("name"), event.get("input") or "")
+    if kind == "file_change":
+        return _step(event.get("name"), f"file_path: {event.get('path') or ''}")
+    if kind == "agent":
+        return _step(event.get("subagent_type") or _AGENT, _described(event.get("description")))
+    if kind == "program":
+        return _step(event.get("name"), _described(event.get("description")))
+    return None
 
 
 def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
@@ -86,6 +118,9 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         items = [item for item in event.get("items") or [] if not notice_hidden(item, prefs)]
         return {**event, "items": items} if items else None
 
+    if kind == "thinking_time" and prefs["thinking"] == "off":
+        return None
+
     if not prefs.get("tokens"):
         if kind == "thinking_tokens":
             return None
@@ -94,6 +129,10 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
 
     if not prefs.get("timings") and kind in _TIMINGS:
         event = {key: value for key, value in event.items() if key != _TIMINGS[kind]}
+
+    if kind == "tool_result" and event.get("tool_use_id") in carry["edits"]:
+        carry["edits"].discard(event["tool_use_id"])
+        return event
 
     simple = prefs.get("simple")
     if kind == "working" or (simple and event.get("parent") and kind != "file_change"):
@@ -128,6 +167,8 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         mode = prefs["file_change"]
         if mode == "off":
             return _working(event, prefs, carry)
+        if event.get("id"):
+            carry["edits"].add(event["id"])
         kept = {key: value for key, value in event.items() if key in _FILE_CHANGE_KEEP}
         shown = {**kept, "label": True, **_stamps(event)} if mode == "label" else event
         if not simple:
@@ -153,12 +194,21 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
 
 
 def _working(event: dict, prefs: dict, carry: dict, numbered: bool = True) -> dict | None:
-    if not prefs.get("simple") or carry["working"]:
+    if not prefs.get("simple"):
+        return None
+    now = activity(event)
+    stamps = {key: value for key, value in _stamps(event).items() if key != "parent" and (numbered or key != "seq")}
+    if carry["working"]:
+        if now is None or now == carry["activity"]:
+            return None
+        carry["activity"] = now
+        return {"type": "working", "id": carry["working"], **now, **stamps}
+    if now == THINKING:
         return None
     carry["working"] = f"{WORKING_PREFIX}{uuid.uuid4().hex}"
     carry["thinking"] = False
-    stamps = {key: value for key, value in _stamps(event).items() if key != "parent" and (numbered or key != "seq")}
-    return {"type": "working", "id": carry["working"], **stamps}
+    carry["activity"] = now or {}
+    return {"type": "working", "id": carry["working"], **carry["activity"], **stamps}
 
 
 def _reset(carry: dict) -> None:

@@ -118,6 +118,12 @@ export interface AgentResult {
 
 export const AGENT_LAUNCHED = "async_launched";
 
+export interface WorkingStep {
+  tool: string | null;
+  input: string;
+  thinking: boolean;
+}
+
 export interface AgentRun {
   model: string | null;
   effort: string | null;
@@ -283,7 +289,7 @@ export interface ChatMessage {
   agentRun: AgentRun | null;
   agentResult: AgentResult | null;
   thinkingTokens: number | null;
-  toolMs: number | null;
+  durationMs: number | null;
   toolFailed: boolean;
   toolBlockedBy: string | null;
   sourceIndex: number;
@@ -304,6 +310,7 @@ export interface ChatMessage {
   beforeCompaction: string | null;
   shell: ShellRun | null;
   reply: ReplyExcerpt | null;
+  workingStep: WorkingStep | null;
 }
 
 export interface TodoItem {
@@ -540,7 +547,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   agentRun: null,
   agentResult: null,
   thinkingTokens: null,
-  toolMs: null,
+  durationMs: null,
   toolFailed: false,
   toolBlockedBy: null,
   sourceIndex: -1,
@@ -561,5 +568,6 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   beforeCompaction: null,
   shell: null,
   reply: null,
+  workingStep: null,
   ...patch,
 });

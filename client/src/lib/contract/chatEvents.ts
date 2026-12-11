@@ -34,6 +34,7 @@ export type ChatEvent =
   | TaskProgress
   | AgentResult
   | ThinkingTokens
+  | ThinkingTime
   | Hook
   | Notification
   | Notice
@@ -272,6 +273,9 @@ export interface Working {
   replay?: boolean | null;
   type: "working";
   id?: string | null;
+  tool?: string | null;
+  input?: string | null;
+  thinking?: boolean | null;
 }
 export interface ToolUse {
   seq?: number | null;
@@ -571,6 +575,7 @@ export interface Program {
   type: "program";
   id: string;
   name: string;
+  description?: string | null;
 }
 export interface TaskRunning {
   seq?: number | null;
@@ -619,6 +624,15 @@ export interface ThinkingTokens {
   replay?: boolean | null;
   type: "thinking_tokens";
   tokens: number;
+}
+export interface ThinkingTime {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "thinking_time";
+  ms: number;
 }
 export interface Hook {
   seq?: number | null;

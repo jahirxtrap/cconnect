@@ -151,7 +151,7 @@ interface HeldView {
   mediaBytes: number | null;
   backgroundTasks: BackgroundTask[];
   todos: TodoItem[];
-  runningToolIds: string[];
+  pendingToolIds: string[];
 }
 
 interface Chosen<T> {
@@ -306,7 +306,6 @@ export class ChatState {
   pendingToolIds = $state<string[]>([]);
   backgroundTasks = $state<BackgroundTask[]>([]);
   readonly backgroundToolIds = $derived(this.backgroundTasks.map((task) => task.id));
-  readonly runningToolIds = $derived([...this.pendingToolIds, ...this.backgroundToolIds]);
 
   environmentId = $state<string | null>(null);
   sessionId = $state<string | null>(null);
@@ -549,7 +548,7 @@ export class ChatState {
   readonly queueView = $derived(this.#snapshot?.queue ?? this.queue);
   readonly backgroundView = $derived(this.#snapshot?.backgroundTasks ?? this.backgroundTasks);
   readonly todosView = $derived(this.#snapshot?.todos ?? this.todos);
-  readonly runningView = $derived(this.#snapshot?.runningToolIds ?? this.runningToolIds);
+  readonly pendingView = $derived(this.#snapshot?.pendingToolIds ?? this.pendingToolIds);
   readonly contextView = $derived(this.#snapshot ? this.#snapshot.contextTokens : this.contextTokens);
   readonly cacheView = $derived(this.#snapshot ? this.#snapshot.promptCache : this.promptCache);
   readonly requestView = $derived(this.#snapshot ? this.#snapshot.requestBytes : this.requestBytes);
@@ -594,6 +593,7 @@ export class ChatState {
   #held: ChatMessage[] = [];
   #thinkingId: number | null = null;
   #thinkingTokens: number | null = null;
+  #thinkingMs: number | null = null;
   #outgoing = 0;
   #outgoingTag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   #attachmentId = 0;
@@ -1348,7 +1348,7 @@ export class ChatState {
       mediaBytes: this.mediaBytes,
       backgroundTasks: this.backgroundTasks,
       todos: this.todos,
-      runningToolIds: this.runningToolIds,
+      pendingToolIds: this.pendingToolIds,
     };
   }
 
@@ -2154,7 +2154,7 @@ export class ChatState {
         simple: snapshot.simpleMode,
         steps: snapshot.groupSteps,
         tokens: snapshot.showTokens,
-        timings: snapshot.showToolTime,
+        timings: snapshot.showTimings,
         thinking: snapshot.showThinking,
         tool_use: snapshot.showToolUse,
         file_change: snapshot.showFileChange,
@@ -2492,7 +2492,7 @@ export class ChatState {
         agentRun: item.agentRun,
         agentResult: item.agentResult,
         thinkingTokens: item.thinkingTokens,
-        toolMs: item.toolMs,
+        durationMs: item.durationMs,
         toolFailed: item.toolFailed,
         toolBlockedBy: item.toolBlockedBy,
         sourceIndex: item.index,
@@ -2569,8 +2569,12 @@ export class ChatState {
         }
         return [...children, this.#fromEvent(role, { text: event.text })];
       }
+      case "thinking_time":
+        return last?.role === "thinking"
+          ? [...children.slice(0, -1), { ...last, durationMs: (last.durationMs ?? 0) + event.ms }]
+          : children;
       case "tool_use":
-        return [...children, this.#fromEvent("tool", { ...toolFields(event), toolMs: event.ms })];
+        return [...children, this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms })];
       case "file_change":
         return [...children, this.#fromEvent("file_change", fileChangeFields(event))];
       case "hook":
@@ -2583,7 +2587,7 @@ export class ChatState {
                     ...kid,
                     result: event.content ?? kid.result,
                     resultMedia: this.#mediaUrls(event.media, this.sessionId ?? "", this.projectKey) ?? kid.resultMedia,
-                    toolMs: event.ms ?? kid.toolMs,
+                    durationMs: event.ms ?? kid.durationMs,
                     statements: event.statements ?? kid.statements,
                     toolFailed: event.failed || kid.toolFailed,
                     toolBlockedBy: event.blockedBy ?? kid.toolBlockedBy,
@@ -2821,6 +2825,7 @@ export class ChatState {
     this.pendingToolIds = [];
     this.#breakStream();
     this.#thinkingTokens = null;
+    this.#thinkingMs = null;
   }
 
   #onEvent(side: boolean, parent: string | null, event: ServerEvent, at = Date.now()) {
@@ -2916,17 +2921,22 @@ export class ChatState {
       case "thinking":
         if (event.labelOnly) {
           this.#breakStream();
-          this.#append(this.#fromEvent("thinking", { labelOnly: true, thinkingTokens: this.#thinkingTokens }));
+          this.#append(
+            this.#fromEvent("thinking", { labelOnly: true, thinkingTokens: this.#thinkingTokens, durationMs: this.#thinkingMs }),
+          );
           this.#thinkingTokens = null;
+          this.#thinkingMs = null;
         } else if (event.text) {
           this.#assistantId = null;
           const fresh = this.#thinkingId === null;
           this.#thinkingId = this.#stream(this.#thinkingId, "thinking", event.text);
-          if (fresh && this.#thinkingTokens !== null) {
+          if (fresh && (this.#thinkingTokens !== null || this.#thinkingMs !== null)) {
             const tokens = this.#thinkingTokens;
+            const took = this.#thinkingMs;
             this.#thinkingTokens = null;
+            this.#thinkingMs = null;
             this.messages = this.messages.map((item) =>
-              item.id === this.#thinkingId ? { ...item, thinkingTokens: tokens } : item,
+              item.id === this.#thinkingId ? { ...item, thinkingTokens: tokens, durationMs: took } : item,
             );
           }
         }
@@ -2934,8 +2944,11 @@ export class ChatState {
       case "working": {
         this.#breakStream();
         const last = this.messages.at(-1);
+        const workingStep = { tool: event.tool, input: event.input, thinking: event.thinking };
         if (last?.role !== "working" || (event.id !== null && last.toolUseId !== event.id)) {
-          this.#append(this.#fromEvent("working", { toolUseId: event.id }));
+          this.#append(this.#fromEvent("working", { toolUseId: event.id, workingStep }));
+        } else {
+          this.messages = [...this.messages.slice(0, -1), { ...last, workingStep }];
         }
         break;
       }
@@ -3026,8 +3039,14 @@ export class ChatState {
         if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "program":
+        if (this.messages.some((item) => item.role === "program" && item.toolUseId === event.id)) {
+          this.messages = this.messages.map((item) =>
+            item.role === "program" && item.toolUseId === event.id ? { ...item, text: event.description ?? item.text } : item,
+          );
+          break;
+        }
         this.#breakStream();
-        this.#append(this.#fromEvent("program", { toolName: event.name, toolUseId: event.id }));
+        this.#append(this.#fromEvent("program", { toolName: event.name, toolUseId: event.id, text: event.description ?? "" }));
         this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "task_running":
@@ -3076,13 +3095,22 @@ export class ChatState {
         }
         break;
       }
+      case "thinking_time": {
+        const last = this.messages.at(-1);
+        if (last?.role === "thinking") {
+          this.messages = [...this.messages.slice(0, -1), { ...last, durationMs: (last.durationMs ?? 0) + event.ms }];
+        } else {
+          this.#thinkingMs = (this.#thinkingMs ?? 0) + event.ms;
+        }
+        break;
+      }
       case "hook":
         this.#breakStream();
         this.#append(this.#fromEvent("hook", hookFields(event)));
         break;
       case "tool_use":
         this.#breakStream();
-        this.#append(this.#fromEvent("tool", { ...toolFields(event), toolMs: event.ms }));
+        this.#append(this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms }));
         if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "tool_result":
@@ -3097,7 +3125,7 @@ export class ChatState {
                     result: event.content ?? item.result,
                     resultMedia: this.#mediaUrls(event.media, this.sessionId ?? "", this.projectKey) ?? item.resultMedia,
                     statements: event.statements ?? item.statements,
-                    toolMs: event.ms ?? item.toolMs,
+                    durationMs: event.ms ?? item.durationMs,
                     toolFailed: event.failed || item.toolFailed,
                     toolBlockedBy: event.blockedBy ?? item.toolBlockedBy,
                   }

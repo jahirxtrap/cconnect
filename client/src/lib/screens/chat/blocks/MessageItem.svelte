@@ -9,7 +9,7 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { Snippet } from "svelte";
   import type { ChatMessage, InteractionData, Resume, Role } from "$lib/data/chatModels";
-  import { formatTokens } from "$lib/data/format";
+  import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { fileIcon } from "$lib/ui/fileIcons";
   import { gridHeight } from "$lib/ui/gridHeight";
   import { menuPointOf, type MenuPoint, type SharedMenuHandler } from "$lib/ui/menuSurface";
@@ -40,7 +40,8 @@
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import AgentBlock from "./AgentBlock.svelte";
   import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
-  import { callSummary } from "../toolRuns";
+  import type { Running } from "../activityLook";
+  import { callSummary, workingLabel, type RowRunning } from "../toolRuns";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
   import Collapsible from "./Collapsible.svelte";
@@ -67,7 +68,8 @@
     message: ChatMessage;
     prevRole: Role | null;
     nextRole: GapRole | null;
-    running: boolean;
+    running: Running;
+    runningRow?: RowRunning | null;
     gluedTop?: boolean;
     spaced?: boolean;
     nested?: boolean;
@@ -94,6 +96,7 @@
     prevRole,
     nextRole,
     running,
+    runningRow = null,
     gluedTop = false,
     spaced = false,
     nested = false,
@@ -155,14 +158,14 @@
   <Collapsible
     label={`${typeof props.message === "string" && props.message ? props.message : typeof props.word === "string" ? props.word : t("WORKING")}${typeof props.suffix === "string" ? props.suffix : ""}`}
     icon={Bot}
-    preview={callSummary(message.children)}
+    preview={(running && workingLabel(message.workingStep)) || callSummary(message.children)}
     labelOnly={!message.children.length}
     {running}
     {expanded}
     {onToggle}
     tone="quiet"
   >
-    <NestedRows rows={message.children} {running} {onSharedLink} />
+    <NestedRows rows={message.children} {running} {onSharedLink} {onSharedMenu} />
   </Collapsible>
 {/snippet}
 
@@ -279,7 +282,7 @@
       mcp={message.toolMcp}
       input={typeof props.input === "string" ? props.input : message.text}
       result={typeof props.output === "string" ? props.output : message.result}
-      took={message.toolMs}
+      took={message.durationMs}
       failed={message.toolFailed}
       blockedBy={message.toolBlockedBy}
       {running}
@@ -328,6 +331,7 @@
     {expanded}
     {onToggle}
     {onSharedLink}
+    {onSharedMenu}
   />
 {/snippet}
 
@@ -386,9 +390,10 @@
       label={t("THINKING")}
       icon={Lightbulb}
       tone="quiet"
-      stat={message.thinkingTokens !== null
-        ? plural("TOKENS_COUNT", message.thinkingTokens, formatTokens(message.thinkingTokens))
-        : null}
+      stat={joined(
+        message.durationMs !== null && formatDuration(message.durationMs),
+        message.thinkingTokens !== null && plural("TOKENS_COUNT", message.thinkingTokens, formatTokens(message.thinkingTokens)),
+      ) || null}
       labelOnly={message.labelOnly || labelMode}
       {running}
       {expanded}
@@ -407,7 +412,7 @@
       tool_use_id: message.toolUseId ?? rowId,
       tool: message.toolName ?? "",
       input: message.text,
-      isRunning: running,
+      isRunning: !!running,
       isErrored: false,
       isInterrupted: false,
       isExpanded: !!expanded,
@@ -471,7 +476,7 @@
       tool_use_id: message.toolUseId ?? rowId,
       tool: message.toolName ?? "",
       input: { file_path: message.path ?? "" },
-      isRunning: running,
+      isRunning: !!running,
       isErrored: false,
       isInterrupted: false,
       isExpanded: !!expanded,
@@ -492,7 +497,7 @@
       tool_use_id: message.toolUseId ?? rowId,
       tool: "Agent",
       input: { description: message.text, subagent_type: message.toolName ?? "" },
-      isRunning: running,
+      isRunning: !!running,
       isErrored: false,
       isInterrupted: false,
       isExpanded: !!expanded,
@@ -503,7 +508,7 @@
       {@render agentRow(props)}
     {/if}
   {:else if message.role === "program"}
-    <ProgramBlock {message} {running} {expanded} {onToggle} {onSharedLink} />
+    <ProgramBlock {message} {running} {runningRow} {nested} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
   {:else if message.role === "agent_report"}
     <Collapsible
       label={message.toolName || t("AGENT_REPORT")}

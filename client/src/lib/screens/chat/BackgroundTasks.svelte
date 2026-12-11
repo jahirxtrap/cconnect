@@ -2,12 +2,14 @@
   import CirclePlay from "@lucide/svelte/icons/circle-play";
   import type { BackgroundTask } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
+  import { BACKGROUND_ACTIVITY } from "$lib/data/models";
   import { t } from "$lib/i18n/index.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import StopIcon from "$lib/ui/StopIcon.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
+  import { runningTone } from "./activityLook";
   import HeaderListMenu from "./HeaderListMenu.svelte";
 
   interface Props {
@@ -23,7 +25,7 @@
 </script>
 
 {#snippet running()}
-  <StatusDot box={MENU_ICON_SIZE} loading />
+  <StatusDot box={MENU_ICON_SIZE} loading spinnerClass={runningTone(BACKGROUND_ACTIVITY)} />
 {/snippet}
 
 {#if tasks.length}

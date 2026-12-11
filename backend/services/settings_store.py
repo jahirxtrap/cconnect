@@ -30,8 +30,7 @@ def _decode(raw: str, typ: type) -> Any:
 
 
 def load() -> None:
-    """Sync a row per registry setting (seeding/refreshing descriptions), then cache the
-    configured overrides. Called once at startup, after init_db()."""
+    """Sync one row per setting, drop retired keys and cache the configured overrides."""
     _overrides.clear()
     with Session() as s:
         for key, defn in SETTINGS.items():
@@ -40,6 +39,7 @@ def load() -> None:
                 s.add(Setting(key=key, value=None, description=defn.description))
             elif row.description != defn.description:
                 row.description = defn.description
+        s.query(Setting).filter(Setting.key.not_in(SETTINGS)).delete(synchronize_session=False)
         s.commit()
         for row in s.query(Setting).all():
             if row.key in SETTINGS and row.value is not None:
