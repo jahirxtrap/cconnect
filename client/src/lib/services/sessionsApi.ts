@@ -98,6 +98,7 @@ export const createSessionsApi = (http: HttpClient) => ({
       ...(prefs?.tool_use ? { tool_use: prefs.tool_use } : {}),
       ...(prefs?.file_change ? { file_change: prefs.file_change } : {}),
       ...(prefs?.hooks ? { hooks: prefs.hooks } : {}),
+      ...(prefs?.notices ? { notices: prefs.notices } : {}),
       ...(prefs?.compact ? { compact: prefs.compact } : {}),
       ...(prefs?.tokens === null || prefs === null ? {} : { tokens: prefs.tokens }),
       ...(prefs?.timings === null || prefs === null ? {} : { timings: prefs.timings }),

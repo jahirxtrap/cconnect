@@ -322,6 +322,7 @@
     toolUse={snapshot.showToolUse}
     fileChange={snapshot.showFileChange}
     hooks={snapshot.showHooks}
+    notices={snapshot.showNotices}
     compact={snapshot.showCompact}
     tokens={snapshot.showTokens ? "on" : "off"}
     timings={snapshot.showToolTime ? "on" : "off"}
@@ -332,6 +333,7 @@
         show_tool_use: values.toolUse,
         show_file_change: values.fileChange,
         show_hooks: values.hooks,
+        show_notices: values.notices,
         show_compact: values.compact,
         show_tokens: values.tokens === "on",
         show_tool_time: values.timings === "on",

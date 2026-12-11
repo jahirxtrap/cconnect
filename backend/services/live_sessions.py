@@ -27,6 +27,7 @@ from services import (
     usage,
     visibility,
 )
+from services.event_rows import notice_hidden
 
 OUTBOX_MAX = 5000
 
@@ -619,7 +620,7 @@ class LiveSession:
         """A notice after the turn: a line the transcript keeps travels as a tail item, a log line unstamped."""
         if not event.get("uuid"):
             return {**event, "channel": self.channel}
-        self._tail_counts = {key: count + 1 for key, count in self._tail_counts.items()}
+        self._tail_counts = {key: count + (not notice_hidden(event, json.loads(key))) for key, count in self._tail_counts.items()}
         return {"type": "tail", "items": [event], "channel": self.channel}
 
     async def _mod_client(self):

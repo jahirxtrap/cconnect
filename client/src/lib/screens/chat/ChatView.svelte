@@ -925,6 +925,7 @@
       toolUse: remote.tool_use,
       fileChange: remote.file_change,
       hooks: remote.hooks,
+      notices: remote.notices,
       compact: remote.compact,
       tokens: remote.tokens ? "on" : "off",
       timings: remote.timings ? "on" : "off",
@@ -934,6 +935,7 @@
     toolUse={local.tool_use ?? ""}
     fileChange={local.file_change ?? ""}
     hooks={local.hooks ?? ""}
+    notices={local.notices ?? ""}
     compact={local.compact ?? ""}
     tokens={local.tokens === null ? "" : local.tokens ? "on" : "off"}
     timings={local.timings === null ? "" : local.timings ? "on" : "off"}
@@ -944,6 +946,7 @@
         tool_use: values.toolUse || null,
         file_change: values.fileChange || null,
         hooks: values.hooks || null,
+        notices: values.notices || null,
         compact: values.compact || null,
         tokens: values.tokens === "" ? null : values.tokens === "on",
         timings: values.timings === "" ? null : values.timings === "on",

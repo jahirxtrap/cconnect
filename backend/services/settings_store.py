@@ -58,6 +58,7 @@ _VISIBILITY = {
     "tool_use": "show_tool_use",
     "file_change": "show_file_change",
     "hooks": "show_hooks",
+    "notices": "show_notices",
     "compact": "show_compact",
 }
 

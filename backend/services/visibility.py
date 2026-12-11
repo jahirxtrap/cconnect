@@ -4,9 +4,9 @@ import uuid
 from typing import Any, Callable, Iterable
 
 from services import hook_events, settings_store
-from services.event_rows import HISTORY_PAGE, page_start, visible_rows
+from services.event_rows import HISTORY_PAGE, notice_hidden, page_start, visible_rows
 
-TYPES = ("thinking", "tool_use", "file_change", "hooks", "compact")
+TYPES = ("thinking", "tool_use", "file_change", "hooks", "notices", "compact")
 
 _RANK = {"off": 0, "label": 1, "full": 2}
 
@@ -78,6 +78,13 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         rows = visible_rows(event.get("items") or [], prefs)
         start = page_start(rows, len(rows), HISTORY_PAGE)
         return {**event, "items": rows[start:], "start_index": start, "has_more": start > 0}
+
+    if notice_hidden(event, prefs):
+        return None
+
+    if kind == "tail":
+        items = [item for item in event.get("items") or [] if not notice_hidden(item, prefs)]
+        return {**event, "items": items} if items else None
 
     if not prefs.get("tokens"):
         if kind == "thinking_tokens":

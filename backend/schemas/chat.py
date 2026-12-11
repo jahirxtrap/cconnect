@@ -17,6 +17,7 @@ class VisibilityPrefs(BaseModel):
     tool_use: Optional[str] = None
     file_change: Optional[str] = None
     hooks: Optional[str] = None
+    notices: Optional[str] = None
     compact: Optional[str] = None
 
 

@@ -84,13 +84,17 @@ def page(messages: list[dict], before_index: int | None, limit: int) -> tuple[li
     return [dict(item, index=index) for index, item in enumerate(messages[start:end], start=start)], start
 
 
+def notice_hidden(row: dict, vis: dict) -> bool:
+    return row.get("type") == "notice" and vis.get("notices") == "off" and row.get("level") != "error"
+
+
 def visible_rows(rows: list[dict], vis: dict, parent: str | None = None) -> list[dict]:
     """The rows as a client with these visibility settings reads them."""
     out: list[dict] = []
     for row in rows:
         kind = row.get("type")
         mode = vis.get(kind, "full") if kind in FILTERED else "full"
-        if mode == "off":
+        if mode == "off" or notice_hidden(row, vis):
             continue
         if mode == "label":
             row = {"type": "thinking", "label": True} if kind == "thinking" else {

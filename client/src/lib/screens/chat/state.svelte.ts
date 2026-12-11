@@ -136,6 +136,7 @@ interface Effective {
   tool_use: string;
   file_change: string;
   hooks: string;
+  notices: string;
   compact: string;
 }
 
@@ -329,6 +330,7 @@ export class ChatState {
     tool_use: "label",
     file_change: "full",
     hooks: "full",
+    notices: "full",
     compact: "full",
   });
 
@@ -344,6 +346,7 @@ export class ChatState {
       tool_use: local.tool_use ?? server.tool_use,
       file_change: local.file_change ?? server.file_change,
       hooks: local.hooks ?? server.hooks,
+      notices: local.notices ?? server.notices,
       compact: local.compact ?? server.compact,
     };
     return simple ? { ...merged, thinking: "off", tool_use: "off", hooks: "off" } : merged;
@@ -2146,6 +2149,7 @@ export class ChatState {
         tool_use: snapshot.showToolUse,
         file_change: snapshot.showFileChange,
         hooks: snapshot.showHooks,
+        notices: snapshot.showNotices,
         compact: snapshot.showCompact,
       };
     }

@@ -174,6 +174,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "show_tool_use", label: "TOOLS", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_file_change", label: "FILE_CHANGES", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_hooks", label: "HOOKS", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
+  { id: "show_notices", label: "NOTICES", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
   { id: "show_compact", label: "COMPACTED", section: "server", group: "SETTINGS_SERVER", dialog: "visibility" },
 
   { id: "chats", label: "CHATS", value: chatsValue, section: "server", group: "SETTINGS_SERVER", dialog: "chats" },

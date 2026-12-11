@@ -19,6 +19,7 @@ from core import paths
 from core.config import CLAUDE_PROJECTS_DIR
 from services import claude_assets, delegate_runs, delegates, hook_events, mods, prompt_cache, tool_calls, visibility
 from services.api_errors import api_error
+from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -2120,7 +2121,9 @@ def _normalize(
         if i < last_boundary:
             continue
         if etype == "system" and entry.get("subtype") == "informational":
-            messages.append(mods.kept_notice(entry.get("content"), entry.get("level"), entry.get("uuid")))
+            notice = mods.kept_notice(entry.get("content"), entry.get("level"), entry.get("uuid"))
+            if not notice_hidden(notice, vis):
+                messages.append(notice)
             continue
         if etype == "attachment":
             att = entry.get("attachment") or {}

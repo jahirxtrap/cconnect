@@ -14,6 +14,7 @@ export interface VisibilityPrefs {
   tool_use: string | null;
   file_change: string | null;
   hooks: string | null;
+  notices: string | null;
   compact: string | null;
 }
 
@@ -119,6 +120,7 @@ class Settings {
       tool_use: this.#read<string>("visibility_tool_use") || null,
       file_change: this.#read<string>("visibility_file_change") || null,
       hooks: this.#read<string>("visibility_hooks") || null,
+      notices: this.#read<string>("visibility_notices") || null,
       compact: this.#read<string>("visibility_compact") || null,
     };
   }
@@ -131,6 +133,7 @@ class Settings {
     this.#write("visibility_tool_use", value.tool_use ?? "");
     this.#write("visibility_file_change", value.file_change ?? "");
     this.#write("visibility_hooks", value.hooks ?? "");
+    this.#write("visibility_notices", value.notices ?? "");
     this.#write("visibility_compact", value.compact ?? "");
   }
 

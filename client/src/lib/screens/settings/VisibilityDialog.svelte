@@ -12,6 +12,7 @@
     toolUse: string;
     fileChange: string;
     hooks: string;
+    notices: string;
     compact: string;
     tokens: string;
     timings: string;
@@ -30,6 +31,7 @@
     toolUse,
     fileChange,
     hooks,
+    notices,
     compact,
     tokens,
     timings,
@@ -51,10 +53,11 @@
 
   const three = withServer([FULL, LABEL, OFF]);
   const two = withServer([FULL, LABEL]);
+  const fullOrOff = withServer([FULL, OFF]);
   const onOff = withServer([ON, NO]);
 
   let values = $state<Visibility>(
-    untrack(() => ({ simple, thinking, toolUse, fileChange, hooks, compact, tokens, timings })),
+    untrack(() => ({ simple, thinking, toolUse, fileChange, hooks, notices, compact, tokens, timings })),
   );
 
   const isSimple = $derived((values.simple || server?.simple) === "on");
@@ -118,6 +121,13 @@
       options={three}
       enabled={!isSimple}
       onSelect={(value) => (values = { ...values, hooks: value })}
+    />
+    <SelectField
+      label={t("NOTICES")}
+      selected={values.notices}
+      shown={inherited(fullOrOff, values.notices, server?.notices ?? "")}
+      options={fullOrOff}
+      onSelect={(value) => (values = { ...values, notices: value })}
     />
     <SelectField
       label={t("COMPACTED")}

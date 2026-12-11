@@ -25,6 +25,7 @@ export interface SettingsSnapshot {
   showToolUse: string;
   showFileChange: string;
   showHooks: string;
+  showNotices: string;
   showCompact: string;
   showTokens: boolean;
   showToolTime: boolean;
@@ -79,6 +80,7 @@ export interface SettingsPatch {
   show_tool_use?: string;
   show_file_change?: string;
   show_hooks?: string;
+  show_notices?: string;
   show_compact?: string;
   show_tokens?: boolean;
   show_tool_time?: boolean;
@@ -174,6 +176,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   showToolUse: effectiveStr(wire, "show_tool_use", "label"),
   showFileChange: effectiveStr(wire, "show_file_change", "full"),
   showHooks: effectiveStr(wire, "show_hooks", "full"),
+  showNotices: effectiveStr(wire, "show_notices", "full"),
   showCompact: effectiveStr(wire, "show_compact", "full"),
   showTokens: effectiveBool(wire, "show_tokens", false),
   showToolTime: effectiveBool(wire, "show_tool_time", false),
