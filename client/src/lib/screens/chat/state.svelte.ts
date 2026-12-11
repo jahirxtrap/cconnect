@@ -1702,7 +1702,7 @@ export class ChatState {
   setPermissionMode(mode: string) {
     this.onOverrides?.({ permissionMode: mode });
     this.permissionOverride = mode;
-    if (this.connected) this.#socket.sendSetPermissionMode(mode || this.permissionMode);
+    if (this.connected) this.#socket.sendSetPermissionMode(mode);
     else this.#unsent.add("permissionMode");
   }
 
@@ -1787,7 +1787,7 @@ export class ChatState {
       ...(fields.has("account") ? { account: this.effectiveAccount } : {}),
     };
     if (Object.keys(patch).length) this.#socket.sendSetGeneration(patch);
-    if (fields.has("permissionMode")) this.#socket.sendSetPermissionMode(this.effectivePermissionMode);
+    if (fields.has("permissionMode")) this.#socket.sendSetPermissionMode(this.permissionOverride);
   }
 
   setStreamTokens(value: string) {
@@ -2182,13 +2182,13 @@ export class ChatState {
     if (this.#frozen === null && resume) this.transcriptLoading = true;
     this.#socket.sendStart({
       cwd: this.cwd,
-      permissionMode: this.effectivePermissionMode,
+      permissionMode: this.permissionOverride || null,
       resume,
-      model: this.effectiveModel,
-      effort: this.effectiveEffort,
-      ultracode: this.effectiveUltracode,
+      model: this.modelOverride || null,
+      effort: this.effortOverride || null,
+      ultracode: this.ultracodeOverride,
       partial: this.effectiveStreamTokens,
-      account: this.effectiveAccount,
+      account: this.accountOverride || null,
       visibility: settings.visibility,
       agent: this.agent,
       locale: i18n.resolved,

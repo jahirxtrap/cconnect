@@ -22,7 +22,7 @@ from mcps.packs import TOOL as PACKS_TOOL
 from mcps.shared_files import TOOL as SHARE_TOOL
 from services import claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
-from services.questions import DECLINE_MESSAGE, DISMISS, SUBMIT_KEY, answers_from_values, questions_to_blocks
+from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _MCP_PREFIX = "mcp__"
@@ -759,9 +759,14 @@ class _Unanswered(Exception):
     pass
 
 
+def _locked() -> bool:
+    return False
+
+
 def _build_can_use_tool(
     ask_user: Callable[[dict], Awaitable[dict]],
     render_site: Optional[Callable[[str, str, dict], Awaitable[Optional[dict]]]] = None,
+    yolo: Callable[[], bool] = _locked,
 ):
     from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
@@ -811,6 +816,8 @@ def _build_can_use_tool(
                 updated["annotations"] = annotations
             return PermissionResultAllow(updated_input=updated)
 
+        if tool_name != "ExitPlanMode" and yolo():
+            return PermissionResultAllow(updated_input=tool_input)
         if tool_name == "ExitPlanMode" and isinstance(tool_input, dict):
             tool_display = (tool_input.get("plan") or "").strip()
         else:
@@ -821,18 +828,18 @@ def _build_can_use_tool(
         ]
         always = [{"id": "allow_always"}] if persist and tool_name != "ExitPlanMode" else []
         response = await ask({
-            "kind": "permission",
+            "kind": PERMISSION_KIND,
             "tool_name": _display_tool_name(tool_name),
             "tool_use_id": getattr(ctx, "tool_use_id", None),
             "input": tool_display,
             "reason": getattr(ctx, "decision_reason", None),
-            "options": [{"id": "allow"}, *always, {"id": "deny"}, {"id": "different"}],
+            "options": [{"id": ALLOW_OPTION}, *always, {"id": "deny"}, {"id": "different"}],
             "free_text": "off",
         })
         option = response.get("option_id")
         if option == "allow_always":
             return PermissionResultAllow(updated_input=tool_input, updated_permissions=persist)
-        if option == "allow":
+        if option == ALLOW_OPTION:
             return PermissionResultAllow(updated_input=tool_input)
         if option == "different":
             return PermissionResultDeny(
@@ -1048,10 +1055,6 @@ def _secrets_guard(unlocked: Callable[[], bool]):
     return guard
 
 
-def _locked() -> bool:
-    return False
-
-
 class CliControls:
     """Control requests written to a running Claude Code CLI."""
 
@@ -1171,6 +1174,7 @@ async def run_prompt(
     read_from: Optional[int] = None,
     seen_notices: Optional[set] = None,
     unlocked: Callable[[], bool] = _locked,
+    yolo: Callable[[], bool] = _locked,
     channel: Optional[str] = None,
     warm: bool = False,
 ) -> AsyncIterator[dict]:
@@ -1283,7 +1287,7 @@ async def run_prompt(
         return await mods.render_in_chat(resident.client, component, instance_id, props)
 
     if turn_ask is not None:
-        options_kwargs["can_use_tool"] = _build_can_use_tool(turn_ask, _render_site)
+        options_kwargs["can_use_tool"] = _build_can_use_tool(turn_ask, _render_site, yolo)
         hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_keep_stream_open]))
     if hooks_map:
         options_kwargs["hooks"] = hooks_map

@@ -140,6 +140,10 @@ class ChatTerminals {
     if (held && held.requested !== held.info.session) this.#held = { ...this.#held, [tabId]: { ...held, requested: held.info.session } };
   }
 
+  waitFor(tabs: { id: string; sessionId: string | null }[]) {
+    for (const tab of tabs) if (!this.#held[tab.id]) this.#patient.set(tab.id, tab.sessionId);
+  }
+
   retry(tabId: string, take = false) {
     const problem = this.#problems[tabId];
     if (take) this.#patient.delete(tabId);

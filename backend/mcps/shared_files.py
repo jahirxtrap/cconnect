@@ -16,7 +16,7 @@ SHARED_LINK = re.compile(rf"\[([^\]\n]+)\]\(({re.escape(SHARED_SCHEME)}[^)\s]*)\
 
 def _terminal(args: dict, result: str, project_key: str) -> Optional[str]:
     found = SHARED_LINK.findall(result) or [(item["name"], item["url"]) for item in listing(args, project_key)]
-    return f"Shared {', '.join(f'[{name}]({url})' for name, url in found)}" if found else None
+    return ", ".join(f"[{name}]({url})" for name, url in found) or None
 
 
 SHARE_FILES = Definition(

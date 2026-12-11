@@ -20,7 +20,7 @@ from urllib.request import url2pathname
 
 import mcps
 from core import cli_manager, paths
-from core.config import PORT
+from core.config import PORT, YOLO_MODE
 from services import (
     agent_link,
     agent_sessions,
@@ -74,12 +74,13 @@ KEPT = (
     "This chat is open in CConnect, which gives each chat its own tab: "
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
 )
+PERMISSION_HOOK = "PermissionRequest"
 _HOOKED: dict[str, Optional[str]] = {
     "UserPromptSubmit": None,
     "PostToolUse": None,
     "PostToolUseFailure": None,
     "PreToolUse": "AskUserQuestion",
-    "PermissionRequest": None,
+    PERMISSION_HOOK: None,
     "Stop": None,
     "StopFailure": None,
 }
@@ -88,7 +89,7 @@ _STATES: dict[str, tuple[str, Optional[str]]] = {
     "PostToolUse": (WORKING, None),
     "PostToolUseFailure": (WORKING, None),
     "PreToolUse": (WAITING, "question"),
-    "PermissionRequest": (WAITING, "permission"),
+    PERMISSION_HOOK: (WAITING, "permission"),
     "Stop": (IDLE, None),
     "StopFailure": (IDLE, None),
 }
@@ -153,12 +154,13 @@ def _listed(session_id: str, activity: Optional[str], awaiting: Optional[str]) -
     chat_list.hub.set_activity(session_id, activity, activity is not None, awaiting)
 
 
-def _hooks(url: str) -> dict:
+def _hooks(url: str, yolo: bool) -> dict:
+    """The status hooks; YOLO goes without PermissionRequest, which turns its variable off."""
     def entry(matcher: Optional[str]) -> dict:
         hook = {"hooks": [{"type": "http", "url": url, "async": True, "timeout": HOOK_TIMEOUT}]}
         return {"matcher": matcher, **hook} if matcher else hook
 
-    return {event: [entry(matcher)] for event, matcher in _HOOKED.items()}
+    return {event: [entry(matcher)] for event, matcher in _HOOKED.items() if not (yolo and event == PERMISSION_HOOK)}
 
 
 def hook_event(token: str, body: dict) -> bool:
@@ -392,7 +394,7 @@ async def open_chat(
     chat = _Chat(session_id, None, _listed)
     settings["tui"] = SCREENS.get(screen, SCREENS[FULLSCREEN])
     hooks = settings.setdefault("hooks", {})
-    for event, entries in _hooks(f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}").items():
+    for event, entries in _hooks(f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}", permission_mode == YOLO_MODE).items():
         hooks[event] = [*hooks.get(event, []), *entries]
     channel = channel_of(session_id)
     env[claude_runtime.CHANNEL_ENV] = channel

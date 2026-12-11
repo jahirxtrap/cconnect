@@ -60,6 +60,9 @@ def _resolve_model(model: str | None) -> str:
     return model or "default"
 
 
+CHOSEN_FIELDS = ("account", "model", "effort", "ultracode", "permission_mode")
+
+
 class _Session:
     def __init__(self):
         self.cwd: str = DEFAULT_CWD
@@ -74,6 +77,11 @@ class _Session:
         self.agent: str | None = None
         self.locale: str | None = None
         self.side_of: str | None = None
+        self.chosen: set[str] = set()
+
+    def choose(self, said: object, fields: tuple[str, ...] = CHOSEN_FIELDS) -> None:
+        """Remember which generation fields a client picked by hand, not left to the server."""
+        self.chosen |= {name for name in fields if getattr(said, name, None) not in (None, "")}
 
 
 def _build_turn_runner(session, text: str, attachments: list[str] | None = None, seed_id: str | None = None, wanted=None, capabilities=None, on_transport=None, adopt=False, shown=None, seen=None):
@@ -109,6 +117,7 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                     tasks_alive=session.tasks_alive,
                     channel=session.channel,
                     unlocked=lambda: session.unlocked,
+                    yolo=lambda: session.yolo,
                     prompt=prompt_text,
                     images=prompt_images,
                     cwd=state.cwd,
@@ -527,6 +536,7 @@ async def chat_ws(ws: WebSocket):
                     state.model = msg.model or settings_store.get("model")
                     state.effort = msg.effort or settings_store.get("effort")
                     state.ultracode = msg.ultracode if msg.ultracode is not None else settings_store.get("ultracode")
+                    state.choose(msg)
                     state.partial = msg.partial if msg.partial is not None else settings_store.get("streaming")
                     session = registry.create(state)
                 session.state.locale = msg.locale or session.state.locale
@@ -621,6 +631,7 @@ async def chat_ws(ws: WebSocket):
                         session.state.partial = msg.partial
                     if msg.account is not None:
                         session.state.account = msg.account
+                    session.state.choose(msg, ("account", "model", "effort", "ultracode"))
                     retuned = msg.effort is not None or msg.ultracode is not None
                     if retuned and session.running:
                         state = session.state
@@ -632,14 +643,19 @@ async def chat_ws(ws: WebSocket):
                         await session.announce_generation()
 
             elif mtype == "set_permission_mode":
-                if msg.mode not in permission_modes(session.state.account if session is not None else None):
-                    await send(_rejected(raw, f"invalid permission_mode: {msg.mode}"))
+                mode = msg.mode or settings_store.get("permission_mode")
+                if mode not in permission_modes(session.state.account if session is not None else None):
+                    await send(_rejected(raw, f"invalid permission_mode: {mode}"))
                     continue
                 if session is not None:
-                    session.state.permission_mode = msg.mode
-                    await session.set_permission_mode(msg.mode)
+                    session.state.permission_mode = mode
+                    if msg.mode:
+                        session.state.chosen.add("permission_mode")
+                    else:
+                        session.state.chosen.discard("permission_mode")
+                    await session.set_permission_mode(mode)
                     await session.announce_generation()
-                await send({"type": "permission_mode", "mode": msg.mode})
+                await send({"type": "permission_mode", "mode": mode})
 
             elif mtype == "set_option":
                 if session is not None and session.agent is not None:

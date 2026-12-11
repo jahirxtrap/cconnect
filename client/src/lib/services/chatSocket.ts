@@ -253,13 +253,13 @@ export type ServerEvent =
 
 export interface StartOptions {
   cwd: string;
-  permissionMode: string;
+  permissionMode: string | null;
   resume: string | null;
-  model: string;
-  effort: string;
-  ultracode: boolean;
+  model: string | null;
+  effort: string | null;
+  ultracode: boolean | null;
   partial: boolean;
-  account: string;
+  account: string | null;
   visibility: VisibilityPrefs;
   agent: string | null;
   locale: string;

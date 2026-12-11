@@ -13,7 +13,7 @@ import uuid
 
 from loguru import logger
 
-from core.config import cli_permission_mode
+from core.config import YOLO_MODE, cli_permission_mode, resolve_permission_mode
 from services import (
     accounts,
     agent_connections,
@@ -812,13 +812,14 @@ class LiveSession:
         if self.agent is not None:
             return {}
         state = self.state
-        return {
+        given = {
             "account": accounts.resolve(state.account),
             "model": state.model,
             "effort": state.effort,
             "ultracode": state.ultracode,
             "permission_mode": state.permission_mode,
         }
+        return {name: value if name in state.chosen else None for name, value in given.items()}
 
     async def announce_generation(self):
         payload = {"type": "generation", **self.generation(), "channel": self.channel}
@@ -871,6 +872,10 @@ class LiveSession:
             sessions_service.reassert_meta(
                 sessions_service.project_key_for(self.state.cwd), self.state.session_id
             )
+
+    @property
+    def yolo(self) -> bool:
+        return self.agent is None and resolve_permission_mode(self.state.permission_mode, self.state.account) == YOLO_MODE
 
     async def _ask(self, payload):
         """Bridge the SDK's permission/question callback to the client and wait

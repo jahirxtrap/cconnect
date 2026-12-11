@@ -20,10 +20,11 @@
   import { CHAT_VIEW } from "$lib/app/screens";
   import { useHighlight } from "$lib/app/useHighlight.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
+  import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { settings, type ChatOpenMode, type ChatTerminalScreen } from "$lib/data/settings.svelte";
   import { NO_BACKGROUND } from "$lib/design/backgrounds";
   import { theme, type ThemeMode } from "$lib/design/theme.svelte";
-  import { i18n, plural, t, type Locale } from "$lib/i18n/index.svelte";
+  import { i18n, t, type Locale } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { speech } from "$lib/platform/speech.svelte";
@@ -34,7 +35,6 @@
   import PacksDialog from "$lib/screens/packs/PacksDialog.svelte";
   import { useServerPacks } from "$lib/services/serverPacks.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import DiscordIcon from "$lib/ui/DiscordIcon.svelte";
   import PreferenceSelect from "$lib/ui/PreferenceSelect.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
@@ -72,20 +72,16 @@
 
   let dialog = $state<SettingsDialog | null>(null);
   let themeTabIndex = $state(0);
-  let switching = $state<number | null>(null);
 
   const themeTabs = $derived(appearanceTabs());
   const appearances = $derived(appearanceOptions());
   const openModes = $derived(chatOpenModeOptions());
   const screens = $derived(chatTerminalScreenOptions());
 
-  const workingInApp = () => [...tabs.opened(), ...agentTabs.opened()].filter((chat) => chat.busy && !chat.inTerminal).length;
-
   const chooseOpenMode = (mode: ChatOpenMode) => {
     if (mode === settings.chatOpenMode) return;
-    const working = mode === "terminal" ? workingInApp() : 0;
-    if (working) switching = working;
-    else settings.chatOpenMode = mode;
+    if (mode === "terminal") chatTerminals.waitFor([...tabs.list, ...agentTabs.list]);
+    settings.chatOpenMode = mode;
   };
   const locales = $derived(localeOptions());
   const appearanceIcon = $derived(theme.mode === "light" ? Sun : theme.mode === "dark" ? Moon : SunMoon);
@@ -401,18 +397,4 @@
   <BrowserDialog onDismiss={() => (dialog = null)} />
 {:else if dialog === "speech"}
   <SpeechDialog onDismiss={() => (dialog = null)} />
-{/if}
-
-{#if switching}
-  <ConfirmDialog
-    title={t("CHAT_OPEN_TERMINAL_ACTION")}
-    text={plural("CHAT_OPEN_MODE_CONFIRM", switching, switching)}
-    confirmLabel={t("CHAT_OPEN_TERMINAL_ACTION")}
-    danger
-    onConfirm={() => {
-      settings.chatOpenMode = "terminal";
-      switching = null;
-    }}
-    onDismiss={() => (switching = null)}
-  />
 {/if}
