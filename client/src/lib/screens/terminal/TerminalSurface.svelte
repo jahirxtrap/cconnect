@@ -26,6 +26,7 @@
   import { backend, type Profile } from "$lib/services/backend.svelte";
   import { chatTerminalImage, type PtyInfo } from "$lib/services/terminalApi";
   import { theme } from "$lib/design/theme.svelte";
+  import { keepDeviceSized } from "./deviceCanvas";
   import { sharedLinkProvider } from "./sharedLinks";
   import { FONT_SIZE, LINE_HEIGHT, terminalContrast, terminalTheme } from "./theme";
   import "@xterm/xterm/css/xterm.css";
@@ -251,9 +252,12 @@
     term.textarea?.setAttribute("autocomplete", "off");
 
     let webgl: WebglAddon | null = new WebglAddon();
+    let exactCanvas: MutationObserver | null = null;
     try {
       term.loadAddon(webgl);
+      exactCanvas = keepDeviceSized(container.querySelector<HTMLCanvasElement>(".xterm-screen canvas:not([class])"));
       webgl.onContextLoss(() => {
+        exactCanvas?.disconnect();
         webgl?.dispose();
         webgl = null;
       });
@@ -412,6 +416,7 @@
       resized.dispose();
       titled.dispose();
       sharedLinks.dispose();
+      exactCanvas?.disconnect();
       webgl?.dispose();
       current.close();
       term.dispose();
