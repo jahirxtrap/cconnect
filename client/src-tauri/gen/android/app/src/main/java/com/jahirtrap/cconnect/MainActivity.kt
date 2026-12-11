@@ -209,6 +209,7 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     dismissUpdateNotice(this)
+    installer.resume()
     link.onForeground()
     browser.resume()
     content?.evaluateJavascript("window.__cconnectResume && window.__cconnectResume()", null)

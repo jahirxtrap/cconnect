@@ -6,7 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.core.content.IntentCompat
@@ -28,6 +30,8 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
     @Volatile private var cancelled = false
     private var shown = -1
 
+    @Volatile private var awaiting: Pair<String, String>? = null
+
     @JavascriptInterface
     fun start(url: String, notice: String) {
         bytes = 0
@@ -35,6 +39,24 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
         cancelled = false
         state = "active"
         shown = -1
+        if (activity.packageManager.canRequestPackageInstalls()) {
+            begin(url, notice)
+            return
+        }
+        awaiting = url to notice
+        activity.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    fun resume() {
+        val (url, notice) = awaiting ?: return
+        awaiting = null
+        if (activity.packageManager.canRequestPackageInstalls()) begin(url, notice) else settle("cancelled")
+    }
+
+    private fun begin(url: String, notice: String) {
         rememberUpdateNotice(activity, notice)
         workers.execute {
             runCatching { commit(fetch(url)) }.onFailure { settle(if (cancelled) "cancelled" else "failed") }
