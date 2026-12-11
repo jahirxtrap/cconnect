@@ -82,7 +82,7 @@
   <div style="padding-left: {CONTENT_INSET}" class="flex h-full min-w-0 items-center gap-2 overflow-hidden">
     <AppLogo size={18} />
     <span class="min-w-0 truncate text-body-md">{t("APP_NAME")}</span>
-    {#if tools}
+    {#if uncovered}
       <div class="flex shrink-0 items-center gap-1">
         <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
           <ArrowLeft />
@@ -115,6 +115,8 @@
   <div class="flex h-full min-w-0 items-center justify-end gap-2">
     {#if tools}
       <TitleBarTransfers />
+    {/if}
+    {#if uncovered}
       <TitleBarUpdate />
     {/if}
     {#if uncovered}
