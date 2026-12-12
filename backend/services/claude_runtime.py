@@ -984,15 +984,30 @@ _OTHER_SHARED = (
     "nor downloads from it. The one to use is {shared}."
 )
 
-_ENV_KEY = os.path.normcase(str(paths.ENV_FILE.resolve()))
+_ENV_KEYS = {os.path.normcase(str(path.resolve())) for path in paths.SECRET_ENV_FILES}
 _ENV_TOKEN = re.compile(r"(?<![\w.-])([^\s\"';|&<>]*\.env)(?![\w.-])")
 
 
 def _is_env_file(candidate: str, cwd: str) -> bool:
     try:
-        return os.path.normcase(str(Path(cwd, candidate).resolve())) == _ENV_KEY
+        return os.path.normcase(str(Path(cwd, candidate).resolve())) in _ENV_KEYS
     except (OSError, ValueError):
         return False
+
+
+_WRITTEN_TEXT = {
+    "Write": frozenset({"content"}),
+    "Edit": frozenset({"old_string", "new_string"}),
+    "MultiEdit": frozenset({"edits"}),
+    "NotebookEdit": frozenset({"new_source"}),
+}
+
+
+def _reached(tool: str, tool_input: Any) -> Any:
+    written = _WRITTEN_TEXT.get(tool)
+    if not written or not isinstance(tool_input, dict):
+        return tool_input
+    return {key: value for key, value in tool_input.items() if key not in written}
 
 
 def _mentions_env_file(value: Any, cwd: str) -> bool:
@@ -1053,7 +1068,7 @@ def _secrets_guard(unlocked: Callable[[], bool]):
             return {}
         if needs_key(data.get("tool_name") or "", data.get("tool_input")):
             return _denied(_KEY_REQUIRED)
-        if _mentions_env_file(data.get("tool_input"), data.get("cwd") or os.getcwd()):
+        if _mentions_env_file(_reached(data.get("tool_name") or "", data.get("tool_input")), data.get("cwd") or os.getcwd()):
             return _denied(_NO_SECRETS)
         return {}
 

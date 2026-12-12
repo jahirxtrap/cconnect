@@ -15,8 +15,9 @@ BACKEND_DIR = PACKAGE_DIR.parent
 INSTALLED = not (BACKEND_DIR / "pyproject.toml").exists()
 """True when imported from a wheel rather than from a source tree."""
 
+CHECKOUT_ENV_FILE = BACKEND_DIR / ".env"
 if not INSTALLED:
-    load_dotenv(BACKEND_DIR / ".env")
+    load_dotenv(CHECKOUT_ENV_FILE)
 
 HOME_DATA_DIR = Path.home() / ".cconnect" / "data"
 
@@ -47,7 +48,8 @@ TERMINAL_MOD_DIR = PACKAGE_DIR / "terminal_mod"
 DATABASE_ENGINES_FILE = PACKAGE_DIR / "databases" / "engines.json"
 DEVICE_TOOLS_FILE = PACKAGE_DIR / "devices" / "tools.json"
 MIGRATIONS_DIR = PACKAGE_DIR / "migrations"
-ENV_FILE = (CONFIG_DIR if INSTALLED else BACKEND_DIR) / ".env"
+ENV_FILE = CONFIG_DIR / ".env"
+SECRET_ENV_FILES = (ENV_FILE,) if INSTALLED else (CHECKOUT_ENV_FILE, ENV_FILE)
 
 DB_FILE = CONFIG_DIR / "cconnect.db"
 ACCOUNTS_DIR = CONFIG_DIR / "accounts"

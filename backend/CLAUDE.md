@@ -88,7 +88,8 @@ startup (`sdk_auto_update`).
   checks a key with it before saving it.
 - A turn sent without the key loses the `terminal` and `databases` capabilities
   (`core/access.authorize`, per `prompt`), and the PreToolUse hook keeps Claude off
-  `paths.ENV_FILE` and the key-gated tools. The capabilities are part of the persistent CLI's
+  `paths.SECRET_ENV_FILES` and the key-gated tools. It reads the paths and commands a tool
+  reaches, never the text an edit writes. The capabilities are part of the persistent CLI's
   `mark`, so unlocking mid-chat restarts it.
 - `--expose tailnet` skips the token. `--expose caddy` only advertises, so `--stop` never closes
   a Funnel it did not open (`.detached.provider`).
@@ -410,7 +411,9 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 
 Environment variables, declared in `core/config.py`. A checkout's `backend/.env` is loaded by
 `core/paths` before any path is computed, so the supervisor and the server it runs agree on the
-data folder and `cconnect restart` reaches both. The table lives in the root `README.md` only.
+data folder and `cconnect restart` reaches both. What the server generates (the security key, the
+access token) lives in the data folder's `config/.env` in both ways of running, so a checkout
+pointed at an installed server's data shares its keys. The table lives in the root `README.md` only.
 
 ## Conventions
 

@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 import httpx
 import psutil
 import qrcode
-from dotenv import set_key
+from dotenv import dotenv_values, set_key, unset_key
 
 from core import cli_manager, detached, log_files, paths, process_tree, release, sdk, self_update
 from core.config import EXPOSE_VAR, PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
@@ -59,6 +59,8 @@ def _abort(msg: str) -> None:
 
 def _persist_in_env(var: str, value: str) -> None:
     set_key(_ENV_PATH, var, value, quote_mode="never", follow_symlinks=True)
+    if not paths.INSTALLED and var in dotenv_values(paths.CHECKOUT_ENV_FILE):
+        unset_key(paths.CHECKOUT_ENV_FILE, var)
 
 
 def _ensure_public_token() -> bool:
