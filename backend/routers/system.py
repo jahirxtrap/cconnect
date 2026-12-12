@@ -25,6 +25,11 @@ async def stop_process(pid: int, x_security_key: str = Header("")):
     return api_response(status=_STOP_STATUS.get(stopped, _STOP_MISSING))
 
 
+@router.get("/system/key")
+def check_key(x_security_key: str = Header("")):
+    return api_response(status=200 if key_matches(x_security_key) else 403)
+
+
 @router.get("/system")
 def get_system():
     return api_response(data=system_monitor.snapshot())

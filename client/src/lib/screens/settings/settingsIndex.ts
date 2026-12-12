@@ -38,6 +38,7 @@ import {
   hasProjects,
   hasProviderAccount,
   hooksValue,
+  keyGated,
   localeValue,
   localServerValue,
   marketplacesValue,
@@ -51,6 +52,7 @@ import {
   permissionValue,
   pluginsValue,
   sdkValue,
+  securityKeyValue,
   serviceStatusValue,
   skillsValue,
   speechValue,
@@ -62,6 +64,7 @@ import {
 
 export type SettingsDialog =
   | "notifications"
+  | "security_key"
   | "environments"
   | "local_server"
   | "user_prompt"
@@ -134,6 +137,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
 
   { id: "environments", label: "ENVIRONMENTS", value: environmentValue, section: "server", group: "SETTINGS_CONNECTIVITY", dialog: "environments" },
 
+  { id: "security_key", label: "SECURITY_KEY", value: securityKeyValue, available: keyGated, section: "server", group: "SETTINGS_SERVER", dialog: "security_key" },
   { id: "generation", label: "GENERATION", value: generationValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "model", label: "MODEL", value: modelValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "effort", label: "EFFORT", value: effortValue, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },

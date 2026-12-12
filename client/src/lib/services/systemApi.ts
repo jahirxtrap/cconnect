@@ -230,6 +230,10 @@ export const createSystemApi = (client: HttpClient, profile: () => Profile) => (
     return (await client.post("/system/restart")) !== null;
   },
 
+  checkKey(key: string): Promise<HttpResult<Wire>> {
+    return createHttp(profile, () => securityKeys.headers(key)).call<Wire>("GET", "/system/key");
+  },
+
   stopProcess(pid: number, key: string): Promise<HttpResult<Wire>> {
     return createHttp(profile, () => securityKeys.headers(key)).call<Wire>("POST", `/system/processes/${pid}/stop`, undefined, {});
   },

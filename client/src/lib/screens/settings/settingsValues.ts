@@ -4,7 +4,9 @@ import { MOD_BACKGROUND, NO_BACKGROUND, type BackgroundArt, type BackgroundStyle
 import { chatListFor } from "$lib/data/chatList.svelte";
 import { claudeStatus } from "$lib/data/claudeStatus.svelte";
 import { projectNameOf } from "$lib/data/models";
+import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
+import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { settings } from "$lib/data/settings.svelte";
 import { formatDays, joined } from "$lib/data/format";
 import { DYNAMIC_ACCENT, THEME_ACCENT } from "$lib/design/accents";
@@ -201,6 +203,14 @@ export const outputStyleValue = (): string => serverSettings.snapshot?.outputSty
 
 export const chatLanguageValue = (): string =>
   serverSettings.snapshot ? serverSettings.snapshot.chatLanguage || t("CHAT_LANGUAGE_PLACEHOLDER") : "";
+
+export const keyGated = (): boolean => serverStatus.version?.gated === true;
+
+export const securityKeyValue = (): string => {
+  if (!securityKeys.keyFor(backend.active)) return t("SECURITY_KEY_UNSAVED");
+  const verdict = securityKeys.unlocked(backend.active);
+  return t(verdict === true ? "SECURITY_KEY_ACCEPTED" : verdict === false ? "SECURITY_KEY_REFUSED" : "SECURITY_KEY_SAVED");
+};
 
 export const permissionValue = (): string => {
   const snapshot = serverSettings.snapshot;

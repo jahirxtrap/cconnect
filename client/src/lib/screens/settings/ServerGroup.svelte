@@ -5,6 +5,7 @@
   import Lock from "@lucide/svelte/icons/lock";
   import Shield from "@lucide/svelte/icons/shield";
   import Flame from "@lucide/svelte/icons/flame";
+  import KeyRound from "@lucide/svelte/icons/key-round";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Unplug from "@lucide/svelte/icons/unplug";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
@@ -12,7 +13,8 @@
   import Server from "@lucide/svelte/icons/server";
   import { loads } from "$lib/data/inflight";
   import { screenFor } from "$lib/app/screens";
-  import { KeyGate } from "$lib/data/keyGate.svelte";
+  import { judgeKey, KeyGate } from "$lib/data/keyGate.svelte";
+  import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverUpdates } from "$lib/data/serverUpdate.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -21,6 +23,7 @@
   import { backend } from "$lib/services/backend.svelte";
   import { optionLabel, servedModel } from "$lib/services/capabilitiesApi";
   import { databases } from "$lib/services/databases.svelte";
+  import { systemApi } from "$lib/services/systemApi";
   import { type SettingsPatch } from "$lib/services/settingsApi";
   import { permissionWarning } from "$lib/screens/chat/permissionStyle";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
@@ -41,6 +44,7 @@
   import SessionsDialog from "./SessionsDialog.svelte";
   import ServerVersion from "./ServerVersion.svelte";
   import { entryFor, entryHint, type SettingsDialog } from "./settingsIndex";
+  import { keyGated } from "./settingsValues";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
   import ToolsDialog from "./ToolsDialog.svelte";
   import VisibilityDialog, { flagText } from "./VisibilityDialog.svelte";
@@ -109,6 +113,37 @@
   });
 
   const highlight = useSettingsDialog("server", (target) => (dialog = target));
+
+  const gated = $derived(keyGated());
+  const storedKey = $derived(securityKeys.keyFor(backend.active));
+  let keyRejected = $state(false);
+
+  const checkKey = async (key: string) => {
+    const profile = backend.active;
+    const result = await systemApi.checkKey(key);
+    judgeKey(profile, key, result);
+    return result.ok;
+  };
+
+  $effect(() => {
+    if (gated && ready && storedKey && securityKeys.unlocked(backend.active) === null) void checkKey(storedKey);
+  });
+
+  const saveKey = async (key: string) => {
+    if (!(await checkKey(key))) {
+      keyRejected = true;
+      return;
+    }
+    securityKeys.setFor(backend.active, key);
+    keyRejected = false;
+    dialog = null;
+  };
+
+  const forgetKey = () => {
+    securityKeys.forget();
+    keyRejected = false;
+    dialog = null;
+  };
 </script>
 
 <SettingsGroup label={t("SETTINGS_CONNECTIVITY")}>
@@ -124,6 +159,16 @@
   {#snippet labelTrailing()}
     <StatusDot class={ready ? "bg-green" : "bg-red"} {loading} />
   {/snippet}
+
+  {#if gated}
+    <PreferenceRow
+      icon={KeyRound}
+      title={t("SECURITY_KEY")}
+      summary={rowSummary("security_key")}
+      enabled={ready}
+      onclick={() => (dialog = "security_key")}
+    />
+  {/if}
 
   <PreferenceRow
     icon={Sparkles}
@@ -252,6 +297,19 @@
 
 {#if dialog === "environments"}
   <EnvironmentsDialog onDismiss={() => (dialog = null)} />
+{/if}
+
+{#if dialog === "security_key"}
+  <SecurityKeyDialog
+    rejected={keyRejected}
+    confirmText={t("SAVE")}
+    onConfirm={(key) => void saveKey(key)}
+    onForget={storedKey ? forgetKey : null}
+    onDismiss={() => {
+      keyRejected = false;
+      dialog = null;
+    }}
+  />
 {/if}
 
 {#if dialog === "generation" && snapshot && capabilities}
