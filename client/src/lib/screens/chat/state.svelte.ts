@@ -1040,16 +1040,19 @@ export class ChatState {
     if (this.#refusePrompt(id)) securityKeys.judge(this.environment, securityKeys.keyFor(this.environment), false);
   }
 
+  #unshowOptimistic(id: string): boolean {
+    if (this.#optimisticChipId !== id) return false;
+    const messageId = this.#optimisticMessageId;
+    this.messages = this.messages.filter((message) => message.id !== messageId);
+    this.#optimisticChipId = null;
+    this.#optimisticMessageId = null;
+    return true;
+  }
+
   #refusePrompt(id: string) {
     const item = this.queue.find((queued) => queued.id === id);
     if (!item) return false;
-    if (this.#optimisticChipId === id) {
-      const messageId = this.#optimisticMessageId;
-      this.messages = this.messages.filter((message) => message.id !== messageId);
-      this.#optimisticChipId = null;
-      this.#optimisticMessageId = null;
-      this.streaming = false;
-    }
+    if (this.#unshowOptimistic(id)) this.streaming = false;
     this.#forgetQueued(id);
     this.pendingInput = promptLine(item.text);
     return true;
@@ -2562,7 +2565,10 @@ export class ChatState {
 
   #applyQueueSnapshot(items: QueuedMessage[]) {
     for (const item of items) this.#unacked.delete(item.id);
-    const local = this.queue.filter((item) => item.uploading || this.#unacked.has(item.id));
+    const held = new Set(items.map((item) => item.id));
+    const local = this.queue.filter(
+      (item) => !held.has(item.id) && (item.uploading || this.#unacked.has(item.id) || !this.#sent.has(item.id)),
+    );
     this.queue = [...items, ...local];
     this.#sent.clear();
     for (const item of items) this.#sent.add(item.id);
@@ -2650,17 +2656,25 @@ export class ChatState {
     return target ? excerptOf(target) : null;
   }
 
+  #onRequeued(ids: string[]) {
+    const shown = this.#shownRow(ids);
+    ids.forEach((id) => this.#shownChips.delete(id));
+    if (shown !== undefined) this.messages = this.messages.filter((item) => item.id !== shown);
+  }
+
   #shownRow(ids: string[]): number | undefined {
     const shown = ids.map((id) => this.#shownChips.get(id)).find((id) => id !== undefined);
     return this.messages.some((item) => item.id === shown) ? shown : undefined;
   }
 
-  #tagShown(ids: string[], uuid: string | null, reply: ReplyExcerpt | null, text = "") {
+  #tagShown(ids: string[], uuid: string | null, reply: ReplyExcerpt | null, ts: number | null, text = "") {
     const shown = this.#shownRow(ids);
     if (uuid !== null) ids.forEach((id) => this.#shownChips.delete(id));
     if (shown === undefined) return;
     this.messages = this.messages.map((item) =>
-      item.id === shown ? { ...item, text: text || item.text, uuid: uuid ?? item.uuid, reply: reply ?? item.reply } : item,
+      item.id === shown
+        ? { ...item, text: text || item.text, uuid: uuid ?? item.uuid, reply: reply ?? item.reply, timestamp: ts ?? item.timestamp }
+        : item,
     );
   }
 
@@ -2689,12 +2703,14 @@ export class ChatState {
         const messageId = this.#optimisticMessageId;
         if (!compacting) {
           this.messages = this.messages.map((item) =>
-            item.id === messageId ? { ...item, text: body, uuid: uuid ?? item.uuid, reply: excerpt ?? item.reply } : item,
+            item.id === messageId
+              ? { ...item, text: body, uuid: uuid ?? item.uuid, reply: excerpt ?? item.reply, timestamp: ts ?? item.timestamp }
+              : item,
           );
           if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
         }
       } else if (this.#shownRow(ids) !== undefined) {
-        this.#tagShown(ids, uuid, excerpt, compacting ? "" : body);
+        this.#tagShown(ids, uuid, excerpt, ts, compacting ? "" : body);
       } else {
         this.#breakStream();
         if (!this.streaming) {
@@ -2706,6 +2722,7 @@ export class ChatState {
         const shown = compacting ? null : this.#alreadyShown(body, attachments);
         if (shown) {
           shown.uuid = uuid ?? shown.uuid;
+          shown.timestamp = ts ?? shown.timestamp;
         } else if (!compacting) {
           const messageId = this.#nextId++;
           this.#append(
@@ -2721,7 +2738,7 @@ export class ChatState {
         }
       }
     } else if (uuid !== null) {
-      this.#tagShown(ids, uuid, reply);
+      this.#tagShown(ids, uuid, reply, ts);
     }
 
     if (reconcile) {
@@ -3242,7 +3259,10 @@ export class ChatState {
         this.#upsertTodo(event.id, event.content, event.status);
         break;
       case "queued":
-        if (event.id) this.#unacked.delete(event.id);
+        if (event.id) {
+          this.#unacked.delete(event.id);
+          this.#unshowOptimistic(event.id);
+        }
         if (!event.replay && event.id && !this.#sent.has(event.id) && !this.queue.some((item) => item.id === event.id)) {
           this.#sent.add(event.id);
           this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], uploading: false }];
@@ -3253,6 +3273,12 @@ export class ChatState {
         break;
       case "dequeued":
         this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply);
+        break;
+      case "taken":
+        this.#onDequeued(event.ids, event.text, event.ts, null, event.reply);
+        break;
+      case "requeued":
+        this.#onRequeued(event.ids);
         break;
       case "shell_output":
         this.#onShellOutput(event.stream, event.text);

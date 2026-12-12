@@ -716,7 +716,7 @@ class LiveSession:
             self._settle_dequeued(event)
             self._publish_queue()
             return
-        if kind == "queued":
+        if kind in ("queued", "taken", "requeued"):
             self._publish_queue()
             return
         if kind == "task_running":
@@ -1066,7 +1066,7 @@ class LiveSession:
         return self._queued[0] if self._queued else None
 
     def queued_items(self):
-        return [dict(item) for item in self._inflight + self._queued]
+        return [dict(item) for item in self._inflight + self._queued if not item.get("taken")]
 
     async def consumed(self, mid):
         if mid:

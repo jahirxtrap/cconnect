@@ -70,6 +70,8 @@ export type ChatEvent =
   | Queued
   | Queue
   | Dequeued
+  | Taken
+  | Requeued
   | ShellOutput
   | ShellExit
   | HistoryChunk
@@ -1050,6 +1052,32 @@ export interface ReplyExcerpt {
   role: string;
   text: string;
   ts?: number | null;
+}
+/**
+ * A queued message the CLI took into a turn, shown before the transcript holds its row.
+ */
+export interface Taken {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "taken";
+  ids: string[];
+  text: string;
+  reply?: ReplyExcerpt | null;
+}
+/**
+ * A taken message a Stop put back in the CLI's queue: it waits again and runs in a later turn.
+ */
+export interface Requeued {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "requeued";
+  ids: string[];
 }
 export interface ShellOutput {
   seq?: number | null;

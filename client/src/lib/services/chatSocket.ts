@@ -223,6 +223,8 @@ export type ServerEvent =
       uuid: string | null;
       reply: ReplyExcerpt | null;
     }
+  | { type: "taken"; ids: string[]; text: string; ts: number | null; reply: ReplyExcerpt | null }
+  | { type: "requeued"; ids: string[] }
   | { type: "shell_output"; stream: "stdout" | "stderr"; text: string }
   | { type: "shell_exit"; prompt: string }
   | {
@@ -1080,6 +1082,10 @@ export class ChatSocket {
           uuid: event.uuid ?? null,
           reply: excerptFrom(event.reply),
         };
+      case "taken":
+        return { type: "taken", ids: event.ids, text: event.text, ts: event.ts ?? null, reply: excerptFrom(event.reply) };
+      case "requeued":
+        return { type: "requeued", ids: event.ids };
       case "shell_output":
         return { type: "shell_output", stream: event.stream, text: event.text };
       case "shell_exit":

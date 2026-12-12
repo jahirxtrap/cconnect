@@ -685,6 +685,22 @@ class Dequeued(Event):
     consumed: int = 0
 
 
+class Taken(Event):
+    """A queued message the CLI took into a turn, shown before the transcript holds its row."""
+
+    type: Literal["taken"]
+    ids: list[str]
+    text: str
+    reply: Optional[ReplyExcerpt] = None
+
+
+class Requeued(Event):
+    """A taken message a Stop put back in the CLI's queue: it waits again and runs in a later turn."""
+
+    type: Literal["requeued"]
+    ids: list[str]
+
+
 class ShellOutput(Event):
     type: Literal["shell_output"]
     stream: Literal["stdout", "stderr"]
@@ -756,7 +772,7 @@ ChatEvent = Annotated[
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
         PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor,
-        Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, ShellOutput, ShellExit, HistoryChunk, Tail,
+        Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, Taken, Requeued, ShellOutput, ShellExit, HistoryChunk, Tail,
         InteractionRequest, InteractionResolved, Pong,
     ],
     Field(discriminator="type"),

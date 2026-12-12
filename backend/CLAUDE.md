@@ -194,7 +194,14 @@ A prompt sent mid-turn is injected into the same turn: `run_prompt` runs the SDK
 streaming-input mode and drains the queue, rendering each item **from the transcript**
 (`_flush_users`), so resume and live agree when the CLI joins messages. A task notification is
 written twice, so `LiveSession.shown_notices` keeps what the tail already sent and
-`_flush_users` skips it; a byte offset is not enough.
+`_flush_users` skips it; a byte offset is not enough. `_flush_users` also runs when the CLI writes
+the transcript, so a message shows the moment the CLI takes it.
+
+Each queued message goes out with `requeue_if_interrupted_within_ms`: a Stop that crosses with the
+turn taking it in makes the CLI put it back in its queue under the same uuid (`put_back`), so Stop
+never swallows a message the model has not started answering. The CLI's `started` for a queued
+message sends `taken` (its bubble, before the transcript holds the row) and drops it from the queue
+snapshot; a second `queued` for it is a put-back and sends `requeued`, which takes the bubble away.
 
 The turn's own prompt is handed over with a `uuid` like the drained ones, and the CLI replays it
 (`replay-user-messages`) before that prompt's `result`, slash commands included. A `result`

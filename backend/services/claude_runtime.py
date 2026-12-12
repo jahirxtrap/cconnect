@@ -37,8 +37,10 @@ ON_DEMAND_GUIDES = {"install": "INSTALL.md", "mods": "MODS.md"}
 _CLI_DIAGNOSTIC_MARKERS = ("[ede_diagnostic]", "[session_crash]")
 _TURN_CLOCK_SKEW_MS = 5000
 _USAGE_TIMEOUT = 15.0
+_QUEUED = "queued"
 _STARTED = "started"
 _SETTLED = frozenset({"completed", "cancelled"})
+_REQUEUE_WINDOW_MS = 10000
 _EFFORT_MARK = ("effort", "ultracode")
 _LIVE_MARK = ("model", "permission_mode", *_EFFORT_MARK)
 _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error", "no_response")
@@ -1368,7 +1370,17 @@ async def run_prompt(
         if state == _STARTED and chip is not None:
             chip["started"] = True
             chip["item"]["taken"] = True
-            return _flush_users(current_sid)
+            events = _flush_users(current_sid)
+            if chip in chips and chip["drained"] and chip.get("id"):
+                from services import sessions as _q
+                text = chip["item"].get("text") or ""
+                reply = _q.reply_excerpt(cwd, current_sid, text) if cwd and current_sid else None
+                events.insert(0, {"type": "taken", "ids": [chip["id"]], "text": text, "reply": reply})
+            return events
+        if state == _QUEUED and chip is not None and chip.get("started"):
+            chip["started"] = False
+            chip["item"]["taken"] = False
+            return [{"type": "requeued", "ids": [chip["id"]]}] if chip.get("id") else []
         if state not in _SETTLED or (chip is None and command_uuid not in answering):
             return []
         events = _flush_users(current_sid)
@@ -1438,7 +1450,11 @@ async def run_prompt(
         return events
 
     def _transcript_written(written: set[str]) -> None:
-        events = [*_written_media(current_sid), *_written_scripts(current_sid)] if current_sid in written else []
+        if current_sid not in written:
+            return
+        events = [*_written_media(current_sid), *_written_scripts(current_sid)] if virtual_results else []
+        if any(chip.get("started") for chip in chips):
+            events.extend(_flush_users(current_sid))
         if events:
             task = asyncio.ensure_future(_emit_all(events))
             emitting.add(task)
@@ -1526,7 +1542,12 @@ async def run_prompt(
                     icontent = item["text"]
                 item["cli_uuid"] = str(uuid.uuid4())
                 chips.append({"id": item.get("id"), "drained": True, "ts": item.get("ts"), "item": item})
-                yield {"type": "user", "message": {"role": "user", "content": icontent}, "uuid": item["cli_uuid"]}
+                yield {
+                    "type": "user",
+                    "message": {"role": "user", "content": icontent},
+                    "uuid": item["cli_uuid"],
+                    "requeue_if_interrupted_within_ms": _REQUEUE_WINDOW_MS,
+                }
     prompt_arg = _prompt_stream() if (adopt or ask_user is not None or images or drain is not None) else prompt
 
     hidden_tool_ids: set[str] = set()
@@ -1550,7 +1571,7 @@ async def run_prompt(
     current_sid: str | None = None
     from services.chat_list import hub as transcripts
 
-    unfollow = transcripts.follow_transcripts(_transcript_written) if virtual_results and turn_emit is not None else None
+    unfollow = transcripts.follow_transcripts(_transcript_written) if (virtual_results or drain is not None) and turn_emit is not None else None
     try:
         transport = None
         if resident is not None:
