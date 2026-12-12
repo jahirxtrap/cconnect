@@ -19,7 +19,7 @@ from mcps import build_cconnect_server, files_only, needs_key, standalone, tool_
 from mcps import databases as database_tools
 from mcps.media import block_types, single_media
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
+from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 
@@ -907,10 +907,11 @@ def _cli_env(account_id: Optional[str], kept: Optional[bool] = None, model: Opti
 
 def _adb_env() -> dict[str, str]:
     adb = device_tools.adb_path()
-    search = os.environ.get("PATH", "")
-    if adb is None or str(Path(adb).parent) in search.split(os.pathsep):
+    if adb is None:
         return {}
-    return {"PATH": os.pathsep.join([str(Path(adb).parent), search])}
+    search = os.environ.get("PATH", "")
+    folder = str(Path(adb).parent)
+    return {adb_relay.SOCKET_ENV: adb_relay.DIRECT, **({} if folder in search.split(os.pathsep) else {"PATH": os.pathsep.join([folder, search])})}
 
 
 async def terminal_launch(
@@ -1115,8 +1116,14 @@ async def _connect_resident(resident, options) -> None:
     async with resident.connecting:
         if not resident.connected:
             await asyncio.to_thread(plugin_secrets.reconcile)
-            resident.lazy = await mcp_lazy.open_for(options, lambda: resident.session_info().get("session_id"))
-            await resident.connect(resident.lazy.apply(options) if resident.lazy is not None else options)
+            session_of = lambda: resident.session_info().get("session_id")
+            resident.lazy = await mcp_lazy.open_for(options, session_of)
+            resident.relay = await adb_relay.open_for(options.env, session_of)
+            if resident.lazy is not None:
+                options = resident.lazy.apply(options)
+            if resident.relay is not None:
+                options = resident.relay.apply(options)
+            await resident.connect(options)
             resident.listen()
         await resident.attach_surface()
 
@@ -1583,6 +1590,7 @@ async def run_prompt(
 
     retrying = False
     lazy = None
+    relay = None
     current_sid: str | None = None
     from services.chat_list import hub as transcripts
 
@@ -1595,8 +1603,11 @@ async def run_prompt(
         else:
             await asyncio.to_thread(plugin_secrets.reconcile)
             lazy = await mcp_lazy.open_for(options, lambda: current_sid or resume)
+            relay = await adb_relay.open_for(options.env, lambda: current_sid or resume)
             if lazy is not None:
                 options = lazy.apply(options)
+            if relay is not None:
+                options = relay.apply(options)
             if on_transport is not None:
                 try:
                     transport = control_requests.Answering(
@@ -1869,6 +1880,8 @@ async def run_prompt(
             resident.unbind()
         if lazy is not None:
             await asyncio.shield(lazy.close())
+        if relay is not None:
+            await asyncio.shield(relay.close())
 
 
 async def fast_reply(prompt: str, system_prompt: str, account: Optional[str]) -> str:

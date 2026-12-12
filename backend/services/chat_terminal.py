@@ -24,6 +24,7 @@ from core import cli_manager, paths
 from core.config import BYPASS_MODE, FALLBACK_PERMISSION_MODE, PORT, YOLO_MODE, permission_modes, resolve_permission_mode
 from services import (
     accounts,
+    adb_relay,
     agent_link,
     agent_sessions,
     agents,
@@ -425,6 +426,7 @@ async def _release(
     mcp: AgentMcp,
     lazy: Optional[mcp_lazy.LazyServers],
     folder: Path,
+    relay: Optional[adb_relay.Relay] = None,
 ) -> None:
     await held.exited.wait()
     chat.changed.set()
@@ -433,11 +435,7 @@ async def _release(
         chat.publish(chat.session_id, None, None)
         chat.refresh()
         _reopen_in_app(chat.session_id, chat.agent)
-    await mcp.close()
-    if lazy is not None:
-        await lazy.close()
-    _folders.discard(folder.name)
-    shutil.rmtree(folder, ignore_errors=True)
+    await _discard(mcp, lazy, folder, relay)
 
 
 def _reopen_in_app(session_id: str, agent: Optional[str]) -> None:
@@ -447,11 +445,18 @@ def _reopen_in_app(session_id: str, agent: Optional[str]) -> None:
         live.reopen_agent()
 
 
-def _start(held: terminal.Terminal, chat: _Chat, mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: Path) -> None:
+def _start(
+    held: terminal.Terminal,
+    chat: _Chat,
+    mcp: AgentMcp,
+    lazy: Optional[mcp_lazy.LazyServers],
+    folder: Path,
+    relay: Optional[adb_relay.Relay] = None,
+) -> None:
     chat.held = held
     _chats.add(chat)
     chat.move(IDLE, None)
-    asyncio.create_task(_release(held, chat, mcp, lazy, folder))
+    asyncio.create_task(_release(held, chat, mcp, lazy, folder, relay))
     asyncio.create_task(_close_unwatched(held, chat))
 
 
@@ -464,10 +469,12 @@ def _private_folder() -> Path:
     return folder
 
 
-async def _discard(mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: Path) -> None:
+async def _discard(mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: Path, relay: Optional[adb_relay.Relay] = None) -> None:
     await mcp.close()
     if lazy is not None:
         await lazy.close()
+    if relay is not None:
+        await relay.close()
     _folders.discard(folder.name)
     shutil.rmtree(folder, ignore_errors=True)
 
@@ -559,6 +566,9 @@ async def open_chat(
     channel = channel_of(session_id)
     env[claude_runtime.CHANNEL_ENV] = channel
     lazy = await mcp_lazy.open_for(SimpleNamespace(setting_sources=SETTING_SOURCES, cwd=folder_of_chat, env=env), lambda: session_id)
+    relay = await adb_relay.open_for(env, lambda: session_id)
+    if relay is not None:
+        env = relay.env(env)
     mcp = AgentMcp(
         {
             "capabilities": offered,
@@ -590,13 +600,13 @@ async def open_chat(
         routes = {BLOCK_ENV: f"{hook}/{BLOCK_PATH}", TOOL_ENV: f"{hook}/{TOOL_PATH}", GENERATION_ENV: f"{hook}/{GENERATION_PATH}", ASK_ENV: f"{hook}/{ASK_PATH}", RUN_ENV: f"{hook}/{RUN_PATH}"}
         held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, **routes})
     except (OSError, ValueError):
-        await _discard(mcp, lazy, folder)
+        await _discard(mcp, lazy, folder, relay)
         raise
     held.chat = session_id
     held.channel = channel
     held.redraw = REDRAW_KEY
     held.retitled = chat.retitled
-    _start(held, chat, mcp, lazy, folder)
+    _start(held, chat, mcp, lazy, folder, relay)
     return {**terminal.listed(held), "session": session_id}
 
 

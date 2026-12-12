@@ -57,6 +57,7 @@ _CONNECT_SUFFIX = f".{CONNECT_SERVICE}"
 _INSTANCE_PREFIX = "adb-"
 _AVD_NAME_COMMAND = "avd name"
 _EMULATOR_PREFIX = "emulator-"
+_TRANSPORT_FIELD = "transport_id:"
 _EMULATOR_PROGRAMS = ("emulator", "qemu-system")
 _AVD_FLAG = "-avd"
 _NO_SNAPSHOT_FLAG = "-no-snapshot"
@@ -255,7 +256,8 @@ def _rows(payload: str) -> dict[str, dict]:
         parts = line.split()
         if len(parts) < 2:
             continue
-        rows[parts[0]] = {"serial": parts[0], "state": parts[1], "kind": kind_of(parts[0])}
+        transport = next((part.removeprefix(_TRANSPORT_FIELD) for part in parts[2:] if part.startswith(_TRANSPORT_FIELD)), None)
+        rows[parts[0]] = {"serial": parts[0], "state": parts[1], "kind": kind_of(parts[0]), "transport": transport}
     return rows
 
 
@@ -653,6 +655,13 @@ class DevicesHub:
             raise DeviceError(MISSING, serial)
         return listed
 
+    def serial_of_transport(self, transport: str) -> Optional[str]:
+        return next((serial for serial, row in self._rows.items() if row["transport"] == transport), None)
+
+    def serial_leading(self, text: str) -> Optional[str]:
+        """The listed serial that ``text`` starts with, followed by a colon."""
+        return next((serial for serial in sorted(self._rows, key=len, reverse=True) if text.startswith(f"{serial}:")), None)
+
     def holds_stale(self, serial: str) -> bool:
         return serial in self._rows and self._rows[serial]["state"] != READY
 
@@ -754,7 +763,8 @@ class DevicesHub:
         else:
             state = READY if info.get(BOOTED) == "1" else BOOTING
         return {
-            **row,
+            "serial": row["serial"],
+            "kind": row["kind"],
             "platform": ANDROID,
             "state": state,
             "name": (kept or {}).get("name") or (labels or {}).get(avd) or info.get(MARKET_NAME) or info.get(MODEL) or row["serial"],

@@ -63,6 +63,36 @@ async function ask($: EngineInterface, question: string): Promise<void> {
   $.ui.invalidate('ui.render')
 }
 
+type Choice = { value: string; description: string }
+
+const ACCOUNT = 'account'
+const YOLO = 'yolo'
+const YOLO_STATES = ['on', 'off'] as const
+
+async function choicesOf($: EngineInterface, command: string): Promise<Choice[]> {
+  const info = await generation($)
+  if (!info) return []
+  if (command === ACCOUNT) {
+    return info.accounts
+      .filter((account) => account.id !== info.account)
+      .map((account) => ({ value: account.label, description: `Open this chat again on ${account.label}` }))
+  }
+  if (command === YOLO && info.yolo_offered) {
+    return YOLO_STATES.filter((state) => (state === 'on') !== info.yolo).map((state) => ({ value: state, description: `Open this chat again with YOLO ${state}` }))
+  }
+  return []
+}
+
+async function suggested($: EngineInterface, text: string, token: string, start: number) {
+  const head = text.slice(0, start).trim()
+  const command = [ACCOUNT, YOLO].find((name) => head === `/${name}`)
+  if (!command) return []
+  const wanted = token.toLowerCase()
+  return (await choicesOf($, command))
+    .filter((choice) => choice.value.toLowerCase().startsWith(wanted))
+    .map((choice) => ({ text: choice.value, description: choice.description }))
+}
+
 const labelOf = (info: Generation) => info.accounts.find((account) => account.id === info.account)?.label ?? info.account
 
 const othersOf = (info: Generation) =>
@@ -142,16 +172,16 @@ export const register: Register = (on) => {
     if (info && info.accounts.length > 1) {
       accountLabel = labelOf(info)
       $.ui.invalidate('ui.render')
-      await $.command.register({ name: 'account', description: 'Open this chat again on another CConnect account', argumentHint: '[name]' })
+      await $.command.register({ name: ACCOUNT, description: 'Open this chat again on another CConnect account', argumentHint: '[name]' })
     }
     await $.command.register({ name: QUICK, description: 'Ask a quick side question without touching this chat', argumentHint: '[question]', immediate: true })
     if (info?.yolo_offered) {
-      await $.command.register({ name: 'yolo', description: 'Open this chat again with YOLO on or off', argumentHint: '[on|off]' })
+      await $.command.register({ name: YOLO, description: 'Open this chat again with YOLO on or off', argumentHint: '[on|off]' })
     }
     return started
   })
 
-  on('command.run', { command: 'account' }, async ($, e) => {
+  on('command.run', { command: ACCOUNT }, async ($, e) => {
     const info = await generation($)
     if (!info) return { text: UNAVAILABLE }
     const wanted = e.args.trim().toLowerCase()
@@ -192,13 +222,19 @@ export const register: Register = (on) => {
     })
   })
 
-  on('command.run', { command: 'yolo' }, async ($, e) => {
+  on('command.run', { command: YOLO }, async ($, e) => {
     const info = await generation($)
     if (!info) return { text: UNAVAILABLE }
     const asked = e.args.trim().toLowerCase()
     const yolo = asked === 'on' ? true : asked === 'off' ? false : !info.yolo
     if (yolo === info.yolo) return { text: `YOLO is already ${yolo ? 'on' : 'off'}` }
     return retune($, { yolo }, `Opening this chat again with YOLO ${yolo ? 'on' : 'off'}…`)
+  })
+
+  on('prompt.autocomplete', async ($, e, next) => {
+    const offered = await next(e)
+    const mine = await suggested($, e.text, e.token, e.start).catch(() => [])
+    return mine.length ? { suggestions: [...offered.suggestions, ...mine] } : offered
   })
 
   on('session.load', async ($, e, next) => {

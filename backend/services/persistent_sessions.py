@@ -46,6 +46,7 @@ class PersistentSession:
         self.changed: Optional[Callable[[], None]] = None
         self.runner: Optional[Callable[..., Awaitable[bool]]] = None
         self.lazy: Any = None
+        self.relay: Any = None
         self.surface = False
         self._attaching = asyncio.Lock()
         self._reattach: Optional[asyncio.Task] = None
@@ -159,6 +160,9 @@ class PersistentSession:
             lazy, self.lazy = self.lazy, None
             if lazy is not None:
                 await asyncio.shield(lazy.close())
+            relay, self.relay = self.relay, None
+            if relay is not None:
+                await asyncio.shield(relay.close())
             self._changed()
 
     def _changed(self) -> None:

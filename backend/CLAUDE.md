@@ -404,7 +404,10 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 - Every route and tool takes the key (`devices` in `KEYED_CAPABILITIES`); the panel's socket and
   each screen socket read it from their opening message. A turn with the capability also gets the
   folder of that adb first on its CLI's PATH (`claude_runtime._adb_env`), so Bash runs the same
-  adb the panel uses. An APK to install is an absolute path on the machine (the panel's picker,
+  adb the panel uses, and `ADB_SERVER_SOCKET` aimed at a door of its own (`services/adb_relay`,
+  opened and closed with that CLI). The door reads the device each connection names (by serial,
+  `host-serial:` or the transport id adb's server answers) and claims it for the chat, with the
+  same refusal the device tools give, then relays the bytes to adb's server. An APK to install is an absolute path on the machine (the panel's picker,
   the tool) or a path inside Shared or a project.
 
 ## Configuration
