@@ -176,9 +176,9 @@
     scrollToEnd();
   };
 
-  const collapsePinned = async (id: number, expansion: BlockExpansion) => {
-    if (pinned?.dataset.mid !== String(id)) return false;
-    expansion.set(id, false);
+  const collapsePinned = async (id: number, expansion: BlockExpansion, key: number | string, shown: boolean) => {
+    if (!shown || pinned?.dataset.mid !== String(id)) return false;
+    expansion.set(key, false);
     await tick();
     const node = find(`[data-mid="${id}"]`);
     const block = node?.querySelector<HTMLElement>("[data-block]") ?? node;
@@ -187,9 +187,14 @@
     return true;
   };
 
-  export const toggleBlock = async (id: number, expansion: BlockExpansion) => {
-    if (await collapsePinned(id, expansion)) return;
-    void grow(() => expansion.set(id, !expansion.isOpen(id)));
+  export const toggleBlock = async (
+    id: number,
+    expansion: BlockExpansion,
+    key: number | string = id,
+    shown = expansion.isOpen(key),
+  ) => {
+    if (await collapsePinned(id, expansion, key, shown)) return;
+    void grow(() => expansion.set(key, !shown));
   };
 
   const measureScrollbar = () => {

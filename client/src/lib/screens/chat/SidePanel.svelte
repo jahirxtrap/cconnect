@@ -11,6 +11,7 @@
   import { BlockExpansion } from "./blockExpansion.svelte";
   import ChatScroller from "./ChatScroller.svelte";
   import MessageItem from "./blocks/MessageItem.svelte";
+  import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
   import { cubicOut } from "svelte/easing";
 
@@ -109,6 +110,8 @@
   const expansion = new BlockExpansion();
 
   const grow = (change: () => void) => void scroller?.grow(change);
+
+  provideRowExpansion(rowsOf(() => expansion, grow));
 
   let lastPrompt: number | null = null;
   let exitFrom = 0;

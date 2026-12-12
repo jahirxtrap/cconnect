@@ -31,6 +31,7 @@
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import type { Running } from "./activityLook";
   import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, type ToolRun } from "./toolRuns";
+  import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
   import { provideTimings } from "./blocks/timings";
 
   const PLACED_START = "";
@@ -287,6 +288,8 @@
 
   const runRunning = (run: ToolRun): Running => runActive(run) || runningIn(run.rows, pendingToolIds, backgroundIds);
 
+  const runOpen = (run: ToolRun) => expansion.isOpen(run.id, run.members.some((id) => expansion.isOpen(id)));
+
   const groupProps = (run: ToolRun) => ({
     calls: run.calls.map((call) => ({
       tool_use_id: call.toolUseId ?? String(call.id),
@@ -298,7 +301,7 @@
       ...(call.result === null || call.result === undefined ? {} : { output: call.result }),
     })),
     isActive: runActive(run),
-    isExpanded: run.kind === "folded" || expansion.isOpen(run.anchor),
+    isExpanded: run.kind === "folded" || runOpen(run),
     isCallsOnly: true,
   });
 
@@ -366,7 +369,8 @@
 
   export const reveal = async (target: number, part: string | null = null, open = false) => {
     const id = shownRowOf(target);
-    if (open) expansion.set(id, true);
+    const run = runOf.get(target);
+    if (open) expansion.set(run?.anchor === id ? run.id : id, true);
     await tick();
     const index = visible.findIndex((item) => item.id === id);
     const row = index < 0 ? null : rowOf(visible[index]);
@@ -384,6 +388,8 @@
   let heldFromEnd: number | null = null;
 
   const grow = (change: () => void) => void scroller?.grow(change);
+
+  provideRowExpansion(rowsOf(() => expansion, grow));
 
   const toggleGroup = (id: string) => grow(() => (openGroups[id] = !openGroups[id]));
 
@@ -507,8 +513,9 @@
       active={runActive(run)}
       pendingIds={pendingToolIds}
       {backgroundIds}
-      expanded={expansion.isOpen(run.anchor)}
-      onToggle={() => scroller?.toggleBlock(run.anchor, expansion)}
+      expanded={runOpen(run)}
+      onToggle={() => scroller?.toggleBlock(run.anchor, expansion, run.id, runOpen(run))}
+      onRowToggle={() => expansion.hold(run.id, true)}
       labelMode={(role) => modeFor(role) === "label"}
       {onSharedLink}
       {onSharedMenu}

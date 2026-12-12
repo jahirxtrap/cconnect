@@ -4,6 +4,7 @@
   import type { Running } from "../activityLook";
   import type { RowRunning } from "../toolRuns";
   import MessageItem from "./MessageItem.svelte";
+  import { rowExpansion } from "./rowExpansion";
 
   interface Props {
     rows: ChatMessage[];
@@ -15,6 +16,8 @@
   }
 
   const { rows, running, labelMode = null, onSharedLink, onSharedMenu = null, runningRow = null }: Props = $props();
+
+  const expansion = rowExpansion();
 
   const lastRunning = (row: ChatMessage, last: boolean): Running =>
     last && (row.role === "thinking" || (row.role === "tool" && row.result === null)) ? running : false;
@@ -28,6 +31,8 @@
       nextRole={rows[index + 1]?.role ?? null}
       running={(runningRow ?? lastRunning)(row, index === rows.length - 1)}
       nested
+      expanded={expansion ? expansion.isOpen(row.id) : null}
+      onToggle={expansion ? () => expansion.toggle(row.id) : null}
       labelMode={labelMode?.(row.role) ?? false}
       {onSharedLink}
       {onSharedMenu}

@@ -1,16 +1,22 @@
-export class BlockExpansion {
-  #open = $state<Record<number, boolean>>({});
+type BlockKey = number | string;
 
-  get open(): Readonly<Record<number, boolean>> {
+export class BlockExpansion {
+  #open = $state<Record<BlockKey, boolean>>({});
+
+  get open(): Readonly<Record<BlockKey, boolean>> {
     return this.#open;
   }
 
-  isOpen(id: number) {
-    return this.#open[id] ?? false;
+  isOpen(key: BlockKey, unset = false) {
+    return this.#open[key] ?? unset;
   }
 
-  set(id: number, open: boolean) {
-    this.#open[id] = open;
+  set(key: BlockKey, open: boolean) {
+    this.#open[key] = open;
+  }
+
+  hold(key: BlockKey, open: boolean) {
+    this.#open[key] ??= open;
   }
 
   clear() {

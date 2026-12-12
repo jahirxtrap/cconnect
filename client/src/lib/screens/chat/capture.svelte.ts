@@ -55,6 +55,7 @@ const CODE_BLOCK = "[data-code-block]";
 const MARKED = `${CODE_BLOCK}, table`;
 const DROPPED = `video, audio, iframe, [${SKIP}]`;
 const STRUCTURE = "br, hr, table, thead, tbody, tr, td, th";
+const ICON = "svg";
 const WIDE = "table";
 
 const elementOf = (node: Node): Element | null => (node instanceof Element ? node : node.parentElement);
@@ -73,7 +74,11 @@ const markUnselectable = (scope: Element, range: Range | null): Element[] => {
     const ownText = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
     if ((selectable.get(element) && ownText) || [...element.children].some((child) => holds.has(child))) holds.add(element);
   }
-  const marked = inside.filter((element) => !holds.has(element) && !element.matches(STRUCTURE));
+  const besideText = (element: Element) => {
+    const holder = element.closest(ICON)?.parentElement;
+    return !!holder && holds.has(holder);
+  };
+  const marked = inside.filter((element) => !holds.has(element) && !element.matches(STRUCTURE) && !besideText(element));
   for (const element of marked) element.setAttribute(SKIP, "");
   return marked;
 };

@@ -8,6 +8,7 @@
   import Collapsible from "./Collapsible.svelte";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
+  import { provideRowExpansion, rowExpansion } from "./rowExpansion";
   import { timingsShown } from "./timings";
 
   interface Props {
@@ -18,6 +19,7 @@
     backgroundIds: string[];
     expanded: boolean;
     onToggle: () => void;
+    onRowToggle: () => void;
     labelMode: (role: Role) => boolean;
     onSharedLink?: (url: string, filename: string) => void;
     onSharedMenu?: SharedMenuHandler | null;
@@ -31,10 +33,22 @@
     backgroundIds,
     expanded,
     onToggle,
+    onRowToggle,
     labelMode,
     onSharedLink,
     onSharedMenu = null,
   }: Props = $props();
+
+  const rows = rowExpansion();
+  if (rows) {
+    provideRowExpansion({
+      isOpen: rows.isOpen,
+      toggle: (id) => {
+        onRowToggle();
+        rows.toggle(id);
+      },
+    });
+  }
 
   const timings = timingsShown();
   const runningRow = $derived(rowRunning(pendingIds, backgroundIds, active));
