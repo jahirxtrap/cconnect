@@ -1,5 +1,6 @@
 import { pathName } from "./paths";
 import { flag, number, text, type Wire } from "./wire";
+import { MILLIS_PER_SECOND } from "./time";
 
 export interface ProjectInfo {
   projectKey: string;
@@ -35,6 +36,7 @@ export interface SessionInfo {
   title: string | null;
   color: string | null;
   activity: string | null;
+  activitySince: number | null;
   awaiting: string | null;
   resident: boolean;
   terminal: boolean;
@@ -50,6 +52,7 @@ export const sessionInfo = (
   title: null,
   color: null,
   activity: null,
+  activitySince: null,
   awaiting: null,
   resident: false,
   terminal: false,
@@ -66,6 +69,8 @@ export const parseProject = (raw: Wire): ProjectInfo => ({
   lastActive: number(raw, "last_active"),
 });
 
+const secondsToMillis = (seconds: number | null): number | null => (seconds === null ? null : seconds * MILLIS_PER_SECOND);
+
 export const parseSession = (raw: Wire): SessionInfo => ({
   sessionId: text(raw, "session_id") ?? "",
   projectKey: text(raw, "project_key"),
@@ -76,6 +81,7 @@ export const parseSession = (raw: Wire): SessionInfo => ({
   title: text(raw, "title"),
   color: text(raw, "color"),
   activity: text(raw, "activity"),
+  activitySince: secondsToMillis(number(raw, "activity_since")),
   awaiting: text(raw, "awaiting"),
   resident: flag(raw, "resident"),
   terminal: flag(raw, "terminal"),
@@ -103,6 +109,11 @@ export const sessionIdPreview = (sessionId: string): string => sessionId.slice(0
 
 export const sessionLabel = (session: Pick<SessionInfo, "sessionId" | "title" | "preview">): string =>
   session.title ?? session.preview ?? sessionIdPreview(session.sessionId);
+
+export const sessionLabelOf = (sessions: readonly SessionInfo[] | undefined, sessionId: string): string => {
+  const session = sessions?.find((item) => item.sessionId === sessionId);
+  return session ? sessionLabel(session) : sessionIdPreview(sessionId);
+};
 
 const BUSY_ACTIVITIES = ["waiting", "working", "retrying", "compacting"];
 

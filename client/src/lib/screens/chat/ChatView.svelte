@@ -46,6 +46,7 @@
   import type { FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import { activityLook, type StatusLook } from "./activityLook";
+  import { WorkClock } from "./workClock.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ModBand from "$lib/screens/mods/ModBand.svelte";
@@ -356,6 +357,9 @@
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
   const shownActivity = $derived(chat.inTerminal ? (chat.listedEntry?.activity ?? null) : activity);
+  const workingSince = $derived(chat.listedEntry?.activitySince ?? null);
+  const clock = new WorkClock(() => workingSince);
+  const timed = (look: StatusLook): StatusLook => (look.spinner ? { ...look, text: joined(look.text, clock.workedFor(workingSince)) } : look);
 
   const status = $derived.by((): StatusLook => {
     if (chat.viewOnly) return { dot: "bg-gray", spinner: false, text: t("TRASH") };
@@ -365,7 +369,7 @@
     }
     if (chat.inTerminal) {
       const look = activityLook(shownActivity, sessionCopy?.label ?? t("NEW_CHAT"));
-      return { ...look, text: joined(look.text, t("TERMINAL")) };
+      return timed({ ...look, text: joined(look.text, t("TERMINAL")) });
     }
     const agentStatus = chat.agent ? (chat.agentState?.status ?? "connecting") : "ready";
     if (agentStatus === "connecting") {
@@ -374,7 +378,7 @@
     }
     if (agentStatus === "auth") return { dot: "bg-orange", spinner: false, text: t("AGENT_SIGN_IN_NEEDED") };
     if (!agentUp(agentStatus)) return { dot: "bg-red", spinner: false, text: t("AGENT_UNAVAILABLE") };
-    return activityLook(activity, sessionCopy?.label ?? t("NEW_CHAT"));
+    return timed(activityLook(activity, sessionCopy?.label ?? t("NEW_CHAT")));
   });
 
   const persistent = $derived(resident || !!status.ring);

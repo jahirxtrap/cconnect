@@ -2,11 +2,12 @@ import asyncio
 import base64
 import shlex
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Optional
 
 from mcps.definition import Definition, reply
 from services import adb, attachments, device_tools, devices, wda
 from services.devices import hub
+from services.work_claims import DEVICE, claims, in_use, quoted
 from services.iphones import CONTROL, DEVELOPER, TOOLS, UNTRUSTED, NotIphone, iphones
 
 CAPABILITY = "devices"
@@ -33,8 +34,11 @@ FORGET = "forget"
 RENAME = "rename"
 START = "start"
 STOP = "stop"
+DUPLICATE = "duplicate"
+DELETE = "delete"
 INSTALL_TOOLS = "install_tools"
-ACTIONS = [PAIR, CONNECT, DISCONNECT, FORGET, RENAME, START, STOP, INSTALL_TOOLS]
+ACTIONS = [PAIR, CONNECT, DISCONNECT, FORGET, RENAME, START, STOP, DUPLICATE, DELETE, INSTALL_TOOLS]
+GIGABYTE = 1024 ** 3
 
 DEFAULT_LINES = 200
 MAX_LINES = 2000
@@ -66,6 +70,10 @@ STATES = {
 PLATFORMS = {devices.ANDROID: "Android", devices.IOS: "iOS"}
 IOS_KEYS = {"enter": "\n", "delete": "\b", "tab": "\t"}
 IOS_BUTTONS = {"volume_up": wda.VOLUME_UP, "volume_down": wda.VOLUME_DOWN}
+class InUse(Exception):
+    """Other chats are working with the device this call would change."""
+
+
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError)
 
 SERIAL = {"type": "string", "description": f"The device's serial, from {LIST}; left out when exactly one authorized device is connected."}
@@ -74,7 +82,8 @@ DEVICE_LIST = Definition(
     LIST,
     "The devices of the user's Devices panel: the Android phones, tablets and emulators adb sees from the server and"
     " the iPhones plugged into it or reached by address, each with its serial, name, system version, how it is"
-    " connected and whether it is ready, then the devices remembered from before that are not connected, and the"
+    " connected, whether it is ready and which other chat is working with it, then the devices remembered from"
+    " before that are not connected, and the"
     " emulators of the machine's SDK that are not running. Call it first, to know which serial to pass.",
 )
 
@@ -145,6 +154,10 @@ DEVICE_MANAGE = Definition(
     " disconnect drops a Wi-Fi device or an iPhone reached by"
     " address, or shuts an emulator down; forget removes a saved device and rename gives it the name the panel shows;"
     " start boots an emulator by name and stop shuts it down, ending its process when it no longer answers;"
+    " duplicate copies an emulator, for another chat to work in while this one is busy: temporary makes one that"
+    " starts at once and is deleted when it shuts down, otherwise the copy stays until delete removes it. A running"
+    " emulator is copied without its apps and data. A copy takes space on the server's disk, so duplicate first"
+    " answers how much: tell the user, and call again with confirmed only once they agree;"
     " install_tools downloads adb, scrcpy's server and go-ios when the server lacks them.",
     {
         "type": "object",
@@ -155,7 +168,9 @@ DEVICE_MANAGE = Definition(
             "code": {"type": "string", "description": "pair: the six-digit pairing code the phone, or the panel offering the iPhone, shows."},
             "device": {"type": "string", "description": f"forget and rename: the saved device's id, from {LIST}."},
             "name": {"type": "string", "description": "rename: the name the panel shows."},
-            "emulator": {"type": "string", "description": f"start and stop: the emulator's name, from {LIST}."},
+            "emulator": {"type": "string", "description": f"start, stop, duplicate and delete: the emulator's name, from {LIST}."},
+            "temporary": {"type": "boolean", "description": "duplicate: a copy deleted when it shuts down."},
+            "confirmed": {"type": "boolean", "description": "duplicate: the user agreed to the space it takes."},
         },
         "required": ["action"],
     },
@@ -176,6 +191,8 @@ async def _answer(work: Callable[[], Awaitable[str]]) -> dict:
     try:
         await hub.ready()
         return reply(await work())
+    except InUse as exc:
+        return reply(str(exc))
     except FAILURES as exc:
         return reply(_failure(exc), error=True)
 
@@ -198,11 +215,21 @@ def _android(args: dict) -> str:
     return serial
 
 
-def _device_line(row: dict) -> str:
+def _copy_trait(item: Optional[dict]) -> str:
+    if not item or not item.get("copy_of"):
+        return ""
+    return f"{'temporary ' if item['temporary'] else ''}copy of {item['copy_of']}"
+
+
+def _device_line(row: dict, session: str, emulators: dict[str, dict]) -> str:
     system = f"{PLATFORMS[row['platform']]} {row['version']}" if row["version"] else PLATFORMS[row["platform"]]
     offered = row.get("share_address") and f"offered at {row['share_address']}"
     locked = offered and not row.get("share_code") and "pairing locked after wrong codes until sharing is turned off and on"
-    traits = [system, row["kind"], STATES.get(row["state"], row["state"]), offered, locked]
+    users = claims.titles(DEVICE, row["serial"], session)
+    used = users and f"another chat is working with it: {quoted(users)}"
+    emulator = row.get("avd") and f"emulator {row['avd']}"
+    copied = _copy_trait(emulators.get(row.get("avd") or ""))
+    traits = [system, row["kind"], emulator, copied, STATES.get(row["state"], row["state"]), offered, locked, used]
     return f"{row['serial']}: {row['name']}, {', '.join(trait for trait in traits if trait)}"
 
 
@@ -212,11 +239,11 @@ def _saved_line(entry: dict) -> str:
 
 
 def _emulator_line(item: dict) -> str:
-    traits = [item["device"], f"API {item['api']}" if item["api"] else ""]
+    traits = [item["device"], f"API {item['api']}" if item["api"] else "", _copy_trait(item)]
     return f"{item['name']}: {', '.join(trait for trait in traits if trait) or item['label']}"
 
 
-def _list_text() -> str:
+def _list_text(session: str) -> str:
     snapshot = hub.snapshot()
     lines = []
     if snapshot["tools"]["missing"]:
@@ -225,7 +252,8 @@ def _list_text() -> str:
         lines.append(f"adb: {snapshot['failure']}")
     if snapshot["ios_failure"]:
         lines.append(f"iPhones by cable are unavailable: {snapshot['ios_failure']}")
-    connected = [_device_line(row) for row in snapshot["devices"]]
+    emulators = {item["name"]: item for item in snapshot["emulators"]}
+    connected = [_device_line(row, session, emulators) for row in snapshot["devices"]]
     lines.append("Connected:\n" + "\n".join(connected) if connected else "No device is connected.")
     saved = [_saved_line(entry) for entry in snapshot["saved"] if not entry["connected"]]
     if saved:
@@ -309,12 +337,20 @@ def make_tools(context: dict) -> list:
     def cwd() -> str:
         return ((session_info() or {}).get("cwd") if session_info else None) or ""
 
+    def session() -> str:
+        return ((session_info() or {}).get("session_id") if session_info else None) or ""
+
+    def taken(serial: str) -> None:
+        users = claims.take(DEVICE, serial, session())
+        if users:
+            raise InUse(in_use(users, "device", f"Look at it with {SCREENSHOT}"))
+
     def located(raw: str) -> Path:
         path = Path(raw).expanduser()
         return path if path.is_absolute() or not cwd() else Path(cwd()) / path
 
     async def listed() -> str:
-        return _list_text()
+        return _list_text(session())
 
     async def shot(args: dict) -> dict:
         serial = _serial(args)
@@ -333,6 +369,7 @@ def make_tools(context: dict) -> list:
 
     async def inject(args: dict) -> str:
         serial = _serial(args)
+        taken(serial)
         if iphones.owns(serial):
             return await _iphone_input(serial, args)
         command, done = _input_command(args)
@@ -344,6 +381,7 @@ def make_tools(context: dict) -> list:
         path = located(str(args.get("path") or ""))
         if not path.is_file():
             raise devices.DeviceError(devices.MISSING, str(path))
+        taken(serial)
         if iphones.owns(serial):
             return await iphones.install(serial, str(path)) or f"Installed {path.name}."
         return (await adb.install(_android(args), str(path))).strip() or f"Installed {path.name}."
@@ -373,6 +411,7 @@ def make_tools(context: dict) -> list:
                 return await devices.connect(address)
         if action == DISCONNECT:
             serial = str(args.get("serial") or "")
+            taken(serial)
             await (iphones.disconnect(serial) if iphones.owns(serial) else devices.disconnect(serial))
             return f"Disconnected {serial}."
         if action == FORGET:
@@ -384,8 +423,25 @@ def make_tools(context: dict) -> list:
             await asyncio.to_thread(devices.start_emulator, emulator)
             return f"Starting {emulator}; it appears in {LIST} once booted."
         if action == STOP:
+            running = next((item["serial"] for item in hub.snapshot()["emulators"] if item["name"] == emulator and item["serial"]), None)
+            if running:
+                taken(running)
             await devices.stop_emulator(emulator)
             return f"Stopped {emulator}."
+        if action == DUPLICATE:
+            measured = await asyncio.to_thread(devices.copy_size, emulator)
+            size = f"{measured['size'] / GIGABYTE:.1f} GB"
+            grows = f", and its data can grow up to {measured['limit'] / GIGABYTE:.1f} GB as it is used" if measured["limit"] else ""
+            clean = " It is running, so the copy starts without its apps and data." if measured["running"] else ""
+            if not args.get("confirmed"):
+                return f"A copy of {emulator} takes {size} on the server's disk{grows}.{clean} Ask the user, then call again with confirmed."
+            copy = await asyncio.to_thread(devices.copy_emulator, emulator, bool(args.get("temporary")))
+            if args.get("temporary"):
+                return f"Copied {emulator} into {copy}, which is starting and is deleted when it shuts down; it appears in {LIST} once booted."
+            return f"Copied {emulator} into {copy}; start it with start, and delete removes it."
+        if action == DELETE:
+            await asyncio.to_thread(devices.delete_copy, emulator)
+            return f"Deleted {emulator}."
         if action == INSTALL_TOOLS:
             await hub.install_tools()
             return "Installed the device tools on the server." if not device_tools.missing() else f"Still missing {' and '.join(device_tools.missing())}."

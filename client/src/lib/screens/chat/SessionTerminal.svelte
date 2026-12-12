@@ -29,6 +29,7 @@
   import AgentTabSwitcher from "$lib/screens/agents/AgentTabSwitcher.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import { activityLook, type StatusLook } from "./activityLook";
+  import { WorkClock } from "./workClock.svelte";
   import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
   import PaneActions from "./PaneActions.svelte";
   import { panes } from "./panes.svelte";
@@ -63,18 +64,22 @@
   const sessionCopy = $derived(
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
+  const workingSince = $derived(listed?.activitySince ?? null);
+  const clock = new WorkClock(() => workingSince);
+  const timed = (look: StatusLook): StatusLook => (look.spinner ? { ...look, text: joined(look.text, clock.workedFor(workingSince)) } : look);
+
   const status = $derived.by((): StatusLook => {
     const named = sessionCopy?.label ?? t("NEW_CHAT");
     if (inApp) {
       const look = activityLook(activity, named);
-      return { ...look, text: joined(look.text, t("CHAT_OPEN_INTERFACE")) };
+      return timed({ ...look, text: joined(look.text, t("CHAT_OPEN_INTERFACE")) });
     }
     if (problem && problem !== "offline" && problem !== "busy") return { dot: "bg-red", spinner: false, text: named };
     if (!held) {
       const look = problem === "offline" ? LINK_LOOKS.disconnected : LINK_LOOKS.connecting;
       return { dot: look.dot, spinner: look.spinner, text: t(look.text) };
     }
-    return activityLook(activity, named);
+    return timed(activityLook(activity, named));
   });
 
   const opener: TerminalConnector = (_hooks, cols, rows) => {

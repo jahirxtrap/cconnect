@@ -4,8 +4,11 @@ import re
 import secrets
 import string
 import subprocess
+import threading
 from contextlib import suppress
 from datetime import datetime, timezone
+import json
+import shutil
 from pathlib import Path
 from typing import Any, Callable, NamedTuple, Optional, Protocol
 
@@ -18,6 +21,7 @@ from core.models import Device
 from core.packages import NO_WINDOW
 from core.slugs import slug, unique
 from services import adb, device_tools, discovery
+from services.work_claims import DEVICE, claims
 
 MISSING = "missing"
 INVALID = "invalid"
@@ -83,6 +87,15 @@ _BOOT_TIMEOUT = 600
 _AVD_HOME = "ANDROID_AVD_HOME"
 _USER_HOME = "ANDROID_USER_HOME"
 _DISPLAY_NAME = "avd.ini.displayname"
+_AVD_ID = "AvdId"
+_PATH = "path"
+_RELATIVE_PATH = "path.rel"
+COPY_MARK = "cconnect-copy.json"
+_COPY_SUFFIX = "_copy"
+_TEMPORARY_SUFFIX = "_temp"
+_COPY_SKIPPED = ("*.lock", "snapshots", "tmpAdbCmds", "hardware-qemu.ini", "emu-launch-params.txt", "read-snapshot.txt")
+_COPY_DATA = ("userdata-qemu.img*", "cache.img*", "encryptionkey.img*", "data")
+_DATA_LIMIT = "disk.dataPartition.size"
 _DEVICE_NAME = "hw.device.name"
 _TARGET = "target"
 
@@ -275,6 +288,13 @@ def avd_home() -> Path:
     return Path(os.environ.get(_USER_HOME) or Path.home() / ".android") / "avd"
 
 
+def _copy_mark(name: str) -> dict:
+    try:
+        return json.loads((avd_home() / f"{name}.avd" / COPY_MARK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def avds() -> list[dict]:
     found = []
     home = avd_home()
@@ -283,13 +303,120 @@ def avds() -> list[dict]:
         header = _ini(ini)
         config = _ini(home / f"{name}.avd" / "config.ini")
         level = _API_LEVEL.search(header.get(_TARGET, ""))
+        mark = _copy_mark(name)
         found.append({
             "name": name,
             "label": config.get(_DISPLAY_NAME) or name,
             "device": _label(config.get(_DEVICE_NAME, "")),
             "api": int(level.group(1)) if level else None,
+            "copy_of": mark.get("of"),
+            "temporary": mark.get("temporary") is True,
         })
     return found
+
+
+def _known_avd(name: str) -> Path:
+    """The folder of an emulator the SDK lists, never a path built from what a caller sent."""
+    if name not in {item["name"] for item in avds()}:
+        raise DeviceError(MISSING, name)
+    return avd_home() / f"{name}.avd"
+
+
+def _running_avds() -> set[str]:
+    return {name for _process, name in emulator_processes()}
+
+
+def _skipped(running: bool) -> Callable:
+    return shutil.ignore_patterns(*_COPY_SKIPPED, *(_COPY_DATA if running else ()))
+
+
+def copy_size(name: str) -> dict:
+    """What a copy of an emulator takes on disk, how far its data can grow, and whether it starts clean."""
+    source = _known_avd(name)
+    running = name in _running_avds()
+    skipped = _skipped(running)
+    total = 0
+    for folder, names, files in os.walk(source):
+        ignored = skipped(folder, [*names, *files])
+        names[:] = [entry for entry in names if entry not in ignored]
+        total += sum((Path(folder) / entry).stat().st_size for entry in files if entry not in ignored)
+    limit = _ini(source / "config.ini").get(_DATA_LIMIT, "")
+    return {"size": total, "limit": int(limit) if limit.isdigit() else None, "running": running}
+
+
+def _free_name(name: str, suffix: str) -> str:
+    taken = {item["name"] for item in avds()}
+    candidates = (f"{name}{suffix}" if number == 1 else f"{name}{suffix}_{number}" for number in range(1, 100))
+    return next(candidate for candidate in candidates if candidate not in taken)
+
+
+def _rewrite_ini(path: Path, changes: dict[str, str]) -> None:
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    kept = [line for line in lines if line.partition("=")[0].strip() not in changes]
+    path.write_text("\n".join([*kept, *(f"{key}={value}" for key, value in changes.items())]) + "\n", encoding="utf-8")
+
+
+def _remove_avd(name: str) -> None:
+    home = avd_home()
+    shutil.rmtree(home / f"{name}.avd", ignore_errors=True)
+    with suppress(OSError):
+        (home / f"{name}.ini").unlink()
+
+
+def copy_emulator(name: str, temporary: bool) -> str:
+    """Copies an emulator, without its apps and data while it runs; a temporary copy starts at once."""
+    home = avd_home()
+    source = _known_avd(name)
+    running = name in _running_avds()
+    needed = copy_size(name)["size"]
+    free = shutil.disk_usage(home).free
+    if needed >= free:
+        raise DeviceError(EMULATOR_FAILED, f"the server's disk has {free} bytes free and the copy needs {needed}")
+    copy = _free_name(name, _TEMPORARY_SUFFIX if temporary else _COPY_SUFFIX)
+    target = home / f"{copy}.avd"
+    try:
+        shutil.copytree(source, target, ignore=_skipped(running))
+        config = target / "config.ini"
+        label = _ini(config).get(_DISPLAY_NAME) or name
+        number = sum(1 for item in avds() if item["copy_of"] == name) + 2
+        _rewrite_ini(config, {_AVD_ID: copy, _DISPLAY_NAME: f"{label} {number}"})
+        header = _ini(home / f"{name}.ini")
+        header[_PATH] = str(target)
+        header[_RELATIVE_PATH] = str(Path(home.name) / target.name)
+        (home / f"{copy}.ini").write_text("".join(f"{key}={value}\n" for key, value in header.items()), encoding="utf-8")
+        (target / COPY_MARK).write_text(json.dumps({"of": name, "temporary": temporary}), encoding="utf-8")
+    except OSError as exc:
+        _remove_avd(copy)
+        raise DeviceError(EMULATOR_FAILED, str(exc)) from exc
+    if temporary:
+        start_emulator(copy)
+    return copy
+
+
+def delete_copy(name: str) -> None:
+    """Deletes an emulator CConnect copied, never one the user made."""
+    _known_avd(name)
+    if not _copy_mark(name):
+        raise DeviceError(INVALID, f"{name} is not a copy CConnect made")
+    if name in _running_avds():
+        raise DeviceError(INVALID, f"{name} is running; stop it first")
+    _remove_avd(name)
+
+
+def _drop_temporary(name: str, launched: subprocess.Popen) -> None:
+    launched.wait()
+    for process in [process for process, avd in emulator_processes() if avd == name]:
+        with suppress(psutil.Error):
+            process.wait()
+    _remove_avd(name)
+
+
+def sweep_temporary() -> None:
+    """Deletes the temporary copies whose emulator no longer runs."""
+    running = _running_avds()
+    for item in avds():
+        if item["temporary"] and item["name"] not in running:
+            _remove_avd(item["name"])
 
 
 def start_emulator(name: str) -> None:
@@ -299,7 +426,7 @@ def start_emulator(name: str) -> None:
     if name not in {item["name"] for item in avds()}:
         raise DeviceError(MISSING, name)
     try:
-        subprocess.Popen(
+        launched = subprocess.Popen(
             [executable, _AVD_FLAG, name, _NO_SNAPSHOT_FLAG],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             cwd=Path.home(), creationflags=NO_WINDOW, start_new_session=not _WINDOWS,
@@ -307,6 +434,8 @@ def start_emulator(name: str) -> None:
     except OSError as exc:
         raise DeviceError(EMULATOR_FAILED, str(exc)) from exc
     hub.note_launch(name)
+    if _copy_mark(name).get("temporary"):
+        threading.Thread(target=_drop_temporary, args=(name, launched), daemon=True).start()
 
 
 def emulator_processes() -> list[tuple[psutil.Process, str]]:
@@ -426,6 +555,7 @@ class DevicesHub:
         self._pairing: Optional[dict] = None
         self._saved: list[dict] = []
         self._loaded = False
+        claims.watch(DEVICE, self._publish)
 
     def subscribe(self) -> asyncio.Queue:
         queue: asyncio.Queue = asyncio.Queue()
@@ -447,6 +577,7 @@ class DevicesHub:
         if not self._loaded:
             self._saved = saved()
             self._loaded = True
+            threading.Thread(target=sweep_temporary, daemon=True).start()
         for source in self._sources:
             source.start()
         if any(not task.done() for task in self._trackers) or device_tools.adb_path() is None:
@@ -580,6 +711,7 @@ class DevicesHub:
         labels = self._labels(emulators)
         devices = [self._device(row, labels) for row in self._rows.values() if row["serial"] not in self._dropped]
         devices += [row for source in self._sources for row in source.rows()]
+        devices = [{**device, "working_chats": claims.holders(DEVICE, device["serial"])} for device in devices]
         listed = {device["saved"] for device in devices if device["saved"]}
         return {
             "type": "state",

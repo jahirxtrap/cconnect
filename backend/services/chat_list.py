@@ -10,6 +10,7 @@ clients, and tells whoever follows a transcript that it was written.
 
 import asyncio
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -65,10 +66,18 @@ def _touched(changed: Iterable[tuple[str, ...]]) -> dict[str, Optional[set[str]]
     return touched
 
 
+SESSION_ID_PREVIEW = 8
+BUSY_ACTIVITIES = frozenset({"working", "waiting", "background", "compacting", "retrying"})
+PASSING_ACTIVITIES = frozenset({"renaming"})
+PAUSING_ACTIVITIES = frozenset({"waiting"})
+
+
 class ChatListHub:
     def __init__(self):
         self._sessions: dict[str, dict] = {}
         self._activity: dict[str, str] = {}
+        self._since: dict[str, float] = {}
+        self._paused: dict[str, float] = {}
         self._awaiting: dict[str, str] = {}
         self._resident: set[str] = set()
         self._hidden: set[str] = set()
@@ -159,6 +168,16 @@ class ChatListHub:
                 self._activity[session_id] = activity
             else:
                 self._activity.pop(session_id, None)
+            now = time.time()
+            if activity in PAUSING_ACTIVITIES:
+                self._since.setdefault(session_id, now)
+                self._paused.setdefault(session_id, now)
+            elif activity in BUSY_ACTIVITIES:
+                paused = self._paused.pop(session_id, now)
+                self._since[session_id] = self._since.get(session_id, now) + now - paused
+            elif activity not in PASSING_ACTIVITIES:
+                self._since.pop(session_id, None)
+                self._paused.pop(session_id, None)
             if awaiting:
                 self._awaiting[session_id] = awaiting
             else:
@@ -168,6 +187,19 @@ class ChatListHub:
             elif resident is False:
                 self._resident.discard(session_id)
         self.refresh_session(session_id)
+        from services.work_claims import claims
+
+        if activity not in BUSY_ACTIVITIES | PASSING_ACTIVITIES:
+            claims.rested(session_id)
+
+    def activity_of(self, session_id: str) -> Optional[str]:
+        with self._lock:
+            return self._activity.get(session_id)
+
+    def label_of(self, session_id: str) -> str:
+        with self._lock:
+            entry = self._sessions.get(session_id) or {}
+        return entry.get("title") or entry.get("preview") or session_id[:SESSION_ID_PREVIEW]
 
     def refresh_session(self, session_id: str):
         with self._lock:
@@ -186,13 +218,16 @@ class ChatListHub:
         updated = {
             key: value
             for key, value in entry.items()
-            if key not in ("activity", "awaiting", "resident", "terminal", "rewind")
+            if key not in ("activity", "activity_since", "awaiting", "resident", "terminal", "rewind")
         }
         if chat_terminal.holds(session_id):
             updated["terminal"] = True
         activity = self._activity.get(session_id)
         if activity:
             updated["activity"] = activity
+        since = self._since.get(session_id)
+        if activity and since:
+            updated["activity_since"] = since
         awaiting = self._awaiting.get(session_id)
         if awaiting:
             updated["awaiting"] = awaiting

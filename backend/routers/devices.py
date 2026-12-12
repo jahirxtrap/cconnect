@@ -39,6 +39,10 @@ class NameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class CopyRequest(BaseModel):
+    temporary: bool = False
+
+
 class PackageRequest(BaseModel):
     project: Optional[str] = None
     path: str = Field(min_length=1, max_length=4096)
@@ -245,6 +249,21 @@ async def connect_saved(device_id: str, x_security_key: str = Header("")):
 @router.post("/devices/emulators/{name}/start")
 async def start_emulator(name: str, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _changed(asyncio.to_thread(devices.start_emulator, name)))
+
+
+@router.get("/devices/emulators/{name}/copy")
+async def emulator_copy_size(name: str, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: asyncio.to_thread(devices.copy_size, name))
+
+
+@router.post("/devices/emulators/{name}/copy")
+async def copy_emulator(name: str, body: CopyRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _changed(asyncio.to_thread(devices.copy_emulator, name, body.temporary)))
+
+
+@router.delete("/devices/emulators/{name}")
+async def delete_emulator_copy(name: str, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _changed(asyncio.to_thread(devices.delete_copy, name)))
 
 
 @router.post("/devices/emulators/{name}/stop")

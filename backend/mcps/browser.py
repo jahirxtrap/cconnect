@@ -5,6 +5,7 @@ from typing import Optional
 
 from mcps.definition import Definition, reply
 from services import browser, settings_store
+from services.work_claims import BROWSER, claims
 
 CAPABILITY = "browser"
 GROUP = "browser"
@@ -17,7 +18,8 @@ BROWSER_OPEN = Definition(
     "browser_open",
     "Open a URL in the browser panel the user is watching. Use it to put a page in front of"
     " them — documentation, a preview of what you just built, a dashboard, a sign-in they"
-    " finish themselves — not to scrape it.",
+    " finish themselves — not to scrape it. Each chat works in a tab of its own: a new one opens"
+    " beside the others while another chat is working in the tab in front.",
     {
         "type": "object",
         "properties": {
@@ -30,7 +32,7 @@ BROWSER_OPEN = Definition(
 
 BROWSER_SCREENSHOT = Definition(
     "browser_screenshot",
-    "A picture of what the browser panel shows right now. Use it when the layout matters:"
+    "A picture of what this chat's tab of the browser panel shows right now. Use it when the layout matters:"
     " checking a design, confirming a page rendered, seeing why something looks wrong."
     " For reading text, browser_read costs far less.",
     standalone=True,
@@ -38,7 +40,7 @@ BROWSER_SCREENSHOT = Definition(
 
 BROWSER_READ = Definition(
     "browser_read",
-    "The visible text of the page in the browser panel. Prefer it over a screenshot whenever"
+    "The visible text of this chat's page in the browser panel. Prefer it over a screenshot whenever"
     " you need the content rather than the look.",
     {
         "type": "object",
@@ -63,14 +65,29 @@ def make_tools(context: dict) -> list:
     if not settings_store.get(SETTING):
         return []
 
+    session_info = context.get("session_info")
+
+    def chat() -> str:
+        return ((session_info() or {}).get("session_id") if session_info else None) or ""
+
+    async def chosen_tab(new_tab: bool) -> None:
+        session, mine = browser.session, chat()
+        tab = session.tab_of(mine)
+        if new_tab or claims.holders(BROWSER, tab, mine):
+            tab = await session.open_tab()
+        elif tab != session.active_tab:
+            await session.switch_tab(tab)
+        if tab:
+            session.give_tab(mine, tab)
+            claims.take(BROWSER, tab, mine)
+
     @BROWSER_OPEN
     async def browser_open(args):
         blocked = await _blocked()
         if blocked:
             return blocked
         try:
-            if args.get("new_tab"):
-                await browser.session.open_tab()
+            await chosen_tab(bool(args.get("new_tab")))
             await browser.session.navigate(str(args["url"]))
             loaded = await browser.session.await_load()
         except (RuntimeError, OSError) as exc:
@@ -86,7 +103,7 @@ def make_tools(context: dict) -> list:
         blocked = await _blocked()
         if blocked:
             return blocked
-        frame = await browser.session.shot()
+        frame = await browser.session.shot(browser.session.tab_of(chat()))
         if not frame:
             return reply("The browser panel has nothing to show yet.")
         return {
@@ -105,7 +122,7 @@ def make_tools(context: dict) -> list:
         if blocked:
             return blocked
         try:
-            body = await browser.session.text()
+            body = await browser.session.text(browser.session.tab_of(chat()))
         except (RuntimeError, OSError) as exc:
             return reply(f"The page could not be read: {exc}")
         limit = args.get("limit")

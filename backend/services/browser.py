@@ -376,6 +376,7 @@ class BrowserSession:
         self._tabs: dict[str, _Tab] = {}
         self._known: set[str] = set()
         self._active = ""
+        self._chat_tabs: dict[str, str] = {}
         self._counter = 0
         self._subscribers: set[asyncio.Queue] = set()
         self._lock = asyncio.Lock()
@@ -418,6 +419,23 @@ class BrowserSession:
     def _page(self) -> str:
         tab = self._tabs.get(self._active)
         return tab.session if tab else ""
+
+    @property
+    def active_tab(self) -> str:
+        return self._active
+
+    def tab_of(self, chat: str) -> str:
+        """The tab a chat works in, or the one in front while it has none."""
+        tab = self._chat_tabs.get(chat, "")
+        return tab if tab in self._tabs else self._active
+
+    def give_tab(self, chat: str, tab_id: str) -> None:
+        if chat and tab_id in self._tabs:
+            self._chat_tabs[chat] = tab_id
+
+    def _session_of(self, tab_id: str) -> str:
+        tab = self._tabs.get(tab_id)
+        return tab.session if tab else self._page
 
     def _video_able(self) -> bool:
         return bool(self._capturer) and not self._device and not self._jpeg_viewers and not self._capture_failed
@@ -831,6 +849,7 @@ class BrowserSession:
         if gone is None:
             return
         self._tabs.pop(gone.id, None)
+        self._chat_tabs = {chat: tab for chat, tab in self._chat_tabs.items() if tab != gone.id}
         if self._active != gone.id:
             self._publish(("state", self.status()))
             return
@@ -1022,8 +1041,8 @@ class BrowserSession:
         self._streaming = "jpeg"
         await self._kick()
 
-    async def shot(self) -> bytes:
-        page = self._page
+    async def shot(self, tab_id: str = "") -> bytes:
+        page = self._session_of(tab_id)
         if not page:
             return b""
         try:
@@ -1034,8 +1053,8 @@ class BrowserSession:
             return b""
         return base64.b64decode(taken.get("data") or "")
 
-    async def text(self) -> str:
-        page = self._page
+    async def text(self, tab_id: str = "") -> str:
+        page = self._session_of(tab_id)
         if not page:
             return ""
         read = await self._cdp.call(

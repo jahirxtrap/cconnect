@@ -2,6 +2,7 @@
 
 from mcps.definition import Definition, reply
 from services import terminal
+from services.work_claims import TERMINAL, claims, in_use, quoted
 
 CAPABILITY = "terminal"
 GROUP = "terminal"
@@ -19,7 +20,7 @@ DEFAULT_TAIL = 4000
 TERMINAL_READ = Definition(
     READ,
     "The terminals open on the user's machine, or what one of them shows. Without id it lists them, with the"
-    " directory each one runs in and whether it is busy; with id it answers what that terminal shows right now,"
+    " directory each one runs in, whether it is busy and which other chat is working with it; with id it answers what that terminal shows right now,"
     " escape sequences already stripped. Call it to check on something started earlier, to see why it failed or"
     " to find the id of a terminal the user opened.",
     {
@@ -57,9 +58,11 @@ def needs_key(name: str, args: dict) -> bool:
     return name.startswith(f"{CAPABILITY}_")
 
 
-def _describe(meta: dict) -> str:
+def _describe(meta: dict, session: str) -> str:
     state = "busy" if meta["busy"] else "idle" if meta["alive"] else "exited"
-    return f"{meta['id']}  {meta['title']}  {meta['cwd']}  {state}"
+    users = claims.titles(TERMINAL, meta["id"], session)
+    used = f"  another chat is working with it: {quoted(users)}" if users else ""
+    return f"{meta['id']}  {meta['title']}  {meta['cwd']}  {state}{used}"
 
 
 def _typed(term: terminal.Terminal, command: str) -> None:
@@ -73,11 +76,18 @@ def make_tools(context: dict) -> list:
     session_info = context.get("session_info")
     emit = context.get("emit")
 
+    def session() -> str:
+        return ((session_info() or {}).get("session_id") if session_info else None) or ""
+
+    def refused(terminal_id: str) -> str:
+        users = claims.take(TERMINAL, terminal_id, session())
+        return in_use(users, "terminal", f"Read it with {READ}") if users else ""
+
     @TERMINAL_READ
     async def terminal_read(args):
         if not args.get("id"):
             rows = terminal.listing()
-            return reply("\n".join(_describe(row) for row in rows) or "No terminals are open.")
+            return reply("\n".join(_describe(row, session()) for row in rows) or "No terminals are open.")
         term = terminal.get(args["id"])
         if term is None:
             return reply("That terminal is not open.")
@@ -91,6 +101,7 @@ def make_tools(context: dict) -> list:
             created = terminal.create(cwd=[args.get("cwd"), chat_cwd], title=args.get("title"))
         except (ValueError, OSError) as exc:
             return reply(f"Could not open a terminal: {exc}")
+        claims.take(TERMINAL, created["id"], session())
         if emit is not None:
             await emit({"type": "terminal_opened", **created})
         started = ""
@@ -109,6 +120,8 @@ def make_tools(context: dict) -> list:
             return reply("That terminal has exited.")
         if not args.get("command"):
             return reply("run needs the command to type.")
+        if notice := refused(term.id):
+            return reply(notice)
         _typed(term, args["command"])
         return reply(f"Sent. Read the output with {READ}.")
 
@@ -120,6 +133,8 @@ def make_tools(context: dict) -> list:
         if action == RUN:
             return run_in(args)
         if action == CLOSE:
+            if terminal.get(args.get("id") or "") is not None and (notice := refused(args["id"])):
+                return reply(notice)
             return reply("Closed." if terminal.close(args.get("id") or "") else "That terminal is not open.")
         return reply(f"action is {', '.join(ACTIONS)}.")
 

@@ -122,7 +122,7 @@
   import { compareText, formatSeconds, joined, SEPARATOR } from "$lib/data/format";
   import { holdRefresh } from "$lib/data/inflight";
   import { fileNameOf } from "$lib/data/paths";
-  import { sessionIdPreview, sessionLabel } from "$lib/data/models";
+  import { sessionLabelOf } from "$lib/data/models";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { matchesLabel } from "$lib/data/textMatch";
@@ -534,10 +534,7 @@
 
   const reviewKey = $derived(pluginMenu?.mod ? pluginKey(pluginMenu) : null);
 
-  const chatTitle = (mod: ChatMod) => {
-    const session = chat.list?.sessions.find((item) => item.sessionId === mod.sessionId);
-    return session ? sessionLabel(session) : sessionIdPreview(mod.sessionId);
-  };
+  const chatTitle = (mod: ChatMod) => sessionLabelOf(chat.list?.sessions, mod.sessionId);
 
   const installLocal = (path: string) => {
     localCandidate = null;

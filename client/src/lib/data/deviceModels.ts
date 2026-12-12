@@ -45,6 +45,7 @@ export interface DeviceInfo {
   shareAddress: string | null;
   shareCode: string | null;
   detail: string;
+  workingChats: string[];
 }
 
 export interface SavedDevice {
@@ -64,6 +65,14 @@ export interface EmulatorInfo {
   device: string;
   api: number | null;
   serial: string | null;
+  copyOf: string | null;
+  temporary: boolean;
+}
+
+export interface CopySize {
+  size: number;
+  limit: number | null;
+  running: boolean;
 }
 
 export type PairingStatus = "waiting" | "pairing" | "paired" | "failed";
@@ -130,6 +139,7 @@ const toDevice = (raw: Wire): DeviceInfo => ({
   shareAddress: text(raw, "share_address"),
   shareCode: text(raw, "share_code"),
   detail: text(raw, "detail") ?? "",
+  workingChats: strings(raw, "working_chats"),
 });
 
 const toSaved = (raw: Wire): SavedDevice => ({
@@ -149,7 +159,18 @@ const toEmulator = (raw: Wire): EmulatorInfo => ({
   device: text(raw, "device") ?? "",
   api: number(raw, "api"),
   serial: text(raw, "serial"),
+  copyOf: text(raw, "copy_of"),
+  temporary: flag(raw, "temporary"),
 });
+
+export const toCopySize = (raw: Wire): CopySize => ({
+  size: number(raw, "size") ?? 0,
+  limit: number(raw, "limit"),
+  running: flag(raw, "running"),
+});
+
+export const emulatorCopyText = (emulator: EmulatorInfo | undefined): string | false =>
+  !!emulator?.copyOf && t(emulator.temporary ? "EMULATOR_TEMPORARY_COPY_OF" : "EMULATOR_COPY_OF", emulator.copyOf);
 
 const toSigning = (raw: Wire): DeviceSigning | null => {
   const keyId = text(raw, "key_id");

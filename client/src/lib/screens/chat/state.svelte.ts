@@ -250,6 +250,7 @@ export type ComposerElement = PickedElement & { id: number };
 
 export interface ListedEntry {
   activity: string | null;
+  activitySince: number | null;
   awaiting: string | null;
   resident: boolean;
   terminal: boolean;
@@ -468,6 +469,7 @@ export class ChatState {
       return listed
         ? {
             activity: listed.activity,
+            activitySince: listed.activitySince,
             awaiting: listed.awaiting,
             resident: listed.resident,
             terminal: listed.terminal,
@@ -480,7 +482,7 @@ export class ChatState {
       ? agentSessionsFor(profile, this.agent, this.historyFolder).sessions?.find((item) => item.sessionId === this.sessionId)
       : null;
     return found
-      ? { activity: found.activity, awaiting: null, resident: false, terminal: found.terminal, label: sessionTitle(found) }
+      ? { activity: found.activity, activitySince: null, awaiting: null, resident: false, terminal: found.terminal, label: sessionTitle(found) }
       : null;
   });
   readonly inTerminal = $derived(this.listedEntry?.terminal ?? false);

@@ -1,7 +1,9 @@
 import {
+  toCopySize,
   toDeviceFailure,
   toDevicesState,
   toPairingOffer,
+  type CopySize,
   type DeviceFailure,
   type DevicesState,
   type PairingOffer,
@@ -32,6 +34,7 @@ export const createDevicesApi = (profile: () => Profile) => {
   const keyed = (key: string) => createHttp(profile, () => securityKeys.headers(key));
   const device = (serial: string) => `/devices/${segment(serial)}`;
   const saved = (id: string) => `/devices/saved/${segment(id)}`;
+  const emulator = (name: string) => `/devices/emulators/${segment(name)}`;
   const changed = async (key: string, method: string, path: string, body?: unknown): Promise<DeviceOutcome<DevicesState>> =>
     outcome(await keyed(key).call<Wire>(method, path, undefined, body ?? {}), toDevicesState);
 
@@ -72,7 +75,15 @@ export const createDevicesApi = (profile: () => Profile) => {
 
     connectSaved: (id: string, key: string) => changed(key, "POST", `${saved(id)}/connect`),
 
-    startEmulator: (name: string, key: string) => changed(key, "POST", `/devices/emulators/${segment(name)}/start`),
+    startEmulator: (name: string, key: string) => changed(key, "POST", `${emulator(name)}/start`),
+
+    async copySize(name: string, key: string): Promise<DeviceOutcome<CopySize>> {
+      return outcome(await keyed(key).call<Wire>("GET", `${emulator(name)}/copy`), toCopySize);
+    },
+
+    copyEmulator: (name: string, temporary: boolean, key: string) => changed(key, "POST", `${emulator(name)}/copy`, { temporary }),
+
+    deleteCopy: (name: string, key: string) => changed(key, "DELETE", emulator(name)),
 
     async screenshot(serial: string, key: string): Promise<DeviceOutcome<string>> {
       return outcome(await keyed(key).call<Wire>("POST", `${device(serial)}/screenshot`, undefined, {}), pathOf);

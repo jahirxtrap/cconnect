@@ -15,6 +15,7 @@
   import Sun from "@lucide/svelte/icons/sun";
   import SunMoon from "@lucide/svelte/icons/sun-moon";
   import SwatchBook from "@lucide/svelte/icons/swatch-book";
+  import Timer from "@lucide/svelte/icons/timer";
   import Type from "@lucide/svelte/icons/type";
   import Volume2 from "@lucide/svelte/icons/volume-2";
   import { CHAT_VIEW } from "$lib/app/screens";
@@ -200,6 +201,19 @@
       <CompactSwitch
         checked={settings.showTimestamps}
         onCheckedChange={(value) => (settings.showTimestamps = value)}
+      />
+    {/snippet}
+  </PreferenceRow>
+  <PreferenceRow
+    icon={Timer}
+    title={t("SHOW_ELAPSED_TIME")}
+    summary={rowSummary("elapsed_time")}
+    onclick={() => (settings.showElapsedTime = !settings.showElapsedTime)}
+  >
+    {#snippet trailing()}
+      <CompactSwitch
+        checked={settings.showElapsedTime}
+        onCheckedChange={(value) => (settings.showElapsedTime = value)}
       />
     {/snippet}
   </PreferenceRow>

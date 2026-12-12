@@ -265,6 +265,13 @@ class Settings {
     this.#write("show_timestamps", value);
   }
 
+  get showElapsedTime() {
+    return this.#read<boolean>("show_elapsed_time");
+  }
+  set showElapsedTime(value: boolean) {
+    this.#write("show_elapsed_time", value);
+  }
+
   get collapsedCategories(): string[] {
     return this.#list("collapsed_categories");
   }

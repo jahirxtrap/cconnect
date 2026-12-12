@@ -24,6 +24,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "chat_terminal_screen", kind: "string", fallback: "fullscreen", backup: true },
   { key: "background_veil", kind: "boolean", fallback: true, backup: true },
   { key: "show_timestamps", kind: "boolean", fallback: true, backup: true },
+  { key: "show_elapsed_time", kind: "boolean", fallback: false, backup: true },
   { key: "speech_auto_read", kind: "string", fallback: "off", backup: true },
   { key: "speech_voice", kind: "string", fallback: "", backup: true },
   { key: "speech_rate", kind: "number", fallback: 1, backup: true },

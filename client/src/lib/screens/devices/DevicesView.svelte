@@ -1,5 +1,6 @@
 <script lang="ts">
   import Camera from "@lucide/svelte/icons/camera";
+  import CopyPlus from "@lucide/svelte/icons/copy-plus";
   import Download from "@lucide/svelte/icons/download";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import KeyRound from "@lucide/svelte/icons/key-round";
@@ -29,6 +30,8 @@
     deviceKindText,
     deviceStateText,
     deviceVersionText,
+    emulatorCopyText,
+    type CopySize,
     type DeviceInfo,
     type DevicePlatform,
     type DevicesState,
@@ -36,7 +39,9 @@
     type SavedDevice,
   } from "$lib/data/deviceModels";
   import { formatList, formatSize, joined } from "$lib/data/format";
+  import { chatListFor } from "$lib/data/chatList.svelte";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { sessionLabelOf } from "$lib/data/models";
   import { fileNameOf } from "$lib/data/paths";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -94,6 +99,8 @@
   let busy = $state(false);
   let menuId = $state<string | null>(null);
   let forgetting = $state<SavedDevice | null>(null);
+  let copying = $state<{ emulator: EmulatorInfo; temporary: boolean; size: CopySize } | null>(null);
+  let deletingCopy = $state<EmulatorInfo | null>(null);
   let renaming = $state<DeviceInfo | null>(null);
   let unlocking = $state(false);
   let rejected = $state(false);
@@ -169,6 +176,26 @@
     rejected = false;
   };
 
+  const askCopy = async (emulator: EmulatorInfo, temporary: boolean) => {
+    menuId = null;
+    const size = await run((key) => api.copySize(emulator.name, key));
+    if (size) copying = { emulator, temporary, size };
+  };
+
+  const copyEmulator = async (target: { emulator: EmulatorInfo; temporary: boolean }) => {
+    copying = null;
+    busy = true;
+    await change((key) => api.copyEmulator(target.emulator.name, target.temporary, key));
+    busy = false;
+  };
+
+  const deleteCopy = (emulator: EmulatorInfo) => {
+    deletingCopy = null;
+    return change((key) => api.deleteCopy(emulator.name, key));
+  };
+
+  const emulatorOf = (device: DeviceInfo) => snapshot?.emulators.find((item) => item.name === device.avd);
+
   const screenshot = async (device: DeviceInfo) => {
     menuId = null;
     busy = true;
@@ -242,19 +269,27 @@
     return change((key) => api.forget(entry.id, key));
   };
 
+  const chats = $derived(chatListFor(profile));
+
+  const workingText = (sessionIds: string[]) =>
+    sessionIds.length > 0 && t("DEVICE_IN_USE", formatList(sessionIds.map((id) => sessionLabelOf(chats?.sessions, id))));
+
   const subtitleOf = (device: DeviceInfo) =>
     joined(
       deviceStateText(device),
       device.state !== DEVICE_READY && failureDetail(device.detail),
       deviceVersionText(device.platform, device.version),
       deviceKindText(device.kind),
+      emulatorCopyText(emulatorOf(device)),
+      workingText(device.workingChats),
     );
 
   const savedKind = (entry: SavedDevice) => (!entry.address ? "usb" : entry.platform === "ios" ? "network" : "wifi");
 
   const savedSubtitle = (entry: SavedDevice) => joined(entry.model, deviceKindText(savedKind(entry)), t("DEVICE_NOT_CONNECTED"));
 
-  const emulatorSubtitle = (emulator: EmulatorInfo) => joined(emulator.device, emulator.api !== null && t("DEVICE_API", emulator.api));
+  const emulatorSubtitle = (emulator: EmulatorInfo) =>
+    joined(emulator.device, emulator.api !== null && t("DEVICE_API", emulator.api), emulatorCopyText(emulator));
 </script>
 
 {#snippet headerActions()}
@@ -284,6 +319,25 @@
   <ActionButton text={t("RETRY")} onclick={() => void devices.refresh(profile)} />
 {/snippet}
 
+{#snippet copyItems(emulator: EmulatorInfo)}
+  <MenuItem icon={CopyPlus} text={t("EMULATOR_COPY_TEMPORARY")} description={t("EMULATOR_COPY_TEMPORARY_DESC")} enabled={!busy} onclick={() => void askCopy(emulator, true)} />
+  <MenuItem icon={CopyPlus} text={t("EMULATOR_COPY_KEPT")} description={t("EMULATOR_COPY_KEPT_DESC")} enabled={!busy} onclick={() => void askCopy(emulator, false)} />
+{/snippet}
+
+{#snippet emulatorMenu(emulator: EmulatorInfo)}
+  <PopupMenu open={menuId === emulator.name} onOpenChange={(open) => (menuId = open ? emulator.name : null)} label={t("MORE_OPTIONS")} align="end">
+    {#snippet triggerChild(props)}
+      <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
+        <EllipsisVertical />
+      </TooltipIconButton>
+    {/snippet}
+    {@render copyItems(emulator)}
+    {#if emulator.copyOf}
+      <MenuItem icon={Trash} danger text={t("DELETE")} onclick={() => ((menuId = null), (deletingCopy = emulator))} />
+    {/if}
+  </PopupMenu>
+{/snippet}
+
 {#snippet deviceMenu(device: DeviceInfo)}
   <PopupMenu open={menuId === device.serial} onOpenChange={(open) => (menuId = open ? device.serial : null)} label={t("MORE_OPTIONS")} align="end">
     {#snippet triggerChild(props)}
@@ -310,6 +364,9 @@
     {/if}
     {#if device.saved}
       <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => (renaming = device)} />
+    {/if}
+    {#if emulatorOf(device)}
+      {@render copyItems(emulatorOf(device)!)}
     {/if}
     {#if device.kind !== "usb"}
       <MenuItem icon={Unplug} danger text={t("DISCONNECT")} onclick={() => void disconnect(device)} />
@@ -386,7 +443,6 @@
                   iconBadge={PLATFORM_ICONS[device.platform]}
                   title={device.name || t("DEVICE_IPHONE")}
                   subtitle={subtitleOf(device)}
-                  subtitleLines={2}
                   dim={!usable && !missingControl && !missingTools}
                   onclick={usable ? () => devices.open(profile, device.serial) : undefined}
                 >
@@ -445,6 +501,7 @@
                     <TooltipIconButton label={t("START")} onclick={() => void change((key) => api.startEmulator(emulator.name, key))}>
                       <Play />
                     </TooltipIconButton>
+                    {@render emulatorMenu(emulator)}
                   {/snippet}
                 </ListRow>
               {/each}
@@ -488,6 +545,37 @@
     danger
     onConfirm={() => void forget(entry)}
     onDismiss={() => (forgetting = null)}
+  />
+{/if}
+
+{#if copying}
+  {@const target = copying}
+  <ConfirmDialog
+    title={t("DUPLICATE")}
+    text={[
+      t("EMULATOR_COPY_CONFIRM", target.emulator.label),
+      target.size.limit
+        ? t("EMULATOR_COPY_SIZE_LIMIT", formatSize(target.size.size), formatSize(target.size.limit))
+        : t("EMULATOR_COPY_SIZE", formatSize(target.size.size)),
+      target.size.running && t("EMULATOR_COPY_CLEAN"),
+    ]
+      .filter(Boolean)
+      .join(" ")}
+    confirmLabel={t("DUPLICATE")}
+    onConfirm={() => void copyEmulator(target)}
+    onDismiss={() => (copying = null)}
+  />
+{/if}
+
+{#if deletingCopy}
+  {@const target = deletingCopy}
+  <ConfirmDialog
+    title={t("DELETE")}
+    text={t("EMULATOR_DELETE_CONFIRM", target.label)}
+    confirmLabel={t("DELETE")}
+    danger
+    onConfirm={() => void deleteCopy(target)}
+    onDismiss={() => (deletingCopy = null)}
   />
 {/if}
 
