@@ -1,6 +1,7 @@
 package com.jahirtrap.cconnect
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.util.Base64
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.core.view.ContentInfoCompat
@@ -32,7 +34,13 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
         }
 
         fun encode(context: Context, clip: ClipData): String =
-            encode(context, (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
+            encode(context, (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.takeIf { uri -> foreign(context, uri) } })
+
+        private fun foreign(context: Context, uri: Uri): Boolean {
+            val authority = uri.authority ?: return false
+            return uri.scheme == ContentResolver.SCHEME_CONTENT && '@' !in authority &&
+                context.packageManager.resolveContentProvider(authority, 0)?.packageName != context.packageName
+        }
 
         fun encode(context: Context, uris: List<Uri>): String {
             val files = JSONArray()
@@ -64,6 +72,25 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
 
     fun install() {
         ViewCompat.setOnReceiveContentListener(webView, MIME_TYPES, this)
+        webView.addJavascriptInterface(this, "AndroidClipboard")
+    }
+
+    @JavascriptInterface
+    fun read() {
+        val context = webView.context
+        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        val text = clip?.let {
+            (0 until it.itemCount)
+                .mapNotNull { index -> it.getItemAt(index).takeIf { item -> item.uri == null }?.coerceToText(context)?.toString() }
+                .joinToString("\n")
+        }.orEmpty()
+        val held = JSONObject().put("text", text).put("files", JSONArray(clip?.let { encode(context, it) } ?: "[]"))
+        webView.post {
+            webView.evaluateJavascript(
+                "window.__cconnectClipboard && window.__cconnectClipboard(${JSONObject.quote(held.toString())})",
+                null,
+            )
+        }
     }
 
     override fun onReceiveContent(view: View, payload: ContentInfoCompat): ContentInfoCompat? {

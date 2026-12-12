@@ -12,7 +12,11 @@ interface NativeFile {
   data: string;
 }
 
-type Host = { __cconnectPaste?: (payload: string, opened?: boolean) => void };
+type Host = {
+  __cconnectPaste?: (payload: string, opened?: boolean) => void;
+  __cconnectClipboard?: (payload: string) => void;
+  AndroidClipboard?: { read: () => void };
+};
 
 type Route = (files: File[]) => Promise<File[]>;
 
@@ -71,6 +75,49 @@ export const clipboardImages = async (): Promise<File[]> => {
   } catch {
     return [];
   }
+};
+
+const heldTransfer = (payload: string): DataTransfer => {
+  const held = JSON.parse(payload) as { text: string; files: NativeFile[] };
+  const data = new DataTransfer();
+  if (held.text) data.setData("text/plain", held.text);
+  for (const file of decoded(held.files)) data.items.add(file);
+  return data;
+};
+
+const editing = (target: EventTarget | null): boolean =>
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLInputElement && !target.readOnly) ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
+const replay = (target: EventTarget, held: DataTransfer) => {
+  const replayed = new ClipboardEvent("paste", { clipboardData: held, bubbles: true, cancelable: true, composed: true });
+  let unhandled = false;
+  const reached = (event: Event) => (unhandled = event === replayed && !event.defaultPrevented);
+  window.addEventListener("paste", reached);
+  target.dispatchEvent(replayed);
+  window.removeEventListener("paste", reached);
+  const text = held.getData("text/plain");
+  if (unhandled && text && editing(document.activeElement)) document.execCommand("insertText", false, text);
+};
+
+export const followSystemClipboard = () => {
+  if (systemName() !== "android") return;
+  const host = window as unknown as Host;
+  const asked: ((held: DataTransfer) => void)[] = [];
+  host.__cconnectClipboard = (payload) => asked.shift()?.(heldTransfer(payload));
+  window.addEventListener(
+    "paste",
+    (event) => {
+      if (!event.isTrusted || !host.AndroidClipboard) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const target = event.target ?? window;
+      asked.push((held) => replay(target, held));
+      host.AndroidClipboard.read();
+    },
+    true,
+  );
 };
 
 export const onNativePaste = (handler: (files: File[]) => void): (() => void) => {

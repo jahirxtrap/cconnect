@@ -20,7 +20,7 @@
   import { restorePacks } from "$lib/design/packs/library";
   import { publishNotificationTitles, publishWatchedSessions } from "$lib/platform/androidNotify";
   import { listenOpenedLinks } from "$lib/platform/openedLinks";
-  import { listenNativeFiles } from "$lib/platform/pastedContent";
+  import { followSystemClipboard, listenNativeFiles } from "$lib/platform/pastedContent";
   import { desktop } from "$lib/platform/desktop.svelte";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { watchPresence } from "$lib/platform/discordPresence.svelte";
@@ -50,6 +50,7 @@
 
   theme.start();
   listenNativeFiles(takePacks);
+  followSystemClipboard();
   listenOpenedLinks((link) => installOffers.offerLink(link));
   void restorePacks();
   layout.start();
