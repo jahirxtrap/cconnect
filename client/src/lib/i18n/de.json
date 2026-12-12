@@ -621,6 +621,7 @@
   "USAGE_PROVIDER": "Dieses Konto nutzt einen Modellanbieter",
   "USAGE_SIGN_IN_AGAIN": "Melde dich erneut bei diesem Konto an",
   "USAGE_FAILED": "Nutzung konnte nicht geladen werden",
+  "USAGE_RATE_LIMITED": "Anthropic begrenzt die Nutzungsabfragen für dieses Konto. Versuche es um {1} erneut",
   "RESETS_IN": "Wird in {1} zurückgesetzt",
   "ACCOUNT": "Konto",
   "ACCOUNT_EMAIL": "E-Mail",

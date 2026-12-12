@@ -621,6 +621,7 @@
   "USAGE_PROVIDER": "이 계정은 모델 제공업체를 사용합니다",
   "USAGE_SIGN_IN_AGAIN": "이 계정에 다시 로그인하세요",
   "USAGE_FAILED": "사용량을 불러오지 못했습니다",
+  "USAGE_RATE_LIMITED": "Anthropic이 이 계정의 사용량 조회를 제한하고 있습니다. {1}에 다시 시도해 주세요",
   "RESETS_IN": "{1} 후 초기화",
   "ACCOUNT": "계정",
   "ACCOUNT_EMAIL": "이메일",

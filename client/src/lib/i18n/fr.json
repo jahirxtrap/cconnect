@@ -621,6 +621,7 @@
   "USAGE_PROVIDER": "Ce compte utilise un fournisseur de modèles",
   "USAGE_SIGN_IN_AGAIN": "Reconnectez-vous à ce compte",
   "USAGE_FAILED": "Impossible de charger l’utilisation",
+  "USAGE_RATE_LIMITED": "Anthropic limite les consultations d’utilisation de ce compte. Réessaie à {1}",
   "RESETS_IN": "Réinitialisation dans {1}",
   "ACCOUNT": "Compte",
   "ACCOUNT_EMAIL": "E-mail",

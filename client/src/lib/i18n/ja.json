@@ -621,6 +621,7 @@
   "USAGE_PROVIDER": "このアカウントはモデルプロバイダーを使用しています",
   "USAGE_SIGN_IN_AGAIN": "このアカウントにもう一度サインインしてください",
   "USAGE_FAILED": "使用量を読み込めませんでした",
+  "USAGE_RATE_LIMITED": "Anthropic がこのアカウントの使用量の確認を制限しています。{1} にもう一度試してください",
   "RESETS_IN": "{1} 後にリセット",
   "ACCOUNT": "アカウント",
   "ACCOUNT_EMAIL": "メールアドレス",

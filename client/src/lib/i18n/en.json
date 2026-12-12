@@ -621,6 +621,7 @@
   "USAGE_PROVIDER": "This account runs on a model provider",
   "USAGE_SIGN_IN_AGAIN": "Sign in to this account again",
   "USAGE_FAILED": "Couldn't load the usage",
+  "USAGE_RATE_LIMITED": "Anthropic is limiting usage checks for this account. Try again at {1}",
   "RESETS_IN": "Resets in {1}",
   "ACCOUNT": "Account",
   "ACCOUNT_EMAIL": "Email",

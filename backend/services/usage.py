@@ -20,7 +20,9 @@ CAPABILITY = "usage"
 _USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 _PROFILE_URL = "https://api.anthropic.com/api/oauth/profile"
 _REJECTED = (401, 403)
+_LIMITED = 429
 _PROVIDER = "provider"
+_RATE_LIMITED = "rate_limited"
 _SIGNED_OUT = "signed_out"
 _UNAUTHORIZED = "unauthorized"
 _UNAVAILABLE = "unavailable"
@@ -57,6 +59,18 @@ def _expired(account: str | None) -> bool:
     return isinstance(expires, (int, float)) and expires / 1000 <= time.time()
 
 
+def _limited(response: httpx.Response) -> dict:
+    try:
+        wait = float(response.headers.get("retry-after", ""))
+    except ValueError:
+        return {"error": "Anthropic is rate limiting usage requests for this account; try again later", "reason": _RATE_LIMITED}
+    return {
+        "error": f"Anthropic is rate limiting usage requests for this account; try again in {max(1, round(wait / 60))} min",
+        "reason": _RATE_LIMITED,
+        "retry_at": int(time.time() + wait),
+    }
+
+
 async def _get(client: httpx.AsyncClient, url: str, headers: dict) -> dict:
     try:
         resp = await client.get(url, headers=headers)
@@ -66,6 +80,8 @@ async def _get(client: httpx.AsyncClient, url: str, headers: dict) -> dict:
         code = exc.response.status_code
         if code in _REJECTED:
             return {"error": f"Couldn't fetch usage: {code} (sign in to the CLI again)", "reason": _UNAUTHORIZED}
+        if code == _LIMITED:
+            return _limited(exc.response)
         return {"error": f"Couldn't fetch usage: {code}", "reason": _UNAVAILABLE}
     except (httpx.HTTPError, json.JSONDecodeError) as exc:
         logger.debug(f"usage fetch failed: {type(exc).__name__}: {exc}")
@@ -185,7 +201,7 @@ async def usage_data(account: str | None = None, language: str | None = None) ->
         await _renew(account)
         data, plan = await _fetch(account, language)
     if "error" in data:
-        return {"error": data["error"], "reason": data["reason"], "plan": plan}
+        return {**data, "plan": plan}
     return {"plan": plan, "windows": _windows(data)}
 
 

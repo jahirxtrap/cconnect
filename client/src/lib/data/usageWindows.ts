@@ -1,4 +1,5 @@
 import { t } from "$lib/i18n/index.svelte";
+import { formatClock, MILLIS_PER_SECOND } from "./time";
 import { list as listOf, number as numberOf, text as textOf, type Wire } from "./wire";
 
 export const ALERT_PERCENT = 90;
@@ -56,17 +57,24 @@ export interface Usage {
   windows: UsageWindow[];
   error: string | null;
   reason: string | null;
+  retryAt: number | null;
 }
+
+const RATE_LIMITED = "rate_limited";
 
 const USAGE_REASONS: Record<string, string> = {
   provider: "USAGE_PROVIDER",
   signed_out: "ACCOUNT_PENDING",
   unauthorized: "USAGE_SIGN_IN_AGAIN",
   unavailable: "USAGE_FAILED",
+  [RATE_LIMITED]: "USAGE_FAILED",
 };
 
 export const usageErrorText = (usage: Usage | null): string | null => {
   if (!usage?.error) return null;
+  if (usage.reason === RATE_LIMITED && usage.retryAt !== null) {
+    return t("USAGE_RATE_LIMITED", formatClock(usage.retryAt * MILLIS_PER_SECOND));
+  }
   const key = usage.reason ? USAGE_REASONS[usage.reason] : undefined;
   return key ? t(key) : usage.error;
 };
@@ -90,4 +98,5 @@ export const usageOf = (data: Wire): Usage => ({
   })),
   error: textOf(data, "error"),
   reason: textOf(data, "reason"),
+  retryAt: numberOf(data, "retry_at"),
 });

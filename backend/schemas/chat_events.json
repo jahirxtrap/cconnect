@@ -8909,6 +8909,17 @@
           ],
           "default": null
         },
+        "retry_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "local": {
           "anyOf": [
             {

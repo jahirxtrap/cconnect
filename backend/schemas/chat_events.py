@@ -357,6 +357,7 @@ class Usage(Event):
     windows: Optional[list[dict]] = None
     error: Optional[str] = None
     reason: Optional[str] = None
+    retry_at: Optional[int] = None
     local: Optional[bool] = None
 
 

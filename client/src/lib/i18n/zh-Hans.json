@@ -621,6 +621,7 @@
   "USAGE_PROVIDER": "此账号使用模型提供商",
   "USAGE_SIGN_IN_AGAIN": "请重新登录此账号",
   "USAGE_FAILED": "无法加载用量",
+  "USAGE_RATE_LIMITED": "Anthropic 正在限制此账户的用量查询。请在 {1} 再试一次",
   "RESETS_IN": "{1} 后重置",
   "ACCOUNT": "账号",
   "ACCOUNT_EMAIL": "邮箱",

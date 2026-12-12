@@ -497,6 +497,7 @@ export interface Usage {
     | null;
   error?: string | null;
   reason?: string | null;
+  retry_at?: number | null;
   local?: boolean | null;
 }
 export interface SessionInfo {

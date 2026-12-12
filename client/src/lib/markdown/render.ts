@@ -266,6 +266,9 @@ export const plainLines = (markdown: string): string[] => {
 
 const renderRun = (run: Token[]): string => md.renderer.renderInline(run, md.options, {}).trim();
 
+const blankInline = (child: Token): boolean =>
+  LINE_BREAKS.has(child.type) || (child.type === "text" && !child.content.trim());
+
 const inlineSegments = (token: Token): Segment[] => {
   const children = token.children ?? [];
   if (!children.some((child) => child.type === "image")) return [];
@@ -273,7 +276,8 @@ const inlineSegments = (token: Token): Segment[] => {
   let run: Token[] = [];
 
   const flush = () => {
-    const html = run.length ? renderRun(run) : "";
+    const start = run.findIndex((child) => !blankInline(child));
+    const html = start < 0 ? "" : renderRun(run.slice(start, run.findLastIndex((child) => !blankInline(child)) + 1));
     if (html) result.push({ kind: "html", html: `<p>${html}</p>` });
     run = [];
   };
