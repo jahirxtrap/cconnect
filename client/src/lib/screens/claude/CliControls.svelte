@@ -11,12 +11,14 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   interface Props {
-    info: CliInfo;
+    info: CliInfo | null;
     enabled: boolean;
     onChanged: (info: CliInfo) => void;
   }
 
-  const { info, enabled, onChanged }: Props = $props();
+  const { info, enabled: allowed, onChanged }: Props = $props();
+
+  const enabled = $derived(allowed && info !== null);
 
   let source = $state("");
   let customPath = $state("");
@@ -27,14 +29,14 @@
   const pick = () => (browsing = true);
 
   const options = $derived(
-    info.sources.map((value) => {
-      const version = value === "system" ? info.systemVersion : value === "bundled" ? info.bundledVersion : null;
+    (info?.sources ?? []).map((value) => {
+      const version = value === "system" ? info?.systemVersion : value === "bundled" ? info?.bundledVersion : null;
       return { value, label: cliSourceLabel(value) + (version ? ` - ${version}` : "") };
     }),
   );
 
   const dirty = $derived(
-    source !== info.source || (source === "custom" && customPath.trim() !== (info.customPath ?? "")),
+    info !== null && (source !== info.source || (source === "custom" && customPath.trim() !== (info.customPath ?? ""))),
   );
 
   const save = async () => {
@@ -55,8 +57,8 @@
   };
 
   $effect(() => {
-    source = info.source;
-    customPath = info.customPath ?? "";
+    source = info?.source ?? "";
+    customPath = info?.customPath ?? "";
   });
 </script>
 
@@ -90,7 +92,7 @@
       onclick={() => void save()}
       class="w-full"
     />
-  {:else if info.source !== "bundled"}
+  {:else if info?.source !== "bundled"}
     <ActionButton
       text={updating ? t("CLI_UPDATING") : t("CLI_UPDATE")}
       enabled={enabled && !updating}

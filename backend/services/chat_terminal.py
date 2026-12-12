@@ -80,6 +80,8 @@ GENERATION_PATH = "generation"
 GUARD_PATH = "guard"
 ASK_ENV = "CCONNECT_ASK_URL"
 ASK_PATH = "ask"
+RUN_ENV = "CCONNECT_RUN_URL"
+RUN_PATH = "run"
 MODEL_HOOK = "PostModelSwitch"
 PICKED_MODEL = ("command", "picker")
 KEPT = (
@@ -228,6 +230,16 @@ def hook_event(token: str, body: dict, client: tuple[str, int]) -> bool:
         chat.move(body["activity"], awaiting if awaiting in AWAITED else None)
     if body.get("changed"):
         chat.refresh()
+    return True
+
+
+def tool_ran(token: str) -> bool:
+    """Back to working once the tool its chat asked a permission for runs."""
+    chat = _by_token(token)
+    if chat is None:
+        return False
+    if (chat.activity, chat.awaiting) == _STATES[PERMISSION_HOOK]:
+        chat.move(WORKING, None)
     return True
 
 
@@ -575,7 +587,7 @@ async def open_chat(
     ]
     try:
         hook = f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}"
-        routes = {BLOCK_ENV: f"{hook}/{BLOCK_PATH}", TOOL_ENV: f"{hook}/{TOOL_PATH}", GENERATION_ENV: f"{hook}/{GENERATION_PATH}", ASK_ENV: f"{hook}/{ASK_PATH}"}
+        routes = {BLOCK_ENV: f"{hook}/{BLOCK_PATH}", TOOL_ENV: f"{hook}/{TOOL_PATH}", GENERATION_ENV: f"{hook}/{GENERATION_PATH}", ASK_ENV: f"{hook}/{ASK_PATH}", RUN_ENV: f"{hook}/{RUN_PATH}"}
         held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, **routes})
     except (OSError, ValueError):
         await _discard(mcp, lazy, folder)

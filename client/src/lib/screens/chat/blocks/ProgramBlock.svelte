@@ -8,12 +8,14 @@
   import { callSummary, currentStep, type RowRunning } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
   import NestedRows from "./NestedRows.svelte";
+  import { timingsShown } from "./timings";
 
   interface Props {
     message: ChatMessage;
     running: Running;
     runningRow?: RowRunning | null;
     nested?: boolean;
+    described?: boolean;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
     onSharedLink?: (url: string, filename: string) => void;
@@ -25,22 +27,28 @@
     running,
     runningRow = null,
     nested = false,
+    described = false,
     expanded = null,
     onToggle = null,
     onSharedLink,
     onSharedMenu = null,
   }: Props = $props();
 
+  const timings = timingsShown();
   const step = $derived(nested && !message.children.length && !!message.text);
-  const rows = $derived(!nested && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children);
+  const open = $derived(!!expanded && message.children.length > 0);
+  const live = $derived(
+    running === true || !runningRow ? message.children : message.children.filter((row, index) => runningRow(row, index === message.children.length - 1)),
+  );
+  const rows = $derived(
+    !nested && !described && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children,
+  );
 </script>
 
 <Collapsible
-  label={step ? "" : (message.toolName ?? t("TOOLS"))}
+  label={step ? message.text : (message.toolName ?? t("TOOLS"))}
   icon={toolIcon(message.toolName, false)}
-  preview={step
-    ? message.text
-    : (running === true && !expanded && (message.text || currentStep(message.children))) || callSummary(message.children)}
+  preview={step ? "" : (running && !open && (message.text || currentStep(live))) || callSummary(message.children, timings())}
   previewOpen
   stat={running ? null : slowDuration(message.durationMs)}
   labelOnly={!message.children.length}

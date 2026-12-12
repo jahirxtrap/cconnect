@@ -810,16 +810,37 @@ export class ChatState {
     return target ? excerptOf(target) : null;
   }
 
-  seekTool(toolUseId: string): Promise<number | null> {
-    return this.seek(toolUseId, (item) => holdsTool(item, toolUseId));
+  seekTask(task: BackgroundTask): Promise<number | null> {
+    const script = this.#scriptRunningAt(task.startedAt);
+    return this.seek(task.id, (item) => holdsTool(item, task.id) || item === script, () => this.#loadedSince(task.startedAt));
   }
 
-  async seek(id: string, matches: (item: ChatMessage) => boolean = (item) => item.uuid === id): Promise<number | null> {
+  #scriptRunningAt(at: number): ChatMessage | undefined {
+    return this.messages.findLast(
+      (item) =>
+        item.role === "program" &&
+        item.toolUseId !== null &&
+        this.pendingToolIds.includes(item.toolUseId) &&
+        (item.timestamp ?? at) <= at,
+    );
+  }
+
+  #loadedSince(at: number): boolean {
+    const oldest = this.messages.find((item) => item.timestamp !== null)?.timestamp ?? null;
+    return oldest !== null && oldest < at;
+  }
+
+  async seek(
+    id: string,
+    matches: (item: ChatMessage) => boolean = (item) => item.uuid === id,
+    covered: () => boolean = () => false,
+  ): Promise<number | null> {
     this.seeking = id;
     try {
       for (;;) {
         const found = this.messages.find(matches);
         if (found) return found.id;
+        if (covered()) return null;
         if (!this.transcriptExhausted) this.loadOlder();
         else if (this.earlierCompaction) this.loadEarlier();
         else return null;
@@ -2446,12 +2467,10 @@ export class ChatState {
     this.messages = live.length ? [...settled, ...live] : loaded;
     this.#transcriptOwner = sessionId;
     this.#nextId = Math.max(this.#nextId, ...live.map((item) => item.id + 1), 0);
-    this.todos = [];
     this.#setPaging(page.items.length ? page.startIndex : null, !page.hasMore, page.earlier, null);
     this.transcriptLoading = false;
     this.transcriptPaging = false;
-    this.pendingToolIds = [];
-    this.backgroundTasks = [];
+    if (!keepLive) this.pendingToolIds = [];
     this.#earlierPrompts = page.earlierPrompts;
   }
 
@@ -3057,7 +3076,14 @@ export class ChatState {
         if (event.id && !this.backgroundToolIds.includes(event.id)) {
           this.backgroundTasks = [
             ...this.backgroundTasks,
-            { id: event.id, description: event.description, tokens: event.tokens, toolUses: event.toolUses, durationMs: event.durationMs },
+            {
+              id: event.id,
+              startedAt: this.#eventAt,
+              description: event.description,
+              tokens: event.tokens,
+              toolUses: event.toolUses,
+              durationMs: event.durationMs,
+            },
           ];
         }
         break;

@@ -160,7 +160,7 @@
   <Collapsible
     label={`${typeof props.message === "string" && props.message ? props.message : typeof props.word === "string" ? props.word : t("WORKING")}${typeof props.suffix === "string" ? props.suffix : ""}`}
     icon={Bot}
-    preview={(running && workingLabel(message.workingStep)) || callSummary(message.children)}
+    preview={(running && workingLabel(message.workingStep)) || callSummary(message.children, timings())}
     labelOnly={!message.children.length}
     {running}
     {expanded}

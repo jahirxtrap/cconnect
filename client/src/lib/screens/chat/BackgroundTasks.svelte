@@ -14,7 +14,7 @@
 
   interface Props {
     tasks: BackgroundTask[];
-    onSeek: (id: string) => void;
+    onSeek: (task: BackgroundTask) => void;
     onStop: (id: string) => void;
   }
 
@@ -47,7 +47,7 @@
         description={statOf(task)}
         leading={running}
         trailing={stop}
-        onclick={() => onSeek(task.id)}
+        onclick={() => onSeek(task)}
       />
     {/each}
   </HeaderListMenu>

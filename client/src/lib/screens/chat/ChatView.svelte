@@ -14,7 +14,7 @@
   import { screenFor } from "$lib/app/screens";
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
-  import { type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
+  import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, isArchive, joined } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
@@ -304,8 +304,8 @@
     if (found !== null) void messageList?.reveal(found, reply.part);
   };
 
-  const seekTask = async (toolUseId: string) => {
-    const found = await chat.seekTool(toolUseId);
+  const seekTask = async (task: BackgroundTask) => {
+    const found = await chat.seekTask(task);
     if (found !== null) void messageList?.reveal(found, null, true);
   };
 
@@ -578,7 +578,7 @@
       {/if}
       <BackgroundTasks
         tasks={chat.backgroundView}
-        onSeek={(id) => void seekTask(id)}
+        onSeek={(task) => void seekTask(task)}
         onStop={(id) => chat.stopTask(id)}
       />
       <TaskIndicator todos={chat.todosView} />

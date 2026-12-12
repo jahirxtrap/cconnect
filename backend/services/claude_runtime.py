@@ -1730,6 +1730,8 @@ async def run_prompt(
                     )
                     if media:
                         ev["media"] = media
+                        if virtual_results and current_sid:
+                            tool_calls.remember(tuid, row=tool_calls.row_of(current_sid, message.uuid, index), blocks=getattr(block, "content", None))
                     elif virtual_results and not parent and getattr(message, "uuid", None):
                         media_awaited.setdefault(message.uuid, []).append((index, tuid))
                     if parent:

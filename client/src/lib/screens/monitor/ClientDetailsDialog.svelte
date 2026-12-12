@@ -15,7 +15,7 @@
   const { client, projectName, onDismiss }: Props = $props();
 </script>
 
-<CompactDialog title={clientTitle(client)} subtitle={t("INFORMATION")} {onDismiss}>
+<CompactDialog title={t("INFORMATION")} subtitle={clientTitle(client)} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}

@@ -322,6 +322,7 @@ export interface TodoItem {
 
 export interface BackgroundTask {
   id: string;
+  startedAt: number;
   description: string | null;
   tokens: number | null;
   toolUses: number | null;

@@ -1,6 +1,7 @@
 """What each tool call carried, kept by its tool_use_id for the render props mods read."""
 
 import asyncio
+import base64
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -39,6 +40,31 @@ def media_kind(block: Any) -> Optional[str]:
     if block.get("type") == "document" and media_type == "application/pdf":
         return "pdf"
     return None
+
+
+def media_bytes(block: Any) -> Optional[tuple[str, bytes]]:
+    if media_kind(block) is None:
+        return None
+    source = block.get("source") or {}
+    data = source.get("data")
+    if not isinstance(data, str):
+        return None
+    try:
+        return source["media_type"], base64.b64decode(data)
+    except ValueError:
+        return None
+
+
+def row_of(session_id: str, message_uuid: str, index: int) -> str:
+    return f"{session_id}/{message_uuid}/{index}"
+
+
+def held_media(session_id: str, message_uuid: str, index: int, part: int) -> Optional[tuple[str, bytes]]:
+    """An image or PDF a Code Mode call returned live, which the CLI keeps out of its transcript."""
+    row = row_of(session_id, message_uuid, index)
+    with _lock:
+        blocks = next((call.get("blocks") for call in reversed(_calls.values()) if call.get("row") == row), None)
+    return media_bytes(blocks[part]) if isinstance(blocks, list) and 0 <= part < len(blocks) else None
 
 
 def read_svg(read: Any) -> Optional[str]:

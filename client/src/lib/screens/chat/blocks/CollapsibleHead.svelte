@@ -72,16 +72,16 @@
     >
   {/if}
   {#if meta}
-    <span class="flex shrink-0 items-center gap-2 text-body-sm group-data-[stuck]/head:hidden">{@render meta()}</span>
+    <span class="flex shrink-0 items-center gap-2 text-body-sm">{@render meta()}</span>
   {/if}
   {#if stat}
-    <span class="shrink-0 text-body-sm text-faint group-data-[stuck]/head:hidden">{stat}</span>
+    <span class="shrink-0 text-body-sm text-faint">{stat}</span>
   {/if}
   {#if running}
-    <LoadingIndicator class="{GLYPH} {runningTone(running)} group-data-[stuck]/head:hidden" />
+    <LoadingIndicator class="{GLYPH} {runningTone(running)}" />
   {:else if mark}
     <mark.icon
-      class="{GLYPH} {mark.color} group-data-[stuck]/head:hidden"
+      class="{GLYPH} {mark.color}"
       role="img"
       aria-label={t(mark.label)}
     />

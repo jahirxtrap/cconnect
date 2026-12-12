@@ -130,7 +130,7 @@ export const stepRuns = (messages: ChatMessage[]): ToolRun[] => runsOf(messages,
 
 export const foldedRuns = (messages: ChatMessage[]): ToolRun[] => runsOf(messages, foldedKind, false);
 
-export const callSummary = (rows: ChatMessage[]): string => {
+export const callSummary = (rows: ChatMessage[], timed: boolean): string => {
   const counts = new Map<CallKind, number>();
   let thought = 0;
   for (const row of rows) {
@@ -139,7 +139,7 @@ export const callSummary = (rows: ChatMessage[]): string => {
     if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   }
   return joined(
-    thought > 0 && t("THOUGHT_FOR", formatDuration(thought)),
+    timed && thought > 0 && t("THOUGHT_FOR", formatDuration(thought)),
     ...KIND_ORDER.flatMap((kind) => {
       const count = counts.get(kind) ?? 0;
       return count ? [plural(KIND_LABELS[kind], count, count)] : [];
@@ -183,5 +183,5 @@ export const rowRunning =
   (row, last) =>
     row.toolUseId ? runningIn([row], pendingIds, backgroundIds) : active && last && row.role === "thinking";
 
-export const runSummary = (run: ToolRun): string =>
-  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.rows);
+export const runSummary = (run: ToolRun, timed: boolean): string =>
+  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.rows, timed);

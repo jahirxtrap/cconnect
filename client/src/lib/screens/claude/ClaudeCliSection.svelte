@@ -104,9 +104,7 @@
       </TooltipIconButton>
     {/snippet}
   </PreferenceRow>
-  {#if cli}
-    <CliControls info={cli} {enabled} onChanged={(value) => (claudeStatus.cli = value)} />
-  {/if}
+  <CliControls info={cli} {enabled} onChanged={(value) => (claudeStatus.cli = value)} />
   <PreferenceRow icon={Package} title={t("SDK")} summary={rowSummary("sdk")} {enabled}>
     {#snippet trailing()}
       <TooltipIconButton
@@ -132,7 +130,7 @@
   <div class="px-4 py-3">
     <ActionButton
       text={sdkUpdating ? t("SDK_UPDATING") : t("SDK_UPDATE")}
-      enabled={enabled && !sdkUpdating}
+      enabled={enabled && !sdkUpdating && !!claudeStatus.sdk}
       onclick={() => void updateSdk()}
       class="w-full"
     />

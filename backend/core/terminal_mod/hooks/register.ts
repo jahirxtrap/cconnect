@@ -85,6 +85,11 @@ async function draw($: EngineInterface, id: string, tool: string, input: unknown
   drawn.set(id, answer?.ok ? answer.text : null)
 }
 
+async function ran($: EngineInterface): Promise<void> {
+  const url = await $.env.get('CCONNECT_RUN_URL')
+  if (url) await $.http.fetch(url, { method: 'POST' })
+}
+
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 
 function drawing(elements: Elements, markdown: string) {
@@ -205,6 +210,13 @@ export const register: Register = (on) => {
     const answer = await next(e)
     const { tool, tool_use_id: id, ...input } = e
     if (!answer.deny && !answer.isError) await draw($, id, tool, input, answer.result).catch(() => drawn.set(id, null))
+    return answer
+  })
+
+  on('tool.run', async ($, e, next) => {
+    const told = ran($).catch(() => undefined)
+    const answer = await next(e)
+    await told
     return answer
   })
 

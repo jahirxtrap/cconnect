@@ -135,6 +135,11 @@ async def chat_guard(token: str, body: dict = Body(default={})):
     return JSONResponse(decision) if decision is not None else api_response(status=404)
 
 
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.RUN_PATH}")
+async def chat_tool_ran(token: str):
+    return api_response() if chat_terminal.tool_ran(token) else api_response(status=404)
+
+
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}")
 async def chat_hook(token: str, request: Request, body: dict = Body(default={})):
     return api_response() if chat_terminal.hook_event(token, body, _client(request)) else api_response(status=404)

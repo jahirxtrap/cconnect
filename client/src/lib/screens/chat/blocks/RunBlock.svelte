@@ -4,10 +4,11 @@
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
-  import { currentStep, rowRunning, runSummary, type ToolRun } from "../toolRuns";
+  import { currentStep, rowRunning, runningIn, runSummary, type ToolRun } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
+  import { timingsShown } from "./timings";
 
   interface Props {
     run: ToolRun;
@@ -35,6 +36,7 @@
     onSharedMenu = null,
   }: Props = $props();
 
+  const timings = timingsShown();
   const runningRow = $derived(rowRunning(pendingIds, backgroundIds, active));
 
   const failed = $derived(run.calls.some((call) => call.toolFailed));
@@ -62,11 +64,11 @@
 {/snippet}
 
 {#if script}
-  <ProgramBlock message={script} {running} {runningRow} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
+  <ProgramBlock message={script} described {running} {runningRow} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
 {:else}
   <Collapsible
     label=""
-    preview={(active && !expanded && run.kind === "steps" && currentStep(run.rows)) || runSummary(run)}
+    preview={(!expanded && run.kind === "steps" && running && currentStep(active ? run.rows : run.rows.filter((row) => runningIn([row], pendingIds, backgroundIds)))) || runSummary(run, timings())}
     icon={run.kind === "agents" ? undefined : toolIcon("Script", false)}
     leading={run.kind === "agents" ? agentLogo : undefined}
     status={failed ? "failed" : null}

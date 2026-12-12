@@ -36,8 +36,9 @@
     delete: "NOTEBOOK_CELL_DELETED",
   };
 
-  const added = $derived(diffLines.filter((line) => line.kind === "add").length);
-  const removed = $derived(diffLines.filter((line) => line.kind === "del").length);
+  const applied = $derived(!failed && !blockedBy);
+  const added = $derived(applied ? diffLines.filter((line) => line.kind === "add").length : 0);
+  const removed = $derived(applied ? diffLines.filter((line) => line.kind === "del").length : 0);
   const cellText = $derived.by(() => {
     if (!cell) return null;
     if (cell.editMode === "insert" && !cell.cellId) return t("NOTEBOOK_CELL_INSERTED_FIRST");

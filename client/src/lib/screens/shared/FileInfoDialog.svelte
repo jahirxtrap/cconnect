@@ -32,7 +32,7 @@
   });
 </script>
 
-<CompactDialog title={filename} subtitle={t("INFORMATION")} {onDismiss}>
+<CompactDialog title={t("INFORMATION")} subtitle={filename} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}

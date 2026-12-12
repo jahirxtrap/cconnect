@@ -141,6 +141,8 @@
 
   const roleAfter = (index: number): GapRole | null => visible[index + 1]?.role ?? (status ? "status" : null);
 
+  const resumableAt = $derived(streaming ? -1 : visible.findLastIndex((item) => !AFTERWORD.includes(item.role)));
+
   const speakKey = (item: ChatMessage) => speechKey(sessionId, item.id);
 
   const replyEnds = $derived.by(() => {
@@ -488,7 +490,7 @@
     {timestamps}
     reply={replyOf(item, index)}
     {quoted}
-    onResume={index === visible.length - 1 && !streaming ? onResume : null}
+    onResume={index === resumableAt ? onResume : null}
   />
 {/snippet}
 
@@ -557,7 +559,7 @@
                 {@render runBlock(run, index, separated)}
               {:else if shown.isExpanded === false}
                 <Collapsible
-                  label={runSummary(run)}
+                  label={runSummary(run, visibility.timings)}
                   icon={FileSearch}
                   running={runActive(run)}
                   expanded={!!openGroups[run.id]}

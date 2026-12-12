@@ -2446,11 +2446,12 @@ def get_message_media(
     trashed: bool = False,
     part: int | str | None = None,
 ) -> tuple[str, bytes] | None:
-    import base64
-
     file = _session_file(project_key, session_id, trashed)
-    if not file.is_file():
-        return None
+    written = _written_media(file, uuid, index, part) if file.is_file() else None
+    return written or (tool_calls.held_media(session_id, uuid, index, part) if isinstance(part, int) else None)
+
+
+def _written_media(file: Path, uuid: str, index: int, part: int | str | None) -> tuple[str, bytes] | None:
     tail = _last_compact_offset(file)
     entry = _entry_by_uuid(file, uuid, tail) or (_entry_by_uuid(file, uuid, 0, tail) if tail else None)
     if entry is None:
@@ -2465,16 +2466,7 @@ def get_message_media(
     if part is not None:
         inner = block.get("content") if isinstance(block, dict) and block.get("type") == "tool_result" else None
         block = inner[part] if isinstance(inner, list) and 0 <= part < len(inner) else None
-    if tool_calls.media_kind(block) is None:
-        return None
-    source = block.get("source") or {}
-    data = source.get("data")
-    if not isinstance(data, str):
-        return None
-    try:
-        return source["media_type"], base64.b64decode(data)
-    except Exception:
-        return None
+    return tool_calls.media_bytes(block)
 
 
 def _entry_by_uuid(file: Path, uuid: str, start: int, stop: Optional[int] = None) -> Optional[dict]:
