@@ -2,7 +2,7 @@
   "id": "/",
   "name": "CConnect",
   "short_name": "CConnect",
-  "description": "Drive Claude Code running on your PC from any device.",
+  "description": "Self-hosted workspace for Claude Code and other AI agents, from any device.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,9 +1,10 @@
 # CConnect
 
-Mobile, desktop and web interface for Claude Code running on the user's PC, over HTTP/WS on
-the tailnet or publicly through a Tailscale Funnel. Besides the chats it manages the Claude
-install, the shared folder, the project's git, a browser, a PC monitor, SSH, notes, databases
-and `.ccpack` packs, in ten languages; the README lists what each one does.
+Self-hosted workspace for Claude Code and other AI agents. The server runs on a PC, a VPS or a
+phone and the apps reach it over HTTP/WS on the tailnet or publicly through a Tailscale Funnel. Claude Code is built in, alongside models behind an Anthropic-compatible API and ACP agents;
+around them it manages the Claude install, the shared folder, the project's git, a terminal and SSH,
+databases, Android and iPhone devices, a browser, a system monitor, notes and `.ccpack` packs, in
+ten languages; the README lists what each one does.
 
 **Monorepo with two modules that must stay in sync:**
 

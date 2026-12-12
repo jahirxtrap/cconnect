@@ -2,10 +2,10 @@
   <img src="https://raw.githubusercontent.com/jahirxtrap/cconnect/master/.github/assets/banner.png" alt="CConnect" width="760">
 </p>
 
-Mobile, desktop and web interface for **Claude Code**. Drive Claude Code running
-on your PC — sessions, files, projects, file edits, interactive permission
-prompts — from an Android app, a desktop app for Windows, Linux and macOS, or
-any browser, locally over Tailscale or publicly over a Tailscale Funnel.
+Self-hosted workspace for **Claude Code** and other AI agents. Run the server on your PC, a VPS or
+a phone and drive what it reaches — chats, files, projects, databases, Android and iPhone devices,
+a terminal and a browser — from an Android app, a desktop app for Windows, Linux and macOS, or any
+browser, locally over Tailscale or publicly over a Tailscale Funnel.
 
 <p align="center">
   <a href="https://cconnect.dev">Website</a> ·
@@ -15,7 +15,7 @@ any browser, locally over Tailscale or publicly over a Tailscale Funnel.
 </p>
 
 ```
-[Android / Desktop / Web client] ──HTTP/WS──> [Backend :8723 on the PC] ──Agent SDK──> [Claude Code]
+[Android / Desktop / Web client] ──HTTP/WS──> [Backend :8723 on a PC, VPS or phone] ──Agent SDK / ACP──> [Claude Code / ACP agents]
 ```
 
 ---
@@ -32,7 +32,9 @@ irm https://cconnect.dev/install.ps1 | iex          # Windows PowerShell
 
 It installs [uv](https://docs.astral.sh/uv/) if it is missing and leaves the `cconnect` command on
 your PATH. Its data lives in `~/.cconnect/data`; the conversations stay with the Claude CLI, in
-`~/.claude`.
+`~/.claude`. On an Android phone it runs from [Termux](https://termux.dev), inside a Debian or
+Ubuntu installed with `proot-distro`, with the Linux command; the
+[wiki](https://github.com/jahirxtrap/cconnect/wiki/Getting-started) has the steps.
 
 Run `cconnect`, open the app and add the server under **Settings → Environments** — on a phone, scan
 the QR the server prints. The apps are on the
@@ -62,11 +64,11 @@ once: **More info** on Windows, **Privacy & Security → Open anyway** on macOS.
 
 </details>
 
-## Reaching your PC
+## Reaching your server
 
-- **Local.** `cconnect` serves on port 8723 with no auth. The desktop app or a browser on the PC
-  use `http://localhost:8723`; your other devices reach it over Tailscale at the PC's `100.x.x.x`
-  address.
+- **Local.** `cconnect` serves on port 8723 with no auth. The desktop app or a browser on the same
+  machine use `http://localhost:8723`; your other devices reach it over Tailscale at the machine's
+  `100.x.x.x` address.
 - **Tailnet.** `cconnect expose tailnet` serves HTTPS with a real certificate, only to the devices
   on your tailnet, still with no token.
 - **Tailscale Funnel.** `cconnect expose tailscale` publishes it on the internet behind a token,
@@ -89,20 +91,41 @@ with the tailnet mode or a public one.
 - **Queue.** Send while Claude is still working: messages are held, run in order and survive a reload.
 - **Replies and captures.** Answer a message or just a part of it and jump back to it from the
   quote, or turn either into an image to share.
-- **Shell commands.** A message that starts with `!` runs on the PC with the terminal's shell, and
-  Claude reads the output and answers.
+- **Shell commands.** A message that starts with `!` runs on the server with the terminal's shell,
+  and Claude reads the output and answers.
+- **Subagents.** `@` lists your subagents and hands the message to one of them.
 - **Questions as forms.** Claude asks with choices, fields and toggles, and answers with galleries,
   audio, PDFs, live previews and drawings.
-- **Attachments.** Files and photos land on the PC before the prompt runs, and images reach Claude
-  as real vision input.
+- **Attachments.** Files and photos land on the server before the prompt runs, and images reach
+  Claude as real vision input.
 - **Rewind and fork.** Take a conversation back to any point, with a preview of what changes on
   disk, or copy it into a new chat.
 - **Listen and dictate.** Replies read aloud with the system's voices, and the microphone writes as
   you speak.
 - **Persistent sessions.** A chat keeps its Claude process between turns, so replies start at once
   and background tasks keep running, each listed in the header with a button to stop it.
-- **Your settings, from the app.** Model, effort, permission mode and how much of each turn you see,
-  down to a simple mode, with a ring that tracks the context and your plan's limits.
+- **Your settings, from the app.** Model, effort, Ultracode, permission mode with YOLO and how much
+  of each turn you see, down to a simple mode, with a ring that tracks the context and your plan's
+  limits.
+- **Code mode.** Claude writes a program that calls its tools instead of calling them one by one,
+  and each program shows as a Script row with its calls inside.
+- **In a terminal.** Chats can open as Claude Code itself in a terminal on the server, with
+  CConnect's tools, and switch back to the app's view at any time.
+
+### Agents
+
+- **Claude Code, managed.** The CLI and its updates, plugins and marketplaces, MCP servers, skills,
+  memories, the output styles, commands and agents you write, and a user prompt of your own.
+  Claude can install, update and turn its extensions on or off for you too.
+- **Install from a link.** MCP servers, plugins, agents and packs from a web page, a message or a
+  card Claude offers. See [Install links](https://github.com/jahirxtrap/cconnect/wiki/Install-links).
+- **Accounts and providers.** Several Claude logins on one server, and providers such as Ollama or
+  OmniRoute for other models.
+- **ACP agents and delegation.** Copilot, Codex, Gemini and other agents in chats of their own, in
+  the app's view or in a terminal, and Claude can hand a task to one of them or to another of your
+  accounts.
+- **Mods.** Panes, a band and status lines from Claude Code mods, drawn in CConnect's own style.
+- **Plan usage.** Your session and weekly limits, with their reset times.
 
 ### Files and code
 
@@ -123,16 +146,25 @@ with the tailnet mode or a public one.
   open with the security key, and Claude gets them as tools in turns sent with it: it queries,
   changes data, exports, manages connections and drivers, and each query shows in the chat with
   its rows.
-- **Devices.** The Android phones, tablets and emulators the server reaches with adb, listed as
-  they appear: plugged in over USB, paired over Wi‑Fi with a QR code or a pairing code and found
-  again on their own, or started from the machine's Android SDK. Tapping one mirrors its screen
-  live through scrcpy, with touch, keyboard, the navigation keys, rotation, screenshots, APK
-  installs and logcat. The server uses the adb it has, or downloads adb and scrcpy's server with
-  one tap; nothing else is bundled. Behind the security key, and Claude gets the same devices as
-  tools in turns sent with it: list, screenshot, shell, logcat, tap and type, install and manage.
 - **Notes.** A Markdown editor with formatting, search and syntax highlighting.
 
-### The PC
+### Devices
+
+- **Android.** The phones, tablets and emulators the server reaches with adb, listed as they
+  appear: plugged in over USB, paired over Wi‑Fi with a QR code or a pairing code and found again on
+  their own, or started from the machine's Android SDK. Tapping one mirrors its screen live through
+  scrcpy, with touch, keyboard, the navigation keys, rotation, screenshots, APK installs and logcat.
+  The server uses the adb it has, or downloads adb and scrcpy's server with one tap; nothing else is
+  bundled.
+- **iPhone.** The iPhones plugged into the server, with their screen live, touch and buttons,
+  screenshots, IPA installs and the system log. The computer an iPhone is plugged into can offer it
+  on the network, so another CConnect uses it by its address. The control CConnect installs on the
+  iPhone is signed with an App Store Connect key and renewed before it expires.
+- **On a public server.** The panel opens with the security key, and Claude gets the same devices
+  as tools in turns sent with it: list, screenshot, shell, logcat, tap and type, install and manage,
+  on Android and iPhone alike.
+
+### The machine
 
 - **Monitor.** CPU, GPU, memory and disks, live. **Processes** shows what CConnect runs and
   stops any of it; **Server** shows the backend's version, how it is served, the connected
@@ -141,20 +173,6 @@ with the tailnet mode or a public one.
   your other machines.
 - **Browser.** Pages on this device or on the server, with an ad blocker. Claude can open, read and
   capture pages on the server to check its own work.
-
-### Claude Code
-
-- **The install, managed.** The CLI and its updates, plugins and marketplaces, MCP servers, skills,
-  memories, the output styles, commands and agents you write, and a user prompt of your own.
-  Claude can install, update and turn its extensions on or off for you too.
-- **Install from a link.** MCP servers, plugins, agents and packs from a web page, a message or a
-  card Claude offers. See [Install links](https://github.com/jahirxtrap/cconnect/wiki/Install-links).
-- **Accounts and providers.** Several Claude logins on one server, and providers such as Ollama or
-  OmniRoute for other models.
-- **ACP agents and delegation.** Copilot, Codex, Gemini and other agents in chats of their own, and
-  Claude can hand a task to one of them or to another of your accounts.
-- **Mods.** Panes, a band and status lines from Claude Code mods, drawn in CConnect's own style.
-- **Plan usage.** Your session and weekly limits, with their reset times.
 
 ### Make it yours
 

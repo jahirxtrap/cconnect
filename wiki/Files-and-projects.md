@@ -136,10 +136,22 @@ from the server's files or from this device, opens its logcat, turns the screen
 off and on, and disconnects a Wi‑Fi device or shuts an emulator down; the camera
 takes a screenshot. Emulators start from their row.
 
+An **iPhone** plugged into the server appears in the same list. The first time,
+unlock it and tap **Trust**, and turn on Developer Mode under Settings → Privacy
+& Security; on Windows the server also needs Apple Devices from the Microsoft
+Store. CConnect installs a control on the iPhone, signed with your Apple
+developer account: add an **App Store Connect key** (its `.p8` file, with the
+Admin role) and CConnect signs it, installs it and renews it before it expires.
+Tapping the iPhone shows its screen live with touch, Home, Power and the volume
+keys; the menu takes a screenshot, installs an IPA and opens the system log.
+**Allow network connections** offers it to other CConnect servers, which add it
+by that address under **Pair device** or **Address**, the same as an Android.
+
 On a public server the panel opens with the security key, like Databases, and
-Claude gets the same devices as tools in turns sent with it: it lists them,
-takes a screenshot, runs shell commands, reads logcat, taps and types, installs an
-APK, and pairs, connects, renames, forgets, starts and stops them.
+Claude gets the same devices as tools in turns sent with it, Android and iPhone
+alike: it lists them, takes a screenshot, runs shell commands, reads logcat,
+taps and types, installs an APK or an IPA, and pairs, connects, renames,
+forgets, starts and stops them.
 
 ## Notes
 

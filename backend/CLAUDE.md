@@ -1,9 +1,10 @@
 # CLAUDE.md — backend
 
-FastAPI bridge between the CConnect apps and Claude Code, on the user's PC. It drives the CLI
-through `claude-agent-sdk` on the **subscription**: `core/sdk.ensure_subscription_auth()` drops
-`ANTHROPIC_API_KEY`, which would otherwise win and bill API credits. The SDK import is deferred
-inside `claude_runtime` because the SDK upgrades itself on startup (`sdk_auto_update`).
+FastAPI server between the CConnect apps and Claude Code, ACP agents and the machine, on the
+user's PC, VPS or phone. It drives the CLI through `claude-agent-sdk` on the **subscription**:
+`core/sdk.ensure_subscription_auth()` drops `ANTHROPIC_API_KEY`, which would otherwise win and bill
+API credits. The SDK import is deferred inside `claude_runtime` because the SDK upgrades itself on
+startup (`sdk_auto_update`).
 
 ```
 [app] ──WS  /api/chat/ws──> chat router ──> live_sessions ──> claude_runtime ──> SDK query()
@@ -74,13 +75,17 @@ inside `claude_runtime` because the SDK upgrades itself on startup (`sdk_auto_up
 - `PUBLIC_ACCESS_TOKEN` applies only with `CCONNECT_AUTH_ACTIVE=1`. `PublicAuthMiddleware` gates
   every `/api/*` except `/api/health` and the loopback routes that carry their own token
   (`/api/agents/browse`, `/api/mcp/agent/<token>`, `/api/mcp/lazy/<token>`, `/api/pages/<id>/…`,
-  since an iframe cannot send headers). WS handshakes check it in `accept_authorized` before
-  accepting.
+  since an iframe cannot send headers, and `/api/terminal/hook/<token>`). WS handshakes check it in
+  `accept_authorized` before accepting.
+- A terminal chat's hook routes take what changes the chat (account, YOLO, the toolbar it reports,
+  the quick chat) only from the CLI's own connection (`Terminal.owns_connection`), never from a
+  process it started, which inherits the token.
 - `SECURITY_KEY` (`X-Security-Key`, `core/access.key_matches()`) guards what belongs to the
   machine: shells, git-ignored files, git writes, deleting a server pack, an agent's environment,
   saved database connections and their drivers. Each route checks it itself, and it only gates
   while the Bearer gate is on (`gated()`). Reads the panels need before asking (`repos`,
-  `databases/engines`) stay outside it.
+  `databases/engines`) stay outside it. `GET /system/key` answers 200 only with the key; the app
+  checks a key with it before saving it.
 - A turn sent without the key loses the `terminal` and `databases` capabilities
   (`core/access.authorize`, per `prompt`), and the PreToolUse hook keeps Claude off
   `paths.ENV_FILE` and the key-gated tools. The capabilities are part of the persistent CLI's

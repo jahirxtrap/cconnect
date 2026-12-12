@@ -56,8 +56,8 @@
     "publisher": "jahirtrap",
     "copyright": "© jahirtrap",
     "category": "DeveloperTool",
-    "shortDescription": "Claude Code desde cualquier dispositivo",
-    "longDescription": "Cliente de Claude Code con chat, archivos compartidos, terminal SSH y monitor del servidor.",
+    "shortDescription": "Workspace para Claude Code y otros agentes de IA",
+    "longDescription": "Workspace self-hosted para Claude Code y otros agentes de IA, con chat, archivos compartidos, bases de datos, dispositivos, terminal y SSH, navegador y monitor del servidor.",
     "fileAssociations": [
       {
         "ext": ["ccpack"],

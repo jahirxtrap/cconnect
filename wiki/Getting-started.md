@@ -13,6 +13,22 @@ It installs [uv](https://docs.astral.sh/uv/) if it is missing and leaves the
 settings, accounts, the shared folder and the trash — lives in `~/.cconnect/data`;
 the conversations stay with the Claude CLI, in `~/.claude`.
 
+On an Android phone the server runs from [Termux](https://termux.dev), or any
+app that gives the phone a full Linux. In Termux, install a Debian with
+`proot-distro` and run the Linux command inside it:
+
+```bash
+pkg install proot-distro
+proot-distro install debian
+proot-distro login debian
+apt update && apt install -y curl
+curl -fsSL https://cconnect.dev/install.sh | sh
+```
+
+Install Claude Code there as on any Linux, then run `cconnect`. Your other
+devices reach the phone at its address on the network or the tailnet, and
+`termux-wake-lock` keeps Android from stopping Termux while it serves.
+
 The apps for Windows, macOS, Linux and Android are on the
 [latest release](https://github.com/jahirxtrap/cconnect/releases/latest). None of the
 installers is signed, so the first launch needs one extra step:
@@ -58,7 +74,11 @@ connection becomes active immediately and the chat reconnects.
 
 An app can show that QR too: each environment's row has Show QR, and so does
 the Local server dialog while the server is exposed. The security key is never
-in a code: `cconnect key` prints it and you type it where it is asked for.
+in a code: `cconnect key` prints it and you type it where it is asked for, or
+once under **Security key** in Settings → Server, which a public server lists
+first. The row says whether the server accepts the key, and **Forget** removes
+it from this device; the same key then opens the terminal, git, databases and
+devices on that server.
 
 Each environment can carry its own colour, which takes over the whole app while
 it's the active one — a glance tells you whether you're driving your laptop or a

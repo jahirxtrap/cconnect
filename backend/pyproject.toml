@@ -1,11 +1,11 @@
 [project]
 name = "cconnect"
 dynamic = ["version"]
-description = "Remote bridge between the CConnect client and Claude Code"
+description = "Self-hosted workspace for Claude Code and other AI agents, from Android, desktop or the web"
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "jahirtrap" }]
-keywords = ["claude", "claude-code", "anthropic", "remote", "mobile"]
+keywords = ["claude", "claude-code", "anthropic", "acp", "ai-agents", "self-hosted", "remote", "mobile"]
 classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",

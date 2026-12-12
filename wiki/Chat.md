@@ -103,6 +103,24 @@ compacts. Each device can choose how much of a turn it shows, including a
 **simple mode** that folds thinking, tool detail and file changes into a single
 working block.
 
+**Code mode**, in Settings → Generation, has Claude write a short program that
+calls its tools, MCP ones included, instead of calling them one by one. Each
+program shows as a **Script** row with the work it did inside, and its first row
+is what Claude said the program does. Not every model supports it.
+
+**Open chats in** Settings → Client chooses between the app's view and
+**Terminal**, where each chat tab runs Claude Code itself in a terminal on the
+server, with CConnect's tools and your instructions. The chat keeps its model,
+effort, permission mode and account: what you change in the toolbar applies when
+the terminal opens, and what you change in Claude Code (`/model`, `/effort`,
+Shift+Tab) comes back to the toolbar. Three commands of CConnect's are added
+there: `/account` opens the chat again on another of your accounts, whose name
+shows at the bottom right, `/yolo` turns YOLO on or off, and `/quick` opens the
+quick chat in a pane. **Claude Code screen** picks its full or
+classic layout. A chat works in one place at a time: writing in the app's view
+closes its terminal, and a chat still working in the app waits until it ends or
+you choose **Open here**.
+
 ## Tabs
 
 Keep several chats open at once, each in its own tab with its own session,
