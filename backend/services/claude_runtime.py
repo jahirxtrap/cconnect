@@ -50,6 +50,17 @@ def _retry_status(data: dict) -> dict:
     return {"type": "status", "kind": "retrying", **{field: data.get(field) for field in _RETRY_FIELDS}}
 
 
+def _refusal_fallback(data: dict, message_tools: dict[str, list[str]]) -> list[dict]:
+    retracted = [uuid for uuid in data.get("retracted_message_uuids") or [] if isinstance(uuid, str)]
+    tools = [tool for uuid in retracted for tool in message_tools.get(uuid, [])]
+    events = [{"type": "retract", "uuids": retracted, "tools": tools}] if retracted else []
+    fallback = data.get("fallback_model")
+    if data.get("scope", "session") == "session" and isinstance(fallback, str) and fallback:
+        events.append({"type": "model_fallback", "model": fallback})
+    text = str(data.get("content") or "").strip()
+    return [*events, {"type": "notice", "text": text, "level": "warning"}] if text else events
+
+
 _RATE_WINDOWS = {"five_hour": "session", "seven_day": "week"}
 _RATE_SEVERITIES = {"allowed_warning": "warning", "rejected": "critical"}
 
@@ -870,7 +881,7 @@ _NO_BACKGROUND_ENV = {
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": "1",
 }
 
-_HOST_ENV = {"CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": "1"}
+_HOST_ENV = {"CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": "1", "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG": "1"}
 
 _FULL_PROMPT_ENV = {"CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT": "0"}
 
@@ -1574,6 +1585,7 @@ async def run_prompt(
 
     hidden_tool_ids: set[str] = set()
     tool_started: dict[str, float] = {}
+    message_tools: dict[str, list[str]] = {}
     programs = _Programs(vis)
     tails = _SubagentTails(cwd)
     hook_owners = hook_events.HookOwners()
@@ -1710,8 +1722,10 @@ async def run_prompt(
                     _text = "".join(
                         getattr(b, "text", "") for b in (message.content or [])
                         if type(b).__name__ == "TextBlock"
-                    ).strip() or f"API Error: {_err}"
-                    yield api_error(_text, _err)
+                    ).strip()
+                    if _text and partial and message.uuid:
+                        yield {"type": "anchor", "uuid": message.uuid}
+                    yield {**api_error(_text or f"API Error: {_err}", _err), "uuid": message.uuid}
                 else:
                     for _b in message.content or []:
                         if type(_b).__name__ == "ToolUseBlock":
@@ -1719,6 +1733,8 @@ async def run_prompt(
                             tool_calls.remember(_bid, tool=getattr(_b, "name", None), input=getattr(_b, "input", None))
                             if _bid:
                                 tool_started[_bid] = loop.time()
+                                if message.uuid:
+                                    message_tools.setdefault(message.uuid, []).append(_bid)
                     scripted = not parent and program_call(message)
                     if not parent:
                         for ev in programs.open() if scripted else programs.close():
@@ -1750,6 +1766,8 @@ async def run_prompt(
                 if not parent:
                     request_started = time.time()
                 results = [b for b in getattr(message, "content", None) or [] if type(b).__name__ == "ToolResultBlock"]
+                if getattr(message, "uuid", None):
+                    message_tools[message.uuid] = [tid for b in results if (tid := getattr(b, "tool_use_id", None))]
                 for _b in results:
                     tool_calls.remember(
                         getattr(_b, "tool_use_id", None),
@@ -1803,6 +1821,9 @@ async def run_prompt(
                 elif subtype == "api_retry" and isinstance(data, dict):
                     retrying = True
                     yield _retry_status(data)
+                elif subtype == "model_refusal_fallback" and isinstance(data, dict):
+                    for event in _refusal_fallback(data, message_tools):
+                        yield event
                 elif subtype == "status":
                     busy = isinstance(data, dict) and data.get("status") == "compacting"
                     if busy and not compacting_shown:

@@ -17,6 +17,7 @@
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
+  import { SHELL_MARK } from "$lib/data/shellPrompt";
   import { userContent } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -743,6 +744,7 @@
           <ModBand
             mods={chat.mods}
             draft={!!chat.draft}
+            shell={!chat.sideOpen && chat.shellAvailable && chat.draft.startsWith(SHELL_MARK)}
             working={busy}
             hidden={chat.sideOpen}
             {instant}

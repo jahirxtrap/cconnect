@@ -573,6 +573,11 @@ class LiveSession:
             self._crons = event.get("count") or 0
             self._schedule_cooldown()
             return None
+        if kind == "model_fallback":
+            self.state.model = event["model"]
+            self.state.chosen.add("model")
+            await self.announce_generation()
+            return None
         if kind == "commands":
             cli_info.refresh_later(self.state.account, shared=True)
             await self._send({**event, "channel": self.channel})

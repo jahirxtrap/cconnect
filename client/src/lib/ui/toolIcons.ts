@@ -1,5 +1,8 @@
 import AlarmClock from "@lucide/svelte/icons/alarm-clock";
 import ArrowRightLeft from "@lucide/svelte/icons/arrow-right-left";
+import Bell from "@lucide/svelte/icons/bell";
+import BellRing from "@lucide/svelte/icons/bell-ring";
+import Bookmark from "@lucide/svelte/icons/bookmark";
 import Bot from "@lucide/svelte/icons/bot";
 import Braces from "@lucide/svelte/icons/braces";
 import CalendarClock from "@lucide/svelte/icons/calendar-clock";
@@ -9,9 +12,14 @@ import FilePen from "@lucide/svelte/icons/file-pen";
 import FileText from "@lucide/svelte/icons/file-text";
 import GitBranch from "@lucide/svelte/icons/git-branch";
 import Globe from "@lucide/svelte/icons/globe";
+import Hourglass from "@lucide/svelte/icons/hourglass";
 import Lightbulb from "@lucide/svelte/icons/lightbulb";
+import ListChecks from "@lucide/svelte/icons/list-checks";
+import MessageSquareText from "@lucide/svelte/icons/message-square-text";
+import Palette from "@lucide/svelte/icons/palette";
 import RadioTower from "@lucide/svelte/icons/radio-tower";
 import Search from "@lucide/svelte/icons/search";
+import Signpost from "@lucide/svelte/icons/signpost";
 import Send from "@lucide/svelte/icons/send";
 import SquareTerminal from "@lucide/svelte/icons/square-terminal";
 import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -46,6 +54,17 @@ const TOOL_ICONS: Record<string, IconSource> = {
   ListMcpResourcesTool: Unplug,
   ReadMcpResourceTool: Unplug,
   ReadMcpResourceDirTool: Unplug,
+  WaitForMcpServers: Unplug,
+  McpTaskCheck: ListChecks,
+  McpTaskResumePolling: ListChecks,
+  McpTaskShowQuestion: ListChecks,
+  McpEvents: BellRing,
+  PushNotification: Bell,
+  MarkChapter: Bookmark,
+  WrapUp: Signpost,
+  read_app_message: MessageSquareText,
+  wait: Hourglass,
+  DesignSync: Palette,
   Edit: FilePen,
   Delete: Trash2,
   Move: ArrowRightLeft,

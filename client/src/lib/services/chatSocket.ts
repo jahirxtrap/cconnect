@@ -203,15 +203,16 @@ export type ServerEvent =
       requestBytes: number | null;
       mediaBytes: number | null;
     }
-  | { type: "compact_limit"; model: string; compactAt: number | null }
+  | { type: "compact_limit"; model: string; compactAt: number | null; contextWindow: number | null }
   | { type: "rate_limit"; windows: LimitWindow[] }
   | { type: "cache"; cache: PromptCache | null }
   | { type: "anchor"; uuid: string }
+  | { type: "retract"; uuids: string[]; tools: string[] }
   | { type: "done"; replay: boolean }
   | { type: "interrupted" }
   | { type: "attached" }
   | { type: "error"; message: string }
-  | { type: "api_error"; message: string; severity: string | null; resume: Resume | null }
+  | { type: "api_error"; message: string; severity: string | null; resume: Resume | null; uuid: string | null }
   | { type: "closed"; reason: string }
   | { type: "queued"; id: string | null; text: string; replay: boolean }
   | { type: "queue"; items: QueuedMessage[] }
@@ -1159,7 +1160,12 @@ export class ChatSocket {
           mediaBytes: event.media_bytes ?? null,
         };
       case "compact_limit":
-        return { type: "compact_limit", model: event.model, compactAt: event.compact_at ?? null };
+        return {
+          type: "compact_limit",
+          model: event.model,
+          compactAt: event.compact_at ?? null,
+          contextWindow: event.context_window ?? null,
+        };
       case "rate_limit":
         return {
           type: "rate_limit",
@@ -1174,6 +1180,8 @@ export class ChatSocket {
         return { type: "cache", cache: promptCacheOf(event.cache) };
       case "anchor":
         return event.uuid ? { type: "anchor", uuid: event.uuid } : null;
+      case "retract":
+        return { type: "retract", uuids: event.uuids, tools: event.tools };
       case "done":
         return { type: "done", replay: event.replay === true };
       case "interrupted":
@@ -1188,6 +1196,7 @@ export class ChatSocket {
           message: event.text ?? "",
           severity: event.severity ?? null,
           resume: event.resume ?? null,
+          uuid: event.uuid ?? null,
         };
       case "tail":
         return { type: "tail", items: event.items ?? [] };

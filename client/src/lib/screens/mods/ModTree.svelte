@@ -24,6 +24,8 @@
     borderOf,
     boxStyle,
     clampStyle,
+    imageBox,
+    imageSource,
     monoRun,
     monoText,
     plainText,
@@ -446,6 +448,15 @@
       draggable="false"
       class="h-auto max-w-full shrink-0 self-start"
     />
+  {:else if child.type === "Image"}
+    {@const url = imageSource(child.props.source)}
+    <span class="flex shrink-0 items-center justify-center overflow-hidden" style={imageBox(count(child, "columns"), count(child, "rows"))}>
+      {#if url}
+        <img src={url} alt={prop(child, "alt") ?? ""} draggable="false" class="size-full object-contain" />
+      {:else}
+        <span class="truncate text-faint">{prop(child, "alt") ?? ""}</span>
+      {/if}
+    </span>
   {:else if child.type === "Client"}
     <ModClient {mods} {site} node={child} />
   {:else if child.type === "engine"}

@@ -219,6 +219,14 @@ const ART_GLYPHS = /[─-▟]/u;
 
 export const svgSource = (source: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
 
+export const imageSource = (source: unknown): string | null => {
+  const png = source && typeof source === "object" ? (source as Props).png : null;
+  return typeof png === "string" ? `data:image/png;base64,${png}` : null;
+};
+
+export const imageBox = (columns: number | undefined, rows: number | undefined): string =>
+  `width: calc(${columns ?? 1} * ${UNIT.x}); height: calc(${rows ?? 1} * ${UNIT.y})`;
+
 const ALIGN_POSITIONS: Record<string, string> = { Min: "0%", Mid: "50%", Max: "100%" };
 
 export const svgFit = (source: string): string => {

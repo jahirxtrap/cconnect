@@ -128,8 +128,7 @@ def _expand(text: str, known: dict[str, str]) -> Optional[str]:
 def _plugin_vars(plugin: Optional[dict]) -> dict[str, str]:
     if not plugin:
         return {}
-    data = accounts.primary_dir() / "plugins" / "data" / f"{plugin['name']}-{plugin['marketplace']}"
-    return {"CLAUDE_PLUGIN_ROOT": str(plugin["install_path"]), "CLAUDE_PLUGIN_DATA": str(data)}
+    return {"CLAUDE_PLUGIN_ROOT": str(plugin["install_path"]), "CLAUDE_PLUGIN_DATA": str(claude_assets.plugin_data_dir(plugin))}
 
 
 def _option_vars(plugin: Optional[dict], env: dict[str, str]) -> dict[str, str]:

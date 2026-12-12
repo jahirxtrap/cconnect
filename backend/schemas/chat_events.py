@@ -625,6 +625,7 @@ class CompactLimit(Event):
     type: Literal["compact_limit"]
     model: str
     compact_at: Optional[int] = None
+    context_window: Optional[int] = None
 
 
 class RateLimit(Event):
@@ -640,6 +641,12 @@ class Cache(Event):
 class Anchor(Event):
     type: Literal["anchor"]
     uuid: str
+
+
+class Retract(Event):
+    type: Literal["retract"]
+    uuids: list[str]
+    tools: list[str]
 
 
 class Done(Event):
@@ -664,6 +671,7 @@ class ApiError(Event):
     text: str
     severity: Optional[str] = None
     resume: Optional[Literal["continue", "retry"]] = None
+    uuid: Optional[str] = None
 
 
 class Queued(Event):
@@ -772,7 +780,7 @@ ChatEvent = Annotated[
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
-        PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor,
+        PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor, Retract,
         Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, Taken, Requeued, ShellOutput, ShellExit, HistoryChunk, Tail,
         InteractionRequest, InteractionResolved, Pong,
     ],

@@ -1532,7 +1532,7 @@
   {@const plugin = confirmUninstall}
   <ConfirmDialog
     title={t("UNINSTALL")}
-    text={t("DELETE_FILE_CONFIRM", plugin.name)}
+    text={t(plugin.saved ? "PLUGIN_UNINSTALL_SAVED_CONFIRM" : "DELETE_FILE_CONFIRM", plugin.name)}
     confirmLabel={t("UNINSTALL")}
     danger
     onConfirm={() => {

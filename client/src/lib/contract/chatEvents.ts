@@ -62,6 +62,7 @@ export type ChatEvent =
   | RateLimit
   | Cache
   | Anchor
+  | Retract
   | Done
   | Interrupted
   | Attached
@@ -937,6 +938,7 @@ export interface CompactLimit {
   type: "compact_limit";
   model: string;
   compact_at?: number | null;
+  context_window?: number | null;
 }
 export interface RateLimit {
   seq?: number | null;
@@ -972,6 +974,16 @@ export interface Anchor {
   replay?: boolean | null;
   type: "anchor";
   uuid: string;
+}
+export interface Retract {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  replay?: boolean | null;
+  type: "retract";
+  uuids: string[];
+  tools: string[];
 }
 export interface Done {
   seq?: number | null;
@@ -1016,6 +1028,7 @@ export interface ApiError {
   text: string;
   severity?: string | null;
   resume?: ("continue" | "retry") | null;
+  uuid?: string | null;
 }
 export interface Queued {
   seq?: number | null;

@@ -896,6 +896,17 @@
             }
           ],
           "default": null
+        },
+        "uuid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1694,6 +1705,17 @@
           "type": "string"
         },
         "compact_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "context_window": {
           "anyOf": [
             {
               "type": "integer"
@@ -6530,6 +6552,89 @@
       "title": "ResultMedia",
       "type": "object"
     },
+    "Retract": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "retract",
+          "type": "string"
+        },
+        "uuids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "uuids",
+        "tools"
+      ],
+      "title": "Retract",
+      "type": "object"
+    },
     "ScheduledMessage": {
       "additionalProperties": false,
       "properties": {
@@ -9111,6 +9216,7 @@
       "reloaded": "#/$defs/Reloaded",
       "requeued": "#/$defs/Requeued",
       "result": "#/$defs/Result",
+      "retract": "#/$defs/Retract",
       "scheduled_message": "#/$defs/ScheduledMessage",
       "session_info": "#/$defs/SessionInfo",
       "session_message": "#/$defs/SessionMessage",
@@ -9326,6 +9432,9 @@
     },
     {
       "$ref": "#/$defs/Anchor"
+    },
+    {
+      "$ref": "#/$defs/Retract"
     },
     {
       "$ref": "#/$defs/Done"

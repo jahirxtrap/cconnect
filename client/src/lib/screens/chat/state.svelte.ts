@@ -12,6 +12,7 @@ import {
   isPending,
   message as newMessage,
   VALUE_SEPARATOR,
+  withoutRows,
   type ChatMessage,
   type CompactData,
   type ComponentElement,
@@ -3309,7 +3310,9 @@ export class ChatState {
           this.capabilities = {
             ...this.capabilities,
             models: this.capabilities.models.map((item) =>
-              item.id === event.model || item.resolvedModel === event.model ? { ...item, compactAt: event.compactAt } : item,
+              item.id === event.model || item.resolvedModel === event.model
+                ? { ...item, compactAt: event.compactAt, contextWindow: event.contextWindow ?? item.contextWindow }
+                : item,
             ),
           };
         }
@@ -3324,6 +3327,10 @@ export class ChatState {
         }
         break;
       }
+      case "retract":
+        this.#breakStream();
+        this.messages = withoutRows(this.messages, new Set(event.uuids), new Set(event.tools));
+        break;
       case "rate_limit":
         liveLimits.set(this.environmentId, this.effectiveAccount, event.windows);
         break;
@@ -3397,7 +3404,9 @@ export class ChatState {
       case "api_error":
         this.#breakStream();
         this.streamStatus = null;
-        this.#append(this.#fromEvent("api_error", { text: event.message, result: event.severity, resume: event.resume }));
+        this.#append(
+          this.#fromEvent("api_error", { text: event.message, result: event.severity, resume: event.resume, uuid: event.uuid }),
+        );
         break;
       case "interaction_request":
         if (!this.messages.some((item) => item.interaction?.requestId === event.requestId)) {

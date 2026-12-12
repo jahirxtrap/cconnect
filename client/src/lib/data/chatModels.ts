@@ -501,6 +501,14 @@ export const componentBlocked = (blocks: ComponentElement[], values: Record<stri
 export const holdsTool = (item: ChatMessage, toolUseId: string): boolean =>
   item.toolUseId === toolUseId || item.children.some((child) => holdsTool(child, toolUseId));
 
+export const withoutRows = (items: ChatMessage[], uuids: ReadonlySet<string>, tools: ReadonlySet<string>): ChatMessage[] =>
+  items.flatMap((item) => {
+    if ((item.uuid && uuids.has(item.uuid)) || (item.toolUseId && tools.has(item.toolUseId))) return [];
+    if (!item.children.length) return [item];
+    const children = withoutRows(item.children, uuids, tools);
+    return children.length === item.children.length ? [item] : [{ ...item, children }];
+  });
+
 export const isPending = (data: InteractionData): boolean =>
   data.kind === "component"
     ? componentAnswerable(data.blocks) && !(data.submitted || data.declined)

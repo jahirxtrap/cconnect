@@ -79,19 +79,32 @@ def _compact_at(account: str, model: str) -> Optional[int]:
     return (_compacts.get(account) or {}).get(model) or None
 
 
+def _window_of(usage: dict) -> Optional[int]:
+    size = usage.get("rawMaxTokens") or usage.get("maxTokens")
+    return size if isinstance(size, int) and size > 0 else None
+
+
 def observe_compact(account: Optional[str], usage: Any) -> Optional[dict]:
-    """The point a chat's CLI condenses at for the model it runs, read after a request to the API."""
+    """The window and compaction point of the model a chat's CLI runs, read after an API request."""
     model = usage.get("model") if isinstance(usage, dict) else None
     if not isinstance(model, str) or not model:
         return None
     threshold = usage.get("autoCompactThreshold") if usage.get("isAutoCompactEnabled") else 0
     value = threshold if isinstance(threshold, int) and threshold > 0 else 0
+    window = _window_of(usage)
     _rebase_compacts()
-    known = _compacts.setdefault(_target(account), {})
-    if known.get(model) != value:
-        known[model] = value
+    target = _target(account)
+    known = _compacts.setdefault(target, {})
+    changed = known.get(model) != value
+    known[model] = value
+    if window is not None:
+        for entry in _entries(_snapshot(target)):
+            if model in (entry["value"], entry.get("resolvedModel")) and _windows.get(entry["value"]) != window:
+                _windows[entry["value"]] = window
+                changed = True
+    if changed:
         _save_windows()
-    return {"type": "compact_limit", "model": model, "compact_at": value or None}
+    return {"type": "compact_limit", "model": model, "compact_at": value or None, "context_window": window}
 
 
 def _options(account: Optional[str] = None, own: bool = False):
@@ -216,8 +229,8 @@ async def warm_windows(listed: list[dict], account: Optional[str] = None) -> Non
                 except Exception as exc:
                     logger.warning(f"context window for {model} unavailable: {type(exc).__name__}: {exc}")
                     continue
-                size = usage.get("rawMaxTokens") or usage.get("maxTokens")
-                if isinstance(size, int) and size > 0:
+                size = _window_of(usage)
+                if size is not None:
                     _windows[model] = size
     except Exception as exc:
         logger.warning(f"context windows unavailable: {type(exc).__name__}: {exc}")

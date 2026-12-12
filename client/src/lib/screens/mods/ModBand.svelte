@@ -16,13 +16,14 @@
   interface Props {
     mods: ModSurface;
     draft: boolean;
+    shell?: boolean;
     working: boolean;
     hidden?: boolean;
     instant?: boolean;
     active?: boolean;
   }
 
-  const { mods, draft, working, hidden = false, instant = false, active = true }: Props = $props();
+  const { mods, draft, shell = false, working, hidden = false, instant = false, active = true }: Props = $props();
 
   let card = $state<HTMLElement | null>(null);
   let focused = $state(false);
@@ -64,7 +65,7 @@
   const MODE_ID = "session-mode";
   const MODE_JOIN = " & ";
 
-  const hintProps = $derived({ isDraft: draft, isWorking: working, hint: "" });
+  const hintProps = $derived({ isDraft: draft, ...(shell ? { isShellMode: true } : {}), isWorking: working, hint: "" });
   const modeProps = { modes: [] };
 
   const strings = (value: unknown): string[] =>

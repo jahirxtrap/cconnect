@@ -364,11 +364,19 @@ def env() -> dict[str, str]:
     return {name: value for name, value in declared.items() if isinstance(value, str)} if isinstance(declared, dict) else {}
 
 
-def plugin_options(plugin: str) -> dict[str, Any]:
+def _plugin_configs() -> dict[str, Any]:
     configs = _read().get("pluginConfigs")
-    found = configs.get(plugin) if isinstance(configs, dict) else None
+    return configs if isinstance(configs, dict) else {}
+
+
+def plugin_options(plugin: str) -> dict[str, Any]:
+    found = _plugin_configs().get(plugin)
     options = found.get("options") if isinstance(found, dict) else None
     return options if isinstance(options, dict) else {}
+
+
+def configured_plugins() -> set[str]:
+    return {plugin for plugin in _plugin_configs() if plugin_options(plugin)}
 
 
 def get(key: str) -> Any:

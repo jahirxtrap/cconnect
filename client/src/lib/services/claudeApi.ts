@@ -14,6 +14,7 @@ export interface Plugin {
   description: string | null;
   mod: boolean;
   options: boolean;
+  saved: boolean;
   local: boolean;
   icon: string | null;
   needsCli: string | null;
@@ -354,6 +355,7 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
           description: item.description ?? null,
           mod: item.mod === true,
           options: item.options === true,
+          saved: item.saved === true,
           local: item.local === true,
           icon: item.icon ?? null,
           needsCli: item.needs_cli ?? null,

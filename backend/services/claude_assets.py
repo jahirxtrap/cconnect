@@ -263,6 +263,21 @@ def plugin_id(plugin: dict) -> str:
     return f"{plugin['name']}@{plugin['marketplace']}"
 
 
+def plugin_data_dir(plugin: dict) -> Path:
+    return accounts.primary_dir() / "plugins" / "data" / f"{plugin['name']}-{plugin['marketplace']}"
+
+
+def _saved_plugins() -> set[str]:
+    """Plugins with options, secrets or a data folder that an uninstall deletes."""
+    secrets = {ident for folder in accounts.secure_storages().values() for ident, values in accounts.stored_plugin_secrets(folder).items() if values}
+    return cli_settings.configured_plugins() | secrets
+
+
+def _keeps_data(plugin: dict) -> bool:
+    folder = plugin_data_dir(plugin)
+    return folder.is_dir() and any(folder.iterdir())
+
+
 def manifest_paths(manifest: dict, key: str, default: str) -> list:
     declared = manifest.get(key)
     return [default, *(declared if isinstance(declared, list) else [declared])]
@@ -371,7 +386,15 @@ def list_plugins() -> list[dict]:
 def listed_plugins() -> list[dict]:
     plugins = list_plugins()
     refused = claude_manage.version_refused() if any(plugin["engine"] for plugin in plugins) else set()
-    return [{**plugin, "needs_cli": plugin["engine"] if plugin_id(plugin) in refused else None} for plugin in plugins]
+    saved = _saved_plugins()
+    return [
+        {
+            **plugin,
+            "needs_cli": plugin["engine"] if plugin_id(plugin) in refused else None,
+            "saved": plugin_id(plugin) in saved or _keeps_data(plugin),
+        }
+        for plugin in plugins
+    ]
 
 
 def plugin_root(plugin: str) -> Path | None:
