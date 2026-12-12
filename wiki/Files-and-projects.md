@@ -134,7 +134,10 @@ keyboard, scroll with the wheel, and the row under the picture gives Back, Home,
 Recents, Power and the volume keys. The menu rotates the device, installs an APK
 from the server's files or from this device, opens its logcat, turns the screen
 off and on, and disconnects a Wi‑Fi device or shuts an emulator down; the camera
-takes a screenshot. Emulators start from their row.
+takes a screenshot. Emulators start from their row, and their menu duplicates
+one: a temporary copy is deleted when it shuts down, the other keeps its changes
+until you delete it. A device a chat is working with shows **In use** and that
+chat's name, also when Claude drives it with adb from a command.
 
 An **iPhone** plugged into the server appears in the same list. The first time,
 unlock it and tap **Trust**, and turn on Developer Mode under Settings → Privacy

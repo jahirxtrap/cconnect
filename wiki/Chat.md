@@ -11,8 +11,10 @@ chat** button opens a pane under the chat for a throwaway question — handy to
 ask something while a long task keeps running, without derailing it.
 
 **Queue** keeps your messages flowing: send another while Claude is still
-working and it's held, then picked up in order — and anything still waiting
-comes back if you reload or resume the chat.
+working and it waits above the composer until Claude Code takes it, in order,
+and only then shows in the chat. **Send now** in the queue hands it over at
+once, Stop sends whatever is still waiting, and anything still waiting comes
+back if you reload or resume the chat.
 
 **Questions come as forms.** When Claude needs something from you it asks in
 the chat itself — choices, text fields, toggles and a note kept apart from the
@@ -54,6 +56,11 @@ shares it.
 the selection and Select all on selected text, Open and Copy link on a link, and
 the image's own menu in the viewer and the gallery. Shift + right-click brings
 the system's menu.
+
+Links and the files you mention with `@` show as links inside your own messages
+too, with the file's icon. An external link asks before it opens, in the chat, in
+mods and in the terminal; **External link confirmation** in the Client settings
+turns that off.
 
 A file the app saves for you — a capture, a note, a drawing, a screenshot, an
 export, a backup — is named after what it holds and when it was made, like
@@ -101,7 +108,8 @@ confirm first. A chat's model, effort, Ultracode and permission mode follow it
 on every device that has it open, and the context ring shows where the chat
 compacts. Each device can choose how much of a turn it shows, including a
 **simple mode** that folds thinking, tool detail and file changes into a single
-working block.
+working block. **Elapsed time**, in Settings → Client, adds to the status under
+the chat's title how long it has been working.
 
 **Code mode**, in Settings → Generation, has Claude write a short program that
 calls its tools, MCP ones included, instead of calling them one by one. Each
@@ -116,7 +124,8 @@ the terminal opens, and what you change in Claude Code (`/model`, `/effort`,
 Shift+Tab) comes back to the toolbar. Three commands of CConnect's are added
 there: `/account` opens the chat again on another of your accounts, whose name
 shows at the bottom right, `/yolo` turns YOLO on or off, and `/quick` opens the
-quick chat in a pane. **Claude Code screen** picks its full or
+quick chat in a pane. After `/account` or `/yolo` and a first letter, the
+accounts or `on` and `off` show as suggestions to pick. **Claude Code screen** picks its full or
 classic layout. A chat works in one place at a time: writing in the app's view
 closes its terminal, and a chat still working in the app waits until it ends or
 you choose **Open here**.

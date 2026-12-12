@@ -29,6 +29,12 @@ Install Claude Code there as on any Linux, then run `cconnect`. Your other
 devices reach the phone at its address on the network or the tailnet, and
 `termux-wake-lock` keeps Android from stopping Termux while it serves.
 
+On Linux, Claude Code 2.1.339 and later may not start with
+`vm.overcommit_memory=2` or a data limit (`ulimit -d`) under 7 GB, settings some
+VPS images ship with; chats then end as soon as they start. Set
+`vm.overcommit_memory` back to 0 or 1, or lift the limit, for the user that runs
+`cconnect`.
+
 The apps for Windows, macOS, Linux and Android are on the
 [latest release](https://github.com/jahirxtrap/cconnect/releases/latest). None of the
 installers is signed, so the first launch needs one extra step:
