@@ -832,13 +832,21 @@ textarea:placeholder-shown::selection {
   cursor: pointer;
 }
 
-.markdown a {
+.markdown a,
+.inline-link {
   color: var(--c-accent);
   text-decoration: underline;
 }
 
+.inline-link {
+  display: inline;
+  cursor: pointer;
+  text-align: inherit;
+}
+
 @media (pointer: coarse) {
-  .markdown a {
+  .markdown a,
+  .inline-link {
     -webkit-user-drag: none;
     -webkit-touch-callout: none;
   }
@@ -851,11 +859,11 @@ textarea:placeholder-shown::selection {
   vertical-align: -0.18em;
 }
 
-a > .md-link-icon:first-child {
+:is(a, .inline-link) > .md-link-icon:first-child {
   margin-inline-end: 0.15em;
 }
 
-a > .md-link-icon:last-child {
+:is(a, .inline-link) > .md-link-icon:last-child {
   margin-inline-start: 0.15em;
 }
 

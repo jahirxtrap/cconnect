@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "Im Status des Chats anzeigen, wie lange er schon arbeitet",
   "LINE_NUMBERS": "Zeilennummern",
   "LINE_NUMBERS_SUMMARY": "Zeilen nummerieren, wenn du den Inhalt einer Datei ansiehst",
+  "CONFIRM_EXTERNAL_LINKS": "Bestätigung externer Links",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "Vor dem Öffnen eines externen Links nachfragen",
   "MOD_BAND_HANDLE": "Einklappbare Mod-Leiste",
   "MOD_BAND_HANDLE_SUMMARY": "Über der Leiste einen Balken zum Ein- und Ausblenden anzeigen; ohne ihn per Tastenkürzel",
   "FONT_SYSTEM": "System",

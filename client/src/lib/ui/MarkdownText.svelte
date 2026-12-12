@@ -2,22 +2,18 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Download from "@lucide/svelte/icons/download";
   import ExternalLink from "@lucide/svelte/icons/external-link";
-  import FileIcon from "@lucide/svelte/icons/file";
-  import FolderArchive from "@lucide/svelte/icons/folder-archive";
   import Info from "@lucide/svelte/icons/info";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
   import MessageSquareWarning from "@lucide/svelte/icons/message-square-warning";
   import OctagonAlert from "@lucide/svelte/icons/octagon-alert";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { GalleryFile } from "$lib/data/chatModels";
-  import { isArchive, linkedFileName } from "$lib/data/format";
+  import { linkedFileName } from "$lib/data/format";
   import { isInstallLink } from "$lib/data/installRequest";
   import { t } from "$lib/i18n/index.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
-  import { openExternal } from "$lib/platform";
   import { RELATIVE_SRC } from "$lib/markdown/githubHtml";
   import { createSegmenter, type MarkdownFlavor, type Segment } from "$lib/markdown/render";
-  import { installOffers } from "$lib/screens/install/installOffers.svelte";
   import { backend, sharedRootOf } from "$lib/services/backend.svelte";
   import { besideFile } from "$lib/services/fileLinks";
   import { imageSrc } from "$lib/services/mediaSource";
@@ -25,12 +21,14 @@
   import CconnectBlockView from "./CconnectBlockView.svelte";
   import CodeBlock from "./CodeBlock.svelte";
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
+  import { FILE_ICONS, fileIcon } from "./fileIcons";
   import { gridHeight } from "./gridHeight";
   import { chosen, linkOwner, OWN_LINKS } from "./linkOwner";
   import MarkdownImage from "./MarkdownImage.svelte";
   import { MEDIA_ROW_CLASS } from "./mediaFrame";
   import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "./menuSurface";
   import { hscrollbar } from "./scrollbar";
+  import { openWebLink } from "./webLink";
 
   interface Props {
     text: string;
@@ -67,14 +65,15 @@
 
   let externalLink = $state<string | null>(null);
   let icons = $state<HTMLElement | null>(null);
+  let fileIcons = $state<HTMLElement | null>(null);
 
-  const open = (url: string, filename = linkedFileName(url), gallery?: GalleryFile[], picked = false) => {
+  const linkIcon = (url: string) => fileIcons?.children.item(FILE_ICONS.indexOf(fileIcon(linkedFileName(url))));
+
+  const open =(url: string, filename = linkedFileName(url), gallery?: GalleryFile[], picked = false) => {
     const target = linkTarget?.(url);
     if (target) target();
-    else if (isInstallLink(url)) installOffers.offerLink(url);
     else if (onSharedLink && shared(url)) onSharedLink(url, filename, gallery?.filter((file) => shared(file.url)));
-    else if (picked) openExternal(url);
-    else externalLink = url;
+    else openWebLink(url, picked, (link) => (externalLink = link));
   };
 
   const onClick = (event: MouseEvent) => {
@@ -119,7 +118,7 @@
       }
       const sources = Array.from(icons?.querySelectorAll("svg") ?? []);
       if (!sources.length) return;
-      const [file, archive, external, install, ...alerts] = sources;
+      const [external, install, ...alerts] = sources;
       for (const quote of within<HTMLElement>("blockquote.md-alert")) {
         if (quote.dataset.decorated) continue;
         quote.dataset.decorated = "true";
@@ -136,7 +135,8 @@
         const url = anchor.getAttribute("href") ?? "";
         const installing = isInstallLink(url);
         const own = installing || shared(url) || !!linkTarget?.(url);
-        const source = installing ? install : own ? (isArchive(linkedFileName(url)) ? archive : file) : external;
+        const source = installing ? install : own ? linkIcon(url) : external;
+        if (!source) continue;
         const icon = source.cloneNode(true) as SVGElement;
         icon.classList.add("md-link-icon");
         if (own) anchor.prepend(icon);
@@ -167,8 +167,6 @@
 </script>
 
 <span bind:this={icons} class="hidden" aria-hidden="true">
-  <FileIcon size={16} />
-  <FolderArchive size={16} />
   <ExternalLink size={16} />
   <Download size={16} />
   <Info size={16} />
@@ -176,6 +174,12 @@
   <MessageSquareWarning size={16} />
   <TriangleAlert size={16} />
   <OctagonAlert size={16} />
+</span>
+
+<span bind:this={fileIcons} class="hidden" aria-hidden="true">
+  {#each FILE_ICONS as Icon, index (index)}
+    <Icon size={16} />
+  {/each}
 </span>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

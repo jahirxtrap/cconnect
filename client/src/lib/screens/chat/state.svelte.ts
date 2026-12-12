@@ -1674,7 +1674,7 @@ export class ChatState {
     this.addSharedAttachments(restored.attachments);
     for (const element of restored.elements) this.addElement(element);
     this.replyTo = restored.reply && { ...restored.reply, excerpt: this.replyExcerpt(restored.reply.id) };
-    this.pendingInput = promptLine(restored.body);
+    this.pendingInput = promptLine(restored.draft);
   }
 
   consumePendingInput(): string | null {

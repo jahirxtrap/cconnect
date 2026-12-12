@@ -272,6 +272,13 @@ class Settings {
     this.#write("show_elapsed_time", value);
   }
 
+  get confirmExternalLinks() {
+    return this.#read<boolean>("confirm_external_links");
+  }
+  set confirmExternalLinks(value: boolean) {
+    this.#write("confirm_external_links", value);
+  }
+
   get collapsedCategories(): string[] {
     return this.#list("collapsed_categories");
   }

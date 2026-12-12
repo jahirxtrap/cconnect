@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "Afficher dans le statut de la discussion depuis combien de temps elle est en cours",
   "LINE_NUMBERS": "Numéros de ligne",
   "LINE_NUMBERS_SUMMARY": "Numéroter les lignes quand vous consultez le contenu d’un fichier",
+  "CONFIRM_EXTERNAL_LINKS": "Confirmation des liens externes",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "Demander avant d’ouvrir un lien externe",
   "MOD_BAND_HANDLE": "Bandeau des mods repliable",
   "MOD_BAND_HANDLE_SUMMARY": "Afficher une barre au-dessus du bandeau pour le masquer ou l’afficher ; sans elle, son raccourci s’en charge",
   "FONT_SYSTEM": "Système",

@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "채팅 상태에 작업 중인 경과 시간을 표시합니다",
   "LINE_NUMBERS": "줄 번호",
   "LINE_NUMBERS_SUMMARY": "파일 내용을 볼 때 줄 번호를 표시합니다",
+  "CONFIRM_EXTERNAL_LINKS": "외부 링크 확인",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "외부 링크를 열기 전에 확인합니다",
   "MOD_BAND_HANDLE": "접을 수 있는 Mod 표시줄",
   "MOD_BAND_HANDLE_SUMMARY": "표시줄 위에 막대를 표시해 표시줄을 숨기거나 보이게 합니다. 막대가 없으면 단축키로 전환합니다",
   "FONT_SYSTEM": "시스템",

@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "在对话状态中显示已工作的时长",
   "LINE_NUMBERS": "行号",
   "LINE_NUMBERS_SUMMARY": "查看文件内容时显示行号",
+  "CONFIRM_EXTERNAL_LINKS": "外部链接确认",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "打开外部链接前先确认",
   "MOD_BAND_HANDLE": "可折叠的模组横栏",
   "MOD_BAND_HANDLE_SUMMARY": "在横栏上方显示一个控制条，用于隐藏或显示横栏；不显示时，可使用其快捷键",
   "FONT_SYSTEM": "系统",

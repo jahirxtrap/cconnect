@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "Show in the chat status how long it has been working",
   "LINE_NUMBERS": "Line numbers",
   "LINE_NUMBERS_SUMMARY": "Number the lines when you look at the contents of a file",
+  "CONFIRM_EXTERNAL_LINKS": "External link confirmation",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "Ask before opening an external link",
   "MOD_BAND_HANDLE": "Collapsible mods band",
   "MOD_BAND_HANDLE_SUMMARY": "Show a bar on top of the band to hide or show it; without it, its shortcut does",
   "FONT_SYSTEM": "System",

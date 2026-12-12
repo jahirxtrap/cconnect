@@ -1,6 +1,4 @@
 <script lang="ts">
-  import FileIcon from "@lucide/svelte/icons/file";
-  import FolderArchive from "@lucide/svelte/icons/folder-archive";
   import History from "@lucide/svelte/icons/history";
   import Power from "@lucide/svelte/icons/power";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -15,11 +13,11 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
   import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
-  import { formatTokens, isArchive, joined } from "$lib/data/format";
-  import { fileNameOf } from "$lib/data/paths";
+  import { formatTokens, joined } from "$lib/data/format";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
+  import { userContent } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { clipboardImages, onNativePaste } from "$lib/platform/pastedContent";
@@ -30,6 +28,8 @@
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import Chip from "$lib/ui/Chip.svelte";
+  import { fileIcon } from "$lib/ui/fileIcons";
+  import UserText from "./blocks/UserText.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import { dropZone } from "$lib/app/dragPayload.svelte";
@@ -89,8 +89,8 @@
   import { tabs } from "./tabs.svelte";
   import { drawer } from "./drawer.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
-  import { elementLabel, splitElements } from "$lib/data/pickedElements";
-  import { splitReply, type ReplyMark } from "$lib/data/replyTo";
+  import { elementLabel } from "$lib/data/pickedElements";
+  import type { ReplyMark } from "$lib/data/replyTo";
 
   interface Props {
     chat: ChatState;
@@ -1021,10 +1021,9 @@
           </Button>
         {/if}
       {/snippet}
-      {@const replied = splitReply(item.text)}
-      {@const mark = replied.reply}
-      {@const queued = splitElements(replied.text)}
-      {#if mark || queued.text.trim()}
+      {@const queued = userContent({ ...item, images: null }, chat.environment)}
+      {@const mark = queued.reply}
+      {#if mark || queued.body}
         <CardPanel dense class="gap-1.5">
           {#if mark}
             <ReplyQuote
@@ -1041,8 +1040,17 @@
               class="bg-hover"
             />
           {/if}
-          {#if queued.text.trim()}
-            <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">{queued.text}</p>
+          {#if queued.body}
+            <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
+              <UserText
+                runs={queued.runs}
+                onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
+                onMenu={(url, filename, at) => {
+                  queuedId = null;
+                  sharedLink = { url, filename, at };
+                }}
+              />
+            </p>
           {/if}
         </CardPanel>
       {/if}
@@ -1053,17 +1061,16 @@
           {/each}
         </div>
       {/if}
-      {#if item.attachments.length}
+      {#if queued.attachments.length}
         <div class="{SCROLL_ROW_CLASS} mt-2 flex gap-1.5">
-          {#each item.attachments as attachment (attachment)}
-            {@const name = fileNameOf(attachment)}
+          {#each queued.attachments as attachment (attachment.url)}
             <Chip
-              {name}
-              icon={isArchive(name) ? FolderArchive : FileIcon}
-              onclick={() => openFilePreview({ url: downloadUrl(attachment, chat.environment), name, onDelete: null })}
+              name={attachment.name}
+              icon={fileIcon(attachment.name)}
+              onclick={() => openFilePreview({ url: attachment.url, name: attachment.name, onDelete: null })}
               onmenu={(at) => {
                 queuedId = null;
-                sharedLink = { url: downloadUrl(attachment, chat.environment), filename: name, at };
+                sharedLink = { url: attachment.url, filename: attachment.name, at };
               }}
             />
           {/each}

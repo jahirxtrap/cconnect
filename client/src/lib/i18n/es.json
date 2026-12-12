@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "Mostrar en el estado del chat cuánto tiempo lleva trabajando",
   "LINE_NUMBERS": "Números de línea",
   "LINE_NUMBERS_SUMMARY": "Numerar las líneas al ver el contenido de un archivo",
+  "CONFIRM_EXTERNAL_LINKS": "Confirmación de enlaces externos",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "Preguntar antes de abrir un enlace externo",
   "MOD_BAND_HANDLE": "Banda de mods ocultable",
   "MOD_BAND_HANDLE_SUMMARY": "Mostrar una barra arriba de la banda para ocultarla o mostrarla; sin ella, se hace con su atajo",
   "FONT_SYSTEM": "Sistema",

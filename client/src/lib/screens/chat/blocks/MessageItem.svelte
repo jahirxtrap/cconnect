@@ -64,6 +64,7 @@
   import { rowSite } from "./rowSite";
   import { TINT_CLASS } from "./tint";
   import { timingsShown } from "./timings";
+  import UserText from "./UserText.svelte";
 
   interface Props {
     message: ChatMessage;
@@ -202,7 +203,13 @@
       {#if shell}
         <ShellOutput run={shell} />
       {:else if body}
-        <p data-reply-text class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">{body}</p>
+        <p data-reply-text class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">
+          {#if body !== content.body}{body}{:else}<UserText
+              runs={content.runs}
+              onOpen={onSharedLink}
+              onMenu={onSharedMenu}
+            />{/if}
+        </p>
       {/if}
       {#if chips || showTime || message.sendStatus === "error"}
         <div class="flex w-full items-end">

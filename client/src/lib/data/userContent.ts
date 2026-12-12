@@ -1,4 +1,4 @@
-import { plainLines } from "$lib/markdown/render";
+import { plainLines, webLinks } from "$lib/markdown/render";
 import { fileNameOf } from "./paths";
 import { previewKindOf } from "./previewKind";
 import { readableText, splitElements, type PickedElement } from "./pickedElements";
@@ -15,8 +15,15 @@ export interface UserAttachment {
   name: string;
 }
 
+export type UserRun =
+  | { kind: "text"; text: string }
+  | { kind: "file"; text: string; file: UserAttachment }
+  | { kind: "link"; text: string; url: string };
+
 export interface UserContent {
   body: string;
+  draft: string;
+  runs: UserRun[];
   attachments: UserAttachment[];
   elements: PickedElement[];
   reply: ReplyMark | null;
@@ -36,27 +43,72 @@ const mentionedPath = (token: string): string | null => {
   return match ? match[1].replace(/\\/g, "/") : null;
 };
 
-const splitMentions = (line: string): { paths: string[]; rest: string } => {
-  const tokens = [...line.matchAll(TOKEN_RE)];
-  const pathOf = (index: number) => mentionedPath(tokens[index][0]);
-  let first = 0;
-  while (first < tokens.length && pathOf(first) !== null) first++;
-  let last = tokens.length;
-  while (last > first && pathOf(last - 1) !== null) last--;
-  const edges = [...tokens.keys()].filter((index) => index < first || index >= last);
-  const paths = edges.flatMap((index) => pathOf(index) ?? []);
-  const rest = first < last ? line.slice(tokens[first].index, tokens[last - 1].index + tokens[last - 1][0].length) : "";
-  return { paths, rest };
+const shownToken = (token: string): string => {
+  const path = mentionedPath(token);
+  return path ? fileNameOf(path) : token;
 };
 
-const withoutMentions = (text: string): { paths: string[]; text: string } => {
+const attachedPaths = (line: string): string[] | null => {
+  const tokens = [...line.matchAll(TOKEN_RE)];
+  const paths = tokens.flatMap((token) => mentionedPath(token[0]) ?? []);
+  return tokens.length && paths.length === tokens.length ? paths : null;
+};
+
+const withoutAttached = (text: string): { paths: string[]; text: string } => {
   const paths: string[] = [];
-  const lines = text.split("\n").flatMap((line) => {
-    const split = splitMentions(line);
-    paths.push(...split.paths);
-    return split.paths.length && !split.rest ? [] : [split.paths.length ? split.rest : line];
+  const lines = text.split("\n").filter((line) => {
+    const attached = attachedPaths(line);
+    if (attached) paths.push(...attached);
+    return !attached;
   });
   return { paths, text: lines.join("\n") };
+};
+
+export interface UserParts {
+  body: string;
+  draft: string;
+  paths: string[];
+  elements: PickedElement[];
+  reply: ReplyMark | null;
+}
+
+export const userParts = (message: Pick<ChatMessage, "text" | "attachments">): UserParts => {
+  const replied = splitReply(message.text);
+  const split = splitElements(unwrapPastes(replied.text));
+  const attached = withoutAttached(split.text);
+  const paths: string[] = [];
+  for (const path of [...(message.attachments ?? []), ...attached.paths]) {
+    if (!paths.some((other) => other.endsWith(path) || path.endsWith(other))) paths.push(path);
+  }
+  const draft = attached.text.replace(IMAGE_MARKER_RE, "").trim();
+  return { body: draft.replace(TOKEN_RE, shownToken), draft, paths, elements: split.elements, reply: replied.reply };
+};
+
+const linkRuns = (text: string): UserRun[] => {
+  const runs: UserRun[] = [];
+  let at = 0;
+  for (const link of webLinks(text)) {
+    if (link.index > at) runs.push({ kind: "text", text: text.slice(at, link.index) });
+    runs.push({ kind: "link", text: link.text, url: link.url });
+    at = link.lastIndex;
+  }
+  if (at < text.length) runs.push({ kind: "text", text: text.slice(at) });
+  return runs;
+};
+
+const runsOf = (text: string, profile: Profile): UserRun[] => {
+  const runs: UserRun[] = [];
+  let at = 0;
+  for (const token of text.matchAll(TOKEN_RE)) {
+    const path = mentionedPath(token[0]);
+    if (path === null) continue;
+    runs.push(...linkRuns(text.slice(at, token.index)));
+    const name = fileNameOf(path);
+    runs.push({ kind: "file", text: name, file: { path, url: downloadUrl(path, profile), name } });
+    at = token.index + token[0].length;
+  }
+  runs.push(...linkRuns(text.slice(at)));
+  return runs;
 };
 
 export const userContent = (
@@ -65,17 +117,11 @@ export const userContent = (
 ): UserContent => {
   const media: UserAttachment[] = [];
   const files: UserAttachment[] = [];
-  const replied = splitReply(message.text);
-  const split = splitElements(unwrapPastes(replied.text));
-  const mentions = withoutMentions(split.text);
+  const parts = userParts(message);
   const images = message.attachments ? [] : (message.images ?? []);
-  const seen: string[] = [];
-  const known = (path: string) => seen.some((other) => other.endsWith(path) || path.endsWith(other));
   let imageIndex = 0;
 
-  for (const path of [...(message.attachments ?? []), ...mentions.paths]) {
-    if (known(path)) continue;
-    seen.push(path);
+  for (const path of parts.paths) {
     const name = fileNameOf(path);
     const url = downloadUrl(path, profile);
     if (previewKindOf(name) === "image") {
@@ -87,20 +133,23 @@ export const userContent = (
   }
 
   return {
-    body: mentions.text.replace(IMAGE_MARKER_RE, "").trim(),
+    body: parts.body,
+    draft: parts.draft,
+    runs: runsOf(parts.draft, profile),
     attachments: [...media, ...files],
-    elements: split.elements,
-    reply: replied.reply,
+    elements: parts.elements,
+    reply: parts.reply,
   };
 };
 
 const CUT_ELEMENT = "<browser-element ";
 
 const promptBody = (text: string) =>
-  withoutMentions(readableText(text).split(CUT_ELEMENT)[0])
+  withoutAttached(readableText(text).split(CUT_ELEMENT)[0])
     .text.split("\n")
     .join(" ")
     .replace(IMAGE_MARKER_RE, "")
+    .replace(TOKEN_RE, shownToken)
     .trim();
 
 export const replyText = (reply: ReplyMark, excerpt: ReplyExcerpt): string =>

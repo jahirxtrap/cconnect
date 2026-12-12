@@ -123,6 +123,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "timestamps", label: "SHOW_TIMESTAMPS", summary: "SHOW_TIMESTAMPS_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
   { id: "elapsed_time", label: "SHOW_ELAPSED_TIME", summary: "SHOW_ELAPSED_TIME_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
   { id: "line_numbers", label: "LINE_NUMBERS", summary: "LINE_NUMBERS_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
+  { id: "external_links", label: "CONFIRM_EXTERNAL_LINKS", summary: "CONFIRM_EXTERNAL_LINKS_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
   { id: "mod_band_handle", label: "MOD_BAND_HANDLE", summary: "MOD_BAND_HANDLE_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
   { id: "chat_files", label: "CHAT_FILES", summary: "CHAT_FILES_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
   { id: "chat_width", label: "CHAT_FULL_WIDTH", summary: "CHAT_FULL_WIDTH_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },

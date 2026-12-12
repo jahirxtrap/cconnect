@@ -53,6 +53,8 @@ const GITIGNORE = ".gitignore";
 export const fileIcon = (name: string): IconSource =>
   name.split("/").pop() === GITIGNORE ? Ban : KIND_ICONS[fileKindOf(name)];
 
+export const FILE_ICONS: IconSource[] = [...new Set([Ban, ...Object.values(KIND_ICONS)])];
+
 export const folderIcon = (path: string, projectKeys: ReadonlySet<string>, uploadDir: string): IconSource => {
   const segments = path.split("/").filter(Boolean);
   const name = segments[segments.length - 1] ?? "";

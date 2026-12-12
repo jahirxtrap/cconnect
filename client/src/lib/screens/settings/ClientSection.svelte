@@ -1,6 +1,7 @@
 <script lang="ts">
   import Clock from "@lucide/svelte/icons/clock";
   import Expand from "@lucide/svelte/icons/expand";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
   import Fullscreen from "@lucide/svelte/icons/fullscreen";
   import UnfoldHorizontal from "@lucide/svelte/icons/unfold-horizontal";
   import Globe from "@lucide/svelte/icons/globe";
@@ -227,6 +228,19 @@
       <CompactSwitch
         checked={settings.codeLineNumbers}
         onCheckedChange={(value) => (settings.codeLineNumbers = value)}
+      />
+    {/snippet}
+  </PreferenceRow>
+  <PreferenceRow
+    icon={ExternalLink}
+    title={t("CONFIRM_EXTERNAL_LINKS")}
+    summary={rowSummary("external_links")}
+    onclick={() => (settings.confirmExternalLinks = !settings.confirmExternalLinks)}
+  >
+    {#snippet trailing()}
+      <CompactSwitch
+        checked={settings.confirmExternalLinks}
+        onCheckedChange={(value) => (settings.confirmExternalLinks = value)}
       />
     {/snippet}
   </PreferenceRow>

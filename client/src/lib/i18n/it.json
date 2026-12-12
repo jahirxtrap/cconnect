@@ -1120,6 +1120,8 @@
   "SHOW_ELAPSED_TIME_SUMMARY": "Mostra nello stato della chat da quanto tempo è al lavoro",
   "LINE_NUMBERS": "Numeri di riga",
   "LINE_NUMBERS_SUMMARY": "Numera le righe quando guardi il contenuto di un file",
+  "CONFIRM_EXTERNAL_LINKS": "Conferma dei link esterni",
+  "CONFIRM_EXTERNAL_LINKS_SUMMARY": "Chiedi prima di aprire un link esterno",
   "MOD_BAND_HANDLE": "Fascia delle mod comprimibile",
   "MOD_BAND_HANDLE_SUMMARY": "Mostra una barra sopra la fascia per nasconderla o mostrarla; senza, lo fa la sua scorciatoia",
   "FONT_SYSTEM": "Sistema",

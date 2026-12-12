@@ -21,6 +21,7 @@
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
+  import { openWebLink } from "$lib/ui/webLink";
   import { defaultKeys, shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import { installOffers } from "$lib/screens/install/installOffers.svelte";
   import { backend, type Profile } from "$lib/services/backend.svelte";
@@ -121,7 +122,7 @@
     else if (server && uri.startsWith(FILE_SCHEME)) void openCliImage(uri, server);
     else {
       const target = URL.parse(uri);
-      if (target && WEB_SCHEMES.has(target.protocol)) externalLink = target.href;
+      if (target && WEB_SCHEMES.has(target.protocol)) openWebLink(target.href, false, (link) => (externalLink = link));
     }
   };
 

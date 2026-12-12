@@ -57,8 +57,8 @@
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
   import { TOOLBAR_GAP_CLASS } from "./toolbarChips";
   import { clipboardFiles } from "$lib/data/pastedFile";
-  import { elementLabel, splitElements } from "$lib/data/pickedElements";
-  import { splitReply } from "$lib/data/replyTo";
+  import { elementLabel } from "$lib/data/pickedElements";
+  import { userParts } from "$lib/data/userContent";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { MENU_LIST_CLASS, MENU_SCROLL_CLASS } from "$lib/ui/menuSurface";
 
@@ -169,11 +169,8 @@
   const ring = $derived(accent ? ringVars(accent) : undefined);
 
   const queueLabel = (item: QueuedMessage) => {
-    const { text, elements: picked } = splitElements(promptLine(splitReply(item.text).text));
-    return (
-      text ||
-      formatList([...picked.map(elementLabel), ...item.attachments.map(fileNameOf)])
-    );
+    const { body, elements: picked, paths } = userParts(item);
+    return promptLine(body) || formatList([...picked.map(elementLabel), ...paths.map(fileNameOf)]);
   };
 
   let field = $state<HTMLTextAreaElement | null>(null);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
+  import { openFilePreview } from "$lib/app/filePreview";
   import type { ChatMessage } from "$lib/data/chatModels";
   import { replyTime } from "$lib/data/replyTo";
   import { shellRunOf } from "$lib/data/shellPrompt";
@@ -14,6 +15,7 @@
   import { CopyFeedback } from "$lib/ui/copyFeedback.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import UserText from "./UserText.svelte";
 
   interface Props {
     message: ChatMessage;
@@ -27,8 +29,10 @@
   const feedback = new CopyFeedback();
 
   const mine = $derived(message.role === "user");
-  const body = $derived(mine ? userContent(message, server()).body : message.text);
-  const prompt = $derived((message.shell ?? shellRunOf(body))?.command ?? body);
+  const content = $derived(mine ? userContent(message, server()) : null);
+  const body = $derived(content?.body ?? message.text);
+  const shell = $derived(message.shell ?? shellRunOf(body));
+  const prompt = $derived(shell?.command ?? body);
 </script>
 
 <CompactDialog
@@ -54,8 +58,13 @@
     <Button onclick={onSeek}>{t("SCROLL_TO_MESSAGE")}</Button>
   {/snippet}
   <CardPanel dense>
-    {#if mine}
-      <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">{prompt}</p>
+    {#if content}
+      <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
+        {#if shell}{prompt}{:else}<UserText
+            runs={content.runs}
+            onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
+          />{/if}
+      </p>
     {:else}
       <MarkdownText text={body} class="selectable" />
     {/if}

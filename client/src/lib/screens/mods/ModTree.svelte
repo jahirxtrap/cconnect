@@ -5,7 +5,6 @@
   import { SvelteSet } from "svelte/reactivity";
   import type { ModChild, ModComponent, ModNode } from "$lib/data/modModels";
   import { t } from "$lib/i18n/index.svelte";
-  import { openExternal } from "$lib/platform";
   import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
   import { FIELD_RING_CLASS } from "$lib/ui/field";
   import { typingOnTouch } from "$lib/ui/keepFocus";
@@ -15,6 +14,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import { openWebLink } from "$lib/ui/webLink";
   import ModClient from "./ModClient.svelte";
   import ModCode from "./ModCode.svelte";
   import { siteGrid } from "./modGrid";
@@ -341,9 +341,7 @@
       class="cursor-pointer wrap-anywhere text-accent underline"
       onclick={(event) => {
         event.preventDefault();
-        if (!href) return;
-        if (chosen(event.currentTarget)) openExternal(href);
-        else externalLink = href;
+        if (href) openWebLink(href, chosen(event.currentTarget), (link) => (externalLink = link));
       }}
       >{#if child.children.length}{@render children(child, { ...ctx, inText: true })}{:else}{prop(child, "label") ??
           href}{/if}</a

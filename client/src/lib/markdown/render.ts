@@ -179,6 +179,8 @@ const cleaned = (flavor: MarkdownFlavor, html: string): string => (flavor === "c
 
 export const renderInline = (markdown: string): string => md.renderInline(markdown);
 
+export const webLinks = (text: string) => md.linkify.match(text) ?? [];
+
 const WIKI_LINK_RE = /\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g;
 
 export const wikiLinks = (markdown: string): string =>
