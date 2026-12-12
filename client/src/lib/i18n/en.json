@@ -1372,6 +1372,8 @@
   "SHOW": "Show",
   "HIDE": "Hide",
   "TRANSFERS_CLOSE_CONFIRM": "Close the transfers? Whatever is in progress stops.",
+  "SAVED_FILE_GONE": "File not found",
+  "SAVED_FILE_GONE_TEXT": "\"{1}\" was moved or deleted.",
   "EXPAND": "Expand",
   "COLLAPSE": "Collapse",
   "CONTEXT_USAGE": "Context usage",

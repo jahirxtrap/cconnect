@@ -1372,6 +1372,8 @@
   "SHOW": "显示",
   "HIDE": "隐藏",
   "TRANSFERS_CLOSE_CONFIRM": "关闭传输？正在进行的内容将停止。",
+  "SAVED_FILE_GONE": "找不到文件",
+  "SAVED_FILE_GONE_TEXT": "“{1}”已被移动或删除。",
   "EXPAND": "展开",
   "COLLAPSE": "折叠",
   "CONTEXT_USAGE": "上下文用量",

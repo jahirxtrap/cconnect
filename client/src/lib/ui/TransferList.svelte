@@ -17,7 +17,10 @@
 
   const open = async ({ saved, url, name }: Transfer) => {
     if (saved instanceof Blob) return openLocalPreview(saved, name);
-    if (saved && (await openSavedFile(saved))) return;
+    if (saved) {
+      if (!(await openSavedFile(saved))) transfers.gone = name;
+      return;
+    }
     if (url) openFilePreview({ url, name, onDelete: null });
   };
 </script>
@@ -51,7 +54,7 @@
       {:else}
         <ArrowDown size={MENU_ICON_SIZE} class="shrink-0 text-on-surface-variant" />
       {/if}
-      <span class="min-w-0 flex-1 truncate text-body-sm {item.status === 'done' ? 'text-on-surface-variant' : ''}">
+      <span class="min-w-0 flex-1 truncate text-body-md {item.status === 'done' ? 'text-on-surface-variant' : ''}">
         {item.name}
       </span>
     </span>
@@ -79,7 +82,9 @@
           label={t("SHOW_IN_FOLDER")}
           class={ROW_ACTION_CLASS}
           data-press="off"
-          onclick={() => void revealSaved(path)}
+          onclick={async () => {
+            if (!(await revealSaved(path))) transfers.gone = item.name;
+          }}
         >
           <FolderOpen />
         </TooltipIconButton>

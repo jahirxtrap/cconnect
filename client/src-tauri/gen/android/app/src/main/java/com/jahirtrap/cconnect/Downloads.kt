@@ -180,6 +180,7 @@ class Downloads(
 
     private fun viewSaved(target: String): Boolean = runCatching {
         val uri = if (target.startsWith("content://")) Uri.parse(target) else sharedUri(File(target))
+        activity.contentResolver.openFileDescriptor(uri, "r")?.close() ?: return false
         view(uri, activity.contentResolver.getType(uri) ?: mimeOf(target))
     }.getOrDefault(false)
 

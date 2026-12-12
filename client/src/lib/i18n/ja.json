@@ -1372,6 +1372,8 @@
   "SHOW": "表示",
   "HIDE": "非表示",
   "TRANSFERS_CLOSE_CONFIRM": "転送を閉じますか？進行中の処理は停止します。",
+  "SAVED_FILE_GONE": "ファイルが見つかりません",
+  "SAVED_FILE_GONE_TEXT": "「{1}」は移動または削除されました。",
   "EXPAND": "展開",
   "COLLAPSE": "折りたたむ",
   "CONTEXT_USAGE": "コンテキスト使用量",

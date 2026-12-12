@@ -1372,6 +1372,8 @@
   "SHOW": "표시",
   "HIDE": "숨기기",
   "TRANSFERS_CLOSE_CONFIRM": "전송을 닫으시겠습니까? 진행 중인 작업이 중지됩니다.",
+  "SAVED_FILE_GONE": "파일을 찾을 수 없음",
+  "SAVED_FILE_GONE_TEXT": "‘{1}’ 파일이 이동되었거나 삭제되었습니다.",
   "EXPAND": "펼치기",
   "COLLAPSE": "접기",
   "CONTEXT_USAGE": "컨텍스트 사용량",

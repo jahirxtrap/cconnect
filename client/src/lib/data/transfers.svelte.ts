@@ -30,6 +30,7 @@ export interface Transfer {
 class TransferManager {
   items = $state<Transfer[]>([]);
   closing = $state(false);
+  gone = $state<string | null>(null);
   readonly peek = new Peek();
 
   #collapsed = $state<boolean>(store.get(COLLAPSED_KEY, false));

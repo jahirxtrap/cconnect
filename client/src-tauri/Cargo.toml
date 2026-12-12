@@ -62,6 +62,7 @@ objc2-foundation = { version = "0.3", features = [
     "NSURL",
     "NSUUID",
 ] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
 objc2-web-kit = { version = "0.3", features = [
     "block2",
     "objc2-app-kit",

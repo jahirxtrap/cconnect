@@ -1371,6 +1371,8 @@
   "SHORTCUT_WINDOW_FULLSCREEN": "Plein écran",
   "SHOW": "Afficher",
   "HIDE": "Masquer",
+  "SAVED_FILE_GONE": "Fichier introuvable",
+  "SAVED_FILE_GONE_TEXT": "« {1} » a été déplacé ou supprimé.",
   "TRANSFERS_CLOSE_CONFIRM": "Fermer les transferts ? Tout ce qui est en cours s’arrête.",
   "EXPAND": "Développer",
   "COLLAPSE": "Réduire",

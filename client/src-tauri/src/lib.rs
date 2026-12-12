@@ -255,6 +255,10 @@ pub fn run() {
             #[cfg(desktop)]
             opened::opened_links,
             #[cfg(desktop)]
+            opened::saved_open,
+            #[cfg(desktop)]
+            opened::saved_reveal,
+            #[cfg(desktop)]
             browser::browser_open,
             #[cfg(desktop)]
             browser::browser_bounds,

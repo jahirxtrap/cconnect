@@ -105,26 +105,17 @@ export const dragSaved = async (path: string) => {
   }
 };
 
-export const openSavedFile = async (saved: string): Promise<boolean> => {
-  const bridge = androidDownloads();
-  if (bridge) return bridge.openSaved(saved);
-  try {
-    const { openPath } = await import("@tauri-apps/plugin-opener");
-    await openPath(saved);
-    return true;
-  } catch {
-    return false;
-  }
+const savedCall = async (command: string, path: string): Promise<boolean> => {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<boolean>(command, { path }).catch(() => false);
 };
 
-export const revealSaved = async (path: string) => {
-  try {
-    const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-    await revealItemInDir(path);
-  } catch {
-    return;
-  }
+export const openSavedFile = async (saved: string): Promise<boolean> => {
+  const bridge = androidDownloads();
+  return bridge ? bridge.openSaved(saved) : savedCall("saved_open", saved);
 };
+
+export const revealSaved = (path: string): Promise<boolean> => savedCall("saved_reveal", path);
 
 type Load = (onProgress: (value: number) => void, signal: AbortSignal) => Promise<Blob | null>;
 

@@ -1372,6 +1372,8 @@
   "SHOW": "Anzeigen",
   "HIDE": "Ausblenden",
   "TRANSFERS_CLOSE_CONFIRM": "Übertragungen schließen? Was gerade läuft, wird beendet.",
+  "SAVED_FILE_GONE": "Datei nicht gefunden",
+  "SAVED_FILE_GONE_TEXT": "„{1}“ wurde verschoben oder gelöscht.",
   "EXPAND": "Ausklappen",
   "COLLAPSE": "Einklappen",
   "CONTEXT_USAGE": "Kontextnutzung",

@@ -42,7 +42,7 @@
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
-  import TransfersCloseConfirm from "$lib/ui/TransfersCloseConfirm.svelte";
+  import TransfersDialogs from "$lib/ui/TransfersDialogs.svelte";
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
   import UndoToast from "$lib/ui/UndoToast.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
@@ -209,7 +209,7 @@
   {#if !desktop.fullBar}
     <TransfersPanel />
   {/if}
-  <TransfersCloseConfirm />
+  <TransfersDialogs />
 
   <UndoToast />
 

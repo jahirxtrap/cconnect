@@ -1372,6 +1372,8 @@
   "SHOW": "Mostrar",
   "HIDE": "Ocultar",
   "TRANSFERS_CLOSE_CONFIRM": "¿Cerrar las transferencias? Se detiene lo que esté en curso.",
+  "SAVED_FILE_GONE": "Archivo no encontrado",
+  "SAVED_FILE_GONE_TEXT": "«{1}» se movió o se eliminó.",
   "EXPAND": "Expandir",
   "COLLAPSE": "Contraer",
   "CONTEXT_USAGE": "Uso del contexto",
