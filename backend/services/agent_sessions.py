@@ -280,7 +280,7 @@ class AgentSession:
         self.rows: list[dict] = []
         self.attached: set[Path] = set()
         self.released = False
-        self.reader = acp_events.UpdateReader(self._share, self._watch)
+        self.reader = acp_events.UpdateReader(self._share, self._watch, lambda: self.project_key)
         self._replaying = False
         self._replayed: list[dict] = []
         self._turn: Optional[list[dict]] = None
@@ -423,10 +423,7 @@ class AgentSession:
             return {"mcpServers": []}
         text = claude_runtime.system_append(self.cwd, self.capabilities, providers.AGENT_SCOPE)
         if self._mcp is None:
-            self._mcp = AgentMcp(
-                {"session_info": lambda: {"cwd": self.cwd, "session_id": self.session_id}, "emit": self._publish},
-                text,
-            )
+            self._mcp = AgentMcp({"session_info": lambda: {"cwd": self.cwd, "session_id": self.session_id}}, text)
             await self._mcp.start()
         http = bool((connection.capabilities.get("mcpCapabilities") or {}).get("http"))
         context: dict = {"mcpServers": [self._mcp.entry(http)]}

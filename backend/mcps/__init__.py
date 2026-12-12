@@ -22,6 +22,7 @@ ALWAYS_LOAD = "anthropic/alwaysLoad"
 _FIRST_SENTENCE = re.compile(r"\s*(.+?[.!?])(?:\s|$)", re.DOTALL)
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 _TOOL_PREFIX = f"mcp__{SERVER}__"
+_NAMED_TOOL = re.compile(rf"{SERVER}(?:__|_|\.|/|: ?| - )([a-z][a-z0-9_]*)", re.IGNORECASE)
 
 
 def _tool_name(tool: Any) -> str:
@@ -61,6 +62,28 @@ def terminal_markdown(tool: str, args: dict, result: str, project_key: str) -> O
     """A tool call as the Markdown a terminal draws, or None to leave the CLI's own."""
     definition = _own(tool)
     return definition.terminal(args, result, project_key) if definition is not None and definition.terminal is not None else None
+
+
+def handed_files(tool: str, args: dict, result: str, project_key: str) -> list[dict]:
+    """The files a call of this tool that ran handed the user, shown as the chat's shared files block."""
+    definition = _own(tool)
+    return definition.files(args, result, project_key) if definition is not None and definition.files is not None else []
+
+
+def files_only(tool: str) -> bool:
+    """Whether a call of this tool shows only as the files it handed over, with no row of its own."""
+    definition = _own(tool)
+    return definition is not None and definition.files_only
+
+
+def named_tool(*labels: Any) -> Optional[str]:
+    """The full name of the cconnect tool any of these labels names, as an agent titles a call."""
+    tools = _definitions()
+    for label in labels:
+        found = _NAMED_TOOL.search(label) if isinstance(label, str) else None
+        if found and found.group(1).lower() in tools:
+            return f"{_TOOL_PREFIX}{found.group(1).lower()}"
+    return None
 
 
 def standalone(tool: str) -> bool:

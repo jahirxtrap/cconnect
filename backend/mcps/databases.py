@@ -18,7 +18,6 @@ QUERY = "db_query"
 EXECUTE = "db_execute"
 MANAGE = "db_manage"
 QUERY_TOOLS = (f"mcp__{SERVER}__{QUERY}", f"mcp__{SERVER}__{EXECUTE}")
-MANAGE_TOOL = f"mcp__{SERVER}__{MANAGE}"
 DEFAULT_LIMIT = 50
 CELL_CHARS = 200
 NULL = "\\N"
@@ -104,6 +103,11 @@ DB_EXECUTE = Definition(
     standalone=DB_QUERY.standalone,
 )
 
+def _files(args: dict, result: str, project_key: str) -> list[dict]:
+    match = EXPORTED.search(result or "") if args.get("action") == EXPORT else None
+    return listing({"paths": [match.group(1)]}, project_key) if match else []
+
+
 DB_MANAGE = Definition(
     MANAGE,
     "Manage the user's Databases panel: its connections, the drivers on the server and the database files it opens."
@@ -155,6 +159,7 @@ DB_MANAGE = Definition(
         },
         "required": ["action"],
     },
+    files=_files,
 )
 
 FIELDS = tuple(name for name in databases.FIELDS if name in DB_MANAGE.schema["properties"])
@@ -401,13 +406,6 @@ def result_view(tool_name: str, text: str, raw: Any) -> dict:
         {**{key: value for key, value in item.items() if key != "index"}, "effect": known[item["index"] - 1] if 0 < item["index"] <= len(known) else None}
         for item in found
     ]}
-
-
-def exported(tool_name: str, raw: Any, text: str, project_key: str) -> list[dict]:
-    if tool_name != MANAGE_TOOL or not isinstance(raw, dict) or raw.get("action") != EXPORT:
-        return []
-    match = EXPORTED.search(text or "")
-    return listing({"paths": [match.group(1)]}, project_key) if match else []
 
 
 def _target(entry: dict) -> str:

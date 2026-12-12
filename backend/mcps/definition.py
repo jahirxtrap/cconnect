@@ -12,6 +12,8 @@ class Definition:
     eager: bool = False
     guide: bool = False
     terminal: Optional[Callable[[dict, str, str], Optional[str]]] = None
+    files: Optional[Callable[[dict, str, str], list[dict]]] = None
+    files_only: bool = False
     standalone: bool = False
 
     def __call__(self, handler: Callable[[dict], Awaitable[dict]]) -> SdkMcpTool:

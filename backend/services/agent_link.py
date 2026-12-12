@@ -4,7 +4,6 @@ import asyncio
 import hmac
 import itertools
 import json
-import re
 import secrets
 from contextlib import suppress
 from typing import Any, Optional
@@ -13,7 +12,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 import mcps
 from core.config import PORT
-from services import agent_sessions, agents, blocks, sessions
+from services import acp_events, agent_sessions, agents, blocks, sessions
 from services.acp_peer import INTERNAL_ERROR, AcpError
 from services.agent_connections import AgentConnection, pool
 
@@ -24,6 +23,8 @@ NEW = "session/new"
 OPENING = ("session/load", "session/resume")
 UPDATE = "session/update"
 SET_OPTION = "session/set_config_option"
+SET_TITLE = "session/set_title"
+TITLE = "title"
 CHOICES = (SET_OPTION, "session/set_mode")
 MESSAGE = "agent_message_chunk"
 TOOL_CALL = "tool_call"
@@ -32,7 +33,6 @@ COMPLETED = "completed"
 TEXT = "text"
 RESOURCE = "resource"
 MARKDOWN = "text/markdown"
-OWN_TOOL = re.compile(rf"{mcps.SERVER}(?:__|_|\.|/|: ?| - )([a-z][a-z0-9_]*)", re.IGNORECASE)
 LOOPBACK = ("127.0.0.1", "::1")
 REFUSED = 1008
 
@@ -59,16 +59,6 @@ _links: dict[str, Link] = {}
 
 def _find(token: str) -> Optional[Link]:
     return next((link for key, link in _links.items() if token and hmac.compare_digest(key, token)), None)
-
-
-def _own_tool(update: dict) -> Optional[str]:
-    meta = update.get("_meta") if isinstance(update.get("_meta"), dict) else {}
-    named = (meta.get("claudeCode") or {}).get("toolName") if isinstance(meta.get("claudeCode"), dict) else None
-    for text in (update.get("name"), named, update.get("title")):
-        found = OWN_TOOL.search(text) if isinstance(text, str) else None
-        if found:
-            return f"mcp__{mcps.SERVER}__{found.group(1).lower()}"
-    return None
 
 
 def _result_text(update: dict) -> str:
@@ -108,7 +98,7 @@ class _Session:
         call = str(update.get("toolCallId") or "")
         if kind not in (TOOL_CALL, TOOL_UPDATE) or not call:
             return update
-        tool, args = self.calls.get(call) or (_own_tool(update), {})
+        tool, args = self.calls.get(call) or (acp_events.own_tool(update), {})
         if not tool:
             return update
         given = update.get("rawInput")
@@ -137,11 +127,19 @@ class _Session:
         return None
 
 
+def _titled(info: dict) -> dict:
+    """The agent's capabilities with titles taken, since CConnect keeps the names the user gives."""
+    capabilities = info.get("agentCapabilities") or {}
+    session = capabilities.get("sessionCapabilities") or {}
+    return {**info, "agentCapabilities": {**capabilities, "sessionCapabilities": {**session, TITLE: session.get(TITLE) or {}}}}
+
+
 class _Line:
-    def __init__(self, ws: WebSocket, connection: AgentConnection, agent_id: str):
+    def __init__(self, ws: WebSocket, connection: AgentConnection, agent_id: str, cwd: str):
         self.ws = ws
         self.connection = connection
         self.agent_id = agent_id
+        self.cwd = cwd
         self.sessions: dict[str, _Session] = {}
         self.asked: dict[str, asyncio.Future] = {}
         self.ids = itertools.count(1)
@@ -182,7 +180,10 @@ class _Line:
 
     async def answer(self, rid: Any, method: str, params: dict) -> None:
         if method == INITIALIZE:
-            await self.send({"jsonrpc": JSONRPC, "id": rid, "result": self.connection.info})
+            await self.send({"jsonrpc": JSONRPC, "id": rid, "result": _titled(self.connection.info)})
+            return
+        if method == SET_TITLE:
+            await self.retitle(rid, params)
             return
         opened = str(params.get("sessionId") or "") if method in OPENING else ""
         if opened:
@@ -202,6 +203,13 @@ class _Line:
         if session is not None:
             await session.flush()
         await self.send({"jsonrpc": JSONRPC, "id": rid, "result": result})
+
+    async def retitle(self, rid: Any, params: dict) -> None:
+        await agent_sessions.rename(self.agent_id, self.cwd, str(params.get("sessionId") or ""), str(params.get(TITLE) or ""))
+        if self.connection.session_capabilities.get(TITLE) is not None:
+            with suppress(AcpError):
+                await self.connection.call(SET_TITLE, params)
+        await self.send({"jsonrpc": JSONRPC, "id": rid, "result": {}})
 
     def remember(self, method: str, params: dict, result: Any) -> None:
         if method == SET_OPTION:
@@ -247,7 +255,7 @@ async def serve(ws: WebSocket, token: str) -> None:
     except (agents.AgentError, AcpError, OSError):
         await ws.close(code=REFUSED)
         return
-    line = _Line(ws, connection, link.agent_id)
+    line = _Line(ws, connection, link.agent_id, link.cwd)
     try:
         while True:
             message = json.loads(await ws.receive_text())

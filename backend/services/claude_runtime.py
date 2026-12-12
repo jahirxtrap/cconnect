@@ -15,10 +15,9 @@ from loguru import logger
 
 from core import cli_manager, paths
 from core.config import SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
-from mcps import build_cconnect_server, needs_key, standalone, tool_guides
+from mcps import build_cconnect_server, files_only, needs_key, standalone, tool_guides
 from mcps import databases as database_tools
 from mcps.media import block_types, single_media
-from mcps.packs import TOOL as PACKS_TOOL
 from mcps.shared_files import TOOL as SHARE_TOOL
 from services import claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
@@ -27,7 +26,6 @@ from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSIO
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _MCP_PREFIX = "mcp__"
 _SHARE_RULE = f"{_MCP_PREFIX}cconnect__{SHARE_TOOL}"
-_PACKS_RULE = f"{_MCP_PREFIX}cconnect__{PACKS_TOOL}"
 
 _MAX_CLI_MESSAGE_BYTES = 32 * 1024 * 1024
 _RESTARTING_CLI_SETTINGS = ("output_style", "instruction_files", "todo_tools", "code_mode")
@@ -561,7 +559,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                             "path": event.get("path"), "label": True, **_notebook_cell(name, raw_input),
                         }
                     events.append(event)
-            elif name == _SHARE_RULE:
+            elif files_only(name):
                 bid = getattr(block, "id", None)
                 if bid:
                     hidden.add(bid)

@@ -1,5 +1,7 @@
 import json
+import os
 import queue
+import subprocess
 import sys
 import threading
 import urllib.request
@@ -23,6 +25,10 @@ HOOK_TIMEOUT = 5
 
 with open(sys.argv[1], encoding="utf-8") as source:
     spec = json.load(source)
+
+if len(sys.argv) > 2:
+    login = spec["login"]
+    sys.exit(subprocess.run([*login["argv"], *sys.argv[2:]], env={**os.environ, **login["env"]}).returncode)
 
 agent = connect(spec["link"], max_size=None)
 

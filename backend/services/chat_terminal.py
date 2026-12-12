@@ -40,6 +40,7 @@ from services import (
     providers,
     sessions,
     settings_store,
+    shared,
     terminal,
 )
 from services.agent_mcp import NAME, AgentMcp
@@ -608,8 +609,13 @@ async def open_agent(
     held = terminal.for_chat(session, agent_id)
     if held is not None:
         return {**terminal.meta(held), "session": session}
-    if agents.usable(agent_id) is None:
+    usable = agents.usable(agent_id)
+    if usable is None:
         raise ValueError("this agent is not available")
+    try:
+        login = {"argv": agents.launch(usable)[0], "env": {**usable["env"], **usable["user_env"]}}
+    except agents.AgentError as exc:
+        raise ValueError(str(exc)) from None
     client = _terminal_client()
     if client is None:
         raise ValueError(f"{TERMINAL_CLIENT} is not installed")
@@ -635,6 +641,7 @@ async def open_agent(
         "meta": agent_sessions.session_meta(),
         "hook": f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}",
         "kept": KEPT,
+        "login": login,
     }
     theme = cli_settings.theme()
     mode = agent_sessions.wanted_mode(permission_mode)
@@ -644,6 +651,7 @@ async def open_agent(
         *(["--resume", session] if session else []),
         *(["--name", name] if name else []),
         SCREEN_FLAGS.get(screen, SCREEN_FLAGS[FULLSCREEN]),
+        "--allow-dir", str(shared.project_dir(sessions.project_key_for(cwd))),
         *(["--theme", theme] if theme and theme != AUTO_THEME else []),
         *(["--mode", mode] if mode else []),
         *[part for option, value in remembered.items() for part in ("--option", f"{option}={value}")],

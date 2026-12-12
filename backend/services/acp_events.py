@@ -5,8 +5,10 @@ import hashlib
 import json
 from typing import Any, Awaitable, Callable, Optional
 
+import mcps
+from mcps import databases as database_tools
 from services import diffs
-from services.claude_runtime import _format_tool_input
+from services.claude_runtime import _format_tool_input, _tool_naming
 
 TOOL_NAMES = {
     "read": "Read",
@@ -29,6 +31,17 @@ PERMISSION_IDS = {"allow_once": "allow", "allow_always": "allow_always", "reject
 
 Share = Callable[[bytes, str, str], Awaitable[Optional[dict]]]
 Watch = Callable[[str, str], None]
+
+
+def _tool_names(update: dict) -> list[str]:
+    meta = update.get("_meta") if isinstance(update.get("_meta"), dict) else {}
+    named = [value.get("toolName") for value in meta.values() if isinstance(value, dict)]
+    return [name for name in (update.get("name"), *named) if isinstance(name, str) and name]
+
+
+def own_tool(update: dict) -> Optional[str]:
+    """The cconnect tool an agent's call runs, whatever name, title or metadata the agent gives it."""
+    return mcps.named_tool(*_tool_names(update), update.get("title"))
 
 
 def _located(locations: Any) -> list[str]:
@@ -63,9 +76,10 @@ def _raw_output(record: dict) -> str:
 
 
 class UpdateReader:
-    def __init__(self, share: Share, watch: Watch):
+    def __init__(self, share: Share, watch: Watch, project: Callable[[], str]):
         self._share = share
         self._watch = watch
+        self._project = project
         self.tools: dict[str, dict] = {}
         self._diffs: set[str] = set()
         self._summaries: dict[str, list[str]] = {}
@@ -134,6 +148,7 @@ class UpdateReader:
             "id": ident,
             "kind": "other",
             "name": None,
+            "own": None,
             "title": "",
             "status": "pending",
             "content": [],
@@ -145,9 +160,10 @@ class UpdateReader:
             "done": False,
             "terminals": set(),
         })
-        for field in ("kind", "name", "title", "status"):
+        for field in ("kind", "title", "status"):
             if update.get(field):
                 record[field] = update[field]
+        record["name"] = record["name"] or next(iter(_tool_names(update)), None)
         for field in ("content", "locations"):
             if isinstance(update.get(field), list):
                 record[field] = [item for item in update[field] if isinstance(item, dict)]
@@ -155,6 +171,7 @@ class UpdateReader:
             record["raw_input"] = update["rawInput"]
         if update.get("rawOutput") is not None:
             record["raw_output"] = update["rawOutput"]
+        record["own"] = record["own"] or own_tool(update)
         return record
 
     async def _output(self, record: dict) -> tuple[str, list[dict]]:
@@ -179,24 +196,36 @@ class UpdateReader:
             elif item.get("type") == "terminal" and item.get("terminalId") and item["terminalId"] not in record["terminals"]:
                 record["terminals"].add(item["terminalId"])
                 self._watch(record["id"], item["terminalId"])
+        own = record["own"]
+        args = record["raw_input"] if isinstance(record["raw_input"], dict) else {}
+        row = not (own and mcps.files_only(own))
         finished = record["status"] in FINISHED
         waiting = record["kind"] in DEFERRED_KINDS and not finished
         if not record["file"] and not record["shown"] and not waiting:
             record["shown"] = True
-            events.append({
-                "type": "tool_use",
-                "id": record["id"],
-                "name": TOOL_NAMES.get(record["kind"]) or record["name"],
-                "mcp": False,
-                "input": tool_input(record["title"], record["raw_input"], record["kind"], record["locations"]),
-            })
+            if own and row:
+                events.append({"type": "tool_use", "id": record["id"], **_tool_naming(own), "input": _format_tool_input(args), **database_tools.query_view(own, args)})
+            elif row:
+                named = bool(record["name"] and args)
+                naming = _tool_naming(record["name"]) if record["name"] else {"name": TOOL_NAMES.get(record["kind"]), "mcp": False}
+                events.append({
+                    "type": "tool_use",
+                    "id": record["id"],
+                    **naming,
+                    "input": _format_tool_input(args) if named else tool_input(record["title"], record["raw_input"], record["kind"], record["locations"]),
+                })
         if finished and not record["done"]:
             record["done"] = True
             failed = {"is_error": True} if record["status"] == TOOL_FAILED else {}
             if not record["file"] and not record["terminals"]:
                 text, media = await self._output(record)
-                events.append({"type": "tool_result", "tool_use_id": record["id"], "content": text, **failed})
-                events.extend(media)
+                if row:
+                    view = database_tools.result_view(own, text, args) if own else {}
+                    events.append({"type": "tool_result", "tool_use_id": record["id"], "content": text, **failed, **view})
+                    events.extend(media)
+                handed = mcps.handed_files(own, args, text, self._project()) if own and not failed else []
+                if handed:
+                    events.append({"type": "shared", "files": handed, "id": record["id"]})
             elif failed:
                 events.append({"type": "tool_result", "tool_use_id": record["id"], **failed})
         return events
@@ -209,7 +238,7 @@ class UpdateReader:
         if not path or key in self._diffs:
             return []
         self._diffs.add(key)
-        return [self.file_change(record["id"] if index == 0 else f"{record['id']}-{index}", TOOL_NAMES.get(record["kind"]) or TOOL_NAMES["edit"], path, item.get("oldText") or "", new)]
+        return [self.file_change(record["id"] if index == 0 else f"{record['id']}-{index}", record["name"] or TOOL_NAMES.get(record["kind"]) or TOOL_NAMES["edit"], path, item.get("oldText") or "", new)]
 
     def file_change(self, ident: str, name: str, path: str, old: str, new: str) -> dict:
         return {"type": "file_change", "id": ident, "name": name, "path": path, "diff_lines": diffs.classify(diffs.unified(old, new, path))}
@@ -259,7 +288,7 @@ def permission(params: dict, tools: dict[str, dict]) -> dict:
     ]
     return {
         "kind": "permission",
-        "tool_name": TOOL_NAMES.get(kind) or call.get("name") or record.get("name") or title,
+        "tool_name": next(iter(_tool_names(call)), None) or record.get("name") or TOOL_NAMES.get(kind) or title,
         "tool_kind": kind,
         "tool_use_id": call.get("toolCallId"),
         "input": "\n".join([title, *previews]) if previews else tool_input(title, raw, kind, locations),

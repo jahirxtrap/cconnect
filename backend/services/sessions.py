@@ -2260,8 +2260,9 @@ def _normalize(
                 if item:
                     messages.append(item)
             elif btype == "tool_use":
-                from mcps import databases as database_tools, packs as packs_tool, shared_files
-                from services.claude_runtime import _FILE_EDIT_TOOLS, _PACKS_RULE, _SHARE_RULE, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _format_tool_input, _notebook_cell, _shown_result, _tool_naming
+                import mcps
+                from mcps import databases as database_tools
+                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _format_tool_input, _notebook_cell, _shown_result, _tool_naming
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
@@ -2378,10 +2379,15 @@ def _normalize(
                     if isinstance(bid, str):
                         hidden_ids.add(bid)
                     continue
-                if name == _SHARE_RULE and isinstance(inp, dict):
+                ran = _ran(bid, tool_result_by_id, tool_errors)
+                handed = (
+                    mcps.handed_files(name, inp, _flatten_result_content(tool_result_by_id.get(bid or "")), project_key)
+                    if ran and isinstance(inp, dict)
+                    else []
+                )
+                if mcps.files_only(name):
                     if isinstance(bid, str):
                         hidden_ids.add(bid)
-                    handed = shared_files.listing(inp, project_key) if _ran(bid, tool_result_by_id, tool_errors) else []
                     if handed:
                         messages.append({"type": "shared", "files": handed, "id": bid})
                     continue
@@ -2406,13 +2412,6 @@ def _normalize(
                             **extra,
                         })
                         continue
-                pack_id = str(inp.get("id") or "").strip() if isinstance(inp, dict) else ""
-                exported = (
-                    name == _PACKS_RULE
-                    and inp.get("action") == "export"
-                    and pack_id
-                    and _ran(bid, tool_result_by_id, tool_errors)
-                )
                 shown = database_tools.tool_mode(name, vis["tool_use"])
                 if shown == "off":
                     _working(messages, vis)
@@ -2432,11 +2431,8 @@ def _normalize(
                     if tool_media.get(bid or ""):
                         ev["result_media"] = tool_media[bid or ""]
                     messages.append(ev)
-                if exported:
-                    messages.append({"type": "shared", "files": packs_tool.exported(pack_id, project_key)})
-                handed_export = database_tools.exported(name, inp, _flatten_result_content(tool_result_by_id.get(bid or "")), project_key)
-                if handed_export:
-                    messages.append({"type": "shared", "files": handed_export})
+                if handed:
+                    messages.append({"type": "shared", "files": handed})
         if user_images:
             messages.append({"type": "text", "role": role, "text": "", "images": user_images})
     return (_working_blocks(messages) if vis.get("simple") else messages), calls, earlier

@@ -13,6 +13,11 @@ ACTIONS = ["guide", "save", "list", "remove", "export"]
 
 _EFFECTS = ", ".join(f"{name} {limits['min']}-{limits['max']}" for name, limits in SCHEMA["backgroundEffects"].items())
 
+
+def _files(args: dict, _result: str, project_key: str) -> list[dict]:
+    pack_id = str(args.get("id") or "").strip()
+    return exported(pack_id, project_key) if args.get("action") == "export" and pack_id else []
+
 PACKS = Definition(
     TOOL,
     "Make and manage CConnect packs: themes, syntax highlighting, terminal colors, accent colors, fonts and chat "
@@ -30,6 +35,7 @@ PACKS = Definition(
         },
         "required": ["action"],
     },
+    files=_files,
 )
 
 _EXAMPLE = {

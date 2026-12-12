@@ -19,6 +19,10 @@ def _terminal(args: dict, result: str, project_key: str) -> Optional[str]:
     return ", ".join(f"[{name}]({url})" for name, url in found) or None
 
 
+def _files(args: dict, _result: str, project_key: str) -> list[dict]:
+    return listing(args, project_key)
+
+
 SHARE_FILES = Definition(
     TOOL,
     "Give the user a file to download. Write the file wherever you are working, pass its "
@@ -52,6 +56,8 @@ SHARE_FILES = Definition(
     },
     eager=True,
     terminal=_terminal,
+    files=_files,
+    files_only=True,
     standalone=True,
 )
 
