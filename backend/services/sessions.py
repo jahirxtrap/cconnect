@@ -36,6 +36,8 @@ _SHELL_INPUT = "<bash-input>"
 _SHELL_OUTPUT = "<bash-stdout>"
 _SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 _COMPACT_MARK = b'"compact_boundary"'
+OWNER_ENTRY = "session-owner"
+_OWNER_MARK = f'"type":"{OWNER_ENTRY}"'.encode()
 _INTERRUPT_RE = re.compile(r"^\[Request interrupted by user")
 _REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 
@@ -237,7 +239,8 @@ def _closed_span(path: Path, until: str) -> Optional[tuple[int, int]]:
     return (marks[at - 1][0] if at else 0), marks[at][0]
 
 
-def _last_compact_offset(path: Path, block: int = 1 << 20) -> int:
+def _last_mark_offset(path: Path, mark: bytes, block: int = 1 << 20) -> Optional[int]:
+    """Where the last line holding `mark` starts, read backwards from the end of the file."""
     try:
         size = path.stat().st_size
         with path.open("rb") as fh:
@@ -248,14 +251,34 @@ def _last_compact_offset(path: Path, block: int = 1 << 20) -> int:
                 pos -= step
                 fh.seek(pos)
                 chunk = fh.read(step) + tail
-                found = chunk.rfind(_COMPACT_MARK)
+                found = chunk.rfind(mark)
                 if found != -1:
                     start = chunk.rfind(b"\n", 0, found)
                     return pos + start + 1 if start != -1 else pos
-                tail = chunk[: len(_COMPACT_MARK)]
+                tail = chunk[: len(mark)]
     except OSError:
-        return 0
-    return 0
+        return None
+    return None
+
+
+def _last_compact_offset(path: Path, block: int = 1 << 20) -> int:
+    return _last_mark_offset(path, _COMPACT_MARK, block) or 0
+
+
+def claim(session_id: str, owner: dict[str, str]) -> None:
+    """Record the account a terminal resumes a chat with as its owner, so Claude Code does not ask."""
+    file = newest_copy(session_id)
+    start = _last_mark_offset(file, _OWNER_MARK) if file is not None else None
+    if file is None or start is None:
+        return
+    with file.open("rb") as fh:
+        fh.seek(start)
+        last = _parse(fh.readline()) or {}
+    if all(last.get(key) == value for key, value in owner.items()):
+        return
+    entry = {"type": OWNER_ENTRY, **owner, "sessionId": session_id}
+    with file.open("ab") as fh:
+        fh.write(json.dumps(entry, separators=(",", ":")).encode("utf-8") + b"\n")
 
 
 def transcript_stamp(project_key: str, session_id: str) -> Optional[tuple[int, int]]:

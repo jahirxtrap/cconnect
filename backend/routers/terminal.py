@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from fastapi import APIRouter, Body, Header, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from core.access import key_matches
 from core.responses import api_response, file_response
@@ -103,9 +103,41 @@ async def chat_tool(token: str, body: dict = Body(default={})):
     return PlainTextResponse(markdown) if markdown else api_response(status=404)
 
 
+def _client(request: Request) -> tuple[str, int]:
+    return (request.client.host, request.client.port) if request.client else ("", 0)
+
+
+@router.get(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.GENERATION_PATH}")
+async def chat_generation(token: str, request: Request):
+    info = chat_terminal.generation_of(token, _client(request))
+    return api_response(data=info) if info is not None else api_response(status=404)
+
+
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.GENERATION_PATH}")
+async def chat_retune(token: str, request: Request, body: dict = Body(default={})):
+    account, yolo = body.get("account"), body.get("yolo")
+    try:
+        done = chat_terminal.retune(token, _client(request), str(account) if account else None, yolo if isinstance(yolo, bool) else None)
+    except ValueError as exc:
+        return api_response(status=400, message=str(exc))
+    return api_response(status={None: 404, False: 403}.get(done, 200))
+
+
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.ASK_PATH}")
+async def chat_ask(token: str, request: Request, body: dict = Body(default={})):
+    answer = chat_terminal.ask(token, _client(request), str(body.get("question") or ""))
+    return StreamingResponse(answer, media_type="application/x-ndjson") if answer is not None else api_response(status=404)
+
+
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.GUARD_PATH}")
+async def chat_guard(token: str, body: dict = Body(default={})):
+    decision = await chat_terminal.guard(token, body)
+    return JSONResponse(decision) if decision is not None else api_response(status=404)
+
+
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}")
-async def chat_hook(token: str, body: dict = Body(default={})):
-    return api_response() if chat_terminal.hook_event(token, body) else api_response(status=404)
+async def chat_hook(token: str, request: Request, body: dict = Body(default={})):
+    return api_response() if chat_terminal.hook_event(token, body, _client(request)) else api_response(status=404)
 
 
 @router.delete("/terminal/sessions/{session_id}")

@@ -43,6 +43,7 @@ _IDENTITY_FILE = ".claude.json"
 _BUNDLE_FILES = (CREDENTIALS_FILE, _IDENTITY_FILE, _META_FILE)
 _AUTH_STATUS_TIMEOUT = 20
 _IDENTITY_KEYS = ("oauthAccount", "userID")
+OWNER_KEYS = ("accountUuid", "organizationUuid")
 _EMAIL_KEY = "emailAddress"
 _PLAN_KEY = "planDisplayName"
 
@@ -469,6 +470,14 @@ def signed_in_as(account_id: Optional[str]) -> dict[str, Optional[str]]:
         name: value if isinstance(value, str) and value.strip() else None
         for name, value in (("email", fields.get(_EMAIL_KEY)), ("plan", fields.get(_PLAN_KEY)))
     }
+
+
+def owner(account_id: Optional[str]) -> Optional[dict[str, str]]:
+    """The account and organization ids Claude Code writes as a session's owner for this account."""
+    account = _identity(account_id).get("oauthAccount")
+    fields = account if isinstance(account, dict) else {}
+    found = {key: fields.get(key) for key in OWNER_KEYS}
+    return found if all(isinstance(value, str) and value for value in found.values()) else None
 
 
 def plan_name(account_id: Optional[str]) -> Optional[str]:

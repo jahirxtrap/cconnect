@@ -1,5 +1,6 @@
 import { NO_LINK, type TerminalHooks, type TerminalLink } from "$lib/data/terminalLink";
 import { backend, socketUrlOf, type Profile } from "./backend.svelte";
+import { generationOf } from "./chatSocket";
 
 export const localLink = (
   sessionId: string,
@@ -33,13 +34,14 @@ export const localLink = (
       hooks.onData(new Uint8Array(event.data as ArrayBuffer));
       return;
     }
-    let payload: { type?: string; session?: string | null };
+    let payload: { type?: string; session?: string | null; reopen?: boolean } & Parameters<typeof generationOf>[0];
     try {
-      payload = JSON.parse(event.data) as { type?: string; session?: string | null };
+      payload = JSON.parse(event.data) as typeof payload;
     } catch {
       return;
     }
     if (payload.session && (payload.type === "attached" || payload.type === "session")) hooks.onSession?.(payload.session);
+    if (payload.type === "generation") hooks.onGeneration?.({ ...generationOf(payload), reopen: payload.reopen === true });
     if (payload.type === "attached") {
       attached = true;
       hooks.onStatus("connected");

@@ -1759,7 +1759,7 @@ export class ChatState {
     if (!this.agent && account && account !== this.effectiveAccount) this.#storeAccount(account);
   }
 
-  #adoptGeneration({ account, model, effort, ultracode, permissionMode }: Generation) {
+  adoptGeneration({ account, model, effort, ultracode, permissionMode }: Generation) {
     if (this.agent) return;
     const kept = (field: SyncedField, value: string | null, current: string): value is string =>
       !!value && value !== current && !this.#unsent.has(field);
@@ -2895,7 +2895,7 @@ export class ChatState {
           };
         }
         this.#applyQueueSnapshot(event.queued);
-        this.#adoptGeneration(event);
+        this.adoptGeneration(event);
         this.#sendUnsent();
         void this.refreshServerInfo();
         this.#pumpQueue();
@@ -3161,7 +3161,7 @@ export class ChatState {
         if (isBusyActivity(event.state)) this.#adoptAccount(event.account);
         break;
       case "generation":
-        this.#adoptGeneration(event);
+        this.adoptGeneration(event);
         break;
       case "agent_state":
         this.agentState = event.state;

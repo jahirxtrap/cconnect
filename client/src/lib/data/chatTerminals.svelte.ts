@@ -13,7 +13,7 @@ import { isBusyActivity } from "./models";
 import { restoredTabs } from "./restoredTabs";
 import { securityKeys } from "./securityKeys.svelte";
 import { settings } from "./settings.svelte";
-import type { TerminalConnector, TerminalStatus } from "./terminalLink";
+import type { TerminalConnector, TerminalGeneration, TerminalStatus } from "./terminalLink";
 
 export interface ChatTerminal {
   info: ChatTerminalInfo;
@@ -50,6 +50,7 @@ class ChatTerminals {
   #linked = new Set<string>();
   #activities = new Map<string, string | null>();
   #patient = new Map<string, string | null>();
+  #reopening = new Set<string>();
 
   of(tabId: string): ChatTerminal | null {
     return this.#held[tabId] ?? null;
@@ -117,7 +118,18 @@ class ChatTerminals {
         agent,
         profile,
         connect: (hooks, width, height) =>
-          localLink(info.id, key, { ...hooks, onSession: (session) => this.#learned(tabId, info.id, session) }, width, height, profile),
+          localLink(
+            info.id,
+            key,
+            {
+              ...hooks,
+              onSession: (session) => this.#learned(tabId, info.id, session),
+              onGeneration: (generation) => this.#tuned(tabId, info.id, chat, generation),
+            },
+            width,
+            height,
+            profile,
+          ),
         upload: (file) => uploadForTerminal(file, profile, chat.uploadDir),
       },
     };
@@ -128,6 +140,20 @@ class ChatTerminals {
     if (held && held.info.id === terminalId && held.info.session !== session) {
       this.#held = { ...this.#held, [tabId]: { ...held, info: { ...held.info, session } } };
     }
+  }
+
+  #tuned(tabId: string, terminalId: string, chat: ChatState, { reopen, ...generation }: TerminalGeneration) {
+    chat.adoptGeneration(generation);
+    if (reopen) void this.#reopen(tabId, terminalId);
+  }
+
+  async #reopen(tabId: string, terminalId: string) {
+    const held = this.#held[tabId];
+    if (!held || held.info.id !== terminalId || this.#reopening.has(tabId)) return;
+    this.#reopening.add(tabId);
+    await closeTerminal(terminalId, held.profile);
+    this.#reopening.delete(tabId);
+    if (this.#held[tabId]?.info.id === terminalId) this.#forget(tabId);
   }
 
   serves(tabId: string, session: string | null, agent: string | null) {
@@ -173,6 +199,7 @@ class ChatTerminals {
   }
 
   report(tabId: string, status: TerminalStatus) {
+    if (this.#reopening.has(tabId)) return;
     const held = this.#held[tabId];
     if (status === "connected") this.#linked.add(tabId);
     else if (status === "closed") this.#stop(tabId, "ended");

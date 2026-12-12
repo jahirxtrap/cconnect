@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import secrets
@@ -14,14 +15,15 @@ import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable, Optional
+from typing import AsyncIterator, Callable, Optional
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 import mcps
 from core import cli_manager, paths
-from core.config import PORT, YOLO_MODE
+from core.config import BYPASS_MODE, FALLBACK_PERMISSION_MODE, PORT, YOLO_MODE, permission_modes, resolve_permission_mode
 from services import (
+    accounts,
     agent_link,
     agent_sessions,
     agents,
@@ -29,6 +31,7 @@ from services import (
     blocks,
     chat_list,
     claude_runtime,
+    cli_info,
     cli_settings,
     files,
     live_sessions,
@@ -36,6 +39,7 @@ from services import (
     persistent_sessions,
     providers,
     sessions,
+    settings_store,
     terminal,
 )
 from services.agent_mcp import NAME, AgentMcp
@@ -70,11 +74,19 @@ BLOCK_ENV = "CCONNECT_BLOCK_URL"
 BLOCK_PATH = "block"
 TOOL_ENV = "CCONNECT_TOOL_URL"
 TOOL_PATH = "tool"
+GENERATION_ENV = "CCONNECT_GENERATION_URL"
+GENERATION_PATH = "generation"
+GUARD_PATH = "guard"
+ASK_ENV = "CCONNECT_ASK_URL"
+ASK_PATH = "ask"
+MODEL_HOOK = "PostModelSwitch"
+PICKED_MODEL = ("command", "picker")
 KEPT = (
     "This chat is open in CConnect, which gives each chat its own tab: "
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
 )
 PERMISSION_HOOK = "PermissionRequest"
+GUARD_EVENT = "PreToolUse"
 _HOOKED: dict[str, Optional[str]] = {
     "UserPromptSubmit": None,
     "PostToolUse": None,
@@ -83,6 +95,7 @@ _HOOKED: dict[str, Optional[str]] = {
     PERMISSION_HOOK: None,
     "Stop": None,
     "StopFailure": None,
+    MODEL_HOOK: None,
 }
 _STATES: dict[str, tuple[str, Optional[str]]] = {
     "UserPromptSubmit": (WORKING, None),
@@ -119,6 +132,32 @@ class _Chat:
         self.idle_at = time.monotonic()
         self.changed = asyncio.Event()
         self._busy_title = False
+        self.account: Optional[str] = None
+        self.yolo = False
+        self.tuning: dict[str, Optional[str]] = {}
+        self.ask_session: Optional[str] = None
+
+    def from_cli(self, client: tuple[str, int]) -> bool:
+        return self.held is not None and self.held.owns_connection(client, PORT)
+
+    def tuned(self, body: dict, client: tuple[str, int]) -> None:
+        """Hands the devices showing this chat what its CLI switched to, as the toolbar would set it."""
+        if body.get("agent_id") or self.held is None:
+            return
+        picked = body.get("hook_event_name") == MODEL_HOOK and body.get("source") in PICKED_MODEL
+        effort = body.get("effort")
+        mode = body.get("permission_mode")
+        learned = {
+            "model": (body.get("requested_model") or cli_info.DEFAULT_MODEL) if picked else None,
+            "effort": effort.get("level") if isinstance(effort, dict) else None,
+            "permission_mode": YOLO_MODE if self.yolo and mode == BYPASS_MODE else mode,
+        }
+        if learned["permission_mode"] not in permission_modes(self.account):
+            learned["permission_mode"] = None
+        changed = {name: value for name, value in learned.items() if isinstance(value, str) and value and value != self.tuning.get(name)}
+        if changed and self.from_cli(client):
+            self.tuning.update(changed)
+            self.held.announce({"type": "generation", **changed})
 
     def move(self, activity: str, awaiting: Optional[str]) -> None:
         if (activity, awaiting) == (self.activity, self.awaiting):
@@ -155,23 +194,30 @@ def _listed(session_id: str, activity: Optional[str], awaiting: Optional[str]) -
 
 
 def _hooks(url: str, yolo: bool) -> dict:
-    """The status hooks; YOLO goes without PermissionRequest, which turns its variable off."""
+    """The status hooks and the tool guard; YOLO goes without PermissionRequest."""
     def entry(matcher: Optional[str]) -> dict:
         hook = {"hooks": [{"type": "http", "url": url, "async": True, "timeout": HOOK_TIMEOUT}]}
         return {"matcher": matcher, **hook} if matcher else hook
 
-    return {event: [entry(matcher)] for event, matcher in _HOOKED.items() if not (yolo and event == PERMISSION_HOOK)}
+    hooks = {event: [entry(matcher)] for event, matcher in _HOOKED.items() if not (yolo and event == PERMISSION_HOOK)}
+    hooks[GUARD_EVENT] = [*hooks.get(GUARD_EVENT, []), {"hooks": [{"type": "http", "url": f"{url}/{GUARD_PATH}", "timeout": HOOK_TIMEOUT}]}]
+    return hooks
 
 
-def hook_event(token: str, body: dict) -> bool:
+def _by_token(token: str) -> Optional[_Chat]:
+    return next((chat for chat in list(_chats) if secrets.compare_digest(chat.token, token)), None)
+
+
+def hook_event(token: str, body: dict, client: tuple[str, int]) -> bool:
     """Moves a chat to what its CLI's hooks or its agent bridge report."""
-    chat = next((item for item in list(_chats) if secrets.compare_digest(item.token, token)), None)
+    chat = _by_token(token)
     if chat is None:
         return False
     if "hook_event_name" in body:
         state = _STATES.get(str(body.get("hook_event_name") or ""))
         if state is not None:
             chat.move(*state)
+        chat.tuned(body, client)
         return True
     session = body.get("session")
     if isinstance(session, str) and session:
@@ -184,20 +230,98 @@ def hook_event(token: str, body: dict) -> bool:
     return True
 
 
-def _known(token: str) -> bool:
-    return any(secrets.compare_digest(chat.token, token) for chat in list(_chats))
-
-
 def block_markdown(token: str, source: str) -> Optional[str]:
     """A terminal chat's cconnect block as the Markdown links a terminal draws, for its own chat only."""
-    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", images=False) if _known(token) else None
+    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", images=False) if _by_token(token) else None
 
 
 def tool_markdown(token: str, tool: str, args: dict, result: str) -> Optional[str]:
     """A cconnect tool call as a terminal chat draws it, for its own chat only."""
-    chat = next((chat for chat in list(_chats) if secrets.compare_digest(chat.token, token)), None)
+    chat = _by_token(token)
     folder = chat.held.cwd if chat is not None and chat.held is not None else None
     return mcps.terminal_markdown(tool, args, result, sessions.project_key_for(folder) if folder else "") if chat else None
+
+
+async def guard(token: str, body: dict) -> Optional[dict]:
+    """CConnect's own tool guard for a call a terminal chat makes."""
+    return await claude_runtime.block_stale_shared(body, None, None) if _by_token(token) else None
+
+
+def ask(token: str, client: tuple[str, int], question: str) -> Optional[AsyncIterator[str]]:
+    """A quick side question from a terminal chat, answered in NDJSON lines as it streams."""
+    chat = _by_token(token)
+    if chat is None or chat.agent is not None or not question.strip() or not chat.from_cli(client):
+        return None
+    return _answer(chat, question)
+
+
+async def _answer(chat: _Chat, question: str) -> AsyncIterator[str]:
+    folder = chat.held.cwd if chat.held is not None else None
+    context = await asyncio.to_thread(sessions.session_context, folder, chat.session_id or "")
+    model = chat.tuning.get("model") if accounts.provider_for(chat.account) else None
+    said = ""
+    async for event in claude_runtime.ask_side_question(
+        question,
+        context,
+        chat.ask_session,
+        partial=bool(settings_store.get("streaming")),
+        account=chat.account,
+        permission_mode=chat.tuning.get("permission_mode") or "default",
+        model=model,
+        channel=channel_of(chat.session_id) if chat.session_id else None,
+    ):
+        kind = event.get("type")
+        if kind == "ask_text":
+            said += event.get("text") or ""
+            yield json.dumps({"text": event.get("text") or ""}) + "\n"
+        elif kind == "ask_session":
+            chat.ask_session = event.get("session_id") or chat.ask_session
+    yield json.dumps({"done": blocks.degrade_text(said, images=False)}) + "\n"
+
+
+def _signed_in() -> list[dict]:
+    return [{"id": item["id"], "label": item["label"]} for item in accounts.list_accounts() if item["logged_in"]]
+
+
+def _without_yolo(account: Optional[str]) -> str:
+    mode = resolve_permission_mode(settings_store.get("permission_mode"), account)
+    return resolve_permission_mode(FALLBACK_PERMISSION_MODE, account) if mode == YOLO_MODE else mode
+
+
+def generation_of(token: str, client: tuple[str, int]) -> Optional[dict]:
+    """What a terminal chat's commands offer, asked by its CLI: its account, the others and YOLO."""
+    chat = _by_token(token)
+    if chat is None or chat.agent is not None or not chat.from_cli(client):
+        return None
+    return {
+        "account": chat.account,
+        "accounts": _signed_in(),
+        "yolo": chat.tuning.get("permission_mode") == YOLO_MODE,
+        "yolo_offered": YOLO_MODE in permission_modes(chat.account),
+    }
+
+
+def retune(token: str, client: tuple[str, int], account: Optional[str], yolo: Optional[bool]) -> Optional[bool]:
+    """Asks the devices showing a terminal chat to open it again on another account or with YOLO switched."""
+    chat = _by_token(token)
+    if chat is None or chat.held is None or chat.agent is not None:
+        return None
+    if not chat.from_cli(client):
+        return False
+    changes: dict[str, str] = {}
+    if account is not None:
+        if account not in {item["id"] for item in _signed_in()}:
+            raise ValueError("no signed-in account has that name")
+        changes["account"] = account
+    target = changes.get("account", chat.account)
+    if yolo is not None:
+        if yolo and YOLO_MODE not in permission_modes(target):
+            raise ValueError("YOLO is not available on this account")
+        changes["permission_mode"] = YOLO_MODE if yolo else _without_yolo(target)
+    if not changes:
+        raise ValueError("nothing to change")
+    chat.held.announce({"type": "generation", **changes, "reopen": True})
+    return True
 
 
 def _chat_of(session_id: Optional[str], agent: Optional[str]) -> Optional[_Chat]:
@@ -292,7 +416,7 @@ async def _release(
     await held.exited.wait()
     chat.changed.set()
     _chats.discard(chat)
-    if chat.session_id:
+    if chat.session_id and _chat_of(chat.session_id, chat.agent) is None:
         chat.publish(chat.session_id, None, None)
         chat.refresh()
         _reopen_in_app(chat.session_id, chat.agent)
@@ -364,6 +488,22 @@ async def close_held(session_id: Optional[str], agent: Optional[str] = None) -> 
     return True
 
 
+_opening: dict[str, asyncio.Lock] = {}
+
+
+def _one_open_per_chat(opener):
+    """Two devices opening one chat at once get the same terminal instead of two CLIs."""
+    @functools.wraps(opener)
+    async def opened(session: Optional[str], *args, **kwargs):
+        if not session:
+            return await opener(session, *args, **kwargs)
+        async with _opening.setdefault(session, asyncio.Lock()):
+            return await opener(session, *args, **kwargs)
+
+    return opened
+
+
+@_one_open_per_chat
 async def open_chat(
     session: Optional[str],
     cwd: str,
@@ -389,12 +529,19 @@ async def open_chat(
     await _released_from_app(session, None)
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
     session_id = session or str(uuid.uuid4())
+    resolved = accounts.resolve(account)
+    owner = accounts.owner(resolved) if session else None
+    if owner is not None:
+        await asyncio.to_thread(sessions.claim, session_id, owner)
     offered = [item for item in capabilities if item in CAPABILITIES]
-    flags, env, settings = await claude_runtime.terminal_launch(account, model, effort, ultracode, permission_mode, offered)
+    flags, env, settings, effort_level = await claude_runtime.terminal_launch(account, model, effort, ultracode, permission_mode, offered)
     chat = _Chat(session_id, None, _listed)
+    chat.account = resolved
+    chat.yolo = permission_mode == YOLO_MODE
+    chat.tuning = {"model": model or cli_info.DEFAULT_MODEL, "effort": effort_level, "permission_mode": permission_mode}
     settings["tui"] = SCREENS.get(screen, SCREENS[FULLSCREEN])
     hooks = settings.setdefault("hooks", {})
-    for event, entries in _hooks(f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}", permission_mode == YOLO_MODE).items():
+    for event, entries in _hooks(f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}", chat.yolo).items():
         hooks[event] = [*hooks.get(event, []), *entries]
     channel = channel_of(session_id)
     env[claude_runtime.CHANNEL_ENV] = channel
@@ -412,7 +559,7 @@ async def open_chat(
     )
     await mcp.start()
     folder = _private_folder()
-    instructions = claude_runtime.system_append(folder_of_chat, offered, providers.TERMINAL_SCOPE)
+    instructions = claude_runtime.system_append(folder_of_chat, capabilities, providers.TERMINAL_SCOPE)
     served = lazy.entries() if lazy is not None else {}
     named = sessions.custom_title(session) if session else None
     argv = [
@@ -427,8 +574,8 @@ async def open_chat(
     ]
     try:
         hook = f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}"
-        rendering = {BLOCK_ENV: f"{hook}/{BLOCK_PATH}", TOOL_ENV: f"{hook}/{TOOL_PATH}"}
-        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, **rendering})
+        routes = {BLOCK_ENV: f"{hook}/{BLOCK_PATH}", TOOL_ENV: f"{hook}/{TOOL_PATH}", GENERATION_ENV: f"{hook}/{GENERATION_PATH}", ASK_ENV: f"{hook}/{ASK_PATH}"}
+        held = terminal.spawn([folder_of_chat], title, cols, rows, argv=argv, env={**os.environ, **env, KEPT_ENV: KEPT, **routes})
     except (OSError, ValueError):
         await _discard(mcp, lazy, folder)
         raise

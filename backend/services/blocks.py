@@ -1,7 +1,13 @@
 import json
 import re
+from urllib.parse import quote, urlencode
 
 OPENER = "```cconnect"
+SUGGESTIONS = "suggestions"
+INSTALL = "install"
+MCP_KIND = "mcp"
+INSTALL_SCHEME = "cconnect://install/"
+INSTALL_LABELS = ("name", "id", "source", "url")
 FENCE_RE = re.compile(r"^([ \t]*)```cconnect[ \t]*\n(.*?)\n?[ \t]*```[ \t]*$", re.DOTALL | re.MULTILINE)
 CLOSER_RE = re.compile(r"\n[ \t]*```[ \t]*(?=\n)")
 
@@ -14,8 +20,25 @@ def _link(item: dict, url_key: str = "url", label_key: str = "title") -> str:
     return f"[{label}]({url})"
 
 
+def _install_link(item: dict) -> str:
+    kind = str(item.get("kind") or "")
+    fields = {key: value for key, value in item.items() if key != "kind"}
+    if kind == MCP_KIND:
+        query = [("name", str(fields.pop("name", "")))]
+        query.append(("config", json.dumps(fields, separators=(",", ":"))))
+    else:
+        query = [(key, str(value)) for key, value in fields.items() if isinstance(value, str)]
+    label = next((str(item[key]) for key in INSTALL_LABELS if item.get(key)), kind)
+    return f"[{label}]({INSTALL_SCHEME}{quote(kind)}?{urlencode(query)})"
+
+
 def _degrade(payload: dict, images: bool) -> str | None:
     kind = payload.get("type")
+    if kind == SUGGESTIONS:
+        return ""
+    if kind == INSTALL:
+        offered = [item for item in (payload.get("items") or []) if isinstance(item, dict) and item.get("kind")]
+        return "\n".join(f"- {_install_link(item)}" for item in offered) or None
     items = [it for it in (payload.get("items") or []) if isinstance(it, dict) and it.get("url")]
     if kind == "gallery" and images:
         return "\n".join(f"![{it.get('alt') or ''}]({it['url']})" for it in items) or None

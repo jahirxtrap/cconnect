@@ -1,9 +1,14 @@
+import type { Generation } from "$lib/services/chatSocket";
+
 export type TerminalStatus = "connecting" | "connected" | "closed" | "failed";
+
+export type TerminalGeneration = Generation & { reopen: boolean };
 
 export interface TerminalHooks {
   onData: (bytes: Uint8Array) => void;
   onStatus: (status: TerminalStatus) => void;
   onSession?: (session: string) => void;
+  onGeneration?: (generation: TerminalGeneration) => void;
 }
 
 export interface TerminalLink {

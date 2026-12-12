@@ -291,6 +291,17 @@ class Terminal:
         with suppress(Exception):
             self._proc.terminate(force=True)
 
+    def owns_connection(self, client: tuple[str, int], server_port: int) -> bool:
+        """Whether a connection from this address to the server is the program's own, not a child's."""
+        try:
+            connections = psutil.Process(self.pid).net_connections(kind="tcp")
+        except psutil.Error:
+            return False
+        return any(
+            conn.laddr and conn.raddr and (conn.laddr.ip, conn.laddr.port) == client and conn.raddr.port == server_port
+            for conn in connections
+        )
+
 
 def busy(term: Terminal) -> bool:
     """Whether the shell has a child process running."""

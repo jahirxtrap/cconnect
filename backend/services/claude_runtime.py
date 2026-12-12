@@ -167,13 +167,12 @@ def _join(text: str, block: str) -> str:
 
 def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> list[str]:
     caps = list(capabilities or ())
-    chat = scope.get("chat", True)
     guides = [
-        _blocks_guide(caps) if chat else "",
+        _blocks_guide(caps),
         _tools_guide(caps) if scope["cconnect"] else "",
         _browser_guide(caps) if scope["cconnect"] else "",
         _devices_guide(caps) if scope["cconnect"] else "",
-        _suggestions_guide() if chat else "",
+        _suggestions_guide(),
     ]
     if not scope["instructions"]:
         return guides
@@ -915,8 +914,8 @@ async def terminal_launch(
     ultracode: bool,
     permission_mode: str,
     capabilities: list[str],
-) -> tuple[list[str], dict[str, str], dict[str, Any]]:
-    """The flags, environment and settings of a chat's CLI run in a terminal."""
+) -> tuple[list[str], dict[str, str], dict[str, Any], Optional[str]]:
+    """The flags, environment and settings of a chat's CLI run in a terminal, and the effort it runs at."""
     from services import accounts
 
     info = await cli_info.server_info(account=account)
@@ -942,7 +941,7 @@ async def terminal_launch(
     overrides = _cli_settings(accounts.context_scope(account))
     if ultracode:
         overrides["ultracode"] = True
-    return flags, env, overrides
+    return flags, env, overrides, effort_level
 
 
 def _denied(reason: str) -> dict:
@@ -1031,7 +1030,7 @@ def _stale_shared(value: Any, cwd: str) -> Optional[Path]:
     return None
 
 
-async def _block_stale_shared(input_data, tool_use_id, context):
+async def block_stale_shared(input_data, tool_use_id, context):
     data = input_data or {}
     folder = _stale_shared(data.get("tool_input"), data.get("cwd") or os.getcwd())
     if folder is not None:
@@ -1275,7 +1274,7 @@ async def run_prompt(
         overrides["ultracode"] = True
     options_kwargs["settings"] = json.dumps(overrides)
     hooks_map: dict[str, Any] = {
-        "PreToolUse": [HookMatcher(matcher=None, hooks=[_background_guard(resident is not None), _secrets_guard(unlocked), _block_stale_shared], on_failure="block")]
+        "PreToolUse": [HookMatcher(matcher=None, hooks=[_background_guard(resident is not None), _secrets_guard(unlocked), block_stale_shared], on_failure="block")]
     }
     if resident is not None:
         hooks_map["Stop"] = [HookMatcher(matcher=None, hooks=[resident.report_crons])]
@@ -1938,7 +1937,7 @@ async def ask_side_question(
     tools = scope["tools"]
     if tools is not True:
         options_kwargs["tools"] = tools if isinstance(tools, list) else []
-    hooks = [HookMatcher(matcher=None, hooks=[_background_guard(persistent_sessions.enabled()), _secrets_guard(_locked), _block_stale_shared], on_failure="block")]
+    hooks = [HookMatcher(matcher=None, hooks=[_background_guard(persistent_sessions.enabled()), _secrets_guard(_locked), block_stale_shared], on_failure="block")]
     if ask_user is not None:
         options_kwargs["can_use_tool"] = _build_can_use_tool(ask_user)
         hooks.append(HookMatcher(matcher=None, hooks=[_keep_stream_open]))

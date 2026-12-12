@@ -291,7 +291,7 @@ export const agentRunOf = (raw: Wire): AgentRun => {
   };
 };
 
-const generationOf = (event: {
+export const generationOf = (event: {
   account?: string | null;
   model?: string | null;
   effort?: string | null;
