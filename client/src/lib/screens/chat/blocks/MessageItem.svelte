@@ -63,6 +63,7 @@
   import { RESUME_LOOK } from "./resume";
   import { rowSite } from "./rowSite";
   import { TINT_CLASS } from "./tint";
+  import { timingsShown } from "./timings";
 
   interface Props {
     message: ChatMessage;
@@ -121,6 +122,7 @@
   );
 
   const server = contextServer();
+  const timings = timingsShown();
 
   const rowId = $derived(String(message.id));
   const spinnerProps = $derived({ word: t("WORKING"), message: null, suffix: "", mode: running ? "requesting" : "responding" });
@@ -391,7 +393,7 @@
       icon={Lightbulb}
       tone="quiet"
       stat={joined(
-        message.durationMs !== null && formatDuration(message.durationMs),
+        timings() && message.durationMs !== null && formatDuration(message.durationMs),
         message.thinkingTokens !== null && plural("TOKENS_COUNT", message.thinkingTokens, formatTokens(message.thinkingTokens)),
       ) || null}
       labelOnly={message.labelOnly || labelMode}

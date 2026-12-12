@@ -31,6 +31,7 @@
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import type { Running } from "./activityLook";
   import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, type ToolRun } from "./toolRuns";
+  import { provideTimings } from "./blocks/timings";
 
   const PLACED_START = "";
   const PLACED_END = "\n";
@@ -43,6 +44,7 @@
     fileChange: string;
     compact: string;
     steps: boolean;
+    timings: boolean;
   }
 
   interface Props {
@@ -117,6 +119,8 @@
     onResume = null,
     title = t("APP_NAME"),
   }: Props = $props();
+
+  provideTimings(() => visibility.timings);
 
   const modeFor = (role: ChatMessage["role"]) =>
     role === "thinking"

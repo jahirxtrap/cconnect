@@ -178,7 +178,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   showToolUse: effectiveStr(wire, "show_tool_use", "label"),
   showFileChange: effectiveStr(wire, "show_file_change", "full"),
   showHooks: effectiveStr(wire, "show_hooks", "full"),
-  showNotices: effectiveStr(wire, "show_notices", "full"),
+  showNotices: effectiveStr(wire, "show_notices", "off"),
   showCompact: effectiveStr(wire, "show_compact", "full"),
   showTokens: effectiveBool(wire, "show_tokens", false),
   showTimings: effectiveBool(wire, "show_timings", false),

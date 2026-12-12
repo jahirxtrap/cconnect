@@ -428,8 +428,8 @@ def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[lis
             for block in content if isinstance(content, list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in PROGRAM_TOOLS:
                     description = (block.get("input") or {}).get("description")
-                    if block.get("id") and message.get("id") and isinstance(description, str) and description.strip():
-                        found.append((block["id"], message["id"], description.strip()))
+                    if block.get("id") and message.get("id"):
+                        found.append((block["id"], message["id"], description.strip() if isinstance(description, str) else ""))
     except (ValueError, OSError):
         return found, offset
     return found, offset

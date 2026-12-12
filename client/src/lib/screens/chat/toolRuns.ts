@@ -37,13 +37,15 @@ const LISTERS = new Set(["ls", "dir", "Get-ChildItem"]);
 const READERS = new Set(["cat", "head", "tail", "Get-Content"]);
 
 const KIND_LABELS: Record<CallKind, string> = {
+  edits: "TOOL_GROUP_EDITS",
   reads: "TOOL_GROUP_READS",
   searches: "TOOL_GROUP_SEARCHES",
   listings: "TOOL_GROUP_LISTINGS",
   commands: "TOOL_GROUP_COMMANDS",
-  edits: "TOOL_GROUP_EDITS",
   tools: "TOOL_GROUP_TOOLS",
 };
+
+const KIND_ORDER = Object.keys(KIND_LABELS) as CallKind[];
 
 const shellKind = (command: string): CallKind => {
   const programs = command.split(SHELL_PARTS).map((part) => part.trim().split(/\s+/)[0]);
@@ -138,7 +140,10 @@ export const callSummary = (rows: ChatMessage[]): string => {
   }
   return joined(
     thought > 0 && t("THOUGHT_FOR", formatDuration(thought)),
-    ...[...counts].map(([kind, count]) => plural(KIND_LABELS[kind], count, count)),
+    ...KIND_ORDER.flatMap((kind) => {
+      const count = counts.get(kind) ?? 0;
+      return count ? [plural(KIND_LABELS[kind], count, count)] : [];
+    }),
   );
 };
 
@@ -156,6 +161,7 @@ export const currentStep = (rows: ChatMessage[]): string | null => {
   if (!last) return null;
   if (last.role === "thinking") return t("THINKING");
   if (last.role === "file_change") return named(last.toolName, last.path ? lastPart(last.path) : "");
+  if (last.role === "program") return last.text || null;
   return stepLabel(last.toolName, last.text);
 };
 

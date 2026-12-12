@@ -32,6 +32,7 @@
   }: Props = $props();
 
   const step = $derived(nested && !message.children.length && !!message.text);
+  const rows = $derived(!nested && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children);
 </script>
 
 <Collapsible
@@ -43,9 +44,10 @@
   previewOpen
   stat={running ? null : slowDuration(message.durationMs)}
   labelOnly={!message.children.length}
+  tone={step ? "quiet" : "process"}
   {running}
   {expanded}
   {onToggle}
 >
-  <NestedRows rows={message.children} {running} {runningRow} {onSharedLink} {onSharedMenu} />
+  <NestedRows {rows} {running} {runningRow} {onSharedLink} {onSharedMenu} />
 </Collapsible>

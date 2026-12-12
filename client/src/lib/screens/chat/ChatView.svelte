@@ -651,6 +651,7 @@
             fileChange: chat.showFileChange,
             compact: chat.showCompact,
             steps: chat.effectiveVisibility.steps,
+            timings: chat.effectiveVisibility.timings,
           }}
           onAnswer={(requestId, optionId) => chat.answerInteraction(requestId, optionId)}
           onLoadOlder={() => chat.loadOlder()}

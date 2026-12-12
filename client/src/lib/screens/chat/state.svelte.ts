@@ -333,7 +333,7 @@ export class ChatState {
     tool_use: "label",
     file_change: "full",
     hooks: "full",
-    notices: "full",
+    notices: "off",
     compact: "full",
   });
 

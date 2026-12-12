@@ -64,6 +64,8 @@ export const showGalleryItem = (index: number) => {
   if (gallery && item) navigation.preview = { ...item, gallery };
 };
 
+export const previewTakesEscape = (event: KeyboardEvent) => event.key === "Escape" && navigation.preview !== null;
+
 export const closeFilePreview = () => {
   if (navigation.previewPane) {
     navigation.endPreview();

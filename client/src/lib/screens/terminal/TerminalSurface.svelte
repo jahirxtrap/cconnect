@@ -4,7 +4,7 @@
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
   import { untrack } from "svelte";
-  import { localPreview, openFilePreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
+  import { localPreview, openFilePreview, openSharedLink, previewTakesEscape, sharedLinkActions } from "$lib/app/filePreview";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
   import { linkedFileName } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
@@ -271,6 +271,7 @@
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
+      if (previewTakesEscape(event)) return false;
       if (event.ctrlKey && !event.altKey && reserved.includes(event.key.toLowerCase())) return false;
       if (clipboardHandled(term, event)) return false;
       return !(event.ctrlKey && event.key === "Tab");

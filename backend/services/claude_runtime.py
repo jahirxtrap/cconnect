@@ -630,26 +630,31 @@ class _Programs:
         self._tools_streamed = False
         self._parents: dict[str, str] = {}
         self._message: Optional[str] = None
+        self._waiting: Optional[str] = None
         self._opened: dict[str, str] = {}
         self._said: dict[str, str] = {}
 
     def describe(self, message_id: str, description: str) -> list[dict]:
         program = self._opened.get(message_id)
-        if program is None:
-            self._said[message_id] = description
-            return []
-        return [{"type": "program", "id": program, "name": PROGRAM_NAME, "description": description}]
+        if program is not None:
+            return [{"type": "program", "id": program, "name": PROGRAM_NAME, "description": description}] if description else []
+        self._said[message_id] = description
+        return self.open() if message_id == self._waiting else []
 
     def message_started(self, message_id: Optional[str]) -> list[dict]:
         self._tools_streamed = False
         self._message = message_id
+        self._waiting = None
         return self.close()
 
     def tool_streamed(self) -> None:
         self._tools_streamed = True
 
     def stopped_for_tools(self) -> list[dict]:
-        return [] if self._tools_streamed else self.open()
+        if self._tools_streamed:
+            return []
+        self._waiting = self._message
+        return self.open() if self._message in self._said else []
 
     def open(self) -> list[dict]:
         if self.current is not None or self._vis()["tool_use"] == "off":
@@ -657,6 +662,7 @@ class _Programs:
         self.current = f"program-{uuid.uuid4().hex}"
         self._started = time.monotonic()
         self._last = None
+        self._waiting = None
         said = None
         if self._message:
             self._opened[self._message] = self.current

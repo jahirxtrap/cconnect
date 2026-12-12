@@ -55,6 +55,7 @@ class PersistentSession:
         self._idle = asyncio.Event()
         self._idle.set()
         self._own_turn = False
+        self._aside = False
 
     @property
     def connected(self) -> bool:
@@ -63,6 +64,11 @@ class PersistentSession:
     @property
     def unread(self) -> bool:
         return self.turn is None and self._own_turn
+
+    @property
+    def aside(self) -> bool:
+        """Whether the turn the CLI runs on its own so far holds only a background subagent's messages."""
+        return self._aside
 
     def bind(self, turn: TurnBinding) -> None:
         self.turn = turn
@@ -218,18 +224,24 @@ class PersistentSession:
                             self._reattach = asyncio.create_task(self.attach_surface())
                     continue
                 kind = type(message).__name__
+                aside = bool(getattr(message, "parent_tool_use_id", None))
                 if kind == "ResultMessage":
                     self._idle.set()
                 elif self.turn is None and kind in TURN_MESSAGES and not self._own_turn:
                     self._own_turn = True
+                    self._aside = aside
                     self._idle.clear()
-                    await self._notify({"type": "own_turn"})
+                    await self._notify({"type": "own_turn", "aside": aside})
+                elif self._aside and kind in TURN_MESSAGES and not aside:
+                    self._aside = False
+                    await self._notify({"type": "own_turn_main"})
                 if self.turn is not None or self._own_turn:
                     await inbox.put(message)
                 elif isinstance(message, SystemMessage):
                     await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
                 if kind == "ResultMessage":
                     self._own_turn = False
+                    self._aside = False
         except BaseException:
             pass
         finally:

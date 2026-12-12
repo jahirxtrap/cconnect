@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { previewTakesEscape } from "$lib/app/filePreview";
   import { clientKeyOf, type ModComponent, type ModNode } from "$lib/data/modModels";
   import { t } from "$lib/i18n/index.svelte";
   import { typingOnTouch } from "$lib/ui/keepFocus";
@@ -134,7 +135,7 @@
   };
 
   const onkeydown = (event: KeyboardEvent) => {
-    if (!instance) return;
+    if (!instance || previewTakesEscape(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       region?.blur();

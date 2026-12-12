@@ -122,6 +122,7 @@ class LiveSession:
         self._shell_folder = ""
         self._shell_stop = None
         self._resident = None
+        self._aside = False
         self.adopter = None
         self.warmer = None
         self.resumer = None
@@ -204,6 +205,8 @@ class LiveSession:
     def activity(self):
         if self._pending:
             return "waiting"
+        if self.running and self._aside:
+            return "background"
         if self.running:
             if self._compacting:
                 return "compacting"
@@ -546,7 +549,13 @@ class LiveSession:
         kind = event.get("type")
         if kind == "own_turn":
             if self.adopter is not None and not self.running:
+                self._aside = bool(event.get("aside"))
                 asyncio.create_task(self.adopter())
+            return None
+        if kind == "own_turn_main":
+            if self._aside:
+                self._aside = False
+                self._publish_activity(self.activity)
             return None
         if kind == "loose_system":
             from services.claude_runtime import _system_events
@@ -1294,6 +1303,7 @@ class LiveSession:
             resume = self.resumer if self._queued else None
         finally:
             self._ending = True
+            self._aside = False
             self._rebase_tail()
             self._publish_activity(self.activity)
             if self._sinks:
@@ -1301,6 +1311,7 @@ class LiveSession:
             else:
                 self._schedule_cooldown()
             if self.resident_alive and self._resident.unread and self.adopter is not None:
+                self._aside = self._resident.aside
                 asyncio.create_task(self.adopter())
             elif resume is not None:
                 asyncio.create_task(resume())

@@ -34,7 +34,7 @@ SETTINGS: dict[str, SettingDef] = {
     "show_tool_use": SettingDef("label", str, "How to show tool calls: full, label, or off", allowed=_SHOW_MODES),
     "show_file_change": SettingDef("full", str, "How to show file diffs: full, label, or off", allowed=_SHOW_MODES),
     "show_hooks": SettingDef("full", str, "How to show what hooks report (their messages, failures and blocks): full, label, or off", allowed=_SHOW_MODES),
-    "show_notices": SettingDef("full", str, "How to show notices from Claude Code, mods and agents: full, or off to leave all but errors out", allowed=("full", "off")),
+    "show_notices": SettingDef("off", str, "How to show notices from Claude Code, mods and agents: full, or off to leave all but errors out", allowed=("full", "off")),
     "show_compact": SettingDef("full", str, "How to show compaction blocks: full summary or just a label", allowed=("full", "label")),
     "show_tokens": SettingDef(False, bool, "Report how many tokens each thinking block and subagent spent"),
     "show_timings": SettingDef(False, bool, "Report how long each tool call and subagent took"),
