@@ -35,7 +35,7 @@
 
 <CompactDialog title={t("CHANGELOG")} {onDismiss}>
   {#snippet buttons()}
-    <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
+    <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
   {#if failed}
     <EmptyState text={t("UPDATE_CHECK_FAILED")} class="py-6" />

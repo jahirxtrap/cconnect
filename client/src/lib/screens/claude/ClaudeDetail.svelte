@@ -1338,7 +1338,7 @@
   {@const skill = skillSheet}
   <CompactDialog title={skill.name} onDismiss={() => (skillSheet = null)}>
     {#snippet buttons()}
-      <Button onclick={() => (skillSheet = null)} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => (skillSheet = null)} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     {@render skillBody(skill)}
   </CompactDialog>
@@ -1399,7 +1399,7 @@
       {/if}
     {/snippet}
     {#snippet buttons()}
-      <Button onclick={() => (customSheet = null)} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => (customSheet = null)} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     <div class="flex flex-col gap-3.5">
       {@render customBody(item)}
@@ -1520,7 +1520,7 @@
       {@render pluginSwitch(plugin)}
     {/snippet}
     {#snippet buttons()}
-      <Button onclick={() => { cancelAction(); pluginMenu = null; }} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => { cancelAction(); pluginMenu = null; }} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     <div class="flex flex-col gap-3.5">
       {@render pluginBody(plugin)}
@@ -1605,7 +1605,7 @@
       </PopupMenu>
     {/snippet}
     {#snippet buttons()}
-      <Button onclick={() => (catalogSource = null)} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => (catalogSource = null)} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     {#snippet header()}
       <SearchBar
@@ -1766,7 +1766,7 @@
   {@const market = marketMenu}
   <CompactDialog title={market.name} onDismiss={() => { cancelAction(); marketMenu = null; }}>
     {#snippet buttons()}
-      <Button onclick={() => { cancelAction(); marketMenu = null; }} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => { cancelAction(); marketMenu = null; }} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     <div class="flex flex-col gap-3.5">
       {@render marketBody(market)}
@@ -1829,7 +1829,7 @@
   {@const hook = hookSheet}
   <CompactDialog title={hook.event} onDismiss={() => (hookSheet = null)}>
     {#snippet buttons()}
-      <Button onclick={() => (hookSheet = null)} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => (hookSheet = null)} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     <div class="flex flex-col gap-3.5">
       {@render hookBody(hook)}
@@ -1901,7 +1901,7 @@
       {@render mcpSwitch(server)}
     {/snippet}
     {#snippet buttons()}
-      <Button onclick={() => { cancelAction(); mcpMenu = null; }} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => { cancelAction(); mcpMenu = null; }} variant="outlined">{t("CLOSE")}</Button>
     {/snippet}
     <div class="flex flex-col gap-3.5">
       {@render mcpBody(server)}

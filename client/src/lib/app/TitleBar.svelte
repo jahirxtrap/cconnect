@@ -14,10 +14,11 @@
   import { windowBackdrop } from "$lib/screens/chat/backdrop.svelte";
   import AppLogo from "$lib/ui/AppLogo.svelte";
   import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
+  import { dismissMenus, menusOpen } from "$lib/ui/MenuScrim.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { navigation } from "./navigation.svelte";
   import { commandPalette } from "./paletteState.svelte";
-  import { titleBarCover } from "./titleBarCover.svelte";
+  import { TITLE_BAR, titleBarCover } from "./titleBarCover.svelte";
   import TitleBarBattery from "./TitleBarBattery.svelte";
   import TitleBarTransfers from "./TitleBarTransfers.svelte";
   import TitleBarUpdate from "./TitleBarUpdate.svelte";
@@ -29,11 +30,10 @@
   let height = $state(0);
   let header = $state<HTMLElement | null>(null);
   let maximizeButton = $state<HTMLButtonElement | null>(null);
+  let swallowing = false;
 
   const commandsHint = $derived(shortcuts.hint("window.commands"));
-  const uncovered = $derived(titleBarCover.dialogs === 0);
-  const tools = $derived(desktop.fullBar && uncovered);
-  const searchable = $derived(tools && titleBarCover.views === 0);
+  const searchable = $derived(desktop.fullBar && titleBarCover.count === 0);
 
   $effect(() => {
     layout.reserveTop(height);
@@ -60,6 +60,24 @@
     void desktop.drag(event.detail === 2);
   };
 
+  const swallow = (event: PointerEvent) => {
+    swallowing = menusOpen();
+    if (!swallowing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissMenus();
+  };
+
+  const release = () => {
+    if (swallowing) requestAnimationFrame(() => (swallowing = false));
+  };
+
+  const swallowFollowUp = (event: Event) => {
+    if (!swallowing) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const openSystemMenu = (event: MouseEvent) => {
     if (!desktop.nativeCaption || (event.target as HTMLElement).closest(INTERACTIVE)) return;
     event.preventDefault();
@@ -69,12 +87,18 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header
+  {...TITLE_BAR}
   bind:this={header}
   bind:offsetHeight={height}
+  onpointerdowncapture={swallow}
+  onpointerupcapture={release}
+  onpointercancelcapture={release}
+  onclickcapture={swallowFollowUp}
+  oncontextmenucapture={swallowFollowUp}
   onmousedown={drag}
   oncontextmenu={openSystemMenu}
   style={windowBackdrop.lookCss || undefined}
-  class="fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface select-none {windowBackdrop.shown
+  class="pointer-events-auto fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface select-none {windowBackdrop.shown
     ? 'glass-panel'
     : 'bg-background'} {desktop.fullBar
     ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)_minmax(max-content,1fr)]'
@@ -83,16 +107,14 @@
   <div style="padding-left: {CONTENT_INSET}" class="flex h-full min-w-0 items-center gap-2 overflow-hidden">
     <AppLogo size={18} />
     <span class="min-w-0 truncate text-body-md">{desktop.name ?? t("APP_NAME")}</span>
-    {#if uncovered}
-      <div class="flex shrink-0 items-center gap-1">
-        <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
-          <ArrowLeft />
-        </TooltipIconButton>
-        <TooltipIconButton label={t("FORWARD")} enabled={navigation.canGoForward} onclick={() => navigation.forward()} class="size-6">
-          <ArrowRight />
-        </TooltipIconButton>
-      </div>
-    {/if}
+    <div class="flex shrink-0 items-center gap-1">
+      <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
+        <ArrowLeft />
+      </TooltipIconButton>
+      <TooltipIconButton label={t("FORWARD")} enabled={navigation.canGoForward} onclick={() => navigation.forward()} class="size-6">
+        <ArrowRight />
+      </TooltipIconButton>
+    </div>
   </div>
 
   {#if desktop.fullBar}
@@ -114,28 +136,22 @@
   {/if}
 
   <div class="flex h-full min-w-0 items-center justify-end gap-2">
-    {#if tools}
+    {#if desktop.fullBar}
       <TitleBarBattery />
       <TitleBarTransfers />
     {/if}
-    {#if uncovered}
-      <TitleBarUpdate />
-    {/if}
-    {#if uncovered}
-      <TooltipIconButton
-        label={t("WINDOW_ALWAYS_ON_TOP")}
-        active={desktop.alwaysOnTop}
-        aria-pressed={desktop.alwaysOnTop}
-        onclick={() => void desktop.toggleAlwaysOnTop()}
-        class="size-6"
-      >
-        <Pin />
-      </TooltipIconButton>
-    {/if}
+    <TitleBarUpdate />
+    <TooltipIconButton
+      label={t("WINDOW_ALWAYS_ON_TOP")}
+      active={desktop.alwaysOnTop}
+      aria-pressed={desktop.alwaysOnTop}
+      onclick={() => void desktop.toggleAlwaysOnTop()}
+      class="size-6"
+    >
+      <Pin />
+    </TooltipIconButton>
     <div class="flex h-full shrink-0 items-center gap-1">
-      {#if uncovered}
-        <span class={BAR_DIVIDER_CLASS}></span>
-      {/if}
+      <span class={BAR_DIVIDER_CLASS}></span>
       <div class="flex h-full">
         <button type="button" aria-label={t("WINDOW_MINIMIZE")} onclick={() => void desktop.minimize()} class="{WINDOW_BUTTON_CLASS} hover:bg-hover">
           <Minus size={16} />

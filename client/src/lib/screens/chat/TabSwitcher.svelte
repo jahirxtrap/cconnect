@@ -5,7 +5,7 @@
   import { Dialog } from "bits-ui";
   import type { Snippet } from "svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
-  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
+  import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
@@ -76,6 +76,7 @@
   <Dialog.Portal>
     <Dialog.Content
       onOpenAutoFocus={(event) => event.preventDefault()}
+      onInteractOutside={keepOnTitleBar}
       class="safe-area above-keyboard fixed inset-0 z-50 flex flex-col bg-background text-on-surface"
       aria-label={t("TABS")}
     >

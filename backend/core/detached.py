@@ -6,6 +6,7 @@ import psutil
 from core import log_files, paths
 
 CLI_MODULE = "core.cli"
+INSTALL = "package" if paths.INSTALLED else "checkout"
 _OUTPUT = 2
 
 
@@ -37,6 +38,11 @@ def runtime() -> dict[str, str]:
         return {}
     pid = int(recorded.get("PID") or 0)
     return recorded if pid and recorded_process(pid) else {}
+
+
+def same_install(live: dict[str, str]) -> bool:
+    """Whether the recorded backend runs from this install, not from a checkout sharing the data."""
+    return live.get("INSTALL", "package") == INSTALL
 
 
 def running_pid() -> int | None:

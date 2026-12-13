@@ -10,7 +10,7 @@
   import { Dialog } from "bits-ui";
   import { untrack, type Snippet } from "svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
-  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
+  import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { viewportScrollbar } from "./scrollbar";
@@ -55,6 +55,7 @@
     <Dialog.Content
       data-instant={instant || undefined}
       onOpenAutoFocus={(event) => event.preventDefault()}
+      onInteractOutside={keepOnTitleBar}
       class="{DIALOG_SURFACE_CLASS} safe-inset fixed z-60 m-auto flex {fullHeight
         ? 'h-(--dialog-max-height)'
         : 'h-max max-h-(--dialog-max-height)'} w-[min(42rem,calc(100vw-2rem))] flex-col p-5"

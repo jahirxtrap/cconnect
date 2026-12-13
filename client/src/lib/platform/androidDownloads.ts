@@ -12,6 +12,7 @@ export interface AndroidDownloadsBridge {
   shareData: (filename: string, base64: string) => void;
   shareText?: (text: string) => void;
   openData: (filename: string, base64: string) => void;
+  copyImage?: (base64: string) => boolean;
 }
 
 const followed = new Map<string, (state: TransferState) => void>();

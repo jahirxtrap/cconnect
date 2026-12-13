@@ -80,7 +80,7 @@
       {/if}
     {/snippet}
     {#snippet buttons()}
-      <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
+      <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
       {#if inspected}
         <Button variant={usable ? "outlined" : "filled"} enabled={!busy} onclick={() => request({ use: false })}>
           {installLabel}

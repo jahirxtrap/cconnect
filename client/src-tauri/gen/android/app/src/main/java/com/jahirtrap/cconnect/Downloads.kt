@@ -1,6 +1,8 @@
 package com.jahirtrap.cconnect
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -34,6 +36,8 @@ private class Progress(val id: String) {
 
 private const val SAVED_LIMIT = 50
 private const val CACHE_FOLDER = "shared"
+private const val CLIPBOARD_FOLDER = "clipboard"
+private const val CLIPBOARD_LABEL = "image"
 
 class Downloads(
     private val activity: Activity,
@@ -139,6 +143,14 @@ class Downloads(
             putExtra(Intent.EXTRA_TEXT, text)
         })
     }
+
+    @JavascriptInterface
+    fun copyImage(base64: String): Boolean = runCatching {
+        val folder = File(activity.cacheDir, CLIPBOARD_FOLDER).apply { deleteRecursively(); mkdirs() }
+        val file = File(folder, "$CLIPBOARD_LABEL-${System.currentTimeMillis()}.png").apply { writeBytes(Base64.decode(base64, Base64.NO_WRAP)) }
+        activity.getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newUri(activity.contentResolver, CLIPBOARD_LABEL, sharedUri(file)))
+    }.isSuccess
 
     @JavascriptInterface
     fun openData(filename: String, base64: String) {

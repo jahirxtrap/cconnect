@@ -2,7 +2,7 @@
   import type { ChatMessage, Role } from "$lib/data/chatModels";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { Running } from "../activityLook";
-  import type { RowRunning } from "../toolRuns";
+  import { thought, type RowRunning } from "../toolRuns";
   import MessageItem from "./MessageItem.svelte";
   import { rowExpansion } from "./rowExpansion";
 
@@ -20,7 +20,7 @@
   const expansion = rowExpansion();
 
   const lastRunning = (row: ChatMessage, last: boolean): Running =>
-    last && (row.role === "thinking" || (row.role === "tool" && row.result === null)) ? running : false;
+    last && ((row.role === "thinking" && !thought(row)) || (row.role === "tool" && row.result === null)) ? running : false;
 </script>
 
 <div class="flex flex-col">

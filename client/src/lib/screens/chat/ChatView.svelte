@@ -999,19 +999,25 @@
 {#if queuedId && !navigation.preview}
   {@const item = chat.queueView.find((entry) => entry.id === queuedId) ?? null}
   {#if item}
+    {#snippet removeQueued(variant: "danger" | "destructive")}
+      <Button
+        {variant}
+        onclick={() => {
+          chat.removeQueued(item.id);
+          queuedId = null;
+        }}
+      >
+        {t("DELETE")}
+      </Button>
+    {/snippet}
     <CompactDialog title={t("QUEUED_MESSAGE")} onDismiss={() => (queuedId = null)}>
       {#snippet buttons()}
+        {@const sendable = chat.canSendNow(item.id)}
+        {#if sendable}
+          {@render removeQueued("danger")}
+        {/if}
         <Button onclick={() => (queuedId = null)} variant="outlined">{t("CANCEL")}</Button>
-        <Button
-          variant="destructive"
-          onclick={() => {
-            chat.removeQueued(item.id);
-            queuedId = null;
-          }}
-        >
-          {t("DELETE")}
-        </Button>
-        {#if chat.canSendNow(item.id)}
+        {#if sendable}
           <Button
             onclick={() => {
               chat.sendQueuedNow(item.id);
@@ -1020,6 +1026,8 @@
           >
             {t("SEND_NOW")}
           </Button>
+        {:else}
+          {@render removeQueued("destructive")}
         {/if}
       {/snippet}
       {@const queued = userContent({ ...item, images: null }, chat.environment)}

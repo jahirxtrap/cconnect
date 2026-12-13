@@ -178,10 +178,12 @@ export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundI
   return ids.some((id) => backgroundIds.includes(id)) && BACKGROUND_ACTIVITY;
 };
 
+export const thought = (row: ChatMessage): boolean => row.role === "thinking" && row.durationMs !== null;
+
 export const rowRunning =
   (pendingIds: string[], backgroundIds: string[], active: boolean): RowRunning =>
   (row, last) =>
-    row.toolUseId ? runningIn([row], pendingIds, backgroundIds) : active && last && row.role === "thinking";
+    row.toolUseId ? runningIn([row], pendingIds, backgroundIds) : active && last && row.role === "thinking" && !thought(row);
 
 export const runSummary = (run: ToolRun, timed: boolean): string =>
   run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.rows, timed);

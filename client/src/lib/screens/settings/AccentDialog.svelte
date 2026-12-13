@@ -7,7 +7,7 @@
   import { packs } from "$lib/design/packs/registry.svelte";
   import { theme } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import ActionButton from "$lib/ui/ActionButton.svelte";
+  import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
@@ -48,7 +48,7 @@
 
 <CompactDialog {title} {onDismiss}>
   {#snippet buttons()}
-    <ActionButton text={t("CANCEL")} onclick={onDismiss} />
+    <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
   {/snippet}
 
   <div class="mb-4">

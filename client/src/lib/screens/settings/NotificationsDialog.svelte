@@ -18,7 +18,7 @@
 
 <CompactDialog title={t("NOTIFICATIONS")} {onDismiss}>
   {#snippet buttons()}
-    <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
+    <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
 
   <div>

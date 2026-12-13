@@ -1,4 +1,6 @@
+import { encodeBase64 } from "$lib/data/base64";
 import { pngOf } from "$lib/services/imageSize";
+import { androidDownloads } from "./androidDownloads";
 import { isDesktop, isTauri } from "./index";
 import { tightenSelection } from "./selection";
 
@@ -35,8 +37,12 @@ export const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
+const android = androidDownloads();
+
 export const canCopyImage =
-  isDesktop || (typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function");
+  isDesktop ||
+  typeof android?.copyImage === "function" ||
+  (typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function");
 
 export const copyImage = async (image: Promise<Blob>): Promise<boolean> => {
   const png = image.then(pngOf);
@@ -44,6 +50,8 @@ export const copyImage = async (image: Promise<Blob>): Promise<boolean> => {
     if (isDesktop) {
       const { writeImage } = await import("@tauri-apps/plugin-clipboard-manager");
       await writeImage(new Uint8Array(await (await png).arrayBuffer()));
+    } else if (android?.copyImage) {
+      return android.copyImage(encodeBase64(new Uint8Array(await (await png).arrayBuffer())));
     } else {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
     }

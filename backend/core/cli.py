@@ -701,6 +701,10 @@ def _stop_running(live: dict[str, str]) -> None:
 
 
 def _upgrade_here() -> bool:
+    if not paths.INSTALLED:
+        paths.UPGRADE_FLAG.unlink(missing_ok=True)
+        print("\n  This backend runs from a git checkout, which updates with git pull, not cconnect update.", flush=True)
+        return False
     print("\n  Updating CConnect...", flush=True)
     result = repo.upgrade_in_place()
     paths.UPDATE_LOG_FILE.write_text(result["message"], encoding="utf-8")
@@ -754,7 +758,8 @@ def _update(plan: bool) -> None:
         print(f"CConnect is up to date ({release.VERSION})")
         return
     print(f"Updating to {latest}...")
-    live = detached.runtime()
+    found = detached.runtime()
+    live = found if detached.same_install(found) else {}
     supervisor = _supervisor(live) if live else None
     if supervisor is not None:
         _update_through(live, supervisor)

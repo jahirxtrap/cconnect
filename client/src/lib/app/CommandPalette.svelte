@@ -2,7 +2,7 @@
   import { Dialog } from "bits-ui";
   import { collectCommands, filterCommands, type CommandGroup } from "$lib/app/commands.svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
-  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
+  import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS, MENU_ICON_SIZE, MENU_ITEM_CLASS } from "$lib/ui/menuSurface";
@@ -80,6 +80,7 @@
   <Dialog.Portal>
     <Dialog.Overlay class={DIALOG_OVERLAY_CLASS} />
     <Dialog.Content
+      onInteractOutside={keepOnTitleBar}
       class="{DIALOG_SURFACE_CLASS} fixed inset-x-0 top-24 z-60 mx-auto flex max-h-[min(30rem,70%)] w-[min(40rem,calc(100vw-3rem))] flex-col overflow-hidden"
     >
       <Dialog.Title class="sr-only">{t("COMMANDS")}</Dialog.Title>

@@ -73,7 +73,7 @@
 <CompactDialog title={t("DEVICE_SIGNING")} description={t("DEVICE_SIGNING_DESCRIPTION")} header={busy ? progress : undefined} {onDismiss}>
   {#snippet buttons()}
     {#if signing}
-      <Button onclick={() => void finish((key) => api.forgetSigning(key))} variant="outlined" enabled={!busy}>{t("DELETE")}</Button>
+      <Button onclick={() => void finish((key) => api.forgetSigning(key))} variant="danger" enabled={!busy}>{t("DELETE")}</Button>
     {/if}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
     <Button onclick={save} enabled={complete && !busy}>{t("SAVE")}</Button>

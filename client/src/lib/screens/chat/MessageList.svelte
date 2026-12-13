@@ -31,7 +31,7 @@
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import WaitingBlock from "./blocks/WaitingBlock.svelte";
   import type { Running } from "./activityLook";
-  import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, type ToolRun } from "./toolRuns";
+  import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, thought, type ToolRun } from "./toolRuns";
   import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
   import { provideTimings } from "./blocks/timings";
 
@@ -266,7 +266,7 @@
 
   const runningAt = (item: ChatMessage, index: number): Running =>
     item.role === "thinking" || item.role === "working" || item.role === "assistant"
-      ? index === visible.length - 1 && streaming && tail === null
+      ? index === visible.length - 1 && streaming && tail === null && !thought(item)
       : runningIn([item], pendingToolIds, backgroundIds);
 
   let openGroups = $state<Record<string, boolean>>({});

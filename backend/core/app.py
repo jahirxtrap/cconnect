@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from slowapi.errors import RateLimitExceeded
 
-from core import paths, process_tree
+from core import detached, paths, process_tree
 from core.config import PORT, SUPERVISOR_VAR
 from core.db import init_db
 from core.rate_limit import limiter
@@ -32,7 +32,8 @@ async def lifespan(app: FastAPI):
     from services import accounts
     await asyncio.to_thread(accounts.purge_forgotten)
     paths.RUNTIME_FILE.write_text(
-        f"PORT={PORT}\nPID={os.getpid()}\nSUPERVISOR={os.environ.get(SUPERVISOR_VAR, '')}\n", encoding="utf-8"
+        f"PORT={PORT}\nPID={os.getpid()}\nSUPERVISOR={os.environ.get(SUPERVISOR_VAR, '')}\nINSTALL={detached.INSTALL}\n",
+        encoding="utf-8",
     )
     system_monitor.setup_log_capture()
     ensure_subscription_auth()
