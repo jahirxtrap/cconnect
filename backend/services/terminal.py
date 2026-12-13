@@ -13,7 +13,7 @@ import time
 import uuid
 from contextlib import suppress
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import psutil
 
@@ -28,8 +28,8 @@ else:
 
 _SCROLLBACK_BYTES = 256 * 1024
 _READ_SIZE = 8192
-_DEFAULT_COLS = 80
-_DEFAULT_ROWS = 24
+DEFAULT_COLS = 80
+DEFAULT_ROWS = 24
 _TERM = "xterm-256color"
 _CONPTY_BUILD = 17763
 _CONSOLE_HOSTS = frozenset({"openconsole.exe", "winpty-agent.exe"})
@@ -139,6 +139,7 @@ class Terminal:
         cols: int,
         rows: int,
         env: Optional[dict[str, str]] = None,
+        process: Optional[Any] = None,
     ) -> None:
         self.id = session_id
         self.title = title
@@ -164,12 +165,17 @@ class Terminal:
         self._title_tail = b""
         self._shown = False
         self.created_at = time.time()
-        spawned = dict(env or os.environ)
-        spawned["TERM"] = _TERM
-        hosts = _console_hosts()
-        self._proc = PtyProcess.spawn(argv, cwd=cwd, env=spawned, dimensions=(rows, cols))
-        self.pid = self._proc.pid
-        self.host_pid: Optional[int] = next(iter(_console_hosts() - hosts), None)
+        self.host_pid: Optional[int] = None
+        self.pty = _PTY if process is None else _REMOTE_PTY
+        if process is None:
+            spawned = dict(env or os.environ)
+            spawned["TERM"] = _TERM
+            hosts = _console_hosts()
+            self._proc = PtyProcess.spawn(argv, cwd=cwd, env=spawned, dimensions=(rows, cols))
+            self.host_pid = next(iter(_console_hosts() - hosts), None)
+        else:
+            self._proc = process
+        self.pid: Optional[int] = self._proc.pid
         self._loop = asyncio.get_running_loop()
         self._scrollback = bytearray()
         self._dropped = 0
@@ -312,6 +318,8 @@ class Terminal:
 
     def owns_connection(self, client: tuple[str, int], server_port: int) -> bool:
         """Whether a connection from this address to the server is the program's own, not a child's."""
+        if self.pid is None:
+            return False
         try:
             connections = psutil.Process(self.pid).net_connections(kind="tcp")
         except psutil.Error:
@@ -324,7 +332,7 @@ class Terminal:
 
 def busy(term: Terminal) -> bool:
     """Whether the shell has a child process running."""
-    if not term.alive:
+    if not term.alive or term.pid is None:
         return False
     try:
         return bool(psutil.Process(term.pid).children())
@@ -341,6 +349,7 @@ def _pty_info() -> dict:
 
 
 _PTY = _pty_info()
+_REMOTE_PTY = {"backend": "pty", "build": None}
 
 
 def meta(term: Terminal) -> dict:
@@ -349,7 +358,7 @@ def meta(term: Terminal) -> dict:
         "title": term.title,
         "cwd": term.cwd,
         "shell": term.shell,
-        "pty": _PTY,
+        "pty": term.pty,
         "cols": term.cols,
         "rows": term.rows,
         "alive": term.alive,
@@ -384,10 +393,15 @@ def spawn(
         (title or "").strip() or Path(root).name or root,
         root,
         argv or _shell(),
-        cols or _DEFAULT_COLS,
-        rows or _DEFAULT_ROWS,
+        cols or DEFAULT_COLS,
+        rows or DEFAULT_ROWS,
         env,
     )
+
+
+def remote(title: str, argv: list[str], process: Any, cols: int = 0, rows: int = 0) -> Terminal:
+    """A terminal on a process the server drives itself, such as an SSH session."""
+    return Terminal(uuid.uuid4().hex[:12], title, str(Path.home()), argv, cols or DEFAULT_COLS, rows or DEFAULT_ROWS, process=process)
 
 
 def listed(term: Terminal) -> dict:

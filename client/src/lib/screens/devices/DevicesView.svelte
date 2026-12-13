@@ -15,6 +15,7 @@
   import Smartphone from "@lucide/svelte/icons/smartphone";
   import Trash from "@lucide/svelte/icons/trash";
   import Unplug from "@lucide/svelte/icons/unplug";
+  import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import {
@@ -35,16 +36,18 @@
     type DeviceInfo,
     type DevicePlatform,
     type DevicesState,
+    type EmulatorCreation,
     type EmulatorInfo,
     type SavedDevice,
   } from "$lib/data/deviceModels";
-  import { formatList, formatSize, joined } from "$lib/data/format";
+  import { formatList, formatPercent, formatSize, joined } from "$lib/data/format";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
   import { sessionLabelOf } from "$lib/data/models";
   import { fileNameOf } from "$lib/data/paths";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
+  import { transfers } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -53,7 +56,7 @@
   import type { TerminalInfo } from "$lib/services/terminalApi";
   import { downloadUrl } from "$lib/services/sharedApi";
   import { downloadShared } from "$lib/services/sharedFiles";
-  import { uploadAttachment } from "$lib/services/uploadApi";
+  import { UPLOAD_DIR } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import AlertTip from "$lib/ui/AlertTip.svelte";
   import AndroidIcon from "$lib/ui/AndroidIcon.svelte";
@@ -76,10 +79,12 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import DeviceLogcat from "./DeviceLogcat.svelte";
   import DeviceScreen from "./DeviceScreen.svelte";
+  import EmulatorCatalogDialog from "./EmulatorCatalogDialog.svelte";
   import PairDialog from "./PairDialog.svelte";
   import SigningDialog from "./SigningDialog.svelte";
 
   const LIST_FRAME = "flex-1 rounded-panel";
+  const ADD_MENU = "add";
   const PACKAGE_TYPES: Record<DevicePlatform, string> = {
     android: ".apk,application/vnd.android.package-archive",
     ios: ".ipa",
@@ -89,19 +94,39 @@
     ios: AppleIcon,
   };
   const RETRIED_STATES = new Set([DEVICE_UNTRUSTED, DEVICE_OFFLINE]);
+  const DOWNLOADS = new Set(["emulator", "image"]);
+  const STAGE_KEYS: Record<string, string> = {
+    emulator: "EMULATOR_STAGE_EMULATOR",
+    image: "EMULATOR_STAGE_IMAGE",
+    unpack: "EMULATOR_STAGE_UNPACK",
+    create: "EMULATOR_STAGE_CREATE",
+  };
+
+  interface Forgetting {
+    id: string;
+    name: string;
+    returns: boolean;
+    serial: string | null;
+  }
+
+  interface Renaming {
+    id: string;
+    name: string;
+  }
 
   const api = createDevicesApi(() => backend.active);
   const gate = new KeyGate();
 
   let pairing = $state(false);
+  let creatingOpen = $state(false);
   let signingOpen = $state(false);
   let failed = $state<{ text: string; on: DevicesState | null } | null>(null);
   let busy = $state(false);
   let menuId = $state<string | null>(null);
-  let forgetting = $state<SavedDevice | null>(null);
+  let forgetting = $state<Forgetting | null>(null);
   let copying = $state<{ emulator: EmulatorInfo; temporary: boolean; size: CopySize } | null>(null);
-  let deletingCopy = $state<EmulatorInfo | null>(null);
-  let renaming = $state<DeviceInfo | null>(null);
+  let deleting = $state<EmulatorInfo | null>(null);
+  let renaming = $state<Renaming | null>(null);
   let unlocking = $state(false);
   let rejected = $state(false);
   let packageTarget = $state<DeviceInfo | null>(null);
@@ -122,7 +147,8 @@
   const failure = $derived(failed && failed.on === snapshot ? failed.text : null);
   const saved = $derived((snapshot?.saved ?? []).filter((entry) => !entry.connected));
   const emulators = $derived((snapshot?.emulators ?? []).filter((emulator) => !emulator.serial));
-  const empty = $derived(!connected.length && !saved.length && !emulators.length);
+  const creation = $derived(snapshot?.creating ?? null);
+  const empty = $derived(!connected.length && !saved.length && !emulators.length && !creation);
   const toolsDetail = $derived(tools ? t("DEVICES_TOOLS_DETAIL", formatList(tools.missing), formatSize(tools.download)) : "");
 
   $effect(() => {
@@ -189,10 +215,15 @@
     busy = false;
   };
 
-  const deleteCopy = (emulator: EmulatorInfo) => {
-    deletingCopy = null;
-    return change((key) => api.deleteCopy(emulator.name, key));
+  const deleteEmulator = (emulator: EmulatorInfo) => {
+    deleting = null;
+    return change((key) => api.deleteEmulator(emulator.name, key));
   };
+
+  const creationText = (creating: EmulatorCreation) =>
+    creating.failure
+      ? joined(t("EMULATOR_CREATE_FAILED"), failureDetail(creating.failure))
+      : joined(t(STAGE_KEYS[creating.stage ?? ""] ?? "EMULATOR_STAGE_START"), DOWNLOADS.has(creating.stage ?? "") && formatPercent(creating.progress));
 
   const emulatorOf = (device: DeviceInfo) => snapshot?.emulators.find((item) => item.name === device.avd);
 
@@ -231,7 +262,7 @@
     browsing = false;
     busy = true;
     failed = null;
-    const path = await uploadAttachment(file, () => {}, profile);
+    const path = await transfers.upload(file, UPLOAD_DIR, "keep", profile);
     busy = false;
     if (path) deliver(path);
     else failed = { text: t("CONNECTION_ERROR"), on: snapshot };
@@ -259,14 +290,29 @@
 
   const byCable = (device: DeviceInfo) => device.platform === "android" || device.kind === "usb";
 
-  const rename = (device: DeviceInfo, name: string) => {
+  const rename = (target: Renaming, name: string) => {
     renaming = null;
-    if (device.saved) return change((key) => api.rename(device.saved!, name, key));
+    return change((key) => api.rename(target.id, name, key));
   };
 
-  const forget = (entry: SavedDevice) => {
+  const savedForgetting = (entry: SavedDevice): Forgetting => ({ id: entry.id, name: entry.name, returns: entry.platform === "ios", serial: null });
+
+  const connectedForgetting = (device: DeviceInfo, id: string): Forgetting => ({
+    id,
+    name: device.name,
+    returns: device.kind === "usb" || device.platform === "ios",
+    serial: device.kind === "usb" ? null : device.serial,
+  });
+
+  const forget = (target: Forgetting) => {
     forgetting = null;
-    return change((key) => api.forget(entry.id, key));
+    return change(async (key) => {
+      if (target.serial) {
+        const dropped = await api.disconnect(target.serial, key);
+        if (!dropped.ok) return dropped;
+      }
+      return api.forget(target.id, key);
+    });
   };
 
   const chats = $derived(chatListFor(profile));
@@ -286,7 +332,7 @@
 
   const savedKind = (entry: SavedDevice) => (!entry.address ? "usb" : entry.platform === "ios" ? "network" : "wifi");
 
-  const savedSubtitle = (entry: SavedDevice) => joined(entry.model, deviceKindText(savedKind(entry)), t("DEVICE_NOT_CONNECTED"));
+  const savedSubtitle = (entry: SavedDevice) => joined(entry.model, deviceKindText(savedKind(entry)), t("DEVICE_DISCONNECTED"));
 
   const emulatorSubtitle = (emulator: EmulatorInfo) =>
     joined(emulator.device, emulator.api !== null && t("DEVICE_API", emulator.api), emulatorCopyText(emulator));
@@ -297,9 +343,20 @@
     <AlertTip label={t("TOOL_FAILED")} text={failure} onSeen={() => (failed = null)} />
   {/if}
   {#if ready}
-    <TooltipIconButton label={t("DEVICE_PAIR")} onclick={unlocked(() => (pairing = true))}>
-      <Plus />
-    </TooltipIconButton>
+    <PopupMenu open={menuId === ADD_MENU} onOpenChange={(open) => (menuId = open ? ADD_MENU : null)} label={t("ADD")} align="end">
+      {#snippet triggerChild(props)}
+        <TooltipIconButton label={t("ADD")} tooltip={false} {...props}>
+          <Plus />
+        </TooltipIconButton>
+      {/snippet}
+      <MenuItem icon={Smartphone} text={t("DEVICE_PAIR")} onclick={unlocked(() => ((menuId = null), (pairing = true)))} />
+      <MenuItem
+        icon={MonitorSmartphone}
+        text={t("EMULATOR_CREATE")}
+        enabled={!creation || !!creation.failure}
+        onclick={unlocked(() => ((menuId = null), (creatingOpen = true)))}
+      />
+    </PopupMenu>
   {/if}
 {/snippet}
 
@@ -312,7 +369,10 @@
 {/snippet}
 
 {#snippet pairAction()}
-  <ActionButton text={t("DEVICE_PAIR")} onclick={() => (pairing = true)} />
+  <div class="flex flex-wrap justify-center gap-2">
+    <ActionButton text={t("DEVICE_PAIR")} onclick={() => (pairing = true)} />
+    <ActionButton text={t("EMULATOR_CREATE")} onclick={() => (creatingOpen = true)} />
+  </div>
 {/snippet}
 
 {#snippet retryAction()}
@@ -324,6 +384,26 @@
   <MenuItem icon={CopyPlus} text={t("EMULATOR_COPY_KEPT")} description={t("EMULATOR_COPY_KEPT_DESC")} enabled={!busy} onclick={() => void askCopy(emulator, false)} />
 {/snippet}
 
+{#snippet renameItem(target: Renaming)}
+  <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => ((menuId = null), (renaming = target))} />
+{/snippet}
+
+{#snippet forgetItem(target: Forgetting)}
+  <MenuItem icon={Trash} danger text={t("DEVICE_FORGET")} onclick={() => ((menuId = null), (forgetting = target))} />
+{/snippet}
+
+{#snippet savedMenu(entry: SavedDevice)}
+  <PopupMenu open={menuId === entry.id} onOpenChange={(open) => (menuId = open ? entry.id : null)} label={t("MORE_OPTIONS")} align="end">
+    {#snippet triggerChild(props)}
+      <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
+        <EllipsisVertical />
+      </TooltipIconButton>
+    {/snippet}
+    {@render renameItem({ id: entry.id, name: entry.name })}
+    {@render forgetItem(savedForgetting(entry))}
+  </PopupMenu>
+{/snippet}
+
 {#snippet emulatorMenu(emulator: EmulatorInfo)}
   <PopupMenu open={menuId === emulator.name} onOpenChange={(open) => (menuId = open ? emulator.name : null)} label={t("MORE_OPTIONS")} align="end">
     {#snippet triggerChild(props)}
@@ -332,9 +412,7 @@
       </TooltipIconButton>
     {/snippet}
     {@render copyItems(emulator)}
-    {#if emulator.copyOf}
-      <MenuItem icon={Trash} danger text={t("DELETE")} onclick={() => ((menuId = null), (deletingCopy = emulator))} />
-    {/if}
+    <MenuItem icon={Trash} danger text={t("DELETE")} onclick={() => ((menuId = null), (deleting = emulator))} />
   </PopupMenu>
 {/snippet}
 
@@ -363,13 +441,16 @@
       <MenuItem icon={KeyRound} text={t("DEVICE_SIGNING")} onclick={openSigning} />
     {/if}
     {#if device.saved}
-      <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => (renaming = device)} />
+      {@render renameItem({ id: device.saved, name: device.name })}
     {/if}
     {#if emulatorOf(device)}
       {@render copyItems(emulatorOf(device)!)}
     {/if}
     {#if device.kind !== "usb"}
       <MenuItem icon={Unplug} danger text={t("DISCONNECT")} onclick={() => void disconnect(device)} />
+    {/if}
+    {#if device.saved}
+      {@render forgetItem(connectedForgetting(device, device.saved))}
     {/if}
   </PopupMenu>
 {/snippet}
@@ -480,15 +561,31 @@
                   onclick={entry.address ? () => void change((key) => api.connectSaved(entry.id, key)) : undefined}
                 >
                   {#snippet trailing()}
-                    <TooltipIconButton label={t("DEVICE_FORGET")} onclick={() => (forgetting = entry)}>
-                      <Trash />
-                    </TooltipIconButton>
+                    {@render savedMenu(entry)}
                   {/snippet}
                 </ListRow>
               {/each}
             {/if}
-            {#if emulators.length}
+            {#if emulators.length || creation}
               <SectionHeader label={t("DEVICES_EMULATORS")} divider={connected.length > 0 || saved.length > 0} />
+              {#if creation}
+                <ListRow
+                  icon={MonitorSmartphone}
+                  iconBadge={AndroidIcon}
+                  title={creation.name}
+                  subtitle={creationText(creation)}
+                  subtitleLines={2}
+                >
+                  {#snippet trailing()}
+                    <TooltipIconButton
+                      label={t(creation.failure ? "CLOSE" : "CANCEL")}
+                      onclick={() => void change((key) => api.cancelCreation(key))}
+                    >
+                      <X />
+                    </TooltipIconButton>
+                  {/snippet}
+                </ListRow>
+              {/if}
               {#each emulators as emulator (emulator.name)}
                 <ListRow
                   icon={MonitorSmartphone}
@@ -532,17 +629,18 @@
 {/if}
 
 {#if renaming}
-  {@const device = renaming}
-  <RenameDialog initial={device.name} onConfirm={(name) => void rename(device, name)} onDismiss={() => (renaming = null)} />
+  {@const target = renaming}
+  <RenameDialog initial={target.name} onConfirm={(name) => void rename(target, name)} onDismiss={() => (renaming = null)} />
 {/if}
 
 {#if forgetting}
   {@const entry = forgetting}
   <ConfirmDialog
     title={t("DEVICE_FORGET")}
-    text={t(entry.platform === "ios" ? "DEVICE_FORGET_CONFIRM_IPHONE" : "DEVICE_FORGET_CONFIRM", entry.name)}
+    text={t(entry.returns ? "DEVICE_FORGET_CONFIRM_RETURNS" : "DEVICE_FORGET_CONFIRM", entry.name)}
     confirmLabel={t("DEVICE_FORGET")}
     danger
+    {gate}
     onConfirm={() => void forget(entry)}
     onDismiss={() => (forgetting = null)}
   />
@@ -562,21 +660,27 @@
       .filter(Boolean)
       .join(" ")}
     confirmLabel={t("DUPLICATE")}
+    {gate}
     onConfirm={() => void copyEmulator(target)}
     onDismiss={() => (copying = null)}
   />
 {/if}
 
-{#if deletingCopy}
-  {@const target = deletingCopy}
+{#if deleting}
+  {@const target = deleting}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("EMULATOR_DELETE_CONFIRM", target.label)}
     confirmLabel={t("DELETE")}
     danger
-    onConfirm={() => void deleteCopy(target)}
-    onDismiss={() => (deletingCopy = null)}
+    {gate}
+    onConfirm={() => void deleteEmulator(target)}
+    onDismiss={() => (deleting = null)}
   />
+{/if}
+
+{#if creatingOpen}
+  <EmulatorCatalogDialog {api} {gate} onCreated={(state) => devices.adopt(profile, state)} onDismiss={() => (creatingOpen = false)} />
 {/if}
 
 {#if gate.asking}

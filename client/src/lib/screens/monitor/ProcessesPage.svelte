@@ -9,9 +9,8 @@
   import { formatDecimal, formatSeconds, formatSize, joined } from "$lib/data/format";
   import { MILLIS_PER_SECOND } from "$lib/data/time";
   import { projectNameOf } from "$lib/data/models";
-  import { settings } from "$lib/data/settings.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
-  import { backend } from "$lib/services/backend.svelte";
+  import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import type { IconSource } from "$lib/ui/icons";
@@ -83,7 +82,7 @@
   let stopping = $state<Record<number, boolean>>({});
   let confirming = $state<ProcessEntry | null>(null);
 
-  const locked = $derived(settings.lockedProject);
+  const locked = $derived(lockedProjectOf(backend.active));
   const processes = $derived(locked ? snapshot.items.filter((item) => item.projectKey === locked) : snapshot.items);
   const total = (field: "cpu" | "memory") => processes.reduce((sum, item) => sum + item[field], 0);
   const ownName = $derived(
@@ -223,6 +222,7 @@
     text={t("STOP_PROCESS_CONFIRM", titleOf(target))}
     confirmLabel={t("STOP")}
     danger
+    {gate}
     onConfirm={() => {
       void stop(target);
       confirming = null;

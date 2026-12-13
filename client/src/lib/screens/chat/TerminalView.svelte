@@ -7,19 +7,21 @@
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import { tick } from "svelte";
   import { activeScope } from "$lib/app/activeScope.svelte";
-  import { navigation } from "$lib/app/navigation.svelte";
+  import { screenFor } from "$lib/app/screens";
   import { osIcon } from "$lib/design/osIcons";
   import { shellIcon } from "$lib/design/shellIcons";
-  import { sshAddress, sshStore } from "$lib/data/sshStore.svelte";
+  import type { ServerSshHost } from "$lib/data/connectionModels";
+  import { keyRefused } from "$lib/data/keyGate.svelte";
+  import { sshAddress } from "$lib/data/sshStore.svelte";
   import { paneFocus } from "$lib/data/paneFocus.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { terminalTabs, type TerminalTab } from "$lib/data/terminalTabs.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { isTauri } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { backend } from "$lib/services/backend.svelte";
+  import { connections } from "$lib/services/connections.svelte";
   import { listTerminals } from "$lib/services/terminalApi";
   import { uploadForTerminal } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
@@ -31,11 +33,9 @@
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import { sshLink } from "$lib/screens/terminal/sshLink";
   import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
-  import SshHostsList from "$lib/screens/terminal/SshHostsList.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import TabStrip from "./TabStrip.svelte";
 
@@ -49,10 +49,13 @@
   let unlocking = $state(false);
   let rejected = $state(false);
   let closing = $state<TerminalTab | null>(null);
-  let managing = $state(false);
+  let trusting = $state<{ host: ServerSshHost; fingerprint: string; answer: (accepted: boolean) => void } | null>(
+    null,
+  );
 
   const focused = $derived(activeScope() === "terminal");
   const online = $derived(serverStatus.online);
+  const hosts = $derived(connections.stateOf(backend.active)?.hosts ?? []);
   const RESERVED_KEYS = ["t", "w"];
   const panes: Record<string, ReturnType<typeof TerminalSurface> | null> = {};
 
@@ -90,12 +93,29 @@
     focusActive();
   };
 
-  const connectSsh = (profile: (typeof sshStore.profiles)[number]) => {
-    terminalTabs.open(
-      { id: `ssh:${profile.id}`, title: profile.name || profile.host, local: false, os: profile.os },
-      (hooks, cols, rows) => sshLink(profile, hooks, cols, rows),
+  const answerTrust = (accepted: boolean) => {
+    trusting?.answer(accepted);
+    trusting = null;
+  };
+
+  const openHost = async (host: ServerSshHost) => {
+    const opened = await terminalTabs.openHost(
+      host,
+      (fingerprint) => new Promise((answer) => (trusting = { host, fingerprint, answer })),
     );
-    focusActive();
+    if (!opened) return;
+    if (opened.ok) focusActive();
+    else if (keyRefused(opened)) {
+      rejected = true;
+      unlocking = true;
+    }
+  };
+
+  const openMenu = (open: boolean) => {
+    menuOpen = open;
+    if (!open || !online) return;
+    void refresh();
+    void connections.refresh(backend.active);
   };
 
   const unlock = async (key: string) => {
@@ -135,14 +155,6 @@
 
   $effect(() => paneFocus.register("terminal", focusActive));
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !focused || !managing) return false;
-      managing = false;
-      return true;
-    }),
-  );
-
   $effect(() => {
     void refresh(securityKeys.current);
   });
@@ -159,52 +171,48 @@
 {/snippet}
 
 {#snippet terminalActions()}
-  {#if isTauri || terminalTabs.activeId !== null}
-    <PopupMenu
-      open={menuOpen}
-      onOpenChange={(value) => {
-        menuOpen = value;
-        if (value) void refresh();
+  <PopupMenu open={menuOpen} onOpenChange={openMenu} label={t("MORE_OPTIONS")}>
+    {#snippet triggerChild(props)}
+      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
+        <EllipsisVertical />
+      </TooltipIconButton>
+    {/snippet}
+    {#if terminalTabs.activeId !== null}
+      <MenuItem
+        icon={Search}
+        text={t("SEARCH")}
+        shortcut="terminal.find"
+        onclick={() => panes[terminalTabs.activeId ?? ""]?.find()}
+      />
+    {/if}
+    {#if hosts.length}
+      <MenuSub icon={Network} text={t("SSH_HOSTS")}>
+        {#each hosts as host (host.id)}
+          {@const OsIcon = osIcon(host.os)}
+          <MenuItem
+            icon={OsIcon ? undefined : SquareTerminal}
+            text={host.name || host.host}
+            description={sshAddress(host)}
+            onclick={() => void openHost(host)}
+          >
+            {#snippet leading()}
+              {#if OsIcon}
+                <OsIcon class="size-4 shrink-0" aria-hidden="true" />
+              {/if}
+            {/snippet}
+          </MenuItem>
+        {/each}
+      </MenuSub>
+    {/if}
+    <MenuItem
+      icon={Settings}
+      text={t("MANAGE_SSH_HOSTS")}
+      onclick={() => {
+        menuOpen = false;
+        screenFor("connections").open();
       }}
-      label={t("MORE_OPTIONS")}
-    >
-      {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
-          <EllipsisVertical />
-        </TooltipIconButton>
-      {/snippet}
-      {#if terminalTabs.activeId !== null}
-        <MenuItem
-          icon={Search}
-          text={t("SEARCH")}
-          shortcut="terminal.find"
-          onclick={() => panes[terminalTabs.activeId ?? ""]?.find()}
-        />
-      {/if}
-      {#if isTauri && sshStore.profiles.length}
-        <MenuSub icon={Network} text={t("SSH_HOSTS")}>
-          {#each sshStore.profiles as profile (profile.id)}
-            {@const OsIcon = osIcon(profile.os)}
-            <MenuItem
-              icon={OsIcon ? undefined : SquareTerminal}
-              text={profile.name || profile.host}
-              description={sshAddress(profile)}
-              onclick={() => connectSsh(profile)}
-            >
-              {#snippet leading()}
-                {#if OsIcon}
-                  <OsIcon class="size-4 shrink-0" aria-hidden="true" />
-                {/if}
-              {/snippet}
-            </MenuItem>
-          {/each}
-        </MenuSub>
-      {/if}
-      {#if isTauri}
-        <MenuItem icon={Settings} text={t("MANAGE_SSH_HOSTS")} onclick={() => (managing = true)} />
-      {/if}
-    </PopupMenu>
-  {/if}
+    />
+  </PopupMenu>
 {/snippet}
 
 {#snippet unlockAction()}
@@ -286,18 +294,6 @@
       </TooltipIconButton>
     </div>
   {/if}
-
-  {#if managing}
-    <div class="absolute inset-0 z-10">
-      <SshHostsList
-        onSelect={(profile) => {
-          managing = false;
-          connectSsh(profile);
-        }}
-        onBack={() => (managing = false)}
-      />
-    </div>
-  {/if}
 </div>
 
 {#if unlocking}
@@ -321,5 +317,16 @@
     danger
     onConfirm={() => confirmClose(tab)}
     onDismiss={() => (closing = null)}
+  />
+{/if}
+
+{#if trusting}
+  <ConfirmDialog
+    title={trusting.host.name || trusting.host.host}
+    text={t("SSH_KEY_CHANGED", trusting.host.host, trusting.fingerprint)}
+    confirmLabel={t("SSH_KEY_TRUST_CONFIRM")}
+    danger
+    onConfirm={() => answerTrust(true)}
+    onDismiss={() => answerTrust(false)}
   />
 {/if}

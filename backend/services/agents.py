@@ -134,6 +134,10 @@ def folder(agent_id: str) -> Path:
     return paths.AGENTS_DIR / agent_id
 
 
+def size(agent: dict) -> Optional[int]:
+    return None if agent["source"] == CUSTOM else paths.tree_size(folder(agent["id"]))
+
+
 def icon_file(agent_id: str) -> Optional[Path]:
     found = folder(agent_id) / ICON
     return found if found.is_file() else None

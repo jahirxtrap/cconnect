@@ -1,4 +1,4 @@
-import type { Profile } from "$lib/services/backend.svelte";
+import { backend, type Profile } from "$lib/services/backend.svelte";
 import { securityKeys } from "./securityKeys.svelte";
 import { serverStatus } from "./serverStatus.svelte";
 
@@ -20,11 +20,28 @@ export class KeyGate {
   asking = $state(false);
   rejected = $state(false);
   #answer: ((key: string | null) => void) | null = null;
+  #offered: string | null = null;
+
+  needsKey(): boolean {
+    const active = backend.active;
+    return (
+      !!serverStatus.version?.gated &&
+      (securityKeys.current === "" || (active !== null && securityKeys.unlocked(active) === false))
+    );
+  }
+
+  offer(key: string) {
+    this.#offered = key;
+  }
 
   async run<R extends Answered>(attempt: (key: string) => Promise<R>): Promise<R> {
-    let result = await attempt(securityKeys.current);
+    const offered = this.#offered;
+    this.#offered = null;
+    const first = offered ?? securityKeys.current;
+    let result = await attempt(first);
+    if (offered !== null && result.ok) securityKeys.set(offered);
     if (result.status !== FORBIDDEN || !serverStatus.version?.gated) return result;
-    this.rejected = securityKeys.current !== "";
+    this.rejected = first !== "";
     for (;;) {
       const key = await this.#ask();
       if (key === null) return result;

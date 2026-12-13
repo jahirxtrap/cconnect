@@ -13,7 +13,7 @@ export interface SshProfile {
 const KEY = "ssh.profiles";
 const DEFAULT_PORT = 22;
 
-export const sshAddress = (profile: SshProfile) =>
+export const sshAddress = (profile: Pick<SshProfile, "user" | "host" | "port">) =>
   `${profile.user}@${profile.host}${profile.port === DEFAULT_PORT ? "" : `:${profile.port}`}`;
 
 class SshStore {

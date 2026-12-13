@@ -11,15 +11,17 @@ class AppUpdate {
   readonly available = $derived(serverStatus.updateAvailable && !!serverStatus.release);
   readonly downloading = $derived(updater.progress !== null);
   readonly offered = $derived(this.available || this.downloading);
-  readonly actionable = $derived(!this.downloading || updater.cancellable);
+  readonly installable = $derived(this.available && !!this.release && updater.ready === this.release.tag);
   readonly label = $derived(
     this.downloading
-      ? t(updater.cancellable ? "CANCEL" : "UPDATING")
-      : this.available
-        ? t("UPDATE_ACTION")
-        : serverStatus.releaseChecking
-          ? t("CHECKING_UPDATES")
-          : t("CHECK_UPDATES"),
+      ? t("CANCEL")
+      : this.installable
+        ? t("INSTALL")
+        : this.available
+          ? t("UPDATE_ACTION")
+          : serverStatus.releaseChecking
+            ? t("CHECKING_UPDATES")
+            : t("CHECK_UPDATES"),
   );
 
   check() {
@@ -32,15 +34,23 @@ class AppUpdate {
       return;
     }
     this.peek.show();
-    if (!(await updater.update(target.apkUrl)) && !updater.cancelled) openExternal(target.url);
+    const updated = await updater.update(target);
+    if (updater.ready === target.tag) this.peek.show();
+    if (!updated && !updater.cancelled) openExternal(target.url);
   }
 
   act() {
-    if (this.downloading) {
-      if (updater.cancellable) updater.cancel();
-    } else if (this.available && this.release) void this.#start(this.release);
+    if (this.downloading) updater.cancel();
+    else if (this.available && this.release) void this.#start(this.release);
     else void this.check();
   }
 }
 
 export const appUpdate = new AppUpdate();
+
+$effect.root(() => {
+  $effect(() => {
+    const tag = appUpdate.available ? appUpdate.release?.tag : null;
+    if (tag) void updater.find(tag);
+  });
+});

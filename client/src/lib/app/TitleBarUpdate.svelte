@@ -31,13 +31,7 @@
       {/if}
       <div class="flex gap-2">
         <ActionButton class="flex-1" small text={t("CHANGELOG")} enabled={!!version} onclick={() => (changelogOpen = true)} />
-        <ActionButton
-          class="flex-1"
-          small
-          text={appUpdate.label}
-          enabled={appUpdate.actionable}
-          onclick={() => appUpdate.act()}
-        />
+        <ActionButton class="flex-1" small text={appUpdate.label} onclick={() => appUpdate.act()} />
       </div>
     </div>
   </HeaderListMenu>

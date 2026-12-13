@@ -83,11 +83,15 @@ and the keyboard back at any moment.
 
 A terminal opens beside the chat and in its folder, in a panel you can drag as
 wide as you need:
-shells on the machine running the backend, each in its own tab, and the SSH hosts
-you saved. They run on the server rather than in the app, so closing it — or
+shells on the machine running the backend, each in its own tab, and the server's SSH
+hosts, listed in its ⋮ menu beside **Manage hosts**, which opens Connections. They run
+on the server rather than in the app, so closing it — or
 opening the same backend from your phone — finds them where you left them. A terminal open on several devices takes the
 size of the one you used last, and **Search** in its ⋮ menu, or `Ctrl Shift F`,
 finds text in its output.
+
+**SSH client**, in the drawer of the desktop and Android apps, connects from the device
+itself to the hosts it keeps, with no server in between.
 
 Getting in takes the key the server prints on every start (`SECURITY_KEY`,
 replaced with `cconnect key --rotate`). It is the only gate, so
@@ -97,23 +101,29 @@ Settings → Tools, whether the project explorer shows the files git ignores
 and lets you commit them, and whether **Packs** can delete a pack from the
 server.
 
-## SSH client
+## Connections
 
-The app also bundles a lightweight SSH client. Open Settings → SSH
-hosts to save a target — its address, the SSH port (`22` unless the server
-listens somewhere else), and the credentials you log in with — then open it
-to an embedded terminal. On Linux that's your shell user + password;
-on Windows hosts running OpenSSH it's your account password. Password auth
-must be enabled on the target. Ctrl+V pastes the clipboard into the terminal.
+**Connections**, beside Devices in the side panel, gathers how the server reaches
+other machines. Everything saved on the server sits behind the security key, like the
+terminal.
 
-### Local
+- **Tailscale**: the machines of the server's tailnet, which of them run CConnect and
+  which are already among your environments. Their menu adds one as an SSH host or as
+  an environment.
+- **VPN**: WireGuard VPNs the server joins through wireproxy, which it downloads the
+  first time. Only the SSH hosts that go through one and Claude's commands use them: the
+  server's own network and the app's connection never change. The system's own VPNs are
+  listed, read only.
+- **SSH hosts**: saved on the server. Each signs in with a password or with one of the
+  server's SSH keys, can go through a VPN, and is one Claude may use when you allow it;
+  opening a host starts its terminal in the panel, run by the server. A host whose key
+  changed asks before trusting the new one. The hosts the apps keep on the device stay
+  in the drawer's **SSH client**.
+- **SSH keys**: created on the server, where their private half stays. Copy the public
+  key to the host's `~/.ssh/authorized_keys`.
+- **Tunnels**: the ports open on the server for a database connection or by Claude,
+  and, in the apps, the server's ports you opened on this device with **Open server
+  port**, so a dev server running on the server opens in your own browser.
 
-Your device and the target on the same network — use the target's LAN IP or
-hostname. No extra setup.
-
-### Remote (via Tailscale)
-
-Install Tailscale on both your device and the target machine, sign into the
-same account, and use the target's tailnet IP (`100.x.x.x`) shown in the
-Tailscale app. The port stays the same (`22`); no port forwarding, no VPN
-setup.
+With the key, Claude lists them (`connection_list`), runs commands on a host
+(`ssh_run`) and adds hosts, keys, VPNs and tunnels (`connection_manage`).

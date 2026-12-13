@@ -1,11 +1,11 @@
 import shutil
-import socket
 import subprocess
 import threading
 from collections import deque
 from typing import Optional
 
 from core.packages import NO_WINDOW
+from core.ports import free_port
 
 SSH_PORT = 22
 CONNECT_SECONDS = 10
@@ -24,12 +24,6 @@ class TunnelError(Exception):
         super().__init__(detail or reason)
         self.reason = reason
         self.detail = detail
-
-
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
 
 
 class Tunnel:
@@ -80,7 +74,7 @@ class Tunnel:
         client = shutil.which("ssh")
         if client is None:
             raise TunnelError(SSH_MISSING)
-        self.local = _free_port()
+        self.local = free_port()
         self._process = subprocess.Popen(
             self._command(client),
             stdin=subprocess.DEVNULL,

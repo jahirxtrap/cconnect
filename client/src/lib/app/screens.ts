@@ -6,11 +6,12 @@ import FolderSymlink from "@lucide/svelte/icons/folder-symlink";
 import FolderTree from "@lucide/svelte/icons/folder-tree";
 import MessageSquareText from "@lucide/svelte/icons/message-square-text";
 import MessagesSquare from "@lucide/svelte/icons/messages-square";
-import Network from "@lucide/svelte/icons/network";
 import NotepadText from "@lucide/svelte/icons/notepad-text";
 import Puzzle from "@lucide/svelte/icons/puzzle";
 import Smartphone from "@lucide/svelte/icons/smartphone";
+import SquareChevronRight from "@lucide/svelte/icons/square-chevron-right";
 import SquareTerminal from "@lucide/svelte/icons/square-terminal";
+import Waypoints from "@lucide/svelte/icons/waypoints";
 import { isTauri } from "$lib/platform";
 import { panes, type RightKind } from "$lib/screens/chat/panes.svelte";
 import ClaudeIcon from "$lib/ui/ClaudeIcon.svelte";
@@ -44,10 +45,10 @@ export const SCREENS: ScreenEntry[] = [
     kind: "terminal",
     label: "TERMINAL",
     icon: SquareTerminal,
-    open: () => navigation.openSshHosts(),
-    route: "/terminal",
-    screenLabel: "SSH_HOSTS",
-    screenIcon: Network,
+    open: () => navigation.navigate("/ssh"),
+    route: "/ssh",
+    screenLabel: "SSH_CLIENT",
+    screenIcon: SquareChevronRight,
     nativeScreen: true,
   },
   { kind: "notes", label: "NOTES", icon: NotepadText, open: () => navigation.navigate("/notes"), route: "/notes" },
@@ -86,9 +87,16 @@ export const SCREENS: ScreenEntry[] = [
     open: () => panes.show("devices"),
     paneOnly: true,
   },
+  {
+    kind: "connections",
+    label: "CONNECTIONS",
+    icon: Waypoints,
+    open: () => panes.show("connections"),
+    paneOnly: true,
+  },
 ];
 
-export const DEFAULT_PANE_BAR: RightKind[] = ["terminal", "browser", "project", "mods", "agents", "databases", "devices"];
+export const DEFAULT_PANE_BAR: RightKind[] = ["terminal", "browser", "project", "mods", "agents", "databases", "devices", "connections"];
 
 export const NAV_SCREENS = SCREENS.filter(
   (screen) => !screen.paneOnly && (isTauri || !screen.nativeScreen),

@@ -47,6 +47,8 @@ BUILTIN_PACKS_DIR = PACKAGE_DIR / "packs"
 TERMINAL_MOD_DIR = PACKAGE_DIR / "terminal_mod"
 DATABASE_ENGINES_FILE = PACKAGE_DIR / "databases" / "engines.json"
 DEVICE_TOOLS_FILE = PACKAGE_DIR / "devices" / "tools.json"
+DEVICE_PROFILES_FILE = PACKAGE_DIR / "devices" / "profiles.json"
+CONNECTION_TOOLS_FILE = PACKAGE_DIR / "connections" / "tools.json"
 MIGRATIONS_DIR = PACKAGE_DIR / "migrations"
 ENV_FILE = CONFIG_DIR / ".env"
 SECRET_ENV_FILES = (ENV_FILE,) if INSTALLED else (CHECKOUT_ENV_FILE, ENV_FILE)
@@ -72,6 +74,7 @@ BROWSER_PROFILE_DIR = Path(os.environ.get("BROWSER_PROFILE_DIR") or CACHE_DIR / 
 ANDROID_TOOLS_DIR = CACHE_DIR / "android"
 IOS_TOOLS_DIR = CACHE_DIR / "ios"
 IOS_IMAGES_DIR = IOS_TOOLS_DIR / "devimages"
+CONNECTION_TOOLS_DIR = CACHE_DIR / "connections"
 
 SERVER_LOG_FILE = LOGS_DIR / "server.jsonl"
 PREVIOUS_SERVER_LOG_FILE = LOGS_DIR / "server.prev.jsonl"
@@ -109,6 +112,10 @@ def remove_tree(target: Path) -> bool:
             item.chmod(stat.S_IWRITE)
     shutil.rmtree(target, ignore_errors=True)
     return not target.exists()
+
+
+def tree_size(target: Path) -> int:
+    return sum(item.stat().st_size for item in target.rglob("*") if item.is_file())
 
 
 OWNED_DIRS = (

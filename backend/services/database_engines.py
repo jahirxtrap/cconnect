@@ -121,6 +121,16 @@ def installed(engine: str) -> bool:
     return all(_present(distribution) for distribution in spec(engine)["distributions"])
 
 
+def _size(distribution: str) -> int:
+    return sum(file.size or 0 for file in metadata.distribution(distribution).files or [])
+
+
+def size(engine: str) -> Optional[int]:
+    """Bytes the driver's distributions take, from their RECORD; None when built in or missing."""
+    names = spec(engine)["distributions"]
+    return sum(_size(name) for name in names) if names and installed(engine) else None
+
+
 def driver_ready(entry: dict) -> bool:
     item = spec(entry["engine"])
     return _loadable(entry.get("url") or "") if item["form"] == URL_FORM else installed(entry["engine"])
@@ -138,6 +148,7 @@ def listed() -> list[dict]:
             "options": item["options"],
             "quote": item["quote"],
             "installed": installed(engine),
+            "size": size(engine),
         }
         for engine, item in ENGINES.items()
     ]

@@ -66,6 +66,7 @@
     if (dialog === "drivers") void databases.refresh(backend.active);
   });
   let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
+  const permissionGate = new KeyGate();
 
   const snapshot = $derived(serverSettings.snapshot);
   const capabilities = $derived(serverSettings.capabilities);
@@ -98,6 +99,11 @@
       dialog = null;
       confirmingPermission = { mode, warning };
     } else void apply({ permission_mode: mode });
+  };
+
+  const confirmPermission = async (mode: string) => {
+    confirmingPermission = null;
+    if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) await apply({ permission_mode: mode });
   };
 
   const permissionOptions = $derived(
@@ -456,11 +462,17 @@
     text={t(warning)}
     confirmLabel={t("CONFIRM")}
     danger
-    onConfirm={() => {
-      void apply({ permission_mode: mode });
-      confirmingPermission = null;
-    }}
+    gate={permissionGate}
+    onConfirm={() => void confirmPermission(mode)}
     onDismiss={() => (confirmingPermission = null)}
+  />
+{/if}
+
+{#if permissionGate.asking}
+  <SecurityKeyDialog
+    rejected={permissionGate.rejected}
+    onConfirm={(key) => permissionGate.confirm(key)}
+    onDismiss={() => permissionGate.dismiss()}
   />
 {/if}
 

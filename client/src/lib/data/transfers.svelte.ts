@@ -79,18 +79,20 @@ class TransferManager {
     );
   }
 
-  upload(file: File, dir: string, policy: ClashPolicy = "keep", profile: Profile = backend.active) {
+  async upload(file: File, dir: string, policy: ClashPolicy = "keep", profile: Profile = backend.active): Promise<string | null> {
     const id = this.#start("upload", file.name, dir);
     const abort = new AbortController();
     this.#aborts.set(id, abort);
-    void uploadAttachment(
+    const saved = await uploadAttachment(
       file,
       (progress) => this.#patch(id, { progress }),
       profile,
       dir ? `${dir}/${file.name}` : file.name,
       abort.signal,
       policy,
-    ).then((saved) => this.#settle(id, saved !== null));
+    );
+    this.#settle(id, saved !== null);
+    return saved;
   }
 
   async task(kind: TransferKind, name: string, run: TransferRun, url = "") {

@@ -24,6 +24,7 @@ dependencies = [
     "slowapi>=0.1.10",
     "httpx>=0.29.0",
     "cryptography>=51.0.1",
+    "asyncssh[bcrypt]>=2.24.2",
     "spake2>=0.9",
     "websockets>=17.4",
     "claude-agent-sdk>=0.2.193",
@@ -70,7 +71,7 @@ version = { attr = "core.release.VERSION" }
 include = ["core*", "routers*", "schemas*", "middleware*", "services*", "mcps*"]
 
 [tool.setuptools.package-data]
-core = ["prompts/*.md", "scripts/*.js", "scripts/*.py", "capture/*", "packs/**/*.json", "terminal_mod/.claude-plugin/*.json", "terminal_mod/hooks/*","databases/*.json", "devices/*.json", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+core = ["prompts/*.md", "scripts/*.js", "scripts/*.py", "capture/*", "packs/**/*.json", "terminal_mod/.claude-plugin/*.json", "terminal_mod/hooks/*","databases/*.json", "devices/*.json", "connections/*.json", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

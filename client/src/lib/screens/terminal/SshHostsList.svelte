@@ -8,8 +8,6 @@
   import { sshAddress, sshStore, type SshProfile } from "$lib/data/sshStore.svelte";
   import { osIcon } from "$lib/design/osIcons";
   import { t } from "$lib/i18n/index.svelte";
-  import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
-  import { inPane } from "$lib/screens/chat/paneSurface";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
@@ -26,34 +24,24 @@
 
   const { onSelect, onBack }: Props = $props();
 
-  const compact = inPane();
-
   let editing = $state<SshProfile | null>(null);
   let adding = $state(false);
   let deleting = $state<SshProfile | null>(null);
 </script>
 
-{#snippet addAction()}
-  <TooltipIconButton label={t("ADD_SSH_HOST")} onclick={() => (adding = true)}>
-    <Plus />
-  </TooltipIconButton>
-{/snippet}
-
 <div class="flex h-full flex-col bg-background">
-  {#if compact}
-    <PaneHeader title={t("SSH_HOSTS")} {onBack} actions={addAction} />
-  {:else}
-    <AppTopBar title={t("SSH_HOSTS")}>
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={onBack}>
-          <ArrowLeft />
-        </TooltipIconButton>
-      {/snippet}
-      {#snippet actions()}
-        {@render addAction()}
-      {/snippet}
-    </AppTopBar>
-  {/if}
+  <AppTopBar title={t("SSH_CLIENT")}>
+    {#snippet navigationIcon()}
+      <TooltipIconButton label={t("BACK")} onclick={onBack}>
+        <ArrowLeft />
+      </TooltipIconButton>
+    {/snippet}
+    {#snippet actions()}
+      <TooltipIconButton label={t("ADD_SSH_HOST")} onclick={() => (adding = true)}>
+        <Plus />
+      </TooltipIconButton>
+    {/snippet}
+  </AppTopBar>
 
   {#if !sshStore.profiles.length}
     <EmptyState icon={Network} text={t("NO_HOSTS")} class="flex-1" />

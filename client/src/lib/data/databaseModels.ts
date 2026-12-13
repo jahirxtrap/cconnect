@@ -42,6 +42,7 @@ export interface DatabaseEngine {
   options: string[];
   quote: string;
   installed: boolean;
+  size: number | null;
 }
 
 export const SQL_QUOTE = '"';
@@ -200,6 +201,7 @@ export const toDatabaseEngine = (raw: Wire): DatabaseEngine => ({
   options: strings(raw, "options"),
   quote: text(raw, "quote") || SQL_QUOTE,
   installed: flag(raw, "installed"),
+  size: number(raw, "size"),
 });
 
 export const engineLabel = (engine: DatabaseEngine | null, fallback: string) =>

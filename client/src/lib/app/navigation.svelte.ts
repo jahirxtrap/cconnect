@@ -13,7 +13,7 @@ export const ROUTES = [
   "/monitor",
   "/shared",
   "/project",
-  "/terminal",
+  "/ssh",
   "/notes",
   "/browser",
 ] as const;
@@ -47,9 +47,9 @@ export interface PreviewRequest {
   file?: Blob | null;
 }
 
-const WEB_BLOCKED: Route[] = ["/terminal", "/browser", "/project"];
+const WEB_BLOCKED: Route[] = ["/ssh", "/browser", "/project"];
 
-const CENTERED: Route[] = ["/settings", "/claude", "/monitor", "/shared", "/terminal", "/notes"];
+const CENTERED: Route[] = ["/settings", "/claude", "/monitor", "/shared", "/ssh", "/notes"];
 
 const blocked = (route: Route) => !isTauri && WEB_BLOCKED.includes(route);
 
@@ -212,10 +212,6 @@ class Navigation {
   openShared(target: string | null = null) {
     this.sharedTarget = target;
     this.navigate("/shared");
-  }
-
-  openSshHosts() {
-    this.navigate("/terminal");
   }
 
   openPreview(request: PreviewRequest) {

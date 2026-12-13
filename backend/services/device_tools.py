@@ -9,6 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 import zipfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Optional
 
@@ -25,6 +26,8 @@ WEBDRIVERAGENT = "WebDriverAgent"
 _SDK_VARIABLES = ("ANDROID_HOME", "ANDROID_SDK_ROOT")
 _PLATFORM_TOOLS = "platform-tools"
 _EMULATOR = "emulator"
+_SOURCE_PROPERTIES = "source.properties"
+_REVISION_KEY = "Pkg.Revision"
 _WINDOWS = sys.platform == "win32"
 _MACOS = sys.platform == "darwin"
 _SUFFIX = ".exe" if _WINDOWS else ""
@@ -57,11 +60,25 @@ def _sdk_homes() -> list[Path]:
         homes.append(Path.home() / "Library" / "Android" / "sdk")
     else:
         homes.append(Path.home() / "Android" / "Sdk")
+    homes.append(paths.ANDROID_TOOLS_DIR)
     return homes
 
 
+def sdk_homes() -> list[Path]:
+    return [home for home in _sdk_homes() if home.is_dir()]
+
+
 def sdk_root() -> Optional[Path]:
-    return next((home for home in _sdk_homes() if home.is_dir()), None)
+    return next(iter(sdk_homes()), None)
+
+
+def sdk_home() -> Path:
+    """The SDK new packages go into: the user's own, else CConnect's folder."""
+    found = sdk_root()
+    if found is not None:
+        return found
+    paths.ANDROID_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+    return paths.ANDROID_TOOLS_DIR
 
 
 def _downloaded_adb() -> Optional[Path]:
@@ -90,10 +107,35 @@ def scrcpy_version() -> str:
     return CATALOG[SCRCPY]["version"]
 
 
+def _emulator_in(home: Path) -> Path:
+    return home / _EMULATOR / f"{_EMULATOR}{_SUFFIX}"
+
+
 def emulator_path() -> Optional[str]:
-    root = sdk_root()
-    candidate = root / _EMULATOR / f"{_EMULATOR}{_SUFFIX}" if root else None
-    return str(candidate) if candidate and candidate.is_file() else None
+    return next((str(_emulator_in(home)) for home in sdk_homes() if _emulator_in(home).is_file()), None)
+
+
+def parse_properties(text: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if separator:
+            values[key.strip()] = value.strip()
+    return values
+
+
+def properties(path: Path) -> dict[str, str]:
+    with suppress(OSError):
+        return parse_properties(path.read_text(encoding="utf-8", errors="replace"))
+    return {}
+
+
+def emulator_revision() -> Optional[tuple[int, ...]]:
+    executable = emulator_path()
+    if executable is None:
+        return None
+    revision = properties(Path(executable).parent / _SOURCE_PROPERTIES).get(_REVISION_KEY, "")
+    return tuple(int(part) for part in revision.split(".") if part.isdigit()) or None
 
 
 def go_ios_path() -> Optional[str]:

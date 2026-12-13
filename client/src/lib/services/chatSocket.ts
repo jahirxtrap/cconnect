@@ -607,7 +607,7 @@ export class ChatSocket {
   }
 
   sendSetPermissionMode(mode: string) {
-    this.#send({ type: "set_permission_mode", mode });
+    this.#send({ type: "set_permission_mode", mode, security_key: securityKeys.keyFor(this.profile()) || undefined });
   }
 
   sendCloseResident() {

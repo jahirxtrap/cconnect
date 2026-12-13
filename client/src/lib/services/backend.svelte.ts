@@ -249,6 +249,12 @@ class Backend {
     secureStore.set("environments", environments);
   }
 
+  keep(profile: EnvironmentProfile) {
+    const known = this.environments.some((item) => item.id === profile.id);
+    this.save(known ? this.environments.map((item) => (item.id === profile.id ? profile : item)) : [...this.environments, profile]);
+    if (!this.activeId) this.select(profile.id);
+  }
+
   update(id: string | null, patch: Partial<EnvironmentProfile>) {
     this.save(
       this.environments.map((profile) => (profile.id === id ? { ...profile, ...patch } : profile)),

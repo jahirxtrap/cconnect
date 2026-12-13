@@ -14,6 +14,7 @@ import {
 import { powerNotice } from "./battery";
 import { listSocketPath, parseClients, type ConnectedClient } from "./connectedClients";
 import { pluginUpdates } from "./pluginUpdates.svelte";
+import { securityKeys } from "./securityKeys.svelte";
 import { serverSettings } from "./serverSettings.svelte";
 import { settings } from "./settings.svelte";
 import { backend, isConfigured, lockedProjectOf, profileKey, type Profile } from "$lib/services/backend.svelte";
@@ -43,6 +44,7 @@ export class ChatListStore {
 
   sessions = $state.raw<SessionInfo[]>([]);
   clients = $state.raw<ConnectedClient[]>([]);
+  clientsLocked = $state(false);
   categories = $state<ChatCategory[]>([]);
   placement = $state<Record<string, ChatPlacement>>({});
   loading = $state(true);
@@ -60,6 +62,7 @@ export class ChatListStore {
 
   #local = new Set<string>();
   #told = "";
+  #offeredKey = "";
 
   #socket: ReconnectingSocket;
   #settings: ReturnType<typeof createSettingsApi>;
@@ -75,7 +78,9 @@ export class ChatListStore {
         onOpen: () => {
           this.connected = true;
           this.#told = "";
+          this.#offeredKey = "";
           this.tell(presenceFor(profileKey(profile), this));
+          this.offerKey();
           linked.set(profileKey(profile), this);
         },
         onMessage: (message) => this.#apply(message),
@@ -84,6 +89,7 @@ export class ChatListStore {
           linked.delete(profileKey(profile));
           this.drops++;
           this.clients = [];
+          this.clientsLocked = false;
           this.power = null;
           this.sessions = this.sessions.map((item) =>
             item.activity || item.resident ? { ...item, activity: null, activitySince: null, awaiting: null, resident: false } : item,
@@ -113,6 +119,13 @@ export class ChatListStore {
     if (told === this.#told) return;
     this.#told = told;
     this.#socket.send({ type: PRESENCE, ...presence });
+  }
+
+  offerKey() {
+    const key = securityKeys.keyFor(this.#profile);
+    if (key === this.#offeredKey) return;
+    this.#offeredKey = key;
+    this.#socket.send({ type: KEY, key });
   }
 
   async #loadSettings() {
@@ -291,6 +304,7 @@ export class ChatListStore {
         break;
       case "clients":
         this.clients = parseClients(message.clients);
+        this.clientsLocked = message.locked === true;
         break;
       case "power": {
         const next = toServerPower(message.battery as Record<string, unknown> | null);
@@ -307,6 +321,7 @@ const stores = new Map<string, ChatListStore>();
 const linked = new SvelteMap<string, ChatListStore>();
 const holders = new SvelteMap<string, number>();
 const PRESENCE = "presence";
+const KEY = "key";
 
 export interface ChatActivity {
   chats: number;
@@ -342,6 +357,9 @@ $effect.root(() => {
   $effect(() => {
     const now = locks();
     for (const [key, list] of linked) list.tell(presenceFor(key, list, now));
+  });
+  $effect(() => {
+    for (const list of linked.values()) list.offerKey();
   });
   $effect(() => {
     const saved = new Set(backend.environments.map(profileKey));

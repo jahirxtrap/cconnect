@@ -14,7 +14,7 @@
   import { serverPacks, useServerPacks, type ServerPack } from "$lib/services/serverPacks.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_SECTIONS_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
@@ -105,7 +105,7 @@
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
-  <div use:fileDrop={{ accepts: () => true, drop: offerFiles }} class="relative flex w-full flex-col [--page-inset:0px]">
+  <div use:fileDrop={{ accepts: () => true, drop: offerFiles }} class="relative {DIALOG_SECTIONS_CLASS}">
     <DropOverlay />
     <SectionHeader label={t("PACKS_INSTALLED")} />
     {#each installed as pack (pack.info.id)}
@@ -172,6 +172,7 @@
     text={t("PACK_SERVER_DELETE_CONFIRM", entry.name)}
     confirmLabel={t("DELETE")}
     danger
+    {gate}
     onConfirm={() => void removeServer(entry)}
     onDismiss={() => (deleting = null)}
   />

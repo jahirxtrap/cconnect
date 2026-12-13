@@ -66,7 +66,7 @@ def _failed(exc: Exception) -> Response:
 
 def _listed(agent: dict) -> dict:
     shown = {key: value for key, value in agent.items() if key not in ("env", "user_env")}
-    return {**shown, "env": sorted(agent["user_env"]), "icon": agents.icon_file(agent["id"]) is not None}
+    return {**shown, "env": sorted(agent["user_env"]), "icon": agents.icon_file(agent["id"]) is not None, "size": agents.size(agent)}
 
 
 def _offered(item: dict, installed: dict[str, dict]) -> dict:

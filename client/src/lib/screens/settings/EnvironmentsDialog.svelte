@@ -59,11 +59,7 @@
   let menuId = $state<string | null>(null);
 
   const save = (profile: EnvironmentProfile) => {
-    const known = backend.environments.some((item) => item.id === profile.id);
-    backend.save(
-      known ? backend.environments.map((item) => (item.id === profile.id ? profile : item)) : [...backend.environments, profile],
-    );
-    if (!backend.activeId) backend.select(profile.id);
+    backend.keep(profile);
     editing = null;
   };
 

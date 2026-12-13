@@ -3,7 +3,7 @@
   import Plug from "@lucide/svelte/icons/plug";
   import Trash from "@lucide/svelte/icons/trash";
   import { databaseFailureText, engineLabel, type DatabaseEngine } from "$lib/data/databaseModels";
-  import { formatList } from "$lib/data/format";
+  import { formatList, formatSize, joined } from "$lib/data/format";
   import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -11,8 +11,7 @@
   import { databases } from "$lib/services/databases.svelte";
   import { createDatabasesApi, type DatabaseOutcome } from "$lib/services/databasesApi";
   import Button from "$lib/ui/Button.svelte";
-  import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_SECTIONS_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
@@ -84,24 +83,31 @@
   <IconTile icon={Plug} />
 {/snippet}
 
-<CompactDialog title={t("DATABASE_DRIVERS")} header={busy ? progress : undefined} {onDismiss} fullHeight>
+<CompactDialog
+  title={t("DATABASE_DRIVERS")}
+  header={busy ? progress : undefined}
+  {onDismiss}
+  fullHeight
+  loading={!list && !databases.failed(profile)}
+>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
   {#if !list}
-    {#if databases.failed(profile)}
-      <EmptyState text={t(serverStatus.unavailable ? "SERVER_UNAVAILABLE" : "CONNECTION_ERROR")} class="h-full" />
-    {:else}
-      <CenteredProgress class="h-full" />
-    {/if}
+    <EmptyState text={t(serverStatus.unavailable ? "SERVER_UNAVAILABLE" : "CONNECTION_ERROR")} class="h-full" />
   {:else}
-    <div class="flex w-full flex-col [--page-inset:0px]">
+    <div class={DIALOG_SECTIONS_CLASS}>
       {#if failed}
         <ErrorText text={failed} class="pb-2" />
       {/if}
       <SectionHeader label={t("DATABASE_DRIVERS_INSTALLED")} />
       {#each installed as driver (driver.key)}
-        <ListRow title={driver.title} subtitle={driver.engines} subtitleLines={2} leading={tile}>
+        <ListRow
+          title={driver.title}
+          subtitle={joined(driver.engines, !!driver.engine.size && formatSize(driver.engine.size))}
+          subtitleLines={2}
+          leading={tile}
+        >
           {#snippet trailing()}
             {#if driver.engine.packages.length}
               <TooltipIconButton label={t("UNINSTALL")} enabled={!busy} onclick={() => (removing = driver)}>
@@ -138,6 +144,7 @@
     text={t("DATABASE_DRIVER_REMOVE_CONFIRM", target.title)}
     confirmLabel={t("UNINSTALL")}
     danger
+    {gate}
     onConfirm={() => void uninstall(target)}
     onDismiss={() => (removing = null)}
   />

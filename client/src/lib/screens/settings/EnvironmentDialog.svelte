@@ -5,9 +5,9 @@
   import ScanQrCode from "@lucide/svelte/icons/scan-qr-code";
   import { untrack } from "svelte";
   import { AUTH_KINDS, type AuthInput } from "$lib/data/auth";
-  import { projectKeyOf } from "$lib/data/models";
+  import { judgeKey, keyRefused } from "$lib/data/keyGate.svelte";
   import { parseEnvironmentQr } from "$lib/data/qrPayload";
-  import { settings } from "$lib/data/settings.svelte";
+  import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { theme } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isTauri } from "$lib/platform";
@@ -20,12 +20,15 @@
     parseHostInput,
     type EnvironmentProfile,
   } from "$lib/services/backend.svelte";
+  import { createHttp } from "$lib/services/http";
   import { qrScanAvailable, scanQr } from "$lib/services/qrScanner.svelte";
+  import { createSystemApi } from "$lib/services/systemApi";
   import AuthFields from "$lib/ui/AuthFields.svelte";
   import Button from "$lib/ui/Button.svelte";
+  import ErrorText from "$lib/ui/ErrorText.svelte";
   import AccentDialog from "./AccentDialog.svelte";
   import { accentLabel } from "./settingsValues";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
   import { FIELD_PORT_CLASS, FIELD_ROW_CLASS, FIELD_WIDE_CLASS } from "$lib/ui/field";
   import InputField from "$lib/ui/InputField.svelte";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
@@ -60,6 +63,9 @@
   let host = $state(initial.host);
   let port = $state(initial.port === null ? defaultPortFor(initial.kind) : String(initial.port));
   let auth = $state<AuthInput>(authOf(initial));
+  let securityKey = $state(securityKeys.keyFor(initial));
+  let keyRejected = $state(false);
+  let checking = $state(false);
   const qrAvailable = qrScanAvailable();
 
   const startScan = async () => {
@@ -77,6 +83,7 @@
     if (!name.trim()) name = scanned.name;
   };
   let directory = $state(initial.directory);
+  let projectLocked = $state(initial.projectLocked);
   let accent = $state<string | null>(initial.accent);
   let picking = $state(false);
   let browsing = $state(false);
@@ -98,16 +105,28 @@
     port = defaultPortFor(kind);
   };
 
-  const save = () => {
+  const save = async () => {
     const target = addressFields(parseHostInput(host) ?? { kind, host: host.trim().replace(/\/+$/, ""), port });
-    onSave({
+    const saved: EnvironmentProfile = {
       ...initial,
       ...target,
       name: name.trim() || target.host,
       ...authFields(auth),
       directory: directory.trim(),
+      projectLocked: projectLocked && directory.trim() !== "",
       accent,
-    });
+    };
+    const key = securityKey.trim();
+    if (key) {
+      checking = true;
+      const result = await createSystemApi(createHttp(() => saved), () => saved).checkKey(key);
+      checking = false;
+      judgeKey(saved, key, result);
+      keyRejected = keyRefused(result);
+      if (keyRejected) return;
+    }
+    securityKeys.setFor(saved, key);
+    onSave(saved);
   };
 </script>
 
@@ -121,10 +140,10 @@
   {/snippet}
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={save} enabled={!!host.trim()}>{t("SAVE")}</Button>
+    <Button onclick={() => void save()} enabled={!!host.trim() && !checking}>{t("SAVE")}</Button>
   {/snippet}
 
-  <div class="flex w-full flex-col gap-2">
+  <div class={DIALOG_FORM_CLASS}>
     <SelectField label={t("ENVIRONMENT_KIND")} selected={kind} options={KIND_OPTIONS} onSelect={onKind} />
     <InputField value={name} oninput={(value) => (name = value)} label={t("ENVIRONMENT_NAME")} optional singleLine autofocus />
     <div class={FIELD_ROW_CLASS}>
@@ -140,6 +159,20 @@
       {/if}
     </div>
     <AuthFields value={auth} kinds={ENVIRONMENT_AUTH_KINDS} onChange={(next) => (auth = next)} />
+    <InputField
+      value={securityKey}
+      oninput={(value) => {
+        securityKey = value;
+        keyRejected = false;
+      }}
+      label={t("SECURITY_KEY")}
+      optional
+      singleLine
+      secret
+    />
+    {#if keyRejected}
+      <ErrorText text={t("SECURITY_KEY_REJECTED")} />
+    {/if}
     <InputField
       value={directory}
       oninput={(value) => (directory = value)}
@@ -157,12 +190,11 @@
           </TooltipIconButton>
         {/if}
         <TooltipIconButton
-          label={settings.lockedProject ? t("UNLOCK_SELECTION") : t("LOCK_SELECTION")}
-          enabled={!!settings.lockedProject || directory.trim() !== ""}
-          onclick={() =>
-            (settings.lockedProject = settings.lockedProject ? "" : projectKeyOf(directory.trim()))}
+          label={projectLocked ? t("UNLOCK_SELECTION") : t("LOCK_SELECTION")}
+          enabled={projectLocked || directory.trim() !== ""}
+          onclick={() => (projectLocked = !projectLocked)}
         >
-          {#if settings.lockedProject}
+          {#if projectLocked}
             <Lock class="text-accent" />
           {:else}
             <LockOpen />

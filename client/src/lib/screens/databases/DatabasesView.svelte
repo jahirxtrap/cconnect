@@ -304,6 +304,7 @@
     text={t("DATABASE_REMOVE_CONFIRM", target.name)}
     confirmLabel={t("DELETE")}
     danger
+    {gate}
     onConfirm={() => void remove(target)}
     onDismiss={() => (removing = null)}
   />

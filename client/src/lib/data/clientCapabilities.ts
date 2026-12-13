@@ -12,6 +12,7 @@ export const CLIENT_CAPABILITIES = [
   "terminal",
   "databases",
   "devices",
+  "connections",
   "browser",
   "install",
 ];

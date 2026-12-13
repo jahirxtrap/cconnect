@@ -14,6 +14,7 @@
   import { agentUp } from "$lib/data/agentModels";
   import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, joined } from "$lib/data/format";
+  import { KeyGate } from "$lib/data/keyGate.svelte";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
@@ -25,6 +26,7 @@
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
   import { provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
+  import { systemApi } from "$lib/services/systemApi";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -33,6 +35,7 @@
   import UserText from "./blocks/UserText.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
+  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import { dropZone } from "$lib/app/dragPayload.svelte";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
   import { fileDrop } from "$lib/ui/fileDrop";
@@ -128,6 +131,7 @@
   let purgeViewOpen = $state(false);
   let closingResident = $state(false);
   let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
+  const permissionGate = new KeyGate();
   let queuedId = $state<string | null>(null);
   let viewedReply = $state<ReplyMark | null>(null);
   let sharedLink = $state<{ url: string; filename: string; at: MenuPoint | null } | null>(null);
@@ -194,6 +198,7 @@
   const dialogOpen = $derived(
     confirmCommand !== null ||
       confirmingPermission !== null ||
+      permissionGate.asking ||
       rewindOpen ||
       queuedId !== null ||
       viewedReply !== null ||
@@ -204,9 +209,14 @@
   );
 
   const pickPermission = (mode: string) => {
-    const warning = permissionWarning(mode || chat.permissionMode, chat.effectivePermissionMode);
+    const warning = mode ? permissionWarning(mode, chat.effectivePermissionMode) : null;
     if (warning) confirmingPermission = { mode, warning };
     else chat.setPermissionMode(mode);
+  };
+
+  const confirmPermission = async (mode: string) => {
+    confirmingPermission = null;
+    if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) chat.setPermissionMode(mode);
   };
 
   const attachPasted = (files: File[]) => {
@@ -1122,15 +1132,21 @@
 {#if confirmingPermission}
   {@const { mode, warning } = confirmingPermission}
   <ConfirmDialog
-    title={optionLabel(chat.capabilities?.permissionModes, mode || chat.permissionMode)}
+    title={optionLabel(chat.capabilities?.permissionModes, mode)}
     text={t(warning)}
     confirmLabel={t("CONFIRM")}
     danger
-    onConfirm={() => {
-      chat.setPermissionMode(mode);
-      confirmingPermission = null;
-    }}
+    gate={permissionGate}
+    onConfirm={() => void confirmPermission(mode)}
     onDismiss={() => (confirmingPermission = null)}
+  />
+{/if}
+
+{#if permissionGate.asking}
+  <SecurityKeyDialog
+    rejected={permissionGate.rejected}
+    onConfirm={(key) => permissionGate.confirm(key)}
+    onDismiss={() => permissionGate.dismiss()}
   />
 {/if}
 

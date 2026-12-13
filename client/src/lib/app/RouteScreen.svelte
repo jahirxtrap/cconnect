@@ -8,7 +8,7 @@
   import SettingsPanel from "$lib/screens/settings/SettingsPanel.svelte";
   import SettingsScreen from "$lib/screens/settings/SettingsScreen.svelte";
   import SharedScreen from "$lib/screens/shared/SharedScreen.svelte";
-  import TerminalScreen from "$lib/screens/terminal/TerminalScreen.svelte";
+  import SshClientScreen from "$lib/screens/terminal/SshClientScreen.svelte";
 </script>
 
 {#if navigation.route === "/settings"}
@@ -27,8 +27,8 @@
   <SharedScreen />
 {:else if navigation.route === "/project"}
   <ProjectFilesScreen />
-{:else if navigation.route === "/terminal"}
-  <TerminalScreen />
+{:else if navigation.route === "/ssh"}
+  <SshClientScreen />
 {:else if navigation.route === "/browser"}
   <BrowserScreen />
 {/if}

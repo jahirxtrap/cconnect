@@ -71,6 +71,7 @@ class SetGenerationMessage(BaseModel):
 class SetPermissionMessage(BaseModel):
     type: Literal["set_permission_mode"]
     mode: str
+    security_key: Optional[str] = None
 
 
 class InterruptMessage(BaseModel):

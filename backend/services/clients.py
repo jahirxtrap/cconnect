@@ -7,6 +7,8 @@ import time
 
 from fastapi import WebSocket
 
+from core.access import gated, key_matches
+
 SYSTEM_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
 WEB = "web"
 DEVELOP = "dev"
@@ -32,7 +34,10 @@ NETWORK_TAILNET = "tailnet"
 NETWORK_LAN = "lan"
 NETWORK_INTERNET = "internet"
 
+CLIENTS = "clients"
+
 _connected: dict[int, dict] = {}
+_unlocked: set[int] = set()
 _keys = itertools.count(1)
 
 
@@ -79,12 +84,38 @@ def _name(web: bool, system: str | None, agent: str, develop: bool) -> str | Non
 def _announce() -> None:
     from services import chat_list
 
-    chat_list.hub.publish([{"type": "clients", "clients": listed()}])
+    chat_list.hub.publish([listing()])
 
 
 def listed() -> list[dict]:
     newest = {client["id"] or key: client for key, client in _connected.items()}
     return sorted(newest.values(), key=lambda client: client["since"])
+
+
+def listing() -> dict:
+    return {"type": CLIENTS, "clients": listed()}
+
+
+def unlock(key: int, candidate: str) -> None:
+    if key_matches(candidate):
+        _unlocked.add(key)
+    else:
+        _unlocked.discard(key)
+
+
+def seen_by(key: int, event: dict) -> dict:
+    """A list socket's event as its app may see it: without the security key, only that app itself."""
+    if event.get("type") != CLIENTS:
+        return event
+    if not gated() or key in _unlocked:
+        return {**event, "locked": False}
+    own = _connected.get(key)
+    mine = [client for client in event["clients"] if own is not None and _same(client, own)]
+    return {**event, "clients": mine, "locked": True}
+
+
+def _same(client: dict, own: dict) -> bool:
+    return client is own or (own["id"] is not None and client["id"] == own["id"])
 
 
 def connect(ws: WebSocket) -> int:
@@ -145,5 +176,6 @@ def _labels(value: object) -> list[str]:
 
 
 def disconnect(key: int) -> None:
+    _unlocked.discard(key)
     if _connected.pop(key, None) is not None:
         _announce()

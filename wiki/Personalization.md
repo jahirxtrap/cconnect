@@ -46,8 +46,12 @@ When the app, the server or the Claude CLI falls behind, a notice in the chat
 takes you straight to the right update. On the desktop and Android a notice in
 the chat also tells you when a new version of the app is out: on the desktop its
 **Update** downloads and installs it, as the title bar does on Windows and Linux,
-and on Android it takes you to Settings → About. When the download is ready, the
-title bar's update menu opens for a moment with **Install**. Release notes
+and on Android it takes you to Settings → About. **Cancel** stops the download,
+and the next **Update** picks it up where it stopped, also after closing the app.
+A finished download stays until the new version opens: if the installation does
+not end, for instance because you close Android's prompt, the button reads
+**Install**, the title bar's update menu opens for a moment with it, and it
+installs without downloading again. Release notes
 for both CConnect and Claude Code are readable in the app, and **Report a
 problem** in Settings → About opens a GitHub issue with the app, system, server
 and CLI versions already filled in. Settings → Recovery

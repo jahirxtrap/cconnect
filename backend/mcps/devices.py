@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 from mcps.definition import Definition, reply
-from services import adb, attachments, device_tools, devices, wda
+from services import adb, attachments, device_tools, devices, emulator_catalog, wda
 from services.devices import hub
 from services.work_claims import DEVICE, claims, in_use, quoted
 from services.iphones import CONTROL, DEVELOPER, TOOLS, UNTRUSTED, NotIphone, iphones
@@ -37,7 +37,10 @@ STOP = "stop"
 DUPLICATE = "duplicate"
 DELETE = "delete"
 INSTALL_TOOLS = "install_tools"
-ACTIONS = [PAIR, CONNECT, DISCONNECT, FORGET, RENAME, START, STOP, DUPLICATE, DELETE, INSTALL_TOOLS]
+CATALOG = "catalog"
+CREATE = "create"
+ACTIONS = [PAIR, CONNECT, DISCONNECT, FORGET, RENAME, START, STOP, DUPLICATE, DELETE, CATALOG, CREATE, INSTALL_TOOLS]
+LICENSE_TERMS = "https://developer.android.com/studio/terms"
 GIGABYTE = 1024 ** 3
 
 DEFAULT_LINES = 200
@@ -74,7 +77,7 @@ class InUse(Exception):
     """Other chats are working with the device this call would change."""
 
 
-FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError)
+FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError, emulator_catalog.CatalogError)
 
 SERIAL = {"type": "string", "description": f"The device's serial, from {LIST}; left out when exactly one authorized device is connected."}
 
@@ -157,7 +160,13 @@ DEVICE_MANAGE = Definition(
     " duplicate copies an emulator, for another chat to work in while this one is busy: temporary makes one that"
     " starts at once and is deleted when it shuts down, otherwise the copy stays until delete removes it. A running"
     " emulator is copied without its apps and data. A copy takes space on the server's disk, so duplicate first"
-    " answers how much: tell the user, and call again with confirmed only once they agree;"
+    " answers how much: tell the user, and call again with confirmed only once they agree. delete removes an"
+    " emulator that is not running and everything it holds, the user's own ones too, so only when they ask;"
+    " catalog lists the Android versions an emulator can be created from, the ones already on the server first;"
+    " create makes one on a device profile from an image of that list, or from a system image archive on the server"
+    " given by path; when that downloads something or accepts a license, it first answers what: tell the user, and"
+    " call again with confirmed only once they agree. It runs in"
+    " the background, its progress shows in the panel and the emulator appears in the list when it is ready;"
     " install_tools downloads adb, scrcpy's server and go-ios when the server lacks them.",
     {
         "type": "object",
@@ -167,10 +176,13 @@ DEVICE_MANAGE = Definition(
             "address": {"type": "string", "description": "pair and connect: the device's address and port, as host:port."},
             "code": {"type": "string", "description": "pair: the six-digit pairing code the phone, or the panel offering the iPhone, shows."},
             "device": {"type": "string", "description": f"forget and rename: the saved device's id, from {LIST}."},
-            "name": {"type": "string", "description": "rename: the name the panel shows."},
+            "name": {"type": "string", "description": "rename and create: the name the panel shows."},
+            "image": {"type": "string", "description": f"create: the image's id, from {CATALOG}."},
+            "path": {"type": "string", "description": "create: a system image archive (.zip) on the server, absolute or from the chat's folder, instead of image."},
+            "profile": {"type": "string", "description": f"create: the device profile's id, from {CATALOG}."},
             "emulator": {"type": "string", "description": f"start, stop, duplicate and delete: the emulator's name, from {LIST}."},
             "temporary": {"type": "boolean", "description": "duplicate: a copy deleted when it shuts down."},
-            "confirmed": {"type": "boolean", "description": "duplicate: the user agreed to the space it takes."},
+            "confirmed": {"type": "boolean", "description": "duplicate and create: the user agreed to what it takes."},
         },
         "required": ["action"],
     },
@@ -243,6 +255,29 @@ def _emulator_line(item: dict) -> str:
     return f"{item['name']}: {', '.join(trait for trait in traits if trait) or item['label']}"
 
 
+def _creating_line(creating: dict) -> str:
+    if creating["failure"]:
+        return f"Creating emulator {creating['name']} failed: {creating['failure']}"
+    return f"Creating emulator {creating['name']}: {creating['stage'] or 'starting'}, {round(creating['progress'] * 100)}%"
+
+
+def _catalog_text(data: dict) -> str:
+    lines = []
+    if data["failure"]:
+        lines.append(f"Google's repository could not be read ({data['failure']}); only the images on the server are listed.")
+    accel = data["acceleration"]
+    if accel and not accel["ok"]:
+        lines.append(f"The server cannot accelerate emulators, so they would run very slowly: {accel['detail']}")
+    for image in data["images"]:
+        if image["installed"]:
+            where = f"on the server, takes {image['size'] / GIGABYTE:.1f} GB" if image["size"] else "on the server"
+        else:
+            where = f"from Google, downloads {image['download'] / GIGABYTE:.1f} GB"
+        lines.append(f"{image['id']}: API {image['api']}, {image['label']}, {where}")
+    lines.append("Device profiles: " + ", ".join(f"{profile['id']} ({profile['name']})" for profile in data["profiles"]))
+    return "\n".join(lines)
+
+
 def _list_text(session: str) -> str:
     snapshot = hub.snapshot()
     lines = []
@@ -261,6 +296,8 @@ def _list_text(session: str) -> str:
     stopped = [_emulator_line(item) for item in snapshot["emulators"] if not item["serial"]]
     if stopped:
         lines.append("Emulators not running:\n" + "\n".join(stopped))
+    if snapshot["creating"]:
+        lines.append(_creating_line(snapshot["creating"]))
     return "\n\n".join(lines)
 
 
@@ -391,6 +428,20 @@ def make_tools(context: dict) -> list:
         hub.reload_saved()
         return done
 
+    async def create(args: dict) -> str:
+        name = str(args.get("name") or "")
+        path = str(args.get("path") or "")
+        if path:
+            found = await asyncio.to_thread(emulator_catalog.local_plan, located(path))
+        else:
+            found = await asyncio.to_thread(emulator_catalog.plan, str(args.get("image") or ""))
+        if not args.get("confirmed") and (found.download or found.pending_licenses):
+            download = found.download and f"downloads {found.download / GIGABYTE:.1f} GB to the server"
+            terms = found.pending_licenses and f"accepts the Android SDK license ({LICENSE_TERMS})"
+            return f"Creating {name} {' and '.join(part for part in (download, terms) if part)}. Ask the user, then call again with confirmed."
+        hub.start_creation(found, str(args.get("profile") or ""), name, list(found.pending_licenses))
+        return f"Creating {name}; its progress shows in the Devices panel and it appears in {LIST} once ready."
+
     async def manage(args: dict) -> str:
         action = args.get("action")
         address = str(args.get("address") or "")
@@ -440,8 +491,12 @@ def make_tools(context: dict) -> list:
                 return f"Copied {emulator} into {copy}, which is starting and is deleted when it shuts down; it appears in {LIST} once booted."
             return f"Copied {emulator} into {copy}; start it with start, and delete removes it."
         if action == DELETE:
-            await asyncio.to_thread(devices.delete_copy, emulator)
-            return f"Deleted {emulator}."
+            await asyncio.to_thread(devices.delete_emulator, emulator)
+            return f"Deleted {emulator} and everything it held."
+        if action == CATALOG:
+            return _catalog_text(await asyncio.to_thread(emulator_catalog.catalog))
+        if action == CREATE:
+            return await create(args)
         if action == INSTALL_TOOLS:
             await hub.install_tools()
             return "Installed the device tools on the server." if not device_tools.missing() else f"Still missing {' and '.join(device_tools.missing())}."

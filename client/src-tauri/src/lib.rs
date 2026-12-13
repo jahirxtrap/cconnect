@@ -11,6 +11,7 @@ mod media;
 mod oauth;
 #[cfg(desktop)]
 mod opened;
+mod ports;
 mod presence;
 mod preview;
 mod secret;
@@ -21,6 +22,8 @@ mod speech;
 mod speechd;
 mod ssh;
 mod system;
+#[cfg(desktop)]
+mod update;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod webkit;
 
@@ -211,7 +214,7 @@ pub fn run() {
         );
         builder = builder.plugin(tauri_plugin_drag::init());
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-        builder = builder.plugin(tauri_plugin_process::init());
+        builder = builder.manage(update::Updates::default());
         builder = builder.manage(browser::BrowserKeys::default());
         builder = builder.on_page_load(|webview, payload| {
             use tauri::Manager;
@@ -236,6 +239,8 @@ pub fn run() {
             media::prepare(_app.handle());
             #[cfg(windows)]
             drop_update_installers(&_app.package_info().name);
+            #[cfg(desktop)]
+            update::prune(_app.handle());
             #[cfg(windows)]
             hide_helper_windows();
             #[cfg(windows)]
@@ -268,7 +273,11 @@ pub fn run() {
         .manage(preview::Previews::default())
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
         .manage(media::Media::default())
+        .manage(ports::Ports::default())
         .invoke_handler(tauri::generate_handler![
+            ports::port_open,
+            ports::port_close,
+            ports::port_list,
             ssh::ssh_connect,
             ssh::ssh_send,
             ssh::ssh_resize,
@@ -342,6 +351,14 @@ pub fn run() {
             browser::browser_clear_data,
             #[cfg(desktop)]
             browser::browser_data_size,
+            #[cfg(desktop)]
+            update::update_ready,
+            #[cfg(desktop)]
+            update::update_cancel,
+            #[cfg(desktop)]
+            update::update_download,
+            #[cfg(desktop)]
+            update::update_install,
             #[cfg(windows)]
             caption::window_maximize_area,
             #[cfg(windows)]

@@ -20,7 +20,8 @@ export type RightKind =
   | "mods"
   | "agents"
   | "databases"
-  | "devices";
+  | "devices"
+  | "connections";
 
 const KINDS: RightKind[] = [
   "terminal",
@@ -35,6 +36,7 @@ const KINDS: RightKind[] = [
   "agents",
   "databases",
   "devices",
+  "connections",
 ];
 
 const DEFAULT_TOOL: RightKind = "terminal";
@@ -64,6 +66,7 @@ const SCOPE: Record<RightKind, Pane> = {
   agents: "chat",
   databases: "chat",
   devices: "chat",
+  connections: "chat",
 };
 
 interface StoredRight {

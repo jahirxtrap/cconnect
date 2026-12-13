@@ -12,7 +12,8 @@ try:
 except ImportError:
     pass
 
-PORT = int(os.environ.get("PORT", "8723"))
+DEFAULT_PORT = 8723
+PORT = int(os.environ.get("PORT", str(DEFAULT_PORT)))
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
 
 SHARED_SCHEME = "cconnect://shared"

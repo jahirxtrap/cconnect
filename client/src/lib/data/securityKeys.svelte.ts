@@ -37,7 +37,10 @@ class SecurityKeys {
   setFor(profile: Profile, value: string) {
     const url = baseUrlOf(profile);
     if (!url) return;
-    this.#save({ ...this.#keys, [url]: value.trim() });
+    const keys = { ...this.#keys };
+    if (value.trim()) keys[url] = value.trim();
+    else delete keys[url];
+    this.#save(keys);
   }
 
   headers(key: string): Record<string, string> {

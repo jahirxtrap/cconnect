@@ -9,9 +9,10 @@ directory changes — including edits made externally by the Claude CLI.
 import asyncio
 import json
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Header, WebSocket, WebSocketDisconnect
 from loguru import logger
 
+from core.access import key_matches
 from core.responses import api_response
 from core.ws import accept_authorized, send_event
 from services import clients, power
@@ -19,10 +20,13 @@ from services.chat_list import hub
 
 router = APIRouter(tags=["List"])
 PRESENCE = "presence"
+KEY = "key"
 
 
 @router.get("/clients")
-def connected_clients():
+def connected_clients(x_security_key: str = Header("")):
+    if not key_matches(x_security_key):
+        return api_response(status=403)
     return api_response(data=clients.listed())
 
 
@@ -37,7 +41,7 @@ async def list_ws(ws: WebSocket):
         await send_event(ws, hub.snapshot())
         await send_event(ws, power.watch.event())
         while True:
-            await send_event(ws, await queue.get())
+            await send_event(ws, clients.seen_by(client, await queue.get()))
 
     pump_task = asyncio.create_task(pump())
     try:
@@ -47,8 +51,13 @@ async def list_ws(ws: WebSocket):
                 said = json.loads(message)
             except ValueError:
                 continue
-            if isinstance(said, dict) and said.get("type") == PRESENCE:
+            if not isinstance(said, dict):
+                continue
+            if said.get("type") == PRESENCE:
                 clients.describe(client, said)
+            elif said.get("type") == KEY:
+                clients.unlock(client, str(said.get("key") or ""))
+                queue.put_nowait(clients.listing())
     except WebSocketDisconnect:
         pass
     except Exception as exc:

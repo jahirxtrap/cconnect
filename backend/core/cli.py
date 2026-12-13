@@ -27,6 +27,7 @@ import qrcode
 from dotenv import dotenv_values, set_key, unset_key
 
 from core import cli_manager, detached, log_files, paths, process_tree, release, sdk, self_update
+from core.access import KEY_HEADER
 from core.config import EXPOSE_VAR, PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
 from services import agent_registry, repo, system_monitor
 
@@ -588,10 +589,11 @@ def _print_clients() -> None:
     if not live:
         _abort("No backend is running.")
     token = os.environ.get(_TOKEN_VAR)
+    key = os.environ.get(_SECURITY_KEY_VAR)
     try:
         answer = httpx.get(
             f"http://127.0.0.1:{live['PORT']}/api/clients",
-            headers={"Authorization": f"Bearer {token}"} if token else {},
+            headers={**({"Authorization": f"Bearer {token}"} if token else {}), **({KEY_HEADER: key} if key else {})},
             timeout=_ANSWER_TIMEOUT,
         )
         answer.raise_for_status()

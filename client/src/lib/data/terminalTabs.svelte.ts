@@ -1,5 +1,6 @@
 import { programName } from "$lib/design/shellIcons";
 import { backend } from "$lib/services/backend.svelte";
+import { connections } from "$lib/services/connections.svelte";
 import {
   closeTerminal,
   listTerminals,
@@ -8,6 +9,7 @@ import {
   type TerminalInfo,
 } from "$lib/services/terminalApi";
 import { localLink } from "$lib/services/terminalSocket";
+import type { ServerSshHost } from "./connectionModels";
 import { securityKeys } from "./securityKeys.svelte";
 import type { TerminalConnector } from "./terminalLink";
 
@@ -81,6 +83,12 @@ class TerminalTabs {
     const created = await openTerminal({ cwd, cols: NEW_COLS, rows: NEW_ROWS });
     if (created) this.openLocal(created);
     return created;
+  }
+
+  async openHost(host: ServerSshHost, trusted: (fingerprint: string) => Promise<boolean>) {
+    const opened = await connections.openTerminal(backend.active, host, [NEW_COLS, NEW_ROWS], trusted);
+    if (opened?.ok) this.openLocal(opened.value);
+    return opened;
   }
 
   sync(sessions: TerminalInfo[]) {

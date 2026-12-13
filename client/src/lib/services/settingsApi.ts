@@ -1,4 +1,6 @@
-import { http, type HttpClient } from "./http";
+import { securityKeys } from "$lib/data/securityKeys.svelte";
+import { backend } from "./backend.svelte";
+import { createHttp, type HttpClient } from "./http";
 import { serverDefaults } from "$lib/data/serverDefaults.svelte";
 
 export interface SettingsSnapshot {
@@ -229,4 +231,9 @@ export const createSettingsApi = (http: HttpClient) => ({
   },
 });
 
-export const settingsApi = createSettingsApi(http);
+export const settingsApi = createSettingsApi(
+  createHttp(
+    () => backend.active,
+    () => (backend.active ? securityKeys.headersFor(backend.active) : {}),
+  ),
+);

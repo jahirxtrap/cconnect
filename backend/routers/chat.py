@@ -17,7 +17,7 @@ from pydantic import BaseModel, ValidationError
 
 from core import paths
 from core.access import authorize, key_matches
-from core.config import CONTRACT_CHECK, DEFAULT_CWD, permission_modes, resolve_permission_mode
+from core.config import CONTRACT_CHECK, DEFAULT_CWD, YOLO_MODE, permission_modes, resolve_permission_mode
 from core.responses import api_response
 from core.ws import SocketWriter, accept_authorized
 from schemas.chat import ChatMessage, ModRenderMessage
@@ -525,6 +525,8 @@ async def chat_ws(ws: WebSocket):
                     ))
                     session.agent.released = True
                 else:
+                    if msg.permission_mode == YOLO_MODE and not key_matches(msg.security_key or ""):
+                        msg = msg.model_copy(update={"permission_mode": None})
                     state = _Session()
                     resumed_cwd = await asyncio.to_thread(sessions_service.find_session_cwd, msg.resume) if msg.resume else None
                     state.cwd = resumed_cwd or msg.cwd or DEFAULT_CWD
@@ -646,6 +648,12 @@ async def chat_ws(ws: WebSocket):
                 mode = msg.mode or settings_store.get("permission_mode")
                 if mode not in permission_modes(session.state.account if session is not None else None):
                     await send(_rejected(raw, f"invalid permission_mode: {mode}"))
+                    continue
+                current = session.state.permission_mode if session is not None else None
+                if msg.mode == YOLO_MODE and current != YOLO_MODE and not key_matches(msg.security_key or ""):
+                    await send(_rejected(raw, "yolo needs the security key"))
+                    if session is not None:
+                        await session.announce_generation()
                     continue
                 if session is not None:
                     session.state.permission_mode = mode

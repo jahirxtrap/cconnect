@@ -9,7 +9,7 @@
     type CatalogAgent,
     type InstalledAgent,
   } from "$lib/data/agentModels";
-  import { joined } from "$lib/data/format";
+  import { formatSize, joined } from "$lib/data/format";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { agents } from "$lib/services/agents.svelte";
@@ -18,7 +18,7 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_SECTIONS_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
@@ -103,11 +103,12 @@
   header={busy ? progress : undefined}
   {onDismiss}
   fullHeight
+  loading={!listed && !catalog && !catalogFailed}
 >
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
-  <div class="flex w-full flex-col [--page-inset:0px]">
+  <div class={DIALOG_SECTIONS_CLASS}>
     {#if failed}
       <ErrorText text={failed} class="pb-2" />
     {/if}
@@ -125,6 +126,7 @@
               : agent.source === "custom"
                 ? t("AGENT_CUSTOM")
                 : agent.version && t("VERSION_LABEL", agent.version),
+            !!agent.size && formatSize(agent.size),
             !agent.enabled && t("AGENT_DISABLED"),
           )}
           dim={!agent.enabled}
@@ -161,7 +163,7 @@
     {#if catalogFailed}
       <ErrorText text={catalogFailed} class="py-2" />
     {:else if !catalog}
-      <CenteredProgress class="py-3" />
+      <CenteredProgress class="flex-1" />
     {:else}
       {#each offered as item (item.id)}
         <ListRow

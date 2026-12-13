@@ -69,6 +69,46 @@ export interface EmulatorInfo {
   temporary: boolean;
 }
 
+export type CreationStage = "emulator" | "image" | "unpack" | "create";
+
+export interface EmulatorCreation {
+  name: string;
+  stage: CreationStage | null;
+  progress: number;
+  failure: string | null;
+}
+
+export interface EmulatorImage {
+  id: string;
+  api: string;
+  play: boolean;
+  label: string;
+  installed: boolean;
+  size: number | null;
+  download: number;
+  space: number;
+  licenses: string[];
+}
+
+export interface DeviceProfile {
+  id: string;
+  name: string;
+}
+
+export interface EmulatorArchive {
+  image: EmulatorImage;
+  licenses: Record<string, string>;
+}
+
+export interface EmulatorCatalog {
+  images: EmulatorImage[];
+  profiles: DeviceProfile[];
+  licenses: Record<string, string>;
+  acceleration: { ok: boolean; detail: string } | null;
+  free: number;
+  failure: string | null;
+}
+
 export interface CopySize {
   size: number;
   limit: number | null;
@@ -93,6 +133,7 @@ export interface DevicesState {
   devices: DeviceInfo[];
   saved: SavedDevice[];
   emulators: EmulatorInfo[];
+  creating: EmulatorCreation | null;
   pairing: PairingState | null;
 }
 
@@ -163,6 +204,53 @@ const toEmulator = (raw: Wire): EmulatorInfo => ({
   temporary: flag(raw, "temporary"),
 });
 
+const CREATION_STAGES: CreationStage[] = ["emulator", "image", "unpack", "create"];
+
+const toCreation = (raw: Wire): EmulatorCreation | null => {
+  const name = text(raw, "name");
+  if (!name) return null;
+  return {
+    name,
+    stage: CREATION_STAGES.find((stage) => stage === raw.stage) ?? null,
+    progress: number(raw, "progress") ?? 0,
+    failure: text(raw, "failure"),
+  };
+};
+
+const toImage = (raw: Wire): EmulatorImage => ({
+  id: text(raw, "id") ?? "",
+  api: text(raw, "api") ?? "",
+  play: flag(raw, "play"),
+  label: text(raw, "label") ?? "",
+  installed: flag(raw, "installed"),
+  size: number(raw, "size"),
+  download: number(raw, "download") ?? 0,
+  space: number(raw, "space") ?? 0,
+  licenses: strings(raw, "licenses"),
+});
+
+const licenseTexts = (raw: Wire): Record<string, string> => {
+  const licenses = record(raw, "licenses");
+  return Object.fromEntries(Object.keys(licenses).map((id) => [id, text(licenses, id) ?? ""]));
+};
+
+export const toEmulatorArchive = (raw: Wire): EmulatorArchive => ({
+  image: toImage(record(raw, "image")),
+  licenses: licenseTexts(raw),
+});
+
+export const toEmulatorCatalog = (raw: Wire): EmulatorCatalog => {
+  const acceleration = record(raw, "acceleration");
+  return {
+    images: list(raw, "images").map(toImage),
+    profiles: list(raw, "profiles").map((item) => ({ id: text(item, "id") ?? "", name: text(item, "name") ?? "" })),
+    licenses: licenseTexts(raw),
+    acceleration: "ok" in acceleration ? { ok: flag(acceleration, "ok"), detail: text(acceleration, "detail") ?? "" } : null,
+    free: number(raw, "free") ?? 0,
+    failure: text(raw, "failure"),
+  };
+};
+
 export const toCopySize = (raw: Wire): CopySize => ({
   size: number(raw, "size") ?? 0,
   limit: number(raw, "limit"),
@@ -207,6 +295,7 @@ export const toDevicesState = (raw: Wire): DevicesState => {
     devices: list(raw, "devices").map(toDevice),
     saved: list(raw, "saved").map(toSaved),
     emulators: list(raw, "emulators").map(toEmulator),
+    creating: toCreation(record(raw, "creating")),
     pairing: toPairing(record(raw, "pairing")),
   };
 };
@@ -245,6 +334,8 @@ const REASON_KEYS: Record<string, string> = {
   wda: "DEVICE_REASON_WDA",
   unpaired: "DEVICE_REASON_UNPAIRED",
   signing: "DEVICE_REASON_SIGNING",
+  catalog: "DEVICE_REASON_CATALOG",
+  create: "DEVICE_REASON_CREATE",
   unauthorized: "DEVICE_UNAUTHORIZED",
   offline: "DEVICE_OFFLINE",
   booting: "DEVICE_BOOTING",

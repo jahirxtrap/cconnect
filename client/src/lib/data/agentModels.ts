@@ -119,6 +119,7 @@ export interface InstalledAgent {
   envNames: string[];
   enabled: boolean;
   icon: boolean;
+  size: number | null;
 }
 
 export interface CatalogAgent {
@@ -275,6 +276,7 @@ export const toInstalledAgent = (raw: Wire): InstalledAgent => ({
   envNames: strings(raw, "env"),
   enabled: raw.enabled !== false,
   icon: flag(raw, "icon"),
+  size: number(raw, "size"),
 });
 
 export const toCatalogAgent = (raw: Wire): CatalogAgent => ({

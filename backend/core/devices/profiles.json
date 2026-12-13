@@ -1,0 +1,6 @@
+{
+  "pixel_9": { "name": "Pixel 9", "width": 1080, "height": 2424, "density": 420, "ram": 2048, "landscape": false },
+  "pixel_7": { "name": "Pixel 7", "width": 1080, "height": 2400, "density": 420, "ram": 2048, "landscape": false },
+  "small_phone": { "name": "Small Phone", "width": 720, "height": 1280, "density": 320, "ram": 2048, "landscape": false },
+  "pixel_tablet": { "name": "Pixel Tablet", "width": 2560, "height": 1600, "density": 320, "ram": 2048, "landscape": true }
+}

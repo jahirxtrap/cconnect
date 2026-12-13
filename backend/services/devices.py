@@ -5,6 +5,8 @@ import secrets
 import string
 import subprocess
 import threading
+import urllib.error
+import zipfile
 from contextlib import suppress
 from datetime import datetime, timezone
 import json
@@ -20,7 +22,7 @@ from core.db import Session
 from core.models import Device
 from core.packages import NO_WINDOW
 from core.slugs import slug, unique
-from services import adb, device_tools, discovery
+from services import adb, device_tools, discovery, emulator_catalog
 from services.work_claims import DEVICE, claims
 
 MISSING = "missing"
@@ -98,6 +100,8 @@ _COPY_SKIPPED = ("*.lock", "snapshots", "tmpAdbCmds", "hardware-qemu.ini", "emu-
 _COPY_DATA = ("userdata-qemu.img*", "cache.img*", "encryptionkey.img*", "data")
 _DATA_LIMIT = "disk.dataPartition.size"
 _DEVICE_NAME = "hw.device.name"
+_IMAGE_DIR = "image.sysdir.1"
+_SDK_VARIABLES = ("ANDROID_SDK_ROOT", "ANDROID_HOME")
 _TARGET = "target"
 
 
@@ -274,16 +278,6 @@ def _label(words: str) -> str:
     return " ".join(word[:1].upper() + word[1:] for word in words.replace("_", " ").split())
 
 
-def _ini(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    with suppress(OSError):
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            key, separator, value = line.partition("=")
-            if separator:
-                values[key.strip()] = value.strip()
-    return values
-
-
 def avd_home() -> Path:
     if os.environ.get(_AVD_HOME):
         return Path(os.environ[_AVD_HOME])
@@ -302,8 +296,8 @@ def avds() -> list[dict]:
     home = avd_home()
     for ini in sorted(home.glob("*.ini")) if home.is_dir() else []:
         name = ini.stem
-        header = _ini(ini)
-        config = _ini(home / f"{name}.avd" / "config.ini")
+        header = device_tools.properties(ini)
+        config = device_tools.properties(home / f"{name}.avd" / "config.ini")
         level = _API_LEVEL.search(header.get(_TARGET, ""))
         mark = _copy_mark(name)
         found.append({
@@ -342,7 +336,7 @@ def copy_size(name: str) -> dict:
         ignored = skipped(folder, [*names, *files])
         names[:] = [entry for entry in names if entry not in ignored]
         total += sum((Path(folder) / entry).stat().st_size for entry in files if entry not in ignored)
-    limit = _ini(source / "config.ini").get(_DATA_LIMIT, "")
+    limit = device_tools.properties(source / "config.ini").get(_DATA_LIMIT, "")
     return {"size": total, "limit": int(limit) if limit.isdigit() else None, "running": running}
 
 
@@ -379,10 +373,10 @@ def copy_emulator(name: str, temporary: bool) -> str:
     try:
         shutil.copytree(source, target, ignore=_skipped(running))
         config = target / "config.ini"
-        label = _ini(config).get(_DISPLAY_NAME) or name
+        label = device_tools.properties(config).get(_DISPLAY_NAME) or name
         number = sum(1 for item in avds() if item["copy_of"] == name) + 2
         _rewrite_ini(config, {_AVD_ID: copy, _DISPLAY_NAME: f"{label} {number}"})
-        header = _ini(home / f"{name}.ini")
+        header = device_tools.properties(home / f"{name}.ini")
         header[_PATH] = str(target)
         header[_RELATIVE_PATH] = str(Path(home.name) / target.name)
         (home / f"{copy}.ini").write_text("".join(f"{key}={value}\n" for key, value in header.items()), encoding="utf-8")
@@ -395,11 +389,9 @@ def copy_emulator(name: str, temporary: bool) -> str:
     return copy
 
 
-def delete_copy(name: str) -> None:
-    """Deletes an emulator CConnect copied, never one the user made."""
+def delete_emulator(name: str) -> None:
+    """Deletes an emulator and everything it holds, never one that is running."""
     _known_avd(name)
-    if not _copy_mark(name):
-        raise DeviceError(INVALID, f"{name} is not a copy CConnect made")
     if name in _running_avds():
         raise DeviceError(INVALID, f"{name} is running; stop it first")
     _remove_avd(name)
@@ -421,17 +413,25 @@ def sweep_temporary() -> None:
             _remove_avd(item["name"])
 
 
+def _sdk_of(name: str) -> Optional[Path]:
+    """The SDK holding an emulator's system image, which may not be the one its binary lives in."""
+    image = device_tools.properties(avd_home() / f"{name}.avd" / "config.ini").get(_IMAGE_DIR, "")
+    return next((home for home in device_tools.sdk_homes() if image and (home / image).is_dir()), None)
+
+
 def start_emulator(name: str) -> None:
     executable = device_tools.emulator_path()
     if executable is None:
         raise DeviceError(EMULATOR_FAILED, "the SDK has no emulator")
     if name not in {item["name"] for item in avds()}:
         raise DeviceError(MISSING, name)
+    home = _sdk_of(name)
     try:
         launched = subprocess.Popen(
             [executable, _AVD_FLAG, name, _NO_SNAPSHOT_FLAG],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             cwd=Path.home(), creationflags=NO_WINDOW, start_new_session=not _WINDOWS,
+            env={**os.environ, **{variable: str(home) for variable in _SDK_VARIABLES}} if home else None,
         )
     except OSError as exc:
         raise DeviceError(EMULATOR_FAILED, str(exc)) from exc
@@ -554,6 +554,9 @@ class DevicesHub:
         self._listed = asyncio.Event()
         self._failure: Optional[str] = None
         self._installing = False
+        self._creating: Optional[dict] = None
+        self._cancel = threading.Event()
+        self._creation: Optional[asyncio.Task] = None
         self._pairing: Optional[dict] = None
         self._saved: list[dict] = []
         self._loaded = False
@@ -628,6 +631,62 @@ class DevicesHub:
             self._installing = False
             self._publish()
         self.start()
+
+    def start_creation(self, found: emulator_catalog.Plan, profile: str, name: str, accepted: list[str]) -> None:
+        """Starts creating an emulator in the background; the snapshot carries its progress."""
+        label = name.strip()
+        if self._creating is not None and self._creating["failure"] is None:
+            raise DeviceError(INVALID, f"{self._creating['name']} is still being created")
+        if not label or profile not in emulator_catalog.PROFILES:
+            raise DeviceError(INVALID, name)
+        unaccepted = sorted(set(found.pending_licenses) - set(accepted))
+        if unaccepted:
+            raise DeviceError(INVALID, f"accept {', '.join(unaccepted)} first")
+        free = shutil.disk_usage(device_tools.sdk_home()).free
+        if free < emulator_catalog.needed_space(found):
+            raise DeviceError(EMULATOR_FAILED, f"the server's disk has {free} bytes free and this needs {emulator_catalog.needed_space(found)}")
+        if found.emulator is not None and device_tools.emulator_path() and _running_avds():
+            raise DeviceError(EMULATOR_FAILED, "the emulator needs an update; shut the running emulators down first")
+        home = avd_home()
+        avd = emulator_catalog.avd_id(label, {item["name"] for item in avds()} | {folder.stem for folder in home.glob("*.avd")})
+        self._cancel = threading.Event()
+        self._creating = {"name": label, "avd": avd, "image": found.image["id"], "stage": None, "progress": 0.0, "failure": None}
+        self._publish()
+        self._creation = asyncio.create_task(self._create(found, profile, label, avd))
+
+    async def _create(self, found: emulator_catalog.Plan, profile: str, name: str, avd: str) -> None:
+        loop = asyncio.get_running_loop()
+        shown: list[tuple[str, int]] = []
+
+        def progress(stage: str, value: float) -> None:
+            step = (stage, int(value * 100))
+            if shown and shown[-1] == step:
+                return
+            shown.append(step)
+            loop.call_soon_threadsafe(self._advance, stage, value)
+
+        try:
+            await asyncio.to_thread(emulator_catalog.create, found, profile, name, avd, avd_home(), progress, self._cancel.is_set)
+        except emulator_catalog.CatalogError as exc:
+            self._creating = None if exc.reason == emulator_catalog.CANCELLED else {**(self._creating or {}), "failure": exc.detail or exc.reason}
+        except (urllib.error.URLError, OSError, zipfile.BadZipFile) as exc:
+            self._creating = {**(self._creating or {}), "failure": str(exc)}
+        else:
+            self._creating = None
+        self._publish()
+
+    def _advance(self, stage: str, value: float) -> None:
+        if self._creating is not None:
+            self._creating = {**self._creating, "stage": stage, "progress": value}
+            self._publish()
+
+    def cancel_creation(self) -> None:
+        """Stops a creation that is downloading, or clears one that failed."""
+        if self._creating is not None and self._creating["failure"] is not None:
+            self._creating = None
+            self._publish()
+            return
+        self._cancel.set()
 
     def start_pairing(self) -> dict:
         name = f"{_PAIR_PREFIX}{secrets.token_hex(_PAIR_NAME_BYTES)}"
@@ -732,6 +791,7 @@ class DevicesHub:
             "devices": devices,
             "saved": [{**entry, "address": self.address_for(entry), "connected": entry["id"] in listed} for entry in self._saved],
             "emulators": [{**item, "serial": running.get(item["name"])} for item in emulators],
+            "creating": self._creating,
             "pairing": {key: value for key, value in self._pairing.items() if key != "password"} if self._pairing else None,
         }
 

@@ -100,6 +100,8 @@ async def owners() -> dict:
             if term.host_pid is not None:
                 hosts[term.host_pid] = channel
             continue
+        if term.pid is None:
+            continue
         if term.host_pid is not None:
             hosts[term.host_pid] = term.pid
         pids[term.pid] = {

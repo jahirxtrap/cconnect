@@ -11,6 +11,7 @@
   import BrowserView from "$lib/screens/browser/BrowserView.svelte";
   import AgentsView from "$lib/screens/agents/AgentsView.svelte";
   import DatabasesView from "$lib/screens/databases/DatabasesView.svelte";
+  import ConnectionsView from "$lib/screens/connections/ConnectionsView.svelte";
   import DevicesView from "$lib/screens/devices/DevicesView.svelte";
   import ModsView from "$lib/screens/mods/ModsView.svelte";
   import MonitorActions from "$lib/screens/monitor/MonitorActions.svelte";
@@ -171,6 +172,8 @@
         <DatabasesView elsewhere={centerView} />
       {:else if view === "devices"}
         <DevicesView />
+      {:else if view === "connections"}
+        <ConnectionsView />
       {:else if view === "agents"}
         <AgentsView
           {focused}

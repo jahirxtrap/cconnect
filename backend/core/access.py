@@ -6,7 +6,7 @@ from typing import Optional
 from core.config import PUBLIC_ACCESS_TOKEN, SECURITY_KEY
 
 KEY_HEADER = "X-Security-Key"
-KEYED_CAPABILITIES = ("terminal", "databases", "devices")
+KEYED_CAPABILITIES = ("terminal", "databases", "devices", "connections")
 
 
 def gated() -> bool:

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from core.access import key_matches
 from core.responses import api_response
 from core.ws import keyed_opening, send_event
-from services import adb, device_screen, device_tools, devices, project_files, shared, terminal
+from services import adb, device_screen, device_tools, devices, emulator_catalog, project_files, shared, terminal
 from services.devices import hub
 from services.iphone_screen import IphoneScreen
 from services.iphones import CONTROL, NotIphone, iphones
@@ -23,7 +23,7 @@ PNG = "png"
 LOGCAT = "logcat"
 SYSLOG = "syslog"
 
-FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError)
+FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError, emulator_catalog.CatalogError)
 
 
 class PairRequest(BaseModel):
@@ -46,6 +46,14 @@ class CopyRequest(BaseModel):
 class PackageRequest(BaseModel):
     project: Optional[str] = None
     path: str = Field(min_length=1, max_length=4096)
+
+
+class CreateRequest(BaseModel):
+    image: str = Field(min_length=1, max_length=255)
+    profile: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    accept: list[str] = []
+    archive: Optional[PackageRequest] = None
 
 
 class ShareRequest(BaseModel):
@@ -246,6 +254,47 @@ async def connect_saved(device_id: str, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _changed(_connect_saved(device_id)))
 
 
+def _archive(body: PackageRequest) -> Path:
+    found = _package(body)
+    if found is None:
+        raise devices.DeviceError(devices.MISSING, body.path)
+    return found
+
+
+async def _create(body: CreateRequest) -> dict:
+    if body.archive is None:
+        found = await asyncio.to_thread(emulator_catalog.plan, body.image)
+    else:
+        found = await asyncio.to_thread(emulator_catalog.local_plan, _archive(body.archive))
+    hub.start_creation(found, body.profile, body.name, body.accept)
+    return hub.snapshot()
+
+
+async def _cancel_creation() -> dict:
+    hub.cancel_creation()
+    return hub.snapshot()
+
+
+@router.get("/devices/emulators/catalog")
+async def emulator_catalog_list(local: bool = False, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: asyncio.to_thread(emulator_catalog.catalog, not local))
+
+
+@router.post("/devices/emulators/archive")
+async def describe_emulator_archive(body: PackageRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: asyncio.to_thread(emulator_catalog.described_local, _archive(body)))
+
+
+@router.post("/devices/emulators")
+async def create_emulator(body: CreateRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _create(body))
+
+
+@router.delete("/devices/creation")
+async def cancel_emulator_creation(x_security_key: str = Header("")):
+    return await _keyed(x_security_key, _cancel_creation)
+
+
 @router.post("/devices/emulators/{name}/start")
 async def start_emulator(name: str, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _changed(asyncio.to_thread(devices.start_emulator, name)))
@@ -262,8 +311,8 @@ async def copy_emulator(name: str, body: CopyRequest, x_security_key: str = Head
 
 
 @router.delete("/devices/emulators/{name}")
-async def delete_emulator_copy(name: str, x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _changed(asyncio.to_thread(devices.delete_copy, name)))
+async def delete_emulator(name: str, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _changed(asyncio.to_thread(devices.delete_emulator, name)))
 
 
 @router.post("/devices/emulators/{name}/stop")

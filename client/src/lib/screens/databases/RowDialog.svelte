@@ -21,7 +21,7 @@
   import { backend } from "$lib/services/backend.svelte";
   import { createDatabasesApi } from "$lib/services/databasesApi";
   import Button from "$lib/ui/Button.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
@@ -165,7 +165,7 @@
     {/if}
   {/snippet}
 
-  <div class="flex w-full flex-col gap-2">
+  <div class={DIALOG_FORM_CLASS}>
     {#each info.columns as column (column.name)}
       {@const value = values[column.name]}
       {@const label = joined(column.name, column.type)}
@@ -215,6 +215,7 @@
     text={t("DATABASE_DELETE_ROW_CONFIRM", info.name)}
     confirmLabel={t("DELETE")}
     danger
+    {gate}
     onConfirm={() => void remove()}
     onDismiss={() => (deleting = false)}
   />

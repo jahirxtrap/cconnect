@@ -1,15 +1,20 @@
 import {
   toCopySize,
   toDeviceFailure,
+  toEmulatorArchive,
+  toEmulatorCatalog,
   toDevicesState,
   toPairingOffer,
   type CopySize,
   type DeviceFailure,
   type DevicesState,
+  type EmulatorArchive,
+  type EmulatorCatalog,
   type PairingOffer,
 } from "$lib/data/deviceModels";
 import { judgeKey } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
+import { withQuery } from "$lib/data/url";
 import type { Profile } from "./backend.svelte";
 import { createHttp, outcomeOf, type HttpResult, type Outcome } from "./http";
 import type { TerminalInfo } from "./terminalApi";
@@ -22,6 +27,14 @@ export interface PackageSource {
 }
 
 export type DeviceOutcome<T> = Outcome<T, DeviceFailure>;
+
+export interface EmulatorRequest {
+  image: string;
+  profile: string;
+  name: string;
+  accept: string[];
+  archive: PackageSource | null;
+}
 
 const outcome = <T>(result: HttpResult<Wire>, parse: (data: Wire) => T): DeviceOutcome<T> =>
   outcomeOf(result, parse, toDeviceFailure);
@@ -83,7 +96,20 @@ export const createDevicesApi = (profile: () => Profile) => {
 
     copyEmulator: (name: string, temporary: boolean, key: string) => changed(key, "POST", `${emulator(name)}/copy`, { temporary }),
 
-    deleteCopy: (name: string, key: string) => changed(key, "DELETE", emulator(name)),
+    deleteEmulator: (name: string, key: string) => changed(key, "DELETE", emulator(name)),
+
+    async catalog(key: string, local = false): Promise<DeviceOutcome<EmulatorCatalog>> {
+      const path = local ? withQuery("/devices/emulators/catalog", "local", 1) : "/devices/emulators/catalog";
+      return outcome(await keyed(key).call<Wire>("GET", path), toEmulatorCatalog);
+    },
+
+    async describeArchive(source: PackageSource, key: string): Promise<DeviceOutcome<EmulatorArchive>> {
+      return outcome(await keyed(key).call<Wire>("POST", "/devices/emulators/archive", undefined, source), toEmulatorArchive);
+    },
+
+    createEmulator: (request: EmulatorRequest, key: string) => changed(key, "POST", "/devices/emulators", request),
+
+    cancelCreation: (key: string) => changed(key, "DELETE", "/devices/creation"),
 
     async screenshot(serial: string, key: string): Promise<DeviceOutcome<string>> {
       return outcome(await keyed(key).call<Wire>("POST", `${device(serial)}/screenshot`, undefined, {}), pathOf);

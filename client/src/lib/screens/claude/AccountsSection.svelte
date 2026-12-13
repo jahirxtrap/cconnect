@@ -363,7 +363,7 @@
       singleLine
     />
     <ActionButton
-      text={t("ACCOUNT_IMPORT")}
+      text={t("IMPORT_FROM_FILE")}
       enabled={!importing}
       onclick={() => bundlePicker?.click()}
       class="mt-3 w-full"

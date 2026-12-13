@@ -117,6 +117,7 @@ class MainActivity : TauriActivity() {
     onBackPressedDispatcher.addCallback(this, backCallback)
     askNotifications()
     trackWindowInsets()
+    installer.prune()
     val relaunched = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (savedInstanceState == null && !relaunched) takeShare(intent)
   }

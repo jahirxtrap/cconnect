@@ -133,7 +133,7 @@
     <ActionButton
       class="w-full"
       text={appUpdate.label}
-      enabled={!checking && appUpdate.actionable}
+      enabled={!checking}
       onclick={() => appUpdate.act()}
     />
   </div>

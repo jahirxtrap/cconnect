@@ -1,11 +1,18 @@
-import { followTransfer, type TransferState } from "./androidTransfers";
-
 interface AndroidInstallerBridge {
-  start(url: string, notice: string): void;
+  start(url: string, version: string, notice: string): void;
+  ready(version: string): boolean;
   cancel(): void;
 }
 
-type InstallHook = { __cconnectInstall?: (state: TransferState) => void };
+export type InstallOutcome = "ready" | "done" | "failed" | "cancelled";
+
+interface InstallState {
+  status: "active" | InstallOutcome;
+  bytes: number;
+  total: number;
+}
+
+type InstallHook = { __cconnectInstall?: (state: InstallState) => void };
 
 export const androidInstaller = (): AndroidInstallerBridge | undefined =>
   (window as unknown as { AndroidInstaller?: AndroidInstallerBridge }).AndroidInstaller;
@@ -13,16 +20,17 @@ export const androidInstaller = (): AndroidInstallerBridge | undefined =>
 export const trackAndroidInstall = (
   bridge: AndroidInstallerBridge,
   url: string,
+  version: string,
   notice: string,
   onProgress: (value: number) => void,
 ) =>
-  new Promise<boolean | null>((resolve) => {
+  new Promise<InstallOutcome>((resolve) => {
     const hook = window as unknown as InstallHook;
-    const stop = (result: boolean | null) => {
+    hook.__cconnectInstall = (state) => {
+      if (state.total > 0) onProgress(Math.min(1, state.bytes / state.total));
+      if (state.status === "active") return;
       hook.__cconnectInstall = undefined;
-      resolve(result);
+      resolve(state.status);
     };
-    const follow = followTransfer(onProgress, stop);
-    hook.__cconnectInstall = (state) => (state.status === "cancelled" ? stop(null) : follow(state));
-    bridge.start(url, notice);
+    bridge.start(url, version, notice);
   });

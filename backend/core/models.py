@@ -7,7 +7,7 @@ the model and apply on engines that support comments, e.g. Postgres)."""
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import JSON, false, text
+from sqlalchemy import JSON, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db import NOW, Base, Timestamp
@@ -528,6 +528,115 @@ class AppStoreConnectKey(Base):
         Timestamp,
         server_default=text(NOW),
         comment="When the key was given to this machine, in UTC",
+    )
+
+
+class SshKey(Base):
+    __tablename__ = "ssh_keys"
+    __table_args__ = {"comment": "SSH keys created on the server for its SSH hosts; the private half never leaves it"}
+
+    id: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Slug of the name the key was created with, used in the app's routes",
+    )
+    name: Mapped[str] = mapped_column(
+        comment="Name the Connections panel shows",
+    )
+    algorithm: Mapped[str] = mapped_column(
+        comment="SSH key algorithm, such as ssh-ed25519",
+    )
+    public_key: Mapped[str] = mapped_column(
+        comment="Public key in OpenSSH's one-line format, the one copied to a host's authorized_keys",
+    )
+    private_key: Mapped[str] = mapped_column(
+        comment="Private key in OpenSSH format, unencrypted so the server signs in without asking; it never leaves the server",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When the key was created, in UTC",
+    )
+
+
+class Vpn(Base):
+    __tablename__ = "vpns"
+    __table_args__ = {"comment": "WireGuard VPNs the server joins through wireproxy, in user space: only what goes through their proxy uses them, the server's own network never changes"}
+
+    id: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Slug of the name the VPN was added with, used in the app's routes",
+    )
+    name: Mapped[str] = mapped_column(
+        comment="Name the Connections panel shows",
+    )
+    config: Mapped[str] = mapped_column(
+        comment="WireGuard configuration ([Interface] and [Peer]) wireproxy runs, private key included; it never leaves the server",
+    )
+    claude: Mapped[bool] = mapped_column(
+        server_default=true(),
+        comment="Whether Claude may connect it to reach the machines of that network",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When the VPN was added, in UTC",
+    )
+
+
+class SshHost(Base):
+    __tablename__ = "ssh_hosts"
+    __table_args__ = {"comment": "SSH hosts saved on the server: its terminal opens them, and Claude reaches them when allowed"}
+
+    id: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Random hex id of the host",
+    )
+    name: Mapped[str] = mapped_column(
+        comment="Name the panels show; the host itself when none was given",
+    )
+    host: Mapped[str] = mapped_column(
+        comment="Address the server connects to",
+    )
+    port: Mapped[int] = mapped_column(
+        server_default="22",
+        comment="SSH port",
+    )
+    user: Mapped[str] = mapped_column(
+        comment="User it signs in as",
+    )
+    password: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="Password it signs in with; NULL when it uses a key",
+    )
+    key_id: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="Id of the ssh_keys row it signs in with; NULL when it uses a password",
+    )
+    vpn_id: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="Id of the vpns row the connection goes through; NULL for a direct connection",
+    )
+    claude: Mapped[bool] = mapped_column(
+        server_default=true(),
+        comment="Whether Claude may run commands and open tunnels on it",
+    )
+    host_key: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="Host key the server presented the first time, in OpenSSH format; a different one later is refused until the host is saved again",
+    )
+    os: Mapped[Optional[str]] = mapped_column(
+        nullable=True,
+        comment="Operating system the host reported, for its icon; NULL until the first connection",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When the host was added, in UTC",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When it was last saved, in UTC",
     )
 
 

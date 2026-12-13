@@ -305,11 +305,29 @@ def _open(entry: dict) -> tuple[Engine, Optional[database_tunnels.Tunnel]]:
     return engine, tunnel
 
 
+def _tunnels_changed() -> None:
+    from services import connections
+
+    connections.hub.changed()
+
+
 def _dispose(held: tuple[Engine, Optional[database_tunnels.Tunnel]]) -> None:
     engine, tunnel = held
     engine.dispose()
     if tunnel is not None:
         tunnel.close()
+        _tunnels_changed()
+
+
+def tunnels() -> list[dict]:
+    """The SSH tunnels open for saved connections: what each reaches, through which host, on which port."""
+    with _lock:
+        held = [(slot, tunnel) for slot, (_, tunnel) in _engines.items() if tunnel is not None and tunnel.alive]
+    names = {entry["id"]: entry["name"] for entry in load()} if held else {}
+    return [
+        {"connection": slot[0], "name": names.get(slot[0], slot[0]), "host": tunnel.host, "port": tunnel.port, "local": tunnel.local, "via": tunnel.ssh["host"]}
+        for slot, tunnel in held
+    ]
 
 
 def engine_for(scope: Scope) -> tuple[Engine, dict]:
@@ -322,6 +340,8 @@ def engine_for(scope: Scope) -> tuple[Engine, dict]:
             held = None
         if held is None:
             held = _engines[slot] = _open(entry)
+            if held[1] is not None:
+                _tunnels_changed()
     return held[0], entry
 
 
