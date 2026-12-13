@@ -1,8 +1,4 @@
 <script lang="ts">
-  import BatteryCharging from "@lucide/svelte/icons/battery-charging";
-  import BatteryFull from "@lucide/svelte/icons/battery-full";
-  import BatteryLow from "@lucide/svelte/icons/battery-low";
-  import BatteryMedium from "@lucide/svelte/icons/battery-medium";
   import Binary from "@lucide/svelte/icons/binary";
   import Cpu from "@lucide/svelte/icons/cpu";
   import Gpu from "@lucide/svelte/icons/gpu";
@@ -10,12 +6,14 @@
   import Layers from "@lucide/svelte/icons/layers";
   import MemoryStick from "@lucide/svelte/icons/memory-stick";
   import Monitor from "@lucide/svelte/icons/monitor";
+  import { batteryState, batteryTone } from "$lib/data/battery";
   import { formatDecimal, formatSeconds, formatSize, formatUnit, joined } from "$lib/data/format";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { osIcon } from "$lib/design/osIcons";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { inPane } from "$lib/screens/chat/paneSurface";
   import { COMPACT_WIDTH } from "$lib/platform/layout.svelte";
+  import { batteryIcon } from "$lib/ui/batteryIcon";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import ConnectionError from "$lib/ui/ConnectionError.svelte";
   import type { IconSource } from "$lib/ui/icons";
@@ -49,9 +47,6 @@
 
   const pane = inPane();
 
-  const LOW_BATTERY = 20;
-  const PERCENT = 100;
-  const BATTERY_LEVELS = [BatteryLow, BatteryMedium, BatteryFull];
   const WIDE_WIDTH = 880;
   const GRAPH_COLUMNS = { wide: 4, other: 3, narrow: 2 };
   const BAR_COLUMNS = { wide: 3, other: 2, narrow: 1 };
@@ -130,11 +125,6 @@
     columnsFor(barCount, narrow ? BAR_COLUMNS.narrow : wide ? BAR_COLUMNS.wide : BAR_COLUMNS.other),
   );
 
-  const batteryIcon = (percent: number, plugged: boolean) =>
-    plugged
-      ? BatteryCharging
-      : BATTERY_LEVELS[Math.min(BATTERY_LEVELS.length - 1, Math.floor((percent / PERCENT) * BATTERY_LEVELS.length))];
-
 </script>
 
 <div bind:clientWidth={width} class="flex min-h-0 flex-1 flex-col">
@@ -166,16 +156,12 @@
               {#if current.battery}
                 {@const battery = current.battery}
                 <MetricBar
-                  icon={batteryIcon(battery.percent, battery.plugged)}
+                  icon={batteryIcon(battery)}
                   inline
                   title={t("BATTERY")}
-                  subtitle={battery.plugged
-                    ? t("BATTERY_PLUGGED")
-                    : battery.secsLeft !== null
-                      ? t("BATTERY_REMAINING", formatSeconds(battery.secsLeft))
-                      : t("BATTERY_ON_BATTERY")}
+                  subtitle={batteryState(battery)}
                   percent={battery.percent}
-                  alert={battery.percent < LOW_BATTERY && !battery.plugged}
+                  tone={batteryTone(battery.level)}
                   class={CARD_CLASS}
                 />
               {/if}

@@ -2,7 +2,7 @@
   import FileSearch from "@lucide/svelte/icons/file-search";
   import { tick, untrack } from "svelte";
   import type { ApiRetry } from "$lib/data/apiRetry";
-  import { isPending, type ChatMessage, type InteractionData, type Resume } from "$lib/data/chatModels";
+  import { isPending, type BackgroundTask, type ChatMessage, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
@@ -29,6 +29,7 @@
   import { rowSite } from "./blocks/rowSite";
   import RunBlock from "./blocks/RunBlock.svelte";
   import StatusProgress from "./blocks/StatusProgress.svelte";
+  import WaitingBlock from "./blocks/WaitingBlock.svelte";
   import type { Running } from "./activityLook";
   import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, type ToolRun } from "./toolRuns";
   import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
@@ -37,6 +38,7 @@
   const PLACED_START = "";
   const PLACED_END = "\n";
   const REPLYABLE: ChatMessage["role"][] = ["user", "assistant"];
+  const WAITING = "waiting";
   const AFTERWORD: ChatMessage["role"][] = ["notice", "hook", "notification", "info", "system", "usage", "session_info", "plugin_message"];
 
   interface Visibility {
@@ -51,7 +53,7 @@
   interface Props {
     messages: ChatMessage[];
     pendingToolIds: string[];
-    backgroundIds: string[];
+    backgroundTasks: BackgroundTask[];
     streaming: boolean;
     busy: boolean;
     compacting: boolean;
@@ -91,7 +93,7 @@
     column = false,
     messages,
     pendingToolIds,
-    backgroundIds,
+    backgroundTasks,
     streaming,
     busy,
     compacting,
@@ -136,11 +138,17 @@
 
   const visible = $derived(messages.filter((item) => modeFor(item.role) !== "off"));
 
+  const backgroundIds = $derived(backgroundTasks.map((task) => task.id));
+
   const status = $derived(
     compacting ? "compacting" : streamStatus === "retrying" ? streamStatus : null,
   );
 
-  const roleAfter = (index: number): GapRole | null => visible[index + 1]?.role ?? (status ? "status" : null);
+  const waiting = $derived(!status && streamStatus === WAITING);
+
+  const tail = $derived<GapRole | null>(waiting ? WAITING : status ? "status" : null);
+
+  const roleAfter = (index: number): GapRole | null => visible[index + 1]?.role ?? tail;
 
   const resumableAt = $derived(streaming ? -1 : visible.findLastIndex((item) => !AFTERWORD.includes(item.role)));
 
@@ -258,7 +266,7 @@
 
   const runningAt = (item: ChatMessage, index: number): Running =>
     item.role === "thinking" || item.role === "working" || item.role === "assistant"
-      ? index === visible.length - 1 && streaming
+      ? index === visible.length - 1 && streaming && tail === null
       : runningIn([item], pendingToolIds, backgroundIds);
 
   let openGroups = $state<Record<string, boolean>>({});
@@ -590,7 +598,18 @@
       {@render placedAt(String(item.id))}
     {/each}
     {@render placedAt(PLACED_END)}
-    {#if status}
+    {#if waiting}
+      {@const before = visible.at(-1)?.role ?? null}
+      <div
+        style="padding-top: {rowGap(before, WAITING, gapAbove(before, WAITING), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
+      >
+        <WaitingBlock
+          tasks={backgroundTasks}
+          expanded={expansion.isOpen(WAITING)}
+          onToggle={() => void scroller?.grow(() => expansion.set(WAITING, !expansion.isOpen(WAITING)))}
+        />
+      </div>
+    {:else if status}
       {@const before = visible.at(-1)?.role ?? null}
       <div
         style="padding-top: {rowGap(before, 'status', gapAbove(before, 'status'), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"

@@ -1,11 +1,14 @@
 <script lang="ts">
   import { FitAddon } from "@xterm/addon-fit";
+  import { SearchAddon } from "@xterm/addon-search";
+  import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
   import { WebLinksAddon } from "@xterm/addon-web-links";
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
   import { untrack } from "svelte";
   import { localPreview, openFilePreview, openSharedLink, previewTakesEscape, sharedLinkActions } from "$lib/app/filePreview";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
+  import { decodeBase64 } from "$lib/data/base64";
   import { linkedFileName } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
   import { isInstallLink } from "$lib/data/installRequest";
@@ -20,6 +23,7 @@
   import { fileDrop } from "$lib/ui/fileDrop";
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import { nativeScrollbarWidth } from "$lib/ui/scrollbar";
   import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
   import { openWebLink } from "$lib/ui/webLink";
   import { defaultKeys, shortcuts, signature } from "$lib/platform/shortcuts.svelte";
@@ -29,7 +33,8 @@
   import { theme } from "$lib/design/theme.svelte";
   import { keepDeviceSized } from "./deviceCanvas";
   import { sharedLinkProvider } from "./sharedLinks";
-  import { FONT_SIZE, LINE_HEIGHT, terminalContrast, terminalTheme } from "./theme";
+  import TerminalFind from "./TerminalFind.svelte";
+  import { FONT_SIZE, fontReady, LINE_HEIGHT, terminalContrast, terminalFont, terminalTheme } from "./theme";
   import "@xterm/xterm/css/xterm.css";
 
   interface Props {
@@ -76,13 +81,46 @@
   const LEFT_BUTTON = 0;
   const RIGHT_BUTTON = 2;
   const NATIVE_PASTE = defaultKeys("terminal.paste");
+  const XTERM_GUTTER = 14;
+  const CLIPBOARD_OSC = 52;
+  const CLIPBOARD_SELECTION = "c";
+  const CLIPBOARD_QUERY = "?";
+  const CLIPBOARD_LIMIT = 1 << 20;
 
   let host = $state<HTMLDivElement | null>(null);
   let terminal: Terminal | null = null;
+  let relayout: (() => void) | null = null;
   let link: TerminalLink | null = null;
+  let reduced = false;
   let pendingFocus = false;
+  let finder = $state.raw<SearchAddon | null>(null);
+  let finding = $state(false);
+  let findRequest = $state(0);
+  let rail = $state<HTMLDivElement | null>(null);
+  let railSpan = $state<HTMLDivElement | null>(null);
+  let followRail: (() => void) | null = null;
+  const railWidth = isTouch ? 0 : nativeScrollbarWidth() || XTERM_GUTTER;
 
   const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  const focused = () => document.hasFocus() && !!host?.contains(document.activeElement);
+
+  const writeClipboard = (data: string) => {
+    const [selection, payload] = data.split(";");
+    if (payload === undefined || payload === CLIPBOARD_QUERY || (selection && !selection.includes(CLIPBOARD_SELECTION))) {
+      return true;
+    }
+    if (payload.length > CLIPBOARD_LIMIT || !focused()) return true;
+    let text = "";
+    try {
+      text = decoder.decode(decodeBase64(payload));
+    } catch {
+      return true;
+    }
+    if (text) void copyText(text);
+    return true;
+  };
 
   const copySelection = (term: Terminal) => {
     const selected = term.getSelection();
@@ -159,8 +197,13 @@
     else await sendFiles(await clipboardImages());
   };
 
-  const clipboardHandled = (term: Terminal, event: KeyboardEvent) => {
+  const shortcutHandled = (term: Terminal, event: KeyboardEvent) => {
     const action = shortcuts.idFor(signature(event), ["terminal"]);
+    if (action === "terminal.find") {
+      event.preventDefault();
+      find();
+      return true;
+    }
     if (action === "terminal.copy") return copySelection(term);
     if (action !== "terminal.paste" || !isDesktop) return false;
     if (signature(event) === NATIVE_PASTE) return true;
@@ -198,7 +241,26 @@
   export function focus() {
     pendingFocus = terminal === null;
     terminal?.focus();
+    if (document.hasFocus()) link?.activate();
   }
+
+  const takeOver = (event: PointerEvent) => {
+    link?.activate();
+    if (!reduced) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isTouch) terminal?.focus();
+  };
+
+  export function find() {
+    finding = finder !== null;
+    findRequest++;
+  }
+
+  const closeFind = () => {
+    finding = false;
+    terminal?.focus();
+  };
 
   export function toggleKeyboard() {
     if (document.activeElement?.classList.contains("xterm-helper-textarea")) terminal?.blur();
@@ -216,9 +278,17 @@
 
   $effect(() => {
     void theme.painted;
-    if (!terminal) return;
-    terminal.options.theme = terminalTheme();
-    terminal.options.minimumContrastRatio = terminalContrast();
+    const term = terminal;
+    if (!term) return;
+    term.options.theme = terminalTheme();
+    term.options.minimumContrastRatio = terminalContrast();
+    const family = terminalFont();
+    if (family === term.options.fontFamily) return;
+    void fontReady(family).then(() => {
+      if (terminal !== term) return;
+      term.options.fontFamily = family;
+      relayout?.();
+    });
   });
 
   const connector = $derived(connect);
@@ -227,25 +297,40 @@
     const container = host;
     const open = connector;
     const pty = windowsPty;
-    if (container) return untrack(() => mount(container, open, pty));
+    if (!container) return;
+    const family = terminalFont();
+    let unmount: (() => void) | null = null;
+    let live = true;
+    void fontReady(family).then(() => {
+      if (live) unmount = untrack(() => mount(container, open, pty, family));
+    });
+    return () => {
+      live = false;
+      unmount?.();
+    };
   });
 
-  const mount = (container: HTMLDivElement, open: TerminalConnector, pty: typeof windowsPty) => {
+  const mount = (container: HTMLDivElement, open: TerminalConnector, pty: typeof windowsPty, family: string) => {
     const term = new Terminal({
-      fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-terminal").trim(),
+      fontFamily: family,
       fontSize: FONT_SIZE,
       lineHeight: LINE_HEIGHT,
       cursorBlink: true,
       scrollback: SCROLLBACK,
       allowProposedApi: true,
+      rescaleOverlappingGlyphs: true,
       theme: terminalTheme(),
       minimumContrastRatio: terminalContrast(),
       linkHandler: { activate: activateLink, hover: hoverLink, leave: leaveLink, allowNonHttpProtocols: true },
       ...(pty ? { windowsPty: pty } : {}),
     });
     const fit = new FitAddon();
+    const search = new SearchAddon();
     term.loadAddon(fit);
+    term.loadAddon(search);
+    term.loadAddon(new UnicodeGraphemesAddon());
     term.loadAddon(new WebLinksAddon(activateLink, { hover: hoverLink, leave: leaveLink }));
+    const clipboard = term.parser.registerOscHandler(CLIPBOARD_OSC, writeClipboard);
     const sharedLinks = term.registerLinkProvider(
       sharedLinkProvider(term, () => (server ? backend.schemeOf(server) : ""), { activate: activateLink, hover: hoverLink, leave: leaveLink }),
     );
@@ -269,25 +354,67 @@
 
     fit.fit();
     terminal = term;
+    finder = search;
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
       if (previewTakesEscape(event)) return false;
       if (event.ctrlKey && !event.altKey && reserved.includes(event.key.toLowerCase())) return false;
-      if (clipboardHandled(term, event)) return false;
+      if (shortcutHandled(term, event)) return false;
       return !(event.ctrlKey && event.key === "Tab");
     });
+
+    const syncRail = () => {
+      if (!rail || !railSpan || !rail.clientHeight) return;
+      const buffer = term.buffer.active;
+      const lineHeight = rail.clientHeight / term.rows;
+      railSpan.style.height = `${lineHeight * buffer.length}px`;
+      const top = lineHeight * buffer.viewportY;
+      if (Math.abs(rail.scrollTop - top) >= 1) rail.scrollTop = top;
+    };
+    followRail = () => {
+      if (!rail || !rail.clientHeight) return;
+      const line = Math.round((rail.scrollTop * term.rows) / rail.clientHeight);
+      if (line !== term.buffer.active.viewportY) term.scrollToLine(line);
+    };
+    const parsed = term.onWriteParsed(syncRail);
+    const switched = term.buffer.onBufferChange(syncRail);
+    const scrolled = term.onScroll(syncRail);
+
+    let wanted = { cols: term.cols, rows: term.rows };
+    let shared: typeof wanted | null = null;
+
+    const layout = () => {
+      const proposed = fit.proposeDimensions();
+      if (!proposed || !proposed.cols || !proposed.rows) return;
+      if (proposed.cols !== wanted.cols || proposed.rows !== wanted.rows) {
+        wanted = { cols: proposed.cols, rows: proposed.rows };
+        current.resize(wanted.cols, wanted.rows);
+      }
+      const shown = shared ?? wanted;
+      if (shown === wanted) fit.fit();
+      else if (term.cols !== shown.cols || term.rows !== shown.rows) term.resize(shown.cols, shown.rows);
+      const scale = Math.min(1, wanted.cols / shown.cols, wanted.rows / shown.rows);
+      reduced = scale < 1;
+      if (term.element) term.element.style.transform = reduced ? `scale(${scale})` : "";
+      syncRail();
+    };
 
     onStatus?.("connecting");
     const current = open(
       {
         onData: (bytes) => term.write(bytes),
         onStatus: (status) => onStatus?.(status),
+        onSize: (cols, rows) => {
+          shared = { cols, rows };
+          layout();
+        },
       },
       term.cols,
       term.rows,
     );
     link = current;
+    relayout = layout;
 
     let enablingFocus = false;
     const focusMode = term.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
@@ -304,7 +431,7 @@
     const binary = term.onBinary((data) =>
       current.send(Uint8Array.from(data, (char) => char.charCodeAt(0) & 0xff)),
     );
-    const resized = term.onResize(({ cols, rows }) => current.resize(cols, rows));
+    const resized = term.onResize(syncRail);
     const titled = term.onTitleChange((title) => onTitle?.(title));
 
     const screen = container.querySelector<HTMLElement>(".xterm-screen");
@@ -394,7 +521,7 @@
       if (settle !== null) clearTimeout(settle);
       settle = setTimeout(() => {
         settle = null;
-        if (container.clientWidth > 0 && container.clientHeight > 0) fit.fit();
+        if (container.clientWidth > 0 && container.clientHeight > 0) layout();
       }, FIT_SETTLE_MS);
     });
     observer.observe(container);
@@ -417,12 +544,21 @@
       binary.dispose();
       resized.dispose();
       titled.dispose();
+      parsed.dispose();
+      switched.dispose();
+      scrolled.dispose();
+      followRail = null;
+      clipboard.dispose();
       sharedLinks.dispose();
       exactCanvas?.disconnect();
       webgl?.dispose();
       current.close();
+      finding = false;
+      finder = null;
       term.dispose();
       terminal = null;
+      relayout = null;
+      reduced = false;
       link = null;
     };
   };
@@ -432,13 +568,31 @@
 <div
   use:fileDrop={{ accepts: () => upload !== null, drop: (files) => void sendFiles(files) }}
   onpastecapture={onPaste}
+  onpointerdowncapture={takeOver}
   onmousedowncapture={keepSelection}
   onmouseupcapture={keepSelection}
   onmousemovecapture={keepSelection}
   oncontextmenu={onContextMenu}
-  class="relative h-full w-full overflow-hidden bg-terminal px-3.5 py-3"
+  class="relative h-full w-full overflow-hidden bg-terminal py-3 pl-3.5"
 >
-  <div bind:this={host} class="h-full w-full overflow-hidden touch-none"></div>
+  <div
+    bind:this={host}
+    class="h-full overflow-hidden touch-none"
+    style:margin-right="{Math.max(0, railWidth - XTERM_GUTTER)}px"
+  ></div>
+  {#if railWidth}
+    <div
+      bind:this={rail}
+      onscroll={() => followRail?.()}
+      class="absolute inset-y-0 right-0 overflow-x-hidden overflow-y-auto"
+      style:width="{railWidth}px"
+    >
+      <div bind:this={railSpan} class="w-px"></div>
+    </div>
+  {/if}
+  {#if finding && finder}
+    <TerminalFind search={finder} request={findRequest} onClose={closeFind} />
+  {/if}
   <DropOverlay framed />
 </div>
 

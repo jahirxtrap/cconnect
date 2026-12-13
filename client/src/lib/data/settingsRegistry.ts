@@ -11,6 +11,10 @@ export interface ClientSetting {
 export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "notify_task_done", kind: "boolean", fallback: false, backup: true },
   { key: "notify_interaction", kind: "boolean", fallback: true, backup: true },
+  { key: "notify_battery", kind: "boolean", fallback: true, backup: true },
+  { key: "notify_unplugged", kind: "boolean", fallback: false, backup: true },
+  { key: "battery_border", kind: "boolean", fallback: true, backup: true },
+  { key: "battery_indicator", kind: "boolean", fallback: true, backup: true },
   { key: "markdown_preview_formatted", kind: "boolean", fallback: true, backup: true },
   { key: "code_line_numbers", kind: "boolean", fallback: true, backup: true },
   { key: "project_diff", kind: "boolean", fallback: false, backup: true },

@@ -4,6 +4,7 @@ import { settings } from "$lib/data/settings.svelte";
 import { rankLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
 import { isDesktop } from "$lib/platform";
+import { desktop } from "$lib/platform/desktop.svelte";
 import { androidBackground } from "$lib/platform/androidBackground";
 import { layout } from "$lib/platform/layout.svelte";
 import { webApp } from "$lib/platform/pwa.svelte";
@@ -111,31 +112,37 @@ export interface SettingsEntry {
 }
 
 const SETTINGS_ROWS: SettingsEntry[] = [
-  { id: "appearance", label: "APPEARANCE", value: appearanceValue, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "theme", label: "THEME", value: themeValue, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "language", label: "LANGUAGE", value: localeValue, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "accent", label: "ACCENT", value: accentValue, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "chat_background", label: "CHAT_BACKGROUND", value: chatBackgroundValue, section: "client", group: "SETTINGS_CLIENT", dialog: "chat_background" },
-  { id: "background_veil", label: "BACKGROUND_VEIL", summary: "BACKGROUND_VEIL_SUMMARY", section: "client", group: "SETTINGS_CLIENT", dialog: "chat_background" },
-  { id: "font", label: "FONT", value: fontValue, section: "client", group: "SETTINGS_CLIENT", dialog: "font" },
-  { id: "packs", label: "PACKS", value: packsValue, section: "client", group: "SETTINGS_CLIENT", dialog: "packs" },
-  { id: "shortcuts", label: "SHORTCUTS", summary: "SHORTCUTS_SUMMARY", section: "client", group: "SETTINGS_CLIENT", dialog: "shortcuts" },
-  { id: "timestamps", label: "SHOW_TIMESTAMPS", summary: "SHOW_TIMESTAMPS_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
-  { id: "elapsed_time", label: "SHOW_ELAPSED_TIME", summary: "SHOW_ELAPSED_TIME_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
-  { id: "line_numbers", label: "LINE_NUMBERS", summary: "LINE_NUMBERS_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
-  { id: "external_links", label: "CONFIRM_EXTERNAL_LINKS", summary: "CONFIRM_EXTERNAL_LINKS_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
-  { id: "mod_band_handle", label: "MOD_BAND_HANDLE", summary: "MOD_BAND_HANDLE_SUMMARY", section: "client", group: "SETTINGS_CLIENT" },
-  { id: "chat_files", label: "CHAT_FILES", summary: "CHAT_FILES_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "chat_width", label: "CHAT_FULL_WIDTH", summary: "CHAT_FULL_WIDTH_SUMMARY", available: () => !layout.mobile, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "chat_open_mode", label: "CHAT_OPEN_MODE", value: chatOpenModeValue, section: "client", group: "SETTINGS_CLIENT" },
-  { id: "chat_terminal_screen", label: "CHAT_TERMINAL_SCREEN", value: chatTerminalScreenValue, available: () => settings.chatOpenMode === "terminal", section: "client", group: "SETTINGS_CLIENT" },
-  { id: "discord", label: "DISCORD_PRESENCE", value: discordValue, available: () => isDesktop, section: "client", group: "SETTINGS_CLIENT", dialog: "discord" },
-  { id: "browser", label: "BROWSER", summary: "BROWSER_SUMMARY", available: () => deviceBrowsing, section: "client", group: "SETTINGS_CLIENT", dialog: "browser" },
-  { id: "speech", label: "SPEECH", value: speechValue, available: () => speech.available, section: "client", group: "SETTINGS_CLIENT", dialog: "speech" },
+  { id: "appearance", label: "APPEARANCE", value: appearanceValue, section: "personalization", group: "SETTINGS_PERSONALIZATION" },
+  { id: "theme", label: "THEME", value: themeValue, section: "personalization", group: "SETTINGS_PERSONALIZATION" },
+  { id: "language", label: "LANGUAGE", value: localeValue, section: "personalization", group: "SETTINGS_PERSONALIZATION" },
+  { id: "accent", label: "ACCENT", value: accentValue, section: "personalization", group: "SETTINGS_PERSONALIZATION" },
+  { id: "chat_background", label: "CHAT_BACKGROUND", value: chatBackgroundValue, section: "personalization", group: "SETTINGS_PERSONALIZATION", dialog: "chat_background" },
+  { id: "background_veil", label: "BACKGROUND_VEIL", summary: "BACKGROUND_VEIL_SUMMARY", section: "personalization", group: "SETTINGS_PERSONALIZATION", dialog: "chat_background" },
+  { id: "font", label: "FONT", value: fontValue, section: "personalization", group: "SETTINGS_PERSONALIZATION", dialog: "font" },
+  { id: "packs", label: "PACKS", value: packsValue, section: "personalization", group: "SETTINGS_PERSONALIZATION", dialog: "packs" },
+  { id: "shortcuts", label: "SHORTCUTS", summary: "SHORTCUTS_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "shortcuts" },
+  { id: "timestamps", label: "SHOW_TIMESTAMPS", summary: "SHOW_TIMESTAMPS_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "elapsed_time", label: "SHOW_ELAPSED_TIME", summary: "SHOW_ELAPSED_TIME_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "line_numbers", label: "LINE_NUMBERS", summary: "LINE_NUMBERS_SUMMARY", section: "interface", group: "FILES" },
+  { id: "external_links", label: "CONFIRM_EXTERNAL_LINKS", summary: "CONFIRM_EXTERNAL_LINKS_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "mod_band_handle", label: "MOD_BAND_HANDLE", summary: "MOD_BAND_HANDLE_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "chat_files", label: "CHAT_FILES", summary: "CHAT_FILES_SUMMARY", available: () => !layout.mobile, section: "interface", group: "FILES" },
+  { id: "chat_width", label: "CHAT_FULL_WIDTH", summary: "CHAT_FULL_WIDTH_SUMMARY", available: () => !layout.mobile, section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "chat_open_mode", label: "CHAT_OPEN_MODE", value: chatOpenModeValue, section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "chat_terminal_screen", label: "CHAT_TERMINAL_SCREEN", value: chatTerminalScreenValue, available: () => settings.chatOpenMode === "terminal", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "discord", label: "DISCORD_PRESENCE", value: discordValue, available: () => isDesktop, section: "device", group: "SETTINGS_DEVICE", dialog: "discord" },
+  { id: "browser", label: "BROWSER", summary: "BROWSER_SUMMARY", available: () => deviceBrowsing, section: "device", group: "SETTINGS_DEVICE", dialog: "browser" },
+  { id: "speech", label: "SPEECH", value: speechValue, available: () => speech.available, section: "device", group: "SETTINGS_DEVICE", dialog: "speech" },
 
-  { id: "notifications", label: "NOTIFICATIONS", value: notificationsValue, section: "background", group: "BACKGROUND_GROUP", dialog: "notifications" },
-  { id: "battery", label: "BATTERY_OPTIMIZATION", summary: "BATTERY_OPTIMIZATION_SUMMARY", available: () => androidBackground() !== null, section: "background", group: "BACKGROUND_GROUP" },
-  { id: "tray", label: "MINIMIZE_TO_TRAY", summary: "MINIMIZE_TO_TRAY_SUMMARY", available: () => isDesktop, section: "background", group: "BACKGROUND_GROUP" },
+  { id: "notifications", label: "NOTIFICATIONS", value: notificationsValue, section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "battery", label: "BATTERY_OPTIMIZATION", summary: "BATTERY_OPTIMIZATION_SUMMARY", available: () => androidBackground() !== null, section: "device", group: "SETTINGS_DEVICE" },
+  { id: "tray", label: "MINIMIZE_TO_TRAY", summary: "MINIMIZE_TO_TRAY_SUMMARY", available: () => isDesktop, section: "device", group: "SETTINGS_DEVICE" },
+  { id: "notify_interaction", label: "NOTIFY_INTERACTION", summary: "NOTIFY_INTERACTION_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "notify_task_done", label: "NOTIFY_TASK_DONE", summary: "NOTIFY_TASK_DONE_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "notify_battery", label: "NOTIFY_BATTERY", summary: "NOTIFY_BATTERY_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "notify_unplugged", label: "NOTIFY_UNPLUGGED", summary: "NOTIFY_UNPLUGGED_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "battery_border", label: "BATTERY_BORDER", summary: "BATTERY_BORDER_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "battery_indicator", label: "BATTERY_INDICATOR", summary: "BATTERY_INDICATOR_SUMMARY", available: () => desktop.ownTitleBar, section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
 
   { id: "environments", label: "ENVIRONMENTS", value: environmentValue, section: "server", group: "SETTINGS_CONNECTIVITY", dialog: "environments" },
 
@@ -244,7 +251,7 @@ const SHORTCUT_ENTRIES: SettingsEntry[] = SHORTCUTS.map((shortcut) => ({
   id: `shortcut.${shortcut.id}`,
   label: shortcut.label,
   value: () => describe(shortcuts.keys(shortcut.id)) || t("SHORTCUTS_UNASSIGNED"),
-  section: "client",
+  section: "device",
   group: "SHORTCUTS",
   dialog: "shortcuts",
 }));
@@ -327,6 +334,11 @@ export const entryFor = (id: string | null): SettingsEntry | undefined =>
 
 export const sectionLabel = (id: SettingsSection): string =>
   SETTINGS_SECTIONS.find((section) => section.id === id)?.label ?? id;
+
+export const rowHint = (id: string): string => {
+  const entry = entryFor(id);
+  return entry ? entryHint(entry) : "";
+};
 
 export const entryText = (entry: SettingsEntry): string =>
   entry.value?.() || (entry.summary ? t(entry.summary) : "");

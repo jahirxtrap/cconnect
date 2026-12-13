@@ -590,6 +590,10 @@ html.pdf-screen .pdf-screen-root {
   }
 }
 
+.xterm {
+  transform-origin: 0 0;
+}
+
 .xterm .xterm-viewport {
   scrollbar-width: none;
 }
@@ -599,39 +603,7 @@ html.pdf-screen .pdf-screen-root {
 }
 
 .xterm .xterm-scrollable-element > .scrollbar {
-  opacity: 1 !important;
-}
-
-.xterm .xterm-scrollable-element > .scrollbar.vertical,
-.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
-  width: 8px !important;
-}
-
-.xterm .xterm-scrollable-element > .scrollbar.vertical {
-  right: -8px !important;
-}
-
-.xterm .xterm-scrollable-element > .scrollbar > .slider {
-  box-sizing: border-box;
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: var(--c-scrollbar) !important;
-  background-clip: content-box !important;
-}
-
-.xterm .xterm-scrollable-element > .scrollbar > .slider:hover {
-  background: var(--c-scrollbar-hover) !important;
-  background-clip: content-box !important;
-}
-
-.xterm .xterm-scrollable-element > .scrollbar > .scra {
-  display: none;
-}
-
-@media (pointer: coarse) {
-  .xterm .xterm-scrollable-element > .scrollbar {
-    display: none;
-  }
+  display: none !important;
 }
 
 body {

@@ -9,11 +9,9 @@
   import { t } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
   import { dragSaved, openSavedFile, revealSaved } from "$lib/services/sharedFiles";
-  import { MENU_ICON_SIZE } from "./menuSurface";
+  import { LIST_ROW_ACTION_CLASS, LIST_ROW_CLASS, LIST_ROW_TRAILING_CLASS, MENU_ICON_SIZE } from "./menuSurface";
   import ProgressRing from "./ProgressRing.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
-
-  const ROW_ACTION_CLASS = "pointer-events-auto size-7";
 
   const open = async ({ saved, url, name }: Transfer) => {
     if (saved instanceof Blob) return openLocalPreview(saved, name);
@@ -38,7 +36,7 @@
       event.preventDefault();
       void dragSaved(path);
     }}
-    class="relative flex items-center gap-2 rounded-item px-2.5 py-1.5"
+    class={LIST_ROW_CLASS}
   >
     {#if openable}
       <button
@@ -58,7 +56,7 @@
         {item.name}
       </span>
     </span>
-    <span class="pointer-events-none relative -my-1 -mr-1.5 flex shrink-0 items-center">
+    <span class="pointer-events-none {LIST_ROW_TRAILING_CLASS}">
       <span class="flex size-7 items-center justify-center">
         {#if item.status === "active"}
           <ProgressRing value={item.progress} size={MENU_ICON_SIZE} stroke={2} />
@@ -71,7 +69,7 @@
       {#if item.status === "active"}
         <TooltipIconButton
           label={t("CANCEL")}
-          class={ROW_ACTION_CLASS}
+          class={LIST_ROW_ACTION_CLASS}
           data-press="off"
           onclick={() => transfers.cancel(item.id)}
         >
@@ -80,7 +78,7 @@
       {:else if local}
         <TooltipIconButton
           label={t("SHOW_IN_FOLDER")}
-          class={ROW_ACTION_CLASS}
+          class={LIST_ROW_ACTION_CLASS}
           data-press="off"
           onclick={async () => {
             if (!(await revealSaved(path))) transfers.gone = item.name;

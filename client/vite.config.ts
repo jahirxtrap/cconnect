@@ -13,13 +13,15 @@ const builtinPacks = fileURLToPath(new URL("../backend/core/packs", import.meta.
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "GOOGLE_");
+  const develop = process.env.TAURI_ENV_PLATFORM ? process.env.TAURI_ENV_DEBUG === "true" : command === "serve";
 
   return {
     plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" })],
     define: {
       __APP_VERSION__: JSON.stringify(version),
+      __DEVELOP_BUILD__: JSON.stringify(develop),
       __SUPPORTED_SERVER__: JSON.stringify(SUPPORTED_SERVER),
       __GOOGLE_OAUTH__: JSON.stringify({
         desktopId: env.GOOGLE_CLIENT_ID_DESKTOP ?? "",

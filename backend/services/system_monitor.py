@@ -16,6 +16,7 @@ import psutil
 from loguru import logger
 
 from core import log_files, paths
+from services import power
 
 _READ_CAP = 64 * 1024
 _KEPT_LOGS = 5
@@ -253,31 +254,6 @@ def _cpu_name() -> str | None:
     return None
 
 
-_BATTERY_LIFETIME_UNKNOWN = 0xFFFFFFFF
-
-
-def _battery() -> dict | None:
-    try:
-        battery = psutil.sensors_battery()
-    except Exception:
-        return None
-    if battery is None:
-        return None
-    left = battery.secsleft
-    if (
-        left in (psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN)
-        or left is None
-        or left < 0
-        or left >= _BATTERY_LIFETIME_UNKNOWN
-    ):
-        left = None
-    return {
-        "percent": round(battery.percent, 1),
-        "plugged": bool(battery.power_plugged),
-        "secsleft": left,
-    }
-
-
 def _disks() -> list[dict]:
     disks = []
     try:
@@ -334,7 +310,7 @@ def snapshot() -> dict:
         "cpu": _cpu(),
         "memory": _memory(),
         "gpu": _gpu(),
-        "battery": _battery(),
+        "battery": power.watch.battery(),
         "disks": _disks(),
         "network": _network(),
     }

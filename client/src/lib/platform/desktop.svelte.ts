@@ -15,6 +15,7 @@ class Desktop {
   fullscreen = $state(false);
   maximizeHover = $state(false);
   alwaysOnTop = $state(false);
+  name = $state<string | null>(null);
 
   readonly ownTitleBar = isDesktop && systemName() !== "macos";
   readonly titleBar = $derived(this.ownTitleBar && !this.fullscreen);
@@ -77,6 +78,7 @@ class Desktop {
 
   async start() {
     if (!isTauri) return;
+    this.name = await (await this.#current()).title();
     await this.#window();
     await this.#tray();
     if (!isDesktop) return;
@@ -157,7 +159,7 @@ class Desktop {
       await TrayIcon.new({
         id: TRAY_ID,
         icon: (await defaultWindowIcon()) ?? undefined,
-        tooltip: t("APP_NAME"),
+        tooltip: this.name ?? t("APP_NAME"),
         menu,
         showMenuOnLeftClick: false,
         action: (event) => {

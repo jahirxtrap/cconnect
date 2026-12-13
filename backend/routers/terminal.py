@@ -164,7 +164,9 @@ async def terminal_ws(ws: WebSocket, session_id: str):
         await refuse(ws)
         return
 
-    scrollback, queue = term.attach(int(opening.get("cols") or 0), int(opening.get("rows") or 0))
+    scrollback, queue = term.attach(
+        int(opening.get("cols") or 0), int(opening.get("rows") or 0), opening.get("active") is not False
+    )
 
     async def outgoing():
         while True:
@@ -188,6 +190,7 @@ async def terminal_ws(ws: WebSocket, session_id: str):
                 break
             data = message.get("bytes")
             if data is not None:
+                term.activate(queue)
                 term.write(data)
                 continue
             text = message.get("text")
@@ -196,6 +199,8 @@ async def terminal_ws(ws: WebSocket, session_id: str):
             payload = json.loads(text)
             if payload.get("type") == "resize":
                 term.resize(queue, int(payload.get("cols") or 0), int(payload.get("rows") or 0))
+            elif payload.get("type") == "active":
+                term.activate(queue)
     except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         pass
     finally:

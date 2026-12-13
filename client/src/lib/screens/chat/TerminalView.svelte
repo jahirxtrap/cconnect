@@ -2,6 +2,7 @@
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import Network from "@lucide/svelte/icons/network";
+  import Search from "@lucide/svelte/icons/search";
   import Settings from "@lucide/svelte/icons/settings";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import { tick } from "svelte";
@@ -158,7 +159,7 @@
 {/snippet}
 
 {#snippet terminalActions()}
-  {#if isTauri}
+  {#if isTauri || terminalTabs.activeId !== null}
     <PopupMenu
       open={menuOpen}
       onOpenChange={(value) => {
@@ -172,7 +173,15 @@
           <EllipsisVertical />
         </TooltipIconButton>
       {/snippet}
-      {#if sshStore.profiles.length}
+      {#if terminalTabs.activeId !== null}
+        <MenuItem
+          icon={Search}
+          text={t("SEARCH")}
+          shortcut="terminal.find"
+          onclick={() => panes[terminalTabs.activeId ?? ""]?.find()}
+        />
+      {/if}
+      {#if isTauri && sshStore.profiles.length}
         <MenuSub icon={Network} text={t("SSH_HOSTS")}>
           {#each sshStore.profiles as profile (profile.id)}
             {@const OsIcon = osIcon(profile.os)}
@@ -191,7 +200,9 @@
           {/each}
         </MenuSub>
       {/if}
-      <MenuItem icon={Settings} text={t("MANAGE_SSH_HOSTS")} onclick={() => (managing = true)} />
+      {#if isTauri}
+        <MenuItem icon={Settings} text={t("MANAGE_SSH_HOSTS")} onclick={() => (managing = true)} />
+      {/if}
     </PopupMenu>
   {/if}
 {/snippet}

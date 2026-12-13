@@ -39,6 +39,12 @@ export interface BatteryInfo {
   secsLeft: number | null;
 }
 
+export type BatteryLevel = "low" | "critical";
+
+export interface ServerPower extends BatteryInfo {
+  level: BatteryLevel | null;
+}
+
 export interface SystemInfo {
   hostname: string;
   os: string;
@@ -54,7 +60,7 @@ export interface SystemInfo {
   memoryTotal: number;
   memoryPercent: number;
   gpu: GpuInfo | null;
-  battery: BatteryInfo | null;
+  battery: ServerPower | null;
   disks: DiskInfo[];
   netRx: number;
   netTx: number;
@@ -130,6 +136,16 @@ export interface SystemHandlers {
 
 type Wire = Record<string, any>;
 
+const BATTERY_LEVELS: readonly BatteryLevel[] = ["low", "critical"];
+
+const toBattery = (raw: Wire | null | undefined): BatteryInfo | null =>
+  raw ? { percent: raw.percent ?? 0, plugged: raw.plugged === true, secsLeft: raw.secsleft ?? null } : null;
+
+export const toServerPower = (raw: Wire | null | undefined): ServerPower | null => {
+  const battery = toBattery(raw);
+  return battery && { ...battery, level: BATTERY_LEVELS.find((level) => level === raw?.level) ?? null };
+};
+
 const PING_SECONDS = 15;
 
 const parseInfo = (raw: Wire): SystemInfo => ({
@@ -156,13 +172,7 @@ const parseInfo = (raw: Wire): SystemInfo => ({
         temp: raw.gpu.temp ?? null,
       }
     : null,
-  battery: raw.battery
-    ? {
-        percent: raw.battery.percent ?? 0,
-        plugged: raw.battery.plugged === true,
-        secsLeft: raw.battery.secsleft ?? null,
-      }
-    : null,
+  battery: toServerPower(raw.battery),
   disks: (raw.disks ?? []).map((disk: Wire) => ({
     mount: disk.mount ?? "",
     used: disk.used ?? 0,

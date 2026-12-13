@@ -1,5 +1,5 @@
 import { MILLIS_PER_SECOND } from "$lib/data/time";
-import { nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
+import { describeSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
 import { onWake } from "$lib/platform/wake";
 import { backend, socketUrlOf, type Profile } from "./backend.svelte";
 
@@ -100,6 +100,7 @@ export class Redial {
 export class ReconnectingSocket {
   #socket: WebSocket | null = null;
   #generation = 0;
+  #subject = "";
   #redial = new Redial(() => this.#open(), (stale) => this.#onWake(stale));
 
   #ping: ReturnType<typeof setInterval> | null = null;
@@ -114,6 +115,11 @@ export class ReconnectingSocket {
 
   connect() {
     this.#redial.start();
+  }
+
+  describe(subject: string) {
+    this.#subject = subject;
+    describeSocket(this.#socket, subject);
   }
 
   send(payload: unknown) {
@@ -147,6 +153,7 @@ export class ReconnectingSocket {
     this.#socket?.close();
     const socket = openSocket(url, this.native);
     socket.binaryType = "arraybuffer";
+    describeSocket(socket, this.#subject);
     onSocketTap(socket, (session) => this.handlers.onTap?.(session));
     this.#socket = socket;
 

@@ -78,6 +78,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "mods.band.toggle", label: "SHORTCUT_MODS_BAND_TOGGLE", scope: "chat", keys: "" },
   { id: "terminal.copy", label: "SHORTCUT_TERMINAL_COPY", scope: "terminal", keys: "Mod+KeyC" },
   { id: "terminal.paste", label: "SHORTCUT_TERMINAL_PASTE", scope: "terminal", keys: "Mod+KeyV" },
+  { id: "terminal.find", label: "SHORTCUT_TERMINAL_FIND", scope: "terminal", keys: "Ctrl+Shift+KeyF", mac: "Meta+KeyF" },
   { id: "browser.tab.new", label: "SHORTCUT_BROWSER_TAB_NEW", scope: "browser", keys: "Mod+KeyT" },
   { id: "browser.tab.close", label: "SHORTCUT_BROWSER_TAB_CLOSE", scope: "browser", keys: "Mod+KeyW" },
   { id: "browser.tab.next", label: "SHORTCUT_BROWSER_TAB_NEXT", scope: "browser", keys: "Ctrl+Tab" },

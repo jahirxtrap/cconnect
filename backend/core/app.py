@@ -48,8 +48,9 @@ async def lifespan(app: FastAPI):
     await system_watch.hub.start()
     from services import network
     await network.watchdog.start()
-    from services import live_sessions, memory_pressure
+    from services import live_sessions, memory_pressure, power
     memory_pressure.watch(live_sessions.registry.relieve)
+    power.watch.start()
     yield
     chat_list.hub.stop()
     shared_watch.hub.stop()

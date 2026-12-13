@@ -393,25 +393,27 @@ def contents_written(project_key: str, session_id: str, uuids: set[str], offset:
     return found, offset
 
 
-def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[tuple[str, str, str]], int]:
-    """Code Mode script calls past `offset` with their message and description, and where those lines end."""
-    from services.claude_runtime import PROGRAM_TOOLS
+def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[tuple[str, str, str | None]], int]:
+    """Code Mode calls past `offset` with message and description (None for Poll), and the new offset."""
+    from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
 
-    found: list[tuple[str, str, str]] = []
+    watched = PROGRAM_TOOLS | {PROGRAM_POLL}
+    found: list[tuple[str, str, str | None]] = []
     try:
         file = _session_file(project_key, session_id)
         if offset > file.stat().st_size:
             offset = 0
         for raw, offset in _complete_lines(file, offset):
-            if not any(f'"{name}"'.encode() in raw for name in PROGRAM_TOOLS):
+            if not any(f'"{name}"'.encode() in raw for name in watched):
                 continue
             message = (_parse(raw) or {}).get("message") or {}
             content = message.get("content")
             for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in PROGRAM_TOOLS:
+                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in watched:
                     description = (block.get("input") or {}).get("description")
                     if block.get("id") and message.get("id"):
-                        found.append((block["id"], message["id"], description.strip() if isinstance(description, str) else ""))
+                        said = description.strip() if isinstance(description, str) else ""
+                        found.append((block["id"], message["id"], None if block["name"] == PROGRAM_POLL else said))
     except (ValueError, OSError):
         return found, offset
     return found, offset

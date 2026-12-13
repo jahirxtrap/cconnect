@@ -53,6 +53,12 @@ export const LIST_HEAD_CLASS = "flex shrink-0 items-center gap-2 px-2.5 pt-1.5 p
 
 export const LIST_HEAD_ACTION_CLASS = "-my-1 size-7 last:-mr-1.5";
 
+export const LIST_ROW_CLASS = "relative flex items-center gap-2 rounded-item px-2.5 py-1.5";
+
+export const LIST_ROW_TRAILING_CLASS = "relative -my-1 -mr-1.5 flex shrink-0 items-center";
+
+export const LIST_ROW_ACTION_CLASS = "pointer-events-auto size-7";
+
 export const MENU_FOOT_CLASS = "shrink-0 px-1 pb-1";
 
 export const SUBMENU_CONTENT_CLASS = `${MENU_LIST_CLASS} max-h-96 min-w-48 max-w-[min(20rem,calc(100vw-2rem))]`;

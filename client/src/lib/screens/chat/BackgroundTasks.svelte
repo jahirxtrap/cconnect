@@ -1,7 +1,6 @@
 <script lang="ts">
   import CirclePlay from "@lucide/svelte/icons/circle-play";
   import type { BackgroundTask } from "$lib/data/chatModels";
-  import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { BACKGROUND_ACTIVITY } from "$lib/data/models";
   import { t } from "$lib/i18n/index.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -10,6 +9,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
   import { runningTone } from "./activityLook";
+  import { taskLabel, taskStat } from "./backgroundTask";
   import HeaderListMenu from "./HeaderListMenu.svelte";
 
   interface Props {
@@ -19,9 +19,6 @@
   }
 
   const { tasks, onSeek, onStop }: Props = $props();
-
-  const statOf = (task: BackgroundTask): string =>
-    joined(task.durationMs !== null && formatDuration(task.durationMs), task.tokens !== null && formatTokens(task.tokens));
 </script>
 
 {#snippet running()}
@@ -43,8 +40,8 @@
         </span>
       {/snippet}
       <MenuItem
-        text={task.description || t("AGENT")}
-        description={statOf(task)}
+        text={taskLabel(task)}
+        description={taskStat(task)}
         leading={running}
         trailing={stop}
         onclick={() => onSeek(task)}

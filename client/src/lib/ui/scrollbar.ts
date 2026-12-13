@@ -11,6 +11,20 @@ export const scrollbarWidth = (node: HTMLElement, border = borderWidth(node)) =>
   return Math.max(0, node.offsetWidth - node.clientWidth - border);
 };
 
+const PROBE_SIZE = 100;
+
+export const nativeScrollbarWidth = (): number => {
+  const probe = document.createElement("div");
+  const content = document.createElement("div");
+  probe.style.cssText = `position:absolute;visibility:hidden;width:${PROBE_SIZE}px;height:${PROBE_SIZE}px;overflow-y:scroll`;
+  content.style.height = `${PROBE_SIZE * 2}px`;
+  probe.append(content);
+  document.body.append(probe);
+  const width = scrollbarWidth(probe);
+  probe.remove();
+  return width;
+};
+
 export const HSCROLL_CLASS = "no-scrollbar overflow-x-auto";
 
 export const SCROLL_ROW_CLASS = `${HSCROLL_CLASS} rounded-full`;

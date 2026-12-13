@@ -160,6 +160,34 @@ class Settings {
     this.#write("notify_interaction", value);
   }
 
+  get notifyBattery() {
+    return this.#read<boolean>("notify_battery");
+  }
+  set notifyBattery(value: boolean) {
+    this.#write("notify_battery", value);
+  }
+
+  get notifyUnplugged() {
+    return this.#read<boolean>("notify_unplugged");
+  }
+  set notifyUnplugged(value: boolean) {
+    this.#write("notify_unplugged", value);
+  }
+
+  get batteryBorder() {
+    return this.#read<boolean>("battery_border");
+  }
+  set batteryBorder(value: boolean) {
+    this.#write("battery_border", value);
+  }
+
+  get batteryIndicator() {
+    return this.#read<boolean>("battery_indicator");
+  }
+  set batteryIndicator(value: boolean) {
+    this.#write("battery_indicator", value);
+  }
+
   get markdownPreviewFormatted() {
     return this.#read<boolean>("markdown_preview_formatted");
   }

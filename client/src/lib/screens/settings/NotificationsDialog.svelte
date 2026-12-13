@@ -1,10 +1,12 @@
 <script lang="ts">
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { desktop } from "$lib/platform/desktop.svelte";
   import { notifier } from "$lib/services/notifier.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import SectionHeader from "$lib/ui/SectionHeader.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
 
   interface Props {
@@ -31,6 +33,7 @@
       </div>
     {/if}
     <div>
+      <SectionHeader label={t("CHATS")} />
       <SwitchRow
         title={t("NOTIFY_INTERACTION")}
         summary={t("NOTIFY_INTERACTION_SUMMARY")}
@@ -45,6 +48,35 @@
         enabled={notifier.granted}
         onChange={(value) => (settings.notifyTaskDone = value)}
       />
+      <SectionHeader label={t("SERVER_BATTERY")} />
+      <SwitchRow
+        title={t("NOTIFY_BATTERY")}
+        summary={t("NOTIFY_BATTERY_SUMMARY")}
+        checked={settings.notifyBattery}
+        enabled={notifier.granted}
+        onChange={(value) => (settings.notifyBattery = value)}
+      />
+      <SwitchRow
+        title={t("NOTIFY_UNPLUGGED")}
+        summary={t("NOTIFY_UNPLUGGED_SUMMARY")}
+        checked={settings.notifyUnplugged}
+        enabled={notifier.granted}
+        onChange={(value) => (settings.notifyUnplugged = value)}
+      />
+      <SwitchRow
+        title={t("BATTERY_BORDER")}
+        summary={t("BATTERY_BORDER_SUMMARY")}
+        checked={settings.batteryBorder}
+        onChange={(value) => (settings.batteryBorder = value)}
+      />
+      {#if desktop.ownTitleBar}
+        <SwitchRow
+          title={t("BATTERY_INDICATOR")}
+          summary={t("BATTERY_INDICATOR_SUMMARY")}
+          checked={settings.batteryIndicator}
+          onChange={(value) => (settings.batteryIndicator = value)}
+        />
+      {/if}
     </div>
   </div>
 </CompactDialog>

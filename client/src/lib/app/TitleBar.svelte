@@ -18,6 +18,7 @@
   import { navigation } from "./navigation.svelte";
   import { commandPalette } from "./paletteState.svelte";
   import { titleBarCover } from "./titleBarCover.svelte";
+  import TitleBarBattery from "./TitleBarBattery.svelte";
   import TitleBarTransfers from "./TitleBarTransfers.svelte";
   import TitleBarUpdate from "./TitleBarUpdate.svelte";
 
@@ -81,7 +82,7 @@
 >
   <div style="padding-left: {CONTENT_INSET}" class="flex h-full min-w-0 items-center gap-2 overflow-hidden">
     <AppLogo size={18} />
-    <span class="min-w-0 truncate text-body-md">{t("APP_NAME")}</span>
+    <span class="min-w-0 truncate text-body-md">{desktop.name ?? t("APP_NAME")}</span>
     {#if uncovered}
       <div class="flex shrink-0 items-center gap-1">
         <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
@@ -114,6 +115,7 @@
 
   <div class="flex h-full min-w-0 items-center justify-end gap-2">
     {#if tools}
+      <TitleBarBattery />
       <TitleBarTransfers />
     {/if}
     {#if uncovered}

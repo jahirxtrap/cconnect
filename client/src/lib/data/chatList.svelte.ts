@@ -11,6 +11,7 @@ import {
   type ProjectInfo,
   type SessionInfo,
 } from "./models";
+import { powerNotice } from "./battery";
 import { listSocketPath, parseClients, type ConnectedClient } from "./connectedClients";
 import { pluginUpdates } from "./pluginUpdates.svelte";
 import { serverSettings } from "./serverSettings.svelte";
@@ -21,6 +22,7 @@ import { createHttp } from "$lib/services/http";
 import { notifier } from "$lib/services/notifier.svelte";
 import { createSettingsApi, parseSettings, type SettingsSnapshot, type SettingsWire } from "$lib/services/settingsApi";
 import { ReconnectingSocket } from "$lib/services/socket";
+import { toServerPower, type ServerPower } from "$lib/services/systemApi";
 
 const byLastActive = <T extends { lastActive: number | null }>(items: T[]) =>
   [...items].sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0));
@@ -46,6 +48,7 @@ export class ChatListStore {
   loading = $state(true);
   connected = $state(false);
   drops = $state(0);
+  power = $state.raw<ServerPower | null>(null);
 
   chatOrder = $state("auto");
   defaultCategory = $state("");
@@ -81,6 +84,7 @@ export class ChatListStore {
           linked.delete(profileKey(profile));
           this.drops++;
           this.clients = [];
+          this.power = null;
           this.sessions = this.sessions.map((item) =>
             item.activity || item.resident ? { ...item, activity: null, activitySince: null, awaiting: null, resident: false } : item,
           );
@@ -95,6 +99,7 @@ export class ChatListStore {
       0,
       true,
     );
+    this.#socket.describe(profile?.name ?? "");
     this.#socket.connect();
   }
 
@@ -287,6 +292,13 @@ export class ChatListStore {
       case "clients":
         this.clients = parseClients(message.clients);
         break;
+      case "power": {
+        const next = toServerPower(message.battery as Record<string, unknown> | null);
+        const notice = powerNotice(this.power, next, this.#profile?.name ?? "");
+        this.power = next;
+        if (notice) void notifier.notify(notice.title, notice.body);
+        break;
+      }
     }
   }
 }

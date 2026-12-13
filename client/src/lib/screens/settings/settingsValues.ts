@@ -68,7 +68,7 @@ const chosen = (options: SelectOption[], value: string): string =>
 export const appearanceValue = (): string => chosen(appearanceOptions(), theme.mode);
 
 export const chatOpenModeOptions = (): SelectOption[] => [
-  { value: "interface", label: t("CHAT_OPEN_INTERFACE") },
+  { value: "interface", label: t("APP_NAME") },
   { value: "terminal", label: t("TERMINAL") },
 ];
 
@@ -137,10 +137,12 @@ export const agentsValue = (): string => {
   return installed ? plural("AGENTS_INSTALLED_COUNT", installed) : t("AGENTS_NONE");
 };
 
-export const notificationsValue = (): string =>
-  notifier.granted
-    ? t("NOTIFICATIONS_STATE", [settings.notifyInteraction, settings.notifyTaskDone].filter(Boolean).length)
+export const notificationsValue = (): string => {
+  const chosen = [settings.notifyInteraction, settings.notifyTaskDone, settings.notifyBattery, settings.notifyUnplugged];
+  return notifier.granted
+    ? t("NOTIFICATIONS_STATE", chosen.filter(Boolean).length, chosen.length)
     : t("NOTIFICATIONS_DISABLED");
+};
 
 export const discordValue = (): string =>
   settings.discord.enabled ? t("OPTION_ON") : t("OPTION_OFF");

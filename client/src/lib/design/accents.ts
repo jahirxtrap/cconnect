@@ -21,5 +21,16 @@ export const withAlpha = (hex: string, alpha: number): string => {
   return channels ? `rgba(${channels.join(", ")}, ${alpha})` : hex;
 };
 
+const HEX_RADIX = 16;
+const HEX_DIGITS = 2;
+
+export const blend = (front: string, back: string, alpha: number): string => {
+  const top = channelsOf(front);
+  const bottom = channelsOf(back);
+  if (!top || !bottom) return front;
+  const mixed = top.map((channel, index) => Math.round(channel * alpha + bottom[index] * (1 - alpha)));
+  return `#${mixed.map((channel) => channel.toString(HEX_RADIX).padStart(HEX_DIGITS, "0")).join("")}`;
+};
+
 export const derivedColor = ({ from, alpha }: DerivedColor, colors: Readonly<Record<string, string>>): string | null =>
   colors[from] ? withAlpha(colors[from], alpha) : null;

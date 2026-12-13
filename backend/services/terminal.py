@@ -42,6 +42,7 @@ OSC_START = b"\x1b]"
 _KEPT_MODES = frozenset({47, 1047, 1049, 1000, 1002, 1003, 1004, 1006, 1015, 2004})
 _MODE_CARRY = 32
 _TITLE_CARRY = 512
+SIZE_EVENT = "size"
 
 _terminals: dict[str, "Terminal"] = {}
 
@@ -227,24 +228,34 @@ class Terminal:
         for queue in self._listeners:
             queue.put_nowait(None)
 
-    def _apply_size(self) -> None:
+    def _size_event(self) -> dict:
+        return {"type": SIZE_EVENT, "cols": self.cols, "rows": self.rows}
+
+    def _apply_size(self) -> bool:
+        """Sizes the terminal to the device used last, as tmux's `window-size latest`, and tells every viewer."""
         if not self._sizes:
-            return
-        cols = min(size[0] for size in self._sizes.values())
-        rows = min(size[1] for size in self._sizes.values())
+            return False
+        cols, rows = next(reversed(self._sizes.values()))
         if (cols, rows) == (self.cols, self.rows):
-            return
+            return False
         self.cols, self.rows = cols, rows
         with suppress(Exception):
             self._proc.setwinsize(rows, cols)
+        for queue in self._listeners:
+            if id(queue) in self._sizes:
+                queue.put_nowait(self._size_event())
+        return True
 
-    def attach(self, cols: int, rows: int) -> tuple[bytes, asyncio.Queue]:
+    def attach(self, cols: int, rows: int, active: bool = True) -> tuple[bytes, asyncio.Queue]:
         """The scrollback so far, after the modes still set and with its queries dropped, plus the live queue."""
         queue: asyncio.Queue = asyncio.Queue()
         self._listeners.add(queue)
         self.unwatched.clear()
-        self._sizes[id(queue)] = (cols or self.cols, rows or self.rows)
-        self._apply_size()
+        if cols > 0 and rows > 0:
+            viewer = {id(queue): (cols, rows)}
+            self._sizes = {**self._sizes, **viewer} if active else {**viewer, **self._sizes}
+            if not self._apply_size():
+                queue.put_nowait(self._size_event())
         modes = b"".join(b"\x1b[?%dh" % mode for mode, on in sorted(self._modes.items()) if on)
         if self._shown and self.redraw:
             self.write(self.redraw)
@@ -268,9 +279,17 @@ class Terminal:
             _terminals.pop(self.id, None)
 
     def resize(self, queue: asyncio.Queue, cols: int, rows: int) -> None:
-        if cols <= 0 or rows <= 0:
+        if cols <= 0 or rows <= 0 or id(queue) not in self._sizes:
             return
         self._sizes[id(queue)] = (cols, rows)
+        self._apply_size()
+
+    def activate(self, queue: asyncio.Queue) -> None:
+        """Makes this viewer the device in use, whose size the terminal takes."""
+        key = id(queue)
+        if key not in self._sizes or next(reversed(self._sizes)) == key:
+            return
+        self._sizes[key] = self._sizes.pop(key)
         self._apply_size()
 
     def tail(self, limit: int) -> str:

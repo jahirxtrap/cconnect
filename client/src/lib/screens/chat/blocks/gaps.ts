@@ -1,6 +1,6 @@
 import type { Role } from "$lib/data/chatModels";
 
-export type GapRole = Role | "status";
+export type GapRole = Role | "status" | "waiting";
 
 const BIG = "var(--chat-gap-lg)";
 const EDGE = "var(--chat-gap-md)";
@@ -28,6 +28,7 @@ const GROUPED: GapRole[] = [
   "session_message",
   "plugin_message",
   "scheduled_message",
+  "waiting",
 ];
 
 const ROW_ALIKE: Partial<Record<GapRole, GapRole>> = { notice: "tool", hook: "tool" };

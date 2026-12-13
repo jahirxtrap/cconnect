@@ -765,7 +765,7 @@ class LiveSession:
             self._compacting = False
             self.turn_start_index = 0
         elif kind == "status":
-            self._health = None if event.get("kind") == "ok" else "retrying"
+            self._health = "retrying" if event.get("kind") == "retrying" else None
         elif kind == "api_error" and event.get("severity") == "error":
             self._health = "failed"
         else:

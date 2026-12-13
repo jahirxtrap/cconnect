@@ -20,6 +20,7 @@ import java.util.concurrent.Executors
 
 private const val BUFFER_SIZE = 64 * 1024
 private const val PACKAGE_FILE = "update.apk"
+private const val UPDATES_FOLDER = "updates"
 
 class Installer(private val activity: Activity, private val webView: () -> WebView?) {
     private val workers = Executors.newSingleThreadExecutor()
@@ -59,7 +60,9 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
     private fun begin(url: String, notice: String) {
         rememberUpdateNotice(activity, notice)
         workers.execute {
-            runCatching { commit(fetch(url)) }.onFailure { settle(if (cancelled) "cancelled" else "failed") }
+            val folder = File(activity.cacheDir, UPDATES_FOLDER)
+            runCatching { commit(fetch(url, folder)) }.onFailure { settle(if (cancelled) "cancelled" else "failed") }
+            folder.deleteRecursively()
         }
     }
 
@@ -108,9 +111,8 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
         }
     }
 
-    private fun fetch(url: String): File {
-        val dir = File(activity.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val file = File(dir, PACKAGE_FILE)
+    private fun fetch(url: String, folder: File): File {
+        val file = File(folder.apply { mkdirs() }, PACKAGE_FILE)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             setRequestProperty("Accept-Encoding", "identity")

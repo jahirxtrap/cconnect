@@ -115,6 +115,7 @@ export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number,
       }
       pushSize(nextCols, nextRows);
     },
+    activate: () => {},
     close: () => {
       disposed = true;
       ready = false;

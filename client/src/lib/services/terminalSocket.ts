@@ -20,6 +20,7 @@ export const localLink = (
   let exited = false;
   let disposed = false;
   let pending: [number, number] | null = null;
+  let claimed = false;
   const socket = new WebSocket(url);
   socket.binaryType = "arraybuffer";
 
@@ -27,14 +28,16 @@ export const localLink = (
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
   };
 
-  socket.onopen = () => post({ key, cols, rows });
+  socket.onopen = () => post({ key, cols, rows, active: false });
 
   socket.onmessage = (event) => {
     if (typeof event.data !== "string") {
       hooks.onData(new Uint8Array(event.data as ArrayBuffer));
       return;
     }
-    let payload: { type?: string; session?: string | null; reopen?: boolean } & Parameters<typeof generationOf>[0];
+    let payload: { type?: string; session?: string | null; reopen?: boolean; cols?: number; rows?: number } & Parameters<
+      typeof generationOf
+    >[0];
     try {
       payload = JSON.parse(event.data) as typeof payload;
     } catch {
@@ -42,6 +45,9 @@ export const localLink = (
     }
     if (payload.session && (payload.type === "attached" || payload.type === "session")) hooks.onSession?.(payload.session);
     if (payload.type === "generation") hooks.onGeneration?.({ ...generationOf(payload), reopen: payload.reopen === true });
+    if ((payload.type === "attached" || payload.type === "size") && payload.cols && payload.rows) {
+      hooks.onSize?.(payload.cols, payload.rows);
+    }
     if (payload.type === "attached") {
       attached = true;
       hooks.onStatus("connected");
@@ -49,6 +55,7 @@ export const localLink = (
         post({ type: "resize", cols: pending[0], rows: pending[1] });
         pending = null;
       }
+      if (claimed) post({ type: "active" });
       return;
     }
     if (payload.type !== "exit") return;
@@ -74,6 +81,10 @@ export const localLink = (
         return;
       }
       post({ type: "resize", cols: nextCols, rows: nextRows });
+    },
+    activate: () => {
+      claimed = !attached;
+      if (attached) post({ type: "active" });
     },
     close: () => {
       disposed = true;

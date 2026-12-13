@@ -15,8 +15,9 @@
   import SideNavItem from "$lib/ui/SideNavItem.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import AboutGroup from "./AboutGroup.svelte";
-  import BackgroundSection from "./BackgroundSection.svelte";
-  import ClientSection from "./ClientSection.svelte";
+  import DeviceSection from "./DeviceSection.svelte";
+  import InterfaceSection from "./InterfaceSection.svelte";
+  import PersonalizationSection from "./PersonalizationSection.svelte";
   import RecoverySection from "./RecoverySection.svelte";
   import { isSettingsSection, SETTINGS_SECTIONS, type SettingsSection } from "./sections";
   import ServerSection from "./ServerSection.svelte";
@@ -50,15 +51,18 @@
 
 {#snippet sectionView(id: SettingsSection)}
   {#if id === "general"}
-    <ClientSection />
-    <BackgroundSection />
+    <PersonalizationSection />
+    <InterfaceSection />
+    <DeviceSection />
     <ServerSection tick={page.tick} flash={page.highlight.is("server")} />
     <RecoverySection onChanged={page.changed} />
     <AboutGroup flash={page.highlight.is("about")} />
-  {:else if id === "client"}
-    <ClientSection />
-  {:else if id === "background"}
-    <BackgroundSection />
+  {:else if id === "personalization"}
+    <PersonalizationSection />
+  {:else if id === "interface"}
+    <InterfaceSection />
+  {:else if id === "device"}
+    <DeviceSection />
   {:else if id === "server"}
     <ServerSection tick={page.tick} flash={page.highlight.is("server")} />
   {:else if id === "claude"}

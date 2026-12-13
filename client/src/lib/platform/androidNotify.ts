@@ -15,6 +15,11 @@ export const publishNotificationTitles = () => {
         : {},
     ),
     t("CLAUDE"),
+    JSON.stringify({
+      low: settings.notifyBattery ? t("NOTIF_BATTERY_LOW", NAME_SLOT) : "",
+      critical: settings.notifyBattery ? t("NOTIF_BATTERY_CRITICAL", NAME_SLOT) : "",
+      unplugged: settings.notifyUnplugged ? t("NOTIF_UNPLUGGED", NAME_SLOT) : "",
+    }),
   );
 };
 

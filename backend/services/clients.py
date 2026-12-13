@@ -9,7 +9,9 @@ from fastapi import WebSocket
 
 SYSTEM_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
 WEB = "web"
+DEVELOP = "dev"
 APP_NAME = "CConnect"
+DEVELOP_NAME = f"{APP_NAME} Dev"
 BROWSERS = (
     (("Edg/", "EdgA/", "EdgiOS/"), "Edge"),
     (("OPR/", "OPiOS/"), "Opera"),
@@ -67,10 +69,11 @@ def _browser(agent: str) -> str | None:
     return next((name for tokens, name in BROWSERS if any(token in agent for token in tokens)), None)
 
 
-def _name(web: bool, system: str | None, agent: str) -> str | None:
-    program = _browser(agent) if web else APP_NAME
-    platform = SYSTEM_NAMES.get(system or "")
-    return f"{program} ({platform})" if program and platform else program or platform
+def _name(web: bool, system: str | None, agent: str, develop: bool) -> str | None:
+    browser = _browser(agent) if web else None
+    program = DEVELOP_NAME if develop else browser if web else APP_NAME
+    place = ", ".join(part for part in (develop and browser, SYSTEM_NAMES.get(system or "")) if part)
+    return f"{program} ({place})" if program and place else program or place or None
 
 
 def _announce() -> None:
@@ -94,7 +97,7 @@ def connect(ws: WebSocket) -> int:
         "id": _token(query.get("client")),
         "web": web,
         "system": system,
-        "name": _name(web, system, ws.headers.get("user-agent", "")),
+        "name": _name(web, system, ws.headers.get("user-agent", ""), query.get("build") == DEVELOP),
         "version": _token(query.get("version")),
         "address": address,
         "network": _network(address),

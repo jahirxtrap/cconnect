@@ -608,6 +608,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
 
 PROGRAM_TOOLS = frozenset({"REPL", "Eval"})
 PROGRAM_POLL = "Poll"
+PROGRAM_WAITING = "waiting"
 PROGRAM_NAME = "Script"
 _SYNTHETIC_MODEL = "<synthetic>"
 _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
@@ -660,6 +661,10 @@ class _Programs:
 
     def tool_streamed(self) -> None:
         self._tools_streamed = True
+
+    def stopped_on(self, message_id: str) -> bool:
+        """Whether the model's last message, or one no stream announced, stopped for hidden tools."""
+        return self._message is None or self._waiting == message_id
 
     def stopped_for_tools(self) -> list[dict]:
         if self._tools_streamed:
@@ -1390,6 +1395,7 @@ async def run_prompt(
     media_offsets: dict[str, int] = {}
     script_offsets: dict[str, int] = {}
     scripts_seen: set[str] = set()
+    waiting: dict[str, Optional[str]] = {}
     if virtual_results and resume and cwd:
         from services import sessions as _seed
         media_offsets[resume] = script_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
@@ -1476,7 +1482,11 @@ async def run_prompt(
             if call_id in scripts_seen:
                 continue
             scripts_seen.add(call_id)
-            if vis()["tool_use"] != "off":
+            if description is None:
+                if waiting.get("message") is None and programs.stopped_on(message_id):
+                    waiting["message"] = message_id
+                    events.append({"type": "status", "kind": PROGRAM_WAITING})
+            elif vis()["tool_use"] != "off":
                 events.extend(programs.describe(message_id, description))
             elif vis()["simple"]:
                 events.append({"type": "working", **visibility.activity({"type": "program", "name": PROGRAM_NAME, "description": description})})
@@ -1662,6 +1672,8 @@ async def run_prompt(
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
                     for ev in programs.message_started((raw.get("message") or {}).get("id")):
                         yield ev
+                    if waiting.pop("message", None) is not None:
+                        yield {"type": "status", "kind": "ok"}
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
                     if total and total != context_tokens:
@@ -1717,6 +1729,9 @@ async def run_prompt(
                 if not parent:
                     for ev in _flush_users(current_sid):
                         yield ev
+                    if waiting.get("message") not in (None, message.message_id):
+                        waiting.pop("message")
+                        yield {"type": "status", "kind": "ok"}
                 _err = getattr(message, "error", None)
                 if _err and not parent:
                     _text = "".join(

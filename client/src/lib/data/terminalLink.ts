@@ -9,14 +9,16 @@ export interface TerminalHooks {
   onStatus: (status: TerminalStatus) => void;
   onSession?: (session: string) => void;
   onGeneration?: (generation: TerminalGeneration) => void;
+  onSize?: (cols: number, rows: number) => void;
 }
 
 export interface TerminalLink {
   send: (data: Uint8Array<ArrayBuffer>) => void;
   resize: (cols: number, rows: number) => void;
+  activate: () => void;
   close: () => void;
 }
 
 export type TerminalConnector = (hooks: TerminalHooks, cols: number, rows: number) => TerminalLink;
 
-export const NO_LINK: TerminalLink = { send: () => {}, resize: () => {}, close: () => {} };
+export const NO_LINK: TerminalLink = { send: () => {}, resize: () => {}, activate: () => {}, close: () => {} };

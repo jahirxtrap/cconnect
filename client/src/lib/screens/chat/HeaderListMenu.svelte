@@ -13,10 +13,22 @@
     onOpen?: () => void;
     compact?: boolean;
     peek?: boolean;
+    triggerClass?: string;
     children: Snippet;
   }
 
-  const { label, count, trigger, tip, headerTrailing, onOpen, compact = false, peek = false, children }: Props = $props();
+  const {
+    label,
+    count,
+    trigger,
+    tip,
+    headerTrailing,
+    onOpen,
+    compact = false,
+    peek = false,
+    triggerClass,
+    children,
+  }: Props = $props();
 
   let open = $state(false);
   let peeking = $state(false);
@@ -51,7 +63,12 @@
   passive={peeking}
 >
   {#snippet triggerChild(props)}
-    <TooltipIconButton label={tip ?? label} inheritColor class="{compact ? 'size-6' : 'size-8'} [&_svg]:size-auto" {...props}>
+    <TooltipIconButton
+      label={tip ?? label}
+      inheritColor
+      class="{triggerClass ?? (compact ? 'size-6' : 'size-8')} [&_svg]:size-auto"
+      {...props}
+    >
       {@render trigger()}
     </TooltipIconButton>
   {/snippet}

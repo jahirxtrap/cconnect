@@ -72,7 +72,7 @@
     const named = sessionCopy?.label ?? t("NEW_CHAT");
     if (inApp) {
       const look = activityLook(activity, named);
-      return timed({ ...look, text: joined(look.text, t("CHAT_OPEN_INTERFACE")) });
+      return timed({ ...look, text: joined(look.text, t("APP_NAME")) });
     }
     if (problem && problem !== "offline" && problem !== "busy") return { dot: "bg-red", spinner: false, text: named };
     if (!held) {
@@ -119,6 +119,9 @@
   });
   $effect(() => {
     if (chatTerminals.freed(tab.id, listed?.activity ?? null)) untrack(() => chatTerminals.retry(tab.id));
+  });
+  $effect(() => {
+    if (chatTerminals.outdated(tab.id, listed?.activity ?? null)) untrack(() => chatTerminals.restart(tab.id));
   });
   $effect(() => {
     const shownTab = tab.id;

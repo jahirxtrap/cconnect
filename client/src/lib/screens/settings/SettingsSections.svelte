@@ -1,7 +1,8 @@
 <script lang="ts">
   import AboutGroup from "./AboutGroup.svelte";
-  import BackgroundSection from "./BackgroundSection.svelte";
-  import ClientSection from "./ClientSection.svelte";
+  import DeviceSection from "./DeviceSection.svelte";
+  import InterfaceSection from "./InterfaceSection.svelte";
+  import PersonalizationSection from "./PersonalizationSection.svelte";
   import RecoverySection from "./RecoverySection.svelte";
   import type { SettingsSection } from "./sections";
   import ServerSection from "./ServerSection.svelte";
@@ -21,11 +22,14 @@
 {/if}
 <div class={page.searching ? "hidden" : "contents"}>
   {#if !page.searching || page.hosting}
-    <div bind:this={blocks.client} data-section="client">
-      <ClientSection />
+    <div bind:this={blocks.personalization} data-section="personalization">
+      <PersonalizationSection />
     </div>
-    <div bind:this={blocks.background} data-section="background">
-      <BackgroundSection />
+    <div bind:this={blocks.interface} data-section="interface">
+      <InterfaceSection />
+    </div>
+    <div bind:this={blocks.device} data-section="device">
+      <DeviceSection />
     </div>
     <div bind:this={blocks.server} data-section="server">
       <ServerSection tick={page.tick} flash={page.highlight.is("server")} />

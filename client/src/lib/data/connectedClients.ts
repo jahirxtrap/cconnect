@@ -1,4 +1,4 @@
-import { APP_VERSION } from "./build";
+import { APP_VERSION, DEVELOP_BUILD } from "./build";
 import { MILLIS_PER_SECOND } from "./time";
 import { platformName, systemName, type SystemName } from "$lib/platform";
 
@@ -29,8 +29,16 @@ export const CLIENT_ID = crypto.randomUUID();
 
 export const MOBILE_SYSTEMS: ReadonlySet<SystemName> = new Set(["android", "ios"]);
 
+const DEVELOP = "dev";
+
 export const listSocketPath = () =>
-  `/list/ws?${new URLSearchParams({ client: CLIENT_ID, platform: platformName(), system: systemName(), version: APP_VERSION })}`;
+  `/list/ws?${new URLSearchParams({
+    client: CLIENT_ID,
+    platform: platformName(),
+    system: systemName(),
+    version: APP_VERSION,
+    ...(DEVELOP_BUILD && { build: DEVELOP }),
+  })}`;
 
 export const parseClients = (raw: unknown): ConnectedClient[] =>
   (Array.isArray(raw) ? (raw as Record<string, unknown>[]) : []).map((client) => ({

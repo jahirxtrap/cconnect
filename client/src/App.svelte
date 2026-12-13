@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
   import { activeScope } from "$lib/app/activeScope.svelte";
+  import BatteryBorder from "$lib/app/BatteryBorder.svelte";
   import CommandPalette from "$lib/app/CommandPalette.svelte";
   import { commandPalette } from "$lib/app/paletteState.svelte";
   import { showGalleryItem } from "$lib/app/filePreview";
@@ -201,6 +202,8 @@
       <RouteScreen />
     {/if}
   </div>
+
+  <BatteryBorder />
 
   {#if commandPalette.open}
     <CommandPalette onDismiss={() => (commandPalette.open = false)} />

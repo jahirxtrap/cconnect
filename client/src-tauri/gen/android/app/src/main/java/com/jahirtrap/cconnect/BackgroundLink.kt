@@ -11,6 +11,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -30,6 +31,13 @@ private const val WAITING = "waiting"
 private const val AWAITING = "awaiting"
 private const val DEFAULT_AWAITING = "permission"
 private const val NAME_SLOT = "{1}"
+private const val POWER = "power"
+private const val POWER_MARK = "\"power\""
+private const val LEVEL = "level"
+private const val CRITICAL = "critical"
+private const val UNPLUGGED = "unplugged"
+private const val PLUGGED = "plugged"
+private const val PERCENT = "percent"
 private const val TAP = "tap"
 private const val EXTRA_SOCKET = "cconnect.notification.socket"
 private const val EXTRA_SESSION = "cconnect.notification.session"
@@ -61,6 +69,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   private val subjects = ConcurrentHashMap<String, String>()
   private val states = ConcurrentHashMap<String, String>()
   private val watched = ConcurrentHashMap.newKeySet<String>()
+  private val power = ConcurrentHashMap<String, JSONObject>()
   private val outbox = ArrayDeque<String>()
   private var draining = false
 
@@ -68,6 +77,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   @Volatile private var doneTitle = ""
   @Volatile private var waitingTitles = JSONObject()
   @Volatile private var claudeName = ""
+  @Volatile private var powerTitles = JSONObject()
 
   fun onForeground() {
     awake = true
@@ -90,16 +100,18 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     agents.clear()
     subjects.clear()
     states.clear()
+    power.clear()
   }
 
   @JavascriptInterface
   fun reset() = closeAll()
 
   @JavascriptInterface
-  fun notifications(done: String, waiting: String, claude: String) {
+  fun notifications(done: String, waiting: String, claude: String, battery: String) {
     doneTitle = done
     waitingTitles = runCatching { JSONObject(waiting) }.getOrDefault(JSONObject())
     claudeName = claude
+    powerTitles = runCatching { JSONObject(battery) }.getOrDefault(JSONObject())
   }
 
   @JavascriptInterface
@@ -133,6 +145,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
           if (sockets[id] !== webSocket) return
           LinkPulse.beat(host)
           if (agents.containsKey(id) && text.contains(ACTIVITY)) follow(id, text)
+          if (text.contains(POWER_MARK)) powered(id, text)
           if (!awake) watch(id, text)
           emit(id, "message", text)
         }
@@ -206,6 +219,22 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   }
 
   private fun titled(template: String, name: String) = template.replace(NAME_SLOT, name)
+
+  private fun powered(socket: String, text: String) {
+    val event = runCatching { JSONObject(text) }.getOrNull() ?: return
+    if (event.optString("type") != POWER) return
+    val battery = event.optJSONObject("battery")
+    val before = if (battery == null) power.remove(socket) else power.put(socket, battery)
+    if (awake || battery == null || before == null) return
+    val was = before.level()
+    val now = battery.level()
+    val sinking = now.isNotEmpty() && now != was && (now == CRITICAL || was.isEmpty())
+    val unplugged = before.optBoolean(PLUGGED) && !battery.optBoolean(PLUGGED)
+    val title = (if (sinking) powerTitles.optString(now) else "").ifEmpty { if (unplugged) powerTitles.optString(UNPLUGGED) else "" }
+    notify(socket, "", titled(title, subjects[socket].orEmpty()), "${battery.optDouble(PERCENT).roundToInt()}%")
+  }
+
+  private fun JSONObject.level() = if (isNull(LEVEL)) "" else optString(LEVEL)
 
   fun tapped(intent: Intent) {
     val socket = intent.getStringExtra(EXTRA_SOCKET) ?: return

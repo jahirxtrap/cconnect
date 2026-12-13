@@ -14,7 +14,7 @@ from loguru import logger
 
 from core.responses import api_response
 from core.ws import accept_authorized, send_event
-from services import clients
+from services import clients, power
 from services.chat_list import hub
 
 router = APIRouter(tags=["List"])
@@ -35,6 +35,7 @@ async def list_ws(ws: WebSocket):
 
     async def pump():
         await send_event(ws, hub.snapshot())
+        await send_event(ws, power.watch.event())
         while True:
             await send_event(ws, await queue.get())
 

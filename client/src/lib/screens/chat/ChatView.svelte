@@ -276,7 +276,6 @@
   const resident = $derived(chat.resident && chat.link === "connected");
   const idle = $derived(chat.link === "connected" && !chat.transcriptLoading && !busy);
   const running = $derived(chat.backgroundView.length > 0);
-  const backgroundIds = $derived(chat.backgroundView.map((task) => task.id));
   const blocked = $derived(
     chat.switching ||
       chat.link === "disconnected" ||
@@ -644,7 +643,7 @@
           column={!settings.chatFullWidth}
           messages={chat.view}
           pendingToolIds={chat.pendingView}
-          {backgroundIds}
+          backgroundTasks={chat.backgroundView}
           streaming={chat.streaming}
           {busy}
           compacting={chat.compacting || activity === "compacting"}

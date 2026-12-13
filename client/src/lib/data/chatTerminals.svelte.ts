@@ -9,16 +9,17 @@ import { uploadForTerminal } from "$lib/services/uploadApi";
 import { chatListFor } from "./chatList.svelte";
 import { CLIENT_CAPABILITIES } from "./clientCapabilities";
 import { keyRefused, type KeyGate } from "./keyGate.svelte";
-import { isBusyActivity } from "./models";
+import { BACKGROUND_ACTIVITY, isBusyActivity } from "./models";
 import { restoredTabs } from "./restoredTabs";
 import { securityKeys } from "./securityKeys.svelte";
-import { settings } from "./settings.svelte";
+import { settings, type ChatTerminalScreen } from "./settings.svelte";
 import type { TerminalConnector, TerminalGeneration, TerminalStatus } from "./terminalLink";
 
 export interface ChatTerminal {
   info: ChatTerminalInfo;
   requested: string | null;
   agent: string | null;
+  screen: ChatTerminalScreen;
   connect: TerminalConnector;
   upload: (file: File) => Promise<string | null>;
   profile: Profile;
@@ -77,6 +78,7 @@ class ChatTerminals {
     }
     const take = !this.#patient.has(tabId) || this.#patient.get(tabId) !== requested;
     const profile = chat.environment;
+    const screen = settings.chatTerminalScreen;
     const result = await gate.run((key) =>
       openChatTerminal(profile, key, {
         session: requested,
@@ -91,7 +93,7 @@ class ChatTerminals {
         title,
         cols,
         rows,
-        screen: settings.chatTerminalScreen,
+        screen,
         take,
       }),
     );
@@ -116,6 +118,7 @@ class ChatTerminals {
         info,
         requested,
         agent,
+        screen,
         profile,
         connect: (hooks, width, height) =>
           localLink(
@@ -154,6 +157,16 @@ class ChatTerminals {
     await closeTerminal(terminalId, held.profile);
     this.#reopening.delete(tabId);
     if (this.#held[tabId]?.info.id === terminalId) this.#forget(tabId);
+  }
+
+  outdated(tabId: string, activity: string | null): boolean {
+    const held = this.#held[tabId];
+    return !!held && held.screen !== settings.chatTerminalScreen && !isBusyActivity(activity) && activity !== BACKGROUND_ACTIVITY;
+  }
+
+  restart(tabId: string) {
+    const held = this.#held[tabId];
+    if (held) void this.#reopen(tabId, held.info.id);
   }
 
   serves(tabId: string, session: string | null, agent: string | null) {

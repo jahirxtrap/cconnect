@@ -37,6 +37,24 @@ pub(crate) const PAGE_SCRIPT: &str = concat!(
 #[cfg(desktop)]
 const TRAY_ID: &str = "cconnect";
 
+#[cfg(all(desktop, debug_assertions))]
+const DEVELOP_ID: &str = ".dev";
+#[cfg(all(desktop, debug_assertions))]
+const DEVELOP_NAME: &str = " Dev";
+
+#[cfg(all(desktop, debug_assertions))]
+fn develop<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
+    let config = context.config_mut();
+    config.identifier.push_str(DEVELOP_ID);
+    let name = format!("{}{DEVELOP_NAME}", config.product_name.as_deref().unwrap_or_default());
+    let title = format!("{name} [v{}]", config.version.as_deref().unwrap_or_default());
+    for window in &mut config.app.windows {
+        window.title = title.clone();
+    }
+    config.product_name = Some(name.clone());
+    context.package_info_mut().name = name;
+}
+
 #[cfg(desktop)]
 fn state_flags() -> tauri_plugin_window_state::StateFlags {
     use tauri_plugin_window_state::StateFlags;
@@ -115,6 +133,24 @@ fn hide_helper_windows() {
 }
 
 #[cfg(windows)]
+const UPDATER_FOLDER_MARK: &str = "-updater-";
+
+#[cfg(windows)]
+fn drop_update_installers(app_name: &str) {
+    let prefix = format!("{app_name}-");
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let left = name.to_str().and_then(|name| name.strip_prefix(&prefix));
+        if left.is_some_and(|rest| rest.contains(UPDATER_FOLDER_MARK)) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+#[cfg(windows)]
 fn allow_pinch(app: &tauri::App) {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
     use windows_core::Interface;
@@ -150,6 +186,10 @@ fn follow_window(app: &tauri::AppHandle, size: tauri::PhysicalSize<u32>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(all(desktop, debug_assertions))]
+    develop(&mut context);
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -194,6 +234,8 @@ pub fn run() {
     builder
         .setup(|_app| {
             media::prepare(_app.handle());
+            #[cfg(windows)]
+            drop_update_installers(&_app.package_info().name);
             #[cfg(windows)]
             hide_helper_windows();
             #[cfg(windows)]
@@ -315,7 +357,7 @@ pub fn run() {
             shield::browser_shield,
             shield::browser_shield_update
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running CConnect")
         .run(|app, event| match event {
             #[cfg(desktop)]
