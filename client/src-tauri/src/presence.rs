@@ -28,9 +28,7 @@ fn connected(slot: &mut Option<DiscordIpcClient>) -> bool {
     if APP_ID.is_empty() {
         return false;
     }
-    let Ok(mut client) = DiscordIpcClient::new(APP_ID) else {
-        return false;
-    };
+    let mut client = DiscordIpcClient::new(APP_ID);
     if client.connect().is_err() {
         return false;
     }

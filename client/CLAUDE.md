@@ -391,9 +391,10 @@ npm run build
 npm run tauri dev | build
 ```
 
-`svelte-check` uses TypeScript 7 (`--tsgo`, `@typescript/native`) and still needs TypeScript 6 as
-`typescript`; `--incremental` drops the output of deleted components. Vite ignores `src-tauri`
-and takes `index.html` as its only entry (`optimizeDeps.entries`).
+`svelte-check` runs on TypeScript 7 (`typescript`), which reads `.svelte` files through
+`@sveltejs/ts-content-mapper` (`contentMappers` in `tsconfig.json`); `--incremental` drops the
+output of deleted components. Vite ignores `src-tauri` and takes `index.html` as its only entry
+(`optimizeDeps.entries`).
 
 ## Conventions
 

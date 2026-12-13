@@ -6,6 +6,7 @@ use base64::Engine;
 use russh::client::{self, Config, Handle, Handler};
 use russh::keys::ssh_key::{HashAlg, PublicKey};
 use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
+use russh::keys::PublicKeyOrCertificate;
 use russh::{ChannelMsg, Disconnect};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -89,13 +90,14 @@ struct Client {
 impl Handler for Client {
     type Error = russh::Error;
 
-    async fn check_server_key(&mut self, key: &PublicKey) -> Result<bool, Self::Error> {
+    async fn check_server_key(&mut self, offered: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+        let key: PublicKey = offered.public_key();
         let recorded = known_host_keys_path(&self.host, self.port, &self.known_hosts).unwrap_or_default();
-        if recorded.iter().any(|(_, known)| known == key) {
+        if recorded.iter().any(|(_, known)| *known == key) {
             return Ok(true);
         }
         if recorded.is_empty() {
-            let _ = learn_known_hosts_path(&self.host, self.port, key, &self.known_hosts);
+            let _ = learn_known_hosts_path(&self.host, self.port, &key, &self.known_hosts);
             return Ok(true);
         }
         *self.changed.lock().unwrap() = Some(key.fingerprint(HashAlg::Sha256).to_string());

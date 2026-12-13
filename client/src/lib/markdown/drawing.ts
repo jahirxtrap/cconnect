@@ -79,7 +79,7 @@ const named = (svg: SVGSVGElement) => {
 };
 
 export const drawInto = (host: HTMLElement, source: string): SVGSVGElement | null => {
-  const svg = purifier.sanitize(source, SANITIZE).querySelector("svg");
+  const svg = purifier.sanitize(source, SANITIZE)?.querySelector("svg");
   if (!svg) {
     host.replaceChildren();
     return null;

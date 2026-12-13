@@ -4,7 +4,7 @@ version = "2.5.0"
 description = "CConnect"
 authors = ["jahirtrap"]
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.100"
 
 [lib]
 name = "cconnect_lib"
@@ -14,11 +14,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+adblock = { version = "0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 base64 = "0.23.1"
 regex = "1"
-russh = { version = "0.62", default-features = false, features = ["flate2", "ring"] }
-serde = { version = "1.0.229", features = ["derive"] }
+russh = { version = "0.66.1", default-features = false, features = ["flate2", "ring"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon", "unstable", "image-png"] }
 tauri-plugin-clipboard-manager = "2"
@@ -27,13 +27,13 @@ tauri-plugin-fs = "2"
 tauri-plugin-http = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
-tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "io-util", "net", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "io-util", "net", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_System_Com"] }
 windows-core = "0.62"
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security_Cryptography",
@@ -44,7 +44,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
-adblock = { version = "0.13", default-features = false, features = ["content-blocking"] }
+adblock = { version = "0.13.7", default-features = false, features = ["content-blocking"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
@@ -84,8 +84,8 @@ webkit2gtk = { version = "2.0", features = ["v2_40"] }
 webkit2gtk-sys = { version = "2.0", features = ["v2_24"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-discord-rich-presence = "0.2"
-notify = "8"
+discord-rich-presence = "1.1.0"
+notify = "9.0.0"
 tauri-plugin-drag = "2.1.1"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"

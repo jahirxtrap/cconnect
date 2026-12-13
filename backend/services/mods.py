@@ -5,9 +5,7 @@ import uuid
 from typing import Any, Awaitable, Callable, Optional
 
 from loguru import logger
-from packaging.version import InvalidVersion, Version
 
-from core import cli_manager
 from services import cli_info, control_requests, settings_store
 
 SURFACE = "desktop"
@@ -67,7 +65,6 @@ _ANSWERS: dict[str, tuple[str, tuple[str, ...], dict]] = {
     "ui_read_selection": ("selection", (), {}),
     "ui_view": ("view", ("agent_id",), {"shown": False}),
 }
-_ANSWERED_SINCE = {"ui_view": Version("2.1.333")}
 Answerer = Callable[[str, dict], Awaitable[Optional[dict]]]
 
 
@@ -359,15 +356,6 @@ def _viewport(columns: int, rows: int) -> dict:
     return {"columns": columns, "rows": rows, "isFullscreen": True}
 
 
-def _answered() -> list[str]:
-    """The asks the running CLI version knows."""
-    try:
-        version = Version(cli_manager.active_version() or "0")
-    except InvalidVersion:
-        version = Version("0")
-    return [subtype for subtype in _ANSWERS if version >= _ANSWERED_SINCE.get(subtype, version)]
-
-
 async def attach(client: Any) -> bool:
     answer = await request(
         client,
@@ -375,7 +363,7 @@ async def attach(client: Any) -> bool:
         surface=SURFACE,
         client_id=CLIENT_ID,
         viewport=_viewport(_ATTACH_COLUMNS, _ATTACH_ROWS),
-        answers=_answered(),
+        answers=list(_ANSWERS),
         draws=[THEME],
     )
     return SURFACE in ((answer or {}).get("surfaces") or [])

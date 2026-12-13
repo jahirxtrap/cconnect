@@ -55,7 +55,7 @@ def _refusal_fallback(data: dict, message_tools: dict[str, list[str]]) -> list[d
     tools = [tool for uuid in retracted for tool in message_tools.get(uuid, [])]
     events = [{"type": "retract", "uuids": retracted, "tools": tools}] if retracted else []
     fallback = data.get("fallback_model")
-    if data.get("scope", "session") == "session" and isinstance(fallback, str) and fallback:
+    if data.get("scope") == "session" and isinstance(fallback, str) and fallback:
         events.append({"type": "model_fallback", "model": fallback})
     text = str(data.get("content") or "").strip()
     return [*events, {"type": "notice", "text": text, "level": "warning"}] if text else events

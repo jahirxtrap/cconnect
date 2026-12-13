@@ -15,5 +15,6 @@
     "types": ["unplugin-icons/types/svelte", "vite/client"],
     "paths": { "$lib/*": ["./src/lib/*"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"],
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }]
 }

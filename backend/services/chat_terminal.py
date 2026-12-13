@@ -550,9 +550,6 @@ async def open_chat(
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
     session_id = session or str(uuid.uuid4())
     resolved = accounts.resolve(account)
-    owner = accounts.owner(resolved) if session else None
-    if owner is not None:
-        await asyncio.to_thread(sessions.claim, session_id, owner)
     offered = [item for item in capabilities if item in CAPABILITIES]
     flags, env, settings, effort_level = await claude_runtime.terminal_launch(account, model, effort, ultracode, permission_mode, offered)
     chat = _Chat(session_id, None, _listed)
