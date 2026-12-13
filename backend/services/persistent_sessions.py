@@ -204,16 +204,21 @@ class PersistentSession:
             logger.warning(f"mod event dropped: {type(exc).__name__}: {exc}")
 
     async def settle(self) -> None:
-        """Wait out a turn the CLI started on its own that nobody adopted and drop what no turn read."""
+        """Wait out an unadopted turn of the CLI's own; system messages no turn read go out as loose ones."""
+        from claude_agent_sdk import SystemMessage
+
         try:
             await asyncio.wait_for(self._idle.wait(), OWN_TURN_TIMEOUT)
         except asyncio.TimeoutError:
             logger.warning("the CLI's own turn did not end; writing the next one anyway")
         inbox = self.inbox
         while inbox is not None and not inbox.empty():
-            if inbox.get_nowait() is None:
+            message = inbox.get_nowait()
+            if message is None:
                 inbox.put_nowait(None)
                 return
+            if isinstance(message, SystemMessage):
+                await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
 
     async def _pump(self, client: Any, inbox: asyncio.Queue, stop: asyncio.Event) -> None:
         from claude_agent_sdk import SystemMessage

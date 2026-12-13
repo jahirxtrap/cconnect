@@ -4,6 +4,10 @@
   export const DIALOG_LIST_CLASS = "scrollbar-thin flex max-h-[420px] flex-col overflow-x-hidden overflow-y-auto";
 
   export const DIALOG_STATE_CLASS = "h-18";
+
+  export const DIALOG_SECTIONS_CLASS = "flex min-h-full w-full flex-col [--page-inset:0px]";
+
+  export const DIALOG_FORM_CLASS = "flex w-full flex-col gap-2";
 </script>
 
 <script lang="ts">
@@ -12,6 +16,7 @@
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import { navigation } from "$lib/app/navigation.svelte";
+  import CenteredProgress from "./CenteredProgress.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { viewportScrollbar } from "./scrollbar";
 
@@ -26,6 +31,7 @@
     buttons?: Snippet;
     paged?: boolean;
     fullHeight?: boolean;
+    loading?: boolean;
     children?: Snippet;
   }
 
@@ -40,6 +46,7 @@
     buttons,
     paged = false,
     fullHeight = false,
+    loading = false,
     children,
   }: Props = $props();
 
@@ -85,7 +92,11 @@
             ? 'flex flex-col'
             : `overflow-x-clip ${DIALOG_PAGE_CLASS}`} {header ? 'mt-0.5' : 'mt-3'}"
         >
-          {@render children()}
+          {#if loading}
+            <CenteredProgress class="h-full" />
+          {:else}
+            {@render children()}
+          {/if}
         </div>
       {/if}
       {#if buttons}

@@ -50,12 +50,16 @@ const MARK = "data-capture-mark";
 const LINE = "data-capture-line";
 const LANG = "data-capture-lang";
 const SKIP = "data-capture-skip";
+const PAINTED = "data-capture-canvas";
 const MESSAGE = "[data-mid]";
 const CODE_BLOCK = "[data-code-block]";
 const MARKED = `${CODE_BLOCK}, table`;
 const DROPPED = `video, audio, iframe, [${SKIP}]`;
 const STRUCTURE = "br, hr, table, thead, tbody, tr, td, th";
 const ICON = "svg";
+const PICTURES = "img, canvas, video";
+const PAINTED_TAGS = "canvas, video";
+const MEDIA = `.media-frame :is(${PICTURES})`;
 const WIDE = "table";
 
 const elementOf = (node: Node): Element | null => (node instanceof Element ? node : node.parentElement);
@@ -72,7 +76,8 @@ const markUnselectable = (scope: Element, range: Range | null): Element[] => {
   const holds = new Set<Element>();
   for (const element of [...inside].reverse()) {
     const ownText = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-    if ((selectable.get(element) && ownText) || [...element.children].some((child) => holds.has(child))) holds.add(element);
+    const content = (selectable.get(element) && ownText) || element.matches(MEDIA);
+    if (content || [...element.children].some((child) => holds.has(child))) holds.add(element);
   }
   const besideText = (element: Element) => {
     const holder = element.closest(ICON)?.parentElement;
@@ -158,6 +163,47 @@ const markIn = (scope: Element, range: Range | null): Element[] => {
   return marked;
 };
 
+type Painted = HTMLCanvasElement | HTMLVideoElement;
+
+const markPainted = (scope: Element, range: Range | null): Painted[] => {
+  const painted = [...scope.querySelectorAll<Painted>(PAINTED_TAGS)].filter(
+    (node) => range === null || range.intersectsNode(node),
+  );
+  painted.forEach((node, index) => node.setAttribute(PAINTED, String(index)));
+  return painted;
+};
+
+const frameOf = (video: HTMLVideoElement): HTMLCanvasElement | null => {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d")?.drawImage(video, 0, 0);
+  return canvas;
+};
+
+const pictureOf = (source: Painted): HTMLImageElement | null => {
+  const canvas = source instanceof HTMLVideoElement ? frameOf(source) : source;
+  if (!canvas) return null;
+  const picture = document.createElement("img");
+  try {
+    picture.src = canvas.toDataURL();
+  } catch {
+    return null;
+  }
+  picture.className = source.className;
+  picture.style.cssText = `${source.style.cssText};width:${source.offsetWidth}px;height:${source.offsetHeight}px`;
+  return picture;
+};
+
+const paint = (content: ParentNode, painted: Painted[]) => {
+  painted.forEach((node) => node.removeAttribute(PAINTED));
+  for (const clone of content.querySelectorAll(`[${PAINTED}]`)) {
+    const source = painted[Number(clone.getAttribute(PAINTED))];
+    clone.replaceWith((source && pictureOf(source)) ?? document.createComment(""));
+  }
+};
+
 const settle = (content: ParentNode, marked: Element[], range: Range | null) => {
   marked.forEach((element) => element.removeAttribute(MARK));
   for (const clone of content.querySelectorAll(`[${MARK}]`)) {
@@ -181,6 +227,7 @@ const selectionContent = (range: Range): DocumentFragment | null => {
   if (!root) return null;
   const message = root.closest(MESSAGE);
   const marked = markIn(message ?? root, range);
+  const painted = markPainted(message ?? root, range);
   const hidden = markUnselectable(message ?? root, range);
   let wrapped: Node;
   try {
@@ -197,6 +244,7 @@ const selectionContent = (range: Range): DocumentFragment | null => {
     }
   }
   const content = wrapped instanceof DocumentFragment ? wrapped : fragmentOf([wrapped]);
+  paint(content, painted);
   settle(content, marked, range);
   dropEmptyRows(content);
   return content;
@@ -204,6 +252,7 @@ const selectionContent = (range: Range): DocumentFragment | null => {
 
 const rowContent = (row: Element): DocumentFragment => {
   const marked = markIn(row, null);
+  const painted = markPainted(row, null);
   const hidden = markUnselectable(row, null);
   let content: DocumentFragment;
   try {
@@ -211,6 +260,7 @@ const rowContent = (row: Element): DocumentFragment => {
   } finally {
     unmark(hidden);
   }
+  paint(content, painted);
   settle(content, marked, null);
   return content;
 };
@@ -253,7 +303,8 @@ const frameBar = (title: string): HTMLElement => {
   return bar;
 };
 
-const iconOnly = (node: Node) => node instanceof HTMLButtonElement && !node.textContent?.trim();
+const iconOnly = (node: Node) =>
+  node instanceof HTMLButtonElement && !node.textContent?.trim() && !node.querySelector(PICTURES);
 
 const trimEdges = (body: HTMLElement) => {
   const spaced = [...body.querySelectorAll<HTMLElement>("[style*='padding-top'], [style*='padding-bottom']")];

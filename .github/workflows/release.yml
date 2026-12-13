@@ -90,6 +90,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         with:
           body_path: CHANGELOG.md
+          make_latest: false
 
       - name: Upload the installers
         if: startsWith(github.ref, 'refs/tags/')
@@ -140,6 +141,18 @@ jobs:
             [ "$attempt" = 3 ] && exit 1
             sleep 20
           done
+
+  latest:
+    needs: [updater, android]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark the release as the latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$REPO" --latest
 
   android:
     needs: plan
@@ -200,6 +213,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         with:
           body_path: CHANGELOG.md
+          make_latest: false
 
       - name: Upload the APK
         if: startsWith(github.ref, 'refs/tags/')

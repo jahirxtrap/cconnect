@@ -3,9 +3,9 @@ import { joined } from "$lib/data/format";
 import type { ModNotice } from "$lib/data/modModels";
 import type { SessionInfo } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
-import { settings } from "$lib/data/settings.svelte";
 import { isMobile, isTauri } from "$lib/platform";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
+import { openableIn } from "./backend.svelte";
 import { http } from "./http";
 
 export type NotificationKind = "task_done" | "interaction";
@@ -72,7 +72,7 @@ class Notifier {
     actions: NotificationAction[] = [],
   ) {
     if (this.#foreground || !this.granted) return;
-    if (source && settings.lockedProject && source.projectKey !== settings.lockedProject) return;
+    if (source && !openableIn(source.environment, source.projectKey)) return;
     this.#pending = source;
     if (isTauri) {
       const { registerActionTypes, sendNotification } = await import("@tauri-apps/plugin-notification");

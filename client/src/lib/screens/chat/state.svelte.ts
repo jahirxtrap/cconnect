@@ -171,7 +171,7 @@ import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { createAgentsApi } from "$lib/services/agentsApi";
-import { backend, baseUrlOf } from "$lib/services/backend.svelte";
+import { backend, baseUrlOf, lockedProjectOf, openableIn } from "$lib/services/backend.svelte";
 import {
   commandIn,
   createCapabilitiesApi,
@@ -209,6 +209,7 @@ const DEFAULTS = {
 
 const HISTORY_PAGE = 100;
 const COMPACT_COMMAND = "/compact";
+const SESSION_START = "SessionStart";
 
 const withoutLiveCompact = (items: ChatMessage[]) =>
   items.filter((item) => !(item.role === "compact" && item.sourceIndex < 0));
@@ -458,8 +459,9 @@ export class ChatState {
     return this.agentState?.title || opening || null;
   }
   readonly defaultCwd = $derived(this.environment?.directory ?? "");
+  readonly lockedProject = $derived(lockedProjectOf(this.environment));
   readonly #defaults = $derived(
-    `${settings.lockedProjectRevision}\n${this.environment?.id ?? ""}\n${backend.directoryRevisionOf(this.environment)}`,
+    `${this.environment?.id ?? ""}\n${backend.directoryRevisionOf(this.environment)}`,
   );
   readonly list = $derived(chatListFor(this.environment));
   readonly listed = $derived(this.list?.sessions.find((session) => session.sessionId === this.sessionId) ?? null);
@@ -505,7 +507,7 @@ export class ChatState {
     this.agent ? projectKeyOf(this.cwd) : this.defaultCwd ? this.defaultProjectKey() : null,
   );
   readonly historyProject = $derived(
-    settings.lockedProject ||
+    this.lockedProject ||
       (this.#chosenProject?.under === this.#defaults ? this.#chosenProject.value : this.#defaultProject),
   );
   readonly historySessions = $derived(this.list?.sessionsOf(this.historyProject) ?? []);
@@ -521,7 +523,7 @@ export class ChatState {
   readonly historyPath = $derived(this.#projectPath(this.historyProject));
   readonly historyFolder = $derived(this.historyPath ?? this.cwd);
   readonly contextProject = $derived.by(() => {
-    if (settings.lockedProject) return settings.lockedProject;
+    if (this.lockedProject) return this.lockedProject;
     const listed = this.historyProjects.map((item) => item.projectKey);
     const candidates = [this.historyProject, this.workingProject, this.defaultProjectKey(this.historyProjects), this.projectKey];
     return candidates.find((key) => key !== null && listed.includes(key)) ?? listed[0] ?? null;
@@ -626,23 +628,28 @@ export class ChatState {
   constructor(context: ChatContext) {
     this.agent = context.agent ?? null;
     this.environmentId = context.environmentId;
-    this.sessionId = context.sessionId;
-    this.projectKey = context.projectKey;
-    this.sessionColor = context.color ?? null;
-    if (context.cwd) this.#moveTo(context.cwd);
+    const opens = !context.sessionId || this.opens(this.agent ? projectKeyOf(context.cwd ?? "") : context.projectKey);
+    this.sessionId = opens ? context.sessionId : null;
+    this.projectKey = opens ? context.projectKey : null;
+    this.sessionColor = opens ? (context.color ?? null) : null;
+    if (context.cwd && opens) this.#moveTo(context.cwd);
     this.#initial =
-      context.sessionId && context.projectKey && !this.agent
+      this.sessionId && this.projectKey && !this.agent
         ? sessionInfo({
-            sessionId: context.sessionId,
-            projectKey: context.projectKey,
+            sessionId: this.sessionId,
+            projectKey: this.projectKey,
             path: context.cwd || null,
             color: context.color ?? null,
           })
         : null;
-    this.transcriptLoading = this.#initial !== null || (this.agent !== null && context.sessionId !== null);
+    this.transcriptLoading = this.#initial !== null || (this.agent !== null && this.sessionId !== null);
     this.#loadOverrides(context.overrides);
     this.#connect();
     $effect(() => holdChatList(this.environment));
+    $effect(() => {
+      const foreign = !!this.sessionId && !!this.projectKey && !this.opens(this.projectKey);
+      if (foreign) untrack(() => this.newSession());
+    });
     $effect(() => {
       if (this.list?.settingsRevision) untrack(() => void this.refreshServerInfo());
     });
@@ -960,7 +967,7 @@ export class ChatState {
     this.replyTo = null;
     if (channel !== null && channel !== this.#socket.channel) {
       this.#describeAgent();
-      this.#socket.sendPrompt(body, uploaded, this.#nextOutgoingId(), channel);
+      if (this.#socket.sendPrompt(body, uploaded, this.#nextOutgoingId(), channel)) this.#askedHere = true;
       return;
     }
     this.send(body, uploaded);
@@ -1319,8 +1326,12 @@ export class ChatState {
     this.#startSession(null);
   }
 
+  opens(projectKey: string | null): boolean {
+    return openableIn(this.environment, projectKey);
+  }
+
   openSession(session: SessionInfo) {
-    void this.#openSession(session);
+    if (this.opens(session.projectKey)) void this.#openSession(session);
   }
 
   startAgentSession(cwd: string) {
@@ -1330,7 +1341,7 @@ export class ChatState {
   }
 
   openAgentSession(sessionId: string, cwd: string) {
-    if (sessionId === this.sessionId) return;
+    if (sessionId === this.sessionId || !this.opens(projectKeyOf(cwd))) return;
     this.#moveTo(cwd);
     this.#socket.resetResume();
     this.#resetTranscript();
@@ -1658,14 +1669,16 @@ export class ChatState {
     return forked;
   }
 
+  #askedHere = false;
+
   #readAloud() {
-    if (!readsNow(settings.speechAutoRead)) return;
+    if (!this.#askedHere || !readsNow(settings.speechAutoRead)) return;
     const last = this.messages.filter((item) => item.role === "assistant" && !item.ephemeral).at(-1);
     if (last?.text.trim()) speech.speakMarkdown(speechKey(this.sessionId, last.id), last.text);
   }
 
   #announceAsk(id: number, title: string) {
-    if (readsNow(settings.speechAutoRead)) speech.speakText(speechKey(this.sessionId, id), title);
+    if (this.#askedHere && readsNow(settings.speechAutoRead)) speech.speakText(speechKey(this.sessionId, id), title);
   }
 
   restoreComposer(text: string) {
@@ -1891,7 +1904,7 @@ export class ChatState {
   }
 
   readonly scopedCategories = $derived(
-    settings.lockedProject ? this.categoriesFor(settings.lockedProject) : this.categories,
+    this.lockedProject ? this.categoriesFor(this.lockedProject) : this.categories,
   );
 
   async setChatOrder(order: string) {
@@ -2005,12 +2018,11 @@ export class ChatState {
 
   async trash() {
     const trash = await this.#sessions.trash();
-    const locked = settings.lockedProject;
-    return locked ? { ...trash, items: trash.items.filter((item) => item.projectKey === locked) } : trash;
+    return { ...trash, items: trash.items.filter((item) => openableIn(this.environment, item.projectKey)) };
   }
 
   async openTrashed(sessionId: string, projectKey: string) {
-    const item = (await this.#sessions.trash()).items.find((entry) => entry.sessionId === sessionId);
+    const item = (await this.trash()).items.find((entry) => entry.sessionId === sessionId);
     if (!item) {
       if (this.sessionId !== null || this.viewOnly) this.newSession();
       return;
@@ -2078,7 +2090,7 @@ export class ChatState {
   }
 
   async emptyTrash() {
-    if (!settings.lockedProject) {
+    if (!this.lockedProject) {
       await this.#sessions.emptyTrash();
       return;
     }
@@ -2560,6 +2572,7 @@ export class ChatState {
       if (this.#socket.sendPrompt(item.text, item.attachments, item.id)) {
         this.#sent.add(item.id);
         this.#unacked.add(item.id);
+        this.#askedHere = true;
       }
     }
   }
@@ -3151,10 +3164,14 @@ export class ChatState {
         }
         break;
       }
-      case "hook":
+      case "hook": {
         this.#breakStream();
-        this.#append(this.#fromEvent("hook", hookFields(event)));
+        const row = this.#fromEvent("hook", hookFields(event));
+        const opener = this.messages.at(-1);
+        if (event.event === SESSION_START && opener?.role === "user") this.messages = [...this.messages.slice(0, -1), row, opener];
+        else this.#append(row);
         break;
+      }
       case "tool_use":
         this.#breakStream();
         this.#append(this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms }));
@@ -3343,6 +3360,7 @@ export class ChatState {
         break;
       case "done":
         if (this.streaming && !event.replay) this.#readAloud();
+        if (!event.replay) this.#askedHere = false;
         if (this.streaming && settings.notifyTaskDone && !event.replay) {
           void notifier.notify(
             t("NOTIF_TASK_DONE", this.assistantName),

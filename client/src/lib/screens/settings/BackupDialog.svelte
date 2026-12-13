@@ -5,7 +5,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { copyText } from "$lib/platform/clipboard";
   import Button from "$lib/ui/Button.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
@@ -58,7 +58,7 @@
     {/if}
   {/snippet}
 
-  <div class="flex w-full flex-col gap-2">
+  <div class={DIALOG_FORM_CLASS}>
     {#if mode !== "import"}
       <p class="text-body-sm text-on-surface-variant">{t("EXPORT_SETTINGS_WARNING")}</p>
       <div>

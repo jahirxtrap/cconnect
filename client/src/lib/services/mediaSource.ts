@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
-import { backend, tokenOf, withToken } from "./backend.svelte";
+import { backend, baseUrlOf, tokenOf, withToken } from "./backend.svelte";
 import { coversIn, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
 import { fileHeaders } from "./projectFilesApi";
 import { relativeFromUrl } from "./sharedApi";
@@ -102,25 +102,29 @@ const versionOf = async (url: string, fresh: boolean) => {
 export interface ServedFile {
   url: string;
   src: string;
+  cors: boolean;
   close: () => void;
   freshness: Promise<Freshness>;
 }
 
 export const serveFile = async (url: string, fresh = true): Promise<ServedFile> => {
-  if (url.startsWith(LOCAL_SCHEME)) return { url, src: url, close: () => undefined, freshness: SAME };
+  if (url.startsWith(LOCAL_SCHEME)) return { url, src: url, cors: false, close: () => undefined, freshness: SAME };
   const profile = backend.sharedProfileOf(url);
   const headers = fileHeaders(url, profile);
   const unsent = Object.keys(headers).filter((name) => !(name === AUTHORIZATION && tokenOf(profile)));
   if (!isTauri && unsent.length) {
     const src = await fetchObjectUrl(url);
-    return { url, src, close: () => revoke(src), freshness: SAME };
+    return { url, src, cors: false, close: () => revoke(src), freshness: SAME };
   }
   const { version, freshness } = await versionOf(url, fresh);
   const target = versioned(url, version);
-  if (!isTauri) return { url, src: withToken(target, profile), close: () => undefined, freshness };
+  if (!isTauri) {
+    const cors = url.startsWith(`${baseUrlOf(profile)}/`);
+    return { url, src: withToken(target, profile), cors, close: () => undefined, freshness };
+  }
   const id = crypto.randomUUID();
   const src = await invoke<string>("media_open", { id, url: target, headers });
-  return { url, src, close: () => void invoke("media_close", { id }).catch(() => undefined), freshness };
+  return { url, src, cors: true, close: () => void invoke("media_close", { id }).catch(() => undefined), freshness };
 };
 
 const serveRecalled = (url: string, _options: SourceOptions, fresh: boolean) => serveFile(url, fresh);
@@ -276,8 +280,12 @@ export function servedSrc(node: HTMLMediaElement | HTMLIFrameElement, options: S
     options,
     serveRecalled,
     (served) => {
-      if (node instanceof HTMLIFrameElement) showInFrame(node, served.src);
-      else node.src = served.src;
+      if (node instanceof HTMLIFrameElement) {
+        showInFrame(node, served.src);
+        return;
+      }
+      node.crossOrigin = served.cors ? "anonymous" : null;
+      node.src = served.src;
     },
     closeServed,
     undefined,

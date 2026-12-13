@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { settings } from "$lib/data/settings.svelte";
   import ChatsWindow from "$lib/screens/chat/ChatsWindow.svelte";
   import ListTools from "$lib/screens/chat/ListTools.svelte";
   import OrganizeDialog from "$lib/screens/chat/OrganizeDialog.svelte";
@@ -42,7 +41,7 @@
     projectsLoading={chat.historyLoading}
     onProject={(projectKey) => agentTabs.selectProject(chat, projectKey)}
     allProjects={false}
-    organizable={!chat.historyUnavailable && !settings.lockedProject}
+    organizable={!chat.historyUnavailable && !chat.lockedProject}
     onOrganize={() => (organizing = true)}
     environment={{
       selected: agentTabs.tabOf(chat)?.environmentId ?? chat.environmentId,

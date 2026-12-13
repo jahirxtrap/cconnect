@@ -24,7 +24,8 @@ _AGENT = "Agent"
 
 _DESCRIPTION = "description: "
 
-_TIMINGS = {"tool_result": "ms", "agent_result": "duration_ms"}
+_TIMINGS = {"tool_result": "ms", "agent_result": "duration_ms", "task_running": "duration_ms", "task_progress": "duration_ms"}
+_TOKENS = frozenset({"agent_result", "task_running", "task_progress"})
 
 _CLOSERS = frozenset({
     "assistant_text", "user", "interaction_request", "plan", "command", "notification",
@@ -124,7 +125,7 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
     if not prefs.get("tokens"):
         if kind == "thinking_tokens":
             return None
-        if kind == "agent_result":
+        if kind in _TOKENS:
             event = {key: value for key, value in event.items() if key != "tokens"}
 
     if not prefs.get("timings") and kind in _TIMINGS:

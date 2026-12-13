@@ -198,6 +198,7 @@
     projects={chat.withDefaultProject(projects)}
     prompts={prompts.projects}
     initialProject={projectPromptFor}
+    locked={!!chat.lockedProject}
     onSave={(project, text) => {
       projectPromptFor = null;
       void claudeApi.setProjectPrompt(project, text).then((ok) => {

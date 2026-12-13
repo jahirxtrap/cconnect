@@ -336,7 +336,7 @@ def _system_events(subtype: Optional[str], data: Any, vis: dict) -> list[dict]:
         return [{
             "type": "task_progress",
             "id": data["tool_use_id"],
-            "tokens": usage.get("total_tokens"),
+            "tokens": usage.get("total_tokens") if vis.get("tokens") else None,
             "tool_uses": usage.get("tool_uses"),
             "duration_ms": usage.get("duration_ms") if vis.get("timings") else None,
         }]
@@ -622,6 +622,19 @@ def program_call(message: Any) -> bool:
     return getattr(message, "model", None) == _SYNTHETIC_MODEL and any(
         type(block).__name__ == "ToolUseBlock" for block in getattr(message, "content", None) or []
     )
+
+
+def _waits_on(block: dict) -> bool:
+    """A content block that leaves the model waiting on its script: thinking, or another Poll."""
+    return block.get("type") in _THINKING_BLOCKS or (block.get("type") == "tool_use" and block.get("name") == PROGRAM_POLL)
+
+
+def _block_shape(block: Any) -> dict:
+    """The stream's shape of an SDK content block: its type and, for a tool call, its name."""
+    kind = type(block).__name__
+    if kind == "ToolUseBlock":
+        return {"type": "tool_use", "name": getattr(block, "name", None)}
+    return {"type": "thinking" if kind == "ThinkingBlock" else kind}
 
 
 def polls_program(content: Any) -> bool:
@@ -1672,8 +1685,6 @@ async def run_prompt(
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
                     for ev in programs.message_started((raw.get("message") or {}).get("id")):
                         yield ev
-                    if waiting.pop("message", None) is not None:
-                        yield {"type": "status", "kind": "ok"}
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
                     if total and total != context_tokens:
@@ -1689,8 +1700,11 @@ async def run_prompt(
                         if (raw.get("content_block") or {}).get("type") in _THINKING_BLOCKS:
                             thinking_began[(parent, idx)] = time.monotonic()
                     if not parent:
-                        if (raw.get("content_block") or {}).get("type") == "tool_use":
+                        block = raw.get("content_block") or {}
+                        if block.get("type") == "tool_use":
                             programs.tool_streamed()
+                        if not _waits_on(block) and waiting.pop("message", None) is not None:
+                            yield {"type": "status", "kind": "ok"}
                         for ev in _flush_users(current_sid):
                             yield ev
                 if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and isinstance(idx, int):
@@ -1730,8 +1744,11 @@ async def run_prompt(
                     for ev in _flush_users(current_sid):
                         yield ev
                     if waiting.get("message") not in (None, message.message_id):
-                        waiting.pop("message")
-                        yield {"type": "status", "kind": "ok"}
+                        if all(_waits_on(_block_shape(block)) for block in message.content or []):
+                            waiting["message"] = message.message_id
+                        else:
+                            waiting.pop("message")
+                            yield {"type": "status", "kind": "ok"}
                 _err = getattr(message, "error", None)
                 if _err and not parent:
                     _text = "".join(

@@ -52,7 +52,7 @@
   };
 </script>
 
-<div class="relative flex min-w-0 items-start gap-2 rounded-md p-1.5 {className}">
+<div class="relative flex min-w-0 items-start gap-2 rounded-md p-1.5 select-none {className}">
   <div class="quote-line min-w-0 flex-1 {excerpt ? '' : 'quote-line-muted'}">
     {#if excerpt}
       <p class="truncate text-body-sm text-faint">

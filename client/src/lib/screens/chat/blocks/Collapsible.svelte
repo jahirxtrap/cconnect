@@ -26,6 +26,7 @@
     bodyClass?: string;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
+    onOpen?: (() => void) | null;
     children?: Snippet;
   }
 
@@ -45,6 +46,7 @@
     bodyClass = "pt-1",
     expanded = null,
     onToggle = null,
+    onOpen = null,
     children,
   }: Props = $props();
 
@@ -64,7 +66,8 @@
   const summary = $derived(isExpanded && label && !previewOpen ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 
   const toggle = () => {
-    if (onToggle) onToggle();
+    if (onOpen) onOpen();
+    else if (onToggle) onToggle();
     else localExpanded = !localExpanded;
   };
 </script>
@@ -87,6 +90,7 @@
       {status}
       {tone}
       expanded={isExpanded}
+      expandable={!onOpen}
       onclick={toggle}
     />
   </div>

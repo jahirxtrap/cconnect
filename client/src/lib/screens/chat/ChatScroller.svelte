@@ -107,9 +107,9 @@
 
   export const topEdge = () => container?.getBoundingClientRect().top;
 
-  export const bringToTop = (target: Element | Range) => {
+  export const bringToTop = (target: Element | Range, below = 0) => {
     if (!container) return;
-    const delta = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    const delta = target.getBoundingClientRect().top - container.getBoundingClientRect().top - below;
     scrollTo(container.scrollTop + delta);
   };
 

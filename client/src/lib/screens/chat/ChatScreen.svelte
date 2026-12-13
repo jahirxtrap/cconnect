@@ -353,19 +353,17 @@
 
 {#if paneKept}
   <div
-    data-art-host
-    data-veil-card
-    class="safe-area fixed inset-x-0 top-0 z-40 bg-background {layerArt ? 'over-backdrop' : ''} {paneLayer
-      ? ''
-      : 'invisible'}"
+    class="safe-area fixed inset-x-0 top-0 z-40 bg-background {paneLayer ? '' : 'invisible'}"
     style="height: calc(100% - var(--keyboard, 0px)); {rightAccent}; {layerArt ? lookCss : ''}"
     inert={!paneLayer}
   >
-    {#if layerArt && owner}
-      {@render windowArt(owner)}
-      {@render chatBand()}
-    {/if}
-    <PaneContent instant={instantLayout} centerView={false} {terminalCwd} />
+    <div data-art-host data-veil-card class="relative h-full {layerArt ? 'over-backdrop' : ''}">
+      {#if layerArt && owner}
+        {@render windowArt(owner)}
+        {@render chatBand()}
+      {/if}
+      <PaneContent instant={instantLayout} centerView={false} {terminalCwd} />
+    </div>
   </div>
 {/if}
 

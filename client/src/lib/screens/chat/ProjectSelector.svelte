@@ -2,7 +2,6 @@
   import FolderClosed from "@lucide/svelte/icons/folder-closed";
   import Plus from "@lucide/svelte/icons/plus";
   import { projectLabel, type ProjectInfo } from "$lib/data/models";
-  import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import DropdownRow from "$lib/ui/DropdownRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -50,7 +49,7 @@
   const label = $derived(shown ?? nameOf(selected));
 </script>
 
-{#if settings.lockedProject}
+{#if (owner ?? tabs.state).lockedProject}
   <DropdownRow {label} icon={FolderClosed} menu={false} class={className} />
 {:else}
 <PopupMenu {open} matchTriggerWidth triggerClass="w-full" onOpenChange={(value) => (open = value)}>

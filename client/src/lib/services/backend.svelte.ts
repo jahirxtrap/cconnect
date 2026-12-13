@@ -1,5 +1,6 @@
 import { untrack } from "svelte";
 import type { AuthInput, AuthKind } from "$lib/data/auth";
+import { projectKeyOf } from "$lib/data/models";
 import { withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
 import { secureStore } from "$lib/platform/secureStorage";
@@ -18,6 +19,7 @@ export interface EnvironmentProfile {
   authHeaderName: string;
   authHeaderValue: string;
   directory: string;
+  projectLocked: boolean;
   account: string;
   model: string;
   effort: string;
@@ -27,7 +29,16 @@ export interface EnvironmentProfile {
   accent: string | null;
 }
 
-const adopted = (profile: EnvironmentProfile): EnvironmentProfile => ({ ...profile, accent: profile.accent ?? null });
+const LEGACY_LOCK = "locked_project";
+
+export const legacyLocked = (directory: string, lockedKey: string): boolean =>
+  !!lockedKey && !!directory.trim() && projectKeyOf(directory.trim()) === lockedKey;
+
+const adopted = (profile: EnvironmentProfile, lockedKey: string): EnvironmentProfile => ({
+  ...profile,
+  projectLocked: profile.projectLocked ?? legacyLocked(profile.directory, lockedKey),
+  accent: profile.accent ?? null,
+});
 
 export const DEFAULT_PORT = 8723;
 export const HTTPS_PORT = 443;
@@ -47,6 +58,7 @@ export const blankEnvironment = (): EnvironmentProfile => ({
   authHeaderName: "",
   authHeaderValue: "",
   directory: "",
+  projectLocked: false,
   account: "",
   model: "",
   effort: "",
@@ -57,6 +69,14 @@ export const blankEnvironment = (): EnvironmentProfile => ({
 });
 
 export type Profile = EnvironmentProfile | null;
+
+export const lockedProjectOf = (profile: Profile): string =>
+  profile?.projectLocked && profile.directory.trim() ? projectKeyOf(profile.directory.trim()) : "";
+
+export const openableIn = (profile: Profile, projectKey: string | null | undefined): boolean => {
+  const locked = lockedProjectOf(profile);
+  return !locked || projectKey === locked;
+};
 
 export const address = (profile: EnvironmentProfile) =>
   profile.port !== null ? `${profile.host}:${profile.port}` : profile.host;
@@ -157,10 +177,20 @@ export const profileKey = (profile: Profile) =>
     : "";
 
 class Backend {
-  environments = $state<EnvironmentProfile[]>(secureStore.get<EnvironmentProfile[]>("environments", []).map(adopted));
+  environments = $state<EnvironmentProfile[]>(
+    secureStore
+      .get<EnvironmentProfile[]>("environments", [])
+      .map((profile) => adopted(profile, store.get(LEGACY_LOCK, ""))),
+  );
   activeId = $state<string | null>(store.get("environments.active", null));
   schemes = $state<Record<string, string>>({});
   #directoryRevisions = $state<Record<string, number>>({});
+
+  constructor() {
+    if (!store.get(LEGACY_LOCK, "")) return;
+    this.save(this.environments);
+    store.remove(LEGACY_LOCK);
+  }
 
   directoryRevisionOf(profile: Profile): number {
     return profile ? (this.#directoryRevisions[profile.id] ?? 0) : 0;
@@ -210,7 +240,7 @@ class Backend {
     untrack(() => {
       for (const profile of environments) {
         const before = this.environments.find((item) => item.id === profile.id);
-        if (before && before.directory !== profile.directory) {
+        if (before && (before.directory !== profile.directory || before.projectLocked !== profile.projectLocked)) {
           this.#directoryRevisions[profile.id] = this.directoryRevisionOf(profile) + 1;
         }
       }

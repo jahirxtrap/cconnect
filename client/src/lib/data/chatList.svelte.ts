@@ -16,7 +16,7 @@ import { listSocketPath, parseClients, type ConnectedClient } from "./connectedC
 import { pluginUpdates } from "./pluginUpdates.svelte";
 import { serverSettings } from "./serverSettings.svelte";
 import { settings } from "./settings.svelte";
-import { backend, isConfigured, profileKey, type Profile } from "$lib/services/backend.svelte";
+import { backend, isConfigured, lockedProjectOf, profileKey, type Profile } from "$lib/services/backend.svelte";
 import { parsePluginFinished, parsePluginUpdates } from "$lib/services/claudeApi";
 import { createHttp } from "$lib/services/http";
 import { notifier } from "$lib/services/notifier.svelte";
@@ -327,14 +327,13 @@ export const followActivity = (source: (key: string) => ChatActivity) => {
 };
 
 const locks = () => ({
-  owner: profileKey(backend.active),
   environment: settings.environmentLocked ? (backend.active?.name ?? null) : null,
-  project: settings.lockedProject || null,
+  projects: new Map(backend.environments.map((profile) => [profileKey(profile), lockedProjectOf(profile) || null])),
 });
 
 const presenceFor = (key: string, list: ChatListStore, now = locks()): Presence => ({
   environment: now.environment,
-  project: key === now.owner ? now.project : null,
+  project: now.projects.get(key) ?? null,
   simple: settings.visibility.simple ?? list.simpleMode,
   ...activityOf?.(key),
 });

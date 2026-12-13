@@ -8,7 +8,6 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { compareNames } from "$lib/data/format";
   import { projectLabel, type ChatCategory, type ProjectInfo } from "$lib/data/models";
-  import { settings } from "$lib/data/settings.svelte";
   import { sessionColorOf, sessionColorOptions } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
@@ -237,7 +236,7 @@
               onCancel={() => (editing = null)}
             />
           </div>
-          {#if !settings.lockedProject}
+          {#if !chat.lockedProject}
             <PopupMenu
               open={ownerMenu === category.id}
               label={t("PROJECT")}
@@ -290,7 +289,7 @@
       onclick={() => void chat.createCategory(`${t("CATEGORY")} ${chat.scopedCategories.length + 1}`)}
     />
 
-    {#if !settings.lockedProject}
+    {#if !chat.lockedProject}
       <p class="mt-1 mb-1.5 px-1 {SECTION_LABEL_CLASS}">{t("PROJECTS")}</p>
       {#each sortedProjects as project (project.projectKey)}
         {@const hidden = chat.isProjectHidden(project.projectKey)}

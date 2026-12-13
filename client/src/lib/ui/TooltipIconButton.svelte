@@ -14,7 +14,7 @@
   interface Props {
     label: string;
     shortcut?: string;
-    onclick?: () => void;
+    onclick?: (event: MouseEvent) => void;
     enabled?: boolean;
     tooltip?: boolean;
     active?: boolean;
@@ -147,7 +147,7 @@
       return;
     }
     hide();
-    onclick?.();
+    onclick?.(event);
   };
 
 </script>

@@ -31,6 +31,8 @@ _COMMAND_META_RE = re.compile(r"<command-(name|message|args)>|<local-command-std
 _UNSELECTABLE_RE = re.compile(r"<(?:local-command-stderr|bash-stdout|bash-stderr|task-notification|tick)>")
 _SYSTEM_PROMPT = "system"
 _COMMAND_NAME_RE = re.compile(r"<command-name>\s*([^<]+?)\s*</command-name>")
+_COMMAND_ARGS_RE = re.compile(r"<command-args>([\s\S]*?)</command-args>")
+_SPOKEN_TYPES = frozenset({"user", "assistant", "system"})
 _SHELL_INPUT_RE = re.compile(r"^<bash-input>([\s\S]*?)</bash-input>")
 _SHELL_INPUT = "<bash-input>"
 _SHELL_OUTPUT = "<bash-stdout>"
@@ -426,21 +428,70 @@ def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple
         if offset > file.stat().st_size:
             offset = 0
         out: list[dict] = []
+        held: Optional[tuple[dict, int, int]] = None
         with file.open("rb") as fh:
             fh.seek(offset)
             for raw in fh:
                 if not raw.endswith(b"\n"):
                     break
+                start = offset
                 offset += len(raw)
-                if b'"type":"user"' not in raw and b'"queued_command"' not in raw or b'"type":"tool_result"' in raw:
+                wanted = (b'"type":"user"' in raw or b'"queued_command"' in raw) and b'"type":"tool_result"' not in raw
+                if not wanted and held is None:
                     continue
                 entry = _parse(raw)
-                row = _user_row(entry) if isinstance(entry, dict) else None
-                if row is not None:
+                if not isinstance(entry, dict):
+                    continue
+                if held is not None and entry.get("type") in _SPOKEN_TYPES:
+                    if _opened_turn(held[0], entry) and (row := _user_row(_as_typed(held[0]))) is not None:
+                        out.append(row)
+                    held = None
+                if not wanted:
+                    continue
+                if _typed_command(entry) is not None:
+                    held = (entry, start, len(out))
+                elif (row := _user_row(entry)) is not None:
                     out.append(row)
     except (ValueError, OSError):
         return [], offset
+    if held is not None:
+        return out[: held[2]], held[1]
     return out, offset
+
+
+def _typed_command(entry: dict) -> Optional[str]:
+    """The slash command a command entry stands for, as it was typed."""
+    if entry.get("type") != "user" or entry.get("isMeta"):
+        return None
+    text = _text_from_content((entry.get("message") or {}).get("content"))
+    name = _COMMAND_NAME_RE.search(text)
+    if name is None:
+        return None
+    args = _COMMAND_ARGS_RE.search(text)
+    return f"{name.group(1)} {args.group(1).strip()}".strip() if args else name.group(1)
+
+
+def _opened_turn(command: dict, following: dict) -> bool:
+    return following.get("type") == "user" and bool(following.get("isMeta")) and following.get("parentUuid") == command.get("uuid")
+
+
+def _as_typed(command: dict) -> dict:
+    return {**command, "message": {**(command.get("message") or {}), "content": _typed_command(command)}}
+
+
+def _typed_commands(entries: Iterable[dict]):
+    """The entries, each command that opened a turn rewritten as the prompt it was typed as."""
+    held: list[dict] = []
+    for entry in entries:
+        if held and entry.get("type") in _SPOKEN_TYPES:
+            yield _as_typed(held[0]) if _opened_turn(held[0], entry) else held[0]
+            yield from held[1:]
+            held = []
+        if held or _typed_command(entry) is not None:
+            held.append(entry)
+        else:
+            yield entry
+    yield from held
 
 
 def _user_row(entry: dict) -> Optional[dict]:
@@ -549,7 +600,7 @@ def _session_meta(path: Path) -> tuple[Optional[str], Optional[str], Optional[st
     otherwise list with a `<command-...>` preview and open empty."""
     cwd = preview = title = ai_title = color = entrypoint = None
     has_content = False
-    for entry in _meta_entries(path):
+    for entry in _typed_commands(_meta_entries(path)):
         etype = entry.get("type")
         if cwd is None and entry.get("cwd"):
             cwd = entry.get("cwd")
@@ -1145,9 +1196,16 @@ def _conversation_rows(file: Path, session_id: str) -> list[dict]:
             if not isinstance(entry, dict):
                 continue
             skeleton = _skeleton(entry)
+            if entry.get("type") in _SPOKEN_TYPES:
+                spoken = next((s for s in reversed(current) if s.get("type") in _SPOKEN_TYPES), None)
+                command = spoken.pop("command", None) if spoken is not None else None
+                if command is not None and _opened_turn(command, entry) and (row := _conversation_row(_as_typed(command))):
+                    spoken["row"] = row
             row = _conversation_row(entry)
             if row is not None:
                 skeleton["row"] = row
+            elif _typed_command(entry) is not None:
+                skeleton["command"] = entry
             if _is_boundary(skeleton):
                 closed.extend(_segment_rows(current, session_id))
                 current = []
@@ -1455,7 +1513,7 @@ def list_checkpoints(project_key: str, session_id: str, until: Optional[str] = N
         return {"points": [], "earlier": None}
     span = _closed_span(file, until) if until else (_last_compact_offset(file), None)
     while span is not None:
-        entries = _active_entries([entry for entry in _iter_lines(file, *span) if _readable(entry)], session_id)
+        entries = list(_typed_commands(_active_entries([entry for entry in _iter_lines(file, *span) if _readable(entry)], session_id)))
         points = _points_of(entries)
         earlier = _earlier_of(next((entry for entry in entries if _is_boundary(entry)), None))
         if points or earlier is None or not until:
@@ -2027,6 +2085,7 @@ def _normalize(
     entries = _active_entries([entry for _, _, entry in lines], session_id)
     active = {id(entry) for entry in entries}
     calls = tool_calls.remember_entries(str(file), (line for line in lines if id(line[2]) in active))
+    entries = list(_typed_commands(entries))
     queued_user_texts: set[str] = set()
     real_user_texts: set[str] = set()
 

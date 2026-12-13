@@ -1,7 +1,6 @@
 import { chatListFor } from "$lib/data/chatList.svelte";
-import { settings } from "$lib/data/settings.svelte";
 import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
-import { backend } from "$lib/services/backend.svelte";
+import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
 import { panes } from "./panes.svelte";
 import { tabs } from "./tabs.svelte";
 
@@ -11,7 +10,7 @@ class PanelProject {
   readonly pinned = $derived((panes.contextAgentTab ?? panes.focusedTab)?.panelProject ?? null);
   readonly settled = $derived(this.list !== null && !this.list.loading);
   readonly key = $derived.by(() => {
-    const wanted = settings.lockedProject || (this.pinned === null ? this.followed : this.pinned || null);
+    const wanted = lockedProjectOf(backend.active) || (this.pinned === null ? this.followed : this.pinned || null);
     return !this.settled || this.known(wanted) ? wanted : this.known(this.followed) ? this.followed : null;
   });
   readonly path = $derived(tabs.state.allProjects.find((item) => item.projectKey === this.key)?.path ?? null);

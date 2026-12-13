@@ -3,9 +3,6 @@
   import type { BackgroundTask } from "$lib/data/chatModels";
   import { BACKGROUND_ACTIVITY } from "$lib/data/models";
   import { plural, t } from "$lib/i18n/index.svelte";
-  import StatusDot from "$lib/ui/StatusDot.svelte";
-  import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
-  import { runningTone } from "../activityLook";
   import { taskLabel, taskStat } from "../backgroundTask";
   import Collapsible from "./Collapsible.svelte";
 
@@ -13,9 +10,10 @@
     tasks: BackgroundTask[];
     expanded: boolean;
     onToggle: () => void;
+    onSeek: (task: BackgroundTask) => void;
   }
 
-  const { tasks, expanded, onToggle }: Props = $props();
+  const { tasks, expanded, onToggle, onSeek }: Props = $props();
 </script>
 
 <Collapsible
@@ -28,16 +26,16 @@
   {expanded}
   {onToggle}
 >
-  <ul class="flex flex-col gap-1">
+  <div class="flex flex-col gap-(--chat-gap-xs)">
     {#each tasks as task (task.id)}
-      {@const stat = taskStat(task)}
-      <li class="flex min-h-7 items-center gap-2 text-body-md">
-        <StatusDot box={MENU_ICON_SIZE} loading spinnerClass={runningTone(BACKGROUND_ACTIVITY)} />
-        <span class="min-w-0 flex-1 truncate text-on-surface-variant">{taskLabel(task)}</span>
-        {#if stat}
-          <span class="shrink-0 text-caption text-faint tabular-nums">{stat}</span>
-        {/if}
-      </li>
+      <Collapsible
+        label={taskLabel(task)}
+        icon={Hourglass}
+        stat={taskStat(task) || null}
+        tone="quiet"
+        running={BACKGROUND_ACTIVITY}
+        onOpen={() => onSeek(task)}
+      />
     {/each}
-  </ul>
+  </div>
 </Collapsible>

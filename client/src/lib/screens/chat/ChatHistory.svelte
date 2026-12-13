@@ -3,7 +3,6 @@
   import { navigation } from "$lib/app/navigation.svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
   import { sessionLabel, type SessionInfo } from "$lib/data/models";
-  import { settings } from "$lib/data/settings.svelte";
   import { rankLabel } from "$lib/data/textMatch";
   import { t } from "$lib/i18n/index.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -110,7 +109,7 @@
       onCloseResident={() => edits.closeResident(session)}
       onDelete={() => edits.remove(session)}
       trash={chat.trashEnabled}
-      onMove={settings.lockedProject ? null : (preset) => (edits.moving = { session, preset })}
+      onMove={chat.lockedProject ? null : (preset) => (edits.moving = { session, preset })}
       categories={chat.categoriesFor(session.projectKey)}
       currentCategoryId={chat.placement[session.sessionId]?.categoryId ?? null}
       onPlace={(categoryId) => void chat.placeSession(session.sessionId, categoryId)}

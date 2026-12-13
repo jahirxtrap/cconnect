@@ -10,7 +10,7 @@ import { FONT_KINDS, THEME_KINDS, type FontKind } from "$lib/design/packs/schema
 import { theme, type ThemeMode } from "$lib/design/theme.svelte";
 import { panes } from "$lib/screens/chat/panes.svelte";
 import { notes, type Note } from "$lib/screens/notes/notes.svelte";
-import { backend, type EnvironmentProfile } from "$lib/services/backend.svelte";
+import { backend, legacyLocked, type EnvironmentProfile } from "$lib/services/backend.svelte";
 import { shortcuts } from "$lib/platform/shortcuts.svelte";
 import { settings, type VisibilityPrefs } from "./settings.svelte";
 import { BACKED_UP } from "./settingsRegistry";
@@ -107,6 +107,7 @@ export const exportSettings = async (options: BackupOptions = {}): Promise<strin
         auth_header_name: profile.authHeaderName,
         auth_header_value: profile.authHeaderValue,
         directory: profile.directory,
+        ...(profile.projectLocked ? { project_locked: true } : {}),
         account: profile.account,
         model: profile.model,
         effort: profile.effort,
@@ -176,7 +177,7 @@ const applySettings = (values: Wire) => {
   }
 };
 
-const toEnvironment = (raw: Wire): EnvironmentProfile | null => {
+const toEnvironment = (raw: Wire, lockedKey: string): EnvironmentProfile | null => {
   const id = text(raw, "id");
   if (!id) return null;
   const kind = text(raw, "kind") === "https" ? "https" : "http";
@@ -193,6 +194,7 @@ const toEnvironment = (raw: Wire): EnvironmentProfile | null => {
     authHeaderName: text(raw, "auth_header_name") ?? "",
     authHeaderValue: text(raw, "auth_header_value") ?? "",
     directory: text(raw, "directory") ?? "",
+    projectLocked: choice(raw, "project_locked") ?? legacyLocked(text(raw, "directory") ?? "", lockedKey),
     account: text(raw, "account") ?? "",
     model: text(raw, "model") ?? "",
     effort: text(raw, "effort") ?? "",
@@ -257,11 +259,14 @@ const readBackup = (raw: string): Backup | null => {
   const environments = list(root, "environments");
   const bindings = root.shortcuts;
   const values = json(root, "settings") as Wire | null;
+  const lockedKey = (values && text(values, "locked_project")) ?? "";
   return {
     values,
-    environments: environments.map(toEnvironment).filter((profile): profile is EnvironmentProfile => profile !== null),
+    environments: environments
+      .map((entry) => toEnvironment(entry, lockedKey))
+      .filter((profile): profile is EnvironmentProfile => profile !== null),
     keys: environments.flatMap((entry) => {
-      const profile = toEnvironment(entry);
+      const profile = toEnvironment(entry, lockedKey);
       const key = text(entry, "security_key");
       return profile && key ? [[profile, key] as [EnvironmentProfile, string]] : [];
     }),

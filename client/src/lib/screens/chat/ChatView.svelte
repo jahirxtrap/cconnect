@@ -306,7 +306,7 @@
 
   const seekTask = async (task: BackgroundTask) => {
     const found = await chat.seekTask(task);
-    if (found !== null) void messageList?.reveal(found, null, true);
+    if (found !== null) void messageList?.reveal(found, null, true, task.id);
   };
 
   const viewReply = async (reply: ReplyMark) => {
@@ -644,6 +644,7 @@
           messages={chat.view}
           pendingToolIds={chat.pendingView}
           backgroundTasks={chat.backgroundView}
+          onSeekTask={(task) => void seekTask(task)}
           streaming={chat.streaming}
           {busy}
           compacting={chat.compacting || activity === "compacting"}

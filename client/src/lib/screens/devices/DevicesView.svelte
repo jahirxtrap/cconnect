@@ -308,7 +308,7 @@
 {/snippet}
 
 {#snippet installAction()}
-  <ActionButton icon={Download} text={t("INSTALL")} enabled={!tools?.installing} onclick={() => void change((key) => api.installTools(key))} />
+  <ActionButton text={t("INSTALL")} enabled={!tools?.installing} onclick={() => void change((key) => api.installTools(key))} />
 {/snippet}
 
 {#snippet pairAction()}

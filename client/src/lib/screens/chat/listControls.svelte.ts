@@ -1,4 +1,3 @@
-import { settings } from "$lib/data/settings.svelte";
 import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
 import { backend } from "$lib/services/backend.svelte";
 import { ChatListEdits } from "./chatListEdits.svelte";
@@ -19,7 +18,7 @@ class ListControls {
 
   readonly organizable = $derived(
     this.agents
-      ? !!this.chat && !this.chat.historyUnavailable && !settings.lockedProject
+      ? !!this.chat && !this.chat.historyUnavailable && !this.chat.lockedProject
       : !panes.listChat.historyUnavailable,
   );
 

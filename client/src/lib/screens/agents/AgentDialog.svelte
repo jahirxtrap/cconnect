@@ -23,7 +23,7 @@
   import { backend } from "$lib/services/backend.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
@@ -140,7 +140,7 @@
     <Button onclick={() => void save()} enabled={valid && !saving}>{t("SAVE")}</Button>
   {/snippet}
 
-  <div class="flex w-full flex-col gap-2">
+  <div class={DIALOG_FORM_CLASS}>
     {#if agent?.description && !custom}
       <p class="text-body-md text-on-surface-variant">{agent.description}</p>
     {/if}

@@ -41,8 +41,11 @@ def _tool_opening(tool: Any) -> str:
     return " ".join(_PARAGRAPH_BREAK.split(text, 1)[0].split())
 
 
+_MODULE_NAMES = tuple(info.name for info in pkgutil.iter_modules(__path__))
+
+
 def _modules() -> list[Any]:
-    return [importlib.import_module(f"{__name__}.{info.name}") for info in pkgutil.iter_modules(__path__)]
+    return [importlib.import_module(f"{__name__}.{name}") for name in _MODULE_NAMES]
 
 
 def _definitions() -> dict[str, Definition]:

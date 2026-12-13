@@ -3,13 +3,12 @@ import { navigation } from "$lib/app/navigation.svelte";
 import { NAV_SCREENS } from "$lib/app/screens";
 import { chatListFor } from "$lib/data/chatList.svelte";
 import { projectLabel, projectNameOf, type SessionInfo } from "$lib/data/models";
-import { settings } from "$lib/data/settings.svelte";
 import { rankLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
 import { shortcuts } from "$lib/platform/shortcuts.svelte";
 import { panes } from "$lib/screens/chat/panes.svelte";
 import { SETTINGS_SECTIONS } from "$lib/screens/settings/sections";
-import { backend } from "$lib/services/backend.svelte";
+import { backend, openableIn } from "$lib/services/backend.svelte";
 import type { IconSource } from "$lib/ui/icons";
 
 export type CommandGroup = "action" | "screen" | "chat" | "project" | "settings";
@@ -32,8 +31,7 @@ export const collectCommands = (): Command[] => {
   const scopes = scope === "global" ? ["global" as const] : [scope, "global" as const];
   const list = chatListFor(backend.active);
   const projects = list?.projects ?? [];
-  const locked = settings.lockedProject;
-  const inScope = (projectKey: string | null | undefined) => !locked || projectKey === locked;
+  const inScope = (projectKey: string | null | undefined) => openableIn(backend.active, projectKey);
 
   const actions: Command[] = shortcuts.available(scopes).map((shortcut) => ({
     id: `action:${shortcut.id}`,

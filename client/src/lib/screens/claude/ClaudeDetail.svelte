@@ -117,7 +117,6 @@
   import { inPane } from "$lib/screens/chat/paneSurface";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import ProjectSelector from "$lib/screens/chat/ProjectSelector.svelte";
-  import { settings } from "$lib/data/settings.svelte";
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
   import { compareText, formatSeconds, joined, SEPARATOR } from "$lib/data/format";
   import { holdRefresh } from "$lib/data/inflight";
@@ -168,7 +167,7 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import AuthFields from "$lib/ui/AuthFields.svelte";
-  import { SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
+  import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
@@ -306,7 +305,7 @@
 
   const projectScoped = $derived(kind === "memories" || customKind !== null);
 
-  const activeProject = $derived(settings.lockedProject || project);
+  const activeProject = $derived(chat.lockedProject || project);
 
   const projectPath = $derived(
     chat.historyProjects.find((item) => item.projectKey === activeProject)?.path ?? chat.workingPath,
@@ -493,9 +492,13 @@
   const updateMarkets = async (names: string[], report: boolean) => {
     if (updatingMarkets || !names.length) return;
     updatingMarkets = true;
-    const results = await Promise.all(names.map((name) => claudeApi.marketplaceAction("update", name)));
-    const failed = results.find((result) => !result.ok);
-    if (report && failed) actionError = failed.message || t("CONNECTION_ERROR");
+    let failed: string | null = null;
+    for (const name of names) {
+      if (!report && busy) break;
+      const result = await claudeApi.marketplaceAction("update", name);
+      if (!result.ok) failed ??= result.message || t("CONNECTION_ERROR");
+    }
+    if (report && failed) actionError = failed;
     await reload();
     updatingMarkets = false;
   };
@@ -940,49 +943,45 @@
   {/if}
 
   {#snippet filters()}
-    {#if kind === "plugins"}
-      <div class={FILTER_ROW_CLASS}>
-        {#each pluginFilters as item (item.label)}
-          <SelectChip
-            label={item.label}
-            count={loaded ? item.count : null}
-            selected={sameFilter(item.filter, pluginFilter)}
-            onclick={() => (pluginFilter = item.filter)}
-          />
-        {/each}
-      </div>
-    {:else if kind === "mcp"}
-      <div class={FILTER_ROW_CLASS}>
-        {#each mcpFilters as item (item.source ?? "")}
-          <SelectChip
-            label={item.label}
-            count={loaded ? item.count : null}
-            selected={item.source === mcpFilter}
-            onclick={() => (mcpFilter = item.source)}
-          />
-        {/each}
-      </div>
-    {:else if kind === "hooks"}
-      <div class={FILTER_ROW_CLASS}>
-        {#each hookFilters as item (item.event ?? "")}
-          <SelectChip
-            label={item.label}
-            count={loaded ? item.count : null}
-            selected={item.event === hookFilter}
-            onclick={() => (hookFilter = item.event)}
-          />
-        {/each}
-      </div>
-    {:else if customKind}
-      <div class={FILTER_ROW_CLASS}>
-        {#each customFilters as item (item.source ?? "")}
-          <SelectChip
-            label={item.label}
-            count={loaded ? item.count : null}
-            selected={item.source === customFilter}
-            onclick={() => (customFilter = item.source)}
-          />
-        {/each}
+    {#if filterable}
+      <div use:hscrollbar={{ wheel: true }} class={FILTER_ROW_CLASS}>
+        {#if kind === "plugins"}
+          {#each pluginFilters as item (item.label)}
+            <SelectChip
+              label={item.label}
+              count={loaded ? item.count : null}
+              selected={sameFilter(item.filter, pluginFilter)}
+              onclick={() => (pluginFilter = item.filter)}
+            />
+          {/each}
+        {:else if kind === "mcp"}
+          {#each mcpFilters as item (item.source ?? "")}
+            <SelectChip
+              label={item.label}
+              count={loaded ? item.count : null}
+              selected={item.source === mcpFilter}
+              onclick={() => (mcpFilter = item.source)}
+            />
+          {/each}
+        {:else if kind === "hooks"}
+          {#each hookFilters as item (item.event ?? "")}
+            <SelectChip
+              label={item.label}
+              count={loaded ? item.count : null}
+              selected={item.event === hookFilter}
+              onclick={() => (hookFilter = item.event)}
+            />
+          {/each}
+        {:else if customKind}
+          {#each customFilters as item (item.source ?? "")}
+            <SelectChip
+              label={item.label}
+              count={loaded ? item.count : null}
+              selected={item.source === customFilter}
+              onclick={() => (customFilter = item.source)}
+            />
+          {/each}
+        {/if}
       </div>
     {/if}
   {/snippet}
@@ -1547,7 +1546,12 @@
 
 {#if catalogSource}
   {@const source = catalogSource}
-  <CompactDialog title={catalogTitle(source)} onDismiss={() => (catalogSource = null)} fullHeight>
+  <CompactDialog
+    title={catalogTitle(source)}
+    onDismiss={() => (catalogSource = null)}
+    fullHeight
+    loading={source.kind !== "chats" && !catalog && catalogLoading}
+  >
     {#snippet titleTrailing()}
       {#if source.kind !== "chats"}
         <TooltipIconButton
@@ -1633,11 +1637,7 @@
         <EmptyState text={t(extensions?.chatMods.length ? "NO_RESULTS" : "CHAT_MODS_EMPTY")} class="h-full" />
       {/each}
     {:else if !catalog}
-      {#if catalogLoading}
-        <CenteredProgress class="h-full" />
-      {:else}
-        <EmptyState text={t(serverStatus.unavailable ? "SERVER_UNAVAILABLE" : "CONNECTION_ERROR")} class="h-full" />
-      {/if}
+      <EmptyState text={t(serverStatus.unavailable ? "SERVER_UNAVAILABLE" : "CONNECTION_ERROR")} class="h-full" />
     {:else}
       {#each filteredCatalog as entry (`${entry.marketplace}/${entry.name}`)}
         <ListRow

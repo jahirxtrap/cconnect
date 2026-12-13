@@ -373,7 +373,12 @@
   {/if}
 {/snippet}
 
-<div class="w-full" style="padding-top: {top}; padding-bottom: {bottom}">
+<div
+  data-row={nested ? message.id : undefined}
+  data-tool={nested ? message.toolUseId : undefined}
+  class="w-full"
+  style="padding-top: {top}; padding-bottom: {bottom}"
+>
   {#if message.role === "user"}
     {@const props = { text: userContent(message, server()).body, origin: { kind: "composer" }, isExpanded: false }}
     {#if mods?.state.surface}

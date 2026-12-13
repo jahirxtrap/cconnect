@@ -20,6 +20,7 @@
     running?: Running;
     status?: HeadStatus | null;
     expanded?: boolean;
+    expandable?: boolean;
     tone?: HeadTone;
     onclick?: (() => void) | null;
   }
@@ -36,6 +37,7 @@
     running = false,
     status = null,
     expanded = false,
+    expandable = true,
     tone = "process",
     onclick = null,
   }: Props = $props();
@@ -86,7 +88,7 @@
       aria-label={t(mark.label)}
     />
   {/if}
-  {#if !labelOnly}
+  {#if !labelOnly && expandable}
     {#if expanded}
       <ChevronDown class="{GLYPH} text-faint" />
     {:else}

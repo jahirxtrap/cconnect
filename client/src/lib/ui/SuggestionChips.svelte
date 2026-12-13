@@ -36,6 +36,7 @@
     {@const off = !onSelect || (item.mode === "send" && !onSelect.sends)}
     <button
       type="button"
+      data-suggestion={item.text}
       aria-disabled={off}
       onclick={() => !off && onSelect?.pick(item)}
       oncontextmenu={(event) => openMenu(event, item)}

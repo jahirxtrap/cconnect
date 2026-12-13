@@ -54,6 +54,7 @@
     messages: ChatMessage[];
     pendingToolIds: string[];
     backgroundTasks: BackgroundTask[];
+    onSeekTask: (task: BackgroundTask) => void;
     streaming: boolean;
     busy: boolean;
     compacting: boolean;
@@ -94,6 +95,7 @@
     messages,
     pendingToolIds,
     backgroundTasks,
+    onSeekTask,
     streaming,
     busy,
     compacting,
@@ -286,7 +288,7 @@
   const runOf = $derived(new Map(runs.flatMap((run) => run.members.map((id) => [id, run] as const))));
 
   const activeRun = $derived.by(() => {
-    const run = streaming ? runs.at(-1) : undefined;
+    const run = streaming && tail === null ? runs.at(-1) : undefined;
     if (!run) return null;
     const last = visible.findLastIndex((item) => item.id === run.members.at(-1));
     return visible.slice(last + 1).every((item) => item.role === "working" || item.role === "thinking") ? run.id : null;
@@ -375,7 +377,7 @@
     return run && groupHides(run, id) ? run.anchor : id;
   };
 
-  export const reveal = async (target: number, part: string | null = null, open = false) => {
+  export const reveal = async (target: number, part: string | null = null, open = false, call: string | null = null) => {
     const id = shownRowOf(target);
     const run = runOf.get(target);
     if (open) expansion.set(run?.anchor === id ? run.id : id, true);
@@ -383,9 +385,20 @@
     const index = visible.findIndex((item) => item.id === id);
     const row = index < 0 ? null : rowOf(visible[index]);
     if (!scroller || !row) return;
+    const member =
+      (call ? row.querySelector(`[data-tool="${CSS.escape(call)}"]`) : null) ??
+      (id === target ? null : row.querySelector(`[data-row="${target}"]`));
+    if (member) {
+      scroller.bringToTop(member, row.querySelector("[data-block-head]")?.getBoundingClientRect().height ?? 0);
+      return;
+    }
     const text = textOf(row);
-    const range = (part === null ? null : partIn(index, row, part)) ?? (text && rangeOver(text));
-    scroller.bringToTop(bodyOf(row));
+    const range = part === null ? text && rangeOver(text) : partIn(index, row, part);
+    const chip =
+      range || part === null
+        ? null
+        : [...row.querySelectorAll<HTMLElement>("[data-suggestion]")].find((node) => node.dataset.suggestion === part);
+    scroller.bringToTop(chip ?? bodyOf(row));
     if (!range) return;
     if (!scroller.inView(range)) scroller.bringToTop(range);
     selectRange(range);
@@ -605,6 +618,7 @@
       >
         <WaitingBlock
           tasks={backgroundTasks}
+          onSeek={onSeekTask}
           expanded={expansion.isOpen(WAITING)}
           onToggle={() => void scroller?.grow(() => expansion.set(WAITING, !expansion.isOpen(WAITING)))}
         />

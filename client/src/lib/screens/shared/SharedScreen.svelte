@@ -35,7 +35,7 @@
   import { transfers } from "$lib/data/transfers.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
-  import { backend } from "$lib/services/backend.svelte";
+  import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
   import {
     archiveFileUrl,
     downloadUrl,
@@ -232,7 +232,7 @@
         .map((item) => item.projectKey),
     ),
   );
-  const ceiling = $derived(settings.lockedProject);
+  const ceiling = $derived(lockedProjectOf(backend.active));
 
   const entryLabel = (path: string, name: string) =>
     projectKeys.has(path) ? projectNameOf(projects, path) : name;

@@ -10,7 +10,6 @@
   import { systemApi, type DirListing } from "$lib/services/systemApi";
   import Button from "./Button.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
-  import CenteredProgress from "./CenteredProgress.svelte";
   import EmptyState from "./EmptyState.svelte";
   import { fileIcon } from "./fileIcons";
   import CompactDialog from "./CompactDialog.svelte";
@@ -60,7 +59,7 @@
   const target = $derived(mode === "file" ? picked : (listing?.path ?? null));
 </script>
 
-<CompactDialog title={t("CHOOSE")} subtitle={listing?.path ?? ""} {onDismiss} fullHeight>
+<CompactDialog title={t("CHOOSE")} subtitle={listing?.path ?? ""} {onDismiss} fullHeight loading={loading && !listing}>
   {#snippet titleTrailing()}
     {#if onUpload}
       <TooltipIconButton label={t("DEVICE_APK_LOCAL")} onclick={() => uploadInput?.click()}>
@@ -78,9 +77,7 @@
     <Button onclick={() => target && onConfirm(target)} enabled={!!target}>{t("CHOOSE")}</Button>
   {/snippet}
   <div class="flex min-h-full flex-col">
-    {#if loading && !listing}
-      <CenteredProgress class="flex-1" />
-    {:else if listing}
+    {#if listing}
       {@const up = listing.parent}
       {#if up}
         <Pressable onclick={() => void open(up)} class="flex items-center gap-2 rounded-item px-2 py-2">
