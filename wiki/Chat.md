@@ -59,7 +59,7 @@ the system's menu.
 
 Links and the files you mention with `@` show as links inside your own messages
 too, with the file's icon. An external link asks before it opens, in the chat, in
-mods and in the terminal; **External link confirmation** in the Client settings
+mods and in the terminal; **External link confirmation** in the Interface settings
 turns that off.
 
 A file the app saves for you — a capture, a note, a drawing, a screenshot, an
@@ -69,7 +69,7 @@ up in the transfers panel, and a tap there opens the file; on the desktop
 **Show in folder** reveals a download where it was saved.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
-select — with the voices the system ships. **Read aloud** in the Client settings
+select — with the voices the system ships. **Read aloud** in the Device settings
 picks the voice and the speed, and can read the last reply by itself when the
 work is done, always or only while the app is in the background.
 
@@ -92,7 +92,8 @@ background between turns. **Sessions** in the Server settings chooses how many
 chats and ACP agents may keep one at once and how long each waits after the last
 device closes it, and you can close it yourself from the chat's header. Whatever
 runs in the background is listed under **Running** in that header, each task
-with a button to stop it. A `/loop` or a scheduled task keeps the session open
+with a button to stop it, and while Claude waits on that work the chat shows
+**Waiting** with the tasks it waits for. A `/loop` or a scheduled task keeps the session open
 too, even with the app closed, and what it asks Claude shows in the chat as
 **Scheduled message**.
 
@@ -108,7 +109,7 @@ confirm first. A chat's model, effort, Ultracode and permission mode follow it
 on every device that has it open, and the context ring shows where the chat
 compacts. Each device can choose how much of a turn it shows, including a
 **simple mode** that folds thinking, tool detail and file changes into a single
-working block. **Elapsed time**, in Settings → Client, adds to the status under
+working block. **Elapsed time**, in Settings → Interface, adds to the status under
 the chat's title how long it has been working.
 
 **Code mode**, in Settings → Generation, has Claude write a short program that
@@ -116,7 +117,7 @@ calls its tools, MCP ones included, instead of calling them one by one. Each
 program shows as a **Script** row with the work it did inside, and its first row
 is what Claude said the program does. Not every model supports it.
 
-**Open chats in** Settings → Client chooses between the app's view and
+**Open chats in** Settings → Interface chooses between **CConnect** and
 **Terminal**, where each chat tab runs Claude Code itself in a terminal on the
 server, with CConnect's tools and your instructions. The chat keeps its model,
 effort, permission mode and account: what you change in the toolbar applies when

@@ -5,7 +5,10 @@ CPU, GPU and memory as live graphs (VRAM and temperature included when
 there's an NVIDIA card), storage per disk, and a device card — OS with its
 brand icon, hostname, uptime, CPU/GPU models. If the machine runs on a battery —
 a laptop, or a phone hosting the backend — its charge shows there too, with the
-time left when the system reports it. Switch between resources, processes,
+time left when the system reports it. When the system warns that the battery
+is low or critical, the app paints its edges orange or red and notifies you;
+**Notifications** in the Device settings can also tell you when the server is
+unplugged. Switch between resources, processes,
 server and network, change servers right from the top bar, and **restart the
 backend remotely** — one confirmation, the server relaunches itself and the app
 reconnects on its own.
@@ -68,7 +71,7 @@ the page.
 
 This device's browser has an ad blocker built in and on by default; the shield
 inside the address bar turns it off for a site. **Clear site data** and **Clear
-browsing data** are under ⋮. **Browser** in the Client settings picks the
+browsing data** are under ⋮. **Browser** in the Device settings picks the
 blocking lists, sets a proxy and clears the browsing data.
 
 Claude reaches the server side through tools to open a page, read it and take a
@@ -82,7 +85,9 @@ A terminal opens beside the chat and in its folder, in a panel you can drag as
 wide as you need:
 shells on the machine running the backend, each in its own tab, and the SSH hosts
 you saved. They run on the server rather than in the app, so closing it — or
-opening the same backend from your phone — finds them where you left them.
+opening the same backend from your phone — finds them where you left them. A terminal open on several devices takes the
+size of the one you used last, and **Search** in its ⋮ menu, or `Ctrl Shift F`,
+finds text in its output.
 
 Getting in takes the key the server prints on every start (`SECURITY_KEY`,
 replaced with `cconnect key --rotate`). It is the only gate, so

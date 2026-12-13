@@ -1,6 +1,6 @@
 ## Themes and packs
 
-**Theme** in the Client settings picks a light theme, a dark theme and the
+**Theme** in the Personalization settings picks a light theme, a dark theme and the
 terminal colours apart — CConnect's own and three dozen more, from Claude and
 GitHub to Dracula, Nord and the colours of Windows, macOS and Ubuntu — and **Appearance** chooses between them or follows
 the system. The accent colour can come from the theme, **Font** sets the
@@ -30,8 +30,8 @@ here, and on desktop the local server is started, restarted or stopped from the
 same place.
 
 On Windows and Linux the desktop app has its own title bar: back and forward, a
-search for chats, screens and actions (`Ctrl K`), the transfers in progress, the
-app update when there is one, **Always on top**, and the window buttons. On
+search for chats, screens and actions (`Ctrl K`), the server's battery when it runs on one,
+the transfers in progress, the app update when there is one, **Always on top**, and the window buttons. On
 Windows a right click on it, or `Alt Space`, opens the window menu, and hovering
 the maximize button shows the snap layouts. On macOS the window keeps the system's
 own title bar, and the transfers show in a floating panel as on the web.
