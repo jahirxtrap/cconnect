@@ -23,6 +23,7 @@ import org.json.JSONObject
 private const val CHANNEL_ID = "cconnect.chat"
 private const val PING_SECONDS = 20L
 private const val REOPEN_WINDOW_MS = PING_SECONDS * 2 * 1000
+private const val NORMAL_CLOSURE = 1000
 private const val QUEUE_LIMIT = 2000
 private const val BATCH_LIMIT = 200
 private const val ACTIVITY = "activity"
@@ -149,7 +150,8 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
           if (!awake) watch(id, text)
           emit(id, "message", text)
         }
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+          webSocket.close(NORMAL_CLOSURE, null)
           if (sockets[id] !== webSocket) return
           emit(id, "close", reason)
         }
