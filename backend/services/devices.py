@@ -17,7 +17,7 @@ from typing import Any, Callable, NamedTuple, Optional, Protocol
 import psutil
 from loguru import logger
 
-from core import process_tree
+from core import paths, process_tree
 from core.db import Session
 from core.models import Device
 from core.packages import NO_WINDOW
@@ -544,6 +544,7 @@ class DevicesHub:
         self._describing: dict[str, asyncio.Task] = {}
         self._naming: dict[str, asyncio.Task] = {}
         self._avds: dict[str, str] = {}
+        self._sizes: dict[str, tuple[Optional[str], int]] = {}
         self._named: set[str] = set()
         self._launched: list[str] = []
         self._services: list[dict] = []
@@ -763,6 +764,13 @@ class DevicesHub:
     def _emulators(self) -> list[dict]:
         return avds() if device_tools.emulator_path() else []
 
+    def _size(self, name: str, serial: Optional[str]) -> int:
+        known = self._sizes.get(name)
+        if known is None or known[0] != serial:
+            known = (serial, paths.tree_size(avd_home() / f"{name}.avd"))
+            self._sizes[name] = known
+        return known[1]
+
     def _labels(self, emulators: list[dict]) -> dict[str, str]:
         return {item["name"]: item["label"] for item in emulators}
 
@@ -781,6 +789,7 @@ class DevicesHub:
         devices += [row for source in self._sources for row in source.rows()]
         devices = [{**device, "working_chats": claims.holders(DEVICE, device["serial"])} for device in devices]
         listed = {device["saved"] for device in devices if device["saved"]}
+        self._sizes = {name: known for name, known in self._sizes.items() if name in labels}
         return {
             "type": "state",
             "tools": {**device_tools.status(), "installing": self._installing},
@@ -790,7 +799,10 @@ class DevicesHub:
             "scanning": not self._listed.is_set(),
             "devices": devices,
             "saved": [{**entry, "address": self.address_for(entry), "connected": entry["id"] in listed} for entry in self._saved],
-            "emulators": [{**item, "serial": running.get(item["name"])} for item in emulators],
+            "emulators": [
+                {**item, "serial": running.get(item["name"]), "size": self._size(item["name"], running.get(item["name"]))}
+                for item in emulators
+            ],
             "creating": self._creating,
             "pairing": {key: value for key, value in self._pairing.items() if key != "password"} if self._pairing else None,
         }

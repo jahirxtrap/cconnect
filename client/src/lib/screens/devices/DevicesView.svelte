@@ -335,7 +335,12 @@
   const savedSubtitle = (entry: SavedDevice) => joined(entry.model, deviceKindText(savedKind(entry)), t("DEVICE_DISCONNECTED"));
 
   const emulatorSubtitle = (emulator: EmulatorInfo) =>
-    joined(emulator.device, emulator.api !== null && t("DEVICE_API", emulator.api), emulatorCopyText(emulator));
+    joined(
+      emulator.device,
+      emulator.api !== null && t("DEVICE_API", emulator.api),
+      emulator.size !== null && formatSize(emulator.size),
+      emulatorCopyText(emulator),
+    );
 </script>
 
 {#snippet headerActions()}

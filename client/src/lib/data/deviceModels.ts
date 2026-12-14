@@ -67,6 +67,7 @@ export interface EmulatorInfo {
   serial: string | null;
   copyOf: string | null;
   temporary: boolean;
+  size: number | null;
 }
 
 export type CreationStage = "emulator" | "image" | "unpack" | "create";
@@ -202,6 +203,7 @@ const toEmulator = (raw: Wire): EmulatorInfo => ({
   serial: text(raw, "serial"),
   copyOf: text(raw, "copy_of"),
   temporary: flag(raw, "temporary"),
+  size: number(raw, "size"),
 });
 
 const CREATION_STAGES: CreationStage[] = ["emulator", "image", "unpack", "create"];

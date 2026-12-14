@@ -11,12 +11,16 @@ export const HEAD_TONES: Record<HeadTone, { icon: string; label: string; preview
   warning: { icon: "text-orange", label: "text-orange", preview: "text-on-surface-variant" },
 };
 
-export type HeadStatus = "failed" | "stopped";
+export type HeadStatus = "failed" | "partial" | "stopped";
 
 export const HEAD_STATUS: Record<HeadStatus, { icon: IconSource; color: string; label: string }> = {
   failed: { icon: X, color: "text-red", label: "TOOL_FAILED" },
+  partial: { icon: X, color: "text-orange", label: "TOOL_FAILED" },
   stopped: { icon: TriangleAlert, color: "text-orange", label: "INTERRUPTED" },
 };
 
 export const headStatusOf = (failed: boolean, blockedBy: string | null = null): HeadStatus | null =>
   blockedBy ? "stopped" : failed ? "failed" : null;
+
+export const groupStatusOf = (failed: number, total: number): HeadStatus | null =>
+  failed === 0 ? null : failed === total ? "failed" : "partial";

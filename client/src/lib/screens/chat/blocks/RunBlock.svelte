@@ -6,6 +6,7 @@
   import type { Running } from "../activityLook";
   import { currentStep, rowRunning, runningIn, runSummary, type ToolRun } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
+  import { groupStatusOf } from "./headTones";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
   import { provideRowExpansion, rowExpansion } from "./rowExpansion";
@@ -53,7 +54,7 @@
   const timings = timingsShown();
   const runningRow = $derived(rowRunning(pendingIds, backgroundIds, active));
 
-  const failed = $derived(run.calls.some((call) => call.toolFailed));
+  const status = $derived(groupStatusOf(run.calls.filter((call) => call.toolFailed).length, run.calls.length));
 
   const script = $derived.by((): ChatMessage | null => {
     if (run.kind !== "scripts") return null;
@@ -85,7 +86,7 @@
     preview={(!expanded && run.kind === "steps" && running && currentStep(active ? run.rows : run.rows.filter((row) => runningIn([row], pendingIds, backgroundIds)))) || runSummary(run, timings())}
     icon={run.kind === "agents" ? undefined : toolIcon("Script", false)}
     leading={run.kind === "agents" ? agentLogo : undefined}
-    status={failed ? "failed" : null}
+    {status}
     {running}
     {expanded}
     {onToggle}

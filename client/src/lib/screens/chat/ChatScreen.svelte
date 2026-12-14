@@ -10,7 +10,7 @@
   import { serverStatus, type CompatNotice } from "$lib/data/serverStatus.svelte";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { isMobile } from "$lib/platform";
+  import { isMobile, isTauri } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
@@ -151,7 +151,8 @@
 
   const notices = $derived(serverStatus.notices.filter((notice) => !dismissed.includes(notice)));
 
-  const updatesHere = (notice: CompatNotice) => notice === "update_available" && !isMobile;
+  const updatesHere = (notice: CompatNotice) =>
+    !isMobile && (notice === "update_available" || (notice === "app_outdated" && isTauri && appUpdate.available));
 
   const dismissNotice = (notice: CompatNotice) => {
     if (notice === "update_available") serverStatus.skipRelease();

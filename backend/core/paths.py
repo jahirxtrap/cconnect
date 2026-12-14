@@ -5,6 +5,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -115,7 +116,12 @@ def remove_tree(target: Path) -> bool:
 
 
 def tree_size(target: Path) -> int:
-    return sum(item.stat().st_size for item in target.rglob("*") if item.is_file())
+    total = 0
+    for folder, _, files in os.walk(target):
+        for name in files:
+            with suppress(OSError):
+                total += os.stat(os.path.join(folder, name)).st_size
+    return total
 
 
 OWNED_DIRS = (
