@@ -2,6 +2,7 @@ import { tick, untrack } from "svelte";
 import type { ApiRetry } from "$lib/data/apiRetry";
 import { chatListFor, holdChatList } from "$lib/data/chatList.svelte";
 import { formatTokens, joined } from "$lib/data/format";
+import { pendingForks, type PendingFork } from "$lib/data/pendingForks.svelte";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 import {
@@ -166,7 +167,7 @@ interface SideChat {
   streaming: boolean;
 }
 import { i18n, t } from "$lib/i18n/index.svelte";
-import { undoNotice } from "$lib/ui/undoNotice.svelte";
+import { floatNotice } from "$lib/ui/floatNotice.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
@@ -209,7 +210,6 @@ const DEFAULTS = {
 
 const HISTORY_PAGE = 100;
 const COMPACT_COMMAND = "/compact";
-const SESSION_START = "SessionStart";
 
 const withoutLiveCompact = (items: ChatMessage[]) =>
   items.filter((item) => !(item.role === "compact" && item.sourceIndex < 0));
@@ -249,6 +249,13 @@ export type Attachment =
   | (AttachmentBase & { path: string; file?: undefined });
 
 export type ComposerElement = PickedElement & { id: number };
+
+export interface ForkOutcome {
+  session: SessionInfo | null;
+  status: number;
+}
+
+const NOT_FOUND = 404;
 
 export interface ListedEntry {
   activity: string | null;
@@ -389,6 +396,7 @@ export class ChatState {
 
   #chosenProject = $state<Chosen<string | null> | null>(null);
   viewOnly = $state.raw<TrashedSession | null>(null);
+  forkPending = $state.raw<PendingFork | null>(null);
   pendingCategoryId: string | null = null;
   draft = $state("");
 
@@ -581,7 +589,7 @@ export class ChatState {
   readonly claude = createClaudeApi(this.#http, () => this.environment);
   readonly shared = createSharedApi(this.#http);
   #socket = new ChatSocket(
-    (side, parent, event, at) => this.#onEvent(side, parent, event, at),
+    (side, parent, event, at, before) => this.#onEvent(side, parent, event, at, before),
     () => this.environment,
     () => (this.agent ? this.agentName : ""),
     () => notifier.activate(this),
@@ -596,6 +604,7 @@ export class ChatState {
   #nextId = 1;
   #assistantId: number | null = null;
   #eventAt = Date.now();
+  #eventBefore: string | null = null;
   #held: ChatMessage[] = [];
   #thinkingId: number | null = null;
   #thinkingTokens: number | null = null;
@@ -628,7 +637,9 @@ export class ChatState {
   constructor(context: ChatContext) {
     this.agent = context.agent ?? null;
     this.environmentId = context.environmentId;
-    const opens = !context.sessionId || this.opens(this.agent ? projectKeyOf(context.cwd ?? "") : context.projectKey);
+    this.forkPending = pendingForks.of(context.sessionId);
+    const opens =
+      !this.forkPending && (!context.sessionId || this.opens(this.agent ? projectKeyOf(context.cwd ?? "") : context.projectKey));
     this.sessionId = opens ? context.sessionId : null;
     this.projectKey = opens ? context.projectKey : null;
     this.sessionColor = opens ? (context.color ?? null) : null;
@@ -1312,6 +1323,7 @@ export class ChatState {
     this.#loads++;
     this.#endSwitch();
     this.viewOnly = null;
+    this.forkPending = null;
     this.pendingCategoryId = null;
     this.sessionId = null;
     this.projectKey = null;
@@ -1331,7 +1343,11 @@ export class ChatState {
   }
 
   openSession(session: SessionInfo) {
-    if (this.opens(session.projectKey)) void this.#openSession(session);
+    const fork = pendingForks.of(session.sessionId);
+    if (fork) {
+      if (this.sessionId !== null || this.viewOnly) this.newSession();
+      this.forkPending = fork;
+    } else if (this.opens(session.projectKey)) void this.#openSession(session);
   }
 
   startAgentSession(cwd: string) {
@@ -1407,6 +1423,7 @@ export class ChatState {
     this.#socket.resetResume();
     this.#freeze();
     this.viewOnly = null;
+    this.forkPending = null;
     this.pendingCategoryId = null;
     if (session.sessionId !== this.sessionId) {
       this.#beginSwitch();
@@ -1643,30 +1660,20 @@ export class ChatState {
     return done;
   }
 
-  async fork(session: SessionInfo, upTo: string | null = null): Promise<SessionInfo | null> {
-    if (!session.projectKey) return null;
-    const title = t("CHAT_FORK_TITLE", sessionLabel(session));
-    const sessionId = await this.#sessions.fork(session.sessionId, session.projectKey, upTo, title);
-    if (!sessionId) return null;
-    return { ...session, sessionId, title, lastActive: null, activity: null, resident: false, rewind: null };
+  async fork(session: SessionInfo, title: string, upTo: string | null = null): Promise<ForkOutcome> {
+    if (!session.projectKey) return { session: null, status: NOT_FOUND };
+    const result = await this.#sessions.fork(session.sessionId, session.projectKey, upTo, title);
+    const sessionId = result.data?.session_id;
+    if (!result.ok || !sessionId) return { session: null, status: result.status };
+    return {
+      session: { ...session, sessionId, title, lastActive: Date.now() / MILLIS_PER_SECOND, activity: null, resident: false, rewind: null },
+      status: result.status,
+    };
   }
 
-  forkAt(point: RewindPoint): Promise<SessionInfo | null> {
-    return this.#forkCurrent(point.rewindId);
-  }
-
-  forkReply(reply: ChatMessage): Promise<SessionInfo | null> {
-    return this.#forkCurrent(reply.uuid);
-  }
-
-  async #forkCurrent(upTo: string | null): Promise<SessionInfo | null> {
+  forkSource(): SessionInfo | null {
     const sessionId = this.sessionId;
-    if (!sessionId || this.rewindBusy) return null;
-    const current = this.listed ?? sessionInfo({ sessionId, projectKey: this.#projectKey(), path: this.cwd });
-    this.rewindBusy = true;
-    const forked = await this.fork(current, upTo);
-    this.rewindBusy = false;
-    return forked;
+    return sessionId ? (this.listed ?? sessionInfo({ sessionId, projectKey: this.#projectKey(), path: this.cwd })) : null;
   }
 
   #askedHere = false;
@@ -1761,7 +1768,7 @@ export class ChatState {
   async answerLoweredCompact(window: number | null) {
     this.compactNoticeAnswered = true;
     await this.#settings.update({ compact_notice_answered: true, ...(window !== null ? { auto_compact_window: window } : {}) });
-    if (window !== null) undoNotice.offer(t("COMPACT_KEPT", formatTokens(window)), () => this.#settings.update({ auto_compact_window: null }));
+    if (window !== null) floatNotice.undoable(t("COMPACT_KEPT", formatTokens(window)), () => this.#settings.update({ auto_compact_window: null }));
   }
 
   setEffort(effort: string) {
@@ -2248,7 +2255,14 @@ export class ChatState {
   }
 
   #append(item: ChatMessage) {
-    this.messages = [...this.messages, ...this.#takeHeld(), item];
+    const above =
+      this.#eventBefore !== null && this.#eventBefore === this.#optimisticChipId
+        ? this.messages.findIndex((row) => row.id === this.#optimisticMessageId)
+        : -1;
+    this.messages =
+      above < 0
+        ? [...this.messages, ...this.#takeHeld(), item]
+        : [...this.messages.slice(0, above), item, ...this.messages.slice(above)];
     this.#capFromTail(MESSAGE_TAIL_CAP);
   }
 
@@ -2881,7 +2895,16 @@ export class ChatState {
     this.#thinkingMs = null;
   }
 
-  #onEvent(side: boolean, parent: string | null, event: ServerEvent, at = Date.now()) {
+  #onEvent(side: boolean, parent: string | null, event: ServerEvent, at = Date.now(), before: string | null = null) {
+    this.#eventBefore = before;
+    try {
+      this.#handleEvent(side, parent, event, at);
+    } finally {
+      this.#eventBefore = null;
+    }
+  }
+
+  #handleEvent(side: boolean, parent: string | null, event: ServerEvent, at: number) {
     this.#eventAt = at;
     if (side) {
       this.#onSideEvent(event);
@@ -3164,14 +3187,10 @@ export class ChatState {
         }
         break;
       }
-      case "hook": {
+      case "hook":
         this.#breakStream();
-        const row = this.#fromEvent("hook", hookFields(event));
-        const opener = this.messages.at(-1);
-        if (event.event === SESSION_START && opener?.role === "user") this.messages = [...this.messages.slice(0, -1), row, opener];
-        else this.#append(row);
+        this.#append(this.#fromEvent("hook", hookFields(event)));
         break;
-      }
       case "tool_use":
         this.#breakStream();
         this.#append(this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms }));

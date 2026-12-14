@@ -16,7 +16,7 @@
   import { formatTokens, joined } from "$lib/data/format";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
-  import { isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
+  import { FORKING_ACTIVITY, isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
   import { SHELL_MARK } from "$lib/data/shellPrompt";
   import { userContent } from "$lib/data/userContent";
@@ -51,6 +51,7 @@
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import { activityLook, type StatusLook } from "./activityLook";
   import { WorkClock } from "./workClock.svelte";
+  import { startFork } from "./forkFlow";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ModBand from "$lib/screens/mods/ModBand.svelte";
@@ -170,7 +171,7 @@
   };
 
   $effect(() => {
-    opening = chat.transcriptLoading;
+    opening = chat.transcriptLoading || chat.forkPending !== null;
   });
 
   $effect(() => {
@@ -373,6 +374,7 @@
 
   const status = $derived.by((): StatusLook => {
     if (chat.viewOnly) return { dot: "bg-gray", spinner: false, text: t("TRASH") };
+    if (chat.forkPending) return activityLook(FORKING_ACTIVITY, "");
     if (chat.link !== "connected") {
       const look = LINK_LOOKS[chat.link];
       return { dot: look.dot, spinner: look.spinner, text: t(look.text) };
@@ -745,7 +747,7 @@
     {/if}
   </div>
 
-  {#if !chat.viewOnly}
+  {#if !chat.viewOnly && !chat.forkPending}
     <div class="relative z-30 shrink-0" bind:clientHeight={composerHeight}>
       {#snippet band()}
         {#if chat.agent}
@@ -902,10 +904,9 @@
     text={t("FORK_CONFIRM_HERE")}
     confirmLabel={t("CHAT_FORK")}
     onConfirm={() => {
-      void chat.forkReply(reply).then((forked) => {
-        if (forked) panes.openSession(forked, pane);
-      });
       forkingReply = null;
+      const source = chat.forkSource();
+      if (source) void startFork(chat, source, reply.uuid, (session) => panes.openSession(session, pane));
     }}
     onDismiss={() => (forkingReply = null)}
   />
@@ -929,13 +930,17 @@
       })}
     onFork={() => {
       const point = chat.rewindTarget;
-      if (!point) return;
-      void chat.forkAt(point).then((forked) => {
-        if (!forked) return;
-        chat.dismissRewind();
-        rewindOpen = false;
-        tabs.stateFor(panes.openSession(forked, pane)).restoreComposer(point.text);
-      });
+      const source = chat.forkSource();
+      if (!point || !source) return;
+      chat.dismissRewind();
+      rewindOpen = false;
+      void startFork(
+        chat,
+        source,
+        point.rewindId,
+        (session) => panes.openSession(session, pane),
+        (forked) => forked.restoreComposer(point.text),
+      );
     }}
     onDismiss={() => {
       chat.dismissRewind();

@@ -8,7 +8,7 @@
   import HeadVeil from "./HeadVeil.svelte";
   import type { Running } from "../activityLook";
   import type { HeadStatus, HeadTone } from "./headTones";
-  import { provideStickyHeads, stickyHeads } from "./stickyHeads";
+  import { collapseInPlace, provideStickyHeads, stickyHeads } from "./stickyHeads";
 
   interface Props {
     label: string;
@@ -50,32 +50,46 @@
     children,
   }: Props = $props();
 
-  const sticky = stickyHeads();
-  provideStickyHeads(false);
+  const STICKY_Z = 20;
 
   const nested = insideCard();
   provideCardFrame();
 
-  const headClass = sticky ? "group/head sticky top-0 z-20 bg-card data-[stuck]:shadow-sm" : "";
+  const fill = nested ? "bg-surface-nested" : "bg-card";
+  const above = stickyHeads();
+  const fills = above ? [...above, fill] : null;
+  const level = above ? above.length : null;
+  provideStickyHeads(fills);
+
+  const headStyle = level === null ? undefined : `top: calc(var(--chat-head) * ${level}); z-index: ${STICKY_Z - level}`;
 
   let localExpanded = $state(false);
 
   const isExpanded = $derived(expanded ?? localExpanded);
-  const opaqueHead = $derived(sticky && isExpanded && windowBackdrop.shown);
+  const backed = $derived(level !== null && isExpanded && (level > 0 || windowBackdrop.shown));
+  const headClass = $derived(level === null ? "" : `group/head sticky ${fill} ${backed ? "" : "data-[stuck]:shadow-sm"}`);
 
   const summary = $derived(isExpanded && label && !previewOpen ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 
+  const inPlace = collapseInPlace();
+  let block = $state<HTMLDivElement | null>(null);
+
+  const flip = () => {
+    if (onToggle) onToggle();
+    else localExpanded = !localExpanded;
+  };
+
   const toggle = () => {
     if (onOpen) onOpen();
-    else if (onToggle) onToggle();
-    else localExpanded = !localExpanded;
+    else if (isExpanded && inPlace && block) void inPlace(block, flip);
+    else flip();
   };
 </script>
 
-<div data-block class="mx-(--page-inset) overflow-clip rounded-panel {nested ? 'bg-surface-nested' : 'bg-card'}">
-  <div use:gridHeight data-block-head class={headClass}>
-    {#if opaqueHead}
-      <HeadVeil tint={nested ? "bg-surface-nested" : "bg-card"} />
+<div bind:this={block} data-block class="mx-(--page-inset) overflow-clip rounded-panel {fill}">
+  <div use:gridHeight data-block-head class={headClass} style={headStyle}>
+    {#if backed && fills}
+      <HeadVeil {fills} />
     {/if}
     <CollapsibleHead
       {label}
@@ -91,6 +105,7 @@
       {tone}
       expanded={isExpanded}
       expandable={!onOpen}
+      rounded={backed}
       onclick={toggle}
     />
   </div>

@@ -7,7 +7,7 @@
   import { LOAD_MORE_PX } from "$lib/ui/paging";
   import { scrollbarWidth, viewportScrollbar } from "$lib/ui/scrollbar";
   import type { BlockExpansion } from "./blockExpansion.svelte";
-  import { provideStickyHeads } from "./blocks/stickyHeads";
+  import { provideCollapseInPlace, provideStickyHeads } from "./blocks/stickyHeads";
 
   interface Props {
     follow?: boolean;
@@ -56,7 +56,7 @@
   let pinned: HTMLElement | null = null;
   let stuck: HTMLElement | null = null;
 
-  provideStickyHeads(true);
+  provideStickyHeads([]);
 
   const endOf = () => (container ? container.scrollHeight - container.clientHeight : 0);
 
@@ -146,6 +146,25 @@
     return found;
   };
 
+  const deepestHead = (block: HTMLElement, edge: number): HTMLElement | null => {
+    let owner = block;
+    let head = owner.querySelector<HTMLElement>(":scope > [data-block-head]");
+    let line = edge + (head?.offsetHeight ?? 0);
+    for (;;) {
+      const inner = [...owner.querySelectorAll<HTMLElement>(":scope > [data-block-body] [data-block]")].find((candidate) => {
+        if (candidate.parentElement?.closest("[data-block]") !== owner || !candidate.querySelector(":scope > [data-block-body]")) {
+          return false;
+        }
+        const { top, bottom } = candidate.getBoundingClientRect();
+        return top < line && bottom > line;
+      });
+      if (!inner) return head;
+      owner = inner;
+      head = inner.querySelector<HTMLElement>(":scope > [data-block-head]");
+      line += head?.offsetHeight ?? 0;
+    }
+  };
+
   const updatePinned = () => {
     const edge = topEdge();
     let row: HTMLElement | null = null;
@@ -159,7 +178,7 @@
       block = candidate;
     }
     pinned = row;
-    const head = block?.querySelector<HTMLElement>(":scope > [data-block-head]") ?? null;
+    const head = block ? deepestHead(block, edge ?? 0) : null;
     if (head === stuck) return;
     stuck?.removeAttribute("data-stuck");
     head?.setAttribute("data-stuck", "");
@@ -176,26 +195,21 @@
     scrollToEnd();
   };
 
-  const collapsePinned = async (id: number, expansion: BlockExpansion, key: number | string, shown: boolean) => {
-    if (!shown || pinned?.dataset.mid !== String(id)) return false;
-    expansion.set(key, false);
+  const collapseInPlace = async (block: HTMLElement, collapse: () => void) => {
+    const head = block.querySelector<HTMLElement>(":scope > [data-block-head]");
+    const line = head ? Number.parseFloat(getComputedStyle(head).top) || 0 : 0;
+    const stuck = !!container && block.getBoundingClientRect().top < container.getBoundingClientRect().top + line;
+    collapse();
+    if (!stuck) return;
     await tick();
-    const node = find(`[data-mid="${id}"]`);
-    const block = node?.querySelector<HTMLElement>("[data-block]") ?? node;
-    if (block) bringToTop(block);
+    bringToTop(block, line);
     updatePinned();
-    return true;
   };
 
-  export const toggleBlock = async (
-    id: number,
-    expansion: BlockExpansion,
-    key: number | string = id,
-    shown = expansion.isOpen(key),
-  ) => {
-    if (await collapsePinned(id, expansion, key, shown)) return;
-    void grow(() => expansion.set(key, !shown));
-  };
+  provideCollapseInPlace(collapseInPlace);
+
+  export const toggleBlock = (id: number, expansion: BlockExpansion, key: number | string = id, shown = expansion.isOpen(key)) =>
+    grow(() => expansion.set(key, !shown));
 
   const measureScrollbar = () => {
     if (!container) return;
@@ -219,6 +233,7 @@
     belowFold = distanceToBottom();
     if (!ours) follow = belowFold <= AT_BOTTOM_PX;
     onMove?.();
+    if (pinned?.querySelector("[data-block-body] [data-block-body]")) updatePinned();
     if (distanceToTop() < LOAD_MORE_PX) onNearTop?.();
   };
 

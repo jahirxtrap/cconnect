@@ -11,6 +11,7 @@
   import StarOff from "@lucide/svelte/icons/star-off";
   import Tablet from "@lucide/svelte/icons/tablet";
   import Trash from "@lucide/svelte/icons/trash";
+  import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
@@ -29,6 +30,7 @@
     zoom: number | null;
     onZoom: (step: number) => void;
     onZoomReset: () => void;
+    server: boolean;
     picking: boolean;
     onPick: (() => void) | null;
     onCapture: (() => void) | null;
@@ -48,6 +50,7 @@
     zoom,
     onZoom,
     onZoomReset,
+    server,
     picking,
     onPick,
     onCapture,
@@ -81,7 +84,7 @@
     </TooltipIconButton>
   {/snippet}
   {#if onCapture}
-    <MenuItem icon={Paperclip} text={t("BROWSER_CAPTURE")} enabled={!!url} onclick={onCapture} />
+    <MenuItem icon={Paperclip} text={t("BROWSER_CAPTURE")} enabled={!!url} needsServer={server} onclick={onCapture} />
   {/if}
   <MenuItem icon={ExternalLink} text={t("OPEN_EXTERNALLY")} enabled={!!url} onclick={onOpen} />
   <MenuItem icon={Copy} text={t("COPY_LINK")} enabled={!!url} onclick={onCopy} />
@@ -91,7 +94,7 @@
     enabled={!!url}
     onclick={onFavorite}
   />
-  <MenuSub icon={current.icon} text={t("BROWSER_DEVICE")}>
+  <MenuSub icon={current.icon} text={t("BROWSER_DEVICE")} enabled={serverStatus.allows(server)}>
     {#each devices as item (item.name)}
       <MenuItem
         icon={item.icon}
@@ -110,6 +113,8 @@
       text={t("BROWSER_PICK")}
       shortcut="browser.pick"
       selected={picking}
+      enabled={!!url}
+      needsServer={server}
       onclick={onPick}
     />
   {/if}

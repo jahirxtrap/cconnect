@@ -1,4 +1,4 @@
-import { BACKGROUND_ACTIVITY, PERSISTENT_ACTIVITY } from "$lib/data/models";
+import { BACKGROUND_ACTIVITY, FORKING_ACTIVITY, PERSISTENT_ACTIVITY } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
 
 export interface StatusLook {
@@ -15,6 +15,7 @@ export const SPINNER_TONES: Record<string, string> = {
   retrying: "text-yellow",
   working: "text-accent",
   [BACKGROUND_ACTIVITY]: "text-gray",
+  [FORKING_ACTIVITY]: "text-cyan",
 };
 
 export type Running = boolean | typeof BACKGROUND_ACTIVITY;
@@ -27,6 +28,7 @@ const spinning = (activity: string, text: string): StatusLook => ({ dot: "bg-gra
 export const activityLook = (activity: string | null | undefined, named: string): StatusLook => {
   if (activity === "waiting") return { dot: "bg-orange", spinner: false, text: t("WAITING_USER") };
   if (activity === "compacting") return spinning(activity, t("COMPACTING"));
+  if (activity === FORKING_ACTIVITY) return spinning(activity, t("FORKING"));
   if (activity === "retrying" || activity === "working" || activity === BACKGROUND_ACTIVITY) return spinning(activity, t("WORKING"));
   if (activity === "failed") return { dot: "bg-red", spinner: false, text: named };
   if (activity === PERSISTENT_ACTIVITY) return { dot: "bg-green", spinner: false, text: named, ring: true };

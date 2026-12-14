@@ -1447,6 +1447,11 @@ async def run_prompt(
         })
         return events
 
+    def _ahead_of_prompt() -> Optional[str]:
+        """The turn's own prompt id until the CLI takes it; what the CLI reports before goes above it."""
+        seed_chip = next((chip for chip in chips if not chip["drained"]), None)
+        return seed_chip["id"] if seed_chip and seed_chip.get("id") and not seed_chip.get("started") else None
+
     def _drop_pending() -> list[dict]:
         """Ends the prompts the CLI joined and dropped before the conversation, replayed or not."""
         for chip in chips:
@@ -1887,9 +1892,12 @@ async def run_prompt(
                     owner = hook_owners.owner(data) if subtype == "hook_response" else None
                     if owner and vis()["tool_use"] == "off":
                         continue
+                    ahead = _ahead_of_prompt()
                     for event in _system_events(subtype, data, vis()):
                         if owner:
                             event["parent"] = owner
+                        elif ahead:
+                            event["before"] = ahead
                         yield event
             elif isinstance(message, RateLimitEvent):
                 limits = _rate_limit_event(message.rate_limit_info)

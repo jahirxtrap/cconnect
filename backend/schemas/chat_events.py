@@ -18,6 +18,7 @@ class Event(Shape):
     ts: Optional[int] = None
     channel: Optional[str] = None
     parent: Optional[str] = None
+    before: Optional[str] = None
     replay: Optional[bool] = None
 
 

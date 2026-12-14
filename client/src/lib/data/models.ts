@@ -123,6 +123,11 @@ export const PERSISTENT_ACTIVITY = "persistent";
 
 export const BACKGROUND_ACTIVITY = "background";
 
+export const FORKING_ACTIVITY = "forking";
+
+export const canFork = (activity: string | null): boolean =>
+  !isBusyActivity(activity) && activity !== BACKGROUND_ACTIVITY && activity !== FORKING_ACTIVITY;
+
 export const isIdleResident = (activity: string | null): boolean =>
   activity === PERSISTENT_ACTIVITY || activity === BACKGROUND_ACTIVITY;
 

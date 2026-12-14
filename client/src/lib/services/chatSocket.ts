@@ -480,7 +480,7 @@ export class ChatSocket {
   #subject = "";
 
   constructor(
-    private readonly onEvent: (side: boolean, parent: string | null, event: ServerEvent, at?: number) => void,
+    private readonly onEvent: (side: boolean, parent: string | null, event: ServerEvent, at?: number, before?: string | null) => void,
     private readonly profile: () => Profile = () => backend.active,
     private readonly agent: () => string = () => "",
     private readonly onTap: () => void = () => {},
@@ -838,7 +838,7 @@ export class ChatSocket {
     const mapped = this.#toEvent(event, wire);
     if (!mapped) return;
     if (mapped.type === "ask_session") this.#sideResume = mapped.sessionId;
-    this.onEvent(side, event.parent ?? null, mapped, event.ts ?? undefined);
+    this.onEvent(side, event.parent ?? null, mapped, event.ts ?? undefined, event.before ?? null);
   }
 
   #toEvent(event: Contract.ChatEvent, wire: Wire): ServerEvent | null {

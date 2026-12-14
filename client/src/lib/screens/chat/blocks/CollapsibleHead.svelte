@@ -21,6 +21,7 @@
     status?: HeadStatus | null;
     expanded?: boolean;
     expandable?: boolean;
+    rounded?: boolean;
     tone?: HeadTone;
     onclick?: (() => void) | null;
   }
@@ -38,6 +39,7 @@
     status = null,
     expanded = false,
     expandable = true,
+    rounded = false,
     tone = "process",
     onclick = null,
   }: Props = $props();
@@ -52,9 +54,9 @@
   type="button"
   disabled={labelOnly}
   onclick={() => onclick?.()}
-  class="flex h-(--chat-head) w-full items-center gap-2 px-2.5 text-left transition-colors select-none {labelOnly
-    ? 'cursor-default'
-    : 'cursor-pointer hover:bg-hover'}"
+  class="flex h-(--chat-head) w-full items-center gap-2 px-2.5 text-left transition-colors select-none {rounded
+    ? 'rounded-t-panel'
+    : ''} {labelOnly ? 'cursor-default' : 'cursor-pointer hover:bg-hover'}"
 >
   {#if leading}
     {@render leading(`${GLYPH} ${colors.icon}`)}

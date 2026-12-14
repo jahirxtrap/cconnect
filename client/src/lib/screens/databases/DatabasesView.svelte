@@ -174,13 +174,13 @@
 </script>
 
 {#snippet headerActions()}
-  <TooltipIconButton label={t("DATABASE_ADD_CONNECTION")} onclick={unlocked(() => (adding = true))}>
+  <TooltipIconButton label={t("DATABASE_ADD_CONNECTION")} needsServer onclick={unlocked(() => (adding = true))}>
     <Plus />
   </TooltipIconButton>
-  <TooltipIconButton label={t("DATABASE_DRIVERS")} onclick={unlocked(() => (managing = true))}>
+  <TooltipIconButton label={t("DATABASE_DRIVERS")} needsServer onclick={unlocked(() => (managing = true))}>
     <Plug />
   </TooltipIconButton>
-  <TooltipIconButton label={t("REFRESH")} enabled={!!listed} onclick={() => void refreshAll()}>
+  <TooltipIconButton label={t("REFRESH")} enabled={!!listed} needsServer onclick={() => void refreshAll()}>
     <RotateCw />
   </TooltipIconButton>
 {/snippet}

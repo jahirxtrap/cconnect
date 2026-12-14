@@ -10,7 +10,7 @@
   import { screenFor } from "$lib/app/screens";
   import { osIcon } from "$lib/design/osIcons";
   import { shellIcon } from "$lib/design/shellIcons";
-  import type { ServerSshHost } from "$lib/data/connectionModels";
+  import { connectionFailureText, type ServerSshHost } from "$lib/data/connectionModels";
   import { keyRefused } from "$lib/data/keyGate.svelte";
   import { sshAddress } from "$lib/data/sshStore.svelte";
   import { paneFocus } from "$lib/data/paneFocus.svelte";
@@ -36,6 +36,7 @@
   import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
+  import { floatNotice } from "$lib/ui/floatNotice.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import TabStrip from "./TabStrip.svelte";
 
@@ -108,7 +109,7 @@
     else if (keyRefused(opened)) {
       rejected = true;
       unlocking = true;
-    }
+    } else floatNotice.tell(connectionFailureText(opened.failure, host.host));
   };
 
   const openMenu = (open: boolean) => {
@@ -146,7 +147,7 @@
     void drop(tab);
   };
 
-  useShortcut("terminal.tab.new", () => void create());
+  useShortcut("terminal.tab.new", () => void create(), () => serverStatus.allows(true));
   useShortcut("terminal.tab.close", () => {
     if (terminalTabs.activeId !== null) closeTab(terminalTabs.activeId);
   });
@@ -186,13 +187,14 @@
       />
     {/if}
     {#if hosts.length}
-      <MenuSub icon={Network} text={t("SSH_HOSTS")}>
+      <MenuSub icon={Network} text={t("SSH_HOSTS")} enabled={serverStatus.allows(true)}>
         {#each hosts as host (host.id)}
           {@const OsIcon = osIcon(host.os)}
           <MenuItem
             icon={OsIcon ? undefined : SquareTerminal}
             text={host.name || host.host}
             description={sshAddress(host)}
+            needsServer
             onclick={() => void openHost(host)}
           >
             {#snippet leading()}
@@ -235,6 +237,7 @@
     activeId={terminalTabs.activeId}
     onSelect={select}
     onNew={() => void create()}
+    newNeedsServer
     onClose={(id) => void closeTab(id)}
     onMove={(id, index) => terminalTabs.move(id, index)}
     newLabel={t("NEW_TERMINAL")}

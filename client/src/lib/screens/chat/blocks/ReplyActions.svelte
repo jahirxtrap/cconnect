@@ -14,10 +14,9 @@
 </script>
 
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
   import { formatClock } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
-  import { CopyFeedback } from "$lib/ui/copyFeedback.svelte";
+  import CopyButton from "$lib/ui/CopyButton.svelte";
   import StopIcon from "$lib/ui/StopIcon.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { TEXT_ACTION_ICONS, TEXT_ACTIONS } from "$lib/ui/textActions";
@@ -31,13 +30,6 @@
 
   const BUTTON_CLASS = "size-7";
   const STOP_SIZE_CLASS = "[&_svg]:size-3.75";
-
-  const feedback = new CopyFeedback();
-
-  const copy = () => {
-    onCopy();
-    feedback.mark();
-  };
 
   const speakLabel = $derived(
     speaking ? t("SPEECH_STOP") : selection ? t("SPEECH_LISTEN_SELECTION") : t("SPEECH_LISTEN"),
@@ -94,13 +86,7 @@
         <Icon />
       </TooltipIconButton>
     {:else if action === "copy"}
-      <TooltipIconButton label={t("COPY")} active={feedback.copied} onclick={copy} class={BUTTON_CLASS}>
-        {#if feedback.copied}
-          <Check />
-        {:else}
-          <Icon />
-        {/if}
-      </TooltipIconButton>
+      <CopyButton copy={onCopy} class={BUTTON_CLASS} />
     {/if}
   {/each}
 </div>

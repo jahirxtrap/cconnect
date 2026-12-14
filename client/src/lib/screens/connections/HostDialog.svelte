@@ -89,7 +89,7 @@
 <CompactDialog title={t(start ? "EDIT_SSH_HOST" : "ADD_SSH_HOST")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => void save()} enabled={ready && !saving}>{t("SAVE")}</Button>
+    <Button onclick={() => void save()} enabled={ready && !saving} needsServer>{t("SAVE")}</Button>
   {/snippet}
   <div class={DIALOG_FORM_CLASS}>
     <InputField value={name} oninput={(value) => (name = value)} label={t("SSH_NAME")} optional singleLine />
@@ -97,7 +97,8 @@
       <InputField value={host} oninput={(value) => (host = value)} label={t("HOST")} singleLine class={FIELD_WIDE_CLASS} />
       <InputField
         value={port}
-        oninput={(value) => (port = value.replace(/\D/g, ""))}
+        oninput={(value) => (port = value)}
+        integer
         label={t("PORT")}
         singleLine
         class={FIELD_PORT_CLASS}

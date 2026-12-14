@@ -55,7 +55,7 @@
       <InputField
         label={t("SESSION_GRACE")}
         value={seconds}
-        numeric
+        integer
         singleLine
         error={seconds.trim() === "" || graceValid ? null : t("SESSION_GRACE_ERROR", GRACE_MAX)}
         oninput={(value) => (seconds = value)}
@@ -66,7 +66,7 @@
       <InputField
         label={t("SESSION_LIMIT")}
         value={count}
-        numeric
+        integer
         singleLine
         error={count.trim() === "" || limitValid ? null : t("SESSION_LIMIT_ERROR", LIMIT_MAX)}
         oninput={(value) => (count = value)}
@@ -77,7 +77,7 @@
       <InputField
         label={t("MEMORY_RESERVE")}
         value={megabytes}
-        numeric
+        integer
         singleLine
         error={megabytes.trim() === "" || reserveValid ? null : t("MEMORY_RESERVE_ERROR", RESERVE_MAX)}
         oninput={(value) => (megabytes = value)}

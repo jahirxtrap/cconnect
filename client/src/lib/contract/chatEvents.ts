@@ -86,6 +86,7 @@ export interface Ready {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "ready";
   session_id?: string | null;
@@ -120,6 +121,7 @@ export interface PermissionMode {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "permission_mode";
   mode: string;
@@ -129,6 +131,7 @@ export interface Generation {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "generation";
   account?: string | null;
@@ -142,6 +145,7 @@ export interface Rejected {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "rejected";
   request?: string | null;
@@ -153,6 +157,7 @@ export interface Activity {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "activity";
   state: string;
@@ -165,6 +170,7 @@ export interface AgentState {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "agent_state";
   agent?: string | null;
@@ -212,6 +218,7 @@ export interface History {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "history";
   items: {
@@ -225,6 +232,7 @@ export interface Stop {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "stop";
   reason?: string | null;
@@ -235,6 +243,7 @@ export interface TerminalOpened {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "terminal_opened";
   id: string;
@@ -254,6 +263,7 @@ export interface AssistantText {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "assistant_text";
   text: string;
@@ -263,6 +273,7 @@ export interface Thinking {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "thinking";
   text?: string | null;
@@ -273,6 +284,7 @@ export interface Working {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "working";
   id?: string | null;
@@ -285,6 +297,7 @@ export interface ToolUse {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "tool_use";
   id?: string | null;
@@ -347,6 +360,7 @@ export interface ToolResult {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "tool_result";
   tool_use_id?: string | null;
@@ -362,6 +376,7 @@ export interface FileChange {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "file_change";
   id?: string | null;
@@ -381,6 +396,7 @@ export interface Shared {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "shared";
   id?: string | null;
@@ -395,6 +411,7 @@ export interface Compacting {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "compacting";
 }
@@ -403,6 +420,7 @@ export interface CompactingEnded {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "compacting_ended";
 }
@@ -411,6 +429,7 @@ export interface Status {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "status";
   kind: string;
@@ -426,6 +445,7 @@ export interface Compact {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "compact";
   earlier?: string | null;
@@ -439,6 +459,7 @@ export interface CompactSummary {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "compact_summary";
   earlier?: string | null;
@@ -452,6 +473,7 @@ export interface AskText {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "ask_text";
   text: string;
@@ -461,6 +483,7 @@ export interface AskWorking {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "ask_working";
 }
@@ -469,6 +492,7 @@ export interface AskSession {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "ask_session";
   session_id: string;
@@ -478,6 +502,7 @@ export interface Command {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "command";
   markdown: string;
@@ -488,6 +513,7 @@ export interface Usage {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "usage";
   plan?: string | null;
@@ -506,6 +532,7 @@ export interface SessionInfo {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "session_info";
   session_id?: string | null;
@@ -523,6 +550,7 @@ export interface Component {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "component";
   block_id?: string | null;
@@ -539,6 +567,7 @@ export interface Reloaded {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "reloaded";
   command: string;
@@ -557,6 +586,7 @@ export interface Agent {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "agent";
   id?: string | null;
@@ -575,6 +605,7 @@ export interface Program {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "program";
   id: string;
@@ -586,6 +617,7 @@ export interface TaskRunning {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "task_running";
   id?: string | null;
@@ -600,6 +632,7 @@ export interface TaskProgress {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "task_progress";
   id?: string | null;
@@ -612,6 +645,7 @@ export interface AgentResult {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "agent_result";
   id?: string | null;
@@ -625,6 +659,7 @@ export interface ThinkingTokens {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "thinking_tokens";
   tokens: number;
@@ -634,6 +669,7 @@ export interface ThinkingTime {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "thinking_time";
   ms: number;
@@ -643,6 +679,7 @@ export interface Hook {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "hook";
   event?: string | null;
@@ -656,6 +693,7 @@ export interface Notification {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "notification";
   text: string;
@@ -666,6 +704,7 @@ export interface Notice {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "notice";
   name?: string | null;
@@ -678,6 +717,7 @@ export interface Mods {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mods";
   surface: boolean;
@@ -708,6 +748,7 @@ export interface Commands {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "commands";
   commands: {
@@ -719,6 +760,7 @@ export interface ModToast {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_toast";
   plugin?: string | null;
@@ -730,6 +772,7 @@ export interface ModNotify {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_notify";
   plugin?: string | null;
@@ -746,6 +789,7 @@ export interface ModNotifyCancel {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_notify_cancel";
   source: string;
@@ -756,6 +800,7 @@ export interface ModInvalidate {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_invalidate";
   instances?:
@@ -769,6 +814,7 @@ export interface ModTree {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_tree";
   rid?: number | null;
@@ -790,6 +836,7 @@ export interface ModReply {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_reply";
   rid: number;
@@ -800,6 +847,7 @@ export interface ModRequest {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_request";
   id: string;
@@ -814,6 +862,7 @@ export interface ModFocus {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_focus";
   component?: string | null;
@@ -826,6 +875,7 @@ export interface ModScroll {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "mod_scroll";
   component?: string | null;
@@ -838,6 +888,7 @@ export interface SessionMessage {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "session_message";
   name?: string | null;
@@ -848,6 +899,7 @@ export interface PluginMessage {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "plugin_message";
   name?: string | null;
@@ -858,6 +910,7 @@ export interface ScheduledMessage {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "scheduled_message";
   text: string;
@@ -867,6 +920,7 @@ export interface AgentReport {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "agent_report";
   name?: string | null;
@@ -877,6 +931,7 @@ export interface Todos {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "todos";
   items: TodoItem[];
@@ -891,6 +946,7 @@ export interface Task {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "task";
   id: string;
@@ -902,6 +958,7 @@ export interface SessionStarted {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "session_started";
   session_id?: string | null;
@@ -911,6 +968,7 @@ export interface Result {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "result";
   session_id?: string | null;
@@ -922,6 +980,7 @@ export interface Context {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "context";
   context_tokens?: number | null;
@@ -934,6 +993,7 @@ export interface CompactLimit {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "compact_limit";
   model: string;
@@ -945,6 +1005,7 @@ export interface RateLimit {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "rate_limit";
   windows: LimitWindow[];
@@ -960,6 +1021,7 @@ export interface Cache {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "cache";
   cache?: {
@@ -971,6 +1033,7 @@ export interface Anchor {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "anchor";
   uuid: string;
@@ -980,6 +1043,7 @@ export interface Retract {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "retract";
   uuids: string[];
@@ -990,6 +1054,7 @@ export interface Done {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "done";
 }
@@ -998,6 +1063,7 @@ export interface Interrupted {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "interrupted";
 }
@@ -1006,6 +1072,7 @@ export interface Attached {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "attached";
 }
@@ -1014,6 +1081,7 @@ export interface Error {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "error";
   message: string;
@@ -1023,6 +1091,7 @@ export interface ApiError {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "api_error";
   text: string;
@@ -1035,6 +1104,7 @@ export interface Queued {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "queued";
   id?: string | null;
@@ -1045,6 +1115,7 @@ export interface Queue {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "queue";
   items: QueuedItem[];
@@ -1054,6 +1125,7 @@ export interface Dequeued {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "dequeued";
   ids: (string | null)[];
@@ -1075,6 +1147,7 @@ export interface Taken {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "taken";
   ids: string[];
@@ -1089,6 +1162,7 @@ export interface Requeued {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "requeued";
   ids: string[];
@@ -1098,6 +1172,7 @@ export interface ShellOutput {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "shell_output";
   stream: "stdout" | "stderr";
@@ -1108,6 +1183,7 @@ export interface ShellExit {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "shell_exit";
   prompt: string;
@@ -1117,6 +1193,7 @@ export interface HistoryChunk {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "history_chunk";
   session_id: string;
@@ -1133,6 +1210,7 @@ export interface Tail {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "tail";
   items: {
@@ -1144,6 +1222,7 @@ export interface InteractionRequest {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "interaction_request";
   id: string;
@@ -1186,6 +1265,7 @@ export interface InteractionResolved {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "interaction_resolved";
   id: string;
@@ -1198,6 +1278,7 @@ export interface Pong {
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
+  before?: string | null;
   replay?: boolean | null;
   type: "pong";
 }

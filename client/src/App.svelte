@@ -43,9 +43,9 @@
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import FloatNoticeDock from "$lib/ui/FloatNoticeDock.svelte";
   import TransfersDialogs from "$lib/ui/TransfersDialogs.svelte";
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
-  import UndoToast from "$lib/ui/UndoToast.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
   import { hasFiles } from "$lib/ui/fileDrop";
 
@@ -214,7 +214,7 @@
   {/if}
   <TransfersDialogs />
 
-  <UndoToast />
+  <FloatNoticeDock />
 
   <QrCameraOverlay />
 

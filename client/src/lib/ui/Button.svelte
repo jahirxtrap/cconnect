@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { NEUTRAL_PRESS_CLASS } from "./press";
 
   type Variant = "filled" | "destructive" | "outlined" | "danger" | "ghost" | "accent";
@@ -13,11 +14,20 @@
     variant?: Variant;
     small?: boolean;
     enabled?: boolean;
+    needsServer?: boolean;
     class?: string;
     children: Snippet;
   }
 
-  const { onclick, variant = "filled", small = false, enabled = true, class: className = "", children }: Props = $props();
+  const {
+    onclick,
+    variant = "filled",
+    small = false,
+    enabled = true,
+    needsServer = false,
+    class: className = "",
+    children,
+  }: Props = $props();
 
   const VARIANTS: Record<Variant, string> = {
     filled: "ripple bg-accent text-on-accent",
@@ -31,7 +41,7 @@
 
 <button
   type="button"
-  disabled={!enabled}
+  disabled={!enabled || !serverStatus.allows(needsServer)}
   {onclick}
   class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-medium whitespace-nowrap transition-colors select-none disabled:cursor-default disabled:opacity-40 {small
     ? 'h-7 gap-1.5 px-3 text-body-sm'

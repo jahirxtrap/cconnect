@@ -44,13 +44,14 @@
 <CompactDialog title={t("OPEN_SERVER_PORT")} description={t("OPEN_SERVER_PORT_DESCRIPTION")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => void open()} enabled={portOf(server) !== null && !opening}>{t("OPEN")}</Button>
+    <Button onclick={() => void open()} enabled={portOf(server) !== null && !opening} needsServer>{t("OPEN")}</Button>
   {/snippet}
   <div class={DIALOG_FORM_CLASS}>
-    <InputField value={server} oninput={(value) => (server = value.replace(/\D/g, ""))} label={t("SERVER_PORT")} singleLine />
+    <InputField value={server} oninput={(value) => (server = value)} label={t("SERVER_PORT")} singleLine integer />
     <InputField
       value={local}
-      oninput={(value) => (local = value.replace(/\D/g, ""))}
+      oninput={(value) => (local = value)}
+      integer
       label={t("DEVICE_PORT")}
       placeholder={server}
       optional

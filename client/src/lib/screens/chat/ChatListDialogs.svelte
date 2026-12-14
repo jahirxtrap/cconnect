@@ -6,6 +6,7 @@
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import type { ChatListEdits } from "./chatListEdits.svelte";
+  import { startFork } from "./forkFlow";
   import MoveSessionDialog from "./MoveSessionDialog.svelte";
   import OrganizeDialog from "./OrganizeDialog.svelte";
 
@@ -112,8 +113,8 @@
     confirmLabel={t("CHAT_FORK")}
     onConfirm={() => {
       const { session, open } = target;
-      void chat.fork(session).then((forked) => forked && open(forked));
       edits.forking = null;
+      void startFork(chat, session, null, open);
     }}
     onDismiss={() => (edits.forking = null)}
   />

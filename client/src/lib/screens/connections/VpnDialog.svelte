@@ -74,7 +74,7 @@
 <CompactDialog title={t(start ? "EDIT_VPN" : "ADD_VPN")} description={t("VPN_DESCRIPTION")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => void save()} enabled={ready && !saving}>{t("SAVE")}</Button>
+    <Button onclick={() => void save()} enabled={ready && !saving} needsServer>{t("SAVE")}</Button>
   {/snippet}
   <div class={DIALOG_FORM_CLASS}>
     <InputField value={name} oninput={(value) => (name = value)} label={t("NAME")} singleLine />

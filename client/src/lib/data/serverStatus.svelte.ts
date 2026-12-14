@@ -66,6 +66,10 @@ class ServerStatus {
     return [...notices, ...release];
   });
 
+  allows(needsServer: boolean): boolean {
+    return !(needsServer && this.unavailable);
+  }
+
   skipRelease() {
     if (this.release) settings.skippedRelease = this.release.tag;
   }

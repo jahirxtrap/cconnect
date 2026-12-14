@@ -84,7 +84,6 @@
   const engineOptions = $derived(engines.map((item) => ({ value: item.id, label: engineLabel(item, item.id) })));
   const optionHint = $derived(selected?.options.map((key) => `${key}=`).join("\n") || t("AGENT_ENV_PLACEHOLDER"));
 
-  const digits = (value: string) => value.replace(/\D/g, "");
   const numberOf = (value: string) => (value ? Number.parseInt(value, 10) : null);
 
   const ssh = (): SshTunnel | null =>
@@ -239,12 +238,12 @@
       />
       <InputField
         value={port}
-        oninput={(value) => (port = digits(value))}
+        oninput={(value) => (port = value)}
         label={t("PORT")}
         placeholder={portText(selected?.port)}
         optional
         singleLine
-        numeric
+        integer
         class={FIELD_PORT_CLASS}
       />
     </div>
@@ -302,12 +301,12 @@
         />
         <InputField
           value={sshPort}
-          oninput={(value) => (sshPort = digits(value))}
+          oninput={(value) => (sshPort = value)}
           label={t("DATABASE_SSH_PORT")}
           placeholder={String(SSH_PORT)}
           optional
           singleLine
-          numeric
+          integer
           class={FIELD_PORT_CLASS}
         />
       </div>

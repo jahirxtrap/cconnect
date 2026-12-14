@@ -41,7 +41,7 @@
 <CompactDialog title={t("CREATE_SSH_KEY")} description={t("SSH_KEY_CREATE_DESCRIPTION")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => void create()} enabled={!!name.trim() && !saving}>{t("CREATE")}</Button>
+    <Button onclick={() => void create()} enabled={!!name.trim() && !saving} needsServer>{t("CREATE")}</Button>
   {/snippet}
   <div class={DIALOG_FORM_CLASS}>
     <InputField value={name} oninput={(value) => (name = value)} label={t("NAME")} singleLine />

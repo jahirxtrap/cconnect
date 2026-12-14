@@ -60,7 +60,7 @@
         <InputField
           label={t("RETENTION_DAYS")}
           value={days}
-          numeric
+          integer
           singleLine
           {error}
           oninput={(value) => (days = value)}

@@ -2,6 +2,7 @@
   import Check from "@lucide/svelte/icons/check";
   import { DropdownMenu } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import type { IconSource } from "./icons";
   import { holdFocus, returnFocus } from "./keepFocus";
@@ -16,6 +17,7 @@
     onclick?: () => void;
     selected?: boolean;
     enabled?: boolean;
+    needsServer?: boolean;
     closeOnSelect?: boolean;
     textClass?: string;
     leading?: Snippet;
@@ -31,6 +33,7 @@
     onclick,
     selected = false,
     enabled = true,
+    needsServer = false,
     closeOnSelect = true,
     textClass = "",
     leading,
@@ -41,7 +44,7 @@
 </script>
 
 <DropdownMenu.Item
-  disabled={!enabled}
+  disabled={!enabled || !serverStatus.allows(needsServer)}
   aria-keyshortcuts={shortcut ? shortcuts.aria(shortcut) : undefined}
   {closeOnSelect}
   onSelect={onclick}

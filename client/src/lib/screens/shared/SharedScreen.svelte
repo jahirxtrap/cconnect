@@ -1073,7 +1073,7 @@
       <MenuItem
         text={t("NEW_FOLDER")}
         icon={FolderPlus}
-        enabled={!serverStatus.unavailable}
+        needsServer
         onclick={() => (creatingFolder = true)}
       />
     {/if}
@@ -1084,7 +1084,7 @@
   {#if !transfer && archive === null}
     <TooltipIconButton
       label={t("UPLOAD_FILES")}
-      enabled={!serverStatus.unavailable}
+      needsServer
       onclick={() => picker?.click()}
     >
       <Upload />

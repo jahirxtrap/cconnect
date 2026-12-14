@@ -2,7 +2,7 @@
   import History from "@lucide/svelte/icons/history";
   import { navigation } from "$lib/app/navigation.svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
-  import { sessionLabel, type SessionInfo } from "$lib/data/models";
+  import { FORKING_ACTIVITY, sessionLabel, type SessionInfo } from "$lib/data/models";
   import { rankLabel } from "$lib/data/textMatch";
   import { t } from "$lib/i18n/index.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -76,10 +76,10 @@
 >
   {#snippet row(session, sortable)}
     <ConversationRow
-      {sortable}
+      sortable={sortable && session.activity !== FORKING_ACTIVITY}
       title={sessionLabel(session)}
       sessionId={session.sessionId}
-      selected={navigation.route === "/" && session.sessionId === chat.sessionId}
+      selected={navigation.route === "/" && (session.sessionId === chat.sessionId || session.sessionId === chat.forkPending?.id)}
       color={sessionColorOf(session.color) ?? null}
       onOpen={() => {
         chat.openSession(session);

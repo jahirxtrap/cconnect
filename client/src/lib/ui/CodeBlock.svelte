@@ -1,9 +1,7 @@
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
-  import Copy from "@lucide/svelte/icons/copy";
   import { contextSyntax } from "$lib/design/syntaxScope";
   import { highlight, resolveLang } from "$lib/markdown/highlighter";
-  import { CopyFeedback } from "./copyFeedback.svelte";
+  import CopyButton from "./CopyButton.svelte";
   import { gridHeight } from "./gridHeight";
   import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
 
@@ -19,7 +17,6 @@
   const CAPPED_CLASS = "max-h-72 overflow-y-auto";
   const LINE_STYLE = "line-height: var(--chat-line-code)";
 
-  const feedback = new CopyFeedback();
   const syntaxOf = contextSyntax();
 
   const body = $derived(code.replace(/\n+$/, ""));
@@ -56,18 +53,7 @@
     style="padding-top: var(--chat-pad-xs)"
   >
     <span class="flex-1 text-label-md text-on-surface-variant select-none">{lang || "text"}</span>
-    <button
-      type="button"
-      onclick={() => feedback.copy(body)}
-      aria-label="copy"
-      class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-hover"
-    >
-      {#if feedback.copied}
-        <Check size={14} class="text-accent" />
-      {:else}
-        <Copy size={14} class="text-on-surface-variant" />
-      {/if}
-    </button>
+    <CopyButton copy={body} tooltip={false} class="size-7 [&_svg]:size-3.5" />
   </div>
   <pre
     use:hscrollbar={{ touchIndicator: true }}

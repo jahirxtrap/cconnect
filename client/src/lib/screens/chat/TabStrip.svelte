@@ -24,6 +24,7 @@
     activeId: string | null;
     onSelect: (id: string) => void;
     onNew?: () => void;
+    newNeedsServer?: boolean;
     newShortcut?: string;
     onClose: (id: string) => void;
     onMove?: (id: string, index: number) => void;
@@ -46,6 +47,7 @@
     activeId,
     onSelect,
     onNew,
+    newNeedsServer = false,
     newShortcut,
     onClose,
     onMove,
@@ -147,6 +149,7 @@
         <TooltipIconButton
           label={newLabel ?? t("NEW_TAB")}
           shortcut={newShortcut}
+          needsServer={newNeedsServer}
           onclick={onNew}
         >
           <Plus />

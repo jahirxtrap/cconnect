@@ -152,7 +152,7 @@
             placeholder={CODE_HINT}
             mono
             singleLine
-            numeric
+            integer
             enterKeyHint="go"
             onkeydown={onEnter}
           />

@@ -807,7 +807,7 @@
     selectTab(entries[(from + step + entries.length) % entries.length].id);
   };
 
-  useShortcut("browser.tab.new", newTab);
+  useShortcut("browser.tab.new", newTab, () => serverStatus.allows(onServer));
   useShortcut("browser.tab.close", () => {
     if (active) closeTab(active.id);
   });
@@ -819,9 +819,13 @@
     else deviceBrowser.reload();
   };
 
-  useShortcut("browser.reload", reload);
-  useShortcut("browser.back", goBack);
-  useShortcut("browser.forward", () => (onServer ? link?.forward() : deviceBrowser.forward()));
+  useShortcut("browser.reload", reload, () => serverStatus.allows(onServer));
+  useShortcut("browser.back", goBack, () => serverStatus.allows(onServer));
+  useShortcut(
+    "browser.forward",
+    () => (onServer ? link?.forward() : deviceBrowser.forward()),
+    () => serverStatus.allows(onServer),
+  );
   const selectAddress = (event: FocusEvent) => {
     if (event.target instanceof HTMLInputElement) selectField(event.target);
   };
@@ -838,7 +842,7 @@
   useShortcut("browser.zoom.in", () => deviceBrowser.zoomBy(1), () => !onServer && deviceBrowser.zoomable);
   useShortcut("browser.zoom.out", () => deviceBrowser.zoomBy(-1), () => !onServer && deviceBrowser.zoomable);
   useShortcut("browser.zoom.reset", () => deviceBrowser.resetZoom(), () => !onServer && deviceBrowser.zoomable);
-  useShortcut("browser.pick", togglePick);
+  useShortcut("browser.pick", togglePick, () => !!shownUrl && serverStatus.allows(onServer));
   useShortcut(
     "browser.copy",
     () => {
@@ -927,6 +931,7 @@
     activeId={active?.id ?? null}
     onSelect={selectTab}
     onNew={newTab}
+    newNeedsServer={onServer}
     newShortcut="browser.tab.new"
     onClose={closeTab}
     onMove={(id, index) => {
@@ -964,6 +969,7 @@
       label={t("BACK")}
       shortcut="browser.back"
       enabled={canGoBack}
+      needsServer={onServer}
       class="size-7"
       onclick={goBack}
     >
@@ -973,6 +979,7 @@
       label={t("FORWARD")}
       shortcut="browser.forward"
       enabled={canGoForward}
+      needsServer={onServer}
       class="size-7"
       onclick={() => (onServer ? link?.forward() : deviceBrowser.forward())}
     >
@@ -982,12 +989,13 @@
       label={t("REFRESH")}
       shortcut="browser.reload"
       enabled={!atHome}
+      needsServer={onServer}
       class="size-7"
       onclick={reload}
     >
       <RotateCw />
     </TooltipIconButton>
-    <TooltipIconButton label={t("BROWSER_HOME")} enabled={!atHome} class="size-7" onclick={goHome}>
+    <TooltipIconButton label={t("BROWSER_HOME")} enabled={!atHome} needsServer={onServer} class="size-7" onclick={goHome}>
       <House />
     </TooltipIconButton>
     <div
@@ -1013,6 +1021,7 @@
         spellcheck={false}
         enterkeyhint="go"
         value={address}
+        disabled={!serverStatus.allows(onServer)}
         placeholder={t("BROWSER_ADDRESS")}
         aria-label={t("BROWSER_ADDRESS")}
         oninput={(event) => {
@@ -1034,6 +1043,7 @@
       zoom={zoomable ? deviceBrowser.zoom : null}
       onZoom={(step) => deviceBrowser.zoomBy(step)}
       onZoomReset={() => deviceBrowser.resetZoom()}
+      server={onServer}
       {picking}
       onPick={isTouch ? null : togglePick}
       onCapture={() => void capture()}

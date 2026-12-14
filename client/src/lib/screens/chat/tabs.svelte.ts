@@ -239,7 +239,7 @@ class Tabs {
           const patch = {
             sessionId: chat.sessionId,
             projectKey: chat.projectKey,
-            viewTitle: view ? (view.title ?? sessionIdPreview(view.sessionId)) : null,
+            viewTitle: view ? (view.title ?? sessionIdPreview(view.sessionId)) : (chat.forkPending?.title ?? null),
           };
           untrack(() => this.update(tab.id, patch));
         });

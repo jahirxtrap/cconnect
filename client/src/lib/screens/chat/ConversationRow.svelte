@@ -11,7 +11,15 @@
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Tag from "@lucide/svelte/icons/tag";
   import Trash2 from "@lucide/svelte/icons/trash-2";
-  import { isBusyActivity, isPersistentSession, projectLabel, type ChatCategory, type ProjectInfo } from "$lib/data/models";
+  import {
+    canFork,
+    FORKING_ACTIVITY,
+    isBusyActivity,
+    isPersistentSession,
+    projectLabel,
+    type ChatCategory,
+    type ProjectInfo,
+  } from "$lib/data/models";
   import { t } from "$lib/i18n/index.svelte";
   import { copyText } from "$lib/platform/clipboard";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -76,8 +84,9 @@
   }: Props = $props();
 
   const busy = $derived(isBusyActivity(activity));
+  const forking = $derived(activity === FORKING_ACTIVITY);
 
-  const holdMenu = $derived(sortable ? undefined : () => (menu = true));
+  const holdMenu = $derived(sortable || forking ? undefined : () => (menu = true));
 
   const DOTS: Record<string, string> = {
     waiting: "bg-orange",
@@ -101,7 +110,7 @@
   onpointerdown={(event) => (pointer = event.pointerType)}
   oncontextmenu={(event) => {
     event.preventDefault();
-    if (pointer === "touch") return;
+    if (pointer === "touch" || forking) return;
     menu = true;
   }}
   role="presentation"
@@ -127,67 +136,69 @@
   >
     {title}
   </Pressable>
-  <RowMenu open={menu} onOpenChange={(value) => (menu = value)} shown={selected}>
-    {#if onRename}
-      <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => run(onRename)} />
-    {/if}
-    {#if onAutoRename}
-      <MenuItem icon={Sparkles} text={t("AUTO_RENAME")} onclick={() => run(onAutoRename)} />
-    {/if}
-    {#if onColor}
-      <MenuItem icon={Palette} text={t("CONVERSATION_COLOR")} onclick={() => run(onColor)} />
-    {/if}
-    {#if onOpenNewTab}
-      <MenuItem icon={AppWindow} text={t("OPEN_IN_NEW_TAB")} onclick={() => run(onOpenNewTab)} />
-    {/if}
-    {#if onOpenRight}
-      <MenuItem icon={PanelRight} text={t("OPEN_IN_RIGHT_PANE")} onclick={() => run(onOpenRight)} />
-    {/if}
-    {#if onFork}
-      <MenuItem icon={GitFork} text={t("CHAT_FORK")} enabled={!busy} onclick={() => run(onFork)} />
-    {/if}
-    {#if onCloseResident && isPersistentSession(activity, resident)}
-      <MenuItem icon={Power} text={t("PERSISTENT_CLOSE")} onclick={() => run(onCloseResident)} />
-    {/if}
-    {#if onPlace}
-      <MenuSub icon={Tag} text={t("CATEGORY")}>
-        {#snippet footer()}
-          <MenuItem icon={Plus} text={t("ADD_CATEGORY")} onclick={() => run(onNewCategory)} />
-        {/snippet}
-        {#if categories.length}
-          <MenuItem
-            text={t("NO_CATEGORY")}
-            selected={currentCategoryId === null}
-            onclick={() => run(() => onPlace(null))}
-          />
-          {#each categories as category (category.id)}
+  {#if !forking}
+    <RowMenu open={menu} onOpenChange={(value) => (menu = value)} shown={selected}>
+      {#if onRename}
+        <MenuItem icon={Pencil} text={t("RENAME")} onclick={() => run(onRename)} />
+      {/if}
+      {#if onAutoRename}
+        <MenuItem icon={Sparkles} text={t("AUTO_RENAME")} onclick={() => run(onAutoRename)} />
+      {/if}
+      {#if onColor}
+        <MenuItem icon={Palette} text={t("CONVERSATION_COLOR")} onclick={() => run(onColor)} />
+      {/if}
+      {#if onOpenNewTab}
+        <MenuItem icon={AppWindow} text={t("OPEN_IN_NEW_TAB")} onclick={() => run(onOpenNewTab)} />
+      {/if}
+      {#if onOpenRight}
+        <MenuItem icon={PanelRight} text={t("OPEN_IN_RIGHT_PANE")} onclick={() => run(onOpenRight)} />
+      {/if}
+      {#if onFork}
+        <MenuItem icon={GitFork} text={t("CHAT_FORK")} enabled={canFork(activity ?? null)} onclick={() => run(onFork)} />
+      {/if}
+      {#if onCloseResident && isPersistentSession(activity, resident)}
+        <MenuItem icon={Power} text={t("PERSISTENT_CLOSE")} onclick={() => run(onCloseResident)} />
+      {/if}
+      {#if onPlace}
+        <MenuSub icon={Tag} text={t("CATEGORY")}>
+          {#snippet footer()}
+            <MenuItem icon={Plus} text={t("ADD_CATEGORY")} onclick={() => run(onNewCategory)} />
+          {/snippet}
+          {#if categories.length}
             <MenuItem
-              text={category.name}
-              selected={currentCategoryId === category.id}
-              onclick={() => run(() => onPlace(category.id))}
+              text={t("NO_CATEGORY")}
+              selected={currentCategoryId === null}
+              onclick={() => run(() => onPlace(null))}
+            />
+            {#each categories as category (category.id)}
+              <MenuItem
+                text={category.name}
+                selected={currentCategoryId === category.id}
+                onclick={() => run(() => onPlace(category.id))}
+              />
+            {/each}
+          {/if}
+        </MenuSub>
+      {/if}
+      {#if onMove}
+        <MenuSub icon={FolderInput} text={t("PROJECT")} enabled={!busy}>
+          {#snippet footer()}
+            <MenuItem icon={Plus} text={t("ADD_PROJECT")} onclick={() => run(() => onMove(null))} />
+          {/snippet}
+          {#each projects as project (project.projectKey)}
+            {@const current = project.projectKey === currentProjectKey}
+            <MenuItem
+              text={projectLabel(project)}
+              selected={current}
+              onclick={() => run(() => (current || !project.path ? undefined : onMove(project.path)))}
             />
           {/each}
-        {/if}
-      </MenuSub>
-    {/if}
-    {#if onMove}
-      <MenuSub icon={FolderInput} text={t("PROJECT")} enabled={!busy}>
-        {#snippet footer()}
-          <MenuItem icon={Plus} text={t("ADD_PROJECT")} onclick={() => run(() => onMove(null))} />
-        {/snippet}
-        {#each projects as project (project.projectKey)}
-          {@const current = project.projectKey === currentProjectKey}
-          <MenuItem
-            text={projectLabel(project)}
-            selected={current}
-            onclick={() => run(() => (current || !project.path ? undefined : onMove(project.path)))}
-          />
-        {/each}
-      </MenuSub>
-    {/if}
-    <MenuItem icon={Copy} text={t("COPY_SESSION_ID")} onclick={() => run(() => void copyText(sessionId))} />
-    {#if onDelete}
-      <MenuItem icon={Trash2} danger text={t(trash ? "TRASH" : "DELETE")} onclick={() => run(onDelete)} />
-    {/if}
-  </RowMenu>
+        </MenuSub>
+      {/if}
+      <MenuItem icon={Copy} text={t("COPY_SESSION_ID")} onclick={() => run(() => void copyText(sessionId))} />
+      {#if onDelete}
+        <MenuItem icon={Trash2} danger text={t(trash ? "TRASH" : "DELETE")} onclick={() => run(onDelete)} />
+      {/if}
+    </RowMenu>
+  {/if}
 </div>

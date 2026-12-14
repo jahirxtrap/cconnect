@@ -1,7 +1,7 @@
 import { parseCategory, type ChatCategory } from "$lib/data/models";
 import { promptCacheOf, type PromptCache } from "$lib/data/promptCache";
 import { parseSessionMessage, type SessionMessage } from "$lib/data/sessionMessages";
-import { http, type HttpClient } from "./http";
+import { http, type HttpClient, type HttpResult } from "./http";
 import type { VisibilityPrefs } from "$lib/data/settings.svelte";
 
 type Wire = Record<string, unknown>;
@@ -167,13 +167,8 @@ export const createSessionsApi = (http: HttpClient) => ({
     return (await http.delete(`/sessions/${sessionId}/rewind`)) !== null;
   },
 
-  async fork(sessionId: string, project: string, upTo: string | null, title: string): Promise<string | null> {
-    const data = await http.post<{ session_id?: string }>(`/sessions/${sessionId}/fork`, {
-      project,
-      up_to: upTo,
-      title,
-    });
-    return data?.session_id ?? null;
+  async fork(sessionId: string, project: string, upTo: string | null, title: string): Promise<HttpResult<{ session_id?: string }>> {
+    return http.call<{ session_id?: string }>("POST", `/sessions/${sessionId}/fork`, undefined, { project, up_to: upTo, title });
   },
 
   async remove(sessionId: string, project: string): Promise<boolean> {

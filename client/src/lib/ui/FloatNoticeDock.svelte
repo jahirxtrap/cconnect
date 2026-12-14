@@ -1,19 +1,19 @@
 <script lang="ts">
   import { t } from "$lib/i18n/index.svelte";
   import FloatDock from "./FloatDock.svelte";
+  import { floatNotice } from "./floatNotice.svelte";
   import NoticeCard from "./NoticeCard.svelte";
-  import { undoNotice } from "./undoNotice.svelte";
 </script>
 
-{#if undoNotice.current}
-  {@const offer = undoNotice.current}
+{#if floatNotice.current}
+  {@const offer = floatNotice.current}
   <FloatDock stacked raised>
     {#key offer.id}
       <NoticeCard
         text={offer.text}
-        actionLabel={t("UNDO")}
-        onAction={() => undoNotice.undo()}
-        onDismiss={() => undoNotice.dismiss()}
+        actionLabel={offer.undo ? t("UNDO") : null}
+        onAction={() => floatNotice.undo()}
+        onDismiss={() => floatNotice.dismiss()}
       />
     {/key}
   </FloatDock>

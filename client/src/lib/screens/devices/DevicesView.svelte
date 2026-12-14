@@ -345,7 +345,7 @@
   {#if ready}
     <PopupMenu open={menuId === ADD_MENU} onOpenChange={(open) => (menuId = open ? ADD_MENU : null)} label={t("ADD")} align="end">
       {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("ADD")} tooltip={false} {...props}>
+        <TooltipIconButton label={t("ADD")} tooltip={false} needsServer {...props}>
           <Plus />
         </TooltipIconButton>
       {/snippet}

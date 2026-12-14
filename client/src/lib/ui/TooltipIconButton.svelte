@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Tooltip } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { isTouch } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
@@ -16,6 +17,7 @@
     shortcut?: string;
     onclick?: (event: MouseEvent) => void;
     enabled?: boolean;
+    needsServer?: boolean;
     tooltip?: boolean;
     active?: boolean;
     selected?: boolean;
@@ -31,6 +33,7 @@
     shortcut,
     onclick,
     enabled = true,
+    needsServer = false,
     tooltip = true,
     active = false,
     selected = false,
@@ -64,6 +67,7 @@
     `${BASE_CLASS} ${selected ? SELECTED_CLASS : active ? ACTIVE_CLASS : onMedia ? MEDIA_CLASS : inheritColor ? INHERIT_CLASS : IDLE_CLASS} ${SIZE_CLASS.test(className) ? "" : DEFAULT_SIZE} ${iconSize} ${className}`,
   );
 
+  const usable = $derived(enabled && rest.disabled !== true && serverStatus.allows(needsServer));
   const hint = $derived(shortcut ? shortcuts.hint(shortcut) : "");
   const keyshortcuts = $derived(shortcut ? shortcuts.aria(shortcut) : undefined);
 
@@ -112,7 +116,7 @@
   };
 
   const pressStart = (event: TouchEvent) => {
-    if (!enabled) return;
+    if (!usable) return;
     const touch = event.touches[0];
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     startX = touch.clientX;
@@ -155,12 +159,12 @@
 {#if !tooltip}
   <button
     type="button"
-    disabled={!enabled}
     aria-label={label}
     aria-keyshortcuts={keyshortcuts}
     onclick={activate}
     class={TRIGGER_CLASS}
     {...rest}
+    disabled={!usable}
   >
     {@render children()}
   </button>
@@ -168,7 +172,6 @@
   <button
     bind:this={trigger}
     type="button"
-    disabled={!enabled}
     aria-label={label}
     aria-keyshortcuts={keyshortcuts}
     onclick={activate}
@@ -179,6 +182,7 @@
     oncontextmenu={(event) => event.preventDefault()}
     class={TRIGGER_CLASS}
     {...rest}
+    disabled={!usable}
   >
     {@render children()}
   </button>
@@ -187,7 +191,6 @@
   <Tooltip.Provider>
     <Tooltip.Root {open} onOpenChange={(value) => !value && hide()}>
       <Tooltip.Trigger
-        disabled={!enabled}
         aria-label={label}
         aria-keyshortcuts={keyshortcuts}
         onclick={activate}
@@ -197,6 +200,7 @@
         onblur={hide}
         class={TRIGGER_CLASS}
         {...rest}
+        disabled={!usable}
       >
         {@render children()}
       </Tooltip.Trigger>

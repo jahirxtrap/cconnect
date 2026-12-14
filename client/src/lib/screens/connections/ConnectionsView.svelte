@@ -48,6 +48,7 @@
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import ConnectionError from "$lib/ui/ConnectionError.svelte";
+  import CopyButton from "$lib/ui/CopyButton.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -224,7 +225,7 @@
   {#if snapshot && !locked}
     <PopupMenu open={menuId === ADD_MENU} onOpenChange={(open) => (menuId = open ? ADD_MENU : null)} label={t("ADD")} align="end">
       {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("ADD")} tooltip={false} {...props}>
+        <TooltipIconButton label={t("ADD")} tooltip={false} needsServer {...props}>
           <Plus />
         </TooltipIconButton>
       {/snippet}
@@ -256,9 +257,7 @@
       {/snippet}
       {#snippet trailing()}
         {#if machine.own}
-          <TooltipIconButton label={t("COPY")} onclick={() => void copyText(machine.dns)}>
-            <Copy />
-          </TooltipIconButton>
+          <CopyButton copy={machine.dns} />
         {:else if machine.online}
           {#snippet machineItems()}
             <MenuItem icon={Copy} text={t("COPY")} description={machine.dns} onclick={() => ((menuId = null), void copyText(machine.dns))} />
@@ -358,9 +357,7 @@
   {#each keys as key (key.id)}
     <ListRow icon={KeyRound} iconClass="text-on-surface-variant" title={key.name} subtitle={keySubtitle(key)}>
       {#snippet trailing()}
-        <TooltipIconButton label={t("COPY_PUBLIC_KEY")} onclick={() => void copyText(key.publicKey)}>
-          <Copy />
-        </TooltipIconButton>
+        <CopyButton copy={key.publicKey} label={t("COPY_PUBLIC_KEY")} />
         {#snippet keyItems()}
           <MenuItem icon={Trash} danger text={t("DELETE")} onclick={() => ((menuId = null), (deletingKey = key))} />
         {/snippet}

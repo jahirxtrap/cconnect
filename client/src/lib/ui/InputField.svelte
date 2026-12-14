@@ -30,6 +30,7 @@
     autofocus?: boolean;
     autoselect?: boolean;
     numeric?: boolean;
+    integer?: boolean;
     url?: boolean;
     mono?: boolean;
     enterKeyHint?: HTMLInputAttributes["enterkeyhint"];
@@ -57,6 +58,7 @@
     autofocus = false,
     autoselect = false,
     numeric = false,
+    integer = false,
     url = false,
     mono = false,
     enterKeyHint,
@@ -85,7 +87,13 @@
 
   const masked = $derived(secret && !revealed);
 
-  const handle = (event: Event) => oninput((event.currentTarget as HTMLInputElement).value);
+  const NON_DIGITS = /\D/g;
+
+  const handle = (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    if (integer) input.value = input.value.replace(NON_DIGITS, "");
+    oninput(input.value);
+  };
 
   let selected = false;
 
@@ -116,7 +124,7 @@
         <input
           bind:this={field}
           type={masked ? "password" : "text"}
-          inputmode={numeric ? "decimal" : url ? "url" : undefined}
+          inputmode={integer ? "numeric" : numeric ? "decimal" : url ? "url" : undefined}
           autocapitalize={url || mono ? "off" : undefined}
           autocorrect={url || mono ? "off" : undefined}
           spellcheck={url || mono ? false : undefined}

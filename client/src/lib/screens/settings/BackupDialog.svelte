@@ -3,9 +3,9 @@
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { packs } from "$lib/design/packs/registry.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { copyText } from "$lib/platform/clipboard";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
+  import { CopyFeedback } from "$lib/ui/copyFeedback.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
@@ -21,6 +21,8 @@
   const TITLES = { export: "EXPORT_SETTINGS", import: "IMPORT_SETTINGS" } as const;
 
   const LINES = 10;
+
+  const feedback = new CopyFeedback();
 
   let draft = $state("");
   let failed = $state(false);
@@ -45,7 +47,7 @@
   {#snippet buttons()}
     {#if mode === "export"}
       <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-      <Button onclick={() => void copyText(payload)}>{t("COPY")}</Button>
+      <Button onclick={() => feedback.copy(payload)}>{t(feedback.copied ? "COPIED" : "COPY")}</Button>
     {:else}
       <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
       <Button

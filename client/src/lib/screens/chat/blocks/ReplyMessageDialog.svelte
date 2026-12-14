@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
-  import Copy from "@lucide/svelte/icons/copy";
   import { openFilePreview } from "$lib/app/filePreview";
   import type { ChatMessage } from "$lib/data/chatModels";
   import { replyTime } from "$lib/data/replyTo";
@@ -12,9 +10,8 @@
   import Button from "$lib/ui/Button.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
-  import { CopyFeedback } from "$lib/ui/copyFeedback.svelte";
+  import CopyButton from "$lib/ui/CopyButton.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import UserText from "./UserText.svelte";
 
   interface Props {
@@ -26,7 +23,6 @@
   const { message, onSeek, onDismiss }: Props = $props();
 
   const server = contextServer();
-  const feedback = new CopyFeedback();
 
   const mine = $derived(message.role === "user");
   const content = $derived(mine ? userContent(message, server()) : null);
@@ -41,17 +37,7 @@
   {onDismiss}
 >
   {#snippet titleTrailing()}
-    <TooltipIconButton
-      label={t("COPY")}
-      active={feedback.copied}
-      onclick={() => feedback.copy(mine ? prompt : withoutBlocks(body))}
-    >
-      {#if feedback.copied}
-        <Check />
-      {:else}
-        <Copy />
-      {/if}
-    </TooltipIconButton>
+    <CopyButton copy={mine ? prompt : withoutBlocks(body)} />
   {/snippet}
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>

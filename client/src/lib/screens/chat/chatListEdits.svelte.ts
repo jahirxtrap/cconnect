@@ -1,6 +1,6 @@
 import { isBusyActivity, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
-import { undoNotice } from "$lib/ui/undoNotice.svelte";
+import { floatNotice } from "$lib/ui/floatNotice.svelte";
 import type { ChatState } from "./state.svelte";
 
 export class ChatListEdits {
@@ -38,6 +38,6 @@ export class ChatListEdits {
       return;
     }
     void chat.remove(session);
-    undoNotice.offer(t("CHAT_TRASHED", sessionLabel(session)), () => chat.restoreTrashed(session.sessionId));
+    floatNotice.undoable(t("CHAT_TRASHED", sessionLabel(session)), () => chat.restoreTrashed(session.sessionId));
   }
 }

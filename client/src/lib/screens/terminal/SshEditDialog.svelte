@@ -55,7 +55,8 @@
       />
       <InputField
         value={port}
-        oninput={(value) => (port = value.replace(/\D/g, ""))}
+        oninput={(value) => (port = value)}
+        integer
         label={t("PORT")}
         singleLine
         class={FIELD_PORT_CLASS}
