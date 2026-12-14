@@ -1,9 +1,16 @@
+import { SvelteMap } from "svelte/reactivity";
 import { toAgentSession, toSessionSupport, type AgentSession, type AgentSessionSupport, type AgentStatus } from "$lib/data/agentModels";
 import { record, type Wire } from "$lib/data/wire";
 import { profileKey, type Profile } from "./backend.svelte";
 import { ReconnectingSocket } from "./socket";
 
 const SIGNED_OUT: AgentStatus = "auth";
+
+const folders = new SvelteMap<string, string[]>();
+
+const agentKey = (profile: Profile, agent: string) => JSON.stringify([profileKey(profile), agent]);
+
+export const agentFoldersOf = (profile: Profile, agent: string): string[] => folders.get(agentKey(profile, agent)) ?? [];
 
 export class AgentSessionsWatch {
   sessions = $state.raw<AgentSession[] | null>(null);
@@ -13,12 +20,14 @@ export class AgentSessionsWatch {
 
   #socket: ReconnectingSocket;
   #watchers = 0;
+  #foldersKey: string;
 
   constructor(
     profile: Profile,
     private readonly agent: string,
     private readonly cwd: string,
   ) {
+    this.#foldersKey = agentKey(profile, agent);
     this.#socket = new ReconnectingSocket(
       "/agents/ws",
       {
@@ -48,6 +57,9 @@ export class AgentSessionsWatch {
       return;
     }
     if (message.type !== "sessions") return;
+    if (Array.isArray(message.folders)) {
+      folders.set(this.#foldersKey, message.folders.filter((folder): folder is string => typeof folder === "string"));
+    }
     const listed = Array.isArray(message.sessions) ? (message.sessions as Wire[]) : null;
     this.signedOut = listed === null && message.reason === SIGNED_OUT;
     this.failed = listed === null && !this.signedOut;

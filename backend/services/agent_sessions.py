@@ -6,7 +6,7 @@ import mimetypes
 import os
 import shutil
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Optional
 from urllib.parse import urlparse
 
 from core.config import cli_permission_mode
@@ -863,16 +863,14 @@ def runner(live: Any, session: AgentSession, text: str, files: list[str], seed_i
     return factory
 
 
-async def _listed(connection: AgentConnection, cwd: str) -> AsyncIterator[dict]:
-    """The agent's sessions in `cwd`, dropping any it lists from another folder despite the filter."""
+async def _every(connection: AgentConnection, cwd: Optional[str] = None) -> AsyncIterator[dict]:
+    """Every session the agent lists, asking only for `cwd` when one is given."""
     cursor: Optional[str] = None
-    folder = files.folder_key(cwd)
     while True:
-        result = await connection.call("session/list", {"cwd": cwd, **({"cursor": cursor} if cursor else {})}) or {}
+        params = {**({"cwd": cwd} if cwd else {}), **({"cursor": cursor} if cursor else {})}
+        result = await connection.call("session/list", params) or {}
         for item in result.get("sessions") or []:
-            if not isinstance(item, dict) or not item.get("sessionId"):
-                continue
-            if not isinstance(item.get("cwd"), str) or files.folder_key(item["cwd"]) == folder:
+            if isinstance(item, dict) and item.get("sessionId"):
                 yield item
         following = result.get("nextCursor")
         if not following or following == cursor:
@@ -880,12 +878,26 @@ async def _listed(connection: AgentConnection, cwd: str) -> AsyncIterator[dict]:
         cursor = following
 
 
+def _in_folder(item: dict, folder: str) -> bool:
+    return not isinstance(item.get("cwd"), str) or files.folder_key(item["cwd"]) == folder
+
+
+def _folders(spelled: Iterable[str]) -> list[str]:
+    """Each folder once, in the spelling it first came with."""
+    found: dict[str, str] = {}
+    for folder in spelled:
+        if folder:
+            found.setdefault(files.folder_key(folder), folder)
+    return list(found.values())
+
+
 async def _gone(connection: AgentConnection, cwd: str, session_id: str) -> bool:
     if not _present(connection.session_capabilities, "list"):
         return False
+    folder = files.folder_key(cwd)
     try:
-        async for item in _listed(connection, cwd):
-            if item["sessionId"] == session_id:
+        async for item in _every(connection, cwd):
+            if item["sessionId"] == session_id and _in_folder(item, folder):
                 return False
     except AcpError:
         return False
@@ -908,18 +920,22 @@ def _in_terminal(agent_id: str, session_id: str) -> bool:
     return chat_terminal.holds(session_id, agent_id)
 
 
-async def all_sessions(agent_id: str, cwd: str) -> tuple[list[dict], dict[str, bool]]:
+async def all_sessions(agent_id: str, cwd: str) -> tuple[list[dict], list[str], dict[str, bool]]:
+    """The agent's sessions in `cwd`, every folder it holds sessions in, and what it supports."""
     connection = await pool.take(agent_id, cwd)
     try:
-        return await _sessions_of(connection, agent_id, cwd), session_support(connection)
+        listed, folders = await _sessions_of(connection, agent_id, cwd)
+        return listed, folders, session_support(connection)
     finally:
         pool.give(connection)
 
 
-async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> list[dict]:
+async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> tuple[list[dict], list[str]]:
     titles = _titles(agent_id)
     if _present(connection.session_capabilities, "list"):
-        return [
+        every = [item async for item in _every(connection)]
+        folder = files.folder_key(cwd)
+        listed = [
             {
                 "session_id": str(item["sessionId"]),
                 "title": titles.get(str(item["sessionId"])) or item.get("title"),
@@ -928,11 +944,14 @@ async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> 
                 "activity": _activity(agent_id, str(item["sessionId"])),
                 "terminal": _in_terminal(agent_id, str(item["sessionId"])),
             }
-            async for item in _listed(connection, cwd)
+            for item in every
+            if _in_folder(item, folder)
         ]
+        return listed, _folders(item["cwd"] for item in every if isinstance(item.get("cwd"), str))
     if not (connection.capabilities.get("loadSession") or _present(connection.session_capabilities, "resume")):
-        return []
-    return [
+        return [], []
+    known = _known(agent_id)
+    listed = [
         {
             "session_id": session_id,
             "title": titles.get(session_id),
@@ -941,9 +960,10 @@ async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> 
             "activity": _activity(agent_id, session_id),
             "terminal": _in_terminal(agent_id, session_id),
         }
-        for session_id, folder in _known(agent_id).items()
+        for session_id, folder in known.items()
         if folder == cwd
     ]
+    return listed, _folders(known.values())
 
 
 async def rename(agent_id: str, cwd: str, session_id: str, title: str) -> None:
@@ -984,15 +1004,24 @@ async def fork(agent_id: str, cwd: str, session_id: str) -> str:
 async def _snapshot(agent_id: str, cwd: str) -> dict:
     reason = None
     support = session_support(None)
+    folders: list[str] = []
     try:
-        listed, support = await all_sessions(agent_id, cwd)
+        listed, folders, support = await all_sessions(agent_id, cwd)
     except AcpError as exc:
         listed = None
         reason = SIGN_IN if exc.code == AUTH_REQUIRED else FAILED
     except (agents.AgentError, OSError):
         listed = None
         reason = FAILED
-    return {"type": "sessions", "agent": agent_id, "cwd": cwd, "sessions": listed, "support": support, "reason": reason}
+    return {
+        "type": "sessions",
+        "agent": agent_id,
+        "cwd": cwd,
+        "sessions": listed,
+        "folders": folders,
+        "support": support,
+        "reason": reason,
+    }
 
 
 class SessionsWatch:

@@ -169,7 +169,7 @@ interface SideChat {
 import { i18n, t } from "$lib/i18n/index.svelte";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
-import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
+import { agentFoldersOf, agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { createAgentsApi } from "$lib/services/agentsApi";
 import { backend, baseUrlOf, lockedProjectOf, openableIn } from "$lib/services/backend.svelte";
@@ -519,6 +519,17 @@ export class ChatState {
       (this.#chosenProject?.under === this.#defaults ? this.#chosenProject.value : this.#defaultProject),
   );
   readonly historySessions = $derived(this.list?.sessionsOf(this.historyProject) ?? []);
+  readonly #agentProjects = $derived.by((): ProjectInfo[] => {
+    const profile = this.environment;
+    if (!this.agent || !profile) return [];
+    const known = new Set((this.list?.projects ?? []).map((item) => item.projectKey));
+    return [this.cwd, ...agentFoldersOf(profile, this.agent)].flatMap((path) => {
+      const projectKey = path ? projectKeyOf(path) : "";
+      if (!projectKey || known.has(projectKey)) return [];
+      known.add(projectKey);
+      return [{ projectKey, path, name: null, customName: false, sessionCount: 0, lastActive: null }];
+    });
+  });
   readonly historyProjects = $derived.by(() => {
     const visible = this.list?.visibleProjects ?? [];
     const opened = this.historyProject;
@@ -526,7 +537,7 @@ export class ChatState {
       opened && !visible.some((item) => item.projectKey === opened)
         ? (this.list?.projects ?? []).filter((item) => item.projectKey === opened)
         : [];
-    return this.withDefaultProject([...visible, ...kept]);
+    return this.withDefaultProject([...visible, ...kept, ...this.#agentProjects]);
   });
   readonly historyPath = $derived(this.#projectPath(this.historyProject));
   readonly historyFolder = $derived(this.historyPath ?? this.cwd);
