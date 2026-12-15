@@ -88,8 +88,8 @@ class Desktop {
     await this.#window();
     if (!can.services) return;
     void companion.watch();
-    await this.#tray();
     if (!isDesktop) return;
+    await this.#tray();
     await localServer.watch();
     if (settings.localServerEnabled && (localServer.native || settings.localServerDir)) localServer.start();
   }
@@ -153,7 +153,7 @@ class Desktop {
     const menu = await Menu.new({
       items: [
         { id: "open", text: t("OPEN"), action: () => void show() },
-        ...(isDesktop ? [{ id: "companion", text: t("COMPANION"), action: () => void companion.toggle() }] : []),
+        { id: "companion", text: t("COMPANION"), action: () => void companion.toggle() },
         { id: "exit", text: t("TRAY_EXIT"), action: () => void current.destroy() },
       ],
     });
