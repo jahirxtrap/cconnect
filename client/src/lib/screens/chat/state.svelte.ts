@@ -13,6 +13,7 @@ import {
   isPending,
   message as newMessage,
   VALUE_SEPARATOR,
+  WAITING_STATUS,
   withoutRows,
   type ChatMessage,
   type CompactData,
@@ -106,6 +107,7 @@ const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   result: event.result,
   query: event.query,
   statements: event.statements,
+  waiting: event.waiting,
 });
 
 const fileChangeFields = (event: EventOf<"file_change">): Partial<ChatMessage> => ({
@@ -210,6 +212,8 @@ const DEFAULTS = {
 
 const HISTORY_PAGE = 100;
 const COMPACT_COMMAND = "/compact";
+
+const compacts = (body: string) => body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
 
 const withoutLiveCompact = (items: ChatMessage[]) =>
   items.filter((item) => !(item.role === "compact" && item.sourceIndex < 0));
@@ -631,6 +635,7 @@ export class ChatState {
   #optimisticChipId: string | null = null;
   #optimisticMessageId: number | null = null;
   #shownChips = new Map<string, number>();
+  #answering = false;
   #interrupting = false;
   #pendingTrim: ((list: ChatMessage[]) => ChatMessage[]) | null = null;
   #uploadAbort: AbortController | null = null;
@@ -1013,33 +1018,51 @@ export class ChatState {
     }
 
     const silent = !this.streaming && !this.queue.length && !this.#sent.size;
+    const atOnce = this.#takenAtOnce(body);
     const id = this.#nextOutgoingId();
-    if (silent) this.#silent.add(id);
+    if (silent || atOnce) this.#silent.add(id);
     this.queue = [...this.queue, { id, text: body, attachments, uploading: false }];
 
     if (silent) {
-      const compacting = body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
+      const compacting = compacts(body);
       const reply = this.#replyExcerptIn(body);
       this.#breakStream();
       this.#capFromTail(MESSAGE_INITIAL_CAP);
       this.streaming = true;
       this.compacting = compacting;
       this.streamStatus = null;
-      if (!compacting) {
-        const messageId = this.#nextId++;
-        this.#append(
-          newMessage(messageId, "user", {
-            text: body,
-            attachments: attachments.length ? attachments : null,
-            reply,
-          }),
-        );
-        this.#optimisticChipId = id;
-        this.#optimisticMessageId = messageId;
-      }
+      if (!compacting) this.#showSent(id, body, attachments, reply);
+    } else if (atOnce) {
+      this.#breakStream();
+      this.#showSent(id, body, attachments, this.#replyExcerptIn(body));
     }
     this.#describeAgent();
     this.#pumpQueue();
+  }
+
+  get #resting(): boolean {
+    return this.streaming && this.streamStatus === WAITING_STATUS && !this.#answering;
+  }
+
+  #takenAtOnce(text: string): boolean {
+    return (
+      this.#resting &&
+      this.connection === "connected" &&
+      !this.queue.length &&
+      this.#optimisticChipId === null &&
+      shellRunOf(text) === null &&
+      !compacts(text) &&
+      commandIn(this.commands, text) === null
+    );
+  }
+
+  #showSent(id: string, text: string, attachments: string[], reply: ReplyExcerpt | null) {
+    const messageId = this.#nextId++;
+    this.#append(
+      newMessage(messageId, "user", { text, attachments: attachments.length ? attachments : null, reply }),
+    );
+    this.#optimisticChipId = id;
+    this.#optimisticMessageId = messageId;
   }
 
   #describeAgent() {
@@ -1076,6 +1099,8 @@ export class ChatState {
     this.messages = this.messages.filter((message) => message.id !== messageId);
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
+    this.#silent.delete(id);
+    this.queue = [...this.queue];
     return true;
   }
 
@@ -2267,7 +2292,7 @@ export class ChatState {
 
   #append(item: ChatMessage) {
     const above =
-      this.#eventBefore !== null && this.#eventBefore === this.#optimisticChipId
+      this.#optimisticChipId !== null && (this.#resting || this.#eventBefore === this.#optimisticChipId)
         ? this.messages.findIndex((row) => row.id === this.#optimisticMessageId)
         : -1;
     this.messages =
@@ -2658,6 +2683,7 @@ export class ChatState {
                     statements: event.statements ?? kid.statements,
                     toolFailed: event.failed || kid.toolFailed,
                     toolBlockedBy: event.blockedBy ?? kid.toolBlockedBy,
+                    waiting: false,
                   }
                 : kid,
             )
@@ -2680,9 +2706,11 @@ export class ChatState {
     }
   }
 
-  #alreadyShown(body: string, attachments: string[]): ChatMessage | null {
+  #alreadyShown(body: string, attachments: string[], uuid: string | null): ChatMessage | null {
     const last = this.messages.findLast((item) => item.role === "user");
     if (!last || last.sourceIndex >= 0 || last.text !== body) return null;
+    if (last.uuid !== null && last.uuid !== uuid) return null;
+    if (last.id === this.#optimisticMessageId || [...this.#shownChips.values()].includes(last.id)) return null;
     const prefix = `${this.uploadDir}/`;
     const names = (list: string[]) =>
       list.map((item) => (item.startsWith(prefix) ? item.slice(prefix.length) : item)).join("\n");
@@ -2736,7 +2764,8 @@ export class ChatState {
     ];
 
     if (body || attachments.length) {
-      const compacting = body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
+      if (this.#shownRow(ids) === undefined) this.#answering = true;
+      const compacting = compacts(body);
       const excerpt = reply ?? this.#replyExcerptIn(body);
       if (reconcile && this.#optimisticMessageId !== null) {
         const messageId = this.#optimisticMessageId;
@@ -2758,7 +2787,7 @@ export class ChatState {
           this.compacting = compacting;
           this.streamStatus = null;
         }
-        const shown = compacting ? null : this.#alreadyShown(body, attachments);
+        const shown = compacting ? null : this.#alreadyShown(body, attachments, uuid);
         if (shown) {
           shown.uuid = uuid ?? shown.uuid;
           shown.timestamp = ts ?? shown.timestamp;
@@ -3121,6 +3150,7 @@ export class ChatState {
             toolName: event.subagentType,
             toolUseId: event.id,
             agentRun: { model: event.model, effort: event.effort, agent: event.agent, account: event.account },
+            waiting: event.waiting,
           }),
         );
         if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
@@ -3207,6 +3237,13 @@ export class ChatState {
         this.#append(this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms }));
         if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
+      case "tool_started": {
+        const started = (item: ChatMessage): ChatMessage => (item.toolUseId === event.id ? { ...item, waiting: false } : item);
+        this.messages = this.messages.map((item) =>
+          item.children.some((kid) => kid.toolUseId === event.id) ? { ...item, children: item.children.map(started) } : started(item),
+        );
+        break;
+      }
       case "tool_result":
         if (event.toolUseId) {
           const toolUseId = event.toolUseId;
@@ -3222,6 +3259,7 @@ export class ChatState {
                     durationMs: event.ms ?? item.durationMs,
                     toolFailed: event.failed || item.toolFailed,
                     toolBlockedBy: event.blockedBy ?? item.toolBlockedBy,
+                    waiting: false,
                   }
                 : item,
             );
@@ -3244,8 +3282,11 @@ export class ChatState {
         break;
       case "status":
         if (!(this.#interrupting && event.kind === "retrying")) {
+          const rested = this.#resting;
           this.streamStatus = event.kind === "ok" ? null : event.kind;
           this.apiRetry = event.retry;
+          if (event.kind === WAITING_STATUS) this.#answering = false;
+          else if (rested && this.#optimisticChipId !== null) this.#unshowOptimistic(this.#optimisticChipId);
         }
         break;
       case "activity":
@@ -3309,10 +3350,14 @@ export class ChatState {
       case "queued":
         if (event.id) {
           this.#unacked.delete(event.id);
-          this.#unshowOptimistic(event.id);
+          if (!this.#resting) this.#unshowOptimistic(event.id);
         }
         if (!event.replay && event.id && !this.#sent.has(event.id) && !this.queue.some((item) => item.id === event.id)) {
           this.#sent.add(event.id);
+          if (this.#takenAtOnce(event.text)) {
+            this.#silent.add(event.id);
+            this.#showSent(event.id, event.text, [], this.#replyExcerptIn(event.text));
+          }
           this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], uploading: false }];
         }
         break;

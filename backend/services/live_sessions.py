@@ -139,7 +139,7 @@ class LiveSession:
         self._mod_lock = asyncio.Lock()
         self._roster_lock = asyncio.Lock()
         self._turn_open = False
-        self.turn_start_index = 0
+        self.turn_start = None
         self.turn_split = False
         self.agent = None
         self._takeover = None
@@ -220,11 +220,6 @@ class LiveSession:
     @property
     def awaiting(self):
         return next((entry["awaiting"] for entry in reversed(self._pending.values())), None)
-
-    def wanted(self):
-        """What the attached sockets asked to see, so a turn never produces detail
-        nobody wants (nor buffers it for replay)."""
-        return [holder["prefs"] for holder in self._sinks.values() if holder]
 
     async def attach(self, sink, last_seq=0, since_committed=False, prefs=None):
         """Bind the socket and replay what it missed, then re-emit any still-pending
@@ -445,8 +440,7 @@ class LiveSession:
         if tool_use_id not in self._background:
             return
         duration_ms = int((time.monotonic() - started) * 1000)
-        timings = visibility.ceiling(self.wanted()).get("timings")
-        await self._emit({"type": "agent_result", "id": tool_use_id, "status": status, "duration_ms": duration_ms if timings else None})
+        await self._emit({"type": "agent_result", "id": tool_use_id, "status": status, "duration_ms": duration_ms})
         notification = sessions_service.task_notification(tool_use_id, status, summary(status), result, duration_ms)
         if self.resident_alive and await self._resident.tell(notification) and not self.running and self.adopter is not None:
             await self.adopter()
@@ -560,7 +554,7 @@ class LiveSession:
         if kind == "loose_system":
             from services.claude_runtime import _system_events
 
-            for loose in _system_events(event.get("subtype"), event.get("data"), visibility.ceiling(self.wanted())):
+            for loose in _system_events(event.get("subtype"), event.get("data")):
                 await self._emit(loose)
             return None
         if kind == "background_tasks":
@@ -763,7 +757,7 @@ class LiveSession:
             self._compacting = False
         elif kind == "compact":
             self._compacting = False
-            self.turn_start_index = 0
+            self.turn_start = None
         elif kind == "status":
             self._health = "retrying" if event.get("kind") == "retrying" else None
         elif kind == "api_error" and event.get("severity") == "error":
@@ -1387,7 +1381,7 @@ class SessionRegistry:
         session = self.get_by_session(session_id)
         if session is None or not session.has_replay:
             return None
-        return session.turn_start_index, session.turn_split
+        return session.turn_start, session.turn_split
 
     def resolve_interaction(self, rid, response):
         for session in self._sessions.values():

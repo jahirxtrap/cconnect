@@ -1,14 +1,14 @@
 """Per-connection chat visibility: what each socket asked to be sent."""
 
 import uuid
-from typing import Any, Callable, Iterable
+from typing import Any, Callable
 
 from services import hook_events, settings_store
 from services.event_rows import HISTORY_PAGE, notice_hidden, page_start, visible_rows
 
 TYPES = ("thinking", "tool_use", "file_change", "hooks", "notices", "compact")
 
-_RANK = {"off": 0, "label": 1, "full": 2}
+_MODES = ("off", "label", "full")
 
 _SIMPLE = {"thinking": "off", "tool_use": "off", "hooks": "off", "compact": "label"}
 
@@ -17,6 +17,10 @@ _STAMPS = ("seq", "channel", "parent")
 _FILE_CHANGE_KEEP = ("type", "id", "path")
 
 WORKING_PREFIX = "working-"
+
+PROGRAM_PREFIX = "program-"
+
+EVERYTHING = {**dict.fromkeys(TYPES, "full"), "simple": False, "tokens": True, "timings": True}
 
 THINKING = {"thinking": True}
 
@@ -46,7 +50,7 @@ def resolve(prefs: dict | None) -> dict:
         if key in ("simple", "tokens", "timings"):
             if value is not None:
                 out[key] = bool(value)
-        elif key in TYPES and value in _RANK:
+        elif key in TYPES and value in _MODES:
             out[key] = value
     return _applied(out)
 
@@ -55,25 +59,8 @@ def _applied(prefs: dict) -> dict:
     return {**prefs, **_SIMPLE} if prefs.get("simple") else prefs
 
 
-def ceiling(everyone: Iterable[dict]) -> dict:
-    """The most detail any attached socket asked for, so the turn never produces
-    (nor buffers for replay) content nobody wants."""
-    listed = [p for p in everyone if p]
-    if not listed:
-        return defaults()
-    out = {name: "off" for name in TYPES}
-    for prefs in listed:
-        for name in TYPES:
-            if _RANK[prefs.get(name, "off")] > _RANK[out[name]]:
-                out[name] = prefs[name]
-    out["simple"] = all(p.get("simple") for p in listed)
-    out["tokens"] = any(p.get("tokens") for p in listed)
-    out["timings"] = any(p.get("timings") for p in listed)
-    return out
-
-
 def new_carry() -> dict:
-    return {"working": None, "thinking": False, "edits": set(), "activity": {}}
+    return {"working": None, "thinking": False, "edits": set(), "activity": {}, "waiting": {}}
 
 
 def _step(tool: Any, given: Any) -> dict:
@@ -119,8 +106,15 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         items = [item for item in event.get("items") or [] if not notice_hidden(item, prefs)]
         return {**event, "items": items} if items else None
 
-    if kind == "thinking_time" and prefs["thinking"] == "off":
+    if kind in ("thinking_time", "thinking_tokens") and prefs["thinking"] == "off":
         return None
+
+    parent = event.get("parent")
+    if parent and prefs["tool_use"] == "off":
+        if parent.startswith(PROGRAM_PREFIX):
+            event = {key: value for key, value in event.items() if key != "parent"}
+        elif kind != "file_change" or not prefs.get("simple"):
+            return None
 
     if not prefs.get("tokens"):
         if kind == "thinking_tokens":
@@ -135,8 +129,12 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         carry["edits"].discard(event["tool_use_id"])
         return event
 
+    if kind == "tool_started":
+        step = carry["waiting"].pop(event.get("id"), None)
+        return event if step is None else _working({**event, **step, "type": "working"}, prefs, carry)
+
     simple = prefs.get("simple")
-    if kind == "working" or (simple and event.get("parent") and kind != "file_change"):
+    if kind == "working":
         return _working(event, prefs, carry)
 
     if kind == "thinking":
@@ -158,7 +156,7 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
     if kind in ("tool_use", "tool_result", "agent", "program"):
         mode = prefs["tool_use"]
         if mode == "off":
-            return _working(event, prefs, carry)
+            return None if kind == "tool_result" else _working(event, prefs, carry)
         _reset(carry)
         if kind == "tool_result" and mode != "full":
             return {key: value for key, value in event.items() if key != "content"}
@@ -181,7 +179,7 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
 
     if kind == "hook":
         if prefs["hooks"] == "off":
-            return _working(event, prefs, carry)
+            return None
         _reset(carry)
         return hook_events.shown(event, prefs["hooks"])
 
@@ -189,6 +187,8 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         _reset(carry)
         return {**event, "summary": ""}
 
+    if kind in ("done", "interrupted"):
+        carry["waiting"].clear()
     if kind in _CLOSERS:
         _reset(carry)
     return event
@@ -198,6 +198,8 @@ def _working(event: dict, prefs: dict, carry: dict, numbered: bool = True) -> di
     if not prefs.get("simple"):
         return None
     now = activity(event)
+    if event.get("waiting"):
+        carry["waiting"][event.get("id")], now = now or {}, None
     stamps = {key: value for key, value in _stamps(event).items() if key != "parent" and (numbered or key != "seq")}
     if carry["working"]:
         if now is None or now == carry["activity"]:

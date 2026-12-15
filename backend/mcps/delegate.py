@@ -14,7 +14,6 @@ from services import (
     delegates,
     sessions,
     tool_calls,
-    visibility,
 )
 from services.agent_connections import pool
 
@@ -165,7 +164,6 @@ def make_tools(context: dict) -> list:
     emit = context.get("emit")
     ask = context.get("ask_user")
     session_info = context.get("session_info")
-    wanted = context.get("visibility")
     background = context.get("background")
     offered = replace(
         DELEGATE,
@@ -186,15 +184,12 @@ def make_tools(context: dict) -> list:
         with suppress(OSError):
             await asyncio.to_thread(delegate_runs.save, session_id, parent)
 
-    def vis() -> dict:
-        return (wanted or visibility.defaults)()
-
     async def checked(agent: dict) -> Optional[str]:
         destination = delegates.find(agent["id"])
         if destination is None:
             return "it is turned off"
         try:
-            await delegate_runner.check(destination, cwd(), vis())
+            await delegate_runner.check(destination, cwd())
         except delegate_runner.DelegateError as exc:
             return str(exc)
         return None
@@ -298,7 +293,7 @@ def make_tools(context: dict) -> list:
         name = destination["name"]
         parent = await tool_calls.claim(delegates.TOOL_ID, args, CLAIM_TIMEOUT)
         session_id = info().get("session_id") or ""
-        where, seen = cwd(), vis()
+        where = cwd()
         mode = info().get("permission_mode") or delegate_runner.DEFAULT_MODE
         tools = args.get("tools") is not False
         model = (args.get("model") or "").strip() or None
@@ -312,7 +307,7 @@ def make_tools(context: dict) -> list:
 
             try:
                 return await delegate_runner.run(
-                    destination, task, delegate_runner.Turn(where, seen, report, mode, ask_with, tools, model)
+                    destination, task, delegate_runner.Turn(where, report, mode, ask_with, tools, model)
                 )
             finally:
                 if parent:

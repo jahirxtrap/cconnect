@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import threading
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Iterable, Optional
@@ -166,6 +167,29 @@ def recall(tool_use_id: Any) -> dict | None:
         if call is not None:
             _calls.move_to_end(tool_use_id)
         return call
+
+
+def start(tool_use_id: Any) -> bool:
+    """Records that the CLI runs a call now, and whether its row was shown waiting for it."""
+    remember(tool_use_id, started=time.monotonic())
+    return bool((recall(tool_use_id) or {}).get("waiting"))
+
+
+def started(tool_use_id: Any) -> bool:
+    return "started" in (recall(tool_use_id) or {})
+
+
+def finish(tool_use_id: Any) -> Optional[int]:
+    """The milliseconds a call ran, by the CLI's own count or since it started; None when it never did."""
+    call = recall(tool_use_id) or {}
+    if "started" in call and "took" not in call:
+        remember(tool_use_id, took=int((time.monotonic() - call["started"]) * 1000))
+    return took(tool_use_id)
+
+
+def took(tool_use_id: Any) -> Optional[int]:
+    """How long a finished call ran, while this server remembers it."""
+    return (_calls.get(tool_use_id) or {}).get("took")
 
 
 def _read_output(tool_use_id: str, line: OutputLine) -> Any:

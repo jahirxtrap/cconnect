@@ -2,7 +2,14 @@
   import FileSearch from "@lucide/svelte/icons/file-search";
   import { tick, untrack } from "svelte";
   import type { ApiRetry } from "$lib/data/apiRetry";
-  import { isPending, type BackgroundTask, type ChatMessage, type InteractionData, type Resume } from "$lib/data/chatModels";
+  import {
+    isPending,
+    WAITING_STATUS as WAITING,
+    type BackgroundTask,
+    type ChatMessage,
+    type InteractionData,
+    type Resume,
+  } from "$lib/data/chatModels";
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
@@ -38,7 +45,6 @@
   const PLACED_START = "";
   const PLACED_END = "\n";
   const REPLYABLE: ChatMessage["role"][] = ["user", "assistant"];
-  const WAITING = "waiting";
   const AFTERWORD: ChatMessage["role"][] = ["notice", "hook", "notification", "info", "system", "usage", "session_info", "plugin_message"];
 
   interface Visibility {

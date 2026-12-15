@@ -18,7 +18,9 @@ export const SPINNER_TONES: Record<string, string> = {
   [FORKING_ACTIVITY]: "text-cyan",
 };
 
-export type Running = boolean | typeof BACKGROUND_ACTIVITY;
+export const WAITING_TURN = "waiting";
+
+export type Running = boolean | typeof BACKGROUND_ACTIVITY | typeof WAITING_TURN;
 
 export const runningTone = (running: Running): string =>
   SPINNER_TONES[running === BACKGROUND_ACTIVITY ? BACKGROUND_ACTIVITY : "working"];

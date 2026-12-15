@@ -4,7 +4,7 @@
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
-  import { currentStep, rowRunning, runningIn, runSummary, type ToolRun } from "../toolRuns";
+  import { currentStep, rowRunning, runSummary, startedRows, type ToolRun } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
   import { groupStatusOf } from "./headTones";
   import NestedRows from "./NestedRows.svelte";
@@ -53,6 +53,10 @@
 
   const timings = timingsShown();
   const runningRow = $derived(rowRunning(pendingIds, backgroundIds, active));
+  const live = $derived.by(() => {
+    const started = startedRows(run.rows, pendingIds, backgroundIds);
+    return started.length || !active ? started : run.rows.filter((row) => !row.waiting);
+  });
 
   const status = $derived(groupStatusOf(run.calls.filter((call) => call.toolFailed).length, run.calls.length));
 
@@ -83,7 +87,7 @@
 {:else}
   <Collapsible
     label=""
-    preview={(!expanded && run.kind === "steps" && running && currentStep(active ? run.rows : run.rows.filter((row) => runningIn([row], pendingIds, backgroundIds)))) || runSummary(run, timings())}
+    preview={(!expanded && run.kind === "steps" && running && currentStep(live)) || runSummary(run, timings())}
     icon={run.kind === "agents" ? undefined : toolIcon("Script", false)}
     leading={run.kind === "agents" ? agentLogo : undefined}
     {status}

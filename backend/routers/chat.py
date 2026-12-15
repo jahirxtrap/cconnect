@@ -84,7 +84,7 @@ class _Session:
         self.chosen |= {name for name in fields if getattr(said, name, None) not in (None, "")}
 
 
-def _build_turn_runner(session, text: str, attachments: list[str] | None = None, seed_id: str | None = None, wanted=None, capabilities=None, on_transport=None, adopt=False, shown=None, seen=None):
+def _build_turn_runner(session, text: str, attachments: list[str] | None = None, seed_id: str | None = None, capabilities=None, on_transport=None, adopt=False, shown=None, seen=None):
     """Build the async-gen factory the LiveSession runs for one prompt. It wraps
     the run_prompt loop plus the post-turn session bookkeeping; the LiveSession
     appends the trailing ``done`` event itself."""
@@ -134,7 +134,6 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                     emit=emit,
                     drain=drain() if drain else None,
                     seed_id=seed_id,
-                    wanted=wanted,
                     request_compact=request_compact,
                     reload=lambda kind: session.reload(f"reload-{kind}"),
                     capabilities=capabilities,
@@ -227,54 +226,51 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
     return factory
 
 
-def _session_items(session, prefs=None) -> list[dict] | None:
-    if not (session.state.session_id and session.state.cwd):
+async def _turn_start(state: _Session):
+    if not (state.session_id and state.cwd):
+        return None
+    return await asyncio.to_thread(sessions_service.turn_start, sessions_service.project_key_for(state.cwd), state.session_id)
+
+
+def _committed_index(session, prefs: dict) -> int | None:
+    state = session.state
+    if not session.running or session.agent is not None or not (state.session_id and state.cwd):
         return None
     try:
-        return sessions_service.get_session_messages(
-            sessions_service.project_key_for(session.state.cwd), session.state.session_id, prefs)
+        items = sessions_service.get_session_messages(sessions_service.project_key_for(state.cwd), state.session_id, prefs)
+        return sessions_service.committed_index(items, prefs, session.turn_start, session.turn_split)
     except Exception:
         return None
 
 
-def _turn_start(session, prefs=None) -> int:
-    items = _session_items(session, prefs)
-    return sessions_service.main_count(items) if items else 0
-
-
-def _committed_index(session, prefs=None) -> int | None:
-    items = _session_items(session, prefs) if session.running and session.agent is None else None
-    return None if items is None else sessions_service.committed_index(items, session.turn_start_index, session.turn_split)
-
-
-async def _start_turn(session, mid, text, attachments, prefs=None, capabilities=None):
-    session.resumer = lambda: _resume_queue(session, prefs, capabilities)
+async def _start_turn(session, mid, text, attachments, capabilities=None):
+    session.resumer = lambda: _resume_queue(session, capabilities)
     if session.agent is not None:
         if not session.start(agent_sessions.runner(session, session.agent, text, attachments or [], mid), seed_id=mid):
             return False
         if mid:
             await session.commit_user(mid, text)
         return True
-    turn_start = await asyncio.to_thread(_turn_start, session, prefs)
+    turn_start = await _turn_start(session.state)
     if not session.start(
-        _build_turn_runner(session, text, attachments, seed_id=mid, wanted=lambda: visibility.ceiling(session.wanted()), capabilities=capabilities, on_transport=session.set_transport),
+        _build_turn_runner(session, text, attachments, seed_id=mid, capabilities=capabilities, on_transport=session.set_transport),
         seed_id=mid,
         compacting=(text or "").strip().startswith("/compact"),
     ):
         return False
-    session.turn_start_index = turn_start
-    session.adopter = lambda: _adopt_turn(session, prefs, capabilities)
+    session.turn_start = turn_start
+    session.adopter = lambda: _adopt_turn(session, capabilities)
     session.warmer = lambda: _warm_resident(session, capabilities)
     if mid:
         await session.commit_user(mid, text)
     return True
 
 
-async def _resume_queue(session, prefs=None, capabilities=None):
+async def _resume_queue(session, capabilities=None):
     if session.running:
         return
     item = await session.take_queued()
-    if item is not None and not await _start_turn(session, item["id"], item["text"], item.get("attachments"), prefs, capabilities):
+    if item is not None and not await _start_turn(session, item["id"], item["text"], item.get("attachments"), capabilities):
         await session.enqueue(item["id"], item["text"], item.get("attachments"), again=True)
 
 
@@ -306,16 +302,16 @@ async def _warm_resident(session, capabilities=None):
         pass
 
 
-async def _adopt_turn(session, prefs=None, capabilities=None):
+async def _adopt_turn(session, capabilities=None):
     """Show a turn the CLI started on its own, such as a prompt a mod submitted, as it runs."""
-    turn_start = await asyncio.to_thread(_turn_start, session, prefs)
+    turn_start = await _turn_start(session.state)
     if session.start(
         _build_turn_runner(
-            session, "", wanted=lambda: visibility.ceiling(session.wanted()), capabilities=capabilities,
+            session, "", capabilities=capabilities,
             on_transport=session.set_transport, adopt=True, shown=session.shown_size, seen=set(session.shown_notices),
         ),
     ):
-        session.turn_start_index = turn_start
+        session.turn_start = turn_start
 
 
 def _effort_sent(state: _Session) -> str:
@@ -606,7 +602,7 @@ async def chat_ws(ws: WebSocket):
                         await target.consumed(msg.id)
                 elif msg.id and target.already_consumed(msg.id):
                     await target.consumed(msg.id)
-                elif not await _start_turn(target, msg.id, msg.text, msg.attachments, seen["prefs"], seen["capabilities"]):
+                elif not await _start_turn(target, msg.id, msg.text, msg.attachments, seen["capabilities"]):
                     await target.enqueue(msg.id, msg.text, msg.attachments)
 
             elif mtype == "unqueue":
@@ -750,7 +746,7 @@ async def chat_ws(ws: WebSocket):
                     if target is session:
                         item = session.peek_queued()
                         if item is not None:
-                            await _start_turn(session, item["id"], item["text"], item["attachments"], seen["prefs"], seen["capabilities"])
+                            await _start_turn(session, item["id"], item["text"], item["attachments"], seen["capabilities"])
 
             elif mtype == "stop_task":
                 if session is not None:

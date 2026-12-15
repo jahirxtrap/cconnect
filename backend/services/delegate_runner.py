@@ -50,7 +50,6 @@ class DelegateError(Exception):
 
 class Turn(NamedTuple):
     cwd: str
-    vis: dict
     report: Report
     mode: str = DEFAULT_MODE
     ask: Optional[Ask] = None
@@ -86,22 +85,22 @@ def _args_for(destination: dict, mode: str) -> list[str]:
     return destination["args"]
 
 
-def _tool_result(tool_use_id: str, content: str, vis: dict) -> dict:
-    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": content if vis["tool_use"] == "full" else None}
+def _tool_result(tool_use_id: str, content: str) -> dict:
+    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
 
 
-async def _stream(options: Any, task: str, vis: dict, report: Report) -> str:
+async def _stream(options: Any, task: str, report: Report) -> str:
     from claude_agent_sdk import AssistantMessage, ResultMessage, UserMessage, query
 
     final = ""
     async for message in query(prompt=task, options=options):
         if isinstance(message, AssistantMessage):
-            for event in _blocks_to_events(message.content, vis):
+            for event in _blocks_to_events(message.content):
                 await report(event)
         elif isinstance(message, UserMessage):
             for block in getattr(message, "content", None) or []:
                 if type(block).__name__ == "ToolResultBlock":
-                    await report(_tool_result(block.tool_use_id, _flatten_result_content(block.content), vis))
+                    await report(_tool_result(block.tool_use_id, _flatten_result_content(block.content)))
         elif isinstance(message, ResultMessage):
             if message.is_error:
                 raise DelegateError(message.result or "the destination stopped with an error")
@@ -129,7 +128,7 @@ def _account_options(destination: dict, turn: Turn, **extra):
 
 async def _model(destination: dict, task: str, turn: Turn) -> str:
     options = _account_options(destination, turn, system_prompt=MODEL_PROMPT, setting_sources=[], tools=[], strict_mcp_config=True)
-    return await _stream(options, task, turn.vis, turn.report)
+    return await _stream(options, task, turn.report)
 
 
 async def _claude(destination: dict, task: str, turn: Turn) -> str:
@@ -142,7 +141,7 @@ async def _claude(destination: dict, task: str, turn: Turn) -> str:
         allowed_tools=READ_TOOLS,
         can_use_tool=_build_can_use_tool(_asking_as(destination["name"], turn.ask)) if turn.ask else None,
     )
-    return await _stream(options, task, turn.vis, turn.report)
+    return await _stream(options, task, turn.report)
 
 
 def _executable(destination: dict) -> str:
@@ -204,7 +203,7 @@ async def _command(destination: dict, task: str, turn: Turn) -> str:
     async def read_log():
         async for line in _lines(process.stderr):
             log.append(line)
-            await report(_tool_result(log_id, "\n".join(log), turn.vis))
+            await report(_tool_result(log_id, "\n".join(log)))
 
     try:
         await asyncio.gather(read_output(), read_log())
@@ -312,13 +311,13 @@ async def _ignore(_event: dict) -> None:
     return None
 
 
-async def check(destination: dict, cwd: str, vis: dict) -> None:
+async def check(destination: dict, cwd: str) -> None:
     for key, mode in CHECKED_ARGS:
         if key != "args" and not destination.get(key):
             continue
         lead = "" if key == "args" else f"with {key}, "
         try:
-            answer = await asyncio.wait_for(run(destination, CHECK_TASK, Turn(cwd, vis, _ignore, mode)), CHECK_SECONDS)
+            answer = await asyncio.wait_for(run(destination, CHECK_TASK, Turn(cwd, _ignore, mode)), CHECK_SECONDS)
         except asyncio.TimeoutError:
             raise DelegateError(f"{lead}it gave no answer within {int(CHECK_SECONDS)} seconds") from None
         except (OSError, DelegateError) as exc:

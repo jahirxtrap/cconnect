@@ -394,23 +394,24 @@ def get_session_messages(
         raise HTTPException(status_code=400, detail="invalid limit")
     if not trashed:
         project = sessions_service.newest_project_key(session_id, project)
+    prefs = {
+        "simple": simple,
+        "thinking": thinking,
+        "tool_use": tool_use,
+        "file_change": file_change,
+        "hooks": hooks,
+        "notices": notices,
+        "compact": compact,
+        "tokens": tokens,
+        "timings": timings,
+    }
     try:
-        items, earlier = sessions_service.session_segment(project, session_id, {
-            "simple": simple,
-            "thinking": thinking,
-            "tool_use": tool_use,
-            "file_change": file_change,
-            "hooks": hooks,
-            "notices": notices,
-            "compact": compact,
-            "tokens": tokens,
-            "timings": timings,
-        }, trashed, until)
+        items, earlier = sessions_service.session_segment(project, session_id, prefs, trashed, until)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     cut = None if trashed or until else registry.committed_cut(session_id)
     if cut is not None:
-        items = items[:sessions_service.committed_index(items, *cut)]
+        items = items[:sessions_service.committed_index(items, prefs, *cut)]
     rows, start = page(items, before_index, limit)
     weight = sessions_service.request_weight(project, session_id, trashed) or (None, None)
     tail = sessions_service.tail_entries(project, session_id, trashed)

@@ -1,6 +1,7 @@
 """Wraps the Claude Agent SDK query() into a stream of normalized event dicts."""
 
 import asyncio
+import itertools
 import json
 import os
 import re
@@ -281,12 +282,6 @@ def _edits(tool_use_id: Any) -> bool:
     return _called(tool_use_id).get("tool") in _FILE_EDIT_TOOLS
 
 
-def _result_mode(tool_use_id: Any, vis: dict) -> str:
-    if _edits(tool_use_id):
-        return vis["file_change"]
-    return database_tools.tool_mode(str(_called(tool_use_id).get("tool") or ""), vis["tool_use"])
-
-
 def _result_view(tool_use_id: Any, content: str) -> dict:
     call = _called(tool_use_id)
     return database_tools.result_view(str(call.get("tool") or ""), content, call.get("input"))
@@ -320,7 +315,7 @@ def _stream_event_to_events(event: Any) -> list[dict]:
     return []
 
 
-def _system_events(subtype: Optional[str], data: Any, vis: dict) -> list[dict]:
+def _system_events(subtype: Optional[str], data: Any) -> list[dict]:
     """Typed events for the `system` subtypes the app renders; the rest are dropped."""
     if not isinstance(data, dict):
         return []
@@ -336,9 +331,9 @@ def _system_events(subtype: Optional[str], data: Any, vis: dict) -> list[dict]:
         return [{
             "type": "task_progress",
             "id": data["tool_use_id"],
-            "tokens": usage.get("total_tokens") if vis.get("tokens") else None,
+            "tokens": usage.get("total_tokens"),
             "tool_uses": usage.get("tool_uses"),
-            "duration_ms": usage.get("duration_ms") if vis.get("timings") else None,
+            "duration_ms": usage.get("duration_ms"),
         }]
     if subtype == "task_notification":
         usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
@@ -346,17 +341,17 @@ def _system_events(subtype: Optional[str], data: Any, vis: dict) -> list[dict]:
             "type": "agent_result",
             "id": data.get("tool_use_id"),
             "status": data.get("status"),
-            "duration_ms": usage.get("duration_ms") if vis.get("timings") else None,
-            "tokens": usage.get("total_tokens") if vis.get("tokens") else None,
+            "duration_ms": usage.get("duration_ms"),
+            "tokens": usage.get("total_tokens"),
             "tool_uses": usage.get("tool_uses"),
         }]
     if subtype == "background_tasks_changed" and isinstance(data.get("tasks"), list):
         return [{"type": "background_tasks", "ids": [task.get("task_id") for task in data["tasks"] if isinstance(task, dict)]}]
-    if subtype == "thinking_tokens" and vis["thinking"] != "off" and vis.get("tokens"):
+    if subtype == "thinking_tokens":
         tokens = data.get("estimated_tokens")
         return [{"type": "thinking_tokens", "tokens": tokens}] if isinstance(tokens, int) else []
     if subtype == "hook_response":
-        return [row for row in (hook_events.shown(item, vis["hooks"]) for item in hook_events.from_response(data)) if row]
+        return [row for row in hook_events.from_response(data) if row]
     return mods.events(subtype, data)
 
 
@@ -495,23 +490,11 @@ def _file_change_event(block: Any, raw_input: Any) -> dict | None:
     }
 
 
-def _mark_working(events: list[dict], vis: dict, state: dict | None = None) -> None:
-    """In simple mode a hidden block still says "working", once per run."""
-    if not vis.get("simple"):
-        return
-    if events and events[-1].get("type") == "working":
-        if state is not None:
-            events[-1] = {"type": "working", **state}
-        return
-    events.append({"type": "working", **(state or {})})
-
-
-def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None) -> list[dict]:
+def _blocks_to_events(content: Any, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None) -> list[dict]:
     """Convert message blocks to events. When ``skip_streamed`` is set,
     text and thinking are omitted because they already arrived as deltas.
     ``hidden_tool_ids`` collects tool_use ids that should be suppressed
-    (used to hide AskUserQuestion's tool_use AND its matching tool_result).
-    ``vis`` is the most detail any attached socket asked for."""
+    (used to hide AskUserQuestion's tool_use AND its matching tool_result)."""
     events: list[dict] = []
     hidden = hidden_tool_ids if hidden_tool_ids is not None else set()
     for block in content or []:
@@ -521,13 +504,6 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                 continue
             events.append({"type": "assistant_text", "text": getattr(block, "text", "").strip()})
         elif kind == "ThinkingBlock":
-            mode = vis["thinking"]
-            if mode == "off":
-                _mark_working(events, vis, visibility.THINKING)
-                continue
-            if mode == "label":
-                events.append({"type": "thinking", "label": True})
-                continue
             if skip_streamed:
                 continue
             events.append({"type": "thinking", "text": (getattr(block, "thinking", "") or getattr(block, "text", "")).strip()})
@@ -545,11 +521,7 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                     hidden.add(bid)
                 continue
             if name in ("Agent", "Task", delegates.TOOL_ID) and isinstance(raw_input, dict):
-                mode = vis["tool_use"]
-                if mode == "off":
-                    _mark_working(events, vis, visibility.activity(_agent_event(None, _agent_input(name, raw_input))))
-                if mode != "off":
-                    events.append(_agent_event(getattr(block, "id", None), _agent_input(name, raw_input)))
+                events.append(_agent_event(getattr(block, "id", None), _agent_input(name, raw_input)))
                 continue
             if name == "TodoWrite" and isinstance(raw_input, dict):
                 events.append({"type": "todos", "items": _todo_items(raw_input.get("todos"))})
@@ -562,25 +534,13 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
                 })
             elif name in _FILE_EDIT_TOOLS:
                 event = _file_change_event(block, raw_input)
-                mode = vis["file_change"]
-                if event is not None and mode == "off":
-                    _mark_working(events, vis)
-                if event is not None and mode != "off":
-                    if mode == "label":
-                        event = {
-                            "type": "file_change", "id": event.get("id"), "name": event.get("name"),
-                            "path": event.get("path"), "label": True, **_notebook_cell(name, raw_input),
-                        }
+                if event is not None:
                     events.append(event)
             elif files_only(name):
                 bid = getattr(block, "id", None)
                 if bid:
                     hidden.add(bid)
             elif not name.startswith("Task"):
-                if database_tools.tool_mode(name, vis["tool_use"]) == "off":
-                    hidden_call = {"type": "tool_use", **_tool_naming(name), "input": _format_tool_input(raw_input)}
-                    _mark_working(events, vis, visibility.activity(hidden_call))
-                    continue
                 events.append({
                     "type": "tool_use",
                     "id": getattr(block, "id", None),
@@ -592,14 +552,10 @@ def _blocks_to_events(content: Any, vis: dict, skip_streamed: bool = False, hidd
             tuid = getattr(block, "tool_use_id", None)
             if tuid and tuid in hidden:
                 continue
-            mode = _result_mode(tuid, vis)
-            if mode == "off":
-                _mark_working(events, vis)
-                continue
             ev = {"type": "tool_result", "tool_use_id": tuid, **_errored(block)}
             if _edits(tuid):
                 ev["content"] = ""
-            elif mode == "full":
+            else:
                 ev["content"] = _shown_result(getattr(block, "content", None), ev).strip()
                 ev.update(_result_view(tuid, ev["content"]))
             events.append(ev)
@@ -612,6 +568,7 @@ PROGRAM_WAITING = "waiting"
 PROGRAM_NAME = "Script"
 _SYNTHETIC_MODEL = "<synthetic>"
 _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
+_TURN_EVENTS = frozenset({"tool_use", "agent"})
 _LOCAL_AGENT = "local_agent"
 _TASK_UPDATES = frozenset({"task_progress", "task_notification"})
 _AGENT_TOOLS = ("Agent", "Task")
@@ -647,8 +604,7 @@ def polls_program(content: Any) -> bool:
 class _Programs:
     """The Code Mode script the CLI runs out of sight, shown as one row holding the calls it makes."""
 
-    def __init__(self, vis: Callable[[], dict]):
-        self._vis = vis
+    def __init__(self):
         self.current: Optional[str] = None
         self._started = 0.0
         self._last: Optional[float] = None
@@ -686,9 +642,9 @@ class _Programs:
         return self.open() if self._message in self._said else []
 
     def open(self) -> list[dict]:
-        if self.current is not None or self._vis()["tool_use"] == "off":
+        if self.current is not None:
             return []
-        self.current = f"program-{uuid.uuid4().hex}"
+        self.current = f"{visibility.PROGRAM_PREFIX}{uuid.uuid4().hex}"
         self._started = time.monotonic()
         self._last = None
         self._waiting = None
@@ -718,7 +674,7 @@ class _Programs:
         if self.current is None:
             return []
         event: dict = {"type": "tool_result", "tool_use_id": self.current}
-        if self._last is not None and self._vis().get("timings"):
+        if self._last is not None:
             event["ms"] = int((self._last - self._started) * 1000)
         self.current = None
         return [event]
@@ -886,6 +842,31 @@ def _build_can_use_tool(
 
 async def _keep_stream_open(input_data, tool_use_id, context):
     return {"continue_": True}
+
+
+def _start_report(emit: Callable[[dict], Awaitable[None]]):
+    """The CLI asks this hook when a call's turn comes, however long ago the model requested it."""
+
+    async def report(input_data, tool_use_id, context):
+        if tool_calls.start(tool_use_id):
+            await emit({"type": "tool_started", "id": tool_use_id})
+        return {}
+
+    return report
+
+
+async def _record_duration(input_data, tool_use_id, context):
+    tool_calls.remember(tool_use_id, took=(input_data or {}).get("duration_ms"))
+    return {}
+
+
+def _waits_its_turn(event: dict, parent: Optional[str], asked: dict[str, Optional[str]]) -> bool:
+    """Whether a call the CLI has not started yet was requested while an earlier one was unanswered."""
+    tool_use_id = event.get("id")
+    if event.get("type") not in _TURN_EVENTS or tool_use_id not in asked or tool_calls.started(tool_use_id):
+        return False
+    earlier = itertools.takewhile(lambda asked_id: asked_id != tool_use_id, asked)
+    return any(asked[asked_id] == parent for asked_id in earlier)
 
 
 _NO_BACKGROUND = (
@@ -1231,7 +1212,6 @@ async def run_prompt(
     emit: Optional[Callable[[dict], Awaitable[None]]] = None,
     drain: Optional[AsyncIterator[dict]] = None,
     seed_id: Optional[str] = None,
-    wanted: Optional[Callable[[], dict]] = None,
     request_compact: Optional[Callable[[str], None]] = None,
     reload: Optional[Callable[[str], Awaitable[Optional[dict]]]] = None,
     capabilities: Optional[list[str]] = None,
@@ -1261,7 +1241,6 @@ async def run_prompt(
         HookMatcher,
     )
 
-    vis = wanted or visibility.defaults
     info = await cli_info.server_info(account=account)
     if not _model_offered(info, model, account):
         model = None
@@ -1313,7 +1292,6 @@ async def run_prompt(
                 "account": account,
                 "session_info": turn_info,
                 "background": resident.run_background if resident is not None else None,
-                "visibility": resident.wanted if resident is not None else vis,
                 "capabilities": list(capabilities or ()),
                 "locale": locale,
             },
@@ -1349,7 +1327,10 @@ async def run_prompt(
     }
     if resident is not None:
         hooks_map["Stop"] = [HookMatcher(matcher=None, hooks=[resident.report_crons])]
-    loop = asyncio.get_running_loop() if emit is not None else None
+    if turn_emit is not None:
+        hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_start_report(turn_emit)]))
+        for ended in ("PostToolUse", "PostToolUseFailure"):
+            hooks_map[ended] = [HookMatcher(matcher=None, hooks=[_record_duration])]
 
     async def _render_site(component: str, instance_id: str, props: dict) -> Optional[dict]:
         if resident is None or not resident.connected or not mods.enabled():
@@ -1436,6 +1417,7 @@ async def run_prompt(
         if state == _STARTED and chip is not None:
             chip["started"] = True
             chip["item"]["taken"] = True
+            waiting["taken"] = command_uuid
             events = _flush_users(current_sid)
             if chip in chips and chip["drained"] and chip.get("id"):
                 from services import sessions as _q
@@ -1515,13 +1497,11 @@ async def run_prompt(
                 continue
             scripts_seen.add(call_id)
             if description is None:
-                if waiting.get("message") is None and programs.stopped_on(message_id):
-                    waiting["message"] = message_id
+                if (waiting.get("message") is None or waiting.get("taken")) and programs.stopped_on(message_id):
+                    waiting.update(message=message_id, taken=None)
                     events.append({"type": "status", "kind": PROGRAM_WAITING})
-            elif vis()["tool_use"] != "off":
+            else:
                 events.extend(programs.describe(message_id, description))
-            elif vis()["simple"]:
-                events.append({"type": "working", **visibility.activity({"type": "program", "name": PROGRAM_NAME, "description": description})})
         return events
 
     def _transcript_written(written: set[str]) -> None:
@@ -1566,10 +1546,9 @@ async def run_prompt(
                 if key not in carried_seen:
                     carried_seen.add(key)
                     events.append(carried)
-                    shown = vis()
-                    if carried["type"] == "notification" and shown["tool_use"] != "off":
+                    if carried["type"] == "notification":
                         events.extend(
-                            {"type": "agent_result", "id": tool_use_id, **_q._agent_result(result, shown)}
+                            {"type": "agent_result", "id": tool_use_id, **_q._agent_result(result, visibility.EVERYTHING)}
                             for tool_use_id, result in _q._notified_results(text).items()
                         )
                 continue
@@ -1626,9 +1605,9 @@ async def run_prompt(
     prompt_arg = _prompt_stream() if (adopt or ask_user is not None or images or drain is not None) else prompt
 
     hidden_tool_ids: set[str] = set()
-    tool_started: dict[str, float] = {}
+    tool_asked: dict[str, Optional[str]] = {}
     message_tools: dict[str, list[str]] = {}
-    programs = _Programs(vis)
+    programs = _Programs()
     tails = _SubagentTails(cwd)
     hook_owners = hook_events.HookOwners()
     context_tokens: Optional[int] = None
@@ -1652,7 +1631,7 @@ async def run_prompt(
     try:
         transport = None
         if resident is not None:
-            resident.bind(persistent_sessions.TurnBinding(emit, ask_user, vis, request_compact, reload, session_info))
+            resident.bind(persistent_sessions.TurnBinding(emit, ask_user, request_compact, reload, session_info))
             source = _resident_stream(resident, options, prompt_arg, on_transport, adopt, retune)
         else:
             await asyncio.to_thread(plugin_secrets.reconcile)
@@ -1690,17 +1669,8 @@ async def run_prompt(
                     yield ev
             parent = getattr(message, "parent_tool_use_id", None)
             hook_owners.observe(message)
-            agent_mode = vis()["tool_use"] if parent else None
-            if parent and agent_mode == "off":
-                if vis()["simple"] and isinstance(message, AssistantMessage) and not getattr(message, "error", None):
-                    for event in _blocks_to_events(message.content, vis(), hidden_tool_ids=hidden_tool_ids):
-                        if event.get("type") == "file_change":
-                            yield {**event, "parent": parent}
-                continue
             if isinstance(message, StreamEvent):
                 raw = message.event
-                if vis()["simple"] and _stream_event_is_working(raw):
-                    yield {"type": "working", **(visibility.THINKING if _stream_event_thinks(raw) else {})}
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
                     for ev in programs.message_started((raw.get("message") or {}).get("id")):
                         yield ev
@@ -1722,6 +1692,8 @@ async def run_prompt(
                         block = raw.get("content_block") or {}
                         if block.get("type") == "tool_use":
                             programs.tool_streamed()
+                            if None not in tool_asked.values():
+                                yield {"type": "working"}
                         if not _waits_on(block) and waiting.pop("message", None) is not None:
                             yield {"type": "status", "kind": "ok"}
                         for ev in _flush_users(current_sid):
@@ -1734,15 +1706,12 @@ async def run_prompt(
                             tail["parent"] = parent
                         yield tail
                     began = thinking_began.pop((parent, idx), None)
-                    if began is not None and vis()["thinking"] != "off":
+                    if began is not None:
                         timed = {"type": "thinking_time", "ms": int((time.monotonic() - began) * 1000)}
                         if parent:
                             timed["parent"] = parent
                         yield timed
-                stream_thinking = vis()["thinking"] == "full"
                 for event in _stream_event_to_events(raw):
-                    if event.get("type") == "thinking" and not stream_thinking:
-                        continue
                     if isinstance(idx, int) and idx in first_chunk_pending and event.get("text"):
                         event["text"] = event["text"].lstrip()
                         first_chunk_pending.discard(idx)
@@ -1783,7 +1752,7 @@ async def run_prompt(
                             _bid = getattr(_b, "id", None)
                             tool_calls.remember(_bid, tool=getattr(_b, "name", None), input=getattr(_b, "input", None))
                             if _bid:
-                                tool_started[_bid] = loop.time()
+                                tool_asked[_bid] = parent
                                 if message.uuid:
                                     message_tools.setdefault(message.uuid, []).append(_bid)
                     scripted = not parent and program_call(message)
@@ -1791,8 +1760,11 @@ async def run_prompt(
                         for ev in programs.open() if scripted else programs.close():
                             yield ev
                     streamed = partial and (not parent or parent in streamed_agents)
-                    events = _blocks_to_events(message.content, vis(), skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
+                    events = _blocks_to_events(message.content, skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
                     for event in programs.nest(events) if scripted else events:
+                        if turn_emit is not None and not scripted and _waits_its_turn(event, parent, tool_asked):
+                            tool_calls.remember(event["id"], waiting=True)
+                            event["waiting"] = True
                         if parent:
                             event["parent"] = parent
                         yield event
@@ -1829,16 +1801,16 @@ async def run_prompt(
                     if type(block).__name__ != "ToolResultBlock":
                         continue
                     tuid = getattr(block, "tool_use_id", None)
-                    tu_mode = _result_mode(tuid, vis())
-                    if tu_mode == "off" or (tuid and tuid in hidden_tool_ids):
+                    if tuid and tuid in hidden_tool_ids:
                         continue
                     ev = {"type": "tool_result", "tool_use_id": tuid, **_errored(block)}
-                    began = tool_started.pop(tuid, None)
-                    if began is not None and vis().get("timings"):
-                        ev["ms"] = int((loop.time() - began) * 1000)
+                    tool_asked.pop(tuid, None)
+                    ran = tool_calls.finish(tuid)
+                    if ran is not None:
+                        ev["ms"] = ran
                     if _edits(tuid):
                         ev["content"] = ""
-                    elif tu_mode == "full":
+                    else:
                         ev["content"] = _shown_result(getattr(block, "content", None), ev)
                         ev.update(_result_view(tuid, ev["content"]))
                     media = tool_calls.result_media(
@@ -1860,10 +1832,10 @@ async def run_prompt(
                         event["parent"] = parent
                     yield event
                 outcome = getattr(message, "tool_use_result", None)
-                if not parent and isinstance(outcome, dict) and outcome.get("agentId") and vis()["tool_use"] != "off":
+                if not parent and isinstance(outcome, dict) and outcome.get("agentId"):
                     from services import sessions as _agents
                     for block in results:
-                        yield {"type": "agent_result", "id": getattr(block, "tool_use_id", None), **_agents._agent_result(outcome, vis())}
+                        yield {"type": "agent_result", "id": getattr(block, "tool_use_id", None), **_agents._agent_result(outcome, visibility.EVERYTHING)}
             elif isinstance(message, SystemMessage):
                 subtype = getattr(message, "subtype", None)
                 data = getattr(message, "data", None)
@@ -1900,14 +1872,12 @@ async def run_prompt(
                     for event in _lifecycle(data.get("command_uuid"), data.get("state")):
                         yield event
                 elif mods.prompt_dropped(message):
-                    for event in [*_system_events(subtype, data, vis()), *_drop_pending()]:
+                    for event in [*_system_events(subtype, data), *_drop_pending()]:
                         yield event
                 else:
                     owner = hook_owners.owner(data) if subtype == "hook_response" else None
-                    if owner and vis()["tool_use"] == "off":
-                        continue
                     ahead = _ahead_of_prompt()
-                    for event in _system_events(subtype, data, vis()):
+                    for event in _system_events(subtype, data):
                         if owner:
                             event["parent"] = owner
                         elif ahead:
@@ -2129,8 +2099,3 @@ def _stream_event_is_working(ev) -> bool:
     if ev.get("type") == "content_block_delta":
         return ((ev.get("delta") or {}).get("type")) == "thinking_delta"
     return False
-
-
-def _stream_event_thinks(ev: dict) -> bool:
-    """True for the raw stream events of a thinking block."""
-    return ((ev.get("content_block") or {}).get("type")) in _THINKING_BLOCKS or ((ev.get("delta") or {}).get("type")) == "thinking_delta"

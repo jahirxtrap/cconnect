@@ -9,6 +9,7 @@ import threading
 import time
 from collections import OrderedDict
 from concurrent.futures import Future
+from dataclasses import dataclass, field
 from pathlib import Path
 from textwrap import dedent
 from typing import Any, Iterable, Optional
@@ -17,7 +18,7 @@ import orjson
 
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR
-from services import claude_assets, delegate_runs, delegates, hook_events, mods, prompt_cache, tool_calls, visibility
+from services import claude_assets, delegate_runs, delegates, hook_events, mods, prompt_cache, rewind, tool_calls, visibility
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
@@ -981,8 +982,6 @@ def session_cwd(project_key: str, session_id: str) -> Optional[str]:
 
 def fork_session(project_key: str, session_id: str, up_to: Optional[str], title: Optional[str]) -> Optional[dict]:
     from claude_agent_sdk import fork_session as fork
-    from services import rewind
-
     cwd = session_cwd(project_key, session_id)
     if not cwd:
         return None
@@ -1138,7 +1137,7 @@ def _skeleton(entry: dict) -> dict:
 
 
 def _segment_rows(segment: list[dict], session_id: str) -> list[dict]:
-    return [skeleton["row"] for skeleton in _active_entries(segment, session_id) if "row" in skeleton]
+    return [skeleton["row"] for skeleton in _active_entries(segment, rewind.get_pending(session_id)) if "row" in skeleton]
 
 
 def conversation(cwd: str, session_id: str) -> list[dict]:
@@ -1451,13 +1450,10 @@ def _carries_only_tool_results(entry: dict) -> bool:
     )
 
 
-def _active_entries(entries: list[dict], session_id: str) -> list[dict]:
+def _active_entries(entries: list[dict], anchor: Optional[str]) -> list[dict]:
     """Only the transcript's active branch: rewound turns append as siblings, so walk
     parentUuid (logicalParentUuid across compacts) back from the last entry, like the
     CLI does. A pending (not yet branched) rewind truncates at its anchor instead."""
-    from services import rewind
-
-    anchor = rewind.get_pending(session_id)
     if anchor is not None:
         idx = next((i for i, e in enumerate(entries) if e.get("uuid") == anchor), None)
         if idx is not None:
@@ -1512,8 +1508,9 @@ def list_checkpoints(project_key: str, session_id: str, until: Optional[str] = N
     if not file.is_file():
         return {"points": [], "earlier": None}
     span = _closed_span(file, until) if until else (_last_compact_offset(file), None)
+    anchor = rewind.get_pending(session_id)
     while span is not None:
-        entries = list(_typed_commands(_active_entries([entry for entry in _iter_lines(file, *span) if _readable(entry)], session_id)))
+        entries = list(_typed_commands(_active_entries([entry for entry in _iter_lines(file, *span) if _readable(entry)], anchor)))
         points = _points_of(entries)
         earlier = _earlier_of(next((entry for entry in entries if _is_boundary(entry)), None))
         if points or earlier is None or not until:
@@ -1576,9 +1573,14 @@ def _parse_ts(value) -> Optional[int]:
         return None
 
 
+_PARALLEL_TOOLS = frozenset({"Agent", "Task", "Read", "Glob", "Grep", "LS", "ToolSearch", "WebFetch", "WebSearch"})
+
+
 def _tool_durations(entries: list[dict]) -> dict[str, int]:
-    """How long each tool call took, from the transcript's own entry timestamps."""
-    started: dict[str, int] = {}
+    """How long each tool call ran, by the transcript's timestamps, without its wait behind another."""
+    asked: dict[str, tuple[int, bool]] = {}
+    behind: dict[str, list[str]] = {}
+    ended: dict[str, int] = {}
     elapsed: dict[str, int] = {}
     for entry in entries:
         if entry.get("type") not in _TRAVELLING_TYPES:
@@ -1595,12 +1597,19 @@ def _tool_durations(entries: list[dict]) -> dict[str, int]:
             if block.get("type") == "tool_use":
                 bid = block.get("id")
                 if isinstance(bid, str):
-                    started[bid] = stamp
+                    parallel = block.get("name") in _PARALLEL_TOOLS
+                    behind[bid] = [other for other, (_, together) in asked.items() if not (parallel and together)]
+                    asked[bid] = (stamp, parallel)
             elif block.get("type") == "tool_result":
                 tuid = block.get("tool_use_id")
-                began = started.pop(tuid, None) if isinstance(tuid, str) else None
-                if began is not None and stamp >= began:
-                    elapsed[tuid] = stamp - began
+                request = asked.pop(tuid, None) if isinstance(tuid, str) else None
+                if request is None:
+                    continue
+                ended[tuid] = stamp
+                began = max(request[0], *(ended[other] for other in behind.pop(tuid) if other in ended), 0)
+                took = tool_calls.took(tuid)
+                if took is not None or stamp >= began:
+                    elapsed[tuid] = stamp - began if took is None else took
     return elapsed
 
 
@@ -1953,12 +1962,35 @@ def user_prompts(messages: list[dict], limit: int = 100) -> list[str]:
     return prompts[-limit:]
 
 
-def main_count(messages: list[dict]) -> int:
-    return sum(1 for message in messages if not message.get("parent"))
+@dataclass
+class TurnStart:
+    """Where a turn starts in its transcript, and how many rows each visibility shows before it."""
+
+    project_key: str
+    session_id: str
+    size: int
+    anchor: Optional[str]
+    rows: dict[str, int] = field(default_factory=dict)
 
 
-def committed_index(messages: list[dict], main: int, split: bool = False) -> int:
-    start = _main_index(messages, main)
+def turn_start(project_key: str, session_id: str) -> Optional[TurnStart]:
+    size = session_size(project_key, session_id)
+    return TurnStart(project_key, session_id, size, rewind.get_pending(session_id)) if size else None
+
+
+def _rows_before(turn: TurnStart, prefs: dict | None) -> int:
+    key = json.dumps(visibility.resolve(prefs), sort_keys=True)
+    if key not in turn.rows:
+        file = _session_file(turn.project_key, turn.session_id)
+        span = (_last_compact_offset(file), turn.size)
+        items = _normalize(file, turn.project_key, turn.session_id, prefs, span, turn.anchor)[0] if span[0] < turn.size else []
+        turn.rows[key] = sum(1 for item in items if not item.get("parent"))
+    return turn.rows[key]
+
+
+def committed_index(messages: list[dict], prefs: dict | None, turn: Optional[TurnStart], split: bool = False) -> int:
+    """How many of the rows a client reads came before the running turn."""
+    start = _main_index(messages, _rows_before(turn, prefs)) if turn and messages else 0
     if not split:
         return start
     stops = [index for index in range(start, len(messages)) if _interrupt_mark(messages[index])]
@@ -1994,8 +2026,6 @@ def _folder_stamp(folder: Path) -> tuple[int, int]:
 
 def _normalized_stamp(file: Path, session_id: str, closed: Optional[tuple[int, int]] = None) -> tuple:
     """Everything a normalized transcript is built from: the transcript, its subagents, its delegations, a pending rewind and the names it shows."""
-    from services import rewind
-
     stat = None if closed else file.stat()
     return (
         closed or (stat.st_mtime_ns, stat.st_size),
@@ -2045,7 +2075,7 @@ def session_segment(
         return building[1].result()
     try:
         span = closed or (_last_compact_offset(file), None)
-        items, calls, earlier = _normalize(file, project_key, session_id, prefs, span)
+        items, calls, earlier = _normalize(file, project_key, session_id, prefs, span, rewind.get_pending(session_id))
         _with_replies(items, file, session_id)
     except BaseException as error:
         _done_normalizing(key, mine)
@@ -2080,9 +2110,10 @@ def _normalize(
     session_id: str,
     prefs: dict | None,
     span: tuple[int, Optional[int]],
+    anchor: Optional[str],
 ) -> tuple[list[dict], list[str], Optional[str]]:
     lines = [line for line in _located_lines(file, *span) if _readable(line[2])]
-    entries = _active_entries([entry for _, _, entry in lines], session_id)
+    entries = _active_entries([entry for _, _, entry in lines], anchor)
     active = {id(entry) for entry in entries}
     calls = tool_calls.remember_entries(str(file), (line for line in lines if id(line[2]) in active))
     entries = list(_typed_commands(entries))

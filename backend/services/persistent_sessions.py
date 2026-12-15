@@ -9,7 +9,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 import psutil
 from loguru import logger
 
-from services import cli_info, control_requests, elicitation, mods, settings_store, visibility
+from services import cli_info, control_requests, elicitation, mods, settings_store
 
 CLOSE_TIMEOUT = 20.0
 OWN_TURN_TIMEOUT = 300.0
@@ -23,10 +23,9 @@ async def _synthetic(text: str) -> AsyncIterator[dict]:
 
 
 class TurnBinding:
-    def __init__(self, emit, ask_user, wanted, request_compact, reload, session_info):
+    def __init__(self, emit, ask_user, request_compact, reload, session_info):
         self.emit = emit
         self.ask_user = ask_user
-        self.wanted = wanted
         self.request_compact = request_compact
         self.reload = reload
         self.session_info = session_info
@@ -91,12 +90,6 @@ class PersistentSession:
         if turn is None or turn.ask_user is None:
             return {"behavior": "deny", "message": UNATTENDED}
         return await turn.ask_user(payload)
-
-    def wanted(self) -> dict:
-        turn = self.turn
-        if turn is None or turn.wanted is None:
-            return visibility.defaults()
-        return turn.wanted()
 
     def request_compact(self, reason: str) -> None:
         turn = self.turn

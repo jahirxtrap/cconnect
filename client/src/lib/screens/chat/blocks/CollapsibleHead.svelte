@@ -6,7 +6,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
   import { START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
-  import { runningTone, type Running } from "../activityLook";
+  import { runningTone, WAITING_TURN, type Running } from "../activityLook";
   import { HEAD_STATUS, HEAD_TONES, type HeadStatus, type HeadTone } from "./headTones";
 
   interface Props {
@@ -48,7 +48,9 @@
   const GLYPH = "size-(--chat-glyph) shrink-0 self-start mt-(--chat-glyph-top)";
 
   const colors = $derived(HEAD_TONES[tone]);
-  const mark = $derived(running || !status ? null : HEAD_STATUS[status]);
+  const waiting = $derived(running === WAITING_TURN);
+  const shownStatus = $derived(waiting ? "waiting" : running ? null : status);
+  const mark = $derived(shownStatus && HEAD_STATUS[shownStatus]);
 </script>
 
 <button
@@ -82,11 +84,11 @@
   {#if stat}
     <span class="shrink-0 text-body-sm text-faint">{stat}</span>
   {/if}
-  {#if running}
+  {#if running && !waiting}
     <LoadingIndicator class="{GLYPH} {runningTone(running)}" />
   {:else if mark}
     <mark.icon
-      class="{GLYPH} {mark.color}"
+      class="{GLYPH} {mark.color} {waiting ? 'late-enter' : ''}"
       role="img"
       aria-label={t(mark.label)}
     />

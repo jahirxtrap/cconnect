@@ -12,6 +12,7 @@ export type ChatEvent =
   | Thinking
   | Working
   | ToolUse
+  | ToolStarted
   | ToolResult
   | FileChange
   | Shared
@@ -310,6 +311,7 @@ export interface ToolUse {
   ms?: number | null;
   query?: QueryCall | null;
   statements?: QueryStatement[] | null;
+  waiting?: boolean | null;
 }
 export interface ResultMedia {
   ref: string;
@@ -354,6 +356,16 @@ export interface QueryEffect {
   object: string;
   schema?: string | null;
   name: string;
+}
+export interface ToolStarted {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  before?: string | null;
+  replay?: boolean | null;
+  type: "tool_started";
+  id: string;
 }
 export interface ToolResult {
   seq?: number | null;
@@ -596,6 +608,7 @@ export interface Agent {
   effort?: string | null;
   agent?: string | null;
   account?: AgentAccount | null;
+  waiting?: boolean | null;
 }
 export interface AgentAccount {
   provider: boolean;

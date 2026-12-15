@@ -3,7 +3,7 @@ import { formatDuration, joined } from "$lib/data/format";
 import { BACKGROUND_ACTIVITY } from "$lib/data/models";
 import { SHELL_TOOLS, toolHeadline } from "$lib/data/toolInput";
 import { plural, t } from "$lib/i18n/index.svelte";
-import type { Running } from "./activityLook";
+import { WAITING_TURN, type Running } from "./activityLook";
 
 export type ToolRunKind = "steps" | "scripts" | "agents" | "folded";
 
@@ -177,12 +177,14 @@ export const runningOf = (ids: string[], pendingIds: string[], backgroundIds: st
   return ids.some((id) => backgroundIds.includes(id)) && BACKGROUND_ACTIVITY;
 };
 
-export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): Running =>
-  runningOf(
-    rows.flatMap((row) => [row, ...row.children]).flatMap((row) => (row.toolUseId ? [row.toolUseId] : [])),
-    pendingIds,
-    backgroundIds,
-  );
+export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): Running => {
+  const calls = rows.flatMap((row) => [row, ...row.children]);
+  const idsOf = (waiting: boolean) => calls.flatMap((row) => (row.toolUseId && row.waiting === waiting ? [row.toolUseId] : []));
+  return runningOf(idsOf(false), pendingIds, backgroundIds) || (runningOf(idsOf(true), pendingIds, []) && WAITING_TURN);
+};
+
+export const startedRows = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): ChatMessage[] =>
+  rows.filter((row) => ![false, WAITING_TURN].includes(runningIn([row], pendingIds, backgroundIds)));
 
 export const thought = (row: ChatMessage): boolean => row.role === "thinking" && row.durationMs !== null;
 

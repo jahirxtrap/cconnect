@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ChatMessage, Role } from "$lib/data/chatModels";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
-  import type { Running } from "../activityLook";
+  import { WAITING_TURN, type Running } from "../activityLook";
   import { thought, type RowRunning } from "../toolRuns";
   import MessageItem from "./MessageItem.svelte";
   import { rowExpansion } from "./rowExpansion";
@@ -19,8 +19,12 @@
 
   const expansion = rowExpansion();
 
-  const lastRunning = (row: ChatMessage, last: boolean): Running =>
-    last && ((row.role === "thinking" && !thought(row)) || (row.role === "tool" && row.result === null)) ? running : false;
+  const lastStarted = $derived(rows.findLast((row) => !row.waiting)?.id);
+
+  const lastRunning = (row: ChatMessage): Running => {
+    if (row.waiting) return running && row.result === null && WAITING_TURN;
+    return row.id === lastStarted && ((row.role === "thinking" && !thought(row)) || (row.role === "tool" && row.result === null)) ? running : false;
+  };
 </script>
 
 <div class="flex flex-col">

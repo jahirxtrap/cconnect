@@ -265,6 +265,17 @@
             }
           ],
           "default": null
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -9584,6 +9595,90 @@
       "title": "ToolResult",
       "type": "object"
     },
+    "ToolStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "tool_started",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "ToolStarted",
+      "type": "object"
+    },
     "ToolUse": {
       "additionalProperties": false,
       "properties": {
@@ -9759,6 +9854,17 @@
                 "$ref": "#/$defs/QueryStatement"
               },
               "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "type": "null"
@@ -10128,6 +10234,7 @@
       "thinking_tokens": "#/$defs/ThinkingTokens",
       "todos": "#/$defs/Todos",
       "tool_result": "#/$defs/ToolResult",
+      "tool_started": "#/$defs/ToolStarted",
       "tool_use": "#/$defs/ToolUse",
       "usage": "#/$defs/Usage",
       "working": "#/$defs/Working"
@@ -10173,6 +10280,9 @@
     },
     {
       "$ref": "#/$defs/ToolUse"
+    },
+    {
+      "$ref": "#/$defs/ToolStarted"
     },
     {
       "$ref": "#/$defs/ToolResult"

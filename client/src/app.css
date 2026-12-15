@@ -284,6 +284,10 @@ html[data-theme="dark"] {
   }
 }
 
+.late-enter {
+  animation: overlay-enter 120ms ease-out 100ms both;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

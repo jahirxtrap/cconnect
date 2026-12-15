@@ -118,6 +118,8 @@ export interface AgentResult {
 
 export const AGENT_LAUNCHED = "async_launched";
 
+export const WAITING_STATUS = "waiting";
+
 export interface WorkingStep {
   tool: string | null;
   input: string;
@@ -292,6 +294,7 @@ export interface ChatMessage {
   durationMs: number | null;
   toolFailed: boolean;
   toolBlockedBy: string | null;
+  waiting: boolean;
   sourceIndex: number;
   labelOnly: boolean;
   rawOutput: boolean;
@@ -559,6 +562,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   durationMs: null,
   toolFailed: false,
   toolBlockedBy: null,
+  waiting: false,
   sourceIndex: -1,
   labelOnly: false,
   rawOutput: false,
