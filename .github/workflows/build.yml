@@ -1,0 +1,184 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'client/src-tauri/**'
+      - 'client/.cargo/**'
+      - 'client/package-lock.json'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: true
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          shared-key: desktop
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Build installers
+        env:
+          GOOGLE_CLIENT_ID_DESKTOP: ${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
+          GOOGLE_CLIENT_SECRET_DESKTOP: ${{ secrets.GOOGLE_CLIENT_SECRET_DESKTOP }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          npm ci
+          if [ "$RUNNER_OS" = macOS ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            npm run tauri build -- --target universal-apple-darwin
+            echo "BUNDLE_DIR=src-tauri/target/universal-apple-darwin/release/bundle" >> "$GITHUB_ENV"
+          else
+            npm run tauri build
+            echo "BUNDLE_DIR=src-tauri/target/release/bundle" >> "$GITHUB_ENV"
+          fi
+
+      - name: Normalize asset names
+        if: inputs.publish
+        run: |
+          version="${GITHUB_REF_NAME}"
+          cd "$BUNDLE_DIR"
+          for file in nsis/*.exe msi/*.msi deb/*.deb rpm/*.rpm appimage/*.AppImage dmg/*.dmg macos/*.app.tar.gz; do
+            [ -e "$file" ] || continue
+            case "$file" in
+              *.app.tar.gz) target="$(dirname "$file")/cconnect-tauri-$version.app.tar.gz" ;;
+              *) target="$(dirname "$file")/cconnect-tauri-$version.${file##*.}" ;;
+            esac
+            mv "$file" "$target"
+            [ -e "$file.sig" ] && mv "$file.sig" "$target.sig"
+          done
+
+      - uses: softprops/action-gh-release@v3
+        if: inputs.publish
+        with:
+          body_path: CHANGELOG.md
+          make_latest: false
+
+      - name: Upload the installers
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          for file in $BUNDLE_DIR/{nsis/*.exe,msi/*.msi,deb/*.deb,rpm/*.rpm,appimage/*.AppImage,dmg/*.dmg,macos/*.app.tar.gz}{,.sig}; do
+            for attempt in 1 2 3; do
+              gh release upload "$GITHUB_REF_NAME" "$file" --clobber && break
+              [ "$attempt" = 3 ] && exit 1
+              sleep 20
+            done
+          done
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK
+        run: sdkmanager --install "ndk;30.0.16248370"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          shared-key: android
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Build APK
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          GOOGLE_CLIENT_ID_DESKTOP: ${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
+          GOOGLE_CLIENT_SECRET_DESKTOP: ${{ secrets.GOOGLE_CLIENT_SECRET_DESKTOP }}
+        run: |
+          npm ci
+          npm run tauri android build -- --apk --target aarch64
+
+      - name: Sign with the release keystore
+        if: inputs.publish
+        run: |
+          echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > keystore.jks
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          unsigned=$(ls src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk | head -1)
+          "$build_tools/zipalign" -p -f 4 "$unsigned" aligned.apk
+          "$build_tools/apksigner" sign \
+            --ks keystore.jks \
+            --ks-pass "pass:${{ secrets.SIGNING_STORE_PASSWORD }}" \
+            --ks-key-alias "${{ secrets.SIGNING_KEY_ALIAS }}" \
+            --key-pass "pass:${{ secrets.SIGNING_KEY_PASSWORD }}" \
+            --out "cconnect-tauri-${GITHUB_REF_NAME}.apk" aligned.apk
+
+      - uses: softprops/action-gh-release@v3
+        if: inputs.publish
+        with:
+          body_path: CHANGELOG.md
+          make_latest: false
+
+      - name: Upload the APK
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            gh release upload "$GITHUB_REF_NAME" "cconnect-tauri-${GITHUB_REF_NAME}.apk" --clobber && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 20
+          done
