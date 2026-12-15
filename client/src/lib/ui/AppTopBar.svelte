@@ -11,6 +11,7 @@
   import { backend } from "$lib/services/backend.svelte";
   import { CopyFeedback } from "./copyFeedback.svelte";
   import { LINK_LOOKS } from "./linkStatus";
+  import { middleEllipsis } from "./ellipsis";
   import { PRESS_FADE_MS } from "./press";
   import { SCROLL_ROW_CLASS } from "./scrollbar";
   import ServerDot from "./ServerDot.svelte";
@@ -19,6 +20,7 @@
     title: string;
     subtitle?: string | null;
     subtitleCopy?: { label: string; value: string } | null;
+    fileSubtitle?: boolean;
     server?: boolean;
     class?: string;
     style?: string;
@@ -35,6 +37,7 @@
     title,
     subtitle,
     subtitleCopy = null,
+    fileSubtitle = false,
     server = false,
     class: className = "",
     style,
@@ -87,7 +90,7 @@
 <header {style} class="flex h-12 shrink-0 items-center pr-2 {navigationIcon ? 'pl-2' : 'pl-(--page-inset)'} {className}">
   <div class="flex min-w-0 flex-1 items-center gap-1 {contained ? 'mx-auto max-w-3xl' : ''}">
     {@render navigationIcon?.()}
-    <div class="min-w-0 shrink">
+    <div class="min-w-0 {fileSubtitle ? 'flex-1' : 'shrink'}">
       <p bind:this={heading} class={TITLE_CLASS}>{title}</p>
       {#if line}
         <div class="group/status flex min-w-0 items-center gap-1.5">
@@ -107,13 +110,17 @@
               <span class={feedback.copied ? "hidden" : "group-hover/status:hidden group-active/status:hidden"}>{line}</span>
               <span class={feedback.copied ? "" : "hidden group-hover/status:inline group-active/status:inline"}>{id.label}</span>
             </button>
+          {:else if fileSubtitle}
+            <p use:middleEllipsis={line} class={SUBTITLE_CLASS}></p>
           {:else}
             <p class={SUBTITLE_CLASS}>{line}</p>
           {/if}
         </div>
       {/if}
     </div>
-    <div class="min-w-0 flex-1"></div>
+    {#if !fileSubtitle}
+      <div class="min-w-0 flex-1"></div>
+    {/if}
     {#if search || controls || actions}
       <div class="flex min-w-0 items-center gap-2">
         {@render search?.()}

@@ -3,13 +3,16 @@
   import House from "@lucide/svelte/icons/house";
   import Search from "@lucide/svelte/icons/search";
   import { t } from "$lib/i18n/index.svelte";
-  import SearchBar from "$lib/ui/SearchBar.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import { HSCROLL_CLASS, hscrollbar } from "$lib/ui/scrollbar";
+  import type { IconSource } from "./icons";
+  import SearchBar from "./SearchBar.svelte";
+  import TooltipIconButton from "./TooltipIconButton.svelte";
+  import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
 
   interface Props {
     path: string;
     root?: string;
+    separator?: string;
+    rootIcon?: IconSource;
     label?: string | null;
     nameOf?: (target: string, segment: string) => string;
     searching?: boolean;
@@ -25,6 +28,8 @@
   const {
     path,
     root = "",
+    separator = "/",
+    rootIcon: RootIcon = House,
     label = null,
     nameOf = (_target, segment) => segment,
     searching = false,
@@ -41,10 +46,11 @@
 
   const crumbHeight = $derived(narrow ? "h-6" : "h-7");
 
-  const base = $derived(root ? root.split("/").filter(Boolean) : []);
-  const segments = $derived(path.split("/").filter(Boolean).slice(base.length));
+  const base = $derived(root ? root.split(separator).filter(Boolean) : []);
+  const segments = $derived(path.split(separator).filter(Boolean).slice(base.length));
+  const lead = $derived(path.startsWith(separator) ? separator : "");
 
-  const targetAt = (index: number) => [...base, ...segments.slice(0, index + 1)].join("/");
+  const targetAt = (index: number) => lead + [...base, ...segments.slice(0, index + 1)].join(separator);
 
   $effect(() => {
     void path;
@@ -63,7 +69,7 @@
       ? 'text-on-surface-variant hover:text-on-surface'
       : 'text-on-surface'}"
   >
-    <House size={14} class="shrink-0" />
+    <RootIcon size={14} class="shrink-0" />
     {#if label}
       <span class="max-w-32 truncate">{label}</span>
     {/if}

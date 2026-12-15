@@ -19,7 +19,7 @@
   };
 </script>
 
-<CompactDialog title={filename} {onDismiss}>
+<CompactDialog title={filename} fileTitle {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
   {/snippet}

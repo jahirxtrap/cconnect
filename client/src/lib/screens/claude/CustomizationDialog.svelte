@@ -21,6 +21,7 @@
   } from "$lib/services/claudeApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import { START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import { FIELD_LABEL_CLASS } from "$lib/ui/field";
   import InputField from "$lib/ui/InputField.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
@@ -90,7 +91,7 @@
             class="shrink-0"
           />
         {/if}
-        <p class="min-w-0 truncate text-body-sm text-on-surface-variant">{path}</p>
+        <p class="min-w-0 text-left whitespace-nowrap {START_ELLIPSIS_CLASS} text-body-sm text-on-surface-variant"><bdi>{path}</bdi></p>
       </div>
     </div>
     {#if kind === "styles"}

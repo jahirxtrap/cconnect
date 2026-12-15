@@ -3,16 +3,18 @@
   import { OUTLINE_CLASS } from "./Button.svelte";
   import type { IconSource } from "./icons";
   import { menuPointOf, type MenuPoint } from "./menuSurface";
+  import { middleEllipsis } from "./ellipsis";
 
   interface Props {
     name: string;
+    file?: boolean;
     icon?: IconSource;
     onclick?: () => void;
     onmenu?: ((at: MenuPoint | null) => void) | null;
     trailing?: Snippet;
   }
 
-  const { name, icon: IconComponent, onclick, onmenu = null, trailing }: Props = $props();
+  const { name, file = false, icon: IconComponent, onclick, onmenu = null, trailing }: Props = $props();
 
   const contextMenu = (event: MouseEvent) => {
     if (!onmenu) return;
@@ -28,7 +30,11 @@
   {#if IconComponent}
     <IconComponent size={14} class="shrink-0 text-accent" />
   {/if}
-  <span class="min-w-0 flex-1 truncate text-left text-body-sm">{name}</span>
+  {#if file}
+    <span use:middleEllipsis={name} class="min-w-0 flex-1 truncate text-left text-body-sm"></span>
+  {:else}
+    <span class="min-w-0 flex-1 truncate text-left text-body-sm">{name}</span>
+  {/if}
 {/snippet}
 
 {#if (onclick || onmenu) && trailing}

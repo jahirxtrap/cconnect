@@ -10,7 +10,7 @@
   import { typingOnTouch } from "$lib/ui/keepFocus";
   import { chosen } from "$lib/ui/linkOwner";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
-  import { middleEllipsis } from "$lib/ui/middleEllipsis";
+  import { middleEllipsis, START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -75,7 +75,7 @@
   const WRAP_CLASS: Record<Wrap, string> = {
     wrap: "whitespace-pre-wrap wrap-anywhere",
     end: "overflow-hidden text-ellipsis whitespace-pre",
-    start: "overflow-hidden text-ellipsis whitespace-pre [direction:rtl] text-left",
+    start: `whitespace-pre text-left ${START_ELLIPSIS_CLASS}`,
     middle: "overflow-hidden whitespace-pre",
     clip: "overflow-hidden whitespace-pre",
   };

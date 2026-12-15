@@ -1,6 +1,7 @@
 <script lang="ts">
   import VeilBand from "../VeilBand.svelte";
   import { windowVeil } from "../windowVeil";
+  import { columnShift } from "./stickyHeads";
 
   interface Props {
     fills: string[];
@@ -11,9 +12,8 @@
   type Box = { left: number; top: number; width: number; height: number };
   type Span = { left: number; width: number };
 
-  const SHADOW_ROOM = 4;
-
   const host = windowVeil();
+  const shift = columnShift();
   const veil = $derived(host?.veil() ?? null);
   const outermost = $derived(fills.length === 1);
 
@@ -24,6 +24,7 @@
   let reach = $state({ left: 0, right: 0 });
   let art = $state<Box | null>(null);
   let band = $state<Box | null>(null);
+  let remeasure: (() => void) | null = null;
 
   const boxOf = (element: Element): Box => {
     const { left, top, width, height } = element.getBoundingClientRect();
@@ -42,11 +43,7 @@
     return blocks;
   };
 
-  const clip = $derived(
-    outermost
-      ? `inset(0 0 -${SHADOW_ROOM}px 0 round var(--radius-panel) var(--radius-panel) 0 0)`
-      : `inset(0 -${reach.right}px -${SHADOW_ROOM}px -${reach.left}px)`,
-  );
+  const clip = $derived(outermost ? "inset(0)" : `inset(0 -${reach.right}px 0 -${reach.left}px)`);
 
   $effect(() => {
     const element = probe;
@@ -72,16 +69,25 @@
       band = veiled ? within(boxOf(veiled), lane) : null;
     };
     measure();
+    remeasure = measure;
     const observer = new ResizeObserver(measure);
     for (const node of [element, viewport, ...blocks, source, veiled]) if (node) observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      remeasure = null;
+    };
+  });
+
+  $effect(() => {
+    void shift?.();
+    remeasure?.();
   });
 </script>
 
 <div bind:this={probe} aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10" style="clip-path: {clip}">
   <div bind:this={anchor} class="fixed top-0 left-0"></div>
   {#if strip}
-    <div class="fixed overflow-hidden group-data-[stuck]/head:shadow-sm" style={place(strip)}>
+    <div class="fixed overflow-hidden" style={place(strip)}>
       {#if host && art}
         <div class="absolute bg-background" style={place(art)}>
           {@render host.still()}
@@ -94,7 +100,7 @@
       {/if}
       {#each spans as span, index (index)}
         <div
-          class="absolute inset-y-0 {fills[index]} {index > 0 && index === spans.length - 1 ? 'rounded-t-panel' : ''}"
+          class="absolute inset-y-0 {fills[index]} {index === spans.length - 1 ? 'rounded-t-panel' : ''}"
           style="left: {span.left}px; width: {span.width}px"
         ></div>
       {/each}

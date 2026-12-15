@@ -43,6 +43,7 @@
     {#each listed as file (file.url)}
       <Chip
         name={file.name}
+        file
         icon={fileIcon(file.name)}
         onclick={() => onSharedLink?.(file.url, file.name)}
         onmenu={onSharedMenu ? (at) => onSharedMenu(file.url, file.name, at) : null}

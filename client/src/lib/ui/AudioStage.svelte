@@ -3,6 +3,7 @@
   import { extensionOf } from "$lib/data/previewKind";
   import { fileInfoAvailable, loadFileInfo, type FileInfo } from "$lib/services/fileInfo";
   import AudioCover from "./AudioCover.svelte";
+  import { middleEllipsis } from "./ellipsis";
   import MediaPlayer from "./MediaPlayer.svelte";
 
   interface Props {
@@ -57,7 +58,11 @@
   </div>
   <div class="flex w-full max-w-lg min-w-0 shrink-0 flex-col items-center gap-3">
     <div class="flex w-full min-w-0 flex-col items-center text-center {info === undefined ? 'invisible' : ''}">
-      <p class="max-w-full truncate text-title-md">{tags.title ?? title ?? filename}</p>
+      {#if tags.title ?? title}
+        <p class="max-w-full truncate text-title-md">{tags.title ?? title}</p>
+      {:else}
+        <p use:middleEllipsis={filename} class="max-w-full truncate text-title-md"></p>
+      {/if}
       <p class="min-h-lh max-w-full truncate text-body-sm text-on-surface-variant">{byline}</p>
     </div>
     <MediaPlayer

@@ -72,6 +72,23 @@ export const extensionOf = (filename: string): string => {
 export const guessMimeType = (filename: string): string | null =>
   MIME_BY_EXTENSION[extensionOf(filename)] ?? null;
 
+export const acceptsFile = (filename: string, accept: string): boolean => {
+  const tokens = accept
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+  if (!tokens.length) return true;
+  const name = filename.toLowerCase();
+  const mime = guessMimeType(filename);
+  return tokens.some((token) =>
+    token.startsWith(".")
+      ? name.endsWith(token)
+      : token.endsWith("/*")
+        ? !!mime?.startsWith(token.slice(0, -1))
+        : mime === token,
+  );
+};
+
 export const previewKindOf = (filename: string): PreviewKind => {
   if (MARKDOWN_EXTENSIONS.includes(extensionOf(filename))) return "markdown";
   if (isDatabaseFile(filename)) return "database";

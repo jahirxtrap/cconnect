@@ -780,6 +780,7 @@
           {#each attachments as item (item.id)}
             <Chip
               name={item.name}
+              file
               icon={fileIcon(item.name)}
               onclick={onOpenAttachment ? () => onOpenAttachment(item) : undefined}
             >

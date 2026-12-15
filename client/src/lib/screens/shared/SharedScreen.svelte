@@ -77,7 +77,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import { MENU_ICON_SIZE, TOOLTIP_CLASS } from "$lib/ui/menuSurface";
-  import { middleEllipsis } from "$lib/ui/middleEllipsis";
+  import { middleEllipsis } from "$lib/ui/ellipsis";
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS, PREFERENCE_TRAILING_CLASS } from "$lib/ui/preferenceRow";
   import RowMenuTrigger from "$lib/ui/RowMenuTrigger.svelte";
   import { RowWindow } from "$lib/ui/rowWindow.svelte";
@@ -93,7 +93,7 @@
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import { FILE_ACTION_LOOK, type FileActionEntry, type FileActionId } from "$lib/ui/sharedFileActions";
   import { BAR_ACTION_CLASS, BAR_CARD_CLASS, BAR_DOCK_CLASS, BAR_LABEL_CLASS, BAR_REGION_CLASS } from "$lib/ui/actionBar";
-  import PathBar from "./PathBar.svelte";
+  import PathBar from "$lib/ui/PathBar.svelte";
   import CompressDialog from "./CompressDialog.svelte";
   import { recallShared, rememberShared } from "./sharedMemory";
   import { readSharedLocation, syncSharedLocation } from "./sharedUrl";

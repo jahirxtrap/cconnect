@@ -67,7 +67,7 @@
 
   const isExpanded = $derived(expanded ?? localExpanded);
   const backed = $derived(level !== null && isExpanded && (level > 0 || windowBackdrop.shown));
-  const headClass = $derived(level === null ? "" : `group/head sticky ${fill} ${backed ? "" : "data-[stuck]:shadow-sm"}`);
+  const headClass = level === null ? "" : `sticky ${fill}`;
 
   const summary = $derived(isExpanded && label && !previewOpen ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 

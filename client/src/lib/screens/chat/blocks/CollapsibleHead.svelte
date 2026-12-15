@@ -5,6 +5,7 @@
   import type { IconSource } from "$lib/ui/icons";
   import { t } from "$lib/i18n/index.svelte";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
+  import { START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import { runningTone, type Running } from "../activityLook";
   import { HEAD_STATUS, HEAD_TONES, type HeadStatus, type HeadTone } from "./headTones";
 
@@ -66,7 +67,7 @@
   {#if summary && summaryTail}
     <span class="flex min-w-0 flex-1 text-block">
       <span class="shrink-0 {colors.label}">{label}</span>
-      <span class="ml-2 min-w-0 truncate text-left [direction:rtl] {colors.preview}"><bdi>{summary}</bdi></span>
+      <span class="ml-2 min-w-0 text-left whitespace-nowrap {START_ELLIPSIS_CLASS} {colors.preview}"><bdi>{summary}</bdi></span>
     </span>
   {:else}
     <span class="min-w-0 flex-1 truncate text-block {summary ? colors.preview : colors.label}"

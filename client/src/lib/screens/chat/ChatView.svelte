@@ -320,7 +320,7 @@
 
   const seekTask = async (task: BackgroundTask) => {
     const found = await chat.seekTask(task);
-    if (found !== null) void messageList?.reveal(found, null, true, task.id);
+    if (found !== null) void messageList?.showBlock(found, task.id);
   };
 
   const viewReply = async (reply: ReplyMark) => {
@@ -483,7 +483,7 @@
         const row = chat.messages.find((item) => item.role === "agent" && item.toolUseId === toolUseId);
         if (!row) return false;
         chat.expansion.set(row.id, true);
-        void messageList?.reveal(row.id);
+        void messageList?.showBlock(row.id);
         return true;
       },
       pickSuggestion,

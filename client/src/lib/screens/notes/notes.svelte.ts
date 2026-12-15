@@ -2,6 +2,7 @@ import { matchesLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
 import { plainLines } from "$lib/markdown/render";
 import { store } from "$lib/platform/storage";
+import { wordCut } from "$lib/ui/ellipsis";
 
 export type NotesView = "cards" | "list";
 
@@ -25,19 +26,10 @@ const VIEW_KEY = "notes.view";
 const LEGACY_KEY = "notes.scratch";
 const SAVE_DELAY_MS = 400;
 const TITLE_LIMIT = 40;
-const ELLIPSIS = "…";
 const HISTORY_GAP_MS = 800;
 const HISTORY_LIMIT = 200;
 
-const clipped = (line: string): string => {
-  const glyphs = [...line];
-  if (glyphs.length <= TITLE_LIMIT) return line;
-  const cut = glyphs.slice(0, TITLE_LIMIT - 1).join("");
-  const space = cut.lastIndexOf(" ");
-  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}${ELLIPSIS}`;
-};
-
-const autoTitle = (body: string): string => clipped(plainLines(body)[0] ?? "");
+const autoTitle = (body: string): string => wordCut(plainLines(body)[0] ?? "", TITLE_LIMIT);
 
 export const noteTitle = (note: Note): string => note.title || autoTitle(note.body);
 

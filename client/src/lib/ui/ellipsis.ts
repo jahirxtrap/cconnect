@@ -1,4 +1,6 @@
-const ELLIPSIS = "…";
+export const ELLIPSIS = "…";
+
+export const START_ELLIPSIS_CLASS = "overflow-hidden text-ellipsis [direction:rtl]";
 
 export const middleCut = (text: string, room: number): string => {
   const glyphs = [...text];
@@ -6,6 +8,14 @@ export const middleCut = (text: string, room: number): string => {
   if (room <= 1) return ELLIPSIS.slice(0, Math.max(0, room));
   const head = Math.ceil((room - 1) / 2);
   return `${glyphs.slice(0, head).join("")}${ELLIPSIS}${glyphs.slice(glyphs.length - (room - 1 - head)).join("")}`;
+};
+
+export const wordCut = (text: string, limit: number): string => {
+  const glyphs = [...text];
+  if (glyphs.length <= limit) return text;
+  const cut = glyphs.slice(0, limit - 1).join("");
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}${ELLIPSIS}`;
 };
 
 export const middleEllipsis = (span: HTMLElement, text: string) => {

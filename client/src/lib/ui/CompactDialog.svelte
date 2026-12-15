@@ -18,12 +18,15 @@
   import { navigation } from "$lib/app/navigation.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
+  import { middleEllipsis } from "./ellipsis";
   import { viewportScrollbar } from "./scrollbar";
 
   interface Props {
     title: string;
     onDismiss: () => void;
     subtitle?: string | null;
+    fileTitle?: boolean;
+    fileSubtitle?: boolean;
     description?: string | null;
     titleLeading?: Snippet;
     titleTrailing?: Snippet;
@@ -39,6 +42,8 @@
     title,
     onDismiss,
     subtitle,
+    fileTitle = false,
+    fileSubtitle = false,
     description,
     titleLeading,
     titleTrailing,
@@ -70,8 +75,16 @@
       <div class="flex items-center {titleLeading ? 'gap-3' : ''}">
         {@render titleLeading?.()}
         <div class="min-w-0 flex-1">
-          <Dialog.Title class="truncate text-dialog-title">{title}</Dialog.Title>
-          {#if subtitle}
+          <Dialog.Title class="truncate text-dialog-title">
+            {#if fileTitle}
+              <span use:middleEllipsis={title} class="block overflow-hidden whitespace-nowrap"></span>
+            {:else}
+              {title}
+            {/if}
+          </Dialog.Title>
+          {#if subtitle && fileSubtitle}
+            <p use:middleEllipsis={subtitle} class="truncate text-topbar-subtitle text-on-surface-variant"></p>
+          {:else if subtitle}
             <p class="truncate text-topbar-subtitle text-on-surface-variant">{subtitle}</p>
           {/if}
           {#if description}

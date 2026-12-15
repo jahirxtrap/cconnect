@@ -21,6 +21,7 @@
   import CconnectBlockView from "$lib/ui/CconnectBlockView.svelte";
   import CollapsibleSection from "$lib/ui/CollapsibleSection.svelte";
   import ColorDialog from "$lib/ui/ColorDialog.svelte";
+  import { middleEllipsis, START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import InputField from "$lib/ui/InputField.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import MetricBar from "$lib/ui/MetricBar.svelte";
@@ -263,9 +264,9 @@
           <span class="min-w-0 flex-1 truncate text-body-md">
             {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
           </span>
-          <span class="min-w-0 max-w-[55%] shrink-0 truncate text-body-sm text-on-surface-variant">
-            {path || t("CHOOSE")}
-          </span>
+          <span class="min-w-0 max-w-[55%] shrink-0 text-left whitespace-nowrap {START_ELLIPSIS_CLASS} text-body-sm text-on-surface-variant"
+            ><bdi>{path || t("CHOOSE")}</bdi></span
+          >
         </button>
         {@render clearButton(element, path !== "")}
       </div>
@@ -277,9 +278,10 @@
           <span class="min-w-0 flex-1 truncate text-body-md">
             {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
           </span>
-          <span class="min-w-0 max-w-[55%] shrink-0 truncate text-body-sm text-on-surface-variant">
-            {uploading === element.id ? t("UPLOADING") : names || t("CHOOSE")}
-          </span>
+          <span
+            use:middleEllipsis={uploading === element.id ? t("UPLOADING") : names || t("CHOOSE")}
+            class="min-w-0 max-w-[55%] shrink-0 truncate text-body-sm text-on-surface-variant"
+          ></span>
           <input
             type="file"
             class="hidden"

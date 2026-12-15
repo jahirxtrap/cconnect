@@ -221,6 +221,7 @@
               {#each content.attachments as attachment (attachment.url)}
                 <Chip
                   name={attachment.name}
+                  file
                   icon={fileIcon(attachment.name)}
                   onclick={() => onSharedLink?.(attachment.url, attachment.name)}
                   onmenu={onSharedMenu ? (at) => onSharedMenu(attachment.url, attachment.name, at) : null}

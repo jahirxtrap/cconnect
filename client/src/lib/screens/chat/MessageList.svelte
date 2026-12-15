@@ -377,21 +377,30 @@
     return run && groupHides(run, id) ? run.anchor : id;
   };
 
-  export const reveal = async (target: number, part: string | null = null, open = false, call: string | null = null) => {
+  const shownRow = (id: number) => {
+    const index = visible.findIndex((item) => item.id === id);
+    return { index, row: index < 0 ? null : rowOf(visible[index]) };
+  };
+
+  export const showBlock = async (target: number, call: string | null = null) => {
     const id = shownRowOf(target);
     const run = runOf.get(target);
-    if (open) expansion.set(run?.anchor === id ? run.id : id, true);
+    expansion.set(run?.anchor === id ? run.id : id, true);
     await tick();
-    const index = visible.findIndex((item) => item.id === id);
-    const row = index < 0 ? null : rowOf(visible[index]);
+    const { row } = shownRow(id);
     if (!scroller || !row) return;
     const member =
       (call ? row.querySelector(`[data-tool="${CSS.escape(call)}"]`) : null) ??
       (id === target ? null : row.querySelector(`[data-row="${target}"]`));
-    if (member) {
-      scroller.bringToTop(member, row.querySelector("[data-block-head]")?.getBoundingClientRect().height ?? 0);
-      return;
-    }
+    if (member) scroller.bringToTop(member, row.querySelector("[data-block-head]")?.getBoundingClientRect().height ?? 0);
+    else scroller.bringToTop(bodyOf(row));
+  };
+
+  export const reveal = async (target: number, part: string | null = null) => {
+    const id = shownRowOf(target);
+    await tick();
+    const { index, row } = shownRow(id);
+    if (!scroller || !row) return;
     const text = textOf(row);
     const range = part === null ? text && rangeOver(text) : partIn(index, row, part);
     const chip =
@@ -465,12 +474,6 @@
     lastId = id;
     if (!last || last.role !== "interaction" || !last.interaction || !isPending(last.interaction)) return;
     scroller?.scrollToEnd();
-  });
-
-  $effect(() => {
-    void visible;
-    void expansion.open;
-    scroller?.refreshHeader();
   });
 
   $effect(() => {

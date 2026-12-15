@@ -42,7 +42,7 @@
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import { fileIcon, projectIcon } from "$lib/ui/fileIcons";
-  import { middleEllipsis } from "$lib/ui/middleEllipsis";
+  import { middleEllipsis, START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import { nearEdge } from "$lib/ui/paging";
   import Pressable from "$lib/ui/Pressable.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
@@ -852,22 +852,25 @@
   </Pressable>
 {/snippet}
 
-{#snippet nameWithFolder(entry: ProjectEntry, folder: string, tone: string)}
-  <span class="min-w-0 flex-1 truncate text-body-md {tone}">
-    {entry.name}{#if folder}<span class="ml-2 text-caption text-faint">{folder}</span>{/if}
-  </span>
-{/snippet}
-
 {#snippet pathRow(entry: ProjectEntry)}
   {@const Icon = fileIcon(entry.path)}
   {@const current = entry.path === opened.path}
+  {@const folder = parentPath(entry.path)}
   <Pressable
     onclick={() => !entry.status.includes("D") && open(entry)}
     hover={!current}
     class="{ROW_CLASS} {current ? 'bg-surface-variant' : ''}"
   >
     <Icon size={16} class="shrink-0 text-on-surface-variant" />
-    {@render nameWithFolder(entry, parentPath(entry.path), entryClass(entry))}
+    <span
+      use:middleEllipsis={entry.name}
+      class="max-w-[70%] min-w-0 shrink-0 overflow-hidden whitespace-nowrap text-body-md {entryClass(entry)}"
+    ></span>
+    {#if folder}
+      <span class="min-w-0 flex-1 text-left whitespace-nowrap {START_ELLIPSIS_CLASS} text-body-sm text-on-surface-variant"
+        ><bdi>{folder}</bdi></span
+      >
+    {/if}
   </Pressable>
 {/snippet}
 
@@ -1031,6 +1034,18 @@
       {:else}
         <EmptyState icon={FolderClosed} text={t("NO_PROJECTS")} class="min-h-0 flex-1" />
       {/if}
+    {:else if results !== null}
+      {#if results.length}
+        <ScrollCard frame={LIST_FRAME}>
+          <div use:resultsWindow.track style={resultsWindow.style}>
+            {#each resultsWindow.slice(results) as entry (entry.path)}
+              {@render pathRow(entry)}
+            {/each}
+          </div>
+        </ScrollCard>
+      {:else}
+        <EmptyState icon={NO_RESULTS_ICON} text={t("NO_RESULTS")} class="min-h-0 flex-1" />
+      {/if}
     {:else if showChanged && gitMissing}
       <EmptyState icon={FolderGit2} text={t("GIT_MISSING")} class="min-h-0 flex-1" />
     {:else if showChanged && repos === null}
@@ -1070,18 +1085,6 @@
         </ScrollCard>
       {:else}
         <EmptyState icon={GitCompare} text={t("NO_CHANGES")} class="min-h-0 flex-1" />
-      {/if}
-    {:else if results !== null}
-      {#if results.length}
-        <ScrollCard frame={LIST_FRAME}>
-          <div use:resultsWindow.track style={resultsWindow.style}>
-            {#each resultsWindow.slice(results) as entry (entry.path)}
-              {@render pathRow(entry)}
-            {/each}
-          </div>
-        </ScrollCard>
-      {:else}
-        <EmptyState icon={NO_RESULTS_ICON} text={t("NO_RESULTS")} class="min-h-0 flex-1" />
       {/if}
     {:else if rows.length}
       <ScrollCard frame={LIST_FRAME} memory={memoryOf("tree")}>

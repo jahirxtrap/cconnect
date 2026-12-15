@@ -1,18 +1,21 @@
 <script lang="ts">
-  import CornerLeftUp from "@lucide/svelte/icons/corner-left-up";
   import { untrack } from "svelte";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderSearch from "@lucide/svelte/icons/folder-search";
   import HardDrive from "@lucide/svelte/icons/hard-drive";
   import Upload from "@lucide/svelte/icons/upload";
+  import { acceptsFile } from "$lib/data/previewKind";
   import { t } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
-  import { systemApi, type DirListing } from "$lib/services/systemApi";
+  import { systemApi, type DirEntry, type DirListing } from "$lib/services/systemApi";
   import Button from "./Button.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
+  import { middleEllipsis } from "./ellipsis";
   import EmptyState from "./EmptyState.svelte";
   import { fileIcon } from "./fileIcons";
   import CompactDialog from "./CompactDialog.svelte";
+  import { LIST_ROW_CLASS, MENU_ICON_SIZE } from "./menuSurface";
+  import PathBar from "./PathBar.svelte";
   import Pressable from "./Pressable.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
   import { pickPath } from "./pathPicker.svelte";
@@ -27,6 +30,9 @@
   }
 
   const { mode = "dir", start = "", accept = "", onUpload = null, onConfirm, onDismiss }: Props = $props();
+
+  const WINDOWS_SEPARATOR = "\\";
+  const SEPARATOR = "/";
 
   let uploadInput = $state<HTMLInputElement | null>(null);
 
@@ -57,9 +63,25 @@
   void open(untrack(() => start));
 
   const target = $derived(mode === "file" ? picked : (listing?.path ?? null));
+  const separator = $derived(listing?.path.includes(WINDOWS_SEPARATOR) ? WINDOWS_SEPARATOR : SEPARATOR);
+  const root = $derived.by(() => {
+    if (!listing) return SEPARATOR;
+    const path = listing.path.toLowerCase();
+    return listing.roots.find((item) => path.startsWith(item.toLowerCase())) ?? separator;
+  });
+  const rootLabel = $derived(root.replaceAll(separator, "") || null);
+
+  const choosable = (entry: DirEntry) => (mode === "dir" ? entry.isDir : !entry.isDir && acceptsFile(entry.name, accept));
+
+  const entries = $derived(listing ? listing.entries.filter((entry) => entry.isDir || choosable(entry)) : []);
+
+  const press = (entry: DirEntry) => {
+    if (entry.isDir) void open(entry.path);
+    else picked = entry.path;
+  };
 </script>
 
-<CompactDialog title={t("CHOOSE")} subtitle={listing?.path ?? ""} {onDismiss} fullHeight loading={loading && !listing}>
+<CompactDialog title={t("CHOOSE")} {onDismiss} fullHeight loading={loading && !listing}>
   {#snippet titleTrailing()}
     {#if onUpload}
       <TooltipIconButton label={t("DEVICE_APK_LOCAL")} onclick={() => uploadInput?.click()}>
@@ -72,33 +94,39 @@
       </TooltipIconButton>
     {/if}
   {/snippet}
+  {#snippet header()}
+    {#if listing}
+      <div class="[--page-inset:0px]">
+        <PathBar
+          path={listing.path}
+          {root}
+          {separator}
+          rootIcon={HardDrive}
+          label={rootLabel}
+          onNavigate={(path) => void open(path)}
+        />
+      </div>
+    {/if}
+  {/snippet}
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
     <Button onclick={() => target && onConfirm(target)} enabled={!!target}>{t("CHOOSE")}</Button>
   {/snippet}
   <div class="flex min-h-full flex-col">
     {#if listing}
-      {@const up = listing.parent}
-      {#if up}
-        <Pressable onclick={() => void open(up)} class="flex items-center gap-2 rounded-item px-2 py-2">
-          <CornerLeftUp size={16} class="shrink-0 text-on-surface-variant" />
-          <span class="min-w-0 flex-1 truncate text-body-md">..</span>
-        </Pressable>
+      {#if listing.roots.length > 1}
+        {#each listing.roots as item (item)}
+          <Pressable onclick={() => void open(item)} class={LIST_ROW_CLASS}>
+            <HardDrive size={MENU_ICON_SIZE} class="shrink-0 text-on-surface-variant" />
+            <span class="min-w-0 flex-1 truncate text-body-md">{item}</span>
+          </Pressable>
+        {/each}
       {/if}
-      {#each listing.roots as root (root)}
-        <Pressable onclick={() => void open(root)} class="flex items-center gap-2 rounded-item px-2 py-2">
-          <HardDrive size={16} class="shrink-0 text-on-surface-variant" />
-          <span class="min-w-0 flex-1 truncate text-body-md">{root}</span>
-        </Pressable>
-      {/each}
-      {#each listing.entries as entry (entry.path)}
-        <Pressable
-          onclick={() => (entry.isDir ? void open(entry.path) : (picked = entry.path))}
-          class="flex items-center gap-2 rounded-item px-2 py-2 {picked === entry.path ? 'bg-accent/14' : ''}"
-        >
-          {@const Icon = entry.isDir ? Folder : fileIcon(entry.name)}
-          <Icon size={16} class="shrink-0 {entry.isDir ? 'text-accent' : 'text-on-surface-variant'}" />
-          <span class="min-w-0 flex-1 truncate text-body-md">{entry.name}</span>
+      {#each entries as entry (entry.path)}
+        {@const Icon = entry.isDir ? Folder : fileIcon(entry.name)}
+        <Pressable onclick={() => press(entry)} class="{LIST_ROW_CLASS} {picked === entry.path ? 'bg-accent/14' : ''}">
+          <Icon size={MENU_ICON_SIZE} class="shrink-0 {choosable(entry) ? 'text-accent' : 'text-on-surface-variant'}" />
+          <span use:middleEllipsis={entry.name} class="min-w-0 flex-1 truncate text-body-md"></span>
         </Pressable>
       {/each}
     {:else}

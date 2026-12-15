@@ -522,7 +522,7 @@
   </div>
 {:else}
   <div {...OWN_SWIPE} data-full-view use:coverTitleBar class="{FULL_VIEW_CLASS} {androidPdf && kind === 'pdf' ? 'pdf-screen-root' : ''}">
-    <AppTopBar title={t(kind === "drawing" ? "DRAWING" : "VIEW")} subtitle={filename} actions={toolbar}>
+    <AppTopBar title={t(kind === "drawing" ? "DRAWING" : "VIEW")} subtitle={filename} fileSubtitle actions={toolbar}>
       {#snippet navigationIcon()}
         <TooltipIconButton label={t("BACK")} onclick={onClose}>
           <ArrowLeft />

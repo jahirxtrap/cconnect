@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import time
 import zipfile
+from collections.abc import Iterator
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -649,13 +650,34 @@ def extract_entry(
     return str(out.relative_to(_base().resolve())).replace("\\", "/") or "/"
 
 
+def _children(folder: Path) -> list[tuple[Path, bool]]:
+    try:
+        with os.scandir(folder) as entries:
+            return sorted((Path(entry.path), entry.is_dir(follow_symlinks=False)) for entry in entries)
+    except OSError:
+        return []
+
+
+def _descendants(base: Path) -> Iterator[Path]:
+    levels = [iter(_children(base))]
+    while levels:
+        found = next(levels[-1], None)
+        if found is None:
+            levels.pop()
+            continue
+        child, folder = found
+        yield child
+        if folder:
+            levels.append(iter(_children(child)))
+
+
 def search_entries(relpath: str, query: str, limit: int = 200) -> list[dict]:
     base = _resolve(relpath)
     needle = query.strip().lower()
     if not base.is_dir() or not needle:
         return []
     results = []
-    for child in sorted(base.rglob("*")):
+    for child in _descendants(base):
         if needle not in shared_links.visible_name(child.name).lower():
             continue
         relative = str(child.relative_to(base)).replace("\\", "/")

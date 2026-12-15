@@ -74,10 +74,11 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - `atBottom()` is also true when nothing scrolls.
 - The content stays a column of `--chat-column` at most (`CHAT_COLUMN_CLASS`) unless
   `chat_full_width` is on. The scroller keeps the panel's width, a narrower column is translated
-  by half the scrollbar (`centered`), and `--viewport-shift` / `--viewport-inset` move the
-  rounded mask with it.
-- Long block heads use native `position: sticky`; `updatePinned()` marks the stuck one with
-  `data-stuck`.
+  by half the scrollbar (`shift`, from the scroller's own measure), and `--viewport-shift` /
+  `--viewport-inset` move the rounded mask with it. `provideColumnShift` hands that shift to the
+  blocks, since moving the column changes no size a `ResizeObserver` would see.
+- Long block heads (collapsibles and code blocks, nested ones included) use native
+  `position: sticky`, stacked by `stickyHeads` (`top: var(--chat-head) * level`).
 - Which blocks are open is a `BlockExpansion` owned by the chat state (or the quick chat), never a
   prop the list writes into. A head opens and closes through `toggleBlock(id, expansion)`, and
   anything that grows goes through `grow`, which keeps the end pinned when it was there.
@@ -202,8 +203,9 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 - Over a backdrop an expanded block's sticky head is opaque: `HeadVeil` paints in it a strip at
   the top of `[data-chat-viewport]` (`position: fixed`, the head's height) holding the window
   art as a still image (`windowVeil().still`), the band and the block tint, so it looks
-  see-through yet hides what scrolls under it with no work per frame. Nothing above a chat's heads
-  may create a containing block for fixed elements (transform, filter, contain).
+  see-through yet hides what scrolls under it with no work per frame. It measures on a resize and
+  on a column shift, never on scroll. Nothing above a chat's heads may create a containing block
+  for fixed elements (transform, filter, contain).
 - The quick chat sheet (`SidePanel`) is a surface and a content sheet that slide by the same
   pixel `transform` (composited); the surface runs under the composer and behind the system bar
   (`--composer-height`, a CSS variable since an outroing component's props freeze), the content is
@@ -215,8 +217,7 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 - **This device** (`deviceBrowser.svelte.ts`) drives native webviews through
   `deviceEngine.browserCall` (`browser.rs`, or `Browser.kt` on Android), placed every frame over
   the panel. On Windows the app's region is carved around it (`browserLayer.ts`); elsewhere the
-  page hides while something covers it. On Linux `webkit::place` moves the child webview into a
-  `GtkFixed`, since Tauri ignores its bounds there.
+  page hides while something covers it.
 - **Server** (`services/browserSocket.ts`): the backend's Chromium, running only while `watch`ed.
 - Home is a blank page on both sides (`blankPage(url)`, the server's `home` message).
 - The ad blocker (`shield.rs`) answers per request on Windows and Android and compiles to

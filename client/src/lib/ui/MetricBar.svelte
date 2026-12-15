@@ -3,7 +3,7 @@
   import { ALERT_PERCENT, type LimitTone } from "$lib/data/usageWindows";
   import type { IconSource } from "./icons";
   import LinearProgress from "./LinearProgress.svelte";
-  import { middleEllipsis } from "./middleEllipsis";
+  import { middleEllipsis } from "./ellipsis";
 
   interface Props {
     title: string;
