@@ -23,6 +23,8 @@ const OWN_CLASS = /^(task|task-done|li-marker|li-body|md-alert|md-alert-[a-z]+)$
 const TEXT_ALIGN = /^text-align:\s*(left|right|center);?$/;
 const ABSOLUTE = /^([a-z][a-z\d+.-]*:|\/\/)/i;
 
+const PLAIN_TEXT = ["data-marker", "data-pad"];
+
 export const RELATIVE_SRC = "data-relative-src";
 
 const purifier = DOMPurify(window);
@@ -48,4 +50,9 @@ purifier.addHook("afterSanitizeAttributes", (node) => {
 });
 
 export const githubHtml = (html: string): string =>
-  purifier.sanitize(html, { ALLOWED_TAGS: TAGS, ALLOWED_ATTR: ATTRIBUTES, ALLOW_DATA_ATTR: false });
+  purifier.sanitize(html, {
+    ALLOWED_TAGS: TAGS,
+    ALLOWED_ATTR: ATTRIBUTES,
+    ADD_URI_SAFE_ATTR: PLAIN_TEXT,
+    ALLOW_DATA_ATTR: false,
+  });
