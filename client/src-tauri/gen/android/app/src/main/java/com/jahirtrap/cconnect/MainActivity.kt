@@ -104,6 +104,8 @@ open class MainActivity : TauriActivity() {
     }
   }
 
+  private val screenShot by lazy { ScreenShot(this, bubble) { content } }
+
   private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
     val write = pendingSave ?: return@registerForActivityResult
     pendingSave = null
@@ -279,6 +281,7 @@ open class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(pdfPages, "AndroidPdf")
     webView.addJavascriptInterface(pdfScreen, "AndroidPdfScreen")
     webView.addJavascriptInterface(BubbleBridge(), "AndroidBubble")
+    webView.addJavascriptInterface(screenShot, "AndroidScreen")
     PastedContent(webView).install()
     RawKeys(webView).install()
     deliverShare()

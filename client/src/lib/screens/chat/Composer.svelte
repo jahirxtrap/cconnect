@@ -9,9 +9,11 @@
   import Hourglass from "@lucide/svelte/icons/hourglass";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Mic from "@lucide/svelte/icons/mic";
+  import Monitor from "@lucide/svelte/icons/monitor";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Plus from "@lucide/svelte/icons/plus";
   import Puzzle from "@lucide/svelte/icons/puzzle";
+  import SquareDashed from "@lucide/svelte/icons/square-dashed";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import SquareSlash from "@lucide/svelte/icons/square-slash";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
@@ -36,7 +38,9 @@
   import { ringVars } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch, systemName } from "$lib/platform";
+  import { captureScreen, screenCapture } from "$lib/platform/screenCapture.svelte";
   import { startDictation, voiceAvailable } from "$lib/platform/voice";
+  import { floatNotice } from "$lib/ui/floatNotice.svelte";
   import { commandIn, commandText, commandToken, takesArguments, type CommandOption } from "$lib/services/capabilitiesApi";
   import type { Customization } from "$lib/services/claudeApi";
   import { OUTLINE_CLASS } from "$lib/ui/Button.svelte";
@@ -196,6 +200,15 @@
     if (capture) picker.setAttribute("capture", capture);
     else picker.removeAttribute("capture");
     picker.click();
+  };
+
+  const shoot = async (crop: boolean) => {
+    try {
+      const shot = await captureScreen(crop);
+      if (shot) onAttach?.([shot]);
+    } catch {
+      floatNotice.tell(t("SCREEN_CAPTURE_FAILED"));
+    }
   };
 
   const shellMode = $derived(shellAvailable && draft.startsWith(SHELL_MARK));
@@ -887,6 +900,10 @@
               <MenuItem icon={ImageIcon} text={t("ATTACH_PHOTOS")} enabled={!uploading} onclick={() => pickFrom("image/*")} />
             {/if}
             <MenuItem icon={Paperclip} text={t("ATTACH_FILES")} enabled={!uploading} onclick={() => pickFrom()} />
+            {#if screenCapture}
+              <MenuItem icon={SquareDashed} text={t("SCREEN_CROP")} enabled={!uploading} onclick={() => void shoot(true)} />
+              <MenuItem icon={Monitor} text={t("SCREEN_CAPTURE")} enabled={!uploading} onclick={() => void shoot(false)} />
+            {/if}
             <MenuItem icon={SquareSlash} text={t("COMMANDS")} onclick={openCommands} />
             {#if shellAvailable}
               <MenuItem icon={SquareTerminal} text={t("SHELL_COMMAND")} onclick={openShell} />

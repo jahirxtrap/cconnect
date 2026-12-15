@@ -66,6 +66,10 @@ object Bubble {
     open = false
   }
 
+  fun expand(context: Context) {
+    if (available() && shown(context)) post(context, alert = false, expand = true)
+  }
+
   private fun forget(): Boolean = synchronized(notices) { notices.isNotEmpty().also { notices.clear() } }
 
   fun closed(context: Context) {
@@ -148,7 +152,7 @@ object Bubble {
   }
 
   @RequiresApi(Build.VERSION_CODES.R)
-  private fun post(context: Context, alert: Boolean) {
+  private fun post(context: Context, alert: Boolean, expand: Boolean = false) {
     val name = context.getString(R.string.companion)
     val icon = Icon.createWithResource(context, R.mipmap.ic_companion)
     val person = appSender(context, icon)
@@ -167,6 +171,7 @@ object Bubble {
     val bubble = Notification.BubbleMetadata.Builder(target, icon)
       .setDesiredHeight(HEIGHT_DP)
       .setSuppressNotification(!alert)
+      .setAutoExpandBubble(expand)
       .setDeleteIntent(gone)
       .build()
     val pending = synchronized(notices) { notices.values.toList() }

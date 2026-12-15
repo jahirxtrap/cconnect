@@ -12,6 +12,8 @@
   import { pageFind } from "$lib/app/pageFind.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import TitleBar from "$lib/app/TitleBar.svelte";
+  import ScreenCropper from "$lib/app/ScreenCropper.svelte";
+  import { webCrop } from "$lib/platform/screenCapture.svelte";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { isEditing, paneFocus } from "$lib/data/paneFocus.svelte";
   import { settings } from "$lib/data/settings.svelte";
@@ -211,6 +213,10 @@
   </div>
 
   <BatteryBorder />
+
+  {#if webCrop.source}
+    <ScreenCropper source={webCrop.source} onPick={(area) => webCrop.pick(area)} class="z-100" />
+  {/if}
 
   {#if commandPalette.open}
     <CommandPalette onDismiss={() => (commandPalette.open = false)} />

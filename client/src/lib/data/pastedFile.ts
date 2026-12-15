@@ -13,10 +13,10 @@ const extensionOf = (file: File) => {
   return file.type.split("/").pop()?.toLowerCase() || "png";
 };
 
+export const uniqueName = (prefix: string, extension: string) => `${prefix}-${randomId()}.${extension}`;
+
 export const pastedName = (file: File): File =>
-  GENERIC.test(file.name)
-    ? new File([file], `pasted-${randomId()}.${extensionOf(file)}`, { type: file.type })
-    : file;
+  GENERIC.test(file.name) ? new File([file], uniqueName("pasted", extensionOf(file)), { type: file.type }) : file;
 
 export const clipboardFiles = (data: DataTransfer | null): File[] => {
   const files = Array.from(data?.files ?? []);

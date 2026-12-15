@@ -4,6 +4,7 @@ import { i18n } from "$lib/i18n/index.svelte";
 import { polyfillFieldSizing } from "$lib/platform/fieldSizing";
 import { trackPressFeedback } from "$lib/platform/pressFeedback";
 import { registerServiceWorker, webApp } from "$lib/platform/pwa.svelte";
+import { cropWindow } from "$lib/platform/screenCapture.svelte";
 import { SECURE_KEYS, secureStore } from "$lib/platform/secureStorage";
 import { selectableRoot, selectContents } from "$lib/platform/selection";
 import "./app.css";
@@ -34,6 +35,7 @@ document.addEventListener("selectionchange", () => {
   if (!selectableRoot(selection.anchorNode)) selection.removeAllRanges();
 });
 
+if (cropWindow) theme.borrowAccent();
 theme.paint();
 polyfillFieldSizing();
 trackPressFeedback();
@@ -41,6 +43,6 @@ registerServiceWorker();
 webApp.listen();
 
 await Promise.all([secureStore.load(SECURE_KEYS), i18n.load()]);
-const { default: App } = await import("./App.svelte");
+const { default: Root } = await (cropWindow ? import("$lib/app/CropWindow.svelte") : import("./App.svelte"));
 
-export default mount(App, { target: document.getElementById("app")! });
+export default mount(Root, { target: document.getElementById("app")! });

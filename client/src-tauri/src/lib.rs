@@ -16,6 +16,8 @@ mod opened;
 mod ports;
 mod presence;
 mod preview;
+#[cfg(desktop)]
+mod screen;
 mod secret;
 mod shield;
 #[cfg(target_os = "linux")]
@@ -41,6 +43,23 @@ pub(crate) const PAGE_SCRIPT: &str = concat!(
 );
 #[cfg(desktop)]
 const TRAY_ID: &str = "cconnect";
+
+#[cfg(any(desktop, target_os = "android"))]
+pub(crate) fn window_config<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    label: &str,
+) -> Result<tauri::utils::config::WindowConfig, String> {
+    let mut config = app
+        .config()
+        .app
+        .windows
+        .first()
+        .cloned()
+        .ok_or_else(|| String::from("no window config"))?;
+    config.label = label.into();
+    config.visible = true;
+    Ok(config)
+}
 
 #[cfg(all(desktop, debug_assertions))]
 const DEVELOP_ID: &str = ".dev";
@@ -213,6 +232,7 @@ pub fn run() {
         builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(state_flags())
+                .with_denylist(&[screen::CROP_WINDOW])
                 .build(),
         );
         builder = builder.plugin(tauri_plugin_drag::init());
@@ -308,6 +328,16 @@ pub fn run() {
             media::media_close,
             #[cfg(desktop)]
             companion::companion_toggle,
+            #[cfg(desktop)]
+            screen::screen_capture,
+            #[cfg(desktop)]
+            screen::screen_crop,
+            #[cfg(any(windows, target_os = "macos"))]
+            screen::screen_crop_source,
+            #[cfg(any(windows, target_os = "macos"))]
+            screen::screen_crop_ready,
+            #[cfg(any(windows, target_os = "macos"))]
+            screen::screen_crop_finish,
             #[cfg(desktop)]
             opened::opened_files,
             #[cfg(desktop)]
@@ -405,6 +435,12 @@ pub fn run() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == companion::COMPANION_WINDOW => companion::closed(app),
+            #[cfg(any(windows, target_os = "macos"))]
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == screen::CROP_WINDOW => screen::abandon(),
             tauri::RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::Destroyed,

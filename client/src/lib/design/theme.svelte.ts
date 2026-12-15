@@ -25,6 +25,7 @@ const fontKey = (kind: FontKind) => `theme.font_${kind}`;
 const MODE_KEY = "theme.mode";
 
 const ACCENT_KEY = "theme.accent_id";
+const LENT_ACCENT_KEY = "theme.lent_accent";
 
 const TERMINAL_KEY = "theme.terminal";
 
@@ -105,6 +106,14 @@ class Theme {
     if (choice === DYNAMIC_ACCENT) return this.systemAccent ?? this.current.accent;
     if (choice === THEME_ACCENT) return this.current.accent;
     return packs.accentOf(choice)?.color ?? this.current.accent;
+  }
+
+  lendAccent() {
+    store.set(LENT_ACCENT_KEY, this.environmentAccent);
+  }
+
+  borrowAccent() {
+    this.environmentAccent = store.get<string | null>(LENT_ACCENT_KEY, null);
   }
 
   accentVars(color: string): string {
