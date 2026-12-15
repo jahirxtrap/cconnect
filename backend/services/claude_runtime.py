@@ -8,7 +8,7 @@ import time
 import uuid
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Optional
 from urllib.parse import quote
 
 from loguru import logger
@@ -1015,7 +1015,22 @@ _OTHER_SHARED = (
 )
 
 _ENV_KEYS = {os.path.normcase(str(path.resolve())) for path in paths.SECRET_ENV_FILES}
-_ENV_TOKEN = re.compile(r"(?<![\w.-])([^\s\"';|&<>]*\.env)(?![\w.-])")
+_TOKEN_BREAK = re.compile(r"[\s\"';|&<>]+")
+_ENV_END = re.compile(r"\.env(?![\w.-])")
+_SHARED_SEGMENT = re.compile(r"[/\\]shared[/\\]")
+
+
+def _env_paths(text: str) -> Iterator[str]:
+    for token in _TOKEN_BREAK.split(text):
+        last = None
+        for last in _ENV_END.finditer(token):
+            pass
+        if last is not None:
+            yield token[: last.end()]
+
+
+def _shared_paths(text: str) -> Iterator[str]:
+    return (token for token in _TOKEN_BREAK.split(text) if _SHARED_SEGMENT.search(token))
 
 
 def _is_env_file(candidate: str, cwd: str) -> bool:
@@ -1042,7 +1057,7 @@ def _reached(tool: str, tool_input: Any) -> Any:
 
 def _mentions_env_file(value: Any, cwd: str) -> bool:
     if isinstance(value, str):
-        return any(_is_env_file(match.group(1), cwd) for match in _ENV_TOKEN.finditer(value))
+        return any(_is_env_file(candidate, cwd) for candidate in _env_paths(value))
     if isinstance(value, dict):
         return any(_mentions_env_file(item, cwd) for item in value.values())
     if isinstance(value, (list, tuple)):
@@ -1051,7 +1066,6 @@ def _mentions_env_file(value: Any, cwd: str) -> bool:
 
 
 _DATA_MARKS = ("config", "state")
-_PATH_TOKEN = re.compile(r"(?<![\w.-])([^\s\"';|&<>]*[/\\]shared[/\\][^\s\"';|&<>]*)")
 
 
 def _foreign_shared(candidate: str, cwd: str) -> Optional[Path]:
@@ -1071,7 +1085,7 @@ def _foreign_shared(candidate: str, cwd: str) -> Optional[Path]:
 
 def _stale_shared(value: Any, cwd: str) -> Optional[Path]:
     if isinstance(value, str):
-        found = (_foreign_shared(match.group(1), cwd) for match in _PATH_TOKEN.finditer(value))
+        found = (_foreign_shared(candidate, cwd) for candidate in _shared_paths(value))
         return next((folder for folder in found if folder), None)
     if isinstance(value, dict):
         value = list(value.values())
