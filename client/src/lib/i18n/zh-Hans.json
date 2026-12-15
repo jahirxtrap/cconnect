@@ -278,6 +278,8 @@
   "BLOCK_OUTSIDE_WRITES_DESC": "即使处于 Bypass 模式，也禁止在对话的工作文件夹之外创建或编辑文件",
   "AUTO_COMPACT": "自动压缩",
   "AUTO_COMPACT_DESC": "对话占满上下文窗口时将其压缩",
+  "PRECOMPUTE_COMPACT": "后台压缩",
+  "PRECOMPUTE_COMPACT_DESC": "在上下文窗口占满前提前准备压缩，无需等待。会多消耗一些套餐用量",
   "AUTO_COMPACT_WINDOW": "压缩阈值",
   "AUTO_COMPACT_WINDOW_DESC": "上下文占用到多少时进行压缩。默认由 Claude Code 决定：1M 模型约为 400K",
   "COMPACT_LOWERED": "此对话将在 {1} 时压缩，而不是 {2}",

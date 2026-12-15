@@ -278,6 +278,8 @@
   "BLOCK_OUTSIDE_WRITES_DESC": "Empêcher de créer ou de modifier des fichiers hors des dossiers de travail de la discussion, même en Bypass",
   "AUTO_COMPACT": "Compactage automatique",
   "AUTO_COMPACT_DESC": "Condenser la conversation quand elle remplit la fenêtre de contexte",
+  "PRECOMPUTE_COMPACT": "Compactage en arrière-plan",
+  "PRECOMPUTE_COMPACT_DESC": "Préparer le compactage avant que la fenêtre de contexte soit pleine, pour ne pas avoir à l’attendre. Consomme un peu plus de votre forfait",
   "AUTO_COMPACT_WINDOW": "Compacter à",
   "AUTO_COMPACT_WINDOW_DESC": "Part du contexte remplie avant la condensation. Par défaut, Claude Code la choisit : environ 400K pour les modèles à 1M",
   "COMPACT_LOWERED": "Cette discussion sera compactée à {1}, et non à {2}",

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SearchAddon } from "@xterm/addon-search";
   import FindBar, { type FindResult } from "$lib/ui/FindBar.svelte";
+  import { lastFind } from "$lib/ui/lastFind";
   import { searchDecorations } from "./theme";
 
   interface Props {
@@ -12,7 +13,7 @@
   const { search, request, onClose }: Props = $props();
 
   let card = $state<HTMLDivElement | null>(null);
-  let query = $state("");
+  let query = $state(lastFind.query);
   let found = $state<FindResult | null>(null);
 
   const step = (forward: boolean, incremental = false) => {
@@ -23,7 +24,7 @@
   };
 
   const edit = (value: string) => {
-    query = value;
+    query = lastFind.query = value;
     if (value) step(true, true);
     else {
       search.clearDecorations();

@@ -334,6 +334,7 @@
     autoCompactWindow={snapshot.autoCompactWindow}
     compactMin={snapshot.autoCompactWindowMin}
     compactMax={snapshot.autoCompactWindowMax}
+    precomputeCompact={snapshot.precomputeCompact}
     instructionFiles={snapshot.instructionFiles}
     subagentEffort={snapshot.subagentEffort}
     blockOutsideWrites={snapshot.blockOutsideWrites}
@@ -350,6 +351,7 @@
         always_thinking: values.alwaysThinking,
         auto_compact: values.autoCompact,
         ...(snapshot.autoCompactWindowMin !== null ? { auto_compact_window: values.autoCompactWindow } : {}),
+        precompute_compact: values.precomputeCompact,
         ...(snapshot.instructionFiles !== null ? { instruction_files: values.instructionFiles } : {}),
         subagent_effort: values.subagentEffort,
         block_outside_writes: values.blockOutsideWrites,

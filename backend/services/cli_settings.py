@@ -198,6 +198,12 @@ SETTINGS: dict[str, CliSettingDef] = {
         minimum=100_000,
         maximum=1_000_000,
     ),
+    "precompute_compact": CliSettingDef(
+        json_key="precomputeCompactionEnabled",
+        default=True,
+        type=bool,
+        description="Prepare the compaction summary in the background before the context window fills; spends a bit more of the plan",
+    ),
     "remote_control": CliSettingDef(
         json_key="remoteControlAtStartup",
         default=None,

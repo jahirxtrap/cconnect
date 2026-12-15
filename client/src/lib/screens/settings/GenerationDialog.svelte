@@ -24,6 +24,7 @@
     autoCompactWindow: number | null;
     compactMin: number | null;
     compactMax: number | null;
+    precomputeCompact: boolean;
     instructionFiles: string | null;
     subagentEffort: string;
     blockOutsideWrites: boolean;
@@ -39,6 +40,7 @@
       alwaysThinking: boolean;
       autoCompact: boolean;
       autoCompactWindow: number | null;
+      precomputeCompact: boolean;
       instructionFiles: string | null;
       subagentEffort: string;
       blockOutsideWrites: boolean;
@@ -61,6 +63,7 @@
     autoCompactWindow,
     compactMin,
     compactMax,
+    precomputeCompact,
     instructionFiles,
     subagentEffort,
     blockOutsideWrites,
@@ -85,6 +88,7 @@
   let thinkAlways = $state(untrack(() => alwaysThinking));
   let compactAuto = $state(untrack(() => autoCompact));
   let compactAt = $state(untrack(() => (autoCompactWindow === null ? "" : String(autoCompactWindow))));
+  let compactAhead = $state(untrack(() => precomputeCompact));
   let instructions = $state(untrack(() => instructionFiles ?? ""));
   let subagentLevel = $state(untrack(() => subagentEffort));
   let writesInside = $state(untrack(() => blockOutsideWrites));
@@ -141,6 +145,7 @@
           alwaysThinking: thinkAlways,
           autoCompact: compactAuto,
           autoCompactWindow: compactAt === "" ? null : Number(compactAt),
+          precomputeCompact: compactAhead,
           instructionFiles: instructions || null,
           subagentEffort: subagentLevel,
           blockOutsideWrites: writesInside,
@@ -262,6 +267,15 @@
       checked={compactAuto}
       onChange={(value) => (compactAuto = value)}
     />
+    {#if compactAuto}
+      <SwitchRow
+        class="-mt-2"
+        title={t("PRECOMPUTE_COMPACT")}
+        summary={t("PRECOMPUTE_COMPACT_DESC")}
+        checked={compactAhead}
+        onChange={(value) => (compactAhead = value)}
+      />
+    {/if}
     {#if compactAuto && windowOptions.length}
       <SelectField
         label={t("AUTO_COMPACT_WINDOW")}

@@ -16,6 +16,7 @@
     icon?: IconSource;
     autofocus?: boolean;
     large?: boolean;
+    bare?: boolean;
     onkeydown?: (event: KeyboardEvent) => void;
     onClose?: (() => void) | null;
     class?: string;
@@ -28,6 +29,7 @@
     icon: Icon = Search,
     autofocus = false,
     large = false,
+    bare = false,
     onkeydown,
     onClose = null,
     class: className = "",
@@ -43,9 +45,11 @@
 </script>
 
 <div
-  class="flex {large ? 'h-9' : 'h-8'} min-w-0 items-center gap-2 rounded-md bg-surface-variant pr-1 pl-2.5 {className}"
+  class="flex {large ? 'h-9' : 'h-8'} min-w-0 items-center gap-2 rounded-md bg-surface-variant pl-2.5 {bare ? 'pr-2.5' : 'pr-1'} {className}"
 >
-  <Icon size={16} class="shrink-0 text-faint" />
+  {#if !bare}
+    <Icon size={16} class="shrink-0 text-faint" />
+  {/if}
   <input
     bind:this={field}
     {value}
@@ -54,15 +58,17 @@
     oninput={(event) => oninput((event.currentTarget as HTMLInputElement).value)}
     class="min-w-0 flex-1 bg-transparent text-body-md caret-accent outline-none placeholder:text-faint"
   />
-  <span class="flex" class:invisible={!clears && !onClose}>
-    <TooltipIconButton
-      label={t(clears ? "CANCEL" : "CLOSE")}
-      tooltip={false}
-      enabled={clears || onClose !== null}
-      class="size-6"
-      onclick={() => (clears ? oninput("") : onClose?.())}
-    >
-      <X />
-    </TooltipIconButton>
-  </span>
+  {#if !bare}
+    <span class="flex" class:invisible={!clears && !onClose}>
+      <TooltipIconButton
+        label={t(clears ? "CANCEL" : "CLOSE")}
+        tooltip={false}
+        enabled={clears || onClose !== null}
+        class="size-6"
+        onclick={() => (clears ? oninput("") : onClose?.())}
+      >
+        <X />
+      </TooltipIconButton>
+    </span>
+  {/if}
 </div>

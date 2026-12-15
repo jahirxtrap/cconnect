@@ -278,6 +278,8 @@
   "BLOCK_OUTSIDE_WRITES_DESC": "Impede criar ou editar arquivos fora das pastas de trabalho do chat, mesmo em Bypass",
   "AUTO_COMPACT": "Compactação automática",
   "AUTO_COMPACT_DESC": "Condensa a conversa quando ela enche a janela de contexto",
+  "PRECOMPUTE_COMPACT": "Compactação em segundo plano",
+  "PRECOMPUTE_COMPACT_DESC": "Prepara a compactação antes que a janela de contexto se encha, para você não precisar esperar. Consome um pouco mais do seu plano",
   "AUTO_COMPACT_WINDOW": "Compactar ao chegar a",
   "AUTO_COMPACT_WINDOW_DESC": "Quanto do contexto se enche antes de ser condensado. Por padrão, o Claude Code escolhe: cerca de 400K nos modelos de 1M",
   "COMPACT_LOWERED": "Este chat será compactado ao chegar a {1}, não a {2}",

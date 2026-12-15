@@ -278,6 +278,8 @@
   "BLOCK_OUTSIDE_WRITES_DESC": "Bypass에서도 채팅의 작업 폴더 밖에서 파일을 만들거나 편집하지 못하게 합니다",
   "AUTO_COMPACT": "자동 압축",
   "AUTO_COMPACT_DESC": "대화가 컨텍스트 창을 가득 채우면 압축합니다",
+  "PRECOMPUTE_COMPACT": "백그라운드 압축",
+  "PRECOMPUTE_COMPACT_DESC": "컨텍스트 창이 가득 차기 전에 압축을 미리 준비해 기다리지 않게 합니다. 요금제 사용량을 조금 더 소모합니다",
   "AUTO_COMPACT_WINDOW": "압축 시점",
   "AUTO_COMPACT_WINDOW_DESC": "압축하기 전에 컨텍스트를 얼마나 채울지 정합니다. 기본적으로 Claude Code가 정합니다(1M 모델은 약 400K)",
   "COMPACT_LOWERED": "이 채팅은 {2}가 아니라 {1}에서 압축됩니다",

@@ -25,6 +25,13 @@ export const PANE_SUB_CLASS = "flex h-10 shrink-0 items-center gap-1 px-2";
 
 export const paneDim = (dimmed: boolean) => (dimmed ? "opacity-40" : "");
 
+export const TAB_PILL_CLASS = "flex cursor-pointer touch-none items-center rounded-full transition-colors select-none";
+
+export const TAB_CLOSE_CLASS =
+  "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant opacity-60 transition hover:bg-hover hover:opacity-100";
+
+export const TAB_CLOSE_ICON_SIZE = 14;
+
 export const paneTabClass = (active: boolean, focused: boolean) =>
   active
     ? `${focused ? "bg-surface-variant" : "bg-hover"} text-on-surface`

@@ -278,6 +278,8 @@
   "BLOCK_OUTSIDE_WRITES_DESC": "Bypass でも、チャットの作業フォルダー外でのファイルの作成や編集を禁止します",
   "AUTO_COMPACT": "自動コンパクト化",
   "AUTO_COMPACT_DESC": "コンテキストウィンドウがいっぱいになると、会話を要約して短くします",
+  "PRECOMPUTE_COMPACT": "バックグラウンドでのコンパクト化",
+  "PRECOMPUTE_COMPACT_DESC": "コンテキストウィンドウがいっぱいになる前にコンパクト化を準備し、待たずに済むようにします。プランの使用量を少し多く消費します",
   "AUTO_COMPACT_WINDOW": "コンパクト化するタイミング",
   "AUTO_COMPACT_WINDOW_DESC": "コンテキストがどこまで埋まったら要約するか。デフォルトでは Claude Code が決めます（1M のモデルでは約 400K）",
   "COMPACT_LOWERED": "このチャットは {2} ではなく {1} でコンパクト化されます",

@@ -14,6 +14,7 @@
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import { TAB_CLOSE_CLASS, TAB_CLOSE_ICON_SIZE, TAB_PILL_CLASS } from "./paneChrome";
   import type { StripTab } from "./TabStrip.svelte";
 
   interface Props {
@@ -99,9 +100,9 @@
         {/snippet}
       </AppTopBar>
       <div use:viewportScrollbar class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1 {LIST_VIEWPORT_CLASS}">
-        {#each groups as group (group.label)}
+        {#each groups as group, index (group.label)}
           {#if groups.length > 1}
-            <p class="px-1 pt-1 pb-1.5 {SECTION_LABEL_CLASS}">{group.label}</p>
+            <p class="px-1 {index ? 'pt-3' : 'pt-1'} pb-1.5 {SECTION_LABEL_CLASS}">{group.label}</p>
           {/if}
           <div class="grid grid-cols-2 content-start gap-1.5">
             {#each group.items as tab, index (tab.id)}
@@ -125,8 +126,7 @@
     style="transform: translate({shift.x}px, {shift.y}px); z-index: {tab.id === drag.draggingId
       ? 1
       : 0}; transition: {drag.transitionOf(tab.id)}"
-    class="ripple flex min-h-10 cursor-pointer touch-none items-center gap-1.5 rounded-panel pr-1 pl-2.5 {tab.id ===
-    activeId
+    class="ripple {TAB_PILL_CLASS} h-10 gap-1.5 pr-1 pl-3 {tab.id === activeId
       ? 'bg-surface-variant text-on-surface'
       : 'bg-surface text-on-surface-variant'}"
   >
@@ -141,9 +141,9 @@
       onpointerdown={(event) => event.stopPropagation()}
       onclick={() => closeTab(tab.id)}
       aria-label={t("CLOSE_TAB")}
-      class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-hover"
+      class="{TAB_CLOSE_CLASS} size-7"
     >
-      <X size={16} />
+      <X size={TAB_CLOSE_ICON_SIZE} />
     </button>
   </div>
 {/snippet}

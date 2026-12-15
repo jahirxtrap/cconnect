@@ -168,6 +168,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "always_thinking", label: "ALWAYS_THINKING", summary: "ALWAYS_THINKING_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "block_outside_writes", label: "BLOCK_OUTSIDE_WRITES", summary: "BLOCK_OUTSIDE_WRITES_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "auto_compact", label: "AUTO_COMPACT", summary: "AUTO_COMPACT_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
+  { id: "precompute_compact", label: "PRECOMPUTE_COMPACT", summary: "PRECOMPUTE_COMPACT_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "auto_compact_window", label: "AUTO_COMPACT_WINDOW", summary: "AUTO_COMPACT_WINDOW_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
 
   { id: "tools", label: "TOOLS", summary: "MCP_TOOLS_DESC", value: toolsValue, section: "server", group: "SETTINGS_SERVER", dialog: "tools" },

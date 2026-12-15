@@ -278,6 +278,8 @@
   "BLOCK_OUTSIDE_WRITES_DESC": "Block creating or editing files outside the chat's working folders, even in Bypass",
   "AUTO_COMPACT": "Automatic compaction",
   "AUTO_COMPACT_DESC": "Condense the conversation when it fills the context window",
+  "PRECOMPUTE_COMPACT": "Background compaction",
+  "PRECOMPUTE_COMPACT_DESC": "Prepare the compaction before the context window fills, so you don't wait for it. Spends a bit more of your plan",
   "AUTO_COMPACT_WINDOW": "Compact at",
   "AUTO_COMPACT_WINDOW_DESC": "How much of the context fills before it is condensed. By default Claude Code picks it: near 400K on 1M models",
   "COMPACT_LOWERED": "This chat will compact at {1}, not at {2}",

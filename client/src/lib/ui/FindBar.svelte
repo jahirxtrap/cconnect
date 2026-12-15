@@ -8,9 +8,11 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import X from "@lucide/svelte/icons/x";
   import { t } from "$lib/i18n/index.svelte";
+  import { keepFocus } from "./keepFocus";
   import { FLOAT_SURFACE_CLASS } from "./menuSurface";
-  import SearchBar, { HEADER_SEARCH_CLASS } from "./SearchBar.svelte";
+  import SearchBar from "./SearchBar.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
   interface Props {
@@ -27,14 +29,10 @@
   let { query, found, request, onQuery, onStep, onClose, card = $bindable(null), class: className = "" }: Props = $props();
 
   const counter = $derived(
-    !query || !found
-      ? ""
-      : found.count === 0
-        ? t("NO_RESULTS")
-        : found.index < 0
-          ? `${found.count}`
-          : `${found.index + 1}/${found.count}`,
+    !query || !found ? "" : found.count && found.index < 0 ? `${found.count}` : `${found.index + 1}/${found.count}`,
   );
+
+  const steps = $derived(found ? found.count > 0 : !!query);
 
   const onkeydown = (event: KeyboardEvent) => {
     if (event.key === "Enter") {
@@ -57,18 +55,21 @@
 
 <div
   bind:this={card}
-  class="flex {HEADER_SEARCH_CLASS} max-w-[calc(100%-1.75rem)] items-center gap-2 p-1 {FLOAT_SURFACE_CLASS} {className}"
+  class="flex w-90 max-w-[calc(100%-1.75rem)] items-center gap-2 p-1 {FLOAT_SURFACE_CLASS} {className}"
 >
-  <SearchBar value={query} oninput={onQuery} placeholder={t("SEARCH")} {onkeydown} {onClose} class="flex-1" />
+  <SearchBar value={query} oninput={onQuery} placeholder={t("SEARCH")} {onkeydown} bare class="flex-1" />
   {#if counter}
     <span class="shrink-0 text-caption text-faint tabular-nums">{counter}</span>
   {/if}
-  <div class="flex shrink-0 items-center">
-    <TooltipIconButton label={t("PREVIOUS_MATCH")} enabled={!!found?.count} onclick={() => onStep(false)}>
+  <div use:keepFocus class="flex shrink-0 items-center">
+    <TooltipIconButton label={t("PREVIOUS_MATCH")} enabled={steps} onclick={() => onStep(false)}>
       <ChevronUp />
     </TooltipIconButton>
-    <TooltipIconButton label={t("NEXT_MATCH")} enabled={!!found?.count} onclick={() => onStep(true)}>
+    <TooltipIconButton label={t("NEXT_MATCH")} enabled={steps} onclick={() => onStep(true)}>
       <ChevronDown />
+    </TooltipIconButton>
+    <TooltipIconButton label={t("CLOSE")} onclick={onClose}>
+      <X />
     </TooltipIconButton>
   </div>
 </div>

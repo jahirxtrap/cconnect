@@ -8,7 +8,15 @@
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import { StripDrag } from "$lib/ui/stripDrag.svelte";
-  import { PANE_HEADER_CLASS, PANE_SUB_CLASS, paneDim, paneTabClass } from "./paneChrome";
+  import {
+    PANE_HEADER_CLASS,
+    PANE_SUB_CLASS,
+    paneDim,
+    paneTabClass,
+    TAB_CLOSE_CLASS,
+    TAB_CLOSE_ICON_SIZE,
+    TAB_PILL_CLASS,
+  } from "./paneChrome";
   import { startPaneDrag, type PaneDrag } from "./paneDrag";
   import { panes } from "./panes.svelte";
   import { usePaneTail } from "./paneSurface";
@@ -123,7 +131,7 @@
         onpointerdown={(event) => drag.onPointerDown(event, tab.id)}
         onkeydown={(event) => event.key === "Enter" && onSelect(tab.id)}
         style="transform: translateX({dragging ? drag.dx : 0}px); z-index: {dragging ? 1 : 0}"
-        class="flex shrink-0 cursor-pointer touch-none items-center gap-2 rounded-full transition-colors select-none {sub
+        class="{TAB_PILL_CLASS} shrink-0 gap-2 {sub
           ? 'h-7 pr-1 pl-2.5 text-body-sm'
           : 'h-8 pr-1.5 pl-3 text-body-md'} {paneTabClass(active, focused)}"
       >
@@ -138,9 +146,9 @@
           onpointerdown={(event) => event.stopPropagation()}
           onclick={() => onClose(tab.id)}
           aria-label={t("CLOSE_TAB")}
-          class="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant opacity-60 transition hover:bg-hover hover:opacity-100"
+          class="{TAB_CLOSE_CLASS} size-5"
         >
-          <X size={14} />
+          <X size={TAB_CLOSE_ICON_SIZE} />
         </button>
       </div>
     {/each}

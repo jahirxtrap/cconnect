@@ -1,4 +1,5 @@
 import type { FindResult } from "$lib/ui/FindBar.svelte";
+import { lastFind } from "$lib/ui/lastFind";
 
 const MATCHES = "cconnect-find";
 const ACTIVE = "cconnect-find-active";
@@ -54,6 +55,7 @@ class PageFind {
   #frame = 0;
 
   show() {
+    if (!this.open) this.query = lastFind.query;
     this.open = true;
     this.request++;
     document.documentElement.dataset.finding = "";
@@ -77,7 +79,7 @@ class PageFind {
   }
 
   edit(value: string) {
-    this.query = value;
+    this.query = lastFind.query = value;
     this.#collect();
     this.#select(firstInView(this.#ranges), true);
     if (value) this.#watch();
@@ -85,9 +87,13 @@ class PageFind {
   }
 
   step(forward: boolean) {
+    if (!this.found) {
+      this.edit(this.query);
+      return;
+    }
     const count = this.#ranges.length;
     if (!count) return;
-    const current = this.found?.index ?? -1;
+    const current = this.found.index;
     this.#select(forward ? (current + 1) % count : (current - 1 + count) % count, true);
   }
 
