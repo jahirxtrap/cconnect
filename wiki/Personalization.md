@@ -36,6 +36,8 @@ Windows a right click on it, or `Alt Space`, opens the window menu, and hovering
 the maximize button shows the snap layouts. On macOS the window keeps the system's
 own title bar, and the transfers show in a floating panel as on the web.
 
+On the desktop, `Ctrl F` finds text anywhere in the window.
+
 The app comes in ten languages — English, Spanish, Brazilian Portuguese, French,
 German, Italian, Japanese, Simplified Chinese, Korean and Russian — and follows
 the system's unless you pick one under **Language**.

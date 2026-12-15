@@ -80,13 +80,13 @@ startup (`sdk_auto_update`).
 - A terminal chat's hook routes take what changes the chat (account, YOLO, the toolbar it reports,
   the quick chat) only from the CLI's own connection (`Terminal.owns_connection`), never from a
   process it started, which inherits the token.
-- `SECURITY_KEY` (`X-Security-Key`, `core/access.key_matches()`) guards what belongs to the
-  machine: shells, git-ignored files, git writes, deleting a server pack, an agent's environment,
-  saved database connections and their drivers. Each route checks it itself, and it only gates
-  while the Bearer gate is on (`gated()`). Reads the panels need before asking (`repos`,
-  `databases/engines`) stay outside it. `GET /system/key` answers 200 only with the key; the app
-  checks a key with it before saving it.
-- A turn sent without the key loses the `terminal` and `databases` capabilities
+- `SECURITY_KEY` (`X-Security-Key`, `core/access.key_matches()`) guards what belongs to the machine:
+  shells, git-ignored files, git writes, deleting a server pack, an agent's environment, saved
+  database connections and their drivers, devices, Connections and turning YOLO on. Each route
+  checks it itself, and it only gates while the Bearer gate is on (`gated()`). Reads the panels need
+  before asking (`repos`, `databases/engines`) stay outside it. `GET /system/key` answers 200 only
+  with the key; the app checks a key with it before saving it.
+- A turn sent without the key loses the `KEYED_CAPABILITIES`
   (`core/access.authorize`, per `prompt`), and the PreToolUse hook keeps Claude off
   `paths.SECRET_ENV_FILES` and the key-gated tools. It reads the paths and commands a tool
   reaches, never the text an edit writes. The capabilities are part of the persistent CLI's
@@ -106,7 +106,7 @@ The shared and project file routes share their renditions: `attachments.renderin
 is made needs a new variant name. `services/file_info.describe` reads a file's own metadata
 (Pillow, PyAV, pypdf); PyAV also opens text and images, so media counts only with an audio stream or
 a video stream with a duration. Transcript slices are cursor-based (`before_index`), and while a live session has
-events to replay the tail is cut at `turn_start_index` so a turn never arrives twice. Uploads
+events to replay the tail is cut at `turn_start` so a turn never arrives twice. Uploads
 stream to disk, so `PUT` is outside `MAX_BODY_SIZE`.
 
 A plugin's icon (`icon` in its `plugin.json`, inside the plugin) and an MCP server's (`icons` in
@@ -147,6 +147,10 @@ was held.
 - `file_change` replaces `tool_use` / `tool_result` for Edit, Write, MultiEdit and NotebookEdit.
   `db_query` / `db_execute` carry `query` and `statements` (`mcps/databases.statements_of`) and,
   like shared files, always arrive whole whatever `show_tool_use` says.
+- The CLI runs the calls of one message in turns. The `PreToolUse` hook fires when a call's turn
+  comes: a `tool_use` / `agent` still behind another carries `waiting`, and `tool_started` ends the
+  wait. Its `ms` is the CLI's own `duration_ms`; the transcript keeps none, so
+  `sessions._tool_durations` derives it without the wait.
 - An `api_error` takes its `severity` and its `resume` (`continue` or `retry`) from the CLI's error
   category, in `services/api_errors` alone, live and on resume. The app offers that action, and
   Continue after `interrupted`, only on the last row of an idle chat.
@@ -161,7 +165,7 @@ was held.
   It is `input_tokens + cache_read + cache_creation` from each `AssistantMessage.usage` and from
   the main conversation's `message_delta` (a provider can send `0` in `message_start`), and
   `post_tokens` on a live boundary. A manual `/compact` has no live boundary, so the router reads
-  `latest_compact()` after the turn; a closed session reads `sessions.last_context_tokens`.
+  `latest_compact()` after the turn; a closed session reads `sessions.context_tokens_in`.
 
 ## Transcripts and compaction
 
@@ -199,7 +203,7 @@ written twice, so `LiveSession.shown_notices` keeps what the tail already sent a
 the transcript, so a message shows the moment the CLI takes it.
 
 Each queued message goes out with `requeue_if_interrupted_within_ms`: a Stop that crosses with the
-turn taking it in makes the CLI put it back in its queue under the same uuid (`put_back`), so Stop
+turn taking it in makes the CLI put it back in its queue under the same uuid, so Stop
 never swallows a message the model has not started answering. The CLI's `started` for a queued
 message sends `taken` (its bubble, before the transcript holds the row) and drops it from the queue
 snapshot; a second `queued` for it is a put-back and sends `requeued`, which takes the bubble away.
@@ -308,6 +312,11 @@ subtasks. Simple mode never hides file changes, shared files, query blocks, form
 `cli_settings.set` / `reset`) ends in `settings_store.announce`, which pushes the whole
 `settings_changed` payload on the list socket, so no client keeps a stale copy.
 
+A turn always produces the full detail, kept in the outbox for whoever attaches later, and
+`visibility.shrink` alone cuts it for each socket as it is sent: what generates events never reads
+a visibility setting. `LiveSession.turn_start` is a place in the transcript, not a row count, and
+`sessions.committed_index` counts the rows before it as each client sees them.
+
 ## MCP server (`mcps/`)
 
 - Each tool is a module-level `Definition` (`mcps/definition.py`) named in capitals
@@ -324,9 +333,9 @@ subtasks. Simple mode never hides file changes, shared files, query blocks, form
   validation is client-side. `mcps/media.py` is the one table of what renders inline.
 - **Adding an element** (no generator): `TYPES` + `LEAF` and its line in `DESCRIPTION`;
   `ComponentElement` in `client/.../data/chatModels.ts` and `toElement` in
-  `.../services/chatSocket.ts`; the `{#if}` chain in `ComponentBlock.svelte`; the summary
-  (`componentSummary` / `summary`), which must keep `secret` values out of the chat; the
-  validation (`componentMissing` / `missing`); `en.json` and the other catalogs.
+  `.../services/chatSocket.ts`; the `{#if}` chain in `ComponentElements.svelte`; the `summary` in
+  `ComponentBlock.svelte`, which must keep `secret` values out of the chat, and its validation;
+  `en.json` and the other catalogs.
 
 ## Databases
 
@@ -409,6 +418,25 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
   `host-serial:` or the transport id adb's server answers) and claims it for the chat, with the
   same refusal the device tools give, then relays the bytes to adb's server. An APK to install is an absolute path on the machine (the panel's picker,
   the tool) or a path inside Shared or a project.
+
+- `services/emulator_catalog` creates emulators from Google's repository or from an image file, in
+  the SDK's own layout so Android Studio recognizes them, and writes only inside the SDK folder.
+
+## Connections
+
+`services/connections.hub` is the state of the panel, behind the key (`connections` in
+`KEYED_CAPABILITIES`): `ssh_hosts`, `ssh_keys` and `vpns` in the database, `tailnet` read from the
+`tailscale` CLI, and the open tunnels.
+
+- `services/ssh` connects with asyncssh, pins the host's key the first time and answers `host_key`
+  when it changes. A host that goes through a VPN dials that VPN's loopback SOCKS5 proxy.
+- A VPN is a wireproxy process, pinned by SHA-256 in `core/connections/tools.json`: the system's
+  routes never change, and the system's own VPNs are only read.
+- Claude reaches only what the person allows: `mcps/connections._guarded` refuses a host that
+  would reuse the key or the address of one it may not use, and moving a host asks for its
+  password again, so a saved one never goes to another machine.
+- `/connections/ports/{port}` carries a port of the server to the device over a WebSocket
+  (`client/src-tauri/src/ports.rs`).
 
 ## Configuration
 

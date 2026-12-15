@@ -79,9 +79,10 @@ paste the address and token by hand, or let the local server add itself. The
 connection becomes active immediately and the chat reconnects.
 
 An app can show that QR too: each environment's row has Show QR, and so does
-the Local server dialog while the server is exposed. The security key is never
-in a code: `cconnect key` prints it and you type it where it is asked for, or
-once under **Security key** in Settings → Server, which a public server lists
+the Local server dialog while the server is exposed. The security key stays out
+of the code unless you turn on **Include security key** there: `cconnect key`
+prints it and you type it where it is asked for, in the environment's own dialog,
+or once under **Security key** in Settings → Server, which a public server lists
 first. The row says whether the server accepts the key, and **Forget** removes
 it from this device; the same key then opens the terminal, git, databases and
 devices on that server.
@@ -94,8 +95,9 @@ dynamic so that environment follows the system colour.
 Once you settle on one machine and one project, a **lock** pins them. Close the
 padlock next to the active environment, or next to its working directory, and
 every picker that would switch them goes quiet — the chat, Shared, Monitor and
-the Claude screen show the current one as plain text instead of a menu. The
-environments list itself stays open, so there's always a way back.
+the Claude screen show the current one as plain text instead of a menu. Each
+environment keeps its own project lock, and the environments list itself stays
+open, so there's always a way back.
 
 ## Web app
 

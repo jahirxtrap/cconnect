@@ -136,7 +136,9 @@ from the server's files or from this device, opens its logcat, turns the screen
 off and on, and disconnects a Wi‑Fi device or shuts an emulator down; the camera
 takes a screenshot. Emulators start from their row, and their menu duplicates
 one: a temporary copy is deleted when it shuts down, the other keeps its changes
-until you delete it. A device a chat is working with shows **In use** and that
+until you delete it. **Create emulator**, in the **+** menu, makes a new one from
+an Android version the server already has, from Google's catalog, which it
+downloads, or from an image file of yours. A device a chat is working with shows **In use** and that
 chat's name, also when Claude drives it with adb from a command.
 
 An **iPhone** plugged into the server appears in the same list. The first time,
@@ -154,7 +156,7 @@ On a public server the panel opens with the security key, like Databases, and
 Claude gets the same devices as tools in turns sent with it, Android and iPhone
 alike: it lists them, takes a screenshot, runs shell commands, reads logcat,
 taps and types, installs an APK or an IPA, and pairs, connects, renames,
-forgets, starts and stops them.
+forgets, creates, starts and stops them.
 
 ## Notes
 

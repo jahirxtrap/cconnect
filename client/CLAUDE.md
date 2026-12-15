@@ -13,7 +13,7 @@ src/
     ├── design/             # tokens.css, themes, fonts, backgrounds, packs/
     ├── i18n/               # one JSON per locale
     ├── markdown/           # the Markdown renderer and its cconnect blocks
-    ├── platform/           # isTouch, layout, desktop, polyfills
+    ├── platform/           # isTouch, layout, desktop, appWindow, polyfills
     ├── screens/            # one folder per screen
     ├── services/           # backend clients
     └── ui/                 # the shared toolkit
@@ -96,6 +96,20 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - A `!` command is sent with `chat.send` as a bare `<bash-input>` (`shellInput`). A user row
   without `<bash-stdout>` is still running (`shellRunOf` gives `code: null`); `shell_output` fills
   that row's `shell` and `shell_exit` swaps in the prompt the CLI got.
+
+## Windows (`platform/appWindow.ts`)
+
+The main window and the Companion each run the whole app: a Tauri window on the desktop, an iframe
+in Document PiP on the web, `CompanionActivity` in an Android bubble.
+
+- `appWindow.ts` alone knows which one it is. The rest asks `can` (services, routes, split, layout,
+  views…), never the window's name.
+- They sync through `platform/storage.ts`, a reactive mirror of localStorage: read with `store.get`
+  inside a derived and write with `store.set`, with no copy of your own. What belongs to one window
+  goes in `windowStore`, or is a setting marked `perWindow`.
+- A view the Companion offers is listed in `COMPANION_VIEWS`.
+- A window that only helps another (the crop, the circle's notice) is an entry of `HELPERS` in
+  `main.ts` and a label in window-state's denylist, and takes the accent with `borrowAccent`.
 
 ## Panels (`screens/chat/panes.svelte.ts`)
 
@@ -336,8 +350,12 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
 - `hasFiles(event)` gates every drag handler, or dragging text raises the file overlay.
 - Every QR the app draws is `ui/QrCode` (`uqr`), and `ui/QrDialog` shows one or several. The
   environment code is written and read in `data/qrPayload.ts`, the same JSON the server command
-  prints; a code with only a URL is an environment without credentials. The security key is
-  typed, never scanned.
+  prints; a code with only a URL is an environment without credentials. The security key goes in
+  only when the person includes it.
+- What needs the server declares it (`needsServer` on `TooltipIconButton`, `MenuItem` and
+  `Button`, `serverStatus.allows` elsewhere) and turns off while it is away, never hidden.
+- `FindBar` is the one find bar, for the window (`app/pageFind.svelte.ts`, desktop only) and the
+  terminal; `lastFind` keeps the last search in memory, never in the store.
 - A command, typed or picked, goes out as bare text like a suggestion (`chat.send`, through
   `commandIn(chat.commands, text)`): pending attachments and picked elements stay in the composer.
 - Whether a server accepts its stored key is `securityKeys.unlocked(profile)`, recorded only by
@@ -370,6 +388,9 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
 - The WebView gets only its window's first focus gain (the `onWindowFocusChanged` override in the
   class extension): Chromium 157+ drops the focused field on any later focus change and loses the
   keyboard.
+- Android brings an app back from the background only from a visible activity, so a screenshot goes
+  through the transparent `ScreenShotActivity`, which also reopens the bubble
+  (`setAutoExpandBubble` needs the app in front).
 - `MainActivity` is `stateUnchanged|adjustResize`, so the keyboard comes back with the app. `layout`
   blurs the field only when the keyboard closes with the page visible, and ignores insets that shrink
   the keyboard while the page is hidden with a field focused.

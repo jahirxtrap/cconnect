@@ -30,7 +30,9 @@ drawn in the chat, and ask it to compact and it does.
 photos on your device, and they land on the PC before the prompt runs. Claude
 sees images as images and opens other files directly. Pasting works without
 clicking the box first: files and images become attachments, text goes into the
-message.
+message. **Capture screen** and **Crop screen**, in the **+** menu, attach what is
+on your screen, whole or the part you drag over; Android and the browser ask each
+time.
 
 **Rewind** takes a conversation back to an earlier point. Pick the moment,
 preview what would change on disk, and roll back the conversation alone or code
@@ -99,18 +101,19 @@ too, even with the app closed, and what it asks Claude shows in the chat as
 
 Model, effort and the effort subagents run at, **Ultracode**, permission mode,
 whether Claude may write outside the chat's working folders, how much of each
-turn you see, when the context gets compacted, which of CLAUDE.md and AGENTS.md
-Claude reads as the project's instructions, and which Claude CLI the backend
-drives are all set from the app. Ultracode is a switch under the effort: Claude
-splits large tasks into workflows of subagents, where your account and the model
-allow it. The permission modes run from most to least freedom, starting with
-**YOLO**, which skips even what Bypass still asks about; picking it asks you to
-confirm first. A chat's model, effort, Ultracode and permission mode follow it
-on every device that has it open, and the context ring shows where the chat
-compacts. Each device can choose how much of a turn it shows, including a
-**simple mode** that folds thinking, tool detail and file changes into a single
-working block. **Elapsed time**, in Settings → Interface, adds to the status under
-the chat's title how long it has been working.
+turn you see, when the context gets compacted and whether that is prepared in
+the background, which of CLAUDE.md and AGENTS.md Claude reads as the project's
+instructions, and which Claude CLI the backend drives are all set from the app.
+Ultracode is a switch under the effort: Claude splits large tasks into workflows
+of subagents, where your account and the model allow it. The permission modes
+run from most to least freedom, starting with **YOLO**, which skips even what
+Bypass still asks about; picking it asks you to confirm first, and takes the
+security key on a public server. A chat's model, effort, Ultracode and
+permission mode follow it on every device that has it open, and the context ring
+shows where the chat compacts. Each device can choose how much of a turn it
+shows, including a **simple mode** that folds thinking, tool detail and file
+changes into a single working block. **Elapsed time**, in Settings → Interface,
+adds to the status under the chat's title how long it has been working.
 
 **Code mode**, in Settings → Generation, has Claude write a short program that
 calls its tools, MCP ones included, instead of calling them one by one. Each
@@ -146,3 +149,21 @@ in. The tabs you had open come back when you reopen the app. A chat's menu in
 the list — long-press or right-click — also copies its session ID. The side
 panel's views — terminal, browser, project files, mods and ACP agents — sit in a
 bar you reorder by dragging, moving any of them into or out of its menu.
+
+## Companion
+
+The **Companion** is CConnect in a small window that stays on top of the others.
+The button beside Settings in the side menu opens it, and the tray too on the
+desktop. It shares the tabs of the main window, each on the chat you pick, and a
+bar beside the chat opens Shared, Claude, Monitor, Terminal, Notes and Mods.
+**Companion** in the Device settings chooses the side of that bar and whether
+the window shows its scroll bars.
+
+On the desktop, **Minimize** folds it into a circle you can drag anywhere. When
+a chat finishes or needs an answer, its notice shows beside the circle and
+leaves a red dot, and a tap opens that chat. Unpin it and other windows can
+cover it: the same button, the tray or the taskbar brings it back.
+
+On Android it is a bubble over your other apps, with the chat inside; the first
+time, Android asks you to allow bubbles for CConnect. In Chrome, Edge and the
+browsers built on them, the web app opens it as a floating window.
