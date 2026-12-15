@@ -253,7 +253,9 @@ pub fn run() {
             #[cfg(desktop)]
             present_window(_app);
             #[cfg(windows)]
-            caption::hold_key_menu(_app.handle());
+            if let Some(main) = _app.get_window(MAIN_WINDOW) {
+                caption::hold_key_menu(&main);
+            }
             #[cfg(windows)]
             browser::hold_keyboard(_app.handle());
             #[cfg(desktop)]

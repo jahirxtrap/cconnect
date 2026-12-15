@@ -39,7 +39,7 @@
         "frame-src": "'self' data: blob: http: https: preview:",
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost ws: wss: http: https:"
+        "connect-src": "'self' ipc: http://ipc.localhost ws: wss: http: https: blob:"
       }
     }
   },

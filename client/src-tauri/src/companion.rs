@@ -67,6 +67,8 @@ pub(crate) async fn companion_toggle<R: Runtime>(
     config.center = false;
     config.always_on_top = true;
     config.skip_taskbar = true;
+    config.maximizable = false;
+    config.minimizable = false;
     #[cfg(not(target_os = "macos"))]
     {
         config.decorations = false;
@@ -75,10 +77,12 @@ pub(crate) async fn companion_toggle<R: Runtime>(
         config.x = Some(x);
         config.y = Some(y);
     }
-    WebviewWindowBuilder::from_config(&app, &config)
+    let _window = WebviewWindowBuilder::from_config(&app, &config)
         .and_then(|builder| builder.icon(tauri::image::Image::from_bytes(ICON)?))
         .and_then(|builder| builder.build())
         .map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    crate::caption::hold_key_menu(&_window.as_ref().window());
     let _ = app.emit(SHOWN_EVENT, true);
     Ok(true)
 }

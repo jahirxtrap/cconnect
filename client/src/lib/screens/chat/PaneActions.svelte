@@ -3,6 +3,7 @@
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
   import { viewFor } from "$lib/app/screens";
   import { t } from "$lib/i18n/index.svelte";
+  import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import CenterViewToggle from "./CenterViewToggle.svelte";
@@ -11,23 +12,25 @@
   const tool = $derived(viewFor(panes.tool));
 </script>
 
-<div class="flex shrink-0 items-center">
-  {#if layout.mobile}
-    {#if !panes.onSecondary}
-      <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={() => panes.setKind(panes.tool)}>
-        <tool.icon />
+{#if can.split}
+  <div class="flex shrink-0 items-center">
+    {#if layout.mobile}
+      {#if !panes.onSecondary}
+        <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={() => panes.setKind(panes.tool)}>
+          <tool.icon />
+        </TooltipIconButton>
+      {/if}
+    {:else}
+      {#if panes.viewing}
+        <CenterViewToggle />
+      {/if}
+      <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={() => panes.setOpen(!panes.open)}>
+        {#if panes.open}
+          <PanelRightClose />
+        {:else}
+          <PanelRightOpen />
+        {/if}
       </TooltipIconButton>
     {/if}
-  {:else}
-    {#if panes.viewing}
-      <CenterViewToggle />
-    {/if}
-    <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={() => panes.setOpen(!panes.open)}>
-      {#if panes.open}
-        <PanelRightClose />
-      {:else}
-        <PanelRightOpen />
-      {/if}
-    </TooltipIconButton>
-  {/if}
-</div>
+  </div>
+{/if}

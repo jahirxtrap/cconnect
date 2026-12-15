@@ -280,6 +280,7 @@ open class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(pdfScreen, "AndroidPdfScreen")
     webView.addJavascriptInterface(BubbleBridge(), "AndroidBubble")
     PastedContent(webView).install()
+    RawKeys(webView).install()
     deliverShare()
   }
 

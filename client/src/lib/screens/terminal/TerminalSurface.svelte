@@ -15,6 +15,7 @@
   import { clipboardFiles } from "$lib/data/pastedFile";
   import type { TerminalConnector, TerminalLink, TerminalStatus } from "$lib/data/terminalLink";
   import { isDesktop, isTouch } from "$lib/platform";
+  import { rawKeys } from "$lib/platform/androidKeys";
   import { copyText, pasteText } from "$lib/platform/clipboard";
   import { clipboardImages } from "$lib/platform/pastedContent";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
@@ -166,7 +167,9 @@
 
   let externalLink = $state<string | null>(null);
 
+  let pointedLink: string | null = null;
   let hoveredLink: string | null = null;
+  let tappedLink = false;
   let linkMenu = $state<{ shared: PreviewRequest; at: MenuPoint | null } | null>(null);
 
   const activateLink = (event: MouseEvent, uri: string) => {
@@ -174,11 +177,24 @@
   };
 
   const hoverLink = (_event: MouseEvent, uri: string) => {
+    pointedLink = uri;
     hoveredLink = sharedPreview(uri) || uri.startsWith(FILE_SCHEME) ? uri : null;
   };
 
   const leaveLink = () => {
+    pointedLink = null;
     hoveredLink = null;
+  };
+
+  const tapLink = (event: MouseEvent) => {
+    if (event.type === "mousedown") {
+      tappedLink = event.button === LEFT_BUTTON && pointedLink !== null;
+      if (tappedLink) openLink(pointedLink!, menuPointOf(event));
+    }
+    if (!tappedLink || event.type === "mousemove") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === "mouseup") tappedLink = false;
   };
 
   const quoted = (path: string) => (/\s/.test(path) ? `"${path}"` : path);
@@ -213,8 +229,12 @@
   };
 
   const keepSelection = (event: MouseEvent) => {
+    if (isTouch) {
+      tapLink(event);
+      return;
+    }
     const selected = !!terminal?.hasSelection();
-    if (isTouch || (!selected && !hoveredLink)) return;
+    if (!selected && !hoveredLink) return;
     const idle = event.type === "mousemove" && event.buttons === 0 && selected;
     if (idle || (event.type !== "mousemove" && event.button === RIGHT_BUTTON)) event.stopPropagation();
   };
@@ -244,8 +264,10 @@
     if (document.hasFocus()) link?.activate();
   }
 
+  const claim = () => link?.activate();
+
   const takeOver = (event: PointerEvent) => {
-    link?.activate();
+    claim();
     if (!reduced) return;
     event.preventDefault();
     event.stopPropagation();
@@ -268,6 +290,7 @@
   }
 
   export function sendKey(bytes: number[]) {
+    claim();
     link?.send(new Uint8Array(bytes));
     terminal?.focus();
   }
@@ -335,7 +358,12 @@
       sharedLinkProvider(term, () => (server ? backend.schemeOf(server) : ""), { activate: activateLink, hover: hoverLink, leave: leaveLink }),
     );
     term.open(container);
-    term.textarea?.setAttribute("autocomplete", "off");
+    const textarea = term.textarea;
+    textarea?.setAttribute("autocomplete", "off");
+    const raw = () => rawKeys(true);
+    const cooked = () => rawKeys(false);
+    textarea?.addEventListener("focus", raw);
+    textarea?.addEventListener("blur", cooked);
 
     let webgl: WebglAddon | null = new WebglAddon();
     let exactCanvas: MutationObserver | null = null;
@@ -436,6 +464,7 @@
 
     const screen = container.querySelector<HTMLElement>(".xterm-screen");
     let pointer: number | null = null;
+    let lastX = 0;
     let lastY = 0;
     let lastAt = 0;
     let carry = 0;
@@ -451,15 +480,34 @@
       carry = 0;
     };
 
+    const appScrolls = () => term.modes.mouseTrackingMode !== "none" || term.buffer.active.type === "alternate";
+
+    const wheel = (lines: number) => {
+      for (let line = 0; line < Math.abs(lines); line++) {
+        screen?.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaY: Math.sign(lines),
+            deltaMode: WheelEvent.DOM_DELTA_LINE,
+            clientX: lastX,
+            clientY: lastY,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    };
+
     const shift = (pixels: number, cell: number) => {
       carry += pixels;
       const lines = Math.trunc(carry / cell);
       if (!lines) return;
       carry -= lines * cell;
-      term.scrollLines(lines);
+      if (appScrolls()) wheel(lines);
+      else term.scrollLines(lines);
     };
 
     const blocked = () => {
+      if (appScrolls()) return false;
       const buffer = term.buffer.active;
       return speed < 0 ? buffer.viewportY <= 0 : buffer.viewportY >= buffer.baseY;
     };
@@ -485,6 +533,7 @@
         return;
       }
       pointer = event.touches[0].identifier;
+      lastX = event.touches[0].clientX;
       lastY = event.touches[0].clientY;
       lastAt = event.timeStamp;
     };
@@ -495,6 +544,7 @@
       if (!touch || cell <= 0) return;
       const travelled = lastY - touch.clientY;
       const elapsed = event.timeStamp - lastAt;
+      lastX = touch.clientX;
       lastY = touch.clientY;
       lastAt = event.timeStamp;
       shift(travelled, cell);
@@ -533,6 +583,9 @@
 
     return () => {
       if (settle !== null) clearTimeout(settle);
+      textarea?.removeEventListener("focus", raw);
+      textarea?.removeEventListener("blur", cooked);
+      if (document.activeElement === textarea) cooked();
       stop();
       container.removeEventListener("touchstart", onTouchStart);
       container.removeEventListener("touchmove", onTouchMove);
@@ -567,7 +620,13 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   use:fileDrop={{ accepts: () => upload !== null, drop: (files) => void sendFiles(files) }}
-  onpastecapture={onPaste}
+  onpastecapture={(event) => {
+    claim();
+    onPaste(event);
+  }}
+  onkeydowncapture={claim}
+  onbeforeinputcapture={claim}
+  onwheelcapture={claim}
   onpointerdowncapture={takeOver}
   onmousedowncapture={keepSelection}
   onmouseupcapture={keepSelection}

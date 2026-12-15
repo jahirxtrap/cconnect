@@ -96,6 +96,7 @@ class ChatTerminals {
         screen,
         take,
       }),
+      profile,
     );
     this.#opening.delete(slot);
     const info = result.ok ? result.data : null;

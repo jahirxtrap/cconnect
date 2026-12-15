@@ -29,6 +29,7 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
         @JvmStatic
         fun inputConnection(view: View, connection: InputConnection?, outAttrs: EditorInfo): InputConnection? {
             EditorInfoCompat.setContentMimeTypes(outAttrs, MIME_TYPES)
+            RawKeys.shape(view, outAttrs)
             if (connection == null) return null
             return InputConnectionCompat.createWrapper(view, connection, outAttrs)
         }

@@ -190,7 +190,6 @@ async def terminal_ws(ws: WebSocket, session_id: str):
                 break
             data = message.get("bytes")
             if data is not None:
-                term.activate(queue)
                 term.write(data)
                 continue
             text = message.get("text")

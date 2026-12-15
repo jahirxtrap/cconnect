@@ -93,6 +93,7 @@
   "CHAT_FULL_WIDTH": "Чат во всю ширину",
   "CHAT_OPEN_MODE": "Где открывать чаты",
   "CHAT_OPEN_MODE_SUMMARY": "В терминале каждый чат открывается в самом Claude Code",
+  "CHAT_OPEN_INTERFACE": "Интерфейс",
   "CHAT_TERMINAL_FAILED": "Не удалось открыть чат в терминале",
   "CHAT_TERMINAL_ENDED": "{1} закрылся",
   "CHAT_TERMINAL_BUSY": "{1} работает в интерфейсе. Откроется здесь, когда закончит",

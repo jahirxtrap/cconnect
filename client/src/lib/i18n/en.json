@@ -93,6 +93,7 @@
   "CHAT_FULL_WIDTH": "Full-width chat",
   "CHAT_OPEN_MODE": "Open chats in",
   "CHAT_OPEN_MODE_SUMMARY": "Terminal opens each chat as Claude Code itself",
+  "CHAT_OPEN_INTERFACE": "Interface",
   "CHAT_TERMINAL_FAILED": "Couldn't open the chat in the terminal",
   "CHAT_TERMINAL_ENDED": "{1} closed",
   "CHAT_TERMINAL_BUSY": "{1} is working in the interface. It opens here when it finishes",

@@ -20,6 +20,7 @@ object Bubble {
   private const val CHANNEL_ID = "companion"
   private const val SHORTCUT_ID = "companion"
   private const val NOTIFICATION_ID = 0x0C0B
+  private const val QUIET_GROUP = "companion.quiet"
   private const val HEIGHT_DP = 600
 
   @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
@@ -175,20 +176,18 @@ object Bubble {
       val from = if (notice.body.isEmpty()) person else sender(notice.title, icon)
       style.addMessage(Notification.MessagingStyle.Message(notice.body.ifEmpty { notice.title }, notice.time, from))
     }
-    manager(context).notify(
-      NOTIFICATION_ID,
-      Notification.Builder(context, CHANNEL_ID)
-        .setContentTitle(name)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setCategory(Notification.CATEGORY_MESSAGE)
-        .setShortcutId(SHORTCUT_ID)
-        .setStyle(style)
-        .setOnlyAlertOnce(!alert)
-        .setBubbleMetadata(bubble)
-        .setContentIntent(target)
-        .setDeleteIntent(gone)
-        .build(),
-    )
+    val builder = Notification.Builder(context, CHANNEL_ID)
+      .setContentTitle(name)
+      .setSmallIcon(R.drawable.ic_notification)
+      .setCategory(Notification.CATEGORY_MESSAGE)
+      .setShortcutId(SHORTCUT_ID)
+      .setStyle(style)
+      .setOnlyAlertOnce(!alert)
+      .setBubbleMetadata(bubble)
+      .setContentIntent(target)
+      .setDeleteIntent(gone)
+    if (!alert) builder.setGroup(QUIET_GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+    manager(context).notify(NOTIFICATION_ID, builder.build())
   }
 }
 

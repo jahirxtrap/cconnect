@@ -2,7 +2,6 @@
   import History from "@lucide/svelte/icons/history";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import Power from "@lucide/svelte/icons/power";
-  import SquarePen from "@lucide/svelte/icons/square-pen";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
@@ -26,12 +25,10 @@
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import AgentTabSwitcher from "$lib/screens/agents/AgentTabSwitcher.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import { activityLook, type StatusLook } from "./activityLook";
   import { WorkClock } from "./workClock.svelte";
-  import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
-  import PaneActions from "./PaneActions.svelte";
+  import ChatTopActions from "./ChatTopActions.svelte";
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
   import type { ChatState } from "./state.svelte";
@@ -72,7 +69,7 @@
     const named = sessionCopy?.label ?? t("NEW_CHAT");
     if (inApp) {
       const look = activityLook(activity, named);
-      return timed({ ...look, text: joined(look.text, t("APP_NAME")) });
+      return timed({ ...look, text: joined(look.text, t("CHAT_OPEN_INTERFACE")) });
     }
     if (problem && problem !== "offline" && problem !== "busy") return { dot: "bg-red", spinner: false, text: named };
     if (!held) {
@@ -168,17 +165,7 @@
         <History />
       </TooltipIconButton>
     {/if}
-    {#if layout.mobile && primary}
-      {#if chat.agent}
-        <AgentTabSwitcher role={pane} />
-      {:else}
-        <ChatTabSwitcher />
-      {/if}
-      <PaneActions />
-    {/if}
-    <TooltipIconButton label={t("NEW_CHAT")} onclick={startOver}>
-      <SquarePen />
-    </TooltipIconButton>
+    <ChatTopActions agent={!!chat.agent} {primary} {pane} onNew={startOver} />
   {/snippet}
 </AppTopBar>
 

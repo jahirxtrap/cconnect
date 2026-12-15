@@ -3,7 +3,6 @@
   import Power from "@lucide/svelte/icons/power";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
-  import SquarePen from "@lucide/svelte/icons/square-pen";
   import Trash from "@lucide/svelte/icons/trash";
   import { untrack, type Snippet } from "svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
@@ -22,8 +21,6 @@
   import { userContent } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
   import { can } from "$lib/platform/appWindow";
-  import { companion, COMPANION_RETURN_ICON } from "$lib/platform/companion.svelte";
-  import { desktop } from "$lib/platform/desktop.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { clipboardImages, onNativePaste } from "$lib/platform/pastedContent";
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
@@ -81,9 +78,8 @@
   import Composer from "./Composer.svelte";
   import MessageList from "./MessageList.svelte";
   import RewindDialog from "./RewindDialog.svelte";
-  import PaneActions from "./PaneActions.svelte";
   import SidePanel from "./SidePanel.svelte";
-  import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
+  import ChatTopActions from "./ChatTopActions.svelte";
   import BackgroundTasks from "./BackgroundTasks.svelte";
   import TaskIndicator from "./TaskIndicator.svelte";
   import type { Customization } from "$lib/services/claudeApi";
@@ -91,7 +87,6 @@
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
   import { permissionWarning } from "./permissionStyle";
-  import AgentTabSwitcher from "$lib/screens/agents/AgentTabSwitcher.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import type { ChatState } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
@@ -594,6 +589,7 @@
       {/if}
       <BackgroundTasks
         tasks={chat.backgroundView}
+        pendingIds={chat.pendingView}
         onSeek={(task) => void seekTask(task)}
         onStop={(id) => chat.stopTask(id)}
       />
@@ -604,28 +600,12 @@
         </TooltipIconButton>
       {/if}
     {/if}
-    {#if layout.mobile && primary}
-      {#if chat.agent}
-        <AgentTabSwitcher role={pane} />
-      {:else}
-        <ChatTabSwitcher />
-      {/if}
-      {#if can.split}
-        <PaneActions />
-      {/if}
-    {/if}
-    <TooltipIconButton
-      label={t("NEW_CHAT")}
-      onclick={() =>
-        chat.agent ? agentTabs.restart(chat) : chat.viewOnly ? chat.closeViewOnly() : chat.newSession()}
-    >
-      <SquarePen />
-    </TooltipIconButton>
-    {#if can.returns && !desktop.titleBar}
-      <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain()}>
-        <COMPANION_RETURN_ICON />
-      </TooltipIconButton>
-    {/if}
+    <ChatTopActions
+      agent={!!chat.agent}
+      {primary}
+      {pane}
+      onNew={() => (chat.agent ? agentTabs.restart(chat) : chat.viewOnly ? chat.closeViewOnly() : chat.newSession())}
+    />
   {/snippet}
 </AppTopBar>
 

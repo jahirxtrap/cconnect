@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Runtime, Window};
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -11,11 +11,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, EnableMenuItem, FindWindowExW, GetAncestor, GetCursorPos, GetSystemMenu,
     GetWindowLongPtrW, GetWindowRect, IsWindowVisible, IsZoomed, LoadCursorW, PostMessageW, RegisterClassExW,
     SetCursor, SetLayeredWindowAttributes, SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    TrackPopupMenu, GA_ROOT, GWLP_HINSTANCE, GWLP_USERDATA, HCURSOR, HTMAXBUTTON, HWND_TOP, IDC_HAND, LWA_ALPHA,
-    MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_KEYMENU, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
-    SC_SIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_KEYDOWN, WM_NCDESTROY,
-    WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
-    WM_SETCURSOR, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
+    TrackPopupMenu, GA_ROOT, GWLP_HINSTANCE, GWLP_USERDATA, GWL_STYLE, HCURSOR, HTMAXBUTTON, HWND_TOP, IDC_HAND,
+    LWA_ALPHA, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_KEYMENU, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE,
+    SC_RESTORE, SC_SIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_STYLE,
+    WM_KEYDOWN, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WM_SETCURSOR, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
 };
 
 use crate::browser::Area;
@@ -31,17 +32,13 @@ struct Sink {
     pressed: bool,
 }
 
-fn main_window<R: Runtime>(app: &AppHandle<R>) -> Result<(tauri::Window<R>, isize), String> {
-    let window = app
-        .get_window(crate::MAIN_WINDOW)
-        .ok_or_else(|| "no main window".to_string())?;
-    let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
-    Ok((window, hwnd))
+fn hwnd_of<R: Runtime>(window: &Window<R>) -> Result<isize, String> {
+    Ok(window.hwnd().map_err(|error| error.to_string())?.0 as isize)
 }
 
 #[tauri::command]
-pub async fn window_maximize_area<R: Runtime>(app: AppHandle<R>, area: Option<Area>) -> Result<(), String> {
-    let (window, parent) = main_window(&app)?;
+pub async fn window_maximize_area<R: Runtime>(app: AppHandle<R>, window: Window<R>, area: Option<Area>) -> Result<(), String> {
+    let parent = hwnd_of(&window)?;
     let scale = window.scale_factor().map_err(|error| error.to_string())?;
     let notify = app.clone();
     app.run_on_main_thread(move || unsafe {
@@ -53,8 +50,8 @@ pub async fn window_maximize_area<R: Runtime>(app: AppHandle<R>, area: Option<Ar
 }
 
 #[tauri::command]
-pub async fn window_menu<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let (_, window) = main_window(&app)?;
+pub async fn window_menu<R: Runtime>(app: AppHandle<R>, window: Window<R>) -> Result<(), String> {
+    let window = hwnd_of(&window)?;
     app.run_on_main_thread(move || unsafe {
         let mut cursor = POINT { x: 0, y: 0 };
         GetCursorPos(&mut cursor);
@@ -63,8 +60,8 @@ pub async fn window_menu<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
-pub fn hold_key_menu<R: Runtime>(app: &AppHandle<R>) {
-    if let Ok((_, window)) = main_window(app) {
+pub fn hold_key_menu<R: Runtime>(window: &Window<R>) {
+    if let Ok(window) = hwnd_of(window) {
         unsafe { SetWindowSubclass(window as HWND, Some(key_menu_proc), KEY_MENU_SUBCLASS, 0) };
     }
 }
@@ -235,12 +232,14 @@ unsafe fn system_menu(window: HWND, at: POINT, keyboard: bool) {
         return;
     }
     let zoomed = unsafe { IsZoomed(window) } != 0;
+    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as WINDOW_STYLE;
+    let has = |flag: WINDOW_STYLE| style & flag != 0;
     let items = [
         (SC_RESTORE, zoomed),
         (SC_MOVE, !zoomed),
-        (SC_SIZE, !zoomed),
-        (SC_MINIMIZE, true),
-        (SC_MAXIMIZE, !zoomed),
+        (SC_SIZE, !zoomed && has(WS_THICKFRAME)),
+        (SC_MINIMIZE, has(WS_MINIMIZEBOX)),
+        (SC_MAXIMIZE, !zoomed && has(WS_MAXIMIZEBOX)),
         (SC_CLOSE, true),
     ];
     unsafe {

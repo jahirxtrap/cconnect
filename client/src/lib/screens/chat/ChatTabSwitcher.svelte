@@ -10,6 +10,9 @@
   activeId={panes.focusedTab?.id ?? null}
   onSelect={(id) => panes.reveal(id)}
   onClose={(id) => panes.close(id)}
-  onMove={(id, to) => tabs.move(id, to)}
+  onMove={(id, to) => {
+    tabs.move(id, to);
+    panes.dropTab();
+  }}
   onNew={() => panes.newTab()}
 />

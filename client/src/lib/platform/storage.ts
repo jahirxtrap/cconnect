@@ -3,6 +3,8 @@ import { windowScope } from "./appWindow";
 
 export const STORAGE_PREFIX = "cconnect.";
 
+const MISSING = Symbol("missing");
+
 const parse = (raw: string | null): unknown => {
   if (raw === null) return undefined;
   try {
@@ -12,28 +14,31 @@ const parse = (raw: string | null): unknown => {
   }
 };
 
+const raws = new Map<string, string | null>();
 const values = new SvelteMap<string, unknown>();
 
 const remember = (name: string, raw: string | null) => {
+  if (raws.has(name) && raws.get(name) === raw) return;
+  raws.set(name, raw);
   const value = parse(raw);
-  if (value === undefined) values.delete(name);
-  else values.set(name, value);
+  values.set(name, value === undefined ? MISSING : value);
 };
 
-const load = () => {
-  values.clear();
-  for (let index = 0; index < localStorage.length; index++) {
-    const name = localStorage.key(index);
-    if (name?.startsWith(STORAGE_PREFIX)) remember(name.slice(STORAGE_PREFIX.length), localStorage.getItem(name));
-  }
+const claim = (name: string) => {
+  if (raws.has(name)) return;
+  queueMicrotask(() => remember(name, localStorage.getItem(STORAGE_PREFIX + name)));
 };
 
-load();
+for (let index = 0; index < localStorage.length; index++) {
+  const name = localStorage.key(index);
+  if (name?.startsWith(STORAGE_PREFIX)) remember(name.slice(STORAGE_PREFIX.length), localStorage.getItem(name));
+}
 
 window.addEventListener("storage", (event) => {
   if (event.storageArea !== localStorage) return;
-  if (event.key === null) load();
-  else if (event.key.startsWith(STORAGE_PREFIX)) remember(event.key.slice(STORAGE_PREFIX.length), event.newValue);
+  if (event.key === null) {
+    for (const name of [...raws.keys()]) remember(name, localStorage.getItem(STORAGE_PREFIX + name));
+  } else if (event.key.startsWith(STORAGE_PREFIX)) remember(event.key.slice(STORAGE_PREFIX.length), event.newValue);
 });
 
 class Store {
@@ -44,8 +49,10 @@ class Store {
   }
 
   get<T>(key: string, fallback: T): T {
-    const value = values.get(this.#scope + key);
-    return value === undefined ? fallback : (value as T);
+    const name = this.#scope + key;
+    claim(name);
+    const value = values.get(name);
+    return value === undefined || value === MISSING ? fallback : (value as T);
   }
 
   set<T>(key: string, value: T) {
@@ -58,7 +65,7 @@ class Store {
   remove(key: string) {
     const name = this.#scope + key;
     localStorage.removeItem(STORAGE_PREFIX + name);
-    values.delete(name);
+    remember(name, null);
   }
 }
 

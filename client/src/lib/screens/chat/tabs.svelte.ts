@@ -120,6 +120,7 @@ class Tabs {
   #following = false;
   #written = settings.tabsState;
   #states = new Map<string, HeldChat>();
+  #parsed = new Map<string, { text: string; tab: Tab }>();
   #pending = $state.raw<Tab[] | null>(null);
 
   readonly #stored = $derived.by(() => {
@@ -186,6 +187,7 @@ class Tabs {
       this.activeId = target.id;
       void this.stateFor(target).openTrashed(opening.sessionId, opening.projectKey);
     }
+    this.#syncEnvironment();
 
     $effect(() => {
       const anchor = backend.active?.id;
@@ -402,18 +404,30 @@ class Tabs {
   }
 
   #parse(raw: string): Tab[] {
-    const tabs = storedTabs(raw).map((item, index) => ({
-      id: item.id ?? `tab${index}`,
-      pane: (item.side ? "right" : "center") as PaneRole,
-      environmentId: item.env ?? null,
-      cwd: item.cwd ?? "",
-      sessionId: item.sid ?? null,
-      projectKey: item.proj ?? null,
-      title: item.title ?? null,
-      color: item.color ?? null,
-      overrides: { ...this.#environmentOverrides(item.env ?? null), ...(item.over ?? {}) },
-      panelProject: item.pproj ?? null,
-    }));
+    const parsed = new Map<string, { text: string; tab: Tab }>();
+    const tabs = storedTabs(raw).map((item, index): Tab => {
+      const id = item.id ?? `tab${index}`;
+      const text = JSON.stringify(item);
+      const known = this.#parsed.get(id);
+      const tab =
+        known?.text === text
+          ? known.tab
+          : {
+              id,
+              pane: (item.side ? "right" : "center") as PaneRole,
+              environmentId: item.env ?? null,
+              cwd: item.cwd ?? "",
+              sessionId: item.sid ?? null,
+              projectKey: item.proj ?? null,
+              title: item.title ?? null,
+              color: item.color ?? null,
+              overrides: { ...this.#environmentOverrides(item.env ?? null), ...(item.over ?? {}) },
+              panelProject: item.pproj ?? null,
+            };
+      parsed.set(id, { text, tab });
+      return tab;
+    });
+    this.#parsed = parsed;
     return tabs.length ? tabs : [{ ...this.#default(null), id: "tab0" }];
   }
 

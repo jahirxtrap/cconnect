@@ -93,6 +93,7 @@
   "CHAT_FULL_WIDTH": "Discussion en pleine largeur",
   "CHAT_OPEN_MODE": "Ouvrir les discussions dans",
   "CHAT_OPEN_MODE_SUMMARY": "Terminal ouvre chaque discussion directement dans Claude Code",
+  "CHAT_OPEN_INTERFACE": "Interface",
   "CHAT_TERMINAL_FAILED": "Impossible d'ouvrir la discussion dans le terminal",
   "CHAT_TERMINAL_ENDED": "{1} s'est fermé",
   "CHAT_TERMINAL_BUSY": "{1} travaille dans l'interface. Il s'ouvrira ici une fois terminé",

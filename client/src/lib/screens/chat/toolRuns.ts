@@ -172,11 +172,17 @@ export const workingLabel = (step: WorkingStep | null): string | null => {
 
 export type RowRunning = (row: ChatMessage, last: boolean) => Running;
 
-export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): Running => {
-  const ids = rows.flatMap((row) => [row, ...row.children]).flatMap((row) => (row.toolUseId ? [row.toolUseId] : []));
+export const runningOf = (ids: string[], pendingIds: string[], backgroundIds: string[]): Running => {
   if (ids.some((id) => pendingIds.includes(id))) return true;
   return ids.some((id) => backgroundIds.includes(id)) && BACKGROUND_ACTIVITY;
 };
+
+export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): Running =>
+  runningOf(
+    rows.flatMap((row) => [row, ...row.children]).flatMap((row) => (row.toolUseId ? [row.toolUseId] : [])),
+    pendingIds,
+    backgroundIds,
+  );
 
 export const thought = (row: ChatMessage): boolean => row.role === "thinking" && row.durationMs !== null;
 

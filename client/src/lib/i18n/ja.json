@@ -93,6 +93,7 @@
   "CHAT_FULL_WIDTH": "チャットを全幅で表示",
   "CHAT_OPEN_MODE": "チャットを開く場所",
   "CHAT_OPEN_MODE_SUMMARY": "ターミナルでは各チャットを Claude Code そのもので開きます",
+  "CHAT_OPEN_INTERFACE": "インターフェース",
   "CHAT_TERMINAL_FAILED": "チャットをターミナルで開けませんでした",
   "CHAT_TERMINAL_ENDED": "{1} が終了しました",
   "CHAT_TERMINAL_BUSY": "{1} はインターフェースで作業中です。終わるとここで開きます",

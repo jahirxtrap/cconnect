@@ -93,6 +93,7 @@
   "CHAT_FULL_WIDTH": "전체 너비 채팅",
   "CHAT_OPEN_MODE": "채팅 열기",
   "CHAT_OPEN_MODE_SUMMARY": "터미널은 각 채팅을 Claude Code 자체로 엽니다",
+  "CHAT_OPEN_INTERFACE": "인터페이스",
   "CHAT_TERMINAL_FAILED": "채팅을 터미널에서 열 수 없습니다",
   "CHAT_TERMINAL_ENDED": "{1}이(가) 종료되었습니다",
   "CHAT_TERMINAL_BUSY": "{1}이(가) 인터페이스에서 작업 중입니다. 끝나면 여기에서 열립니다",

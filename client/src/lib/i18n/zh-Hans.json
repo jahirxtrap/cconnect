@@ -93,6 +93,7 @@
   "CHAT_FULL_WIDTH": "全宽对话",
   "CHAT_OPEN_MODE": "打开对话的方式",
   "CHAT_OPEN_MODE_SUMMARY": "终端会直接在 Claude Code 中打开每个对话",
+  "CHAT_OPEN_INTERFACE": "界面",
   "CHAT_TERMINAL_FAILED": "无法在终端中打开对话",
   "CHAT_TERMINAL_ENDED": "{1} 已关闭",
   "CHAT_TERMINAL_BUSY": "{1} 正在界面中工作，完成后会在这里打开",

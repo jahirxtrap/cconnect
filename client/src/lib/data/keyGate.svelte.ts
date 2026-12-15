@@ -34,12 +34,12 @@ export class KeyGate {
     this.#offered = key;
   }
 
-  async run<R extends Answered>(attempt: (key: string) => Promise<R>): Promise<R> {
+  async run<R extends Answered>(attempt: (key: string) => Promise<R>, profile: Profile = backend.active): Promise<R> {
     const offered = this.#offered;
     this.#offered = null;
-    const first = offered ?? securityKeys.current;
+    const first = offered ?? securityKeys.keyFor(profile);
     let result = await attempt(first);
-    if (offered !== null && result.ok) securityKeys.set(offered);
+    if (offered !== null && result.ok) securityKeys.setFor(profile, offered);
     if (result.status !== FORBIDDEN || !serverStatus.version?.gated) return result;
     this.rejected = first !== "";
     for (;;) {
@@ -47,7 +47,7 @@ export class KeyGate {
       if (key === null) return result;
       result = await attempt(key);
       if (result.status !== FORBIDDEN) {
-        if (result.ok) securityKeys.set(key);
+        if (result.ok) securityKeys.setFor(profile, key);
         this.#close();
         return result;
       }

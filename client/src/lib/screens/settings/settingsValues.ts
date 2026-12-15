@@ -68,7 +68,7 @@ const chosen = (options: SelectOption[], value: string): string =>
 export const appearanceValue = (): string => chosen(appearanceOptions(), theme.mode);
 
 export const chatOpenModeOptions = (): SelectOption[] => [
-  { value: "interface", label: t("APP_NAME") },
+  { value: "interface", label: t("CHAT_OPEN_INTERFACE") },
   { value: "terminal", label: t("TERMINAL") },
 ];
 
