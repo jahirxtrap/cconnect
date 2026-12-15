@@ -1,16 +1,11 @@
-import {
-  authOf,
-  originOf,
-  parseHostInput,
-  type EnvironmentProfile,
-  type HostAddress,
-} from "$lib/services/backend.svelte";
+import { parseHostInput, type HostAddress } from "$lib/services/backend.svelte";
 import { emptyAuth, type AuthInput } from "./auth";
 
 export interface QrEnvironment {
   address: HostAddress;
   name: string;
   auth: AuthInput;
+  securityKey: string;
 }
 
 type Wire = Record<string, unknown>;
@@ -46,15 +41,12 @@ const authIn = (data: Wire): AuthInput | null => {
   return null;
 };
 
-export const environmentQrText = (url: string, name: string, auth: AuthInput) =>
-  JSON.stringify({ url, ...(name ? { name } : {}), ...credentials(auth) });
-
-export const environmentQr = (profile: EnvironmentProfile) =>
-  environmentQrText(originOf(profile), profile.name, authOf(profile));
+export const environmentQrText = (url: string, name: string, auth: AuthInput, securityKey = "") =>
+  JSON.stringify({ url, ...(name ? { name } : {}), ...credentials(auth), ...(securityKey ? { key: securityKey } : {}) });
 
 export const parseEnvironmentQr = (raw: string): QrEnvironment | null => {
   const data = decoded(raw);
   const address = data && parseHostInput(text(data.url));
   const auth = data && authIn(data);
-  return data && address && auth ? { address, name: text(data.name), auth } : null;
+  return data && address && auth ? { address, name: text(data.name), auth, securityKey: text(data.key) } : null;
 };

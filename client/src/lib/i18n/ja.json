@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "デフォルト値に戻します（保存済みの環境には影響しません）",
   "RESET_SETTINGS_CONFIRM": "すべての設定をデフォルトに戻しますか？保存済みの環境は維持されます。",
   "INCLUDE_NOTES": "ノートを含める",
+  "INCLUDE_SECURITY_KEY": "セキュリティキーを含める",
   "INCLUDE_NOTES_SUMMARY": "このデバイスのノートをコピーに追加します",
   "INCLUDE_BACKGROUND": "自分の背景を含める",
   "INCLUDE_BACKGROUND_SUMMARY": "「自分の背景」の画像をコピーに追加します",

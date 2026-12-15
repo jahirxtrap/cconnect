@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "Rétablir les valeurs par défaut (sans toucher aux environnements enregistrés)",
   "RESET_SETTINGS_CONFIRM": "Rétablir tous les paramètres par défaut ? Les environnements enregistrés sont conservés.",
   "INCLUDE_NOTES": "Inclure les notes",
+  "INCLUDE_SECURITY_KEY": "Inclure la clé de sécurité",
   "INCLUDE_NOTES_SUMMARY": "Ajouter les notes de cet appareil à la copie",
   "INCLUDE_BACKGROUND": "Inclure mes fonds",
   "INCLUDE_BACKGROUND_SUMMARY": "Ajouter les images de Mes fonds à la copie",

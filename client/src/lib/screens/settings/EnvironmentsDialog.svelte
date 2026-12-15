@@ -8,15 +8,18 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { environmentQr, parseEnvironmentQr } from "$lib/data/qrPayload";
+  import { parseEnvironmentQr } from "$lib/data/qrPayload";
+  import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { qrScanAvailable, scanQr } from "$lib/services/qrScanner.svelte";
   import { panes } from "$lib/screens/chat/panes.svelte";
   import {
     address,
     addressFields,
     authFields,
+    authOf,
     backend,
     blankEnvironment,
+    originOf,
     type EnvironmentProfile,
   } from "$lib/services/backend.svelte";
   import { isLoopback } from "$lib/services/localServer.svelte";
@@ -28,9 +31,9 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
-  import QrDialog from "$lib/ui/QrDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import EnvironmentDialog from "./EnvironmentDialog.svelte";
+  import EnvironmentQrDialog from "./EnvironmentQrDialog.svelte";
 
   interface Props {
     onDismiss: () => void;
@@ -49,10 +52,12 @@
     const scanned = parseEnvironmentQr(raw);
     if (!scanned) return;
     editing = { ...blankEnvironment(), ...addressFields(scanned.address), ...authFields(scanned.auth), name: scanned.name };
+    scannedKey = scanned.securityKey;
     isNew = true;
   };
 
   let editing = $state<EnvironmentProfile | null>(null);
+  let scannedKey = $state("");
   let isNew = $state(false);
   let deleting = $state<EnvironmentProfile | null>(null);
   let sharing = $state<EnvironmentProfile | null>(null);
@@ -159,17 +164,24 @@
   <EnvironmentDialog
     {profile}
     {isNew}
+    {scannedKey}
     isActive={!isNew && profile.id === backend.activeId}
     onSave={save}
-    onDismiss={() => (editing = null)}
+    onDismiss={() => {
+      editing = null;
+      scannedKey = "";
+    }}
   />
 {/if}
 
 {#if sharing}
   {@const profile = sharing}
-  <QrDialog
+  <EnvironmentQrDialog
     title={profile.name}
-    choices={[{ label: t("ENVIRONMENT"), text: environmentQr(profile), hint: t("QR_ENVIRONMENT_HINT") }]}
+    url={originOf(profile)}
+    name={profile.name}
+    auth={authOf(profile)}
+    securityKey={securityKeys.keyFor(profile)}
     onDismiss={() => (sharing = null)}
   />
 {/if}

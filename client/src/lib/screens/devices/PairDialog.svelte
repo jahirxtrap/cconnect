@@ -11,7 +11,7 @@
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
-  import QrCode from "$lib/ui/QrCode.svelte";
+  import QrCode, { QR_HINT_CLASS } from "$lib/ui/QrCode.svelte";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
 
   interface Props {
@@ -130,7 +130,7 @@
       {:else}
         <div class="size-52 shrink-0 rounded-lg bg-surface-variant"></div>
       {/if}
-      <p class="text-center text-body-sm text-on-surface-variant">{t("DEVICE_PAIR_QR_HINT")}</p>
+      <p class={QR_HINT_CLASS}>{t("DEVICE_PAIR_QR_HINT")}</p>
     {:else}
       <div class="flex w-full flex-col gap-3">
         <InputField

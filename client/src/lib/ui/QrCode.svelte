@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export const QR_HINT_CLASS = "text-center text-body-md text-on-surface-variant";
+</script>
+
 <script lang="ts">
   import { encode } from "uqr";
   import { t } from "$lib/i18n/index.svelte";

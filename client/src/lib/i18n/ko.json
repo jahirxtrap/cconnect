@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "기본값으로 되돌립니다(저장된 환경에는 영향 없음)",
   "RESET_SETTINGS_CONFIRM": "모든 설정을 기본값으로 되돌리시겠습니까? 저장된 환경은 유지됩니다.",
   "INCLUDE_NOTES": "메모 포함",
+  "INCLUDE_SECURITY_KEY": "보안 키 포함",
   "INCLUDE_NOTES_SUMMARY": "이 기기의 메모를 백업에 추가합니다",
   "INCLUDE_BACKGROUND": "내 배경 포함",
   "INCLUDE_BACKGROUND_SUMMARY": "내 배경의 이미지를 백업에 추가합니다",

@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "恢复默认值（不影响已保存的环境）",
   "RESET_SETTINGS_CONFIRM": "将所有设置恢复为默认值？已保存的环境会保留。",
   "INCLUDE_NOTES": "包含笔记",
+  "INCLUDE_SECURITY_KEY": "包含安全密钥",
   "INCLUDE_NOTES_SUMMARY": "将此设备上的笔记加入备份",
   "INCLUDE_BACKGROUND": "包含我的背景",
   "INCLUDE_BACKGROUND_SUMMARY": "将“我的背景”中的图片加入备份",

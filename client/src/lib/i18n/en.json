@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "Restore default values (does not affect saved environments)",
   "RESET_SETTINGS_CONFIRM": "Restore all settings to their defaults? Saved environments are kept.",
   "INCLUDE_NOTES": "Include notes",
+  "INCLUDE_SECURITY_KEY": "Include security key",
   "INCLUDE_NOTES_SUMMARY": "Add this device's notes to the copy",
   "INCLUDE_BACKGROUND": "Include my backgrounds",
   "INCLUDE_BACKGROUND_SUMMARY": "Add the images in My backgrounds to the copy",

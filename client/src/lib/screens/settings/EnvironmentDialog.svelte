@@ -39,11 +39,12 @@
     profile: EnvironmentProfile;
     isNew: boolean;
     isActive: boolean;
+    scannedKey?: string;
     onSave: (profile: EnvironmentProfile) => void;
     onDismiss: () => void;
   }
 
-  const { profile, isNew, isActive, onSave, onDismiss }: Props = $props();
+  const { profile, isNew, isActive, scannedKey = "", onSave, onDismiss }: Props = $props();
 
   const KIND_OPTIONS = isTauri
     ? [
@@ -63,7 +64,7 @@
   let host = $state(initial.host);
   let port = $state(initial.port === null ? defaultPortFor(initial.kind) : String(initial.port));
   let auth = $state<AuthInput>(authOf(initial));
-  let securityKey = $state(securityKeys.keyFor(initial));
+  let securityKey = $state(untrack(() => scannedKey) || securityKeys.keyFor(initial));
   let keyRejected = $state(false);
   let checking = $state(false);
   const qrAvailable = qrScanAvailable();
@@ -80,6 +81,7 @@
     host = scanned.address.host;
     port = scanned.address.kind === "https" ? "" : scanned.address.port;
     auth = scanned.auth;
+    if (scanned.securityKey) securityKey = scanned.securityKey;
     if (!name.trim()) name = scanned.name;
   };
   let directory = $state(initial.directory);

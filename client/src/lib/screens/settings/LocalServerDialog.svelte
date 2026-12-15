@@ -1,6 +1,5 @@
 <script lang="ts">
   import { emptyAuth, type AuthInput } from "$lib/data/auth";
-  import { environmentQrText } from "$lib/data/qrPayload";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import Folder from "@lucide/svelte/icons/folder";
@@ -13,9 +12,9 @@
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import OutputPanel from "$lib/ui/OutputPanel.svelte";
-  import QrDialog, { type QrChoice } from "$lib/ui/QrDialog.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import EnvironmentQrDialog from "./EnvironmentQrDialog.svelte";
 
   interface Props {
     onDismiss: () => void;
@@ -81,11 +80,7 @@
     return lines.join("\n");
   });
 
-  const codes = $derived.by((): QrChoice[] => {
-    if (!info.publicUrl) return [];
-    const auth: AuthInput = { ...emptyAuth(), kind: info.token ? "bearer" : "none", token: info.token ?? "" };
-    return [{ label: t("ENVIRONMENT"), text: environmentQrText(info.publicUrl, "", auth), hint: t("QR_ENVIRONMENT_HINT") }];
-  });
+  const auth = $derived<AuthInput>({ ...emptyAuth(), kind: info.token ? "bearer" : "none", token: info.token ?? "" });
 
   let showingCodes = $state(false);
 
@@ -103,7 +98,7 @@
 
 <CompactDialog title={t("LOCAL_SERVER")} {onDismiss}>
   {#snippet titleTrailing()}
-    {#if codes.length}
+    {#if info.publicUrl}
       <TooltipIconButton label={t("SHOW_QR")} onclick={() => (showingCodes = true)}>
         <QrCode />
       </TooltipIconButton>
@@ -186,8 +181,15 @@
   </div>
 </CompactDialog>
 
-{#if showingCodes && codes.length}
-  <QrDialog title={t("LOCAL_SERVER")} choices={codes} onDismiss={() => (showingCodes = false)} />
+{#if showingCodes && info.publicUrl}
+  <EnvironmentQrDialog
+    title={t("LOCAL_SERVER")}
+    url={info.publicUrl}
+    name=""
+    {auth}
+    securityKey={info.securityKey ?? ""}
+    onDismiss={() => (showingCodes = false)}
+  />
 {/if}
 
 {#if browsing}

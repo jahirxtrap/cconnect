@@ -7,19 +7,21 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { t } from "$lib/i18n/index.svelte";
   import Button from "./Button.svelte";
   import CompactDialog from "./CompactDialog.svelte";
-  import QrCode from "./QrCode.svelte";
+  import QrCode, { QR_HINT_CLASS } from "./QrCode.svelte";
   import SegmentedButtons from "./SegmentedButtons.svelte";
 
   interface Props {
     title: string;
     choices: QrChoice[];
     onDismiss: () => void;
+    children?: Snippet;
   }
 
-  const { title, choices, onDismiss }: Props = $props();
+  const { title, choices, onDismiss, children }: Props = $props();
 
   let selected = $state(0);
 
@@ -41,6 +43,9 @@
       />
     {/if}
     <QrCode text={shown.text} />
-    <p class="text-center text-body-sm text-on-surface-variant">{shown.hint}</p>
+    <p class={QR_HINT_CLASS}>{shown.hint}</p>
+    {#if children}
+      <div class="w-full">{@render children()}</div>
+    {/if}
   </div>
 </CompactDialog>

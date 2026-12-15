@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "Standardwerte wiederherstellen (gespeicherte Umgebungen bleiben erhalten)",
   "RESET_SETTINGS_CONFIRM": "Alle Einstellungen auf die Standardwerte zurücksetzen? Gespeicherte Umgebungen bleiben erhalten.",
   "INCLUDE_NOTES": "Notizen einschließen",
+  "INCLUDE_SECURITY_KEY": "Sicherheitsschlüssel einschließen",
   "INCLUDE_NOTES_SUMMARY": "Die Notizen dieses Geräts zur Sicherung hinzufügen",
   "INCLUDE_BACKGROUND": "Meine Hintergründe einschließen",
   "INCLUDE_BACKGROUND_SUMMARY": "Die Bilder aus „Meine Hintergründe“ zur Sicherung hinzufügen",

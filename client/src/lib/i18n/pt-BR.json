@@ -323,6 +323,7 @@
   "RESET_SETTINGS_SUMMARY": "Restaura os valores padrão (não afeta os ambientes salvos)",
   "RESET_SETTINGS_CONFIRM": "Redefinir todas as configurações para os valores padrão? Os ambientes salvos são mantidos.",
   "INCLUDE_NOTES": "Incluir notas",
+  "INCLUDE_SECURITY_KEY": "Incluir chave de segurança",
   "INCLUDE_NOTES_SUMMARY": "Adiciona as notas deste dispositivo à cópia",
   "INCLUDE_BACKGROUND": "Incluir meus planos de fundo",
   "INCLUDE_BACKGROUND_SUMMARY": "Adiciona as imagens de Meus planos de fundo à cópia",
