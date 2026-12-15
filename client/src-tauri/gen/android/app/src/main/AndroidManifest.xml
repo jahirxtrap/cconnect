@@ -102,6 +102,17 @@
             <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
 
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:windowSoftInputMode="stateUnchanged|adjustResize"
+            android:label="@string/companion"
+            android:name=".CompanionActivity"
+            android:resizeableActivity="true"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:exported="false" />
+
+        <receiver android:name=".BubbleClosed" android:exported="false" />
         <receiver android:name=".InstallStatus" android:exported="false" />
         <receiver android:name=".Updated" android:exported="false">
             <intent-filter>

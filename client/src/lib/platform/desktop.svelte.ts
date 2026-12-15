@@ -3,10 +3,15 @@ import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import type { DeviceBounds } from "$lib/screens/browser/deviceBrowser.svelte";
 import { localServer } from "$lib/services/localServer.svelte";
+import { can } from "./appWindow";
+import { companion } from "./companion.svelte";
 import { isDesktop, isTauri, systemName } from "./index";
 import { layout } from "./layout.svelte";
+import TRAY_TEMPLATE from "./trayTemplate.png?url";
+import { revealWindow } from "./windowReveal";
 
 const TRAY_ID = "cconnect";
+const TEMPLATE_TRAY = systemName() === "macos";
 const MAXIMIZE_HOVER_EVENT = "window-maximize-hover";
 
 class Desktop {
@@ -14,12 +19,13 @@ class Desktop {
   maximized = $state(false);
   fullscreen = $state(false);
   maximizeHover = $state(false);
-  alwaysOnTop = $state(false);
+  alwaysOnTop = $state(can.pinned);
   name = $state<string | null>(null);
 
   readonly ownTitleBar = isDesktop && systemName() !== "macos";
   readonly titleBar = $derived(this.ownTitleBar && !this.fullscreen);
-  readonly fullBar = $derived(this.ownTitleBar && !layout.mobile);
+  readonly statusBar = $derived(this.ownTitleBar && !layout.mobile);
+  readonly fullBar = $derived(this.statusBar && can.routes);
   readonly nativeCaption = isDesktop && systemName() === "windows";
 
   #trayActive = false;
@@ -80,6 +86,8 @@ class Desktop {
     if (!isTauri) return;
     this.name = await (await this.#current()).title();
     await this.#window();
+    if (!can.services) return;
+    void companion.watch();
     await this.#tray();
     if (!isDesktop) return;
     await localServer.watch();
@@ -140,15 +148,12 @@ class Desktop {
     ]);
 
     const current = getCurrentWindow();
-    const show = async () => {
-      await current.show();
-      await current.unminimize();
-      await current.setFocus();
-    };
+    const show = () => revealWindow(current);
 
     const menu = await Menu.new({
       items: [
         { id: "open", text: t("OPEN"), action: () => void show() },
+        ...(isDesktop ? [{ id: "companion", text: t("COMPANION"), action: () => void companion.toggle() }] : []),
         { id: "exit", text: t("TRAY_EXIT"), action: () => void current.destroy() },
       ],
     });
@@ -158,7 +163,10 @@ class Desktop {
     try {
       await TrayIcon.new({
         id: TRAY_ID,
-        icon: (await defaultWindowIcon()) ?? undefined,
+        icon: TEMPLATE_TRAY
+          ? new Uint8Array(await (await fetch(TRAY_TEMPLATE)).arrayBuffer())
+          : ((await defaultWindowIcon()) ?? undefined),
+        iconIsTemplate: TEMPLATE_TRAY,
         tooltip: this.name ?? t("APP_NAME"),
         menu,
         showMenuOnLeftClick: false,

@@ -17,7 +17,7 @@ export const sshAddress = (profile: Pick<SshProfile, "user" | "host" | "port">) 
   `${profile.user}@${profile.host}${profile.port === DEFAULT_PORT ? "" : `:${profile.port}`}`;
 
 class SshStore {
-  profiles = $state<SshProfile[]>(secureStore.get(KEY, []));
+  readonly profiles = $derived(secureStore.get<SshProfile[]>(KEY, []));
 
   upsert(profile: SshProfile) {
     const known = this.profiles.some((item) => item.id === profile.id);
@@ -35,7 +35,6 @@ class SshStore {
   }
 
   #save(profiles: SshProfile[]) {
-    this.profiles = profiles;
     secureStore.set(KEY, profiles);
   }
 }

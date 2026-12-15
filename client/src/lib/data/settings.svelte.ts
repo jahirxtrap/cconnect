@@ -1,5 +1,5 @@
-import { store } from "$lib/platform/storage";
-import { CLIENT_DEFAULTS, CLIENT_SETTINGS, LEGACY_KEYS } from "./settingsRegistry";
+import { store, windowStore } from "$lib/platform/storage";
+import { CLIENT_DEFAULTS, CLIENT_SETTINGS, LEGACY_KEYS, PER_WINDOW_KEYS } from "./settingsRegistry";
 
 export type ChatOpenMode = "interface" | "terminal";
 
@@ -71,23 +71,17 @@ const DISCORD_KEYS: Record<keyof DiscordPrefs, string> = {
 
 const KINDS = new Map(CLIENT_SETTINGS.map((setting) => [setting.key, setting.kind]));
 
-class Settings {
-  #values = $state<Record<string, unknown>>(
-    Object.fromEntries(
-      Object.entries(CLIENT_DEFAULTS).map(([key, fallback]) => {
-        const legacy = LEGACY_KEYS.get(key);
-        return [key, store.get(key, legacy ? store.get(legacy, fallback) : fallback)];
-      }),
-    ),
-  );
+const storeOf = (key: string) => (PER_WINDOW_KEYS.has(key) ? windowStore : store);
 
+class Settings {
   #read<T>(key: string): T {
-    return this.#values[key] as T;
+    const fallback = CLIENT_DEFAULTS[key];
+    const legacy = LEGACY_KEYS.get(key);
+    return storeOf(key).get(key, legacy ? store.get(legacy, fallback) : fallback) as T;
   }
 
   #write(key: string, value: unknown) {
-    this.#values[key] = value;
-    store.set(key, value);
+    storeOf(key).set(key, value);
   }
 
   #list(key: string): string[] {
@@ -95,7 +89,7 @@ class Settings {
   }
 
   exported(key: string): unknown {
-    return KINDS.get(key) === "strings" ? this.#list(key) : this.#values[key];
+    return KINDS.get(key) === "strings" ? this.#list(key) : this.#read(key);
   }
 
   adopt(key: string, value: unknown): void {
@@ -477,6 +471,13 @@ class Settings {
   }
   set tabsState(value: string) {
     this.#write("tabs_state", value);
+  }
+
+  get tabsActive() {
+    return this.#read<string>("tabs_active");
+  }
+  set tabsActive(value: string) {
+    this.#write("tabs_active", value);
   }
 
   get rightPane() {

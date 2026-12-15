@@ -4,7 +4,7 @@ import { datedName } from "$lib/data/format";
 import type { ElementPick } from "$lib/data/pickedElements";
 import { settings } from "$lib/data/settings.svelte";
 import { isDesktop, systemName } from "$lib/platform";
-import { store } from "$lib/platform/storage";
+import { windowStore } from "$lib/platform/storage";
 import { backend } from "$lib/services/backend.svelte";
 import { zoomStep } from "$lib/ui/zoomLevels";
 import { hostOf, setZoomOf, zoomOf } from "./browserZoom";
@@ -205,7 +205,7 @@ class DeviceBrowser {
   start() {
     if (this.#started) return;
     this.#started = true;
-    const stored = store.get<StoredTabs>(STORE_KEY, { tabs: [], active: "" });
+    const stored = windowStore.get<StoredTabs>(STORE_KEY, { tabs: [], active: "" });
     this.tabs = stored.tabs.map((tab) => blank(tab.id, tab.url, tab.title, tab.favicon));
     this.activeId = this.tabs.some((tab) => tab.id === stored.active) ? stored.active : (this.tabs[0]?.id ?? "");
     browserListen<PageState>("browser-state", (state) => this.#apply(state));
@@ -694,7 +694,7 @@ class DeviceBrowser {
   }
 
   #persist() {
-    store.set<StoredTabs>(STORE_KEY, {
+    windowStore.set<StoredTabs>(STORE_KEY, {
       tabs: this.tabs.map(({ id, url, title, favicon }) => ({ id, url, title, favicon })),
       active: this.activeId,
     });

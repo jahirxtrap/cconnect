@@ -21,6 +21,9 @@
   import { SHELL_MARK } from "$lib/data/shellPrompt";
   import { userContent } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
+  import { can } from "$lib/platform/appWindow";
+  import { companion, COMPANION_RETURN_ICON } from "$lib/platform/companion.svelte";
+  import { desktop } from "$lib/platform/desktop.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { clipboardImages, onNativePaste } from "$lib/platform/pastedContent";
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
@@ -348,7 +351,8 @@
     idle && !blocked && !chat.viewOnly ? (resume: Resume) => chat.submitText(t(RESUME_LOOK[resume].prompt)) : null,
   );
   const chatsWindow = $derived(
-    !panes.historyInList(pane) &&
+    !can.rail &&
+      !panes.historyInList(pane) &&
       (!chat.agent || (!!chat.agentState && (chat.agentState.sessions.load || chat.agentState.sessions.resume))),
   );
   const canAttach = $derived(!chat.sideOpen && actionsEnabled);
@@ -606,7 +610,9 @@
       {:else}
         <ChatTabSwitcher />
       {/if}
-      <PaneActions />
+      {#if can.split}
+        <PaneActions />
+      {/if}
     {/if}
     <TooltipIconButton
       label={t("NEW_CHAT")}
@@ -615,6 +621,11 @@
     >
       <SquarePen />
     </TooltipIconButton>
+    {#if can.returns && !desktop.titleBar}
+      <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain()}>
+        <COMPANION_RETURN_ICON />
+      </TooltipIconButton>
+    {/if}
   {/snippet}
 </AppTopBar>
 

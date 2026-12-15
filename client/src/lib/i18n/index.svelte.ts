@@ -28,8 +28,10 @@ const matchLocale = (wanted: string): string | null =>
 const systemLocale = (): string =>
   navigator.languages.map(matchLocale).find((code) => code !== null) ?? BASE_LOCALE;
 
+const LOCALE_KEY = "locale";
+
 const storedLocale = (): Locale => {
-  const stored = store.get<string>("locale", "system");
+  const stored = store.get<string>(LOCALE_KEY, "system");
   return stored !== "system" && !LOCALES.includes(stored) ? "system" : stored;
 };
 
@@ -49,16 +51,22 @@ const BASE_RULES = new Intl.PluralRules(BASE_LOCALE);
 const resolve = (locale: Locale) => (locale === "system" ? systemLocale() : locale);
 
 class I18n {
-  locale = $state<Locale>(storedLocale());
+  readonly locale = $derived(storedLocale());
 
   #catalogs = $state.raw<Record<string, Catalog>>({ [BASE_LOCALE]: BASE });
 
   readonly resolved = $derived(resolve(this.locale));
   readonly catalog = $derived(this.#catalogs[this.resolved] ?? BASE);
   readonly rules = $derived(new Intl.PluralRules(this.resolved));
+  readonly numbers = $derived(new Intl.NumberFormat(this.resolved));
 
   constructor() {
-    document.documentElement.lang = this.resolved;
+    $effect.root(() => {
+      $effect(() => {
+        document.documentElement.lang = this.resolved;
+        void this.load(this.locale);
+      });
+    });
   }
 
   #wanted: Locale | null = null;
@@ -79,9 +87,7 @@ class I18n {
     const chosen = locale !== "system" && !LOCALES.includes(locale) ? "system" : locale;
     this.#wanted = chosen;
     if (!(await this.load(chosen)) || this.#wanted !== chosen) return;
-    this.locale = chosen;
-    store.set("locale", this.locale);
-    document.documentElement.lang = this.resolved;
+    store.set(LOCALE_KEY, chosen);
   }
 
   t(key: string, ...args: Array<string | number>): string {
@@ -90,7 +96,7 @@ class I18n {
 
   plural(key: string, count: number, ...args: Array<string | number>): string {
     const template = pluralForm(this.catalog, this.rules, key, count) ?? pluralForm(BASE, BASE_RULES, key, count);
-    return fill(template ?? key, [count, ...args]);
+    return fill(template ?? key, [this.numbers.format(count), ...args]);
   }
 }
 

@@ -30,9 +30,9 @@ const without = <T>(record: Record<string, T>, key: string): Record<string, T> =
   Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 
 class ChatBackground {
-  selected = $state<string>(store.get(SELECTED_KEY, DEFAULT_BACKGROUND));
-  saved = $state<Record<string, BackgroundEffects>>(store.get(EFFECTS_KEY, {}));
-  uploads = $state<string[]>(store.get(UPLOADS_KEY, []));
+  readonly selected = $derived(store.get<string>(SELECTED_KEY, DEFAULT_BACKGROUND));
+  readonly saved = $derived(store.get<Record<string, BackgroundEffects>>(EFFECTS_KEY, {}));
+  readonly uploads = $derived(store.get<string[]>(UPLOADS_KEY, []));
 
   readonly current = $derived(this.exists(this.selected) ? this.selected : DEFAULT_BACKGROUND);
   readonly effects = $derived(this.effectsOf(this.current));
@@ -86,7 +86,6 @@ class ChatBackground {
   }
 
   #select(id: string) {
-    this.selected = id;
     store.set(SELECTED_KEY, id);
   }
 
@@ -101,12 +100,10 @@ class ChatBackground {
   }
 
   #keepEffects(saved: Record<string, BackgroundEffects>) {
-    this.saved = saved;
     store.set(EFFECTS_KEY, saved);
   }
 
   #keepUploads(uploads: string[]) {
-    this.uploads = uploads;
     store.set(UPLOADS_KEY, uploads);
   }
 

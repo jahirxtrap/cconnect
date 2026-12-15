@@ -29,7 +29,7 @@ private const val TIMEOUT_MS = 30_000
 private val VERSION = Regex("[A-Za-z0-9.-]+")
 private val NOT_DIGITS = Regex("\\D+")
 
-private data class Request(val url: String, val version: String, val notice: String)
+private data class Request(val url: String, val version: String, val notice: String, val channel: String)
 
 private fun numbers(version: String): List<Long> = version.split(NOT_DIGITS).mapNotNull { it.toLongOrNull() }
 
@@ -60,7 +60,7 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
     fun ready(version: String): Boolean = VERSION.matches(version) && file(version, PACKAGE).isFile
 
     @JavascriptInterface
-    fun start(url: String, version: String, notice: String) {
+    fun start(url: String, version: String, notice: String, channel: String) {
         bytes = 0
         total = 0
         cancelled = false
@@ -70,7 +70,7 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
             settle("failed")
             return
         }
-        val request = Request(url, version, notice)
+        val request = Request(url, version, notice, channel)
         if (activity.packageManager.canRequestPackageInstalls()) {
             begin(request)
             return
@@ -96,7 +96,7 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
     }
 
     private fun begin(request: Request) {
-        rememberUpdateNotice(activity, request.notice)
+        rememberUpdateNotice(activity, request.notice, request.channel)
         workers.execute {
             runCatching { commit(download(request)) }.onFailure { settle(if (cancelled) "cancelled" else "failed") }
         }

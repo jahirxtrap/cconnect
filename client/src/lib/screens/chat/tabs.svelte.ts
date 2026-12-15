@@ -5,7 +5,7 @@ import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
 import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { restoredTabs } from "$lib/data/restoredTabs";
 import { backend } from "$lib/services/backend.svelte";
-import { holdChat, type HeldChat } from "./heldChats.svelte";
+import { holdChat, releaseChat, releaseMissing, type HeldChat } from "./heldChats.svelte";
 import type { ChatOverrides, ChatState } from "./state.svelte";
 
 export type PaneRole = "center" | "right";
@@ -25,6 +25,7 @@ export interface Tab {
 }
 
 interface StoredTab {
+  id?: string;
   env?: string;
   cwd?: string;
   sid?: string;
@@ -35,6 +36,27 @@ interface StoredTab {
   over?: Partial<ChatOverrides>;
   pproj?: string;
 }
+
+const storedTabs = (raw: string): StoredTab[] => {
+  try {
+    return (JSON.parse(raw || "{}") as { tabs?: StoredTab[] }).tabs ?? [];
+  } catch {
+    return [];
+  }
+};
+
+const storedOf = (tab: Tab): StoredTab => ({
+  id: tab.id,
+  ...(tab.environmentId ? { env: tab.environmentId } : {}),
+  cwd: tab.cwd,
+  ...(tab.sessionId ? { sid: tab.sessionId } : {}),
+  ...(tab.projectKey ? { proj: tab.projectKey } : {}),
+  ...(tab.title ? { title: tab.title } : {}),
+  ...(tab.color ? { color: tab.color } : {}),
+  ...(tab.pane === "right" ? { side: true } : {}),
+  ...(tab.panelProject === null ? {} : { pproj: tab.panelProject }),
+  over: tab.overrides,
+});
 
 const onChatRoute = () => {
   const path = window.location.pathname;
@@ -92,26 +114,43 @@ export const readChatLocation = (): ChatLocation | null => {
 };
 
 class Tabs {
-  list = $state<Tab[]>([]);
-  activeId = $state("");
   rightActiveId = $state<string | null>(null);
   rightFocused = $state(false);
 
-  #counter = 0;
   #following = false;
+  #written = settings.tabsState;
   #states = new Map<string, HeldChat>();
+  #pending = $state.raw<Tab[] | null>(null);
 
+  readonly #stored = $derived.by(() => {
+    const raw = settings.tabsState;
+    return untrack(() => this.#parse(raw));
+  });
   readonly center = $derived(this.list.filter((tab) => tab.pane === "center"));
   readonly right = $derived(this.list.filter((tab) => tab.pane === "right"));
   readonly active = $derived(this.center.find((tab) => tab.id === this.activeId) ?? this.center[0]);
   readonly state = $derived(this.stateFor(this.active));
 
+  get list(): Tab[] {
+    return this.#pending ?? this.#stored;
+  }
+
+  set list(tabs: Tab[]) {
+    this.#pending = tabs;
+  }
+
+  get activeId(): string {
+    return settings.tabsActive;
+  }
+
+  set activeId(id: string) {
+    settings.tabsActive = id;
+  }
+
   constructor() {
-    const restored = this.#restore();
-    this.list = restored.tabs;
     for (const tab of this.list) restoredTabs.set(tab.id, tab.sessionId);
-    const opened = this.list.filter((tab) => tab.pane === "center");
-    let activeId = opened[Math.min(Math.max(restored.active, 0), opened.length - 1)]?.id ?? this.list[0].id;
+    const opened = this.center;
+    let activeId = opened.some((tab) => tab.id === this.activeId) ? this.activeId : (opened[0] ?? this.list[0]).id;
 
     const location = readChatLocation();
     if (location && !location.view) {
@@ -137,6 +176,7 @@ class Tabs {
     }
 
     this.activeId = activeId;
+    this.#save();
   }
 
   start() {
@@ -176,6 +216,25 @@ class Tabs {
     });
 
     $effect(() => onSessionForgotten((sessionId) => this.#forget(sessionId)));
+
+    $effect(() => {
+      const raw = settings.tabsState;
+      if (raw === this.#written) return;
+      this.#written = raw;
+      untrack(() => this.#followStore());
+    });
+  }
+
+  #followStore() {
+    releaseMissing(this.#states, this.list);
+    for (const tab of this.list) {
+      const chat = this.liveState(tab.id);
+      if (!chat || chat.sessionId === tab.sessionId) continue;
+      if (tab.environmentId) chat.selectEnvironment(tab.environmentId);
+      if (tab.sessionId && tab.projectKey) chat.restoreSession(tab.sessionId, tab.projectKey);
+      else chat.newSession();
+    }
+    this.#syncEnvironment();
   }
 
   #followHistory() {
@@ -212,10 +271,6 @@ class Tabs {
       chat?.newSession();
       this.update(tab.id, { sessionId: null, projectKey: null });
     }
-  }
-
-  #nextId() {
-    return `tab${this.#counter++}`;
   }
 
   stateFor(tab: Tab): ChatState {
@@ -299,7 +354,7 @@ class Tabs {
 
   #blank(environmentId: string | null, cwd: string, pane: PaneRole = "center", source: Tab | null = this.active ?? null): Tab {
     return {
-      id: this.#nextId(),
+      id: crypto.randomUUID(),
       pane,
       environmentId,
       cwd,
@@ -342,32 +397,24 @@ class Tabs {
     this.#persist();
   }
 
-  #default(): Tab {
-    return this.#blank(backend.active?.id ?? null, backend.active?.directory ?? "");
+  #default(source: Tab | null = this.active ?? null): Tab {
+    return this.#blank(backend.active?.id ?? null, backend.active?.directory ?? "", "center", source);
   }
 
-  #restore(): { tabs: Tab[]; active: number } {
-    const raw = settings.tabsState;
-    if (!raw) return { tabs: [this.#default()], active: 0 };
-    try {
-      const stored = JSON.parse(raw) as { active?: number; tabs?: StoredTab[] };
-      const tabs = (stored.tabs ?? []).map((item) => ({
-        id: this.#nextId(),
-        pane: (item.side ? "right" : "center") as PaneRole,
-        environmentId: item.env ?? null,
-        cwd: item.cwd ?? "",
-        sessionId: item.sid ?? null,
-        projectKey: item.proj ?? null,
-        title: item.title ?? null,
-        color: item.color ?? null,
-        overrides: { ...this.#environmentOverrides(item.env ?? null), ...(item.over ?? {}) },
-        panelProject: item.pproj ?? null,
-      }));
-      if (!tabs.length) return { tabs: [this.#default()], active: 0 };
-      return { tabs, active: Math.min(Math.max(stored.active ?? 0, 0), tabs.length - 1) };
-    } catch {
-      return { tabs: [this.#default()], active: 0 };
-    }
+  #parse(raw: string): Tab[] {
+    const tabs = storedTabs(raw).map((item, index) => ({
+      id: item.id ?? `tab${index}`,
+      pane: (item.side ? "right" : "center") as PaneRole,
+      environmentId: item.env ?? null,
+      cwd: item.cwd ?? "",
+      sessionId: item.sid ?? null,
+      projectKey: item.proj ?? null,
+      title: item.title ?? null,
+      color: item.color ?? null,
+      overrides: { ...this.#environmentOverrides(item.env ?? null), ...(item.over ?? {}) },
+      panelProject: item.pproj ?? null,
+    }));
+    return tabs.length ? tabs : [{ ...this.#default(null), id: "tab0" }];
   }
 
   #add(tab: Tab): Tab {
@@ -453,10 +500,7 @@ class Tabs {
     if (!target) return;
     const group = this.list.filter((tab) => tab.pane === target.pane);
     const index = group.findIndex((tab) => tab.id === id);
-    const entry = this.#states.get(id);
-    entry?.chat.dispose();
-    entry?.stop();
-    this.#states.delete(id);
+    releaseChat(this.#states, id);
     let next = this.list.filter((tab) => tab.id !== id);
     if (!next.some((tab) => tab.pane === "center")) next = [...next, this.#default()];
     this.list = next;
@@ -513,25 +557,15 @@ class Tabs {
   }
 
   #persist() {
-    const index = Math.max(
-      this.center.findIndex((tab) => tab.id === this.activeId),
-      0,
-    );
     this.syncUrl();
-    settings.tabsState = JSON.stringify({
-      active: index,
-      tabs: this.list.map((tab) => ({
-        ...(tab.environmentId ? { env: tab.environmentId } : {}),
-        cwd: tab.cwd,
-        ...(tab.sessionId ? { sid: tab.sessionId } : {}),
-        ...(tab.projectKey ? { proj: tab.projectKey } : {}),
-        ...(tab.title ? { title: tab.title } : {}),
-        ...(tab.color ? { color: tab.color } : {}),
-        ...(tab.pane === "right" ? { side: true } : {}),
-        ...(tab.panelProject === null ? {} : { pproj: tab.panelProject }),
-        over: tab.overrides,
-      })),
-    });
+    this.#save();
+  }
+
+  #save() {
+    if (!this.#pending) return;
+    this.#written = JSON.stringify({ tabs: this.#pending.map(storedOf) });
+    settings.tabsState = this.#written;
+    this.#pending = null;
   }
 
   syncUrl() {

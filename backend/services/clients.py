@@ -38,6 +38,7 @@ CLIENTS = "clients"
 
 _connected: dict[int, dict] = {}
 _unlocked: set[int] = set()
+_described: set[int] = set()
 _keys = itertools.count(1)
 
 
@@ -88,8 +89,12 @@ def _announce() -> None:
 
 
 def listed() -> list[dict]:
-    newest = {client["id"] or key: client for key, client in _connected.items()}
-    return sorted(newest.values(), key=lambda client: client["since"])
+    speaking: dict[object, int] = {}
+    for key, client in _connected.items():
+        app = client["id"] or key
+        if app not in speaking or key in _described or speaking[app] not in _described:
+            speaking[app] = key
+    return sorted((_connected[key] for key in speaking.values()), key=lambda client: client["since"])
 
 
 def listing() -> dict:
@@ -145,7 +150,9 @@ def describe(key: int, said: dict) -> None:
     if client is None:
         return
     told = _presence(said)
-    if any(client.get(field) != value for field, value in told.items()):
+    first = key not in _described
+    _described.add(key)
+    if first or any(client.get(field) != value for field, value in told.items()):
         client.update(told)
         _announce()
 
@@ -177,5 +184,6 @@ def _labels(value: object) -> list[str]:
 
 def disconnect(key: int) -> None:
     _unlocked.discard(key)
+    _described.discard(key)
     if _connected.pop(key, None) is not None:
         _announce()

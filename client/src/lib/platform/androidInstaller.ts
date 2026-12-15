@@ -1,5 +1,5 @@
 interface AndroidInstallerBridge {
-  start(url: string, version: string, notice: string): void;
+  start(url: string, version: string, notice: string, channel: string): void;
   ready(version: string): boolean;
   cancel(): void;
 }
@@ -22,6 +22,7 @@ export const trackAndroidInstall = (
   url: string,
   version: string,
   notice: string,
+  channel: string,
   onProgress: (value: number) => void,
 ) =>
   new Promise<InstallOutcome>((resolve) => {
@@ -32,5 +33,5 @@ export const trackAndroidInstall = (
       hook.__cconnectInstall = undefined;
       resolve(state.status);
     };
-    bridge.start(url, version, notice);
+    bridge.start(url, version, notice, channel);
   });

@@ -1,31 +1,30 @@
+import { SvelteMap } from "svelte/reactivity";
 import { isTauri } from "./index";
-import { store } from "./storage";
+import { store, STORAGE_PREFIX } from "./storage";
 
 const PREFIX = "enc:v1:";
 
 class SecureStore {
-  #values = new Map<string, unknown>();
+  #values = new SvelteMap<string, unknown>();
   #available = false;
+  #keys = new Set<string>();
+  #turns = new Map<string, number>();
 
   async load(keys: string[]) {
+    for (const key of keys) this.#keys.add(key);
     if (isTauri) {
       const { invoke } = await import("@tauri-apps/api/core");
       this.#available = await invoke<boolean>("secret_available").catch(() => false);
-      for (const key of keys) {
-        const raw = store.get<unknown>(key, null);
-        if (typeof raw === "string" && raw.startsWith(PREFIX)) {
-          const plain = await invoke<string | null>("secret_unprotect", { value: raw.slice(PREFIX.length) }).catch(
-            () => null,
-          );
-          this.#values.set(key, plain === null ? null : this.#parse(plain));
-          continue;
-        }
-        this.#values.set(key, raw);
-        if (raw !== null) void this.#persist(key, raw);
-      }
-      return;
     }
-    for (const key of keys) this.#values.set(key, store.get<unknown>(key, null));
+    for (const key of keys) {
+      const raw = store.get<unknown>(key, null);
+      this.#values.set(key, await this.#open(raw));
+      if (this.#available && raw !== null && !this.#sealed(raw)) void this.#persist(key, raw);
+    }
+    window.addEventListener("storage", (event) => {
+      const key = event.key?.startsWith(STORAGE_PREFIX) ? event.key.slice(STORAGE_PREFIX.length) : null;
+      if (key && this.#keys.has(key)) void this.#follow(key, event.newValue);
+    });
   }
 
   get<T>(key: string, fallback: T): T {
@@ -36,6 +35,25 @@ class SecureStore {
   set<T>(key: string, value: T) {
     this.#values.set(key, value);
     void this.#persist(key, value);
+  }
+
+  async #follow(key: string, raw: string | null) {
+    const turn = (this.#turns.get(key) ?? 0) + 1;
+    this.#turns.set(key, turn);
+    const value = await this.#open(raw === null ? null : this.#parse(raw));
+    if (this.#turns.get(key) === turn) this.#values.set(key, value);
+  }
+
+  #sealed(raw: unknown): raw is string {
+    return typeof raw === "string" && raw.startsWith(PREFIX);
+  }
+
+  async #open(raw: unknown): Promise<unknown> {
+    if (!this.#sealed(raw)) return raw;
+    if (!isTauri) return null;
+    const { invoke } = await import("@tauri-apps/api/core");
+    const plain = await invoke<string | null>("secret_unprotect", { value: raw.slice(PREFIX.length) }).catch(() => null);
+    return plain === null ? null : this.#parse(plain);
   }
 
   async #persist(key: string, value: unknown) {

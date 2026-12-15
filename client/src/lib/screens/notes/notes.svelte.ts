@@ -53,8 +53,9 @@ const restored = (): Note[] => {
 };
 
 class Notes {
-  items = $state<Note[]>(restored());
-  view = $state<NotesView>(store.get<NotesView>(VIEW_KEY, "cards"));
+  #pending = $state<Note[] | null>(null);
+  readonly #stored = $derived(restored());
+  readonly view = $derived(store.get<NotesView>(VIEW_KEY, "cards"));
   readonly cards = $derived(this.view === "cards");
   formatted = $state(false);
   searching = $state(false);
@@ -62,6 +63,14 @@ class Notes {
   history = $state<Record<string, History>>({});
 
   #timer: ReturnType<typeof setTimeout> | null = null;
+
+  get items(): Note[] {
+    return this.#pending ?? this.#stored;
+  }
+
+  set items(next: Note[]) {
+    this.#pending = next;
+  }
 
   readonly listed = $derived.by(() => {
     const needle = this.searching ? this.query.trim() : "";
@@ -195,7 +204,6 @@ class Notes {
   }
 
   show(view: NotesView) {
-    this.view = view;
     store.set(VIEW_KEY, view);
   }
 
@@ -209,6 +217,7 @@ class Notes {
     this.#timer = null;
     store.set(ITEMS_KEY, this.items);
     store.remove(LEGACY_KEY);
+    this.#pending = null;
   }
 }
 

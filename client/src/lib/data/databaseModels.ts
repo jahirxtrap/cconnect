@@ -1,5 +1,4 @@
 import { plural, t } from "$lib/i18n/index.svelte";
-import { formatDecimal } from "./format";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
 
 export type CellValue = string | number | boolean | null | CellValue[] | { [key: string]: CellValue };
@@ -306,6 +305,8 @@ export const toQueryResult = (raw: Wire): QueryResult => ({
 
 const WITHOUT_DETAIL = new Set(["missing", "timeout", "rows"]);
 
+const COUNTED = new Set(["timeout", "rows"]);
+
 const REASON_KEYS: Record<string, string> = {
   missing: "DATABASE_REASON_MISSING",
   invalid: "DATABASE_REASON_INVALID",
@@ -325,14 +326,14 @@ const REASON_KEYS: Record<string, string> = {
 export const databaseFailureText = (failure: DatabaseFailure | null): string => {
   if (!failure) return t("CONNECTION_ERROR");
   const key = REASON_KEYS[failure.reason];
-  const reason = key ? t(key, failure.detail) : null;
+  const reason = !key ? null : COUNTED.has(failure.reason) ? plural(key, Number(failure.detail)) : t(key, failure.detail);
   return [reason, WITHOUT_DETAIL.has(failure.reason) ? "" : failure.detail].filter(Boolean).join("\n");
 };
 
 export const statementSummary = (rows: number | null, affected: number | null): string => {
-  if (rows !== null) return plural("DATABASE_ROWS_COUNT", rows, formatDecimal(rows, 0));
+  if (rows !== null) return plural("DATABASE_ROWS_COUNT", rows);
   if (affected === null) return t("DATABASE_EXECUTED");
-  return plural("DATABASE_ROWS_AFFECTED", affected, formatDecimal(affected, 0));
+  return plural("DATABASE_ROWS_AFFECTED", affected);
 };
 
 export const cellText = (value: CellValue): string =>

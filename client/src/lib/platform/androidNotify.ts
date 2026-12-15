@@ -21,6 +21,7 @@ export const publishNotificationTitles = () => {
       critical: settings.notifyBattery ? t("NOTIF_BATTERY_CRITICAL", NAME_SLOT) : "",
       unplugged: settings.notifyUnplugged ? t("NOTIF_UNPLUGGED", NAME_SLOT) : "",
     }),
+    t("CHATS"),
   );
 };
 

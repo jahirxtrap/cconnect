@@ -41,10 +41,7 @@ export const inspectPack = async (blob: Blob): Promise<InspectedPack> => {
   return { pack: readPack(source, false, packs.known), source, blob };
 };
 
-const adopt = (installed: Pack[]) => {
-  writeCatalog(installed);
-  packs.installed = installed;
-};
+const adopt = (installed: Pack[]) => writeCatalog(installed);
 
 const forgetBackgrounds = (pack: Pack | undefined) => {
   for (const background of pack?.backgrounds ?? []) chatBackground.forget(background.id);

@@ -41,7 +41,9 @@ export const sharedLinkActions = ({ preview, attach = null, mention = null }: Sh
   if (!relative) return actions;
   const absolute = (then: (path: string) => unknown) => () =>
     void sharedApi.absolutePaths([relative]).then((paths) => paths && then(paths[0]));
-  if (isArchive(name)) actions.push({ id: "openInShared", run: () => navigation.openShared(relative) });
+  if (isArchive(name) && navigation.reaches("/shared")) {
+    actions.push({ id: "openInShared", run: () => navigation.openShared(relative) });
+  }
   if (attach) actions.push({ id: "attach", run: () => attach(relative) });
   if (mention) actions.push({ id: "mention", run: absolute(mention) });
   actions.push({ id: "copyPath", run: absolute(copyText) });

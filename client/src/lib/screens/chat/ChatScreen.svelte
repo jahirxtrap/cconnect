@@ -11,6 +11,7 @@
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isMobile, isTauri } from "$lib/platform";
+  import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
@@ -22,8 +23,10 @@
   import { resizeHandle } from "$lib/ui/resizeHandle";
   import { settling } from "$lib/ui/settling.svelte";
   import AgentList from "$lib/screens/agents/AgentList.svelte";
+  import ChatChats from "./ChatChats.svelte";
   import ChatTerminal from "./ChatTerminal.svelte";
   import ChatView from "./ChatView.svelte";
+  import CompanionRail from "./CompanionRail.svelte";
   import PaneActions from "./PaneActions.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { MOD_BACKGROUND } from "$lib/design/backgrounds";
@@ -127,6 +130,10 @@
   let composerHeight = $state(0);
   let paneFrame = $state<HTMLElement | null>(null);
 
+  const framed = $derived(!layout.mobile && can.frame);
+
+  const withDrawer = $derived(layout.mobile || can.drawer);
+
   const paneGap = $derived.by(() => {
     void layout.width;
     return paneFrame ? parseFloat(getComputedStyle(paneFrame).paddingLeft) : 0;
@@ -149,10 +156,27 @@
       navigation.chatActive && !layout.mobile && panes.open && panes.focused === "right";
   });
 
-  const notices = $derived(serverStatus.notices.filter((notice) => !dismissed.includes(notice)));
-
   const updatesHere = (notice: CompatNotice) =>
     !isMobile && (notice === "update_available" || (notice === "app_outdated" && isTauri && appUpdate.available));
+
+  const NOTICE_SETTINGS: Partial<Record<CompatNotice, string>> = {
+    unauthorized: "environments",
+    token_rejected: "environments",
+    server_outdated: "server",
+    cli_outdated: "cli",
+  };
+
+  const noticeAction = (notice: CompatNotice): (() => void) | null => {
+    if (updatesHere(notice)) return appUpdate.here ? () => !appUpdate.downloading && appUpdate.act() : null;
+    if (notice === "cli_outdated" && layout.mobile) {
+      return navigation.reaches("/claude") ? () => navigation.openClaude("cli") : null;
+    }
+    return navigation.reaches("/settings") ? () => navigation.openSettings(NOTICE_SETTINGS[notice] ?? "about") : null;
+  };
+
+  const notices = $derived(
+    serverStatus.notices.filter((notice) => !dismissed.includes(notice) && noticeAction(notice) !== null),
+  );
 
   const dismissNotice = (notice: CompatNotice) => {
     if (notice === "update_available") serverStatus.skipRelease();
@@ -168,6 +192,7 @@
 
   let frame = $state<HTMLDivElement | null>(null);
   let frameWidth = $state(0);
+  let centerWidth = $state(0);
   let frameHeight = $state(0);
   let gapPx = $state(0);
   let cornerPx = $state(0);
@@ -217,7 +242,7 @@
   });
 
   $effect(() => {
-    const desktop = !layout.mobile && (navigation.chatActive || navigation.centered);
+    const desktop = framed && (navigation.chatActive || navigation.centered);
     layout.leftInset = desktop ? (expanded ? leftShown : RAIL_WIDTH) : 0;
     layout.rightInset = desktop ? (rightShown ? panelWidth + 2 * paneGap : paneGap) : 0;
     layout.insetsAnimated = !still;
@@ -325,8 +350,10 @@
     settings.leftExpanded = value;
   };
 
+  const drawerAllowed = $derived(withDrawer && panes.listCentered);
+
   useShortcut("panel.left", () => {
-    if (layout.mobile) drawer.open = !drawer.open;
+    if (withDrawer) drawer.open = drawerAllowed && !drawer.open;
     else setExpanded(!expanded);
   });
 
@@ -338,7 +365,7 @@
   });
 
   $effect(() => {
-    if (!layout.mobile) drawer.open = false;
+    if (!drawerAllowed) drawer.open = false;
   });
 
   $effect(() => panes.adoptLayout(layout.mobile));
@@ -373,18 +400,18 @@
   data-art-host
   bind:clientWidth={frameWidth}
   bind:clientHeight={frameHeight}
-  class="relative isolate flex h-full {backdropShown ? 'over-backdrop' : layout.mobile ? '' : 'bg-surface'}"
+  class="relative isolate flex h-full {backdropShown ? 'over-backdrop' : framed ? 'bg-surface' : ''}"
   style={lookCss || undefined}
 >
   {#if owner && !layerArt}
     {@render windowArt(owner)}
-    {#if !layout.mobile}
+    {#if framed}
       <svg aria-hidden="true" class="behind-status-bar behind-keyboard pointer-events-none absolute inset-0 -z-10 w-full">
         <path class="gutter-veil {still || holeInstant ? 'gutter-veil-still' : ''}" fill-rule="evenodd" style="d: path('{holePath}')" />
       </svg>
     {/if}
   {/if}
-  {#if !layout.mobile}
+  {#if framed}
     <LeftPane
       accent={leftAccent}
       glass={backdropShown}
@@ -410,9 +437,10 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     data-veil-card
-    class="relative flex min-w-0 flex-1 flex-col {layout.mobile
-      ? ''
-      : `my-(--pane-gap) ${paneCardClass(backdropShown, centerChat !== null)}`}"
+    bind:clientWidth={centerWidth}
+    class="relative flex min-w-0 flex-1 flex-col {framed
+      ? `my-(--pane-gap) ${paneCardClass(backdropShown, centerChat !== null)}`
+      : ''}"
     style={centerAccent}
     data-unfocused={centerFocused || navigation.centered ? undefined : true}
     onpointerdowncapture={(event) => focusFrom(event, "center")}
@@ -436,7 +464,7 @@
           {terminalCwd}
           onPaneDrag={panes.open ? (dx, done) => dragPanes(dx, done, "center") : undefined}
           onAgentTabDrag={dragAgentTab}
-          lead={layout.mobile ? menuButton : undefined}
+          lead={withDrawer ? menuButton : undefined}
         />
       {:else}
         {#if !layout.mobile}
@@ -453,11 +481,12 @@
             onTabDrag={chatsSide ? dragTab : undefined}
             group="chat"
             focused={chatFocused}
-            trailing={centerActions}
+            sub={can.rail}
+            trailing={can.rail ? undefined : centerActions}
           />
         {/if}
         {#if shownTab && tabs.inTerminal(shownTab)}
-          <ChatTerminal tab={shownTab} primary navigationIcon={layout.mobile ? menuButton : undefined} />
+          <ChatTerminal tab={shownTab} primary navigationIcon={withDrawer ? menuButton : undefined} />
         {:else if shownTab}
           <ChatView
             chat={tabs.stateFor(shownTab)}
@@ -466,10 +495,13 @@
             focused={chatFocused}
             {dockLift}
             instant={instantLayout}
-            navigationIcon={layout.mobile ? menuButton : undefined}
+            navigationIcon={withDrawer ? menuButton : undefined}
             notices={notices.length ? compatNotices : undefined}
             onComposerHeight={(height) => (composerHeight = height)}
           />
+        {/if}
+        {#if shownTab && panes.historyShown("center")}
+          <ChatChats chat={tabs.stateFor(shownTab)} focused={chatFocused} role="center" />
         {/if}
       {/if}
       {#if panes.dropTarget === "center"}
@@ -478,7 +510,9 @@
     </div>
   </div>
 
-  {#if !layout.mobile}
+  {#if can.rail}
+    <CompanionRail />
+  {:else if !layout.mobile}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="relative h-full shrink-0 overflow-clip {still
@@ -539,13 +573,7 @@
       actionLabel={t(updatesHere(notice) ? "UPDATE_ACTION" : "SETTINGS")}
       onAction={() => {
         dismissNotice(notice);
-        if (updatesHere(notice)) {
-          if (!appUpdate.downloading) appUpdate.act();
-        } else if (notice === "unauthorized" || notice === "token_rejected") navigation.openSettings("environments");
-        else if (notice === "server_outdated") navigation.openSettings("server");
-        else if (notice !== "cli_outdated") navigation.openSettings("about");
-        else if (layout.mobile) navigation.openClaude("cli");
-        else navigation.openSettings("cli");
+        noticeAction(notice)?.();
       }}
       onDismiss={() => dismissNotice(notice)}
     />
@@ -596,11 +624,12 @@
   </TooltipIconButton>
 {/snippet}
 
-{#if layout.mobile}
+{#if withDrawer}
   <Drawer
+    room={can.rail ? centerWidth : 0}
     open={drawer.showing}
     onDismiss={() => (drawer.open = false)}
-    onOpen={paneLayer ? null : () => (drawer.open = true)}
+    onOpen={paneLayer || !drawerAllowed ? null : () => (drawer.open = true)}
   >
     {@render sideList(true, layout.touch ? null : () => (drawer.open = false), () => (drawer.open = false))}
   </Drawer>

@@ -323,7 +323,7 @@ export const localServerValue = (): string => {
 export const sessionsValue = (): string => {
   const snapshot = serverSettings.snapshot;
   if (!snapshot) return "";
-  return joined(snapshot.persistentSessions && t("PERSISTENT_SESSIONS"), t("SESSION_LIMIT_VALUE", snapshot.sessionLimit));
+  return joined(snapshot.persistentSessions && t("PERSISTENT_SESSIONS"), plural("SESSION_LIMIT_VALUE", snapshot.sessionLimit));
 };
 
 export const chatsValue = (): string => {

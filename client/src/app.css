@@ -576,16 +576,19 @@ html.pdf-screen .pdf-screen-root {
 }
 
 @media (pointer: fine) {
-  .scrollbar-thin {
+  .scrollbar-thin,
+  :where([data-companion] *) {
     scrollbar-width: thin;
   }
 
-  .scrollbar-thin::-webkit-scrollbar {
+  .scrollbar-thin::-webkit-scrollbar,
+  :where([data-companion]) ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb {
+  .scrollbar-thin::-webkit-scrollbar-thumb,
+  :where([data-companion]) ::-webkit-scrollbar-thumb {
     border-width: 2px;
   }
 }
@@ -682,6 +685,20 @@ textarea::selection {
 input:placeholder-shown::selection,
 textarea:placeholder-shown::selection {
   background: transparent;
+}
+
+:root[data-finding] * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+::highlight(cconnect-find) {
+  background-color: var(--c-accent-selection);
+}
+
+::highlight(cconnect-find-active) {
+  background-color: var(--c-accent);
+  color: var(--c-on-accent);
 }
 
 .markdown {

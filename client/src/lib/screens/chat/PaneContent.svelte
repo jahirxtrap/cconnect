@@ -34,6 +34,7 @@
   import PaneTools from "./PaneTools.svelte";
   import TabStrip from "./TabStrip.svelte";
   import TerminalView from "./TerminalView.svelte";
+  import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
   import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
   import type { PaneDrag } from "./paneDrag";
@@ -128,7 +129,7 @@
         {focused}
         trailing={chatActions}
       />
-    {:else if !oneRow && view !== "agents"}
+    {:else if !oneRow && view !== "agents" && can.split}
       <PaneTools {onPaneDrag} />
     {/if}
     <div class="relative flex min-h-0 flex-1 flex-col">

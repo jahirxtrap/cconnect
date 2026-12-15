@@ -6,6 +6,7 @@ export interface ClientSetting {
   fallback: string | number | boolean | object;
   backup: boolean;
   legacy?: string;
+  perWindow?: boolean;
 }
 
 export const CLIENT_SETTINGS: ClientSetting[] = [
@@ -77,8 +78,9 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "right_width", kind: "number", fallback: 430, backup: true },
   { key: "left_expanded", kind: "boolean", fallback: true, backup: false },
   { key: "tabs_state", kind: "string", fallback: "", backup: false },
-  { key: "right_pane", kind: "string", fallback: "", backup: false },
-  { key: "agent_pane", kind: "string", fallback: "", backup: false },
+  { key: "tabs_active", kind: "string", fallback: "", backup: false, perWindow: true },
+  { key: "right_pane", kind: "string", fallback: "", backup: false, perWindow: true },
+  { key: "agent_pane", kind: "string", fallback: "", backup: false, perWindow: true },
   { key: "visibility_simple", kind: "string", fallback: "", backup: false },
   { key: "visibility_steps", kind: "string", fallback: "", backup: false },
   { key: "visibility_tokens", kind: "string", fallback: "", backup: false },
@@ -97,6 +99,8 @@ export const BACKED_UP = CLIENT_SETTINGS.filter((setting) => setting.backup);
 export const CLIENT_DEFAULTS = Object.fromEntries(
   CLIENT_SETTINGS.map((setting) => [setting.key, setting.fallback]),
 );
+
+export const PER_WINDOW_KEYS = new Set(CLIENT_SETTINGS.filter((setting) => setting.perWindow).map((setting) => setting.key));
 
 export const LEGACY_KEYS = new Map(
   CLIENT_SETTINGS.flatMap((setting) => (setting.legacy ? [[setting.key, setting.legacy] as const] : [])),

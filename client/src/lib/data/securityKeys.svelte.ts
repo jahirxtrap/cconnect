@@ -7,7 +7,7 @@ const HEADER = "X-Security-Key";
 const verdictSlot = (url: string, key: string) => `${url}\n${key}`;
 
 class SecurityKeys {
-  #keys = $state<Record<string, string>>(secureStore.get(KEY, {}));
+  readonly #keys = $derived(secureStore.get<Record<string, string>>(KEY, {}));
   #verdicts = $state<Record<string, boolean>>({});
 
   readonly current = $derived(this.#keys[backend.baseUrl] ?? "");
@@ -58,7 +58,6 @@ class SecurityKeys {
   }
 
   #save(keys: Record<string, string>) {
-    this.#keys = keys;
     secureStore.set(KEY, keys);
   }
 }

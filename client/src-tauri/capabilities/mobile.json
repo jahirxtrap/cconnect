@@ -3,6 +3,6 @@
   "identifier": "mobile",
   "description": "Permissions granted only on mobile builds",
   "platforms": ["android", "iOS"],
-  "windows": ["main"],
+  "windows": ["main", "companion"],
   "permissions": ["barcode-scanner:allow-scan", "barcode-scanner:allow-cancel", "barcode-scanner:allow-request-permissions", "barcode-scanner:allow-check-permissions"]
 }

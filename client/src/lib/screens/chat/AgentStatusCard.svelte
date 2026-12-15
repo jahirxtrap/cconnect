@@ -108,7 +108,7 @@
       </div>
       <div class="mt-2 flex flex-wrap gap-2">
         {#if current.signingIn}
-          {#if current.loginUrl}
+          {#if current.loginUrl && panes.offers("browser")}
             {@const url = current.loginUrl}
             <Button variant="outlined" onclick={() => serverBrowser.open(url)}>{t("OPEN_ON_SERVER")}</Button>
           {/if}

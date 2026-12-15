@@ -71,7 +71,7 @@ const resolveTerminals = (packs: readonly Pack[]): PackTerminal[] => {
 };
 
 class Packs {
-  installed = $state<Pack[]>(readCatalog());
+  readonly installed = $derived(readCatalog());
 
   readonly all = $derived<readonly Pack[]>([
     ...BUILTIN,

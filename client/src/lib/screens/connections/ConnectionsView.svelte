@@ -190,13 +190,13 @@
   const tunnelSubtitle = (tunnel: Tunnel) =>
     joined(
       t("SERVER"),
-      tunnel.local !== tunnel.port && `${t("PORT")} ${tunnel.local}`,
+      tunnel.local !== tunnel.port && t("PORT_NUMBER", tunnel.local),
       t("TUNNEL_VIA", tunnel.kind === "ssh" ? (hostNames.get(tunnel.hostId ?? "") ?? "") : (tunnel.via ?? "")),
       tunnel.kind === "database" ? tunnel.name : tunnel.openedBy === TUNNEL_BY_CLAUDE && t("TUNNEL_BY_CLAUDE"),
     );
 
   const portSubtitle = (port: DevicePort) =>
-    joined(t("BROWSER_SIDE_DEVICE"), port.local !== port.server && `${t("PORT")} ${port.local}`);
+    joined(t("BROWSER_SIDE_DEVICE"), port.local !== port.server && t("PORT_NUMBER", port.local));
 
   const closeTunnel = (tunnel: Tunnel) =>
     run((key) => (tunnel.kind === "ssh" ? api.closeTunnel(tunnel.id, key) : api.closeDatabaseTunnel(tunnel.id, key)));

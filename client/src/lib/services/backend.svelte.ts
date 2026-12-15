@@ -4,7 +4,7 @@ import { projectKeyOf } from "$lib/data/models";
 import { withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
 import { secureStore } from "$lib/platform/secureStorage";
-import { store } from "$lib/platform/storage";
+import { store, windowStore } from "$lib/platform/storage";
 
 export interface EnvironmentProfile {
   id: string;
@@ -30,6 +30,10 @@ export interface EnvironmentProfile {
 }
 
 const LEGACY_LOCK = "locked_project";
+
+const ENVIRONMENTS_KEY = "environments";
+
+const ACTIVE_KEY = "environments.active";
 
 export const legacyLocked = (directory: string, lockedKey: string): boolean =>
   !!lockedKey && !!directory.trim() && projectKeyOf(directory.trim()) === lockedKey;
@@ -177,16 +181,29 @@ export const profileKey = (profile: Profile) =>
     : "";
 
 class Backend {
-  environments = $state<EnvironmentProfile[]>(
+  readonly environments = $derived(
     secureStore
-      .get<EnvironmentProfile[]>("environments", [])
+      .get<EnvironmentProfile[]>(ENVIRONMENTS_KEY, [])
       .map((profile) => adopted(profile, store.get(LEGACY_LOCK, ""))),
   );
-  activeId = $state<string | null>(store.get("environments.active", null));
+  readonly activeId = $derived(windowStore.get<string | null>(ACTIVE_KEY, null));
   schemes = $state<Record<string, string>>({});
   #directoryRevisions = $state<Record<string, number>>({});
+  #directories = new Map<string, string>();
 
   constructor() {
+    $effect.root(() => {
+      $effect(() => {
+        for (const profile of this.environments) {
+          const mark = `${profile.directory}\n${profile.projectLocked}`;
+          const before = this.#directories.get(profile.id);
+          this.#directories.set(profile.id, mark);
+          if (before !== undefined && before !== mark) {
+            untrack(() => (this.#directoryRevisions[profile.id] = this.directoryRevisionOf(profile) + 1));
+          }
+        }
+      });
+    });
     if (!store.get(LEGACY_LOCK, "")) return;
     this.save(this.environments);
     store.remove(LEGACY_LOCK);
@@ -232,21 +249,11 @@ class Backend {
   }
 
   select(id: string) {
-    this.activeId = id;
-    store.set("environments.active", id);
+    windowStore.set(ACTIVE_KEY, id);
   }
 
   save(environments: EnvironmentProfile[]) {
-    untrack(() => {
-      for (const profile of environments) {
-        const before = this.environments.find((item) => item.id === profile.id);
-        if (before && (before.directory !== profile.directory || before.projectLocked !== profile.projectLocked)) {
-          this.#directoryRevisions[profile.id] = this.directoryRevisionOf(profile) + 1;
-        }
-      }
-    });
-    this.environments = environments;
-    secureStore.set("environments", environments);
+    secureStore.set(ENVIRONMENTS_KEY, environments);
   }
 
   keep(profile: EnvironmentProfile) {

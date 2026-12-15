@@ -186,4 +186,4 @@ export const rowRunning =
     row.toolUseId ? runningIn([row], pendingIds, backgroundIds) : active && last && row.role === "thinking" && !thought(row);
 
 export const runSummary = (run: ToolRun, timed: boolean): string =>
-  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length, run.calls.length) : callSummary(run.rows, timed);
+  run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length) : callSummary(run.rows, timed);

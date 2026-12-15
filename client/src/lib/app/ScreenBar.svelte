@@ -1,6 +1,8 @@
 <script lang="ts">
   import Settings from "@lucide/svelte/icons/settings";
   import { t } from "$lib/i18n/index.svelte";
+  import { companion, COMPANION_ICON } from "$lib/platform/companion.svelte";
+  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { navigation } from "./navigation.svelte";
   import ScreenButton from "./ScreenButton.svelte";
   import { NAV_SCREENS } from "./screens";
@@ -23,4 +25,16 @@
   {/each}
 </div>
 <div class={vertical ? "mt-0.5" : "flex-1"}></div>
-<ScreenButton label={t("SETTINGS")} icon={Settings} route="/settings" onclick={() => navigation.openSettings()} />
+<div class="flex shrink-0 items-center gap-0.5 {vertical ? 'flex-col' : ''}">
+  {#if companion.supported}
+    <TooltipIconButton
+      label={t("COMPANION")}
+      active={companion.shown}
+      aria-pressed={companion.shown}
+      onclick={() => void companion.toggle()}
+    >
+      <COMPANION_ICON />
+    </TooltipIconButton>
+  {/if}
+  <ScreenButton label={t("SETTINGS")} icon={Settings} route="/settings" onclick={() => navigation.openSettings()} />
+</div>

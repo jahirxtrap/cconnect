@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="55"
+        android:scaleX="0.5953"
+        android:scaleY="0.5953"
+        android:translateY="-1">
+        <path
+            android:pathData="M29,64 L14,61 M29,71 L15,74 M79,64 L94,61 M79,71 L93,74"
+            android:fillColor="#00000000"
+            android:strokeColor="@color/ic_launcher_ring"
+            android:strokeWidth="5"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M23,56 C21,46 22,36 25,24 L42,35 C49,33 59,33 66,35 L83,24 C86,36 87,46 85,56 C83,75 71,86 54,86 C37,86 25,75 23,56 Z"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="10"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M38,51 L47,58.5 L38,66"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="9"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M57,66 L70,66"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="9"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

@@ -1,6 +1,7 @@
 import { APP_VERSION, DEVELOP_BUILD } from "./build";
 import { MILLIS_PER_SECOND } from "./time";
 import { platformName, systemName, type SystemName } from "$lib/platform";
+import { store } from "$lib/platform/storage";
 
 export type ClientNetwork = "same" | "tailnet" | "lan" | "internet";
 
@@ -25,7 +26,17 @@ const NETWORKS: readonly ClientNetwork[] = ["same", "tailnet", "lan", "internet"
 
 const countOf = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
-export const CLIENT_ID = crypto.randomUUID();
+const CLIENT_KEY = "client";
+
+const keptClientId = (): string => {
+  const kept = store.get(CLIENT_KEY, "");
+  if (kept) return kept;
+  const created = crypto.randomUUID();
+  store.set(CLIENT_KEY, created);
+  return created;
+};
+
+export const CLIENT_ID = keptClientId();
 
 export const MOBILE_SYSTEMS: ReadonlySet<SystemName> = new Set(["android", "ios"]);
 

@@ -41,7 +41,7 @@ export const collectCommands = (): Command[] => {
     run: () => shortcuts.run(shortcut.id),
   }));
 
-  const screens: Command[] = NAV_SCREENS.map((screen) => ({
+  const screens: Command[] = NAV_SCREENS.filter((screen) => !screen.route || navigation.reaches(screen.route)).map((screen) => ({
     id: `screen:${screen.kind}`,
     group: "screen",
     label: t(screen.screenLabel ?? screen.label),
@@ -49,7 +49,7 @@ export const collectCommands = (): Command[] => {
     run: screen.open,
   }));
 
-  const sections: Command[] = SETTINGS_SECTIONS.filter((section) => section.id !== "claude").map((section) => ({
+  const sections: Command[] = (navigation.reaches("/settings") ? SETTINGS_SECTIONS : []).filter((section) => section.id !== "claude").map((section) => ({
     id: `settings:${section.id}`,
     group: "settings",
     label: t(section.label),

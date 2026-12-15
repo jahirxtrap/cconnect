@@ -122,6 +122,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     web: "",
   },
   { id: "window.refresh", label: "REFRESH", scope: "global", keys: "Mod+KeyR", web: "" },
+  { id: "window.find", label: "SHORTCUT_WINDOW_FIND", scope: "global", keys: "Mod+KeyF", web: "" },
   { id: "window.commands", label: "COMMANDS", scope: "global", keys: "Mod+KeyK" },
 ];
 
@@ -200,7 +201,7 @@ const ariaKeys = (keys: string): string => {
 type Handler = () => boolean | void;
 
 class Shortcuts {
-  #custom = $state<ShortcutKeys>(store.get<ShortcutKeys>(CUSTOM_KEY, {}));
+  readonly #custom = $derived(store.get<ShortcutKeys>(CUSTOM_KEY, {}));
   #handlers = new SvelteMap<string, Handler[]>();
 
   get custom() {
@@ -272,8 +273,7 @@ class Shortcuts {
   }
 
   replace(custom: ShortcutKeys) {
-    this.#custom = custom;
-    store.set(CUSTOM_KEY, this.#custom);
+    store.set(CUSTOM_KEY, custom);
   }
 }
 

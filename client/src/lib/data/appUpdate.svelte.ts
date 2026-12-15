@@ -1,6 +1,7 @@
 import { serverStatus } from "./serverStatus.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import { isTauri, openExternal } from "$lib/platform";
+import { can } from "$lib/platform/appWindow";
 import type { Release } from "$lib/services/githubApi";
 import { updater } from "$lib/services/updater.svelte";
 import { Peek } from "$lib/ui/peek.svelte";
@@ -9,8 +10,9 @@ class AppUpdate {
   readonly peek = new Peek();
   readonly release = $derived(serverStatus.release);
   readonly available = $derived(serverStatus.updateAvailable && !!serverStatus.release);
+  readonly here = can.services;
   readonly downloading = $derived(updater.progress !== null);
-  readonly offered = $derived(this.available || this.downloading);
+  readonly offered = $derived(this.here && (this.available || this.downloading));
   readonly installable = $derived(this.available && !!this.release && updater.ready === this.release.tag);
   readonly label = $derived(
     this.downloading

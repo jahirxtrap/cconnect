@@ -124,6 +124,10 @@
   });
 </script>
 
+{#snippet settingsAction()}
+  <ActionButton text={t("SETTINGS")} onclick={() => navigation.openSettings(missing?.setting)} />
+{/snippet}
+
 {#snippet moreMenu()}
   <PopupMenu open={menu} label={t("MORE_OPTIONS")} onOpenChange={(open) => (menu = open)}>
     {#snippet triggerChild(props)}
@@ -180,11 +184,12 @@
 {:else if loading}
   <CenteredProgress class="min-h-0 flex-1" />
 {:else if missing}
-  <EmptyState icon={MODS_ICON} text={t(missing.text)} class="min-h-0 flex-1">
-    {#snippet action()}
-      <ActionButton text={t("SETTINGS")} onclick={() => navigation.openSettings(missing.setting)} />
-    {/snippet}
-  </EmptyState>
+  <EmptyState
+    icon={MODS_ICON}
+    text={t(missing.text)}
+    class="min-h-0 flex-1"
+    action={navigation.reaches("/settings") ? settingsAction : undefined}
+  />
 {:else if !mods.state.surface}
   <EmptyState icon={MODS_ICON} text={t("MOD_PANES_IDLE")} class="min-h-0 flex-1" />
 {:else if !pane}

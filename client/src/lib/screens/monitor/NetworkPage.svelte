@@ -278,7 +278,7 @@
         <PreferenceRow
           icon={Gauge}
           title={t("NETWORK_PING")}
-          summary={joined(formatMillis(result.ping), `${t("NETWORK_JITTER")} ${formatMillis(result.jitter)}`)}
+          summary={joined(formatMillis(result.ping), t("NETWORK_JITTER_VALUE", formatMillis(result.jitter)))}
         />
         {#if result.server}
           <PreferenceRow icon={Globe} title={result.server} summary={result.isp} />

@@ -4,7 +4,7 @@ interface LinkBridge {
   describe: (id: string, subject: string) => void;
   close: (id: string) => void;
   reset: () => void;
-  notifications: (done: string, waitingTitles: string, claude: string, batteryTitles: string) => void;
+  notifications: (done: string, waitingTitles: string, claude: string, batteryTitles: string, channel: string) => void;
   watched: (ids: string) => void;
 }
 
@@ -96,8 +96,14 @@ export const onSocketTap = (socket: WebSocket, onTap: (session: string) => void)
   if (socket instanceof NativeSocket) socket.ontap = onTap;
 };
 
-export const nativeNotifications = (done: string, waitingTitles: string, claude: string, batteryTitles: string) => {
-  bridge()?.notifications(done, waitingTitles, claude, batteryTitles);
+export const nativeNotifications = (
+  done: string,
+  waitingTitles: string,
+  claude: string,
+  batteryTitles: string,
+  channel: string,
+) => {
+  bridge()?.notifications(done, waitingTitles, claude, batteryTitles, channel);
 };
 
 export const nativeWatched = (sessionIds: string[]) => {

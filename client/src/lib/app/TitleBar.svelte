@@ -8,6 +8,8 @@
   import Square from "@lucide/svelte/icons/square";
   import X from "@lucide/svelte/icons/x";
   import { t } from "$lib/i18n/index.svelte";
+  import { can, windowKind } from "$lib/platform/appWindow";
+  import { companion, COMPANION_RETURN_ICON } from "$lib/platform/companion.svelte";
   import { desktop } from "$lib/platform/desktop.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
@@ -57,7 +59,7 @@
 
   const drag = (event: MouseEvent) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest(INTERACTIVE)) return;
-    void desktop.drag(event.detail === 2);
+    void desktop.drag(event.detail === 2 && can.maximize);
   };
 
   const swallow = (event: PointerEvent) => {
@@ -98,23 +100,23 @@
   onmousedown={drag}
   oncontextmenu={openSystemMenu}
   style={windowBackdrop.lookCss || undefined}
-  class="pointer-events-auto fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface select-none {windowBackdrop.shown
-    ? 'glass-panel'
-    : 'bg-background'} {desktop.fullBar
+  class="pointer-events-auto fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface select-none {windowBackdrop.barClass} {desktop.fullBar
     ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)_minmax(max-content,1fr)]'
     : 'grid-cols-2'}"
 >
   <div style="padding-left: {CONTENT_INSET}" class="flex h-full min-w-0 items-center gap-2 overflow-hidden">
-    <AppLogo size={18} />
+    <AppLogo size={18} companion={windowKind === "companion"} />
     <span class="min-w-0 truncate text-body-md">{desktop.name ?? t("APP_NAME")}</span>
-    <div class="flex shrink-0 items-center gap-1">
-      <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
-        <ArrowLeft />
-      </TooltipIconButton>
-      <TooltipIconButton label={t("FORWARD")} enabled={navigation.canGoForward} onclick={() => navigation.forward()} class="size-6">
-        <ArrowRight />
-      </TooltipIconButton>
-    </div>
+    {#if can.routes}
+      <div class="flex shrink-0 items-center gap-1">
+        <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
+          <ArrowLeft />
+        </TooltipIconButton>
+        <TooltipIconButton label={t("FORWARD")} enabled={navigation.canGoForward} onclick={() => navigation.forward()} class="size-6">
+          <ArrowRight />
+        </TooltipIconButton>
+      </div>
+    {/if}
   </div>
 
   {#if desktop.fullBar}
@@ -136,39 +138,48 @@
   {/if}
 
   <div class="flex h-full min-w-0 items-center justify-end gap-2">
-    {#if desktop.fullBar}
-      <TitleBarBattery />
-      <TitleBarTransfers />
-    {/if}
-    <TitleBarUpdate />
-    <TooltipIconButton
-      label={t("WINDOW_ALWAYS_ON_TOP")}
-      active={desktop.alwaysOnTop}
-      aria-pressed={desktop.alwaysOnTop}
-      onclick={() => void desktop.toggleAlwaysOnTop()}
-      class="size-6"
-    >
-      <Pin />
-    </TooltipIconButton>
+    <div class="flex shrink-0 items-center gap-1">
+      {#if desktop.statusBar}
+        <TitleBarBattery />
+        <TitleBarTransfers />
+      {/if}
+      <TitleBarUpdate />
+      {#if can.returns}
+        <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain()} class="size-6">
+          <COMPANION_RETURN_ICON />
+        </TooltipIconButton>
+      {/if}
+      <TooltipIconButton
+        label={t("WINDOW_ALWAYS_ON_TOP")}
+        active={desktop.alwaysOnTop}
+        aria-pressed={desktop.alwaysOnTop}
+        onclick={() => void desktop.toggleAlwaysOnTop()}
+        class="size-6"
+      >
+        <Pin />
+      </TooltipIconButton>
+    </div>
     <div class="flex h-full shrink-0 items-center gap-1">
       <span class={BAR_DIVIDER_CLASS}></span>
       <div class="flex h-full">
-        <button type="button" aria-label={t("WINDOW_MINIMIZE")} onclick={() => void desktop.minimize()} class="{WINDOW_BUTTON_CLASS} hover:bg-hover">
-          <Minus size={16} />
-        </button>
-        <button
-          bind:this={maximizeButton}
-          type="button"
-          aria-label={t(desktop.maximized ? "WINDOW_RESTORE" : "WINDOW_MAXIMIZE")}
-          onclick={() => void desktop.toggleMaximize()}
-          class="{WINDOW_BUTTON_CLASS} {desktop.maximizeHover ? 'bg-hover' : 'hover:bg-hover'}"
-        >
-          {#if desktop.maximized}
-            <Copy size={14} class="-scale-x-100" />
-          {:else}
-            <Square size={13} />
-          {/if}
-        </button>
+        {#if can.maximize}
+          <button type="button" aria-label={t("WINDOW_MINIMIZE")} onclick={() => void desktop.minimize()} class="{WINDOW_BUTTON_CLASS} hover:bg-hover">
+            <Minus size={16} />
+          </button>
+          <button
+            bind:this={maximizeButton}
+            type="button"
+            aria-label={t(desktop.maximized ? "WINDOW_RESTORE" : "WINDOW_MAXIMIZE")}
+            onclick={() => void desktop.toggleMaximize()}
+            class="{WINDOW_BUTTON_CLASS} {desktop.maximizeHover ? 'bg-hover' : 'hover:bg-hover'}"
+          >
+            {#if desktop.maximized}
+              <Copy size={14} class="-scale-x-100" />
+            {:else}
+              <Square size={13} />
+            {/if}
+          </button>
+        {/if}
         <button type="button" aria-label={t("CLOSE")} onclick={() => void desktop.close()} class="{WINDOW_BUTTON_CLASS} hover:bg-red hover:text-on-red">
           <X size={16} />
         </button>

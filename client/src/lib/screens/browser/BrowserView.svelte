@@ -128,7 +128,7 @@
   let dropped = $state(false);
   let ready = $state(false);
   let cursor = $state("auto");
-  let side = $state<BrowserSide>(deviceBrowsing ? store.get<BrowserSide>(SIDE_KEY, "device") : "server");
+  const side = $derived<BrowserSide>(deviceBrowsing ? store.get<BrowserSide>(SIDE_KEY, "device") : "server");
   let launching = $state(false);
   let failed = $state(false);
   let page = $state<BrowserState>({ ...IDLE_PAGE });
@@ -284,7 +284,7 @@
     if (next === side) return;
     if (onServer && page.picking) link?.pick(false);
     if (!onServer && deviceBrowser.picking) deviceBrowser.pick(false);
-    side = next;
+    if (deviceBrowsing) store.set(SIDE_KEY, next);
     typing = false;
     failed = false;
   };
@@ -432,10 +432,6 @@
       if (url === null) return;
       openOnServer(url);
     });
-  });
-
-  $effect(() => {
-    if (deviceBrowsing) store.set(SIDE_KEY, side);
   });
 
   $effect(() => {

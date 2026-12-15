@@ -36,8 +36,14 @@ private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
 private const val WEBVIEW_SEED = "variations_seed"
 
-class MainActivity : TauriActivity() {
+open class MainActivity : TauriActivity() {
   override val handleBackNavigation = false
+  protected open val bubble = false
+
+  companion object {
+    @Volatile var alive = false
+      private set
+  }
 
   private lateinit var downloads: Downloads
   private val installer by lazy { Installer(this) { content } }
@@ -105,7 +111,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    dropWebViewExperiments()
+    if (!bubble) dropWebViewExperiments()
     enableEdgeToEdge()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     downloads = Downloads(this, { content }) { filename, write ->
@@ -115,8 +121,13 @@ class MainActivity : TauriActivity() {
     }
     super.onCreate(savedInstanceState)
     onBackPressedDispatcher.addCallback(this, backCallback)
-    askNotifications()
     trackWindowInsets()
+    if (bubble) return
+    alive = true
+    Bubble.listener = { shown ->
+      content?.post { content?.evaluateJavascript("window.__cconnectBubble && window.__cconnectBubble($shown)", null) }
+    }
+    askNotifications()
     installer.prune()
     val relaunched = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (savedInstanceState == null && !relaunched) takeShare(intent)
@@ -210,6 +221,7 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     dismissUpdateNotice(this)
+    if (!bubble) Bubble.resume(this)
     installer.resume()
     link.onForeground()
     browser.resume()
@@ -228,7 +240,13 @@ class MainActivity : TauriActivity() {
     pdfPages.closeAll()
     pdfScreen.dismiss()
     if (narrator.isInitialized()) narrator.value.shutdown()
+    if (!bubble) Bubble.listener = null
+    if (!bubble && isFinishing) {
+      alive = false
+      Bubble.dismiss(this)
+    }
     super.onDestroy()
+    if (bubble && !isChangingConfigurations) content?.destroy()
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean =
@@ -260,8 +278,26 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(browser, "AndroidBrowser")
     webView.addJavascriptInterface(pdfPages, "AndroidPdf")
     webView.addJavascriptInterface(pdfScreen, "AndroidPdfScreen")
+    webView.addJavascriptInterface(BubbleBridge(), "AndroidBubble")
     PastedContent(webView).install()
     deliverShare()
+  }
+
+  inner class BubbleBridge {
+    @JavascriptInterface
+    fun available(): Boolean = Bubble.available()
+
+    @JavascriptInterface
+    fun shown(): Boolean = Bubble.shown(this@MainActivity)
+
+    @JavascriptInterface
+    fun toggle(): Boolean = Bubble.toggle(this@MainActivity)
+
+    @JavascriptInterface
+    fun restore(): Boolean = Bubble.restore(this@MainActivity)
+
+    @JavascriptInterface
+    fun openApp() = Bubble.openApp(this@MainActivity)
   }
 
   inner class CodeScanner {

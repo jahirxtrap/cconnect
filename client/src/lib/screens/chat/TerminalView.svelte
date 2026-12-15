@@ -38,6 +38,7 @@
   import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
   import { floatNotice } from "$lib/ui/floatNotice.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import { panes as paneViews } from "./panes.svelte";
   import TabStrip from "./TabStrip.svelte";
 
   interface Props {
@@ -206,14 +207,16 @@
         {/each}
       </MenuSub>
     {/if}
-    <MenuItem
-      icon={Settings}
-      text={t("MANAGE_SSH_HOSTS")}
-      onclick={() => {
-        menuOpen = false;
-        screenFor("connections").open();
-      }}
-    />
+    {#if paneViews.offers("connections")}
+      <MenuItem
+        icon={Settings}
+        text={t("MANAGE_SSH_HOSTS")}
+        onclick={() => {
+          menuOpen = false;
+          screenFor("connections").open();
+        }}
+      />
+    {/if}
   </PopupMenu>
 {/snippet}
 

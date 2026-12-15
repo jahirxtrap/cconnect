@@ -1,7 +1,7 @@
 import { untrack } from "svelte";
 import { restoredTabs } from "$lib/data/restoredTabs";
 import { settings } from "$lib/data/settings.svelte";
-import { holdChat, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
+import { holdChat, releaseChat, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { tabs, type PaneRole } from "$lib/screens/chat/tabs.svelte";
 import { agents } from "$lib/services/agents.svelte";
@@ -204,7 +204,7 @@ class AgentTabs {
     if (!tab) return;
     const group = this.in(tab.pane);
     const index = group.findIndex((item) => item.id === id);
-    this.#release(id);
+    releaseChat(this.#held, id);
     this.list = this.list.filter((item) => item.id !== id);
     if (this.active[tab.pane] === id) {
       const rest = this.in(tab.pane);
@@ -328,16 +328,8 @@ class AgentTabs {
   }
 
   #replace(tab: AgentTab, patch: Partial<AgentTab>) {
-    this.#release(tab.id);
+    releaseChat(this.#held, tab.id);
     this.#update(tab.id, { ...patch, sessionId: null, title: null });
-  }
-
-  #release(id: string) {
-    const held = this.#held.get(id);
-    if (!held) return;
-    this.#held.delete(id);
-    held.stop();
-    held.chat.dispose();
   }
 
   #keepFolder(id: string, environmentId: string | null, cwd: string) {

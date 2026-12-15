@@ -41,7 +41,7 @@ export function presenceLines(): Lines | null {
   const subject = prefs.chatTitle ? (tab?.title ?? null) : prefs.project ? folderName(tab?.cwd ?? "") : null;
   const action = t(STAGE_LABEL[prefs.status ? stage : "working"]);
   let details = subject ? t("DISCORD_ON", action, subject) : action;
-  if (running.length > 1) details = `${details} ${plural("DISCORD_CHATS", running.length, running.length)}`;
+  if (running.length > 1) details = `${details} ${plural("DISCORD_CHATS", running.length)}`;
 
   const pieces: string[] = [];
   if (prefs.environment) {

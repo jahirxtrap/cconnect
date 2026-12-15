@@ -286,7 +286,7 @@
     <ActionButton
       class="w-full"
       text={t("ADD_CATEGORY")}
-      onclick={() => void chat.createCategory(`${t("CATEGORY")} ${chat.scopedCategories.length + 1}`)}
+      onclick={() => void chat.createCategory(t("CATEGORY_NUMBER", chat.scopedCategories.length + 1))}
     />
 
     {#if !chat.lockedProject}

@@ -690,10 +690,7 @@ pub async fn browser_open<R: Runtime>(
         see_through(&app);
     }
     #[cfg(target_os = "linux")]
-    {
-        crate::webkit::route(&webview, &proxy);
-        crate::webkit::place(&webview, x, y, width, height).map_err(|error| error.to_string())?;
-    }
+    crate::webkit::route(&webview, &proxy);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     crate::webkit::guard(&webview);
     Ok(())
@@ -730,7 +727,7 @@ fn profiled<R: Runtime>(
     proxy: &Proxy,
 ) -> Result<tauri::WebviewBuilder<R>, String> {
     #[cfg(target_os = "macos")]
-    let builder = builder.data_store_identifier(PROFILE_STORE);
+    let builder = builder.profile_identifier(PROFILE_STORE);
     #[cfg(not(target_os = "macos"))]
     let builder = builder.data_directory(profile_of(app)?);
     #[cfg(windows)]
@@ -865,21 +862,14 @@ pub async fn browser_bounds<R: Runtime>(
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    {
-        crate::webkit::place(&page(&app, &id)?, x, y, width, height).map_err(|error| error.to_string())
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        use tauri::{LogicalPosition, LogicalSize, Rect};
+    use tauri::{LogicalPosition, LogicalSize, Rect};
 
-        page(&app, &id)?
-            .set_bounds(Rect {
-                position: LogicalPosition::new(x, y).into(),
-                size: LogicalSize::new(width, height).into(),
-            })
-            .map_err(|error| error.to_string())
-    }
+    page(&app, &id)?
+        .set_bounds(Rect {
+            position: LogicalPosition::new(x, y).into(),
+            size: LogicalSize::new(width, height).into(),
+        })
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

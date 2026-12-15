@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { joined, SEPARATOR } from "$lib/data/format";
   import { readableText } from "$lib/data/pickedElements";
   import { promptLine } from "$lib/data/shellPrompt";
-  import { t } from "$lib/i18n/index.svelte";
+  import { plural, t } from "$lib/i18n/index.svelte";
   import type { RewindPoint, RewindPreview } from "$lib/services/sessionsApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
@@ -84,10 +85,12 @@
           {:else if preview.canRewind}
             <span class="text-green">+{preview.insertions}</span>
             <span class="text-red">-{preview.deletions}</span>
-            <span>• {t("REWIND_FILES_COUNT", preview.filesChanged.length)}</span>
-            {#if target.untracked}
-              <span>• {t("REWIND_UNTRACKED_MORE")}</span>
-            {/if}
+            <span
+              >{SEPARATOR}{joined(
+                plural("REWIND_FILES_COUNT", preview.filesChanged.length),
+                target.untracked && t("REWIND_UNTRACKED_MORE"),
+              )}</span
+            >
           {:else}
             {preview.error ?? t("REWIND_NO_CHECKPOINT")}
           {/if}

@@ -1,6 +1,7 @@
 import type { SessionInfo } from "$lib/data/models";
 import { paneFocus, type Pane } from "$lib/data/paneFocus.svelte";
 import { settings } from "$lib/data/settings.svelte";
+import { can } from "$lib/platform/appWindow";
 import { layout } from "$lib/platform/layout.svelte";
 import type { ClaudeKind } from "$lib/screens/claude/ClaudeDetail.svelte";
 import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
@@ -52,6 +53,8 @@ const PROJECT: RightKind = "project";
 const DATABASES: RightKind = "databases";
 
 const FILE_VIEWS: RightKind[] = [PROJECT, "shared"];
+
+const SOLE_PANE: PaneRole = "center";
 
 const SCOPE: Record<RightKind, Pane> = {
   terminal: "terminal",
@@ -120,6 +123,10 @@ class Panes {
   #mobile = layout.mobile;
   #tool = $state<RightKind>(DEFAULT_TOOL);
   #listed: SideList = { kind: CHAT, role: "center" };
+
+  readonly chatCentered = $derived(this.centerKind === CHAT);
+
+  readonly listCentered = $derived(BOTH_PANES.includes(this.centerKind));
 
   readonly tool = $derived(this.#tool === this.centerKind ? DEFAULT_TOOL : this.#tool);
 
@@ -209,7 +216,7 @@ class Panes {
       if (this.centerKind === this.kind && !BOTH_PANES.includes(this.kind)) this.centerKind = CHAT;
       if (this.kind !== this.centerKind) this.#tool = this.kind;
       this.#wideOpen = stored.open === true;
-      this.open = this.#wideOpen && !layout.mobile;
+      this.open = this.#wideOpen && !layout.mobile && can.split;
       this.rightTabId = tabs.right[stored.tab ?? 0]?.id ?? tabs.right[0]?.id ?? null;
     } catch {
       this.rightTabId = tabs.right[0]?.id ?? null;
@@ -281,7 +288,11 @@ class Panes {
   }
 
   canOpenRight(role: PaneRole): boolean {
-    return !layout.mobile && role === "center";
+    return !layout.mobile && can.split && role === "center";
+  }
+
+  offers(kind: RightKind): boolean {
+    return kind === CHAT || !can.views || can.views.includes(kind);
   }
 
   revealList() {
@@ -345,15 +356,17 @@ class Panes {
   }
 
   setView(role: PaneRole, kind: RightKind) {
+    if (!this.offers(kind)) return;
+    const at = can.split ? role : SOLE_PANE;
     this.previewing = false;
-    const other = otherPane(role);
-    if (this.viewAt(other) === kind && !BOTH_PANES.includes(kind)) this.#place(other, this.viewAt(role));
-    this.#place(role, kind);
-    if (role === "right") this.open = true;
+    const other = otherPane(at);
+    if (this.viewAt(other) === kind && !BOTH_PANES.includes(kind)) this.#place(other, this.viewAt(at));
+    this.#place(at, kind);
+    if (at === "right") this.open = true;
     if (!this.shows(PROJECT)) closeProjectFile();
     if (!this.shows(DATABASES)) closeDatabaseObject();
     this.#settleChats();
-    this.focus(role);
+    this.focus(at);
     this.commit();
   }
 
@@ -379,6 +392,7 @@ class Panes {
   }
 
   setOpen(open: boolean) {
+    if (!can.split) return;
     this.open = open;
     this.#settleChats();
     this.focus(open ? "right" : "center");

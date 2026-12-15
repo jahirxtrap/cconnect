@@ -6,6 +6,8 @@ mod browser;
 mod caption;
 #[cfg(target_os = "linux")]
 mod clipboard;
+#[cfg(any(desktop, target_os = "android"))]
+mod companion;
 mod local_server;
 mod media;
 mod oauth;
@@ -53,6 +55,7 @@ fn develop<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
     let title = format!("{name} [v{}]", config.version.as_deref().unwrap_or_default());
     for window in &mut config.app.windows {
         window.title = title.clone();
+        window.browser_accelerator_keys = true;
     }
     config.product_name = Some(name.clone());
     context.package_info_mut().name = name;
@@ -199,7 +202,7 @@ pub fn run() {
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             use tauri::Manager;
-            if let Some(window) = app.webview_windows().values().next() {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -302,6 +305,8 @@ pub fn run() {
             media::media_open,
             media::media_close,
             #[cfg(desktop)]
+            companion::companion_toggle,
+            #[cfg(desktop)]
             opened::opened_files,
             #[cfg(desktop)]
             opened::opened_links,
@@ -392,6 +397,12 @@ pub fn run() {
                 event: tauri::WindowEvent::Resized(size),
                 ..
             } if label == MAIN_WINDOW => follow_window(app, size),
+            #[cfg(desktop)]
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == companion::COMPANION_WINDOW => companion::closed(app),
             tauri::RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::Destroyed,
@@ -404,6 +415,11 @@ pub fn run() {
                 local_server::shutdown(&app.state::<local_server::LocalServerState>());
                 std::process::exit(0);
             }
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ActivityRequested {
+                activity_id,
+                activity_name,
+            } if activity_name == companion::ACTIVITY => companion::attach(app, activity_id),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
                 opened::hold(app, urls.iter().filter_map(|url| url.to_file_path().ok()));

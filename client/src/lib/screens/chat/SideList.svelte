@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import ScreenBar from "$lib/app/ScreenBar.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { can } from "$lib/platform/appWindow";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import EnvironmentSelector from "./EnvironmentSelector.svelte";
   import { listControls } from "./listControls.svelte";
@@ -42,7 +43,9 @@
 
   {@render children()}
 
-  <div class="flex shrink-0 items-center px-2 pt-1.5">
-    <ScreenBar />
-  </div>
+  {#if can.routes}
+    <div class="flex shrink-0 items-center px-2 pt-1.5">
+      <ScreenBar />
+    </div>
+  {/if}
 </div>

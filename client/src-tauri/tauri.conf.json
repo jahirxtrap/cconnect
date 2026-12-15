@@ -23,6 +23,7 @@
         "center": true,
         "decorations": true,
         "dragDropEnabled": true,
+        "browserAcceleratorKeys": false,
         "backgroundColor": "#0a0a0a",
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SkiaGraphite --autoplay-policy=no-user-gesture-required"
       }

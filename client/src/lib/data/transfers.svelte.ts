@@ -33,18 +33,16 @@ class TransferManager {
   gone = $state<string | null>(null);
   readonly peek = new Peek();
 
-  #collapsed = $state<boolean>(store.get(COLLAPSED_KEY, false));
   #nextId = 0;
   #cancelled = new Set<number>();
   #aborts = new Map<number, AbortController>();
   #progressAt = new Map<number, number>();
 
   get collapsed() {
-    return this.#collapsed;
+    return store.get(COLLAPSED_KEY, false);
   }
 
   set collapsed(value: boolean) {
-    this.#collapsed = value;
     store.set(COLLAPSED_KEY, value);
   }
 

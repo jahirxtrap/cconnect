@@ -157,7 +157,7 @@ fn runnable(file: &Path) -> bool {
     if std::fs::File::open(file).and_then(|opened| opened.take(SNIFF_BYTES).read_to_end(&mut head)).is_err() {
         return true;
     }
-    let (kind, _) = gio::content_type_guess(Some(file), &head);
+    let (kind, _) = gio::content_type_guess(Some(file), head.as_slice());
     gio::content_type_can_be_executable(&kind) && kind.as_str() != PLAIN_TEXT
 }
 

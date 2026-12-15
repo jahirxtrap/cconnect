@@ -70,7 +70,14 @@ class Updater {
       openExternal(release.apkUrl);
       return true;
     }
-    const outcome = await trackAndroidInstall(bridge, release.apkUrl, release.tag, t("APP_UPDATED_TAP"), (value) => (this.progress = value));
+    const outcome = await trackAndroidInstall(
+      bridge,
+      release.apkUrl,
+      release.tag,
+      t("APP_UPDATED_TAP"),
+      t("UPDATES"),
+      (value) => (this.progress = value),
+    );
     this.ready = outcome === "ready" ? release.tag : null;
     return outcome !== "failed";
   }

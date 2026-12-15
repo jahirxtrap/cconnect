@@ -447,7 +447,7 @@ const compose = (
 
 class Capture {
   current = $state.raw<CaptureRequest | null>(null);
-  look = $state<CaptureLook>(store.get<CaptureLook>(LOOK_KEY, PLAIN));
+  readonly look = $derived(store.get<CaptureLook>(LOOK_KEY, PLAIN));
   image = $state.raw<HTMLCanvasElement | null>(null);
   failed = $state(false);
   #next = 0;
@@ -490,8 +490,7 @@ class Capture {
   }
 
   setLook(patch: Partial<CaptureLook>) {
-    this.look = { ...this.look, ...patch };
-    store.set(LOOK_KEY, this.look);
+    store.set(LOOK_KEY, { ...this.look, ...patch });
     void this.#draw();
   }
 

@@ -4,6 +4,7 @@ import { advance, canAdvance, canRetreat, landed, pushEntry, replaceEntry, retre
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
 import { isTauri, isTouch } from "$lib/platform";
+import { can } from "$lib/platform/appWindow";
 import { layout } from "$lib/platform/layout.svelte";
 import { coverSelection } from "$lib/platform/selection";
 
@@ -51,7 +52,7 @@ const WEB_BLOCKED: Route[] = ["/ssh", "/browser", "/project"];
 
 const CENTERED: Route[] = ["/settings", "/claude", "/monitor", "/shared", "/ssh", "/notes"];
 
-const blocked = (route: Route) => !isTauri && WEB_BLOCKED.includes(route);
+const blocked = (route: Route) => (!can.routes && route !== "/") || (!isTauri && WEB_BLOCKED.includes(route));
 
 const currentRoute = (): Route => {
   const route = baseOf(window.location.pathname);
@@ -147,8 +148,12 @@ class Navigation {
     });
   }
 
+  reaches(route: Route): boolean {
+    return !blocked(route);
+  }
+
   navigate(target: Route) {
-    if (this.route === target && this.sub === null) return;
+    if (blocked(target) || (this.route === target && this.sub === null)) return;
     const sibling = this.centered && target !== "/";
     this.sub = null;
     this.#leaving = false;
@@ -184,6 +189,7 @@ class Navigation {
   }
 
   openSettings(highlight: string | null = null) {
+    if (blocked("/settings")) return;
     this.settingsHighlight = highlight;
     this.#closingSettings = false;
     if (this.route === "/settings") {

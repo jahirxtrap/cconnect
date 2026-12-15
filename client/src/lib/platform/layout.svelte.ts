@@ -1,5 +1,6 @@
 import { isEditing } from "$lib/data/paneFocus.svelte";
 import { watchAndroidInsets } from "./androidInsets";
+import { can } from "./appWindow";
 import { isTouch } from "./index";
 
 export const COMPACT_WIDTH = 600;
@@ -28,7 +29,9 @@ class Layout {
   safeLeft = $state(0);
   safeRight = $state(0);
 
-  readonly mobile = $derived(this.height > this.width || this.width < COMPACT_WIDTH);
+  readonly mobile = $derived(
+    can.layout === "adaptive" ? this.height > this.width || this.width < COMPACT_WIDTH : can.layout === "mobile",
+  );
   readonly dockInset = $derived(Math.max(0, ...Object.values(this.docks)));
   readonly touch = isTouch;
 

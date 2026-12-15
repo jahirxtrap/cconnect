@@ -11,6 +11,7 @@ class WindowBackdrop {
   shown = $state(false);
   owner = $state.raw<ChatState | null>(null);
   lookCss = $state("");
+  readonly barClass = $derived(this.shown ? "glass-panel" : "bg-background");
 }
 
 export const windowBackdrop = new WindowBackdrop();

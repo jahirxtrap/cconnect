@@ -22,6 +22,8 @@ const themeKey = (kind: ThemeKind) => `theme.${kind}`;
 
 const fontKey = (kind: FontKind) => `theme.font_${kind}`;
 
+const MODE_KEY = "theme.mode";
+
 const ACCENT_KEY = "theme.accent_id";
 
 const TERMINAL_KEY = "theme.terminal";
@@ -72,11 +74,11 @@ const androidSystemBars = () =>
     .AndroidSystemBars;
 
 class Theme {
-  mode = $state<ThemeMode>(store.get("theme.mode", "system"));
-  accentId = $state<string>(storedAccent());
-  fonts = $state(Object.fromEntries(FONT_KINDS.map((kind) => [kind, storedFont(kind)])) as Record<FontKind, string>);
-  terminalId = $state<string>(store.get(TERMINAL_KEY, DEFAULT_TERMINAL));
-  themeIds = $state(
+  readonly mode = $derived(store.get<ThemeMode>(MODE_KEY, "system"));
+  readonly accentId = $derived(storedAccent());
+  readonly fonts = $derived(Object.fromEntries(FONT_KINDS.map((kind) => [kind, storedFont(kind)])) as Record<FontKind, string>);
+  readonly terminalId = $derived(store.get(TERMINAL_KEY, DEFAULT_TERMINAL));
+  readonly themeIds = $derived(
     Object.fromEntries(THEME_KINDS.map((kind) => [kind, store.get(themeKey(kind), DEFAULT_THEMES[kind])])) as Record<
       ThemeKind,
       string
@@ -139,27 +141,22 @@ class Theme {
   }
 
   setMode(mode: ThemeMode) {
-    this.mode = mode;
-    store.set("theme.mode", mode);
+    store.set(MODE_KEY, mode);
   }
 
   setTheme(kind: ThemeKind, id: string) {
-    this.themeIds[kind] = id;
     store.set(themeKey(kind), id);
   }
 
   setTerminal(id: string) {
-    this.terminalId = id;
     store.set(TERMINAL_KEY, id);
   }
 
   setAccent(choice: string) {
-    this.accentId = choice;
     store.set(ACCENT_KEY, choice);
   }
 
   setFont(kind: FontKind, id: string) {
-    this.fonts[kind] = id;
     store.set(fontKey(kind), id);
   }
 

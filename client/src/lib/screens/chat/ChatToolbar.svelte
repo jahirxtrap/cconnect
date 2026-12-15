@@ -31,6 +31,7 @@
   import ToolbarToggle from "./ToolbarToggle.svelte";
   import SpeechToggle from "./SpeechToggle.svelte";
   import VisibilityToggle from "./VisibilityToggle.svelte";
+  import { can } from "$lib/platform/appWindow";
 
   interface Props {
     capabilities: Capabilities | null;
@@ -226,7 +227,9 @@
       {@render choices(streamingOptions, streamingSelected, onStreamTokens)}
     </ToolbarSelect>
 
-    <VisibilityToggle {simpleMode} {onVisibility} />
+    {#if can.visibility}
+      <VisibilityToggle {simpleMode} {onVisibility} />
+    {/if}
   {/if}
   <SpeechToggle />
 </div>

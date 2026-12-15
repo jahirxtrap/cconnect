@@ -9,6 +9,7 @@
   import { showGalleryItem } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import PageMenu from "$lib/app/PageMenu.svelte";
+  import { pageFind } from "$lib/app/pageFind.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import TitleBar from "$lib/app/TitleBar.svelte";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
@@ -22,6 +23,8 @@
   import { publishNotificationTitles, publishWatchedSessions } from "$lib/platform/androidNotify";
   import { listenOpenedLinks } from "$lib/platform/openedLinks";
   import { followSystemClipboard, listenNativeFiles } from "$lib/platform/pastedContent";
+  import { isDesktop } from "$lib/platform";
+  import { can } from "$lib/platform/appWindow";
   import { desktop } from "$lib/platform/desktop.svelte";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { watchPresence } from "$lib/platform/discordPresence.svelte";
@@ -43,6 +46,7 @@
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import FindBar from "$lib/ui/FindBar.svelte";
   import FloatNoticeDock from "$lib/ui/FloatNoticeDock.svelte";
   import TransfersDialogs from "$lib/ui/TransfersDialogs.svelte";
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
@@ -50,9 +54,7 @@
   import { hasFiles } from "$lib/ui/fileDrop";
 
   theme.start();
-  listenNativeFiles(takePacks);
   followSystemClipboard();
-  listenOpenedLinks((link) => installOffers.offerLink(link));
   void restorePacks();
   layout.start();
   navigation.start();
@@ -60,20 +62,25 @@
   agentTabs.start();
   panes.syncEnvironment();
   serverStatus.start();
-  notifier.start(
-    (chat) => {
-      const agentTab = chat.agent ? agentTabs.tabOf(chat) : null;
-      if (agentTab) {
-        agentTabs.select(agentTab.pane, agentTab.id);
-        panes.setView(agentTab.pane, "agents");
-      } else if (chat.tabId) {
-        panes.reveal(chat.tabId);
-      }
-    },
-    (session, environmentId) => panes.revealSession(session, environmentId),
-  );
-  $effect(() => publishNotificationTitles());
-  $effect(() => publishWatchedSessions());
+  if (can.services) {
+    listenNativeFiles(takePacks);
+    listenOpenedLinks((link) => installOffers.offerLink(link));
+    notifier.start(
+      (chat) => {
+        const agentTab = chat.agent ? agentTabs.tabOf(chat) : null;
+        if (agentTab) {
+          agentTabs.select(agentTab.pane, agentTab.id);
+          panes.setView(agentTab.pane, "agents");
+        } else if (chat.tabId) {
+          panes.reveal(chat.tabId);
+        }
+      },
+      (session, environmentId) => panes.revealSession(session, environmentId),
+    );
+    $effect(() => publishNotificationTitles());
+    $effect(() => publishWatchedSessions());
+    watchPresence();
+  }
   let chatOpenMode = settings.chatOpenMode;
   $effect(() => {
     const kept = new Set(settings.chatOpenMode === "terminal" ? [...tabs.list, ...agentTabs.list].map((tab) => tab.id) : []);
@@ -110,6 +117,7 @@
   useShortcut("window.refresh", () => {
     desktop.refreshTick++;
   });
+  useShortcut("window.find", () => pageFind.show(), () => isDesktop);
   useShortcut("window.commands", () => {
     if (layout.mobile) return false;
     commandPalette.open = !commandPalette.open;
@@ -175,7 +183,6 @@
     if (serverDefaults.revision > 0) tabs.refreshDefaults();
   });
 
-  watchPresence();
   reportActivity();
 </script>
 
@@ -209,12 +216,25 @@
     <CommandPalette onDismiss={() => (commandPalette.open = false)} />
   {/if}
 
-  {#if !desktop.fullBar}
+  {#if !desktop.statusBar}
     <TransfersPanel />
   {/if}
   <TransfersDialogs />
 
   <FloatNoticeDock />
+
+  {#if pageFind.open}
+    <FindBar
+      bind:card={pageFind.bar}
+      query={pageFind.query}
+      found={pageFind.found}
+      request={pageFind.request}
+      onQuery={(value) => pageFind.edit(value)}
+      onStep={(forward) => pageFind.step(forward)}
+      onClose={() => pageFind.close()}
+      class="fixed top-[calc(var(--safe-top)+0.75rem)] right-3.5 z-40"
+    />
+  {/if}
 
   <QrCameraOverlay />
 

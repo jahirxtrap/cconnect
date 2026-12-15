@@ -79,6 +79,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   @Volatile private var waitingTitles = JSONObject()
   @Volatile private var claudeName = ""
   @Volatile private var powerTitles = JSONObject()
+  @Volatile private var channelName = ""
 
   fun onForeground() {
     awake = true
@@ -108,11 +109,12 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   fun reset() = closeAll()
 
   @JavascriptInterface
-  fun notifications(done: String, waiting: String, claude: String, battery: String) {
+  fun notifications(done: String, waiting: String, claude: String, battery: String, channel: String) {
     doneTitle = done
     waitingTitles = runCatching { JSONObject(waiting) }.getOrDefault(JSONObject())
     claudeName = claude
     powerTitles = runCatching { JSONObject(battery) }.getOrDefault(JSONObject())
+    channelName = channel
   }
 
   @JavascriptInterface
@@ -276,13 +278,14 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
 
   private fun notify(socket: String, session: String, title: String, body: String) {
     if (title.isEmpty()) return
+    val key = session.ifEmpty { socket }.hashCode()
+    if (Bubble.notice(context, key, title, body)) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       manager.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, context.getString(R.string.app_name), NotificationManager.IMPORTANCE_DEFAULT),
+        NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_DEFAULT),
       )
     }
-    val key = session.ifEmpty { socket }.hashCode()
     val open = PendingIntent.getActivity(
       context,
       key,

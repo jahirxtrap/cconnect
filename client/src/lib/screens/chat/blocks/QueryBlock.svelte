@@ -2,6 +2,7 @@
   import Table2 from "@lucide/svelte/icons/table-2";
   import View from "@lucide/svelte/icons/view";
   import { screenFor } from "$lib/app/screens";
+  import { panes } from "$lib/screens/chat/panes.svelte";
   import { openDatabaseObject, type DatabaseObjectRef } from "$lib/app/viewer.svelte";
   import type { ColumnChange, QueryCall, QueryStatement, StatementEffect } from "$lib/data/chatModels";
   import { kindsOfValues, qualifiedName, statementSummary } from "$lib/data/databaseModels";
@@ -74,7 +75,7 @@
     if (statement.kind === "rows") return statementSummary(statement.rows?.length ?? 0, null);
     if (statement.kind !== "changed" || statement.affected === null) return null;
     const key = statement.effect ? ROW_KEYS[statement.effect.action] : undefined;
-    return key ? plural(key, statement.affected, formatDecimal(statement.affected, 0)) : statementSummary(null, statement.affected);
+    return key ? plural(key, statement.affected) : statementSummary(null, statement.affected);
   };
 
   const summaryOf = (statement: QueryStatement): string => {
@@ -105,7 +106,7 @@
   const label = $derived(joined(query.name || query.connection, query.database));
   const last = $derived(statements?.at(-1) ?? null);
   const failure = $derived(!statements?.length && result?.trim() ? result : null);
-  const openable = $derived(query.saved && server()?.id === backend.activeId);
+  const openable = $derived(query.saved && server()?.id === backend.activeId && panes.offers("databases"));
 
   const sameObject = (one: StatementEffect, other: StatementEffect | null) =>
     !!other && other.object === one.object && other.schema === one.schema && other.name === one.name;

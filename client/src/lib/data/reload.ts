@@ -20,7 +20,7 @@ const RELOAD_TEXT: Record<string, { done: string; next: string; failed: string }
   "reload-skills": { done: "SKILLS_RELOADED", next: "SKILLS_RELOAD_NEXT", failed: "SKILLS_RELOAD_FAILED" },
 };
 
-const counted = (key: string, count: number | null) => count !== null && plural(key, count, count);
+const counted = (key: string, count: number | null) => count !== null && plural(key, count);
 
 export const reloadText = (reload: Reload): string | null => {
   if (reload.command === SESSION_RELOAD)
@@ -42,7 +42,7 @@ export const reloadText = (reload: Reload): string | null => {
     counted("COMMANDS_COUNT", reload.commands),
     counted("AGENTS_COUNT", reload.agents),
     counted("MCP_SERVERS_COUNT", reload.mcpServers),
-    reload.errors > 0 && plural("ERRORS_COUNT", reload.errors, reload.errors),
+    reload.errors > 0 && plural("ERRORS_COUNT", reload.errors),
   );
   return [t(text.done), detail].filter(Boolean).join("\n");
 };

@@ -3,7 +3,7 @@
   "identifier": "desktop",
   "description": "Permissions granted only on desktop builds",
   "platforms": ["linux", "macOS", "windows"],
-  "windows": ["main"],
+  "windows": ["main", "companion"],
   "permissions": [
     "drag:default",
     "clipboard-manager:allow-write-image",

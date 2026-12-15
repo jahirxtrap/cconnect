@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { plural, t } from "$lib/i18n/index.svelte";
   import { downloadShared } from "$lib/services/sharedFiles";
   import { accountsStore } from "$lib/data/accountsStore.svelte";
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
@@ -439,7 +439,7 @@
     {#if probe?.found}
       <CardPanel class="mt-3">
         <p class="text-body-sm text-on-surface-variant">
-          {t("ACCOUNT_PROVIDER_FOUND", `${probe.models.length}`)}
+          {plural("ACCOUNT_PROVIDER_FOUND", probe.models.length)}
         </p>
         <div class="mt-1.5 flex flex-col gap-1">
           {#each probe.models.slice(0, PROBE_PREVIEW) as model (model)}

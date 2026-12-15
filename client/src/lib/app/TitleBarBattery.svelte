@@ -46,15 +46,17 @@
       <div role="listitem" class={LIST_ROW_CLASS}>
         <Icon size={MENU_ICON_SIZE} class="shrink-0 {TONE_CLASSES[tone]}" />
         <span class="min-w-0 flex-1 truncate text-body-md">{batteryState(power)}</span>
-        <span class={LIST_ROW_TRAILING_CLASS}>
-          <TooltipIconButton
-            label={t("MONITOR")}
-            class={LIST_ROW_ACTION_CLASS}
-            onclick={() => navigation.navigate("/monitor")}
-          >
-            <Activity />
-          </TooltipIconButton>
-        </span>
+        {#if navigation.reaches("/monitor")}
+          <span class={LIST_ROW_TRAILING_CLASS}>
+            <TooltipIconButton
+              label={t("MONITOR")}
+              class={LIST_ROW_ACTION_CLASS}
+              onclick={() => navigation.navigate("/monitor")}
+            >
+              <Activity />
+            </TooltipIconButton>
+          </span>
+        {/if}
       </div>
       <div class="px-2.5 pt-1 pb-1.5">
         <LinearProgress value={power.percent / PERCENT} {tone} />

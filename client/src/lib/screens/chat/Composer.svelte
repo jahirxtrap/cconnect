@@ -739,7 +739,7 @@
   {/if}
 {/snippet}
 
-<div class="relative shrink-0 px-(--page-inset) pt-2.5 pb-4 in-data-[layout=mobile]:pb-3 {column ? CHAT_COLUMN_CLASS : ''}">
+<div class="relative shrink-0 px-(--page-inset) pt-2.5 pb-4 in-data-[layout=mobile]:pb-3 in-data-companion:pb-3 {column ? CHAT_COLUMN_CLASS : ''}">
   {@render band?.()}
   <div
     style={ring}

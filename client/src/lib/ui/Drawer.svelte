@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { isTouch } from "$lib/platform";
+  import { desktop } from "$lib/platform/desktop.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { dismissMenus, menusOpen } from "./MenuScrim.svelte";
   import { FLING_SPEED, Velocity } from "./velocity";
@@ -12,12 +13,14 @@
     onDismiss: () => void;
     onOpen?: (() => void) | null;
     width?: number;
+    room?: number;
     children: Snippet;
   }
 
   const MAX_WIDTH = 360;
+  const SCREEN_SHARE = 0.95;
 
-  const { open, onDismiss, onOpen = null, width = MAX_WIDTH, children }: Props = $props();
+  const { open, onDismiss, onOpen = null, width = MAX_WIDTH, room = 0, children }: Props = $props();
 
   const SLOP = 6;
   const HALF = 2;
@@ -120,7 +123,7 @@
     };
   });
 
-  const sheetWidth = $derived(Math.min(width, layout.width));
+  const sheetWidth = $derived(Math.min(width, Math.round((room || layout.width) * SCREEN_SHARE)));
 
   const onScreen = $derived(open || dragging);
 
@@ -139,18 +142,22 @@
 
 {#if onScreen}
   <div
-    class="fixed inset-0 z-40 bg-black/32 will-change-[opacity] {dragging ? '' : 'transition-opacity duration-200'}"
-    style="opacity: {shade}"
+    class="fixed inset-y-0 left-0 z-40 bg-black/32 will-change-[opacity] {room ? '' : 'right-0'} {dragging
+      ? ''
+      : 'transition-opacity duration-200'}"
+    style="{room ? `width: ${room}px; ` : ''}opacity: {shade}"
     role="presentation"
     onclick={onDismiss}
     onkeydown={(event) => event.key === "Escape" && onDismiss()}
   ></div>
 {/if}
 <aside
-  class="fixed inset-y-0 left-0 z-40 overflow-hidden rounded-r-2xl bg-surface will-change-transform {onScreen
+  class="fixed bottom-0 left-0 z-40 overflow-hidden rounded-r-2xl bg-surface will-change-transform {onScreen
     ? ''
     : 'invisible'} {dragging ? '' : 'transition-[transform,visibility] duration-200'}"
-  style="width: {sheetWidth}px; padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); transform: translateX({dragging
+  style="width: {sheetWidth}px; {desktop.titleBar
+    ? 'top: var(--safe-top)'
+    : 'top: 0; padding-top: var(--safe-top)'}; padding-bottom: var(--safe-bottom); transform: translateX({dragging
     ? offset - sheetWidth
     : open
       ? 0

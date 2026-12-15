@@ -20,20 +20,19 @@ interface Stored {
   expiresAt?: number;
 }
 
-const stored = secureStore.get<Stored | null>(KEY, null);
-
 const usable = (session: Stored | null): boolean =>
   !!session?.access && Date.now() < (session.expiresAt ?? 0) - EXPIRY_MARGIN_MS;
 
 class GoogleSession {
-  user = $state<DriveUser | null>(stored?.user ?? null);
   connecting = $state(false);
-  ready = $state(!!stored?.refresh || canRenewSilently() || usable(stored));
+  #failed = $state(false);
+  #expired = $state(false);
 
-  #refresh = stored?.refresh ?? "";
-  #access = usable(stored) ? (stored?.access ?? "") : "";
-  #expiresAt = stored?.expiresAt ?? 0;
-
+  readonly #stored = $derived(secureStore.get<Stored | null>(KEY, null));
+  readonly user = $derived(this.#stored?.user ?? null);
+  readonly ready = $derived(
+    !this.#failed && (!!this.#stored?.refresh || canRenewSilently() || usable(this.#stored)),
+  );
   readonly connected = $derived(this.user !== null);
 
   async connect(): Promise<boolean> {
@@ -55,55 +54,46 @@ class GoogleSession {
   }
 
   async renew(interactive: boolean): Promise<string> {
-    this.#access = "";
-    this.#expiresAt = 0;
+    this.#expired = true;
     return this.access(interactive);
   }
 
   async token(): Promise<string> {
-    if (this.#access && Date.now() < this.#expiresAt - EXPIRY_MARGIN_MS) return this.#access;
-    const tokens = this.#refresh ? await refreshTokens(this.#refresh) : await silentTokens();
+    const stored = this.#stored;
+    if (!this.#expired && usable(stored)) return stored?.access ?? "";
+    const refresh = stored?.refresh ?? "";
+    const tokens = refresh ? await refreshTokens(refresh) : await silentTokens();
     if (!tokens) {
-      this.ready = false;
+      this.#failed = true;
       return "";
     }
-    this.#access = tokens.accessToken;
-    this.#expiresAt = tokens.expiresAt;
-    this.ready = true;
-    if (tokens.refreshToken) this.#refresh = tokens.refreshToken;
-    this.#persist();
-    return this.#access;
+    this.#keep(tokens, this.user);
+    return tokens.accessToken;
   }
 
   async disconnect() {
-    const token = this.#access || this.#refresh;
-    this.user = null;
-    this.ready = false;
-    this.#refresh = "";
-    this.#access = "";
-    this.#expiresAt = 0;
+    const stored = this.#stored;
+    const token = stored?.access || stored?.refresh;
+    this.#failed = true;
     secureStore.set(KEY, null);
     if (token) await revokeTokens(token);
   }
 
   async #adopt(tokens: Tokens): Promise<boolean> {
-    this.#access = tokens.accessToken;
-    this.#expiresAt = tokens.expiresAt;
-    this.#refresh = tokens.refreshToken || this.#refresh;
     const user = await fetchUser(tokens.accessToken);
     if (!user) return false;
-    this.user = user;
-    this.ready = true;
-    this.#persist();
+    this.#keep(tokens, user);
     return true;
   }
 
-  #persist() {
+  #keep(tokens: Tokens, user: DriveUser | null) {
+    this.#failed = false;
+    this.#expired = false;
     secureStore.set<Stored>(KEY, {
-      refresh: this.#refresh,
-      user: this.user,
-      access: this.#access,
-      expiresAt: this.#expiresAt,
+      refresh: tokens.refreshToken || (this.#stored?.refresh ?? ""),
+      user,
+      access: tokens.accessToken,
+      expiresAt: tokens.expiresAt,
     });
   }
 }
