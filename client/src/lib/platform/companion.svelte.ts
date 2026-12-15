@@ -16,9 +16,30 @@ export const COMPANION_ICON: IconSource = PictureInPicture2;
 export const COMPANION_RETURN_ICON: IconSource = PictureInPicture;
 
 const SHOWN_EVENT = "companion-shown";
+const NOTICE_EVENT = "companion-notice";
+const EXPAND_EVENT = "companion-expand";
+const COLLAPSE_EVENT = "companion-collapse";
 const OPEN_KEY = "companion.open";
+const DOCKED_KEY = "companion.docked";
+const PINNED_KEY = "companion.pinned";
 const SIZE = { width: 400, height: 480 };
+const NOTICE_SIZE = { width: 320, height: 96 };
 const FRAME_STYLE = "position:fixed;inset:0;width:100%;height:100%;border:0";
+
+export const BUBBLE_SIZE = 56;
+
+interface Viewport {
+  width: number;
+  height: number;
+}
+
+export interface CompanionNotice {
+  title: string;
+  body: string | null;
+  sessionId: string | null;
+}
+
+const painted = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 interface BubbleBridge {
   available(): boolean;
@@ -34,6 +55,11 @@ const picture = !isTauri && "documentPictureInPicture" in window ? documentPictu
 
 class Companion {
   shown = $state(false);
+  collapsed = $state<Viewport | null>(null);
+  docked = $state(false);
+  unread = $state.raw<CompanionNotice | null>(null);
+
+  #reveal: ((sessionId: string) => void) | null = null;
 
   readonly supported = can.services && (isDesktop || !!bubble?.available() || !!picture);
 
@@ -67,7 +93,13 @@ class Companion {
   async toggle() {
     if (picture) await this.#picture(picture);
     else if (bubble) this.#set(bubble.toggle());
+    else if (this.shown && !this.#pinned) await this.#raise(COMPANION_WINDOW, EXPAND_EVENT);
     else await this.#toggle(true);
+  }
+
+  async pin(pinned: boolean) {
+    store.set(PINNED_KEY, pinned);
+    await getCurrentWindow().setSkipTaskbar(pinned);
   }
 
   async openMain() {
@@ -75,10 +107,79 @@ class Companion {
       bubble.openApp();
       return;
     }
-    const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
-    const main = await WebviewWindow.getByLabel(MAIN_WINDOW);
-    if (main) await revealWindow(main);
+    await this.#raise(MAIN_WINDOW);
     await getCurrentWindow().close();
+  }
+
+  async collapse() {
+    if (this.collapsed) return;
+    this.collapsed = { width: window.innerWidth, height: window.innerHeight };
+    await painted();
+    await this.#shape(true);
+    this.#dock(true);
+  }
+
+  async expand() {
+    if (!this.docked) return;
+    const unread = this.unread;
+    this.unread = null;
+    this.#dock(false);
+    this.hideNotice();
+    if (unread?.sessionId) this.#reveal?.(unread.sessionId);
+    await painted();
+    await this.#shape(false);
+    this.collapsed = null;
+  }
+
+  async listen(reveal: (sessionId: string) => void) {
+    this.#reveal = reveal;
+    this.#dock(false);
+    const { listen } = await import("@tauri-apps/api/event");
+    void listen<CompanionNotice>(NOTICE_EVENT, (event) => void this.#receive(event.payload));
+    void listen(EXPAND_EVENT, () => void this.expand());
+    void listen(COLLAPSE_EVENT, () => void this.collapse());
+  }
+
+  takes(notice: CompanionNotice): boolean {
+    if (!isDesktop || !this.shown || !store.get(DOCKED_KEY, false)) return false;
+    void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo(COMPANION_WINDOW, NOTICE_EVENT, notice));
+    return this.#pinned;
+  }
+
+  hideNotice() {
+    void import("@tauri-apps/api/core").then(({ invoke }) => invoke("companion_notice_close", { expand: false }));
+  }
+
+  get #pinned() {
+    return store.get(PINNED_KEY, true);
+  }
+
+  async #raise(label: string, then?: string) {
+    const [{ WebviewWindow }, { emitTo }] = await Promise.all([
+      import("@tauri-apps/api/webviewWindow"),
+      import("@tauri-apps/api/event"),
+    ]);
+    const target = await WebviewWindow.getByLabel(label);
+    if (target) await revealWindow(target);
+    if (then) await emitTo(label, then);
+  }
+
+  #dock(docked: boolean) {
+    this.docked = docked;
+    store.set(DOCKED_KEY, docked);
+  }
+
+  async #receive(notice: CompanionNotice) {
+    if (!this.docked) return;
+    this.unread = notice;
+    if (!this.#pinned) return;
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("companion_notice", { title: notice.title, body: notice.body, ...NOTICE_SIZE });
+  }
+
+  async #shape(collapsed: boolean) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("companion_collapse", { collapsed, diameter: BUBBLE_SIZE });
   }
 
   async #toggle(focus: boolean) {

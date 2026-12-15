@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { RightKind } from "$lib/screens/chat/panes.svelte";
-import { isMobile, isTauri } from "./index";
+import { isDesktop, isMobile, isTauri } from "./index";
 
 export type WindowKind = "main" | "companion";
 
@@ -15,6 +15,7 @@ export interface WindowCapabilities {
   drawer: boolean;
   visibility: boolean;
   maximize: boolean;
+  collapse: boolean;
   pinned: boolean;
   returns: boolean;
   layout: LayoutMode;
@@ -22,6 +23,10 @@ export interface WindowCapabilities {
 }
 
 export const COMPANION_WINDOW = "companion";
+
+export const NOTICE_WINDOW = "companion-notice";
+
+export const CROP_WINDOW = "crop";
 
 const COMPANION_VIEWS: readonly RightKind[] = ["shared", "claude", "monitor", "terminal", "notes", "mods"];
 
@@ -35,6 +40,7 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
     drawer: false,
     visibility: true,
     maximize: true,
+    collapse: false,
     pinned: false,
     returns: false,
     layout: "adaptive",
@@ -49,6 +55,7 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
     drawer: true,
     visibility: false,
     maximize: false,
+    collapse: isDesktop,
     pinned: true,
     returns: isTauri,
     layout: isMobile ? "mobile" : "wide",
@@ -56,7 +63,9 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
   },
 };
 
-export const windowKind: WindowKind = (isTauri ? getCurrentWindow().label : window.name) === COMPANION_WINDOW ? "companion" : "main";
+export const windowLabel = isTauri ? getCurrentWindow().label : window.name;
+
+export const windowKind: WindowKind = windowLabel === COMPANION_WINDOW ? "companion" : "main";
 
 export const can: WindowCapabilities = CAPABILITIES[windowKind];
 

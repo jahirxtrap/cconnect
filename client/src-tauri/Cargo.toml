@@ -20,7 +20,7 @@ regex = "1"
 russh = { version = "0.66.1", default-features = false, features = ["flate2", "ring"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = ["tray-icon", "unstable", "image-png", "linux-ksni"] }
+tauri = { version = "2", features = ["tray-icon", "unstable", "image-png", "linux-ksni", "macos-private-api"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -54,7 +54,17 @@ adblock = { version = "0.13.7", default-features = false, features = ["content-b
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSBitmapImageRep", "NSImage", "NSImageRep"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSBitmapImageRep",
+    "NSButton",
+    "NSControl",
+    "NSImage",
+    "NSImageRep",
+    "NSResponder",
+    "NSView",
+    "NSWindow",
+] }
 objc2-foundation = { version = "0.3", features = [
     "NSArray",
     "NSData",

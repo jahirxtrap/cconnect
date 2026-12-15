@@ -1,11 +1,18 @@
-use tauri::utils::config::WindowConfig;
 #[cfg(desktop)]
-use tauri::Emitter;
-use tauri::{AppHandle, Manager, Runtime, WebviewWindowBuilder};
+use std::sync::{Mutex, PoisonError};
+#[cfg(desktop)]
+use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Size, WebviewWindow};
+use tauri::{AppHandle, Runtime, WebviewWindowBuilder};
 
 pub(crate) const COMPANION_WINDOW: &str = "companion";
 #[cfg(desktop)]
 pub(crate) const SHOWN_EVENT: &str = "companion-shown";
+#[cfg(desktop)]
+pub(crate) const NOTICE_WINDOW: &str = "companion-notice";
+#[cfg(desktop)]
+const EXPAND_EVENT: &str = "companion-expand";
+#[cfg(target_os = "macos")]
+const COLLAPSE_EVENT: &str = "companion-collapse";
 #[cfg(target_os = "android")]
 pub(crate) const ACTIVITY: &str = "CompanionActivity";
 
@@ -19,18 +26,19 @@ const MARGIN: f64 = 16.0;
 const ICON: &[u8] = include_bytes!("../icons/companion.png");
 #[cfg(desktop)]
 static TOGGLING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
+#[cfg(desktop)]
+static EXPANDED: Mutex<Option<LogicalSize<f64>>> = Mutex::new(None);
+#[cfg(desktop)]
+static NOTICING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
+#[cfg(desktop)]
+static NOTICE: Mutex<Option<Notice>> = Mutex::new(None);
 
-fn config<R: Runtime>(app: &AppHandle<R>) -> Result<WindowConfig, String> {
-    let mut config = app
-        .config()
-        .app
-        .windows
-        .first()
-        .cloned()
-        .ok_or_else(|| String::from("no window config"))?;
-    config.label = COMPANION_WINDOW.into();
-    config.visible = true;
-    Ok(config)
+#[cfg(desktop)]
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct Notice {
+    title: String,
+    body: Option<String>,
+    left: bool,
 }
 
 #[cfg(desktop)]
@@ -57,7 +65,7 @@ pub(crate) async fn companion_toggle<R: Runtime>(
         window.destroy().map_err(|error| error.to_string())?;
         return Ok(false);
     }
-    let mut config = config(&app)?;
+    let mut config = crate::window_config(&app, COMPANION_WINDOW)?;
     config.title = title;
     config.focus = focus;
     config.width = width;
@@ -68,7 +76,9 @@ pub(crate) async fn companion_toggle<R: Runtime>(
     config.always_on_top = true;
     config.skip_taskbar = true;
     config.maximizable = false;
-    config.minimizable = false;
+    config.minimizable = cfg!(target_os = "macos");
+    config.transparent = true;
+    config.background_color = None;
     #[cfg(not(target_os = "macos"))]
     {
         config.decorations = false;
@@ -77,24 +87,191 @@ pub(crate) async fn companion_toggle<R: Runtime>(
         config.x = Some(x);
         config.y = Some(y);
     }
-    let _window = WebviewWindowBuilder::from_config(&app, &config)
+    let window = WebviewWindowBuilder::from_config(&app, &config)
         .and_then(|builder| builder.icon(tauri::image::Image::from_bytes(ICON)?))
         .and_then(|builder| builder.build())
         .map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    crate::caption::hold_key_menu(&_window.as_ref().window());
+    crate::caption::hold_key_menu(&window.as_ref().window());
+    #[cfg(target_os = "macos")]
+    collapse_on_minimize(&window);
+    let _ = expand_restored(&window, LogicalSize::new(width, height));
     let _ = app.emit(SHOWN_EVENT, true);
     Ok(true)
 }
 
 #[cfg(desktop)]
+#[tauri::command]
+pub(crate) fn companion_collapse<R: Runtime>(window: WebviewWindow<R>, collapsed: bool, diameter: f64) -> Result<(), String> {
+    if collapsed { collapse(&window, diameter) } else { expand(&window) }.map_err(|error| error.to_string())
+}
+
+#[cfg(desktop)]
+fn client_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(i32, i32)> {
+    let origin = window.inner_position()?;
+    Ok((origin.x + window.inner_size()?.width as i32, origin.y))
+}
+
+#[cfg(desktop)]
+fn collapse<R: Runtime>(window: &WebviewWindow<R>, diameter: f64) -> tauri::Result<()> {
+    let scale = window.scale_factor()?;
+    let (right, top) = client_corner(window)?;
+    *EXPANDED.lock().unwrap_or_else(PoisonError::into_inner) = Some(window.inner_size()?.to_logical(scale));
+    let side = (diameter * scale).round() as u32;
+    window.set_shadow(false)?;
+    window.set_resizable(false)?;
+    window.set_min_size(None::<Size>)?;
+    #[cfg(target_os = "macos")]
+    window.set_decorations(false)?;
+    window.set_size(PhysicalSize::new(side, side))?;
+    window.set_position(PhysicalPosition::new(right - side as i32, top))
+}
+
+#[cfg(desktop)]
+fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    let Some(size) = EXPANDED.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+        return Ok(());
+    };
+    let (right, top) = client_corner(window)?;
+    #[cfg(target_os = "macos")]
+    window.set_decorations(true)?;
+    #[cfg(target_os = "macos")]
+    collapse_on_minimize(window);
+    window.set_resizable(true)?;
+    window.set_shadow(true)?;
+    window.set_min_size(Some(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT)))?;
+    window.set_size(size)?;
+    let inner = window.inner_size()?;
+    let (outer_at, inner_at) = (window.outer_position()?, window.inner_position()?);
+    let (dx, dy) = (inner_at.x - outer_at.x, inner_at.y - outer_at.y);
+    let (mut x, mut y) = (right - inner.width as i32, top);
+    if let Some(monitor) = window.current_monitor()? {
+        let area = monitor.work_area();
+        x = x.min(area.position.x + area.size.width as i32 - inner.width as i32).max(area.position.x);
+        y = y.min(area.position.y + area.size.height as i32 - inner.height as i32).max(area.position.y + dy);
+    }
+    window.set_position(PhysicalPosition::new(x - dx, y - dy))
+}
+
+#[cfg(desktop)]
+fn expand_restored<R: Runtime>(window: &WebviewWindow<R>, fallback: LogicalSize<f64>) -> tauri::Result<()> {
+    let restored: LogicalSize<f64> = window.inner_size()?.to_logical(window.scale_factor()?);
+    if restored.width.ceil() >= MIN_WIDTH {
+        return Ok(());
+    }
+    EXPANDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(fallback);
+    expand(window)
+}
+
+#[cfg(target_os = "macos")]
+fn collapse_on_minimize<R: Runtime>(window: &WebviewWindow<R>) {
+    let companion = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let app = companion.app_handle().clone();
+        crate::minimize::replace(&companion, move || {
+            let _ = app.emit_to(COMPANION_WINDOW, COLLAPSE_EVENT, ());
+        });
+    });
+}
+
+#[cfg(desktop)]
+fn notice_spot<R: Runtime>(circle: &WebviewWindow<R>, width: f64, height: f64) -> tauri::Result<(PhysicalPosition<i32>, bool)> {
+    let scale = circle.scale_factor()?;
+    let at = circle.inner_position()?;
+    let side = circle.inner_size()?.width as i32;
+    let (width, height) = ((width * scale).round() as i32, (height * scale).round() as i32);
+    let mut y = at.y + (side - height) / 2;
+    let mut left = true;
+    if let Some(monitor) = circle.current_monitor()? {
+        let area = monitor.work_area();
+        left = at.x + side / 2 > area.position.x + area.size.width as i32 / 2;
+        y = y.min(area.position.y + area.size.height as i32 - height).max(area.position.y);
+    }
+    Ok((PhysicalPosition::new(if left { at.x - width } else { at.x + side }, y), left))
+}
+
+#[cfg(desktop)]
+fn show_notice<R: Runtime>(circle: &WebviewWindow<R>, title: String, body: Option<String>, width: f64, height: f64) -> tauri::Result<()> {
+    let app = circle.app_handle();
+    let (position, left) = notice_spot(circle, width, height)?;
+    *NOTICE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Notice { title, body, left });
+    if let Some(notice) = app.get_webview_window(NOTICE_WINDOW) {
+        notice.hide()?;
+        notice.set_position(position)?;
+        return notice.reload();
+    }
+    let mut config = crate::window_config(app, NOTICE_WINDOW).map_err(std::io::Error::other)?;
+    config.visible = false;
+    config.focus = false;
+    config.focusable = false;
+    config.width = width;
+    config.height = height;
+    config.min_width = None;
+    config.min_height = None;
+    config.center = false;
+    config.decorations = false;
+    config.shadow = false;
+    config.resizable = false;
+    config.maximizable = false;
+    config.minimizable = false;
+    config.always_on_top = true;
+    config.skip_taskbar = true;
+    config.transparent = true;
+    config.background_color = None;
+    WebviewWindowBuilder::from_config(app, &config)?.build()?.set_position(position)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub(crate) async fn companion_notice<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+    body: Option<String>,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let _turn = NOTICING.lock().await;
+    show_notice(&window, title, body, width, height).map_err(|error| error.to_string())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub(crate) fn companion_notice_text() -> Option<Notice> {
+    NOTICE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub(crate) fn companion_notice_ready<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+    window.show().map_err(|error| error.to_string())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub(crate) fn companion_notice_close<R: Runtime>(app: AppHandle<R>, expand: bool) {
+    close_notice(&app);
+    if expand {
+        let _ = app.emit_to(COMPANION_WINDOW, EXPAND_EVENT, ());
+    }
+}
+
+#[cfg(desktop)]
+fn close_notice<R: Runtime>(app: &AppHandle<R>) {
+    NOTICE.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(notice) = app.get_webview_window(NOTICE_WINDOW) {
+        let _ = notice.destroy();
+    }
+}
+
+#[cfg(desktop)]
 pub(crate) fn closed<R: Runtime>(app: &AppHandle<R>) {
+    close_notice(app);
     let _ = app.emit(SHOWN_EVENT, false);
 }
 
 #[cfg(target_os = "android")]
 pub(crate) fn attach<R: Runtime>(app: &AppHandle<R>, activity_id: i32) {
-    let Ok(config) = config(app) else {
+    let Ok(config) = crate::window_config(app, COMPANION_WINDOW) else {
         return;
     };
     let _ = WebviewWindowBuilder::from_config(app, &config).and_then(|builder| builder.activity_id(activity_id).build());

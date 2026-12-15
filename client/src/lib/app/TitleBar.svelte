@@ -102,21 +102,23 @@
   style={windowBackdrop.lookCss || undefined}
   class="pointer-events-auto fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface select-none {windowBackdrop.barClass} {desktop.fullBar
     ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)_minmax(max-content,1fr)]'
-    : 'grid-cols-2'}"
+    : 'grid-cols-[minmax(0,1fr)_max-content]'}"
 >
   <div style="padding-left: {CONTENT_INSET}" class="flex h-full min-w-0 items-center gap-2 overflow-hidden">
     <AppLogo size={18} companion={windowKind === "companion"} />
-    <span class="min-w-0 truncate text-body-md">{desktop.name ?? t("APP_NAME")}</span>
-    {#if can.routes}
-      <div class="flex shrink-0 items-center gap-1">
-        <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
-          <ArrowLeft />
-        </TooltipIconButton>
-        <TooltipIconButton label={t("FORWARD")} enabled={navigation.canGoForward} onclick={() => navigation.forward()} class="size-6">
-          <ArrowRight />
-        </TooltipIconButton>
+    <div class="flex h-full min-w-0 flex-1 flex-wrap-reverse content-end gap-x-2 overflow-hidden">
+      <span class="flex h-full items-center text-body-md whitespace-nowrap">{desktop.name ?? t("APP_NAME")}</span>
+      <div class="flex h-full items-center gap-1">
+        {#if can.routes}
+          <TooltipIconButton label={t("BACK")} enabled={navigation.canGoBack} onclick={() => navigation.back()} class="size-6">
+            <ArrowLeft />
+          </TooltipIconButton>
+          <TooltipIconButton label={t("FORWARD")} enabled={navigation.canGoForward} onclick={() => navigation.forward()} class="size-6">
+            <ArrowRight />
+          </TooltipIconButton>
+        {/if}
       </div>
-    {/if}
+    </div>
   </div>
 
   {#if desktop.fullBar}
@@ -178,6 +180,10 @@
             {:else}
               <Square size={13} />
             {/if}
+          </button>
+        {:else if can.collapse}
+          <button type="button" aria-label={t("WINDOW_MINIMIZE")} onclick={() => void companion.collapse()} class="{WINDOW_BUTTON_CLASS} hover:bg-hover">
+            <Minus size={16} />
           </button>
         {/if}
         <button type="button" aria-label={t("CLOSE")} onclick={() => void desktop.close()} class="{WINDOW_BUTTON_CLASS} hover:bg-red hover:text-on-red">

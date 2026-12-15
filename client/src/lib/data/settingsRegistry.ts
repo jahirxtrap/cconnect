@@ -40,6 +40,8 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "pane_bar", kind: "strings", fallback: "", backup: true },
   { key: "pane_menu", kind: "strings", fallback: "", backup: true },
   { key: "minimize_to_tray", kind: "boolean", fallback: false, backup: true },
+  { key: "companion_bar_side", kind: "string", fallback: "right", backup: true },
+  { key: "companion_scrollbars", kind: "boolean", fallback: false, backup: true },
   { key: "browser_adblock", kind: "boolean", fallback: true, backup: true },
   { key: "browser_adblock_lists", kind: "strings", fallback: "easylist,easyprivacy,ublock", backup: true },
   { key: "browser_adblock_allowed", kind: "strings", fallback: "", backup: true },

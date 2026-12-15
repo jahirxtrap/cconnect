@@ -16,10 +16,13 @@
   import DiscordIcon from "$lib/ui/DiscordIcon.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
+  import { COMPANION_ICON } from "$lib/platform/companion.svelte";
   import BrowserDialog from "./BrowserDialog.svelte";
+  import CompanionDialog from "./CompanionDialog.svelte";
   import DiscordDialog from "./DiscordDialog.svelte";
   import NotificationsDialog from "./NotificationsDialog.svelte";
   import { rowHint, type SettingsDialog } from "./settingsIndex";
+  import { companionStyled } from "./settingsValues";
   import ShortcutsDialog from "./ShortcutsDialog.svelte";
   import SpeechDialog from "./SpeechDialog.svelte";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
@@ -70,6 +73,9 @@
       {/snippet}
     </PreferenceRow>
   {/if}
+  {#if companionStyled()}
+    <PreferenceRow icon={COMPANION_ICON} title={t("COMPANION")} summary={rowHint("companion")} onclick={() => (dialog = "companion")} />
+  {/if}
   <PreferenceRow icon={Keyboard} title={t("SHORTCUTS")} summary={rowHint("shortcuts")} onclick={() => (dialog = "shortcuts")} />
   {#if deviceBrowsing}
     <PreferenceRow icon={Globe} title={t("BROWSER")} summary={rowHint("browser")} onclick={() => (dialog = "browser")} />
@@ -95,6 +101,8 @@
   <BrowserDialog onDismiss={() => (dialog = null)} />
 {:else if dialog === "discord"}
   <DiscordDialog onDismiss={() => (dialog = null)} />
+{:else if dialog === "companion"}
+  <CompanionDialog onDismiss={() => (dialog = null)} />
 {:else if dialog === "speech"}
   <SpeechDialog onDismiss={() => (dialog = null)} />
 {/if}

@@ -10,6 +10,8 @@ mod clipboard;
 mod companion;
 mod local_server;
 mod media;
+#[cfg(target_os = "macos")]
+mod minimize;
 mod oauth;
 #[cfg(desktop)]
 mod opened;
@@ -232,7 +234,7 @@ pub fn run() {
         builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(state_flags())
-                .with_denylist(&[screen::CROP_WINDOW])
+                .with_denylist(&[screen::CROP_WINDOW, companion::NOTICE_WINDOW])
                 .build(),
         );
         builder = builder.plugin(tauri_plugin_drag::init());
@@ -328,6 +330,16 @@ pub fn run() {
             media::media_close,
             #[cfg(desktop)]
             companion::companion_toggle,
+            #[cfg(desktop)]
+            companion::companion_collapse,
+            #[cfg(desktop)]
+            companion::companion_notice,
+            #[cfg(desktop)]
+            companion::companion_notice_text,
+            #[cfg(desktop)]
+            companion::companion_notice_ready,
+            #[cfg(desktop)]
+            companion::companion_notice_close,
             #[cfg(desktop)]
             screen::screen_capture,
             #[cfg(desktop)]

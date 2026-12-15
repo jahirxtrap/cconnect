@@ -22,6 +22,8 @@ import {
   appearanceValue,
   chatOpenModeValue,
   chatTerminalScreenValue,
+  companionBarValue,
+  companionStyled,
   chatBackgroundValue,
   chatLanguageValue,
   chatsValue,
@@ -86,6 +88,7 @@ export type SettingsDialog =
   | "chat_background"
   | "shortcuts"
   | "discord"
+  | "companion"
   | "browser"
   | "speech"
   | "generation"
@@ -137,6 +140,9 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "notifications", label: "NOTIFICATIONS", value: notificationsValue, section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "battery", label: "BATTERY_OPTIMIZATION", summary: "BATTERY_OPTIMIZATION_SUMMARY", available: () => androidBackground() !== null, section: "device", group: "SETTINGS_DEVICE" },
   { id: "tray", label: "MINIMIZE_TO_TRAY", summary: "MINIMIZE_TO_TRAY_SUMMARY", available: () => isDesktop, section: "device", group: "SETTINGS_DEVICE" },
+  { id: "companion", label: "COMPANION", summary: "COMPANION_SUMMARY", available: companionStyled, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },
+  { id: "companion_bar_side", label: "COMPANION_BAR", value: companionBarValue, available: companionStyled, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },
+  { id: "companion_scrollbars", label: "COMPANION_SCROLLBARS", summary: "COMPANION_SCROLLBARS_DESC", available: companionStyled, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },
   { id: "notify_interaction", label: "NOTIFY_INTERACTION", summary: "NOTIFY_INTERACTION_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "notify_task_done", label: "NOTIFY_TASK_DONE", summary: "NOTIFY_TASK_DONE_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "notify_battery", label: "NOTIFY_BATTERY", summary: "NOTIFY_BATTERY_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },

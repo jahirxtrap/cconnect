@@ -1,12 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { decodeBase64 } from "$lib/data/base64";
 import { uniqueName } from "$lib/data/pastedFile";
 import { theme } from "$lib/design/theme.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import { isDesktop, isMobile, isTauri } from "./index";
-
-export const CROP_WINDOW = "crop";
 
 const PNG = "image/png";
 
@@ -20,8 +17,6 @@ const android = window as unknown as AndroidHost;
 const webCapture = !isTauri && !isMobile && !!navigator.mediaDevices?.getDisplayMedia;
 
 export const screenCapture = isDesktop || !!android.AndroidScreen || webCapture;
-
-export const cropWindow = isTauri && getCurrentWindow().label === CROP_WINDOW;
 
 export interface CropArea {
   x: number;

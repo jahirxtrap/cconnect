@@ -385,20 +385,26 @@ html[data-theme="dark"] {
 
 html.scanning,
 html.scanning body,
+html.see-through,
+html.see-through body,
 html.browsing body,
 html.pdf-screen,
-html.pdf-screen body {
+html.pdf-screen body,
+html.collapsed,
+html.collapsed body {
   background: transparent;
 }
 
 html.scanning #app,
 html.pdf-screen #app,
-html.pdf-screen [data-layer="base"] {
+html.pdf-screen [data-layer="base"],
+html.collapsed body {
   visibility: hidden;
 }
 
 html.scanning .qr-overlay,
-html.pdf-screen .pdf-screen-root {
+html.pdf-screen .pdf-screen-root,
+html.collapsed .companion-bubble {
   visibility: visible;
 }
 
@@ -594,6 +600,15 @@ html.pdf-screen .pdf-screen-root {
   .scrollbar-thin::-webkit-scrollbar-thumb,
   :where([data-companion]) ::-webkit-scrollbar-thumb {
     border-width: 2px;
+  }
+
+  :where([data-companion][data-bare-scroll] *) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  :where([data-companion][data-bare-scroll]) ::-webkit-scrollbar {
+    width: 0;
   }
 }
 

@@ -15,6 +15,8 @@ import { packs } from "$lib/design/packs/registry.svelte";
 import { FONT_KINDS, type ThemeKind } from "$lib/design/packs/schema";
 import { theme } from "$lib/design/theme.svelte";
 import { i18n, LOCALES, localeName, plural, t } from "$lib/i18n/index.svelte";
+import { isMobile } from "$lib/platform";
+import { companion } from "$lib/platform/companion.svelte";
 import { AUTO_READ_ALWAYS, AUTO_READ_BACKGROUND, AUTO_READ_OFF } from "$lib/platform/speech.svelte";
 import { offeredPacks } from "$lib/screens/packs/packText";
 import { tabs } from "$lib/screens/chat/tabs.svelte";
@@ -66,6 +68,15 @@ const chosen = (options: SelectOption[], value: string): string =>
   options.find((option) => option.value === value)?.label ?? value;
 
 export const appearanceValue = (): string => chosen(appearanceOptions(), theme.mode);
+
+export const companionStyled = (): boolean => companion.supported && !isMobile;
+
+export const companionBarOptions = (): SelectOption[] => [
+  { value: "right", label: t("SIDE_RIGHT") },
+  { value: "left", label: t("SIDE_LEFT") },
+];
+
+export const companionBarValue = (): string => chosen(companionBarOptions(), settings.companionBarSide);
 
 export const chatOpenModeOptions = (): SelectOption[] => [
   { value: "interface", label: t("CHAT_OPEN_INTERFACE") },

@@ -57,6 +57,7 @@ class Desktop {
     const next = !this.alwaysOnTop;
     await (await this.#current()).setAlwaysOnTop(next);
     this.alwaysOnTop = next;
+    if (can.pinned) await companion.pin(next);
   }
 
   async systemMenu() {
@@ -104,6 +105,8 @@ class Desktop {
       };
       await measure();
       void current.onResized(measure);
+      this.alwaysOnTop = await current.isAlwaysOnTop();
+      if (can.pinned) await companion.pin(this.alwaysOnTop);
     }
 
     if (this.nativeCaption) {

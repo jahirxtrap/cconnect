@@ -12,6 +12,7 @@
   import { pageFind } from "$lib/app/pageFind.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import TitleBar from "$lib/app/TitleBar.svelte";
+  import CompanionBubble from "$lib/app/CompanionBubble.svelte";
   import ScreenCropper from "$lib/app/ScreenCropper.svelte";
   import { webCrop } from "$lib/platform/screenCapture.svelte";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
@@ -26,7 +27,8 @@
   import { listenOpenedLinks } from "$lib/platform/openedLinks";
   import { followSystemClipboard, listenNativeFiles } from "$lib/platform/pastedContent";
   import { isDesktop } from "$lib/platform";
-  import { can } from "$lib/platform/appWindow";
+  import { can, windowKind } from "$lib/platform/appWindow";
+  import { companion } from "$lib/platform/companion.svelte";
   import { desktop } from "$lib/platform/desktop.svelte";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { watchPresence } from "$lib/platform/discordPresence.svelte";
@@ -108,6 +110,12 @@
     }
   });
   void desktop.start();
+  if (can.collapse) {
+    void companion.listen((sessionId) => {
+      const tab = tabs.list.find((item) => item.sessionId === sessionId);
+      if (tab) panes.reveal(tab.id);
+    });
+  }
 
   useShortcut("tab.new", () => panes.newFocused());
   useShortcut("tab.close", () => panes.closeFocused());
@@ -175,6 +183,20 @@
   });
 
   $effect(() => {
+    document.documentElement.toggleAttribute("data-bare-scroll", windowKind === "companion" && !settings.companionScrollbars);
+  });
+
+  $effect(() => {
+    document.documentElement.classList.toggle("collapsed", !!companion.collapsed);
+  });
+
+  const rootSize = $derived(
+    companion.collapsed
+      ? `width: ${companion.collapsed.width}px; height: ${companion.collapsed.height}px`
+      : "height: calc(100% - var(--keyboard, 0px))",
+  );
+
+  $effect(() => {
     void backend.activeId;
     monitor.setActive(
       navigation.route === "/monitor" || panes.shows("monitor"),
@@ -200,10 +222,7 @@
   {#if desktop.titleBar}
     <TitleBar />
   {/if}
-  <div
-    class="safe-area bg-background text-on-background"
-    style="height: calc(100% - var(--keyboard, 0px))"
-  >
+  <div class="safe-area bg-background text-on-background" style={rootSize}>
     <div class="h-full {screenCovers ? "hidden" : ""}" inert={screenCovers}>
       <ChatScreen />
     </div>
@@ -213,6 +232,10 @@
   </div>
 
   <BatteryBorder />
+
+  {#if companion.docked}
+    <CompanionBubble />
+  {/if}
 
   {#if webCrop.source}
     <ScreenCropper source={webCrop.source} onPick={(area) => webCrop.pick(area)} class="z-100" />

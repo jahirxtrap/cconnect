@@ -1,6 +1,6 @@
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 
-const SHOWN_SECONDS = 6;
+export const NOTICE_SHOWN_MS = 6 * MILLIS_PER_SECOND;
 
 interface FloatOffer {
   id: number;
@@ -35,7 +35,7 @@ class FloatNotice {
   #show(text: string, undo: (() => unknown) | null) {
     this.#stop();
     this.current = { id: ++this.#next, text, undo };
-    this.#timer = setTimeout(() => this.dismiss(), SHOWN_SECONDS * MILLIS_PER_SECOND);
+    this.#timer = setTimeout(() => this.dismiss(), NOTICE_SHOWN_MS);
   }
 
   #stop() {

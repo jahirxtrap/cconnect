@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Pin from "@lucide/svelte/icons/pin";
   import SquarePen from "@lucide/svelte/icons/square-pen";
   import { t } from "$lib/i18n/index.svelte";
   import { can } from "$lib/platform/appWindow";
   import { companion, COMPANION_RETURN_ICON } from "$lib/platform/companion.svelte";
   import { desktop } from "$lib/platform/desktop.svelte";
+  import { isDesktop } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
   import AgentTabSwitcher from "$lib/screens/agents/AgentTabSwitcher.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -35,5 +37,15 @@
 {#if can.returns && !desktop.titleBar}
   <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain()}>
     <COMPANION_RETURN_ICON />
+  </TooltipIconButton>
+{/if}
+{#if can.pinned && isDesktop && !desktop.titleBar}
+  <TooltipIconButton
+    label={t("WINDOW_ALWAYS_ON_TOP")}
+    active={desktop.alwaysOnTop}
+    aria-pressed={desktop.alwaysOnTop}
+    onclick={() => void desktop.toggleAlwaysOnTop()}
+  >
+    <Pin />
   </TooltipIconButton>
 {/if}

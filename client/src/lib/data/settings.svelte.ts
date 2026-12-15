@@ -5,6 +5,8 @@ export type ChatOpenMode = "interface" | "terminal";
 
 export type ChatTerminalScreen = "fullscreen" | "classic";
 
+export type CompanionBarSide = "right" | "left";
+
 export interface VisibilityPrefs {
   simple: boolean | null;
   steps: boolean | null;
@@ -355,6 +357,20 @@ class Settings {
   }
   set minimizeToTray(value: boolean) {
     this.#write("minimize_to_tray", value);
+  }
+
+  get companionBarSide(): CompanionBarSide {
+    return this.#read<string>("companion_bar_side") === "left" ? "left" : "right";
+  }
+  set companionBarSide(value: CompanionBarSide) {
+    this.#write("companion_bar_side", value);
+  }
+
+  get companionScrollbars() {
+    return this.#read<boolean>("companion_scrollbars");
+  }
+  set companionScrollbars(value: boolean) {
+    this.#write("companion_scrollbars", value);
   }
 
   get speechAutoRead() {

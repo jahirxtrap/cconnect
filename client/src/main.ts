@@ -1,10 +1,11 @@
-import { mount } from "svelte";
+import { mount, type Component } from "svelte";
 import { theme } from "$lib/design/theme.svelte";
 import { i18n } from "$lib/i18n/index.svelte";
+import { CROP_WINDOW, NOTICE_WINDOW, windowLabel } from "$lib/platform/appWindow";
+import { isTauri } from "$lib/platform";
 import { polyfillFieldSizing } from "$lib/platform/fieldSizing";
 import { trackPressFeedback } from "$lib/platform/pressFeedback";
 import { registerServiceWorker, webApp } from "$lib/platform/pwa.svelte";
-import { cropWindow } from "$lib/platform/screenCapture.svelte";
 import { SECURE_KEYS, secureStore } from "$lib/platform/secureStorage";
 import { selectableRoot, selectContents } from "$lib/platform/selection";
 import "./app.css";
@@ -35,7 +36,15 @@ document.addEventListener("selectionchange", () => {
   if (!selectableRoot(selection.anchorNode)) selection.removeAllRanges();
 });
 
-if (cropWindow) theme.borrowAccent();
+const HELPERS: Record<string, () => Promise<{ default: Component }>> = {
+  [CROP_WINDOW]: () => import("$lib/app/CropWindow.svelte"),
+  [NOTICE_WINDOW]: () => import("$lib/app/CompanionNotice.svelte"),
+};
+
+const helper = isTauri ? HELPERS[windowLabel] : undefined;
+
+if (helper) theme.borrowAccent();
+document.documentElement.classList.toggle("see-through", !!helper);
 theme.paint();
 polyfillFieldSizing();
 trackPressFeedback();
@@ -43,6 +52,6 @@ registerServiceWorker();
 webApp.listen();
 
 await Promise.all([secureStore.load(SECURE_KEYS), i18n.load()]);
-const { default: Root } = await (cropWindow ? import("$lib/app/CropWindow.svelte") : import("./App.svelte"));
+const { default: Root } = await (helper ? helper() : import("./App.svelte"));
 
 export default mount(Root, { target: document.getElementById("app")! });
