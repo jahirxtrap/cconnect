@@ -16,6 +16,8 @@ _ATTRIBUTION = "attribution"
 _ATTRIBUTION_PARTS = ("commit", "pr")
 _LEGACY_ATTRIBUTION = "includeCoAuthoredBy"
 _ENV = "env"
+_COMPACT_WINDOW = "autoCompactWindow"
+_MODEL_SETTINGS = "modelSettings"
 _ESSENTIAL_VAR = "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"
 _TELEMETRY_VAR = "DISABLE_TELEMETRY"
 _DO_NOT_TRACK_VAR = "DO_NOT_TRACK"
@@ -68,6 +70,26 @@ def _attribute(data: dict, enabled: Optional[bool]) -> None:
         data[_ATTRIBUTION] = kept
     else:
         data.pop(_ATTRIBUTION, None)
+
+
+def _model_settings(data: dict) -> dict[str, dict]:
+    stored = data.get(_MODEL_SETTINGS)
+    return {model: entry for model, entry in stored.items() if isinstance(entry, dict)} if isinstance(stored, dict) else {}
+
+
+def _compact_everywhere(data: dict, size: Optional[int]) -> None:
+    """Sets the size every model compacts at, dropping the ones set for a single model."""
+    if size is None and _COMPACT_WINDOW not in data:
+        return
+    data.pop(_COMPACT_WINDOW, None)
+    if size is not None:
+        data[_COMPACT_WINDOW] = size
+    for model, entry in _model_settings(data).items():
+        entry.pop(_COMPACT_WINDOW, None)
+        if not entry:
+            del data[_MODEL_SETTINGS][model]
+    if data.get(_MODEL_SETTINGS) == {}:
+        del data[_MODEL_SETTINGS]
 
 
 def _env_of(data: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -191,12 +213,13 @@ SETTINGS: dict[str, CliSettingDef] = {
         description="Compact a conversation on its own when it fills the context window",
     ),
     "auto_compact_window": CliSettingDef(
-        json_key="autoCompactWindow",
+        json_key=_COMPACT_WINDOW,
         default=None,
         type=int,
-        description="Context size, in tokens, at which a conversation compacts; unset lets Claude Code pick per model, near 400K on 1M models",
+        description="Context size, in tokens, at which a conversation compacts on every model; unset lets Claude Code pick per model, near 400K on 1M models",
         minimum=100_000,
         maximum=1_000_000,
+        write=_compact_everywhere,
     ),
     "precompute_compact": CliSettingDef(
         json_key="precomputeCompactionEnabled",
@@ -319,12 +342,7 @@ def _valid(value: Any, expected: type) -> bool:
 
 
 def _model_windows(data: dict) -> dict[str, Any]:
-    per_model = data.get("modelSettings")
-    return {
-        model: entry.get("autoCompactWindow")
-        for model, entry in (per_model.items() if isinstance(per_model, dict) else [])
-        if isinstance(entry, dict) and "autoCompactWindow" in entry
-    }
+    return {model: entry.get(_COMPACT_WINDOW) for model, entry in _model_settings(data).items() if _COMPACT_WINDOW in entry}
 
 
 def model_windows() -> dict[str, Any]:
@@ -335,7 +353,7 @@ def model_windows() -> dict[str, Any]:
 def compact_basis() -> str:
     """The settings the CLI's auto-compact threshold follows, as one comparable string."""
     data = _read()
-    return json.dumps([data.get("autoCompactEnabled"), data.get("autoCompactWindow"), _model_windows(data)], sort_keys=True)
+    return json.dumps([data.get("autoCompactEnabled"), data.get(_COMPACT_WINDOW), _model_windows(data)], sort_keys=True)
 
 
 def _stored(key: str) -> Any:
