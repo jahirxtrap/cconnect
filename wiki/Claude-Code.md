@@ -50,13 +50,16 @@ Claude screen's header or in Settings.
 ### Model providers
 
 An account doesn't have to be a Claude login. A **provider** one points the CLI
-at an address of your own, anything answering the Anthropic API — a model running
-on your machine with [Ollama](https://ollama.com), or a gateway like
+at an address of your own, anything answering the Anthropic API or OpenAI's, which
+CConnect tells apart by itself — a model running on your machine with
+[Ollama](https://ollama.com), or a gateway like
 [OmniRoute](https://github.com/diegosouzapw/OmniRoute) standing in front of
 hundreds of them. Give it the address and, if it asks for one, a token, an API
-key or a header of your own; the models it serves become the list you pick from.
-Models that cannot call tools are left out, since Claude Code needs them for
-everything it does.
+key or a header of your own; the models it serves become the list you pick from,
+and the account keeps the one chats start with and how full the context gets
+before they compact. Models that cannot call tools are left out, since Claude
+Code needs them for everything it does. A provider's image models draw pictures
+in the chat.
 
 An account can also move between backends. Export it and you get a small zip
 holding its credentials and its own settings. Import it from the same dialog you

@@ -135,7 +135,8 @@ keyboard, scroll with the wheel, and the row under the picture gives Back, Home,
 Recents, Power and the volume keys. The menu rotates the device, installs an APK
 from the server's files or from this device, opens its logcat, turns the screen
 off and on, and disconnects a Wi‑Fi device or shuts an emulator down; the camera
-takes a screenshot. Emulators start from their row, and their menu duplicates
+takes a screenshot, saved in the `devices` folder of the locked project, or of the
+shared folder when none is locked. Emulators start from their row, and their menu duplicates
 one: a temporary copy is deleted when it shuts down, the other keeps its changes
 until you delete it. **Create emulator**, in the **+** menu, makes a new one from
 an Android version the server already has, from Google's catalog, which it

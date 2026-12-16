@@ -32,7 +32,14 @@ sees images as images and opens other files directly. Pasting works without
 clicking the box first: files and images become attachments, text goes into the
 message. **Capture screen** and **Crop screen**, in the **+** menu, attach what is
 on your screen, whole or the part you drag over; Android and the browser ask each
-time.
+time. Sharing text, a link or files from another Android app puts them in the
+chat, or in the Companion while its bubble is on.
+
+**Images** come from the model menu: with the image models of a provider
+account such as NanoGPT, describe a picture and pick its size, how many and,
+when the model takes one, an attached picture to start from. Each model shows
+its price per image, and the pictures land in the project's `generated-images`
+folder.
 
 **Rewind** takes a conversation back to an earlier point. Pick the moment,
 preview what would change on disk, and roll back the conversation alone or code
