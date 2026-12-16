@@ -8,7 +8,7 @@
   let origin: { x: number; y: number } | null = null;
   let dragged = false;
 
-  const press = (event: PointerEvent) => {
+  const press = (event: MouseEvent) => {
     if (event.button !== 0) return;
     origin = { x: event.screenX, y: event.screenY };
     dragged = false;
@@ -28,12 +28,14 @@
   };
 </script>
 
+<svelte:window onpointermove={move} />
+
 <button
   type="button"
   aria-label={t("WINDOW_RESTORE")}
   title={t("WINDOW_RESTORE")}
   onpointerdown={press}
-  onpointermove={move}
+  onmousedown={press}
   onclick={open}
   style="width: {BUBBLE_SIZE}px; height: {BUBBLE_SIZE}px"
   class="companion-bubble fixed top-0 right-0 z-100 cursor-pointer rounded-full"

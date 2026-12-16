@@ -1,6 +1,8 @@
+import { systemName } from "$lib/platform";
 import type { DeviceBounds } from "./deviceBrowser.svelte";
 import { browserCall } from "./deviceEngine";
 
+const PAGE_ON_TOP = systemName() === "linux";
 const SAMPLE = 24;
 const HANDLES = "[role=separator]";
 const SEE_THROUGH = "browsing";
@@ -33,7 +35,19 @@ const branchOf = (hit: Element, surface: Element): Element => {
   return node;
 };
 
-export const coverOf = (surface: HTMLElement, hole: DeviceBounds): DeviceBounds[] => {
+const painted = (node: Element) => {
+  const style = getComputedStyle(node);
+  return style.backgroundImage !== "none" || style.backgroundColor !== CLEAR;
+};
+
+const radiusOf = (node: Element) => parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0;
+
+export interface Cover extends DeviceBounds {
+  clear?: boolean;
+  radius?: number;
+}
+
+export const coverOf = (surface: HTMLElement, hole: DeviceBounds): Cover[] => {
   const layers = new Set<Element>();
   for (let y = hole.y + SAMPLE / 2; y < hole.y + hole.height; y += SAMPLE) {
     for (let x = hole.x + SAMPLE / 2; x < hole.x + hole.width; x += SAMPLE) {
@@ -47,7 +61,10 @@ export const coverOf = (surface: HTMLElement, hole: DeviceBounds): DeviceBounds[
       box.left < hole.x + hole.width && box.right > hole.x && box.top < hole.y + hole.height && box.bottom > hole.y;
     if (inside) layers.add(handle);
   }
-  return [...layers].map((layer) => rounded(layer.getBoundingClientRect()));
+  return [...layers].map((layer) => {
+    const face = painted(layer) ? layer : layer.firstElementChild;
+    return { ...rounded(layer.getBoundingClientRect()), clear: !face, radius: face ? radiusOf(face) : 0 };
+  });
 };
 
 const roundedHole = (hole: DeviceBounds, radius: number) => {
@@ -55,15 +72,10 @@ const roundedHole = (hole: DeviceBounds, radius: number) => {
   return `url("data:image/svg+xml,${encodeURIComponent(shape)}")`;
 };
 
-const painted = (node: HTMLElement) => {
-  const style = getComputedStyle(node);
-  return style.backgroundImage !== "none" || style.backgroundColor !== CLEAR;
-};
-
 export interface LayerShape {
   hole: DeviceBounds | null;
   radius: number;
-  cover: DeviceBounds[];
+  cover: Cover[];
 }
 
 const toBrowser = (shape: LayerShape) => browserCall<boolean>("browser_layer", { ...shape });
@@ -82,8 +94,8 @@ export class BrowserLayer {
     return this.#supported !== false;
   }
 
-  show(surface: HTMLElement, hole: DeviceBounds | null, cover: DeviceBounds[]) {
-    const radius = parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0;
+  show(surface: HTMLElement, hole: DeviceBounds | null, cover: Cover[]) {
+    const radius = radiusOf(surface);
     const sent = JSON.stringify([hole, radius, cover]);
     if (sent !== this.#sent) {
       this.#sent = sent;
@@ -91,7 +103,7 @@ export class BrowserLayer {
         .then((supported) => this.#answer(supported))
         .catch(() => this.#answer(false));
     }
-    if (this.#supported === false) return;
+    if (this.#supported === false || PAGE_ON_TOP) return;
     document.documentElement.classList.toggle(SEE_THROUGH, !!hole);
     const chain: HTMLElement[] = [];
     for (let node: HTMLElement | null = hole ? surface : null; node && node !== document.body; node = node.parentElement) {

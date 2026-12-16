@@ -1,7 +1,9 @@
 #[cfg(desktop)]
 use std::sync::{Mutex, PoisonError};
 #[cfg(desktop)]
-use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Size, WebviewWindow};
+use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+use tauri::{PhysicalSize, Size};
 use tauri::{AppHandle, Runtime, WebviewWindowBuilder};
 
 pub(crate) const COMPANION_WINDOW: &str = "companion";
@@ -27,11 +29,18 @@ const ICON: &[u8] = include_bytes!("../icons/companion.png");
 #[cfg(desktop)]
 static TOGGLING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
 #[cfg(desktop)]
-static EXPANDED: Mutex<Option<LogicalSize<f64>>> = Mutex::new(None);
+static FOLDED: Mutex<Option<Folded>> = Mutex::new(None);
 #[cfg(desktop)]
 static NOTICING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
 #[cfg(desktop)]
 static NOTICE: Mutex<Option<Notice>> = Mutex::new(None);
+
+#[cfg(desktop)]
+#[derive(Clone, Copy)]
+struct Folded {
+    size: LogicalSize<f64>,
+    side: i32,
+}
 
 #[cfg(desktop)]
 #[derive(Clone, serde::Serialize)]
@@ -115,24 +124,26 @@ fn client_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(i32, i
 #[cfg(desktop)]
 fn collapse<R: Runtime>(window: &WebviewWindow<R>, diameter: f64) -> tauri::Result<()> {
     let scale = window.scale_factor()?;
+    let side = (diameter * scale).round() as i32;
+    let size = window.inner_size()?.to_logical(scale);
+    *FOLDED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Folded { size, side });
+    fold(window, side)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn fold<R: Runtime>(window: &WebviewWindow<R>, side: i32) -> tauri::Result<()> {
     let (right, top) = client_corner(window)?;
-    *EXPANDED.lock().unwrap_or_else(PoisonError::into_inner) = Some(window.inner_size()?.to_logical(scale));
-    let side = (diameter * scale).round() as u32;
     window.set_shadow(false)?;
     window.set_resizable(false)?;
     window.set_min_size(None::<Size>)?;
     #[cfg(target_os = "macos")]
     window.set_decorations(false)?;
-    window.set_size(PhysicalSize::new(side, side))?;
-    window.set_position(PhysicalPosition::new(right - side as i32, top))
+    window.set_size(PhysicalSize::new(side as u32, side as u32))?;
+    window.set_position(PhysicalPosition::new(right - side, top))
 }
 
-#[cfg(desktop)]
-fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    let Some(size) = EXPANDED.lock().unwrap_or_else(PoisonError::into_inner).take() else {
-        return Ok(());
-    };
-    let (right, top) = client_corner(window)?;
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn unfold<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     window.set_decorations(true)?;
     #[cfg(target_os = "macos")]
@@ -140,7 +151,45 @@ fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     window.set_resizable(true)?;
     window.set_shadow(true)?;
     window.set_min_size(Some(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT)))?;
-    window.set_size(size)?;
+    window.set_size(size)
+}
+
+/// Shows only the circle, without moving or resizing the window.
+#[cfg(target_os = "linux")]
+fn fold<R: Runtime>(window: &WebviewWindow<R>, side: i32) -> tauri::Result<()> {
+    window.set_resizable(false)?;
+    cut(window, Some(side))
+}
+
+#[cfg(target_os = "linux")]
+fn unfold<R: Runtime>(window: &WebviewWindow<R>, _size: LogicalSize<f64>) -> tauri::Result<()> {
+    cut(window, None)?;
+    window.set_resizable(true)
+}
+
+#[cfg(target_os = "linux")]
+fn cut<R: Runtime>(window: &WebviewWindow<R>, side: Option<i32>) -> tauri::Result<()> {
+    use gtk::prelude::WidgetExt;
+
+    let (frame, content) = (window.gtk_window()?, window.default_vbox()?);
+    let circle = side.map(|side| {
+        let side = side / frame.scale_factor();
+        let area = content.allocation();
+        crate::region::rounded(area.x() + area.width() - side, area.y(), side, side, side / 2)
+    });
+    frame.shape_combine_region(circle.as_ref());
+    frame.input_shape_combine_region(circle.as_ref());
+    frame.queue_draw();
+    Ok(())
+}
+
+#[cfg(desktop)]
+fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    let Some(Folded { size, .. }) = FOLDED.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+        return Ok(());
+    };
+    let (right, top) = client_corner(window)?;
+    unfold(window, size)?;
     let inner = window.inner_size()?;
     let (outer_at, inner_at) = (window.outer_position()?, window.inner_position()?);
     let (dx, dy) = (inner_at.x - outer_at.x, inner_at.y - outer_at.y);
@@ -159,7 +208,10 @@ fn expand_restored<R: Runtime>(window: &WebviewWindow<R>, fallback: LogicalSize<
     if restored.width.ceil() >= MIN_WIDTH {
         return Ok(());
     }
-    EXPANDED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(fallback);
+    FOLDED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert(Folded { size: fallback, side: 0 });
     expand(window)
 }
 
@@ -177,17 +229,17 @@ fn collapse_on_minimize<R: Runtime>(window: &WebviewWindow<R>) {
 #[cfg(desktop)]
 fn notice_spot<R: Runtime>(circle: &WebviewWindow<R>, width: f64, height: f64) -> tauri::Result<(PhysicalPosition<i32>, bool)> {
     let scale = circle.scale_factor()?;
-    let at = circle.inner_position()?;
-    let side = circle.inner_size()?.width as i32;
+    let (right, top) = client_corner(circle)?;
+    let side = FOLDED.lock().unwrap_or_else(PoisonError::into_inner).map_or(0, |folded| folded.side);
     let (width, height) = ((width * scale).round() as i32, (height * scale).round() as i32);
-    let mut y = at.y + (side - height) / 2;
+    let mut y = top + (side - height) / 2;
     let mut left = true;
     if let Some(monitor) = circle.current_monitor()? {
         let area = monitor.work_area();
-        left = at.x + side / 2 > area.position.x + area.size.width as i32 / 2;
+        left = right - side / 2 > area.position.x + area.size.width as i32 / 2;
         y = y.min(area.position.y + area.size.height as i32 - height).max(area.position.y);
     }
-    Ok((PhysicalPosition::new(if left { at.x - width } else { at.x + side }, y), left))
+    Ok((PhysicalPosition::new(if left { right - side - width } else { right }, y), left))
 }
 
 #[cfg(desktop)]
@@ -232,6 +284,20 @@ pub(crate) async fn companion_notice<R: Runtime>(
 ) -> Result<(), String> {
     let _turn = NOTICING.lock().await;
     show_notice(&window, title, body, width, height).map_err(|error| error.to_string())
+}
+
+/// Whether the system lets the app place its windows, which Wayland does not.
+#[cfg(desktop)]
+#[tauri::command]
+pub(crate) fn companion_places() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::DisplayExtManual;
+
+        gtk::gdk::Display::default().is_some_and(|display| !display.backend().is_wayland())
+    }
+    #[cfg(not(target_os = "linux"))]
+    true
 }
 
 #[cfg(desktop)]

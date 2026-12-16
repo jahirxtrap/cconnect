@@ -60,6 +60,7 @@ class Companion {
   unread = $state.raw<CompanionNotice | null>(null);
 
   #reveal: ((sessionId: string) => void) | null = null;
+  #places = true;
 
   readonly supported = can.services && (isDesktop || !!bubble?.available() || !!picture);
 
@@ -86,6 +87,7 @@ class Companion {
       import("@tauri-apps/api/webviewWindow"),
     ]);
     void listen<boolean>(SHOWN_EVENT, (event) => this.#set(event.payload));
+    void this.#askPlaces();
     this.shown = (await WebviewWindow.getByLabel(COMPANION_WINDOW)) !== null;
     if (open && !this.shown) await this.#toggle(false);
   }
@@ -138,12 +140,13 @@ class Companion {
     void listen<CompanionNotice>(NOTICE_EVENT, (event) => void this.#receive(event.payload));
     void listen(EXPAND_EVENT, () => void this.expand());
     void listen(COLLAPSE_EVENT, () => void this.collapse());
+    void this.#askPlaces();
   }
 
   takes(notice: CompanionNotice): boolean {
     if (!isDesktop || !this.shown || !store.get(DOCKED_KEY, false)) return false;
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo(COMPANION_WINDOW, NOTICE_EVENT, notice));
-    return this.#pinned;
+    return this.#floats;
   }
 
   hideNotice() {
@@ -152,6 +155,15 @@ class Companion {
 
   get #pinned() {
     return store.get(PINNED_KEY, true);
+  }
+
+  get #floats() {
+    return this.#pinned && this.#places;
+  }
+
+  async #askPlaces() {
+    const { invoke } = await import("@tauri-apps/api/core");
+    this.#places = await invoke<boolean>("companion_places");
   }
 
   async #raise(label: string, then?: string) {
@@ -172,7 +184,7 @@ class Companion {
   async #receive(notice: CompanionNotice) {
     if (!this.docked) return;
     this.unread = notice;
-    if (!this.#pinned) return;
+    if (!this.#floats) return;
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("companion_notice", { title: notice.title, body: notice.body, ...NOTICE_SIZE });
   }

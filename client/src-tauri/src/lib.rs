@@ -18,6 +18,8 @@ mod opened;
 mod ports;
 mod presence;
 mod preview;
+#[cfg(target_os = "linux")]
+mod region;
 #[cfg(desktop)]
 mod screen;
 mod secret;
@@ -334,6 +336,8 @@ pub fn run() {
             companion::companion_collapse,
             #[cfg(desktop)]
             companion::companion_notice,
+            #[cfg(desktop)]
+            companion::companion_places,
             #[cfg(desktop)]
             companion::companion_notice_text,
             #[cfg(desktop)]

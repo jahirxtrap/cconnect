@@ -1,13 +1,35 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tauri::{AppHandle, Manager, Runtime, Webview};
 
+use crate::browser::Area;
 use crate::shield::{RuleList, Shield};
 
 const RULES_DIR: &str = "rules";
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+static SHAPE: Mutex<Shape> = Mutex::new(Shape::SQUARE);
+
+#[derive(Clone)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub struct Shape {
+    pub hole: Area,
+    pub radius: f64,
+    pub cover: Vec<Area>,
+}
+
+impl Shape {
+    const SQUARE: Self = Self {
+        hole: Area { x: 0.0, y: 0.0, width: 0.0, height: 0.0, radius: 0.0, clear: false },
+        radius: 0.0,
+        cover: Vec::new(),
+    };
+
+    fn current() -> Self {
+        SHAPE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
 
 fn current(generation: u64) -> bool {
     GENERATION.load(Ordering::SeqCst) == generation
@@ -37,6 +59,17 @@ pub fn guard_all<R: Runtime>(app: &AppHandle<R>) {
         let _ = tab.with_webview(move |platform| platform::apply(platform, &dir, &lists, generation));
     }
     let _ = app.run_on_main_thread(move || platform::prepare(&dir, &lists));
+}
+
+pub fn round<R: Runtime>(webview: &Webview<R>) {
+    let _ = webview.with_webview(platform::round);
+}
+
+pub fn reshape<R: Runtime>(app: &AppHandle<R>, shape: Shape) {
+    *SHAPE.lock().unwrap_or_else(PoisonError::into_inner) = shape;
+    for tab in crate::browser::tabs_of(app) {
+        let _ = tab.with_webview(platform::reshape);
+    }
 }
 
 pub fn agent<R: Runtime>(webview: &Webview<R>, agent: Option<String>) {
@@ -75,7 +108,7 @@ mod platform {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::MainThreadMarker;
+    use objc2::{msg_send, MainThreadMarker};
     use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSBitmapImageRepPropertyKey, NSImage};
     use objc2_foundation::{
         ns_string, NSArray, NSDictionary, NSError, NSObject, NSObjectNSKeyValueCoding, NSString, NSURL, NSUUID,
@@ -87,7 +120,7 @@ mod platform {
     use tauri::webview::PlatformWebview;
     use tauri::Url;
 
-    use super::{current, related};
+    use super::{current, related, Shape};
     use crate::browser::{Proxy, PROFILE_STORE};
     use crate::shield::{ours, RuleList};
 
@@ -170,6 +203,25 @@ mod platform {
             let store = WKWebsiteDataStore::dataStoreForIdentifier(&NSUUID::from_bytes(PROFILE_STORE), mtm);
             store.setValue_forKey(Some(&configs), ns_string!("proxyConfigurations"));
         }
+    }
+
+    pub fn round(platform: PlatformWebview) {
+        let Some(view) = (unsafe { Retained::retain(platform.inner().cast::<WKWebView>()) }) else {
+            return;
+        };
+        let radius = Shape::current().radius;
+        unsafe {
+            let _: () = msg_send![&*view, setWantsLayer: true];
+            let layer: Option<Retained<AnyObject>> = msg_send![&*view, layer];
+            if let Some(layer) = layer {
+                let _: () = msg_send![&*layer, setCornerRadius: radius];
+                let _: () = msg_send![&*layer, setMasksToBounds: true];
+            }
+        }
+    }
+
+    pub fn reshape(platform: PlatformWebview) {
+        round(platform);
     }
 
     pub fn agent(platform: PlatformWebview, agent: Option<&str>) {
@@ -323,6 +375,7 @@ mod platform {
     use std::ffi::{c_void, CStr, CString};
     use std::ptr;
 
+    use gtk::prelude::{Cast, ContainerExt, GdkContextExt, WidgetExt};
     use tauri::webview::PlatformWebview;
     use webkit2gtk::gio::ffi::GAsyncResult;
     use webkit2gtk::glib::gobject_ffi::GObject;
@@ -337,8 +390,12 @@ mod platform {
     };
     use webkit2gtk_sys as sys;
 
-    use super::{current, related};
+    use super::{current, related, Shape};
+    use crate::region::{cut, rounded};
     use crate::shield::{ours, RuleList};
+
+    const PAGE: &str = "page";
+    const PAGES: &str = "pages";
 
     struct Pending {
         store: Object,
@@ -475,6 +532,53 @@ mod platform {
                 pruning.cast(),
             )
         };
+    }
+
+    fn draw_shaped(layer: &gtk::Fixed, context: &cairo::Context) -> Result<(), cairo::Error> {
+        let Shape { radius, cover, .. } = Shape::current();
+        let origin = layer.allocation();
+        for view in layer.children() {
+            context.save()?;
+            if view.widget_name() == PAGE {
+                let area = view.allocation();
+                let (x, y) = (area.x() - origin.x(), area.y() - origin.y());
+                let page = rounded(x, y, area.width(), area.height(), radius.round() as i32);
+                cut(&page, cover.iter().filter(|area| !area.clear), (0.0, 0.0));
+                context.add_region(&page);
+                context.clip();
+            }
+            layer.propagate_draw(&view, context);
+            context.restore()?;
+        }
+        Ok(())
+    }
+
+    pub fn round(platform: PlatformWebview) {
+        let view = platform.inner();
+        view.set_widget_name(PAGE);
+        let Some(layer) = view.parent().and_then(|parent| parent.downcast::<gtk::Fixed>().ok()) else {
+            return;
+        };
+        if layer.widget_name() == PAGES {
+            return;
+        }
+        layer.set_widget_name(PAGES);
+        layer.connect_draw(|layer, context| match draw_shaped(layer, context) {
+            Ok(()) => glib::Propagation::Stop,
+            Err(_) => glib::Propagation::Proceed,
+        });
+    }
+
+    pub fn reshape(platform: PlatformWebview) {
+        let view = platform.inner();
+        let Shape { hole, cover, .. } = Shape::current();
+        let reachable = (!cover.is_empty()).then(|| {
+            let page = rounded(0, 0, hole.width.round() as i32, hole.height.round() as i32, 0);
+            cut(&page, cover.iter(), (hole.x, hole.y));
+            page
+        });
+        view.input_shape_combine_region(reachable.as_ref());
+        view.queue_draw();
     }
 
     pub fn agent(platform: PlatformWebview, agent: Option<&str>) {

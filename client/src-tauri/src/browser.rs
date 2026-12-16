@@ -535,12 +535,16 @@ fn see_through<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[derive(Clone, Copy, serde::Deserialize)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub struct Area {
     pub(crate) x: f64,
     pub(crate) y: f64,
     pub(crate) width: f64,
     pub(crate) height: f64,
+    #[serde(default)]
+    pub(crate) radius: f64,
+    #[serde(default)]
+    pub(crate) clear: bool,
 }
 
 #[cfg(windows)]
@@ -692,7 +696,10 @@ pub async fn browser_open<R: Runtime>(
     #[cfg(target_os = "linux")]
     crate::webkit::route(&webview, &proxy);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    crate::webkit::guard(&webview);
+    {
+        crate::webkit::round(&webview);
+        crate::webkit::guard(&webview);
+    }
     Ok(())
 }
 
@@ -992,8 +999,10 @@ pub async fn browser_layer<R: Runtime>(
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, hole, radius, cover);
-        Ok(false)
+        if let Some(hole) = hole {
+            crate::webkit::reshape(&app, crate::webkit::Shape { hole, radius: radius.unwrap_or(0.0), cover });
+        }
+        Ok(cfg!(target_os = "linux"))
     }
 }
 
