@@ -19,7 +19,7 @@ import {
 import { judgeKey } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { list } from "$lib/data/wire";
-import type { Profile } from "./backend.svelte";
+import { lockedProjectOf, type Profile } from "./backend.svelte";
 import { createHttp, outcomeOf, type HttpResult, type Outcome } from "./http";
 
 type Wire = Record<string, unknown>;
@@ -53,6 +53,7 @@ const enginesOf = (data: Wire) => list(data, "engines").map(toDatabaseEngine);
 
 export const createDatabasesApi = (profile: () => Profile) => {
   const client = createHttp(profile, () => securityKeys.headersFor(profile()));
+  const exported = (scope: DatabaseScope) => ({ database: scope.database, project: lockedProjectOf(profile()) });
   const keyed = (key: string) => createHttp(profile, () => securityKeys.headers(key));
   const base = (id: string) => `/databases/${segment(id)}`;
   const database = (scope: DatabaseScope) => scope.database ?? undefined;
@@ -172,21 +173,21 @@ export const createDatabasesApi = (profile: () => Profile) => {
 
     async exportTable(scope: DatabaseScope, table: TableQuery, format: ExportFormat) {
       return outcome(
-        await client.call<Wire>("POST", `${base(scope.connection)}/export`, undefined, { ...table, database: scope.database, format }),
+        await client.call<Wire>("POST", `${base(scope.connection)}/export`, undefined, { ...table, ...exported(scope), format }),
         pathOf,
       );
     },
 
     async exportQuery(scope: DatabaseScope, sql: string) {
       return outcome(
-        await client.call<Wire>("POST", `${base(scope.connection)}/export/query`, undefined, { database: scope.database, sql }),
+        await client.call<Wire>("POST", `${base(scope.connection)}/export/query`, undefined, { ...exported(scope), sql }),
         pathOf,
       );
     },
 
     async exportDump(scope: DatabaseScope, schema: string | null) {
       return outcome(
-        await client.call<Wire>("POST", `${base(scope.connection)}/export/dump`, undefined, { database: scope.database, schema }),
+        await client.call<Wire>("POST", `${base(scope.connection)}/export/dump`, undefined, { ...exported(scope), schema }),
         pathOf,
       );
     },

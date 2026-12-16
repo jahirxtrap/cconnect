@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from core.access import key_matches
 from core.responses import api_response
-from services import database_data, database_engines, databases
+from services import database_data, database_engines, databases, shared
 
 router = APIRouter(tags=["Databases"])
 
@@ -82,11 +82,19 @@ class RowKey(TableRef):
     key: dict[str, Any]
 
 
-class TableExport(Browse):
+class Exported(BaseModel):
+    project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
+
+
+class TableExport(Browse, Exported):
     format: Literal[database_data.CSV, database_data.SQL] = database_data.CSV
 
 
-class SchemaExport(Scoped):
+class QueryExport(Statement, Exported):
+    pass
+
+
+class SchemaExport(Scoped, Exported):
     schema_name: Optional[str] = Field(None, alias="schema")
 
 
@@ -233,17 +241,22 @@ async def export_table(connection_id: str, body: TableExport, x_security_key: st
         connection_id, x_security_key,
         lambda: {"path": database_data.export_table(
             databases.Scope(connection_id, body.database), body.schema_name, body.name, body.sort, body.descending, body.where, body.format,
+            body.project,
         )},
     )
 
 
 @router.post("/databases/{connection_id}/export/query")
-async def export_query(connection_id: str, body: Statement, x_security_key: str = Header("")):
-    return await _reading(connection_id, x_security_key, lambda: {"path": database_data.export_query(databases.Scope(connection_id, body.database), body.sql)})
+async def export_query(connection_id: str, body: QueryExport, x_security_key: str = Header("")):
+    return await _reading(
+        connection_id, x_security_key,
+        lambda: {"path": database_data.export_query(databases.Scope(connection_id, body.database), body.sql, body.project)},
+    )
 
 
 @router.post("/databases/{connection_id}/export/dump")
 async def export_dump(connection_id: str, body: SchemaExport, x_security_key: str = Header("")):
     return await _reading(
-        connection_id, x_security_key, lambda: {"path": database_data.export_dump(databases.Scope(connection_id, body.database), body.schema_name)},
+        connection_id, x_security_key,
+        lambda: {"path": database_data.export_dump(databases.Scope(connection_id, body.database), body.schema_name, project=body.project)},
     )

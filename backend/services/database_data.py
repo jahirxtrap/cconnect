@@ -35,7 +35,6 @@ EXPORT_SECONDS = 900
 BINARY_PREVIEW = 32
 SAFE_INTEGER = 2**53
 SHORT_TEXT = 255
-EXPORTS_FOLDER = "databases"
 CSV = "csv"
 SQL = "sql"
 TABLE_FORMATS = (CSV, SQL)
@@ -676,8 +675,8 @@ def delete_row(scope: databases.Scope, schema: Optional[str], name: str, key: di
         _one(connection.execute(delete(reflected).where(_keyed(reflected, key))))
 
 
-def _export_file(entry: dict, base: str, extension: str, folder: Optional[Path] = None) -> Path:
-    folder = folder or shared.project_dir("") / EXPORTS_FOLDER / shared.file_safe(entry["id"])
+def _export_file(entry: dict, base: str, extension: str, project: str) -> Path:
+    folder = shared.project_dir(project) / shared.DATABASES_FOLDER
     return shared.dated_file(folder, shared.file_safe(base) or shared.file_safe(entry["id"]), extension)
 
 
@@ -853,12 +852,12 @@ def export_dump(
     sort: Optional[str] = None,
     descending: bool = False,
     where: str = "",
-    folder: Optional[Path] = None,
+    project: str = "",
 ) -> str:
     engine, entry = databases.engine_for(scope)
     item = database_engines.spec_of(entry)
     places = _dump_schemas(scope, schema, name)
-    target = _export_file(entry, name or schema or scope.database or entry["name"], SQL, folder)
+    target = _export_file(entry, name or schema or scope.database or entry["name"], SQL, project)
     with _reading(scope, EXPORT_SECONDS) as connection, target.open("w", encoding="utf-8", newline="\n") as handle:
         for place in places:
             tables, views = _catalog(connection, scope, place)
@@ -893,14 +892,14 @@ def export_table(
     descending: bool,
     where: str,
     format: str,
-    folder: Optional[Path] = None,
+    project: str = "",
 ) -> str:
     if format not in TABLE_FORMATS:
         raise databases.DatabaseError(INVALID, format)
     if format == SQL:
-        return export_dump(scope, schema, name, sort, descending, where, folder)
+        return export_dump(scope, schema, name, sort, descending, where, project)
     entry = databases.require(scope.connection)
-    target = _export_file(entry, name, CSV, folder)
+    target = _export_file(entry, name, CSV, project)
     with _reading(scope, EXPORT_SECONDS) as connection:
         reflected = _reflect(scope, connection, schema, name)
         selected = _ordered(_filtered(scope, reflected, where), reflected, sort, descending)
@@ -909,13 +908,13 @@ def export_table(
     return shared.relative(target)
 
 
-def export_query(scope: databases.Scope, sql: str, folder: Optional[Path] = None) -> str:
+def export_query(scope: databases.Scope, sql: str, project: str = "") -> str:
     entry = databases.require(scope.connection)
     dialect = _dialect(scope)
     parts = statements(sql, dialect)
     if len(parts) != 1 or not reads(parts[0], dialect):
         raise databases.DatabaseError(INVALID)
-    target = _export_file(entry, scope.database or entry["name"], CSV, folder)
+    target = _export_file(entry, scope.database or entry["name"], CSV, project)
     with _reading(scope, EXPORT_SECONDS) as connection:
         result = connection.execution_options(stream_results=True).exec_driver_sql(parts[0], execution_options=NO_PARAMETERS)
         if not result.returns_rows:

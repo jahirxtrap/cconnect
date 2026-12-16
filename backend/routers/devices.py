@@ -44,7 +44,7 @@ class CopyRequest(BaseModel):
 
 
 class ScreenshotRequest(BaseModel):
-    project: str = Field("", pattern=r"^[A-Za-z0-9-]*$", max_length=255)
+    project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
 
 
 class PackageRequest(BaseModel):

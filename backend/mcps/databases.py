@@ -6,8 +6,8 @@ from typing import Any, Callable, Optional
 
 from mcps import SERVER
 from mcps.definition import Definition, reply
-from mcps.shared_files import listing
-from services import database_data, database_engines, databases, sessions, shared
+from mcps.shared_files import written
+from services import database_data, database_engines, databases, sessions
 
 CAPABILITY = "databases"
 GROUP = "databases"
@@ -105,7 +105,7 @@ DB_EXECUTE = Definition(
 
 def _files(args: dict, result: str, project_key: str) -> list[dict]:
     match = EXPORTED.search(result or "") if args.get("action") == EXPORT else None
-    return listing({"paths": [match.group(1)]}, project_key) if match else []
+    return [written(match.group(1), project_key)] if match else []
 
 
 DB_MANAGE = Definition(
@@ -115,8 +115,8 @@ DB_MANAGE = Definition(
     " a connection and update changes the fields given; remove deletes the connection, never the database; test"
     " connects without saving. install and uninstall put an engine's driver on the server or take it off. open"
     " opens a SQLite or DuckDB file as a connection for this session. export writes a table or a query to the"
-    " shared folder as CSV, or a table, a schema or the whole database as SQL with its structure and rows, and"
-    " shows the file to the user.",
+    " databases folder of the chat's project in the shared folder as CSV, or a table, a schema or the whole database"
+    " as SQL with its structure and rows, and shows the file to the user.",
     {
         "type": "object",
         "properties": {
@@ -537,17 +537,17 @@ def _tested(found: dict) -> str:
     return f"Connected, server {found['server']}." if found.get("server") else "Connected."
 
 
-def _export_file(args: dict, folder: Path) -> str:
+def _export_file(args: dict, project: str) -> str:
     scope = _scope(args)
     if args.get("sql"):
-        written = database_data.export_query(scope, args["sql"], folder)
+        path = database_data.export_query(scope, args["sql"], project)
     elif args.get("table"):
-        written = database_data.export_table(
-            scope, args.get("schema") or None, args["table"], None, False, "", args.get("format") or database_data.CSV, folder,
+        path = database_data.export_table(
+            scope, args.get("schema") or None, args["table"], None, False, "", args.get("format") or database_data.CSV, project,
         )
     else:
-        written = database_data.export_dump(scope, args.get("schema") or None, folder=folder)
-    return Path(written).name
+        path = database_data.export_dump(scope, args.get("schema") or None, project=project)
+    return Path(path).relative_to(project).as_posix() if project else path
 
 
 def make_tools(context: dict) -> list:
@@ -570,10 +570,10 @@ def make_tools(context: dict) -> list:
     async def export(args: dict) -> dict:
         key = project_key()
         try:
-            name = await asyncio.to_thread(_export_file, args, shared.project_dir(key))
+            name = await asyncio.to_thread(_export_file, args, key)
         except FAILURES as exc:
             return reply(_failure(exc))
-        delivered = listing({"paths": [name]}, key)
+        delivered = [written(name, key)]
         if emit is not None:
             await emit({"type": "shared", "files": delivered})
         return reply(f"Wrote {name} and showed it to the user: {delivered[0]['url']}")

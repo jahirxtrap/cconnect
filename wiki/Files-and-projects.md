@@ -96,7 +96,8 @@ Every row of the tree has a menu, held down, right-clicked or from its ⋮. A
 database or a schema exports as SQL in the database's own dialect. A table
 exports the same way, with its filter and order, or to CSV, and **Query in
 console** opens the console with its `SELECT` written. A query exports to CSV
-from the console. The file lands in the shared folder and downloads like any
+from the console. The file lands in the `databases` folder of the locked
+project, or of the shared folder when none is locked, and downloads like any
 other. Triggers, functions and permissions stay out of a dump.
 
 A database file opens the same tree in the preview of the shared folder and of

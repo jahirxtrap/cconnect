@@ -67,6 +67,11 @@ def _link(project_key: str, filename: str) -> str:
     return f"{SHARED_SCHEME}{segment}/{quote(filename)}"
 
 
+def written(relative: str, project_key: str) -> dict:
+    """A file the server wrote in the project's shared folder, as one entry of the shared files block."""
+    return {"name": Path(relative).name, "url": _link(project_key, relative)}
+
+
 def listing(args: dict, project_key: str) -> list[dict]:
     """The files a call hands over, read from its arguments alone."""
     wanted = [str(item) for item in (args.get("paths") or []) if str(item).strip()]

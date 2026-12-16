@@ -15,6 +15,7 @@ import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
 import FolderUp from "@lucide/svelte/icons/folder-up";
 import Package from "@lucide/svelte/icons/package";
 import { fileKindOf, type FileKind } from "$lib/data/previewKind";
+import FolderDatabasesIcon from "./FolderDatabasesIcon.svelte";
 import FolderDevicesIcon from "./FolderDevicesIcon.svelte";
 import FolderImagesIcon from "./FolderImagesIcon.svelte";
 import type { IconSource } from "./icons";
@@ -71,7 +72,7 @@ export const projectIcon = (path: string, isDir: boolean, isRepo: boolean): Icon
   return path.split("/").pop() === GIT_DIR ? FolderGit : Folder;
 };
 
-const ROLE_ICONS: Record<string, IconSource> = { devices: FolderDevicesIcon, images: FolderImagesIcon };
+const ROLE_ICONS: Record<string, IconSource> = { databases: FolderDatabasesIcon, devices: FolderDevicesIcon, images: FolderImagesIcon };
 
 export const entryIcon = (
   path: string,
