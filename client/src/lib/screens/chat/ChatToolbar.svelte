@@ -156,9 +156,11 @@
 {/snippet}
 
 <div class="flex h-full min-w-0 flex-1 items-stretch {TOOLBAR_GAP_CLASS}">
-<ToolbarToggle label={t("QUICK_CHAT")} pressed={quickChatActive} onclick={onQuickChat}>
-  <QUICK_CHAT_ICON size={CHIP_ICON_SIZE} class="text-accent" />
-</ToolbarToggle>
+{#if can.quickChat}
+  <ToolbarToggle label={t("QUICK_CHAT")} pressed={quickChatActive} onclick={onQuickChat}>
+    <QUICK_CHAT_ICON size={CHIP_ICON_SIZE} class="text-accent" />
+  </ToolbarToggle>
+{/if}
 
 <div
   use:hscrollbar={{ wheel: true }}

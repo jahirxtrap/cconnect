@@ -4,24 +4,19 @@ import { chatListFor, onSessionForgotten } from "$lib/data/chatList.svelte";
 import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
 import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { restoredTabs } from "$lib/data/restoredTabs";
-import { backend } from "$lib/services/backend.svelte";
+import { backend, type EnvironmentProfile } from "$lib/services/backend.svelte";
 import { holdChat, releaseChat, releaseMissing, type HeldChat } from "./heldChats.svelte";
-import type { ChatOverrides, ChatState } from "./state.svelte";
+import type { ChatLink, ChatOverrides, ChatPlace, ChatState } from "./state.svelte";
 
 export type PaneRole = "center" | "right";
 
-export interface Tab {
+export interface Tab extends ChatPlace {
   id: string;
   pane: PaneRole;
-  environmentId: string | null;
-  cwd: string;
-  sessionId: string | null;
-  projectKey: string | null;
   title: string | null;
   color: string | null;
   overrides: ChatOverrides;
   panelProject: string | null;
-  viewTitle?: string | null;
 }
 
 interface StoredTab {
@@ -35,6 +30,8 @@ interface StoredTab {
   side?: boolean;
   over?: Partial<ChatOverrides>;
   pproj?: string;
+  lproj?: string;
+  trash?: ChatLink;
 }
 
 const storedTabs = (raw: string): StoredTab[] => {
@@ -55,6 +52,8 @@ const storedOf = (tab: Tab): StoredTab => ({
   ...(tab.color ? { color: tab.color } : {}),
   ...(tab.pane === "right" ? { side: true } : {}),
   ...(tab.panelProject === null ? {} : { pproj: tab.panelProject }),
+  ...(tab.listProject === null ? {} : { lproj: tab.listProject }),
+  ...(tab.trashed ? { trash: tab.trashed } : {}),
   over: tab.overrides,
 });
 
@@ -62,11 +61,6 @@ const onChatRoute = () => {
   const path = window.location.pathname;
   return !ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
 };
-
-export interface ChatLink {
-  sessionId: string;
-  projectKey: string;
-}
 
 export interface ChatLocation {
   tab: number;
@@ -118,6 +112,7 @@ class Tabs {
   rightFocused = $state(false);
 
   #following = false;
+  #adopting = false;
   #place = 0;
   #written = settings.tabsState;
   #states = new Map<string, HeldChat>();
@@ -190,9 +185,22 @@ class Tabs {
     if (opening?.view) {
       const target = this.list[Math.min(Math.max(opening.tab, 0), this.list.length - 1)] ?? this.active;
       this.activeId = target.id;
-      void this.stateFor(target).openTrashed(opening.sessionId, opening.projectKey);
+      const chat = this.stateFor(target);
+      if (chat.place.trashed?.sessionId !== opening.sessionId) {
+        void chat.openTrashed(opening.sessionId, opening.projectKey);
+      }
     }
     this.#syncEnvironment();
+
+    const revisions = new Map<string, number>();
+    $effect(() => {
+      for (const profile of backend.environments) {
+        const revision = backend.directoryRevisionOf(profile);
+        const known = revisions.get(profile.id);
+        revisions.set(profile.id, revision);
+        if (known !== undefined && known !== revision) untrack(() => this.#useDefaults(profile));
+      }
+    });
 
     $effect(() => {
       const anchor = backend.active?.id;
@@ -235,15 +243,21 @@ class Tabs {
   #followStore() {
     this.activeId = this.active.id;
     releaseMissing(this.#states, this.list);
-    for (const tab of this.list) {
-      const chat = this.liveState(tab.id);
-      if (!chat || chat.sessionId === tab.sessionId) continue;
-      if (tab.environmentId) chat.selectEnvironment(tab.environmentId);
-      if (tab.sessionId && tab.projectKey) chat.restoreSession(tab.sessionId, tab.projectKey);
-      else chat.newSession();
+    this.#adopting = true;
+    try {
+      for (const tab of this.list) this.liveState(tab.id)?.follow(tab, tab.overrides);
+    } finally {
+      this.#adopting = false;
     }
     this.#syncEnvironment();
     this.syncUrl();
+  }
+
+  #useDefaults({ id, directory }: EnvironmentProfile) {
+    for (const tab of this.list) {
+      if (tab.environmentId !== id) continue;
+      this.update(tab.id, { listProject: null, ...(tab.sessionId ? {} : { cwd: directory }) });
+    }
   }
 
   #followHistory() {
@@ -252,7 +266,7 @@ class Tabs {
     const chat = this.stateFor(this.active);
     if (!location || wanted === null) {
       if (wanted && wanted !== chat.environmentId) chat.selectEnvironment(wanted);
-      else if (chat.sessionId !== null || chat.viewOnly) chat.newSession();
+      else if (chat.sessionId !== null || chat.place.trashed) chat.newSession();
       return;
     }
     if (location.view) {
@@ -286,26 +300,14 @@ class Tabs {
     return holdChat(
       this.#states,
       tab.id,
-      {
-        environmentId: tab.environmentId,
-        sessionId: tab.sessionId,
-        projectKey: tab.projectKey,
-        cwd: tab.cwd,
-        color: tab.color,
-        overrides: tab.overrides,
-      },
+      tab,
       (chat) => {
         chat.tabId = tab.id;
-        chat.onContextChange = () => this.#syncContext(tab.id, chat);
         chat.onOverrides = (patch) => this.setOverrides(tab.id, patch);
         $effect(() => {
-          const view = chat.viewOnly;
-          const patch = {
-            sessionId: chat.sessionId,
-            projectKey: chat.projectKey,
-            viewTitle: view ? (view.title ?? sessionIdPreview(view.sessionId)) : (chat.forkPending?.title ?? null),
-          };
-          untrack(() => this.update(tab.id, patch));
+          const { place, viewOnly: view } = chat;
+          const title = view ? (view.title ?? sessionIdPreview(view.sessionId)) : chat.forkPending?.title;
+          untrack(() => this.update(tab.id, { ...place, ...(title ? { title } : {}) }));
         });
         $effect(() => {
           const sessionId = chat.sessionId;
@@ -329,19 +331,6 @@ class Tabs {
     if (chat) return chat.busy;
     const sessions = tab.sessionId ? chatListFor(backend.find(tab.environmentId))?.sessions : undefined;
     return isBusyActivity(sessions?.find((session) => session.sessionId === tab.sessionId)?.activity ?? null);
-  }
-
-  #syncContext(id: string, state: ChatState) {
-    const current = this.list.find((tab) => tab.id === id);
-    if (!current || (current.environmentId === state.environmentId && current.cwd === state.cwd)) return;
-    const session =
-      current.environmentId === state.environmentId
-        ? {}
-        : { sessionId: state.sessionId, projectKey: state.projectKey };
-    this.list = this.list.map((tab) =>
-      tab.id === id ? { ...tab, environmentId: state.environmentId, cwd: state.cwd, ...session } : tab,
-    );
-    this.#persist();
   }
 
   reconnectAll() {
@@ -373,6 +362,8 @@ class Tabs {
       color: null,
       overrides: { ...(source?.overrides ?? this.#environmentOverrides(environmentId)) },
       panelProject: source?.panelProject ?? null,
+      listProject: null,
+      trashed: null,
     };
   }
 
@@ -398,6 +389,7 @@ class Tabs {
   }
 
   setOverrides(id: string, patch: Partial<ChatOverrides>) {
+    if (this.#adopting) return;
     const current = this.list.find((tab) => tab.id === id);
     if (!current) return;
     this.list = this.list.map((tab) =>
@@ -430,6 +422,8 @@ class Tabs {
               color: item.color ?? null,
               overrides: { ...this.#environmentOverrides(item.env ?? null), ...(item.over ?? {}) },
               panelProject: item.pproj ?? null,
+              listProject: item.lproj ?? null,
+              trashed: item.trash ?? null,
             };
       parsed.set(id, { text, tab });
       return tab;
@@ -473,21 +467,15 @@ class Tabs {
     });
   }
 
-  updateActive(patch: Partial<Omit<Tab, "id">>) {
-    if (this.active) this.update(this.active.id, patch);
-  }
-
   update(id: string, patch: Partial<Omit<Tab, "id">>) {
     const current = this.list.find((tab) => tab.id === id);
     if (!current) return;
     const next = { ...current, ...patch };
-    if (next.sessionId === null) {
-      next.title = null;
+    if (patch.sessionId === null) {
+      next.title = patch.title ?? (next.trashed ? current.title : null);
       next.color = null;
     }
-    if (next.viewTitle) next.title = next.viewTitle;
-    const changed = Object.keys(patch).some((key) => current[key as keyof Tab] !== next[key as keyof Tab]);
-    if (!changed) return;
+    if (JSON.stringify(storedOf(next)) === JSON.stringify(storedOf(current))) return;
     this.list = this.list.map((tab) => (tab.id === current.id ? next : tab));
     this.#persist();
   }
@@ -574,8 +562,9 @@ class Tabs {
 
   #save() {
     if (!this.#pending) return;
-    this.#written = JSON.stringify({ tabs: this.#pending.map(storedOf) });
-    settings.tabsState = this.#written;
+    const raw = JSON.stringify({ tabs: this.#pending.map(storedOf) });
+    if (settings.tabsState === this.#written) this.#written = raw;
+    settings.tabsState = raw;
     this.#pending = null;
   }
 
@@ -586,7 +575,7 @@ class Tabs {
       this.center.findIndex((tab) => tab.id === this.activeId),
       0,
     );
-    const view = current ? this.stateFor(current).viewOnly : null;
+    const view = current ? this.stateFor(current).place.trashed : null;
     const chat = view ?? (current?.sessionId && current.projectKey ? current : null);
     const query = new URLSearchParams();
     if (chat) {

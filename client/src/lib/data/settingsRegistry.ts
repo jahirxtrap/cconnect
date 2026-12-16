@@ -76,7 +76,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "local_server_python_path", kind: "string", fallback: "", backup: true },
   { key: "local_server_mode", kind: "string", fallback: "local", backup: true },
   { key: "local_server_public_host", kind: "string", fallback: "", backup: true },
-  { key: "left_width", kind: "number", fallback: 252, backup: true },
+  { key: "left_width", kind: "number", fallback: 280, backup: true },
   { key: "right_width", kind: "number", fallback: 430, backup: true },
   { key: "left_expanded", kind: "boolean", fallback: true, backup: false },
   { key: "tabs_state", kind: "string", fallback: "", backup: false },

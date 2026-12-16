@@ -281,18 +281,29 @@ export interface ChatOverrides {
 
 type SyncedField = "model" | "effort" | "ultracode" | "account" | "permissionMode";
 
-export interface ChatContext {
+export interface ChatLink {
+  sessionId: string;
+  projectKey: string;
+}
+
+export interface ChatPlace {
   environmentId: string | null;
+  cwd: string;
+  listProject: string | null;
   sessionId: string | null;
   projectKey: string | null;
-  cwd: string;
+  trashed: ChatLink | null;
+}
+
+export interface ChatContext extends Omit<ChatPlace, "listProject" | "trashed"> {
+  listProject?: string | null;
+  trashed?: ChatLink | null;
   color?: string | null;
   overrides?: ChatOverrides;
   agent?: string | null;
 }
 
 export class ChatState {
-  onContextChange: (() => void) | null = null;
   onOverrides: ((patch: Partial<ChatOverrides>) => void) | null = null;
   tabId: string | null = null;
   readonly agent: string | null;
@@ -400,6 +411,7 @@ export class ChatState {
 
   #chosenProject = $state<Chosen<string | null> | null>(null);
   viewOnly = $state.raw<TrashedSession | null>(null);
+  #openingTrashed = $state.raw<ChatLink | null>(null);
   forkPending = $state.raw<PendingFork | null>(null);
   pendingCategoryId: string | null = null;
   draft = $state("");
@@ -518,10 +530,25 @@ export class ChatState {
   readonly #defaultProject = $derived.by(() =>
     this.agent ? projectKeyOf(this.cwd) : this.defaultCwd ? this.defaultProjectKey() : null,
   );
-  readonly historyProject = $derived(
-    this.lockedProject ||
-      (this.#chosenProject?.under === this.#defaults ? this.#chosenProject.value : this.#defaultProject),
+  readonly #listProject = $derived(
+    this.#chosenProject?.under === this.#defaults ? (this.#chosenProject.value ?? "") : null,
   );
+  readonly historyProject = $derived(
+    this.lockedProject || (this.#listProject === null ? this.#defaultProject : this.#listProject || null),
+  );
+  readonly #trashed = $derived<ChatLink | null>(
+    this.viewOnly
+      ? { sessionId: this.viewOnly.sessionId, projectKey: this.viewOnly.projectKey }
+      : this.#openingTrashed,
+  );
+  readonly place = $derived<ChatPlace>({
+    environmentId: this.environmentId,
+    cwd: this.cwd,
+    listProject: this.#listProject,
+    sessionId: this.sessionId,
+    projectKey: this.projectKey,
+    trashed: this.#trashed,
+  });
   readonly historySessions = $derived(this.list?.sessionsOf(this.historyProject) ?? []);
   readonly #agentProjects = $derived.by((): ProjectInfo[] => {
     const profile = this.environment;
@@ -647,6 +674,7 @@ export class ChatState {
   #initial: SessionInfo | null = null;
   #initialConsumed = false;
   #transcriptOwner: string | null = null;
+  #startedCwd = "";
   #attaching = false;
   #arrivingMods: ModState | null = null;
 
@@ -660,6 +688,7 @@ export class ChatState {
     this.projectKey = opens ? context.projectKey : null;
     this.sessionColor = opens ? (context.color ?? null) : null;
     if (context.cwd && opens) this.#moveTo(context.cwd);
+    this.#listUnder(context.listProject ?? null);
     this.#initial =
       this.sessionId && this.projectKey && !this.agent
         ? sessionInfo({
@@ -672,6 +701,7 @@ export class ChatState {
     this.transcriptLoading = this.#initial !== null || (this.agent !== null && this.sessionId !== null);
     this.#loadOverrides(context.overrides);
     this.#connect();
+    if (context.trashed) void this.openTrashed(context.trashed.sessionId, context.trashed.projectKey);
     $effect(() => holdChatList(this.environment));
     $effect(() => {
       const foreign = !!this.sessionId && !!this.projectKey && !this.opens(this.projectKey);
@@ -712,14 +742,44 @@ export class ChatState {
     this.#socket.close();
     this.connection = "disconnected";
     this.capabilitiesReady = false;
+    this.viewOnly = null;
+    this.#openingTrashed = null;
     this.sessionId = null;
     this.projectKey = null;
     this.sessionColor = null;
     this.streaming = false;
     this.#resetTranscript();
     this.#chosenProject = null;
-    this.onContextChange?.();
     this.#connect();
+  }
+
+  follow(place: ChatPlace, overrides: ChatOverrides) {
+    if (place.environmentId) this.selectEnvironment(place.environmentId);
+    this.#listUnder(place.listProject);
+    const moved = place.cwd !== this.cwd;
+    if (moved) this.#moveTo(place.cwd);
+    if (place.trashed) {
+      if (this.#trashed?.sessionId !== place.trashed.sessionId) {
+        void this.openTrashed(place.trashed.sessionId, place.trashed.projectKey);
+      }
+      return;
+    }
+    if (place.sessionId) {
+      if (place.projectKey) this.restoreSession(place.sessionId, place.projectKey);
+      return;
+    }
+    if (this.sessionId !== null || this.#trashed) this.newSession();
+    else if (moved) this.#pushGeneration({ cwd: place.cwd });
+    this.#followOverrides(overrides);
+  }
+
+  #followOverrides(next: ChatOverrides) {
+    if (next.model !== this.modelOverride) this.setModel(next.model);
+    if (next.effort !== this.effortOverride) this.setEffort(next.effort);
+    if (next.ultracode !== this.ultracodeOverride) this.setUltracode(next.ultracode ?? this.ultracode);
+    if (next.account !== this.accountOverride) this.setAccount(next.account);
+    if (next.permissionMode !== this.permissionOverride) this.setPermissionMode(next.permissionMode);
+    if (next.streaming !== this.streamingOverride) this.#storeStreaming(next.streaming);
   }
 
   #connect() {
@@ -767,7 +827,11 @@ export class ChatState {
   }
 
   chooseHistoryProject(projectKey: string | null) {
-    this.#chosenProject = { value: projectKey, under: this.#defaults };
+    this.#listUnder(projectKey ?? "");
+  }
+
+  #listUnder(listProject: string | null) {
+    this.#chosenProject = listProject === null ? null : { value: listProject || null, under: this.#defaults };
   }
 
   withDefaultProject(projects: ProjectInfo[]): ProjectInfo[] {
@@ -1359,6 +1423,7 @@ export class ChatState {
     this.#loads++;
     this.#endSwitch();
     this.viewOnly = null;
+    this.#openingTrashed = null;
     this.forkPending = null;
     this.pendingCategoryId = null;
     this.sessionId = null;
@@ -1381,7 +1446,7 @@ export class ChatState {
   openSession(session: SessionInfo) {
     const fork = pendingForks.of(session.sessionId);
     if (fork) {
-      if (this.sessionId !== null || this.viewOnly) this.newSession();
+      if (this.sessionId !== null || this.#trashed) this.newSession();
       this.forkPending = fork;
     } else if (this.opens(session.projectKey)) void this.#openSession(session);
   }
@@ -1459,6 +1524,7 @@ export class ChatState {
     this.#socket.resetResume();
     this.#freeze();
     this.viewOnly = null;
+    this.#openingTrashed = null;
     this.forkPending = null;
     this.pendingCategoryId = null;
     if (session.sessionId !== this.sessionId) {
@@ -1750,7 +1816,6 @@ export class ChatState {
     const path = projectKey ? this.#projectPath(projectKey) : this.defaultCwd;
     if (path === null || path === this.cwd) return;
     this.#moveTo(path);
-    this.onContextChange?.();
     if (!this.sessionId && !this.busy) this.#pushGeneration({ cwd: path });
   }
 
@@ -1875,7 +1940,10 @@ export class ChatState {
   }
 
   setStreamTokens(value: string) {
-    const next = value === "" ? null : value === "on";
+    this.#storeStreaming(value === "" ? null : value === "on");
+  }
+
+  #storeStreaming(next: boolean | null) {
     this.onOverrides?.({ streaming: next });
     this.streamingOverride = next;
     this.#pushGeneration({ partial: next ?? this.streamTokens });
@@ -2065,12 +2133,13 @@ export class ChatState {
   }
 
   async openTrashed(sessionId: string, projectKey: string) {
+    if (this.sessionId !== null || this.#trashed) this.newSession();
+    const opening = { sessionId, projectKey };
+    this.#openingTrashed = opening;
     const item = (await this.trash()).items.find((entry) => entry.sessionId === sessionId);
-    if (!item) {
-      if (this.sessionId !== null || this.viewOnly) this.newSession();
-      return;
-    }
-    await this.openViewOnly(item.projectKey ? item : { ...item, projectKey });
+    if (this.#openingTrashed !== opening) return;
+    if (item) await this.openViewOnly(item.projectKey ? item : { ...item, projectKey });
+    else this.#openingTrashed = null;
   }
 
   async openViewOnly(item: TrashedSession) {
@@ -2263,6 +2332,7 @@ export class ChatState {
     if (this.switching) this.#switchStarted = true;
     this.#freeze();
     if (this.#frozen === null && resume) this.transcriptLoading = true;
+    this.#startedCwd = this.cwd;
     this.#socket.sendStart({
       cwd: this.cwd,
       permissionMode: this.permissionOverride || null,
@@ -2449,10 +2519,7 @@ export class ChatState {
     this.#silent.clear();
     this.#interrupting = false;
     this.#pendingTrim = null;
-    if (session.path && session.path !== this.cwd) {
-      this.#moveTo(session.path);
-      this.onContextChange?.();
-    }
+    if (session.path && session.path !== this.cwd) this.#moveTo(session.path);
     if (this.#frozen === null) this.mods.showTranscript(session.sessionId);
     this.messages = loaded;
     this.#transcriptOwner = session.sessionId;
@@ -2984,8 +3051,8 @@ export class ChatState {
         this.sessionId = event.sessionId ?? this.sessionId;
         this.projectKey = event.project ?? this.projectKey;
         if (event.cwd && event.cwd !== this.cwd) {
-          this.#moveTo(event.cwd);
-          this.onContextChange?.();
+          if (!this.sessionId && !this.agent && this.cwd !== this.#startedCwd) this.#pushGeneration({ cwd: this.cwd });
+          else this.#moveTo(event.cwd);
         }
         this.streaming = event.running;
         this.activity = event.activity;

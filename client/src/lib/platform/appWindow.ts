@@ -16,6 +16,7 @@ export interface WindowCapabilities {
   visibility: boolean;
   maximize: boolean;
   collapse: boolean;
+  quickChat: boolean;
   pinned: boolean;
   returns: boolean;
   layout: LayoutMode;
@@ -41,6 +42,7 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
     visibility: true,
     maximize: true,
     collapse: false,
+    quickChat: true,
     pinned: false,
     returns: false,
     layout: "adaptive",
@@ -56,6 +58,7 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
     visibility: false,
     maximize: false,
     collapse: isDesktop,
+    quickChat: false,
     pinned: true,
     returns: isTauri,
     layout: isMobile ? "mobile" : "wide",
