@@ -775,7 +775,7 @@ async def auto_generate_title(project_key: str, session_id: str, account: str = 
         await hub.settle_activity(session_id)
 
 
-async def name_untitled(project_key: str, session_id: str, account: str = "") -> None:
+async def name_untitled(project_key: str, session_id: str, account: str = "", chat_model: Optional[str] = None) -> None:
     """Write an automatic `ai-title` for a new chat the CLI left untitled; a title the user set is never touched."""
     file = _session_file(project_key, session_id)
     if not file.is_file() or (await asyncio.to_thread(_session_meta, file))[2]:
@@ -786,7 +786,7 @@ async def name_untitled(project_key: str, session_id: str, account: str = "") ->
     from services.chat_list import hub
     from services.claude_runtime import generate_title
 
-    title = _clean_title(await generate_title(transcript, account))
+    title = _clean_title(await generate_title(transcript, account, chat_model))
     if not title:
         return
     await asyncio.to_thread(_append_entry, file, _meta_entry("ai-title", title, session_id))

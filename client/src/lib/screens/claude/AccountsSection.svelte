@@ -3,7 +3,7 @@
   import { downloadShared } from "$lib/services/sharedFiles";
   import { accountsStore } from "$lib/data/accountsStore.svelte";
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
-  import { datedName } from "$lib/data/format";
+  import { datedName, formatTokens } from "$lib/data/format";
   import { formatDay, MILLIS_PER_DAY, parseIsoMillis } from "$lib/data/time";
   import { accountIdOf } from "$lib/screens/settings/settingsIndex";
   import { useSettingsDialog } from "$lib/screens/settings/useSettingsDialog.svelte";
@@ -15,7 +15,6 @@
   import AuthFields from "$lib/ui/AuthFields.svelte";
   import Button from "$lib/ui/Button.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
-  import CardPanel from "$lib/ui/CardPanel.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
@@ -34,8 +33,6 @@
   }
 
   const { enabled, onChanged }: Props = $props();
-
-  const PROBE_PREVIEW = 8;
 
   let adding = $state(false);
   let actions = $state<Account | null>(null);
@@ -77,6 +74,8 @@
   };
 
   let contextScope = $state("");
+  let model = $state("");
+  let compactWindow = $state<number | null>(null);
   let probing = $state(false);
   let probe = $state<ProviderProbe | null>(null);
   let bundlePicker = $state<HTMLInputElement | null>(null);
@@ -137,52 +136,70 @@
   );
   const scopeId = $derived(scopes.includes(contextScope) ? contextScope : suggestedScope);
 
-  const pickPreset = (id: string) => {
-    providerUrl = presets.find((item) => item.id === id)?.baseUrl ?? "";
-    contextScope = "";
+  const compactSize = $derived(compactWindow ?? accountsStore.snapshot?.compactDefault ?? null);
+  const compactOptions = $derived(
+    (presetFor(providerUrl)?.pinsModel ?? true) ? (accountsStore.snapshot?.compactWindows ?? []).map((size) => ({ value: `${size}`, label: formatTokens(size) })) : [],
+  );
+
+  const modelOptions = $derived(
+    [...new Set(["", ...(probe?.models ?? []), model])].map((value) => ({ value, label: value || t("OPTION_DEFAULT") })),
+  );
+
+  const pointAt = (url: string) => {
+    providerUrl = url;
+    model = "";
     probe = null;
+  };
+
+  const pickPreset = (id: string) => {
+    pointAt(presets.find((item) => item.id === id)?.baseUrl ?? "");
+    contextScope = "";
   };
 
   const probeProvider = async (url: string) => {
     probing = true;
     probe = await accountsApi.detectProvider(url, auth);
     if (probe) providerUrl = probe.baseUrl;
+    if (probe?.found && !probe.models.includes(model)) model = "";
     probing = false;
   };
 
   const openProvider = () => {
     adding = false;
-    probe = null;
     editing = null;
-    providerUrl = presets[0]?.baseUrl ?? accountsStore.snapshot?.providerUrl ?? "";
+    pointAt(presets[0]?.baseUrl ?? accountsStore.snapshot?.providerUrl ?? "");
     auth = emptyAuth();
     contextScope = "";
-    newLabel = "";
+    compactWindow = null;
     providerAdding = true;
   };
 
   const editProvider = (account: Account) => {
     const stored = accountsStore.providers[account.id];
     if (!stored) return;
-    probe = null;
     editing = account;
-    providerUrl = stored.baseUrl;
+    pointAt(stored.baseUrl);
+    model = stored.model;
     newLabel = account.label;
     auth = stored.auth;
     contextScope = stored.contextScope;
+    compactWindow = stored.compactWindow;
     providerAdding = true;
+    void accountsApi.detectProvider(stored.baseUrl, stored.auth).then((found) => {
+      if (found?.found && editing?.id === account.id && providerUrl === stored.baseUrl) probe ??= found;
+    });
   };
 
   const saveProvider = async () => {
     const target = editing;
     const label = newLabel.trim();
-    const scope = scopeId;
+    const provider = { baseUrl: providerUrl, model, auth, contextScope: scopeId, compactWindow: compactSize };
     providerAdding = false;
     if (target) {
-      await accountsApi.updateProvider(target.id, providerUrl, auth, scope);
+      await accountsApi.updateProvider(target.id, provider);
       if (label && label !== target.label) await accountsApi.rename(target.id, label);
     } else {
-      await accountsApi.createProvider(label || t("ACCOUNT_PROVIDER"), providerUrl, auth, scope);
+      await accountsApi.createProvider(label || t("ACCOUNT_PROVIDER"), provider);
     }
     await refresh();
   };
@@ -415,7 +432,7 @@
     <div class="mt-3">
       <InputField
         value={providerUrl}
-        oninput={(value) => (providerUrl = value)}
+        oninput={pointAt}
         label={t("ACCOUNT_PROVIDER_URL")}
         singleLine
       />
@@ -423,6 +440,30 @@
     <div class="mt-3 flex flex-col gap-3">
       <AuthFields value={auth} kinds={AUTH_KINDS} onChange={(next) => (auth = next)} />
     </div>
+    <div class="mt-3 flex flex-col gap-2.5">
+      {#if probing}
+        <LinearProgress />
+      {/if}
+      <ActionButton
+        text={t("ACCOUNT_PROVIDER_PROBE")}
+        enabled={!probing && !!providerUrl.trim()}
+        onclick={() => void probeProvider(providerUrl)}
+        class="w-full"
+      />
+    </div>
+    {#if probe && !probe.found && !probing}
+      <ErrorText text={t("ACCOUNT_PROVIDER_MISSING")} class="mt-3" />
+    {/if}
+    {#if probe?.found || model}
+      <div class="mt-3">
+        <SelectField label={t("MODEL")} selected={model} options={modelOptions} onSelect={(value) => (model = value)} />
+        {#if probe?.found}
+          <p class="mt-1.5 text-body-sm text-on-surface-variant">
+            {plural("ACCOUNT_PROVIDER_FOUND", probe.models.length)}
+          </p>
+        {/if}
+      </div>
+    {/if}
     {#if scopeOptions.length > 1}
       <div class="mt-3">
         <SelectField
@@ -436,36 +477,17 @@
         </p>
       </div>
     {/if}
-    {#if probe?.found}
-      <CardPanel class="mt-3">
-        <p class="text-body-sm text-on-surface-variant">
-          {plural("ACCOUNT_PROVIDER_FOUND", probe.models.length)}
-        </p>
-        <div class="mt-1.5 flex flex-col gap-1">
-          {#each probe.models.slice(0, PROBE_PREVIEW) as model (model)}
-            <p class="truncate text-body-sm">{model}</p>
-          {/each}
-          {#if probe.models.length > PROBE_PREVIEW}
-            <p class="text-body-sm text-on-surface-variant">
-              {t("ACCOUNT_PROVIDER_MORE", `${probe.models.length - PROBE_PREVIEW}`)}
-            </p>
-          {/if}
-        </div>
-      </CardPanel>
-    {:else if probe && !probing}
-      <ErrorText text={t("ACCOUNT_PROVIDER_MISSING")} class="mt-3" />
+    {#if compactOptions.length}
+      <div class="mt-3">
+        <SelectField
+          label={t("AUTO_COMPACT_WINDOW")}
+          selected={`${compactSize}`}
+          options={compactOptions}
+          onSelect={(value) => (compactWindow = Number(value))}
+        />
+        <p class="mt-1.5 text-body-sm text-on-surface-variant">{t("ACCOUNT_COMPACT_HINT")}</p>
+      </div>
     {/if}
-    <div class="mt-3 flex flex-col gap-2.5">
-      {#if probing}
-        <LinearProgress />
-      {/if}
-      <ActionButton
-        text={t("ACCOUNT_PROVIDER_PROBE")}
-        enabled={!probing && !!providerUrl.trim()}
-        onclick={() => void probeProvider(providerUrl)}
-        class="w-full"
-      />
-    </div>
   </CompactDialog>
 {/if}
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -21,6 +22,7 @@ _BYPASS_OFF = "bypass_disabled"
 _SESSION_FLAGS = (_ULTRACODE, _BYPASS_OFF)
 _XHIGH = "xhigh"
 DEFAULT_MODEL = "default"
+MODEL_VARIANT = re.compile(r"\[[^\]]*\]$")
 
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
@@ -32,6 +34,8 @@ _compacts: dict[str, dict[str, int]] = {}
 _compact_basis = ""
 _warm_tasks: set[asyncio.Task] = set()
 _provider_models: dict[str, list[dict]] = {}
+_listing: dict[str, asyncio.Task] = {}
+_PROVIDER_PATIENCE = 1.0
 
 
 def _sizes(raw: Any) -> dict[str, int]:
@@ -66,17 +70,14 @@ def _save_windows() -> None:
         logger.warning("could not persist context windows")
 
 
-def _rebase_compacts() -> None:
+def _measured_compacts(account: str) -> dict[str, int]:
+    """Where each model of the account compacts, as measured under the CLI's settings of now."""
     global _compact_basis
     basis = cli_settings.compact_basis()
     if basis != _compact_basis:
         _compacts.clear()
         _compact_basis = basis
-
-
-def _compact_at(account: str, model: str) -> Optional[int]:
-    _rebase_compacts()
-    return (_compacts.get(account) or {}).get(model) or None
+    return _compacts.setdefault(account, {})
 
 
 def _window_of(usage: dict) -> Optional[int]:
@@ -92,9 +93,10 @@ def observe_compact(account: Optional[str], usage: Any) -> Optional[dict]:
     threshold = usage.get("autoCompactThreshold") if usage.get("isAutoCompactEnabled") else 0
     value = threshold if isinstance(threshold, int) and threshold > 0 else 0
     window = _window_of(usage)
-    _rebase_compacts()
     target = _target(account)
-    known = _compacts.setdefault(target, {})
+    listed = _provider_entry(MODEL_VARIANT.sub("", model), target)
+    model = listed["id"] if listed else model
+    known = _measured_compacts(target)
     changed = known.get(model) != value
     known[model] = value
     if window is not None:
@@ -238,7 +240,8 @@ async def warm_windows(listed: list[dict], account: Optional[str] = None) -> Non
 
 
 def _schedule_warm(listed: list[dict], account: str) -> None:
-    if _warm_tasks or not _unprobed(listed):
+    """Probe the windows the CLI leaves out, never a provider's: each probe is a paid request."""
+    if _warm_tasks or account in _provider_models or not _unprobed(listed):
         return
     task = asyncio.create_task(warm_windows(listed, account))
     _warm_tasks.add(task)
@@ -315,13 +318,26 @@ async def cached_info(account: Optional[str] = None) -> dict[str, Any]:
     return known[1]
 
 
-async def provider_models(account: Optional[str] = None) -> None:
+async def _read_provider(target: str, provider: dict, generation: int) -> None:
     from services import accounts, providers
+
+    found = await providers.models(provider["base_url"], accounts.auth_headers(provider.get("auth") or {}))
+    if generation == _generation:
+        _provider_models[target] = found
+
+
+async def provider_models(account: Optional[str] = None) -> None:
+    """Read the provider's models again, going on with the known ones while a slow provider answers."""
+    from services import accounts
 
     target = _target(account)
     provider = accounts.provider_for(target)
-    if provider:
-        _provider_models[target] = await providers.models(provider["base_url"], accounts.auth_headers(provider.get("auth") or {}))
+    if not provider:
+        return
+    task = _listing.get(target)
+    if task is None or task.done():
+        task = _listing[target] = asyncio.create_task(_read_provider(target, provider, _generation))
+    await asyncio.wait({task}, timeout=_PROVIDER_PATIENCE if target in _provider_models else None)
 
 
 def observe_init(account: Optional[str], data: dict) -> None:
@@ -345,6 +361,7 @@ def invalidate() -> None:
     _generation += 1
     _reading.clear()
     _snapshots.clear()
+    _listing.clear()
     _provider_models.clear()
     _windows.clear()
     load_windows()
@@ -395,36 +412,67 @@ def _provider_entry(model: Optional[str], account: Optional[str] = None) -> Opti
     return next((item for item in listed or [] if item["id"] == model), None) if model else None
 
 
-def provider_window(model: Optional[str], account: Optional[str] = None) -> Optional[int]:
-    entry = _provider_entry(model, account)
-    return entry["context_window"] if entry else None
+def provider_limits(model: Optional[str], account: Optional[str] = None) -> Optional[dict]:
+    """What the provider declares of the named model, or of the account's own behind an alias."""
+    from services import accounts
+
+    return _provider_entry(model, account) or _provider_entry(accounts.model_for(_target(account), ""), account)
 
 
 def provider_model(model: Optional[str], account: Optional[str] = None) -> bool:
     return _provider_entry(model, account) is not None
 
 
-def listed_model(listed: list[dict], model: Optional[str]) -> Optional[str]:
-    return model if not listed or any(entry["id"] == model for entry in listed) else listed[0]["id"]
+def served_model(listed: list[dict], model: str, account: Optional[str] = None) -> str:
+    """The model a chat of the account runs when it names none."""
+    from services import accounts
+
+    if not listed:
+        return model
+    ids = [entry["id"] for entry in listed]
+    return next((name for name in (model, accounts.model_for(_target(account), model)) if name in ids), ids[0])
 
 
 def _cli_levels(info: dict[str, Any]) -> list[str]:
     return max((_levels(entry) for entry in _entries(info)), key=len, default=[])
 
 
+def _provider_levels(entry: dict, levels: list[str]) -> list[str]:
+    """The CLI's effort levels the model takes, every one when its provider names none."""
+    if not entry["thinking"]:
+        return []
+    taken = [level for level in levels[1:] if not entry["efforts"] or level in entry["efforts"]]
+    return [*levels[:1], *taken] if taken else []
+
+
+def _provider_model(entry: dict, info: dict[str, Any], levels: list[str], compact_at: Optional[int]) -> dict:
+    taken = _provider_levels(entry, levels)
+    return {
+        "id": entry["id"],
+        "label": entry["label"],
+        "description": entry["description"],
+        "resolved_model": entry["id"],
+        "effort_levels": taken,
+        "ultracode": ultracode_available(info) and _XHIGH in taken,
+        "context_window": entry["context_window"],
+        "compact_at": compact_at,
+        "compact_set": True,
+        "fast_mode": False,
+        "auto_mode": False,
+    }
+
+
 def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
     """The CLI's model lineup in the capabilities shape."""
-    from services import accounts
+    from services import accounts, providers
 
     resolved = _target(account)
-    listed = _provider_models.get(resolved)
+    measured = _measured_compacts(resolved)
+    listed = providers.offered(_provider_models.get(resolved) or [], accounts.model_for(resolved, ""))
     if listed:
-        levels = _cli_levels(info)
+        levels, size = _cli_levels(info), accounts.compact_window(resolved)
         return [
-            {**{k: v for k, v in entry.items() if k != "thinking"},
-             "effort_levels": levels if entry.get("thinking") else [],
-             "ultracode": bool(entry.get("thinking")) and ultracode_available(info) and _XHIGH in levels,
-             "compact_at": _compact_at(resolved, entry["id"])}
+            _provider_model(entry, info, levels, providers.compact_point(entry, size) if size else measured.get(entry["id"]) or None)
             for entry in listed
         ]
     if accounts.provider_for(resolved):
@@ -439,7 +487,7 @@ def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
             "effort_levels": _levels(entry),
             "ultracode": ultracode_available(info) and _XHIGH in _supported(entry),
             "context_window": _windows.get(entry["value"]),
-            "compact_at": _compact_at(resolved, entry.get("resolvedModel") or entry["value"]),
+            "compact_at": measured.get(entry.get("resolvedModel") or entry["value"]) or None,
             "compact_set": (entry.get("resolvedModel") or entry["value"]) in own_windows,
             "fast_mode": bool(entry.get("supportsFastMode")),
             "auto_mode": bool(entry.get("supportsAutoMode")),

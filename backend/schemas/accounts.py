@@ -41,6 +41,7 @@ class ProviderUpdateRequest(BaseModel):
     model: Optional[str] = None
     auth: ProviderAuth = Field(default_factory=ProviderAuth)
     context_scope: str = ""
+    compact_window: Optional[int] = None
 
 
 class ProviderAccountRequest(ProviderUpdateRequest):

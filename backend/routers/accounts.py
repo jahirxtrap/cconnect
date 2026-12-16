@@ -30,6 +30,8 @@ def get_accounts():
         "provider_presets": providers.PRESETS,
         "provider_scopes": providers.SCOPE_IDS,
         "provider_scope_default": providers.DEFAULT_SCOPE,
+        "provider_compact_windows": providers.COMPACT_WINDOWS,
+        "provider_compact_default": providers.DEFAULT_COMPACT_WINDOW,
     })
 
 
@@ -46,14 +48,21 @@ async def detect_provider(payload: ProviderProbeRequest):
     return api_response(data=await providers.detect(payload.base_url, headers))
 
 
+async def _pinned_model(model: str, base_url: str, auth: dict) -> str:
+    """The model named, or the first the provider offers when it needs one pinned."""
+    if model.strip() or not providers.pins_model(base_url):
+        return model.strip()
+    found = (await providers.detect(base_url, accounts.auth_headers(auth)))["models"]
+    return found[0] if found else ""
+
+
 @router.post("/accounts/provider")
 async def create_provider_account(payload: ProviderAccountRequest):
     auth = payload.auth.model_dump()
-    model = payload.model.strip()
-    if not model and providers.pins_model(payload.base_url):
-        found = await providers.models(payload.base_url, accounts.auth_headers(auth))
-        model = found[0]["id"] if found else ""
-    account = accounts.create_provider(payload.label, payload.base_url, model, auth, payload.context_scope)
+    model = await _pinned_model(payload.model, payload.base_url, auth)
+    account = accounts.create_provider(
+        payload.label, payload.base_url, model, auth, payload.context_scope, payload.compact_window
+    )
     if account is None:
         return api_response(status=400)
     cli_info.invalidate()
@@ -70,6 +79,7 @@ def get_provider_account(account_id: str):
         "model": provider.get("model", ""),
         "auth": provider.get("auth") or {},
         "context_scope": providers.scope_for(provider.get("context_scope"))["id"],
+        "compact_window": providers.compact_window_for(provider.get("compact_window")),
     })
 
 
@@ -78,11 +88,10 @@ async def update_provider_account(account_id: str, payload: ProviderUpdateReques
     auth = payload.auth.model_dump()
     stored = accounts.provider_for(account_id)
     kept = stored.get("model", "") if stored.get("base_url") == payload.base_url.strip().rstrip("/") else ""
-    model = (kept if payload.model is None else payload.model).strip()
-    if not model and providers.pins_model(payload.base_url):
-        found = await providers.models(payload.base_url, accounts.auth_headers(auth))
-        model = found[0]["id"] if found else ""
-    if not accounts.update_provider(account_id, payload.base_url, model, auth, payload.context_scope):
+    model = await _pinned_model(kept if payload.model is None else payload.model, payload.base_url, auth)
+    if not accounts.update_provider(
+        account_id, payload.base_url, model, auth, payload.context_scope, payload.compact_window
+    ):
         return api_response(status=404)
     cli_info.invalidate()
     return api_response()

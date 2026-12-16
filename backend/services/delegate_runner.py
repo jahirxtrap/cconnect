@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import shlex
 import shutil
@@ -9,13 +10,14 @@ from typing import Any, Awaitable, Callable, NamedTuple, Optional
 
 from core import cli_manager
 from core.config import BYPASS_MODE, YOLO_ENV, YOLO_MODE, cli_permission_mode
-from services import accounts, agent_sessions, agents, delegates, sessions, settings_store
+from services import accounts, agent_sessions, agents, cli_info, delegates, sessions, settings_store
 from services.acp_events import TOOL_NAMES
 from services.claude_runtime import (
     _blocks_to_events,
     _build_can_use_tool,
     _cli_env,
     _flatten_result_content,
+    compact_settings,
 )
 from services.delegates import MODEL_TOKEN, TASK_TOKEN
 
@@ -112,27 +114,29 @@ def _model_of(account: str, wanted: Optional[str]) -> str:
     return wanted or accounts.model_for(account, settings_store.get("model"))
 
 
-def _account_options(destination: dict, turn: Turn, **extra):
+async def _account_options(destination: dict, turn: Turn, **extra):
     from claude_agent_sdk import ClaudeAgentOptions
 
     account = accounts.resolve(destination["account"])
+    await cli_info.cached_info(account)
     model = _model_of(account, turn.model)
     return ClaudeAgentOptions(
         cwd=turn.cwd,
         model=model,
         cli_path=cli_manager.resolve_cli_path(),
         env={**_cli_env(account, model=model), **(YOLO_ENV if turn.mode == YOLO_MODE else {})},
+        settings=json.dumps(compact_settings(account, model)),
         **extra,
     )
 
 
 async def _model(destination: dict, task: str, turn: Turn) -> str:
-    options = _account_options(destination, turn, system_prompt=MODEL_PROMPT, setting_sources=[], tools=[], strict_mcp_config=True)
+    options = await _account_options(destination, turn, system_prompt=MODEL_PROMPT, setting_sources=[], tools=[], strict_mcp_config=True)
     return await _stream(options, task, turn.report)
 
 
 async def _claude(destination: dict, task: str, turn: Turn) -> str:
-    options = _account_options(
+    options = await _account_options(
         destination,
         turn,
         system_prompt={"type": "preset", "preset": "claude_code"},

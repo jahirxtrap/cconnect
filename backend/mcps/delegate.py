@@ -145,6 +145,14 @@ def _line(entry: dict) -> str:
     return f"- {entry['id']}: {entry['name']} ({KIND_WORDS[entry['kind']]})" + (f". {about}" if about else "")
 
 
+def _listed() -> str:
+    return "\n".join(map(_line, delegates.destinations())) or NO_DESTINATIONS
+
+
+def _unknown() -> dict:
+    return reply(f"Name one of these destinations:\n{_listed()}", error=True)
+
+
 def _offer(item: dict) -> str:
     _kind, _spec, needs = agent_registry.runnable(item)
     notes = [NEEDS_WORDS[needs]] if needs in NEEDS_WORDS else []
@@ -160,7 +168,6 @@ def _failure(exc: agents.AgentError) -> str:
 
 
 def make_tools(context: dict) -> list:
-    entries = delegates.destinations()
     emit = context.get("emit")
     ask = context.get("ask_user")
     session_info = context.get("session_info")
@@ -169,7 +176,7 @@ def make_tools(context: dict) -> list:
         DELEGATE,
         description=DELEGATE.description.format(
             background=BACKGROUND if background else "",
-            destinations="\n".join(map(_line, entries)) or NO_DESTINATIONS,
+            destinations=_listed(),
         ),
         schema={**SCHEMA, "properties": {**SCHEMA["properties"], "background": BACKGROUND_FIELD}} if background else SCHEMA,
     )
@@ -244,7 +251,7 @@ def make_tools(context: dict) -> list:
         changes = {field: args[key] for key, field in fields.items() if args.get(key) is not None}
         updated = agents.update(agent["id"], changes)
         if updated is None:
-            return reply("Name one of the destinations listed to update.", error=True)
+            return _unknown()
         if any(updated[key] != agent[key] for key in CHECKED_FIELDS):
             await pool.restart(agent["id"])
             failed = await checked(updated)
@@ -256,7 +263,7 @@ def make_tools(context: dict) -> list:
     async def update(args: dict) -> dict:
         destination = delegates.find(args.get("destination") or "")
         if destination is None:
-            return reply("Name one of the destinations listed to update.", error=True)
+            return _unknown()
         if destination["kind"] != delegates.ACCOUNT:
             return await update_agent(destination, args)
         accounts.set_delegation(destination["account"], True, args.get("description") or destination["description"])
@@ -265,7 +272,7 @@ def make_tools(context: dict) -> list:
     async def remove(args: dict) -> dict:
         destination = delegates.find(args.get("destination") or "")
         if destination is None:
-            return reply("Name one of the destinations listed to remove.", error=True)
+            return _unknown()
         if destination["kind"] == delegates.ACCOUNT:
             accounts.set_delegation(destination["account"], False, destination["description"])
         else:
@@ -288,8 +295,10 @@ def make_tools(context: dict) -> list:
             return await remove(args)
         destination = delegates.find(args.get("destination") or "")
         task = (args.get("task") or "").strip()
-        if destination is None or not task:
-            return reply("Name one of the destinations listed and a task.", error=True)
+        if destination is None:
+            return _unknown()
+        if not task:
+            return reply("Give the task to hand over.", error=True)
         name = destination["name"]
         parent = await tool_calls.claim(delegates.TOOL_ID, args, CLAIM_TIMEOUT)
         session_id = info().get("session_id") or ""

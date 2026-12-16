@@ -85,6 +85,14 @@ def model_for(account_id: Optional[str], alias: str) -> str:
     return (provider.get("model") or alias) if provider else alias
 
 
+def compact_window(account_id: Optional[str]) -> Optional[int]:
+    """The context size a provider's chats compact at; Claude Code picks it for Claude's own models."""
+    provider = provider_for(account_id)
+    if not provider or not providers.pins_model(provider["base_url"]):
+        return None
+    return providers.compact_window_for(provider.get("compact_window"))
+
+
 def auth_headers(auth: dict) -> dict[str, str]:
     kind = auth.get("kind") or AUTH_NONE
     token = (auth.get("token") or "").strip()
@@ -405,13 +413,14 @@ def set_delegation(account_id: str, delegate: bool, purpose: str) -> bool:
     return _write_meta(account_id, {"delegate": delegate, "purpose": purpose.strip()})
 
 
-def _provider(base_url: str, model: str, auth: Optional[dict], scope: str) -> dict:
+def _provider(base_url: str, model: str, auth: Optional[dict], scope: str, compact: Optional[int]) -> dict:
     wanted = scope.strip() or providers.default_scope_for(base_url)
     return {
         "base_url": base_url,
         "model": model.strip(),
         "auth": auth or {},
         "context_scope": providers.scope_for(wanted)["id"],
+        "compact_window": providers.compact_window_for(compact),
     }
 
 
@@ -421,12 +430,14 @@ def update_provider(
     model: str = "",
     auth: Optional[dict] = None,
     scope: str = "",
+    compact: Optional[int] = None,
 ) -> bool:
     path = config_dir(account_id)
     url = base_url.strip().rstrip("/")
-    if path is None or not url or not provider_for(account_id):
+    stored = provider_for(account_id)
+    if path is None or not url or not stored:
         return False
-    meta = {**_meta(path), "provider": _provider(url, model, auth, scope)}
+    meta = {**_meta(path), "provider": _provider(url, model, auth, scope, compact or stored.get("compact_window"))}
     files.write_json(path / _META_FILE, meta)
     return True
 
@@ -437,13 +448,14 @@ def create_provider(
     model: str = "",
     auth: Optional[dict] = None,
     scope: str = "",
+    compact: Optional[int] = None,
 ) -> Optional[dict]:
     url = base_url.strip().rstrip("/")
     if not url:
         return None
     account = create(label)
     path = paths.ACCOUNTS_DIR / account["id"]
-    provider = _provider(url, model, auth, scope)
+    provider = _provider(url, model, auth, scope, compact)
     files.write_json(path / _META_FILE, {"label": account["label"], "provider": provider})
     account["logged_in"] = True
     account["provider"] = {

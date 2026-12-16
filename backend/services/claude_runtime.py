@@ -30,8 +30,6 @@ _SHARE_RULE = f"{_MCP_PREFIX}cconnect__{SHARE_TOOL}"
 
 _MAX_CLI_MESSAGE_BYTES = 32 * 1024 * 1024
 _RESTARTING_CLI_SETTINGS = ("output_style", "instruction_files", "todo_tools", "code_mode")
-_OUTPUT_SHARE = 4
-_MIN_OUTPUT_TOKENS = 1024
 _THINKING_BLOCKS = ("thinking", "redacted_thinking")
 CHANNEL_ENV = "CCONNECT_CHANNEL"
 ON_DEMAND_GUIDES = {"install": "INSTALL.md", "mods": "MODS.md"}
@@ -84,7 +82,6 @@ def _rate_limit_event(info: Any) -> Optional[dict]:
     return {"type": "rate_limit", "windows": windows} if windows else None
 
 
-_MODEL_VARIANT = re.compile(r"\[[^\]]*\]$")
 
 
 def _reportable_errors(errors: Any) -> list[str]:
@@ -98,7 +95,7 @@ def _reportable_errors(errors: Any) -> list[str]:
 
 
 def _model_offered(info: dict[str, Any], model: Optional[str], account: Optional[str]) -> bool:
-    base = _MODEL_VARIANT.sub("", model) if model else model
+    base = cli_info.MODEL_VARIANT.sub("", model) if model else model
     return any(
         cli_info.known_model(info, name) or cli_info.provider_model(name, account)
         for name in dict.fromkeys((model, base))
@@ -210,15 +207,31 @@ def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: 
     return guides
 
 
-def _cli_settings(scope: dict) -> dict[str, Any]:
+def compact_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any]:
+    """The CLI settings that say when a provider's chat compacts, none on Claude's own models."""
+    from services import accounts
+
+    size = accounts.compact_window(account)
+    if size is None:
+        return {}
+    limits = cli_info.provider_limits(model, account) or {}
+    if providers.compact_point(limits, size) is None:
+        return {"autoCompactEnabled": False}
+    return {"autoCompactWindow": providers.compact_window_setting(limits, size)}
+
+
+def _cli_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any]:
     """The CLI reads its auto-memory outside the setting sources, so it needs its own switch."""
+    from services import accounts
+
+    scope = accounts.context_scope(account)
     deny = [] if scope["hosted"] else list(providers.HOSTED_TOOLS)
     overrides: dict[str, Any] = {"permissions": {"deny": deny}}
     if not scope["memory"]:
         overrides["autoMemoryEnabled"] = False
     if cli_settings.get("code_mode"):
         overrides["env"] = {cli_settings.CODE_MODE_VAR: "1"}
-    return overrides
+    return {**overrides, **compact_settings(account, model)}
 
 
 def _shared_dir(cwd: Optional[str]) -> Path:
@@ -888,14 +901,13 @@ _NOTIFICATIONS_ENV = {"CLAUDE_CODE_NOTIFICATIONS_HOST": "1"}
 
 
 def _window_env(account_id: Optional[str], model: Optional[str]) -> dict[str, str]:
-    if not cli_info.provider_model(model, account_id):
+    limits = cli_info.provider_limits(model, account_id)
+    if limits is None:
         return {}
-    window = cli_info.provider_window(model, account_id)
-    if not window:
-        return {"CLAUDE_CODE_DISABLE_1M_CONTEXT": "1"}
+    window = limits["context_window"]
     return {
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(window),
-        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max(window // _OUTPUT_SHARE, _MIN_OUTPUT_TOKENS)),
+        **({"CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(window)} if window else {"CLAUDE_CODE_DISABLE_1M_CONTEXT": "1"}),
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(providers.output_tokens(limits)),
     }
 
 
@@ -955,7 +967,7 @@ async def terminal_launch(
         if attach:
             env["CCONNECT_BROWSER_CDP"] = browser.http_endpoint()
             env["PLAYWRIGHT_MCP_CDP_ENDPOINT"] = attach
-    overrides = _cli_settings(accounts.context_scope(account))
+    overrides = _cli_settings(account, model)
     if ultracode:
         overrides["ultracode"] = True
     return flags, env, overrides, effort_level
@@ -1318,7 +1330,8 @@ async def run_prompt(
             session_env["PLAYWRIGHT_MCP_CDP_ENDPOINT"] = attach
     if session_env:
         options_kwargs["env"] = session_env
-    overrides = _cli_settings(scope)
+    overrides = _cli_settings(account, model)
+    bounds = {**_window_env(account, model), **compact_settings(account, model)}
     if ultracode:
         overrides["ultracode"] = True
     options_kwargs["settings"] = json.dumps(overrides)
@@ -1354,6 +1367,7 @@ async def run_prompt(
             "yolo": permission_mode == YOLO_MODE,
             "partial": partial,
             "scope": scope["id"],
+            "bounds": bounds,
             **{key: cli_settings.get(key) for key in _RESTARTING_CLI_SETTINGS},
             "mods": mods.enabled(),
             "capabilities": sorted(capabilities or ()),
@@ -1929,14 +1943,15 @@ async def run_prompt(
             await asyncio.shield(relay.close())
 
 
-async def fast_reply(prompt: str, system_prompt: str, account: Optional[str]) -> str:
-    """A fast model's plain-text reply, without tools or MCP servers, from the isolated AI workspace."""
-    from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage
+async def fast_reply(prompt: str, system_prompt: str, account: Optional[str], chat_model: Optional[str] = None) -> str:
+    """A fast model's plain-text reply, or nothing when the request failed, from the isolated AI workspace."""
+    from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, ResultMessage
 
     from services import accounts
 
     target = accounts.resolve(account)
-    model = accounts.model_for(target, "haiku")
+    await cli_info.cached_info(target)
+    model = chat_model if cli_info.provider_model(chat_model, target) else accounts.model_for(target, "haiku")
     options = ClaudeAgentOptions(
         cwd=str(paths.AI_WORKDIR),
         permission_mode="default",
@@ -1950,22 +1965,28 @@ async def fast_reply(prompt: str, system_prompt: str, account: Optional[str]) ->
     )
 
     parts: list[str] = []
+    failed = False
     try:
         async for message in query(prompt=prompt, options=options):
-            if isinstance(message, AssistantMessage):
+            if isinstance(message, AssistantMessage) and message.error is None:
                 for block in message.content:
                     if type(block).__name__ == "TextBlock":
                         parts.append(getattr(block, "text", ""))
+            elif isinstance(message, ResultMessage) and message.is_error:
+                failed = True
+                logger.error(f"fast reply failed: {message.result}")
     except Exception as exc:
+        failed = True
         logger.error(f"fast reply failed: {type(exc).__name__}: {exc}")
-    return "".join(parts).strip()
+    return "" if failed else "".join(parts).strip()
 
 
-async def generate_title(transcript: str, account: Optional[str] = None) -> str:
+async def generate_title(transcript: str, account: Optional[str] = None, chat_model: Optional[str] = None) -> str:
     return await fast_reply(
         f"Write a title for this conversation:\n\n{transcript}",
         "You write conversation titles. Reply with ONLY the title: 3-6 words, in the conversation's language, capitalised like a sentence, no quotes, no trailing punctuation.",
         account,
+        chat_model,
     )
 
 
@@ -2022,7 +2043,7 @@ async def ask_side_question(
         cli_path=cli_manager.resolve_cli_path(),
         resume=resume_id,
         env=side_env,
-        settings=json.dumps(_cli_settings(scope)),
+        settings=json.dumps(_cli_settings(accounts.resolve(account), side_model)),
         max_buffer_size=_MAX_CLI_MESSAGE_BYTES,
     )
     if scope["cconnect"]:

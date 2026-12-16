@@ -59,7 +59,7 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
         "defaults": {
             "permission_mode": resolve_permission_mode(settings_store.get("permission_mode"), account),
             "effort": settings_store.get("effort"),
-            "model": cli_info.listed_model(listed, settings_store.get("model")),
+            "model": cli_info.served_model(listed, settings_store.get("model"), account),
             "account": accounts.default_account({a["id"] for a in account_list}),
             "partial": False,
         },

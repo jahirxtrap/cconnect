@@ -12,6 +12,7 @@ export interface AccountProvider {
 
 export interface ProviderSettings extends AccountProvider {
   auth: AuthInput;
+  compactWindow: number | null;
 }
 
 export interface Account {
@@ -35,6 +36,7 @@ export interface ProviderPreset {
   label: string;
   baseUrl: string;
   defaultScope: string;
+  pinsModel: boolean;
 }
 
 export interface AccountsSnapshot {
@@ -44,9 +46,19 @@ export interface AccountsSnapshot {
   presets: ProviderPreset[];
   scopes: string[];
   scopeDefault: string;
+  compactWindows: number[];
+  compactDefault: number | null;
 }
 
 type Wire = Record<string, any>;
+
+const providerWire = ({ baseUrl, model, auth, contextScope, compactWindow }: ProviderSettings): Wire => ({
+  base_url: baseUrl,
+  model,
+  auth: authWire(auth),
+  context_scope: contextScope,
+  compact_window: compactWindow,
+});
 
 const parse = (data: Wire): Account => ({
   id: data.id ?? "",
@@ -83,9 +95,12 @@ export const createAccountsApi = (client: HttpClient) => ({
         label: preset.label ?? "",
         baseUrl: preset.base_url ?? "",
         defaultScope: preset.default_scope ?? "",
+        pinsModel: preset.pin_model !== false,
       })),
       scopes: data.provider_scopes ?? [],
       scopeDefault: data.provider_scope_default ?? "",
+      compactWindows: data.provider_compact_windows ?? [],
+      compactDefault: data.provider_compact_default ?? null,
     };
   },
 
@@ -112,6 +127,7 @@ export const createAccountsApi = (client: HttpClient) => ({
       baseUrl: data.base_url ?? "",
       model: data.model ?? "",
       contextScope: data.context_scope ?? "",
+      compactWindow: data.compact_window ?? null,
       auth: {
         kind: auth.kind ?? "none",
         token: auth.token ?? "",
@@ -123,30 +139,14 @@ export const createAccountsApi = (client: HttpClient) => ({
     };
   },
 
-  async updateProvider(
-    id: string,
-    baseUrl: string,
-    auth: AuthInput,
-    contextScope: string,
-  ): Promise<boolean> {
-    const body = { base_url: baseUrl, auth: authWire(auth), context_scope: contextScope };
-    const done = (await client.put(`/accounts/${id}/provider`, body)) !== null;
+  async updateProvider(id: string, provider: ProviderSettings): Promise<boolean> {
+    const done = (await client.put(`/accounts/${id}/provider`, providerWire(provider))) !== null;
     if (done) serverDefaults.bump();
     return done;
   },
 
-  async createProvider(
-    label: string,
-    baseUrl: string,
-    auth: AuthInput,
-    contextScope: string,
-  ): Promise<Account | null> {
-    const data = await client.post<Wire>("/accounts/provider", {
-      label,
-      base_url: baseUrl,
-      auth: authWire(auth),
-      context_scope: contextScope,
-    });
+  async createProvider(label: string, provider: ProviderSettings): Promise<Account | null> {
+    const data = await client.post<Wire>("/accounts/provider", { label, ...providerWire(provider) });
     if (data) serverDefaults.bump();
     return data && parse(data);
   },

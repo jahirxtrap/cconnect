@@ -174,6 +174,7 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                             sessions_service.project_key_for(state.cwd),
                             state.session_id,
                             accounts.resolve(state.account),
+                            state.model,
                         )
                     )
                 if is_compact_cmd:
