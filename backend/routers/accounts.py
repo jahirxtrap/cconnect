@@ -45,23 +45,26 @@ def create_account(payload: AccountCreateRequest):
 @router.post("/accounts/provider/probe")
 async def detect_provider(payload: ProviderProbeRequest):
     headers = accounts.auth_headers(payload.auth.model_dump())
-    return api_response(data=await providers.detect(payload.base_url, headers))
+    return api_response(data=await providers.detect(payload.base_url, headers, payload.api_format))
 
 
-async def _pinned_model(model: str, base_url: str, auth: dict) -> str:
-    """The model named, or the first the provider offers when it needs one pinned."""
-    if model.strip() or not providers.pins_model(base_url):
-        return model.strip()
-    found = (await providers.detect(base_url, accounts.auth_headers(auth)))["models"]
-    return found[0] if found else ""
+async def _settled(base_url: str, model: str, auth: dict, api_format: str) -> tuple[str, str, str]:
+    """The address, the model and the format to keep, asking the provider for what the person left open."""
+    url, model = base_url.strip(), model.strip()
+    spoken = api_format or (providers.ANTHROPIC if providers.preset_for(url) else "")
+    pins = providers.pins_model(url)
+    if not url or spoken and (model or not pins):
+        return url, model, spoken
+    found = await providers.detect(url, accounts.auth_headers(auth), spoken)
+    return found["base_url"], model or (next(iter(found["models"]), "") if pins else ""), found["api_format"]
 
 
 @router.post("/accounts/provider")
 async def create_provider_account(payload: ProviderAccountRequest):
     auth = payload.auth.model_dump()
-    model = await _pinned_model(payload.model, payload.base_url, auth)
+    base_url, model, api_format = await _settled(payload.base_url, payload.model, auth, payload.api_format)
     account = accounts.create_provider(
-        payload.label, payload.base_url, model, auth, payload.context_scope, payload.compact_window
+        payload.label, base_url, model, auth, payload.context_scope, payload.compact_window, api_format
     )
     if account is None:
         return api_response(status=400)
@@ -80,6 +83,7 @@ def get_provider_account(account_id: str):
         "auth": provider.get("auth") or {},
         "context_scope": providers.scope_for(provider.get("context_scope"))["id"],
         "compact_window": providers.compact_window_for(provider.get("compact_window")),
+        "api_format": providers.stored_format(provider),
     })
 
 
@@ -87,10 +91,12 @@ def get_provider_account(account_id: str):
 async def update_provider_account(account_id: str, payload: ProviderUpdateRequest):
     auth = payload.auth.model_dump()
     stored = accounts.provider_for(account_id)
-    kept = stored.get("model", "") if stored.get("base_url") == payload.base_url.strip().rstrip("/") else ""
-    model = await _pinned_model(kept if payload.model is None else payload.model, payload.base_url, auth)
+    same = stored.get("base_url") == payload.base_url.strip().rstrip("/")
+    model = (stored.get("model", "") if same else "") if payload.model is None else payload.model
+    spoken = payload.api_format or (providers.stored_format(stored) if same and stored.get("auth") == auth else "")
+    base_url, model, api_format = await _settled(payload.base_url, model, auth, spoken)
     if not accounts.update_provider(
-        account_id, payload.base_url, model, auth, payload.context_scope, payload.compact_window
+        account_id, base_url, model, auth, payload.context_scope, payload.compact_window, api_format
     ):
         return api_response(status=404)
     cli_info.invalidate()

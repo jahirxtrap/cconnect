@@ -1411,6 +1411,7 @@
   "ACCOUNT_PROVIDER_FOUND_ONE": "{1} Modell einsatzbereit",
   "ACCOUNT_PROVIDER_FOUND_OTHER": "{1} Modelle einsatzbereit",
   "ACCOUNT_PROVIDER_MISSING": "Unter dieser Adresse hat nichts geantwortet",
+  "ACCOUNT_PROVIDER_LOCKED": "Der Anbieter hat diese Zugangsdaten nicht akzeptiert",
   "ACCOUNT_CONTEXT": "Startkontext",
   "ACCOUNT_CONTEXT_SUMMARY": "Wie viel von Claude Code in jeder Nachricht mitgeschickt wird",
   "ACCOUNT_CONTEXT_FULL": "Vollständig",

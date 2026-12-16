@@ -13,6 +13,7 @@ export interface AccountProvider {
 export interface ProviderSettings extends AccountProvider {
   auth: AuthInput;
   compactWindow: number | null;
+  apiFormat: string;
 }
 
 export interface Account {
@@ -27,8 +28,10 @@ export interface Account {
 
 export interface ProviderProbe {
   baseUrl: string;
+  apiFormat: string;
   models: string[];
   found: boolean;
+  locked: boolean;
 }
 
 export interface ProviderPreset {
@@ -52,12 +55,13 @@ export interface AccountsSnapshot {
 
 type Wire = Record<string, any>;
 
-const providerWire = ({ baseUrl, model, auth, contextScope, compactWindow }: ProviderSettings): Wire => ({
+const providerWire = ({ baseUrl, model, auth, contextScope, compactWindow, apiFormat }: ProviderSettings): Wire => ({
   base_url: baseUrl,
   model,
   auth: authWire(auth),
   context_scope: contextScope,
   compact_window: compactWindow,
+  api_format: apiFormat,
 });
 
 const parse = (data: Wire): Account => ({
@@ -110,13 +114,20 @@ export const createAccountsApi = (client: HttpClient) => ({
     return data && parse(data);
   },
 
-  async detectProvider(baseUrl = "", auth = emptyAuth()): Promise<ProviderProbe | null> {
+  async detectProvider(baseUrl = "", auth = emptyAuth(), apiFormat = ""): Promise<ProviderProbe | null> {
     const data = await client.post<Wire>("/accounts/provider/probe", {
       base_url: baseUrl,
       auth: authWire(auth),
+      api_format: apiFormat,
     });
     if (!data) return null;
-    return { baseUrl: data.base_url ?? "", models: data.models ?? [], found: data.found === true };
+    return {
+      baseUrl: data.base_url ?? "",
+      apiFormat: data.api_format ?? "",
+      models: data.models ?? [],
+      found: data.found === true,
+      locked: data.locked === true,
+    };
   },
 
   async provider(id: string): Promise<ProviderSettings | null> {
@@ -128,6 +139,7 @@ export const createAccountsApi = (client: HttpClient) => ({
       model: data.model ?? "",
       contextScope: data.context_scope ?? "",
       compactWindow: data.compact_window ?? null,
+      apiFormat: data.api_format ?? "",
       auth: {
         kind: auth.kind ?? "none",
         token: auth.token ?? "",

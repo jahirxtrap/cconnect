@@ -1411,6 +1411,7 @@
   "ACCOUNT_PROVIDER_FOUND_ONE": "{1} 個のモデルを利用できます",
   "ACCOUNT_PROVIDER_FOUND_OTHER": "{1} 個のモデルを利用できます",
   "ACCOUNT_PROVIDER_MISSING": "このアドレスから応答がありません",
+  "ACCOUNT_PROVIDER_LOCKED": "プロバイダーがこの認証情報を受け付けませんでした",
   "ACCOUNT_CONTEXT": "初期コンテキスト",
   "ACCOUNT_CONTEXT_SUMMARY": "各メッセージで送信する Claude Code の情報量",
   "ACCOUNT_CONTEXT_FULL": "完全",

@@ -30,6 +30,7 @@ AUTH_BASIC = "basic"
 AUTH_HEADER = "header"
 
 _MODEL_ALIASES = ("SONNET", "OPUS", "HAIKU")
+_REFUSED = "refused"
 
 _META_FILE = "account.json"
 _DELETING = ".deleting"
@@ -77,7 +78,32 @@ def provider_for(account_id: Optional[str]) -> dict:
 
 def context_scope(account_id: Optional[str]) -> dict:
     provider = provider_for(account_id)
-    return providers.scope_for(provider.get("context_scope") if provider else providers.FULL_SCOPE)
+    scope = providers.scope_for(provider.get("context_scope") if provider else providers.FULL_SCOPE)
+    return scope if providers.format_of(provider) == providers.ANTHROPIC else {**scope, "hosted": False}
+
+
+def provider_stamp(account_id: Optional[str]) -> int:
+    """Changes when the account's provider does, which its running CLIs only learn by starting again."""
+    return hash(json.dumps({**provider_for(account_id), _REFUSED: None}, sort_keys=True))
+
+
+def refused_by(provider: dict, model: str) -> frozenset[str]:
+    return frozenset((provider.get(_REFUSED) or {}).get(model) or ())
+
+
+def note_refused(account_id: str, model: str, names: frozenset[str]) -> None:
+    """Remember what a provider does not take for a model, until the account is edited."""
+    provider = provider_for(account_id)
+    if provider:
+        refused = {**(provider.get(_REFUSED) or {}), model: sorted(names)}
+        _write_meta(account_id, {"provider": {**provider, _REFUSED: refused}})
+
+
+def note_format(account_id: str, base_url: str, api_format: str) -> dict:
+    """Keep what a provider turned out to speak once it answered, and the account's provider with it."""
+    provider = {**provider_for(account_id), "base_url": base_url, "api_format": api_format}
+    _write_meta(account_id, {"provider": provider})
+    return provider
 
 
 def model_for(account_id: Optional[str], alias: str) -> str:
@@ -128,8 +154,12 @@ def env_for(account_id: Optional[str]) -> dict[str, str]:
     provider = provider_for(account_id)
     if not provider:
         return env
-    env["ANTHROPIC_BASE_URL"] = provider["base_url"]
-    env.update(_auth_env(provider.get("auth") or {}))
+    if providers.format_of(provider) == providers.ANTHROPIC:
+        env.update({"ANTHROPIC_BASE_URL": provider["base_url"], **_auth_env(provider.get("auth") or {})})
+    else:
+        from services import provider_bridge
+
+        env.update({"ANTHROPIC_BASE_URL": provider_bridge.door(str(account_id)), **_auth_env({})})
     fallback = provider.get("model") or ""
     if fallback:
         for alias in _MODEL_ALIASES:
@@ -413,7 +443,7 @@ def set_delegation(account_id: str, delegate: bool, purpose: str) -> bool:
     return _write_meta(account_id, {"delegate": delegate, "purpose": purpose.strip()})
 
 
-def _provider(base_url: str, model: str, auth: Optional[dict], scope: str, compact: Optional[int]) -> dict:
+def _provider(base_url: str, model: str, auth: Optional[dict], scope: str, compact: Optional[int], api_format: str) -> dict:
     wanted = scope.strip() or providers.default_scope_for(base_url)
     return {
         "base_url": base_url,
@@ -421,6 +451,7 @@ def _provider(base_url: str, model: str, auth: Optional[dict], scope: str, compa
         "auth": auth or {},
         "context_scope": providers.scope_for(wanted)["id"],
         "compact_window": providers.compact_window_for(compact),
+        "api_format": api_format,
     }
 
 
@@ -431,15 +462,15 @@ def update_provider(
     auth: Optional[dict] = None,
     scope: str = "",
     compact: Optional[int] = None,
+    api_format: str = "",
 ) -> bool:
     path = config_dir(account_id)
     url = base_url.strip().rstrip("/")
     stored = provider_for(account_id)
     if path is None or not url or not stored:
         return False
-    meta = {**_meta(path), "provider": _provider(url, model, auth, scope, compact or stored.get("compact_window"))}
-    files.write_json(path / _META_FILE, meta)
-    return True
+    provider = _provider(url, model, auth, scope, compact or stored.get("compact_window"), api_format)
+    return _write_meta(account_id, {"provider": provider})
 
 
 def create_provider(
@@ -449,13 +480,14 @@ def create_provider(
     auth: Optional[dict] = None,
     scope: str = "",
     compact: Optional[int] = None,
+    api_format: str = "",
 ) -> Optional[dict]:
     url = base_url.strip().rstrip("/")
     if not url:
         return None
     account = create(label)
     path = paths.ACCOUNTS_DIR / account["id"]
-    provider = _provider(url, model, auth, scope, compact)
+    provider = _provider(url, model, auth, scope, compact, api_format)
     files.write_json(path / _META_FILE, {"label": account["label"], "provider": provider})
     account["logged_in"] = True
     account["provider"] = {

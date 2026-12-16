@@ -1493,6 +1493,7 @@
   "ACCOUNT_PROVIDER_FOUND_MANY": "Доступно {1} моделей",
   "ACCOUNT_PROVIDER_FOUND_OTHER": "Доступно {1} модели",
   "ACCOUNT_PROVIDER_MISSING": "По этому адресу нет ответа",
+  "ACCOUNT_PROVIDER_LOCKED": "Поставщик не принял эти учётные данные",
   "ACCOUNT_CONTEXT": "Начальный контекст",
   "ACCOUNT_CONTEXT_SUMMARY": "Какая часть Claude Code передаётся в каждом сообщении",
   "ACCOUNT_CONTEXT_FULL": "Полный",

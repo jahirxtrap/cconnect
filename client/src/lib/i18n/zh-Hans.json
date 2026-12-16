@@ -1411,6 +1411,7 @@
   "ACCOUNT_PROVIDER_FOUND_ONE": "{1} 个模型可用",
   "ACCOUNT_PROVIDER_FOUND_OTHER": "{1} 个模型可用",
   "ACCOUNT_PROVIDER_MISSING": "该地址没有响应",
+  "ACCOUNT_PROVIDER_LOCKED": "提供商未接受这些凭据",
   "ACCOUNT_CONTEXT": "初始上下文",
   "ACCOUNT_CONTEXT_SUMMARY": "每条消息中附带多少 Claude Code 内容",
   "ACCOUNT_CONTEXT_FULL": "完整",

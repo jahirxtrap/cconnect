@@ -321,7 +321,15 @@ async def cached_info(account: Optional[str] = None) -> dict[str, Any]:
 async def _read_provider(target: str, provider: dict, generation: int) -> None:
     from services import accounts, providers
 
-    found = await providers.models(provider["base_url"], accounts.auth_headers(provider.get("auth") or {}))
+    headers = accounts.auth_headers(provider.get("auth") or {})
+    if not providers.stored_format(provider):
+        seen = await providers.detect(provider["base_url"], headers)
+        if seen["api_format"] and generation == _generation:
+            provider = accounts.note_format(target, seen["base_url"], seen["api_format"])
+    spoken, named = providers.format_of(provider), provider.get("model")
+    found = await providers.models(provider["base_url"], headers, spoken)
+    if spoken != providers.ANTHROPIC and named and all(entry["id"] != named for entry in found):
+        found = [providers.unlisted(named), *found]
     if generation == _generation:
         _provider_models[target] = found
 

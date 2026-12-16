@@ -1368,6 +1368,7 @@ async def run_prompt(
             "partial": partial,
             "scope": scope["id"],
             "bounds": bounds,
+            "provider": accounts.provider_stamp(account),
             **{key: cli_settings.get(key) for key in _RESTARTING_CLI_SETTINGS},
             "mods": mods.enabled(),
             "capabilities": sorted(capabilities or ()),

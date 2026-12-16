@@ -1,8 +1,10 @@
-"""Models served by an Anthropic-compatible provider an account points at."""
+"""The model provider an account points at: its API format, its addresses and the models it serves."""
 
 from __future__ import annotations
 
+import re
 from typing import Callable, Optional
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from loguru import logger
@@ -11,6 +13,12 @@ from core import display
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+
+ANTHROPIC = "anthropic"
+OPENAI_CHAT = "openai_chat"
+OPENAI_RESPONSES = "openai_responses"
+OPENAI = (OPENAI_RESPONSES, OPENAI_CHAT)
+PATHS = {ANTHROPIC: "v1/messages", OPENAI_CHAT: "chat/completions", OPENAI_RESPONSES: "responses"}
 
 PRESETS = (
     {"id": "anthropic", "label": "Anthropic", "base_url": ANTHROPIC_BASE_URL, "pin_model": False, "default_scope": "full"},
@@ -92,13 +100,43 @@ def compact_window_setting(limits: dict, size: int) -> int:
 
 
 _TIMEOUT = httpx.Timeout(5.0, read=15.0)
-_LISTINGS = ("?detailed=true", "")
+_UNREACHABLE = (httpx.ConnectError, httpx.ConnectTimeout)
+_LISTINGS = ("detailed=true&limit=1000", "")
+_ENDPOINT = re.compile(r"/(chat/completions|responses|messages|models)$")
+_VERSION = re.compile(r"/v\d+\w*$")
+_MISSING = (404, 405, 501)
+_LOCKED = (401, 403)
 _TOOLS = "tools"
 _THINKING = "thinking"
 _CTX_FLAG = "--ctx-size"
-_WINDOW_KEYS = ("context_length", "max_context_length", "max_model_len", "n_ctx")
-_OUTPUT_KEYS = ("max_output_tokens", "max_completion_tokens")
+_WINDOW_KEYS = ("context_length", "context_window", "max_context_length", "max_model_len", "n_ctx", "max_input_tokens")
+_OUTPUT_KEYS = ("max_output_tokens", "max_completion_tokens", "max_tokens")
 _VERSION_HEADER = {"anthropic-version": "2023-06-01"}
+
+
+def known_format(name: str | None) -> str:
+    return name if name in PATHS else ANTHROPIC
+
+
+def stored_format(provider: dict) -> str:
+    """The format an account was saved with, empty when its provider did not answer then."""
+    return provider.get("api_format", ANTHROPIC)
+
+
+def format_of(provider: dict) -> str:
+    return known_format(stored_format(provider))
+
+
+def _root(base_url: str) -> str:
+    """The address without the endpoint someone may have pasted with it."""
+    parts = urlsplit(base_url.strip())
+    return urlunsplit(parts._replace(path=_ENDPOINT.sub("", parts.path.rstrip("/"))))
+
+
+def endpoint(base_url: str, path: str, query: str = "") -> str:
+    """A provider's address for a path, with the prefix and the query the person wrote."""
+    parts = urlsplit(_root(base_url))
+    return urlunsplit(parts._replace(path=f"{parts.path}/{path}", query="&".join(filter(None, (parts.query, query)))))
 
 
 def preset_for(base_url: str) -> dict:
@@ -133,7 +171,16 @@ def _from_args(raw: dict) -> int | None:
     return None
 
 
-def _model(name: str, description: str, tools: bool, thinking: bool, window: int | None, output: int | None = None, efforts: object = None) -> dict:
+def _model(
+    name: str,
+    description: str = "",
+    tools: bool = True,
+    thinking: bool = False,
+    window: int | None = None,
+    output: int | None = None,
+    efforts: object = None,
+    images: bool | None = None,
+) -> dict:
     return {
         "id": name,
         "label": name,
@@ -143,7 +190,13 @@ def _model(name: str, description: str, tools: bool, thinking: bool, window: int
         "tools": tools,
         "thinking": thinking,
         "efforts": efforts if isinstance(efforts, list) else None,
+        "images": images,
     }
+
+
+def unlisted(name: str) -> dict:
+    """A model the person named that its provider does not list."""
+    return _model(name)
 
 
 def _tagged(raw: dict) -> dict | None:
@@ -162,21 +215,37 @@ def _tagged(raw: dict) -> dict | None:
     )
 
 
+def _ability(raw: dict, *names: str) -> bool | None:
+    """Whether a listing declares an ability, none when it says nothing about it."""
+    declared, parameters = raw.get("capabilities"), raw.get("supported_parameters")
+    stated = [declared[name] for name in names if isinstance(declared.get(name), bool)] if isinstance(declared, dict) else []
+    if stated:
+        return any(stated)
+    return any(name in parameters for name in names) if isinstance(parameters, list) else None
+
+
+def _takes_images(raw: dict) -> bool | None:
+    declared = raw.get("capabilities")
+    if isinstance(declared, dict) and isinstance(declared.get("vision"), bool):
+        return declared["vision"]
+    modalities = (raw.get("architecture") or {}).get("input_modalities")
+    return "image" in modalities if isinstance(modalities, list) else None
+
+
 def _listed(raw: dict) -> dict | None:
     name = raw.get("id")
     if not name:
         return None
-    declared = raw.get("capabilities")
-    capabilities = declared if isinstance(declared, dict) else {}
-    label = raw.get("name") or raw.get("owned_by") or ""
+    label = raw.get("name") or raw.get("display_name") or raw.get("owned_by") or ""
     return _model(
         name,
         label if label != name else "",
-        bool(capabilities.get("tool_calling", True)),
-        bool(raw.get("supportsThinking") or capabilities.get(_THINKING) or capabilities.get("reasoning")),
+        _ability(raw, "tool_calling", "function_calling", "tools") is not False,
+        bool(raw.get("supportsThinking") or _ability(raw, _THINKING, "reasoning", "reasoning_effort")),
         _declared(raw, _WINDOW_KEYS) or _from_args(raw),
-        _declared(raw, _OUTPUT_KEYS),
+        _declared(raw, _OUTPUT_KEYS) or _declared(raw.get("top_provider") or {}, _OUTPUT_KEYS),
         raw.get("reasoning_efforts"),
+        _takes_images(raw),
     )
 
 
@@ -193,7 +262,7 @@ async def _get(client: httpx.AsyncClient, url: str) -> dict | None:
     except (httpx.HTTPError, ValueError) as exc:
         logger.debug(f"provider listing failed at {url}: {type(exc).__name__}: {exc}")
         return None
-    return payload if isinstance(payload, dict) else None
+    return {"data": payload} if isinstance(payload, list) else payload if isinstance(payload, dict) else None
 
 
 def _entries(payload: dict | None, key: str, read: Callable[[dict], dict | None]) -> list[dict]:
@@ -201,18 +270,66 @@ def _entries(payload: dict | None, key: str, read: Callable[[dict], dict | None]
     return [entry for entry in (read(item) for item in raw if isinstance(item, dict)) if entry] if isinstance(raw, list) else []
 
 
-async def models(base_url: str, headers: Optional[dict] = None) -> list[dict]:
+async def models(base_url: str, headers: Optional[dict] = None, api_format: str = ANTHROPIC) -> list[dict]:
     if not base_url:
         return []
     root = base_url.rstrip("/")
-    async with httpx.AsyncClient(timeout=_TIMEOUT, headers={**_VERSION_HEADER, **(headers or {})}) as client:
-        found = _entries(await _get(client, f"{root}/api/tags"), "models", _tagged)
+    found: list[dict] = []
+    version = _VERSION_HEADER if api_format == ANTHROPIC else {}
+    async with httpx.AsyncClient(timeout=_TIMEOUT, headers={**version, **(headers or {})}) as client:
+        if api_format == ANTHROPIC:
+            found = _entries(await _get(client, f"{root}/api/tags"), "models", _tagged)
         for query in _LISTINGS:
-            found = found or _entries(await _get(client, f"{root}/v1/models{query}"), "data", _listed)
+            url = endpoint(f"{root}/v1" if api_format == ANTHROPIC else root, "models", query)
+            found = found or _entries(await _get(client, url), "data", _listed)
     return sorted(found, key=lambda entry: entry["id"])
 
 
-async def detect(base_url: str = "", headers: Optional[dict] = None) -> dict:
+async def _status(client: httpx.AsyncClient, url: str) -> int:
+    """What an address answers to an empty request, which nobody can run or bill, or 0 with nothing there."""
+    try:
+        response = await client.post(url, json={})
+    except _UNREACHABLE:
+        raise
+    except httpx.HTTPError:
+        return 0
+    missing = response.status_code in _MISSING or "html" in response.headers.get("content-type", "")
+    return 0 if missing else response.status_code
+
+
+def _places(base_url: str) -> list[tuple[str, str]]:
+    """Where each format would answer, from the address the person wrote."""
+    root = _root(base_url)
+    anthropic = [] if urlsplit(root).query else [(ANTHROPIC, _VERSION.sub("", root))]
+    addresses = dict.fromkeys((root, root if _VERSION.search(root) else endpoint(root, "v1")))
+    return [*anthropic, *((name, address) for address in addresses for name in OPENAI)]
+
+
+async def _locate(base_url: str, headers: dict, api_format: str) -> tuple[str, str, int]:
+    """The format a provider answers in, its address for it and the status it gave, 0 when it cannot tell."""
+    async with httpx.AsyncClient(timeout=_TIMEOUT, headers={**_VERSION_HEADER, **headers}) as client:
+        anywhere = 0 if api_format else await _status(client, endpoint(base_url, "cconnect-check"))
+        for name, address in _places(base_url):
+            if name == (api_format or name):
+                status = await _status(client, endpoint(address, PATHS[name]))
+                if status not in (0, anywhere):
+                    return name, address, status
+    return known_format(api_format), base_url, anywhere if anywhere in _LOCKED else 0
+
+
+async def detect(base_url: str = "", headers: Optional[dict] = None, api_format: str = "") -> dict:
+    """The models at an address and the format it speaks, left empty while nothing answers there."""
     url = (base_url or DEFAULT_BASE_URL).strip().rstrip("/")
-    listed = offered(await models(url, headers))
-    return {"base_url": url, "models": [entry["id"] for entry in listed], "found": bool(listed)}
+    try:
+        spoken, address, status = await _locate(url, headers or {}, api_format)
+    except _UNREACHABLE:
+        return {"base_url": url, "api_format": api_format, "models": [], "found": False, "locked": False}
+    listed = offered(await models(address, headers, spoken))
+    locked = not listed and status in _LOCKED
+    return {
+        "base_url": address,
+        "api_format": spoken,
+        "models": [entry["id"] for entry in listed],
+        "found": bool(listed or status) and not locked,
+        "locked": locked,
+    }

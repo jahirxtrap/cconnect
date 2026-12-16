@@ -34,6 +34,7 @@ class ProviderAuth(BaseModel):
 class ProviderProbeRequest(BaseModel):
     base_url: str = ""
     auth: ProviderAuth = Field(default_factory=ProviderAuth)
+    api_format: str = ""
 
 
 class ProviderUpdateRequest(BaseModel):
@@ -42,6 +43,7 @@ class ProviderUpdateRequest(BaseModel):
     auth: ProviderAuth = Field(default_factory=ProviderAuth)
     context_scope: str = ""
     compact_window: Optional[int] = None
+    api_format: str = ""
 
 
 class ProviderAccountRequest(ProviderUpdateRequest):

@@ -160,7 +160,7 @@
     probing = true;
     probe = await accountsApi.detectProvider(url, auth);
     if (probe) providerUrl = probe.baseUrl;
-    if (probe?.found && !probe.models.includes(model)) model = "";
+    if (probe?.models.length && !probe.models.includes(model)) model = "";
     probing = false;
   };
 
@@ -185,15 +185,24 @@
     contextScope = stored.contextScope;
     compactWindow = stored.compactWindow;
     providerAdding = true;
-    void accountsApi.detectProvider(stored.baseUrl, stored.auth).then((found) => {
-      if (found?.found && editing?.id === account.id && providerUrl === stored.baseUrl) probe ??= found;
+    void accountsApi.detectProvider(stored.baseUrl, stored.auth, stored.apiFormat).then((found) => {
+      if (!found?.found || probe || editing?.id !== account.id || providerUrl !== stored.baseUrl) return;
+      probe = found;
+      providerUrl = found.baseUrl;
     });
   };
 
   const saveProvider = async () => {
     const target = editing;
     const label = newLabel.trim();
-    const provider = { baseUrl: providerUrl, model, auth, contextScope: scopeId, compactWindow: compactSize };
+    const provider = {
+      baseUrl: providerUrl,
+      model,
+      auth,
+      contextScope: scopeId,
+      compactWindow: compactSize,
+      apiFormat: probe?.found ? probe.apiFormat : "",
+    };
     providerAdding = false;
     if (target) {
       await accountsApi.updateProvider(target.id, provider);
@@ -452,9 +461,13 @@
       />
     </div>
     {#if probe && !probe.found && !probing}
-      <ErrorText text={t("ACCOUNT_PROVIDER_MISSING")} class="mt-3" />
+      <ErrorText text={t(probe.locked ? "ACCOUNT_PROVIDER_LOCKED" : "ACCOUNT_PROVIDER_MISSING")} class="mt-3" />
     {/if}
-    {#if probe?.found || model}
+    {#if probe && !probe.locked && !probe.models.length}
+      <div class="mt-3">
+        <InputField value={model} oninput={(value) => (model = value)} label={t("MODEL")} singleLine />
+      </div>
+    {:else if probe?.found || model}
       <div class="mt-3">
         <SelectField label={t("MODEL")} selected={model} options={modelOptions} onSelect={(value) => (model = value)} />
         {#if probe?.found}

@@ -1411,6 +1411,7 @@
   "ACCOUNT_PROVIDER_FOUND_ONE": "{1} modelo pronto para uso",
   "ACCOUNT_PROVIDER_FOUND_OTHER": "{1} modelos prontos para uso",
   "ACCOUNT_PROVIDER_MISSING": "Nada respondeu nesse endereço",
+  "ACCOUNT_PROVIDER_LOCKED": "O provedor não aceitou essas credenciais",
   "ACCOUNT_CONTEXT": "Contexto inicial",
   "ACCOUNT_CONTEXT_SUMMARY": "Quanto do Claude Code vai em cada mensagem",
   "ACCOUNT_CONTEXT_FULL": "Completo",

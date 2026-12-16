@@ -1411,6 +1411,7 @@
   "ACCOUNT_PROVIDER_FOUND_ONE": "사용 가능한 모델 {1}개",
   "ACCOUNT_PROVIDER_FOUND_OTHER": "사용 가능한 모델 {1}개",
   "ACCOUNT_PROVIDER_MISSING": "이 주소에서 응답이 없습니다",
+  "ACCOUNT_PROVIDER_LOCKED": "제공업체에서 이 인증 정보를 받아들이지 않았습니다",
   "ACCOUNT_CONTEXT": "시작 컨텍스트",
   "ACCOUNT_CONTEXT_SUMMARY": "메시지마다 함께 보내는 Claude Code 구성 요소의 범위",
   "ACCOUNT_CONTEXT_FULL": "전체",
