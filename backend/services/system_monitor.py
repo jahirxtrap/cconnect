@@ -15,7 +15,7 @@ from typing import Callable
 import psutil
 from loguru import logger
 
-from core import log_files, paths
+from core import detached, log_files, paths
 from services import power
 
 _READ_CAP = 64 * 1024
@@ -113,6 +113,7 @@ def setup_log_capture() -> None:
     logger.remove()
     if sys.stderr:
         logger.add(sys.stderr, diagnose=False)
+        logger.add(lambda _: detached.cap_log(), format="{message}")
     logger.configure(patcher=_redact)
     logger.add(_sink, level="INFO", format="{message}")
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):

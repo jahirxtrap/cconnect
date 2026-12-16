@@ -5,7 +5,7 @@ import os
 
 from fastapi import APIRouter, Header, Query, WebSocket, WebSocketDisconnect
 
-from core import paths, process_tree
+from core import paths, process_tree, supervisor_door
 from core.access import key_matches
 from core.config import RESTART_EXIT_CODE
 from core.responses import api_response
@@ -46,7 +46,7 @@ def _exit_after(code: int) -> None:
         await live_sessions.close_processes()
         await asyncio.to_thread(process_tree.terminate_descendants)
         flag = paths.RESTART_FLAG if code == RESTART_EXIT_CODE else paths.STOP_FLAG
-        flag.touch()
+        await asyncio.to_thread(supervisor_door.knock, flag)
         os._exit(code)
 
     asyncio.get_running_loop().create_task(_later())

@@ -17,43 +17,43 @@ import sys
 import threading
 import time
 from contextlib import contextmanager, suppress
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
+from typing import Callable
 from urllib.parse import urlparse
 
-import httpx
 import psutil
 import qrcode
 from dotenv import dotenv_values, set_key, unset_key
 
-from core import cli_manager, detached, log_files, paths, process_tree, release, sdk, self_update
-from core.access import KEY_HEADER
+from core import detached, log_files, paths, process_tree, release, self_update, supervisor_door
 from core.config import EXPOSE_VAR, PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
-from services import agent_registry, repo, system_monitor
+from services import system_monitor
 
 _ENV_PATH = paths.ENV_FILE
-_TOKEN_VAR = "PUBLIC_ACCESS_TOKEN"
-_SECURITY_KEY_VAR = "SECURITY_KEY"
+TOKEN_VAR = "PUBLIC_ACCESS_TOKEN"
+SECURITY_KEY_VAR = "SECURITY_KEY"
 _HOSTNAME_VAR = "PUBLIC_HOSTNAME"
 _LIFELINE_VAR = "CCONNECT_LIFELINE"
 _RESUMED_VAR = "CCONNECT_RESUMED"
 _PROVIDERS = ("tailscale", "tailnet", "caddy")
 _PRIVATE_PROVIDERS = ("tailnet",)
 _STOP_TIMEOUT = 10
-_ANSWER_TIMEOUT = 10
 _THREAD_TERMINATE = 0x0001
-_POLL_SECONDS = 0.5
+POLL_SECONDS = 0.5
 _WINDOWS_APP = "tailscale-ipn.exe"
 _MAC_APP = "Tailscale"
 _TAILSCALE_WAIT = 30
 _SIGNED_OUT = ("NeedsLogin", "NoState")
 _STARTING = ("", "NoState")
 _APP = "core.app:app"
+_TOOLS_MODULE = "core.cli_tools"
+UPGRADED = 3
 _COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "logs", "doctor", "update", "key")
 _TOP_FLAGS = ("-h", "--help", "-v", "--version")
 
 
-def _abort(msg: str) -> None:
+def abort(msg: str) -> None:
     sys.stderr.write(msg.rstrip() + "\n")
     sys.exit(1)
 
@@ -67,39 +67,39 @@ def _persist_in_env(var: str, value: str) -> None:
 def _ensure_public_token() -> bool:
     """Make sure a Bearer token exists for public exposure. Returns True if just generated."""
     os.environ["CCONNECT_AUTH_ACTIVE"] = "1"
-    if os.environ.get(_TOKEN_VAR):
+    if os.environ.get(TOKEN_VAR):
         return False
 
     token = secrets.token_urlsafe(32)
-    _persist_in_env(_TOKEN_VAR, token)
-    os.environ[_TOKEN_VAR] = token
+    _persist_in_env(TOKEN_VAR, token)
+    os.environ[TOKEN_VAR] = token
     return True
 
 
 def _ensure_security_key(rotate: bool = False) -> bool:
     """Make sure the key that unlocks the machine's own surface exists. True if just generated."""
-    if os.environ.get(_SECURITY_KEY_VAR) and not rotate:
+    if os.environ.get(SECURITY_KEY_VAR) and not rotate:
         return False
     key = secrets.token_urlsafe(32)
-    _persist_in_env(_SECURITY_KEY_VAR, key)
-    os.environ[_SECURITY_KEY_VAR] = key
+    _persist_in_env(SECURITY_KEY_VAR, key)
+    os.environ[SECURITY_KEY_VAR] = key
     return True
 
 
-def _print_rows(rows: list[tuple[str, str]]) -> None:
+def print_rows(rows: list[tuple[str, str]]) -> None:
     width = max(len(label) for label, _ in rows)
     print("\n" + "\n".join(f"  {label.ljust(width)} : {value}" for label, value in rows) + "\n")
 
 
 def _security_key_row(generated: bool) -> tuple[str, str]:
-    return ("Security key", f"{os.environ[_SECURITY_KEY_VAR]}{' [Auto]' if generated else ''}")
+    return ("Security key", f"{os.environ[SECURITY_KEY_VAR]}{' [Auto]' if generated else ''}")
 
 
 def _print_security_key(generated: bool) -> None:
-    _print_rows([_security_key_row(generated)])
+    print_rows([_security_key_row(generated)])
 
 
-def _tailscale_status() -> dict:
+def tailscale_status() -> dict:
     """What `tailscale status` reports, or {} when the CLI is missing or the daemon is down."""
     try:
         result = subprocess.run(
@@ -164,7 +164,7 @@ def _tailscale_session():
     """Yields Tailscale's status once it is up, with a client attached throughout."""
     tailscale = shutil.which("tailscale")
     if tailscale is None:
-        _abort("Tailscale is not installed. Get it from https://tailscale.com/download and try again.")
+        abort("Tailscale is not installed. Get it from https://tailscale.com/download and try again.")
     if sys.platform == "darwin":
         _open_app(tailscale)
     with _held_client():
@@ -174,20 +174,20 @@ def _tailscale_session():
 
 
 def _require_tailscale() -> dict:
-    status = _tailscale_status()
+    status = tailscale_status()
     if (status.get("BackendState") or "") in _STARTING:
         _wait_running()
-        status = _tailscale_status()
+        status = tailscale_status()
     state = status.get("BackendState") or ""
     if not state:
-        _abort("Tailscale is installed but not running. Start the Tailscale app or service and try again.")
+        abort("Tailscale is installed but not running. Start the Tailscale app or service and try again.")
     if state in _SIGNED_OUT:
-        _abort("Tailscale is not signed in. Run 'tailscale up', then try again.")
+        abort("Tailscale is not signed in. Run 'tailscale up', then try again.")
     if state == "Stopped":
         subprocess.run(
             ["tailscale", "up"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60
         )
-        status = _tailscale_status()
+        status = tailscale_status()
     return status
 
 
@@ -208,9 +208,9 @@ def _start_tailscale_funnel(port: int) -> str:
             )
         except subprocess.CalledProcessError as exc:
             output = (exc.stderr or "") + (exc.stdout or "")
-            _abort(f"{_funnel_hint(output)}tailscale funnel failed:\n{output}")
+            abort(f"{_funnel_hint(output)}tailscale funnel failed:\n{output}")
         except subprocess.SubprocessError as exc:
-            _abort(f"tailscale funnel did not answer: {exc}")
+            abort(f"tailscale funnel did not answer: {exc}")
 
     output = (result.stdout or "") + (result.stderr or "")
     match = re.search(r"https://[^\s]+\.ts\.net/?", output)
@@ -219,14 +219,14 @@ def _start_tailscale_funnel(port: int) -> str:
     host = ((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
     if host:
         return f"https://{host}"
-    _abort(f"could not work out the public URL from tailscale:\n{output}")
+    abort(f"could not work out the public URL from tailscale:\n{output}")
 
 
 def _start_tailscale_serve(port: int) -> str:
     with _tailscale_session() as status:
         host = ((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
         if not host:
-            _abort("tailscale did not report a name for this machine.")
+            abort("tailscale did not report a name for this machine.")
         try:
             subprocess.run(["tailscale", "serve", "reset"], capture_output=True, timeout=10)
             result = subprocess.run(
@@ -234,9 +234,9 @@ def _start_tailscale_serve(port: int) -> str:
                 capture_output=True, text=True, check=True, timeout=20, encoding="utf-8", errors="replace",
             )
         except subprocess.CalledProcessError as exc:
-            _abort(f"tailscale serve failed:\n{(exc.stderr or '') + (exc.stdout or '')}")
+            abort(f"tailscale serve failed:\n{(exc.stderr or '') + (exc.stdout or '')}")
         except subprocess.SubprocessError as exc:
-            _abort(f"tailscale serve did not answer: {exc}")
+            abort(f"tailscale serve did not answer: {exc}")
     output = (result.stdout or "") + (result.stderr or "")
     match = re.search(r"https://[^\s]+\.ts\.net/?", output)
     return match.group(0).rstrip("/") if match else f"https://{host}"
@@ -292,14 +292,14 @@ def _default_public_host() -> str:
     """The sslip.io hostname built from the user name and the public address."""
     address = _public_ipv4()
     if not address:
-        _abort(
+        abort(
             "--expose caddy could not derive a hostname: this machine has no globally routable "
             "IPv4, so the sslip.io default would resolve to an address nobody can reach.\n"
             f"Pass --public-host <name> or set {_HOSTNAME_VAR} in .env."
         )
     user = _dns_label(getpass.getuser())
     if not user:
-        _abort("--expose caddy could not build a DNS label from the user name. Pass --public-host.")
+        abort("--expose caddy could not build a DNS label from the user name. Pass --public-host.")
     return f"{user}-{address.replace('.', '-')}.sslip.io"
 
 
@@ -354,16 +354,16 @@ def _expose(
     elif provider == "caddy":
         public_url = _caddy_url(public_host, port)
     else:
-        _abort(f"unknown --expose provider: {provider}")
+        abort(f"unknown --expose provider: {provider}")
         return
     if not keep_running:
         _drop_on_exit(provider)
     os.environ["PUBLIC_URL"] = public_url
     os.environ[EXPOSE_VAR] = provider
-    token = "" if private else os.environ[_TOKEN_VAR]
+    token = "" if private else os.environ[TOKEN_VAR]
     parsed = urlparse(public_url)
     pub_port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    _print_rows([
+    print_rows([
         ("URL" if private else "Public URL", public_url),
         ("Provider", provider),
         ("Port", str(pub_port)),
@@ -415,11 +415,11 @@ def _await_start(pid: int, port: int) -> None:
         if not psutil.pid_exists(pid):
             paths.DETACHED_PID_FILE.unlink(missing_ok=True)
             _close_exposure()
-            _abort(f"the detached backend stopped while starting. See {paths.DETACHED_LOG_FILE}")
-        time.sleep(_POLL_SECONDS)
+            abort(f"the detached backend stopped while starting. See {paths.DETACHED_LOG_FILE}")
+        time.sleep(POLL_SECONDS)
 
 
-def _supervisor(live: dict[str, str]) -> psutil.Process | None:
+def supervisor_of(live: dict[str, str]) -> psutil.Process | None:
     with suppress(KeyError, ValueError):
         return detached.recorded_process(int(live["SUPERVISOR"]))
     return None
@@ -429,13 +429,13 @@ def _hand_over() -> None:
     live = detached.runtime()
     if not live:
         return
-    supervisor = _supervisor(live)
+    supervisor = supervisor_of(live)
     if supervisor is None:
-        _abort(
+        abort(
             f"a backend is already running (pid {live['PID']}) and cannot be moved to the background. Stop it first."
         )
     print(f"\n  Moving the backend (pid {live['PID']}) to the background.")
-    paths.STOP_FLAG.touch()
+    supervisor_door.knock(paths.STOP_FLAG)
     with suppress(psutil.NoSuchProcess):
         supervisor.wait()
 
@@ -445,11 +445,11 @@ def _refuse_second() -> None:
     if not live:
         return
     how = (
-        f"It runs in the background: stop it with {_invocation()} stop."
+        f"It runs in the background: stop it with {invocation()} stop."
         if detached.running_pid() is not None
         else "Stop it in its terminal, or move it to the background with --detach."
     )
-    _abort(f"a backend is already running (pid {live['PID']} on port {live.get('PORT', '?')}). {how}")
+    abort(f"a backend is already running (pid {live['PID']} on port {live.get('PORT', '?')}). {how}")
 
 
 def _stop_detached() -> None:
@@ -459,13 +459,13 @@ def _stop_detached() -> None:
     else:
         _terminate_tree(pid)
         if psutil.pid_exists(pid):
-            _abort(f"could not stop pid {pid}.")
+            abort(f"could not stop pid {pid}.")
         print(f"Stopped detached backend (pid {pid}).")
     paths.DETACHED_PID_FILE.unlink(missing_ok=True)
     _close_exposure()
 
 
-def _invocation() -> str:
+def invocation() -> str:
     return "cconnect" if paths.INSTALLED else f"{Path(sys.executable).name} run.py"
 
 
@@ -570,42 +570,7 @@ def _print_status(as_json: bool) -> None:
     ]
     if launcher is not None:
         rows.append(("Detached", f"pid {launcher}"))
-    _print_rows(rows)
-
-
-def _connected_at(since: int) -> str:
-    moment = datetime.fromtimestamp(since)
-    return moment.strftime("%H:%M" if moment.date() == date.today() else "%Y-%m-%d %H:%M")
-
-
-def _client_row(client: dict) -> tuple[str, str]:
-    name = client["name"] or "Unknown device"
-    details = [client["version"], client["address"], f"since {_connected_at(client['since'])}"]
-    return name, ", ".join(filter(None, details))
-
-
-def _print_clients() -> None:
-    live = detached.runtime()
-    if not live:
-        _abort("No backend is running.")
-    token = os.environ.get(_TOKEN_VAR)
-    key = os.environ.get(_SECURITY_KEY_VAR)
-    try:
-        answer = httpx.get(
-            f"http://127.0.0.1:{live['PORT']}/api/clients",
-            headers={**({"Authorization": f"Bearer {token}"} if token else {}), **({KEY_HEADER: key} if key else {})},
-            timeout=_ANSWER_TIMEOUT,
-        )
-        answer.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        _abort(f"the backend answered {exc.response.status_code} {exc.response.reason_phrase}.")
-    except httpx.HTTPError as exc:
-        _abort(f"the backend did not answer: {str(exc) or type(exc).__name__}")
-    connected = answer.json()["data"]
-    if not connected:
-        print("No app is connected.")
-        return
-    _print_rows([_client_row(client) for client in connected])
+    print_rows(rows)
 
 
 def _print_entries(page: dict) -> int:
@@ -619,19 +584,19 @@ def _print_logs(follow: bool) -> None:
     offset = _print_entries(system_monitor.logs())
     with suppress(KeyboardInterrupt):
         while follow:
-            time.sleep(_POLL_SECONDS)
+            time.sleep(POLL_SECONDS)
             offset = _print_entries(system_monitor.logs(offset))
 
 
 def _restart() -> None:
     live = detached.runtime()
     if not live:
-        _abort("No backend is running.")
-    paths.RESTART_FLAG.touch()
+        abort("No backend is running.")
+    supervisor_door.knock(paths.RESTART_FLAG)
     print(f"Restarting the backend (pid {live['PID']}).")
 
 
-def _watch_lifeline() -> threading.Thread | None:
+def _watch_lifeline(end: Callable[[Path], None]) -> threading.Thread | None:
     stream = sys.stdin.buffer if sys.stdin else None
     if stream is None:
         return None
@@ -640,7 +605,7 @@ def _watch_lifeline() -> threading.Thread | None:
         with suppress(OSError, ValueError):
             while stream.read(4096):
                 pass
-        paths.STOP_FLAG.touch()
+        end(paths.STOP_FLAG)
 
     watcher = threading.Thread(target=wait, name="lifeline", daemon=True)
     watcher.start()
@@ -659,65 +624,31 @@ def _end_lifeline(watcher: threading.Thread | None) -> None:
     watcher.join(_STOP_TIMEOUT)
 
 
-def _port_taken(port: int) -> bool:
+def port_taken(port: int) -> bool:
     with socket.socket() as probe:
         probe.settimeout(1)
         return probe.connect_ex(("127.0.0.1", port)) == 0
-
-
-def _port_state(port: int) -> str:
-    live = detached.runtime()
-    if live and int(live.get("PORT") or 0) == port:
-        return f"{port}, this backend (pid {live['PID']})"
-    return f"{port}, taken by another program" if _port_taken(port) else f"{port}, free"
-
-
-def _doctor(port: int) -> None:
-    system = cli_manager.system_cli()
-    tools = agent_registry.node_tools()
-    tailscale = (_tailscale_status().get("BackendState") or "installed, not running") if shutil.which("tailscale") else None
-    _print_rows([
-        ("Version", release.VERSION),
-        ("Data", str(paths.DATA_DIR)),
-        ("Claude CLI", f"{system} ({cli_manager.cli_version(system) or 'version unknown'})" if system else "not on PATH"),
-        ("Bundled CLI", cli_manager.bundled_version() or "missing"),
-        ("Agent SDK", sdk.installed_version() or "missing"),
-        ("Node.js", " and ".join(tools) if tools else "node or npm missing, agents from npm cannot install"),
-        ("Tailscale", tailscale or "not installed"),
-        ("Port", _port_state(port)),
-        ("Security key", "set" if os.environ.get(_SECURITY_KEY_VAR) else f"not set, run {_invocation()} key"),
-    ])
 
 
 def _stop_running(live: dict[str, str]) -> None:
     if detached.running_pid() is not None:
         _stop_detached()
         return
-    supervisor = _supervisor(live)
+    supervisor = supervisor_of(live)
     if supervisor is None:
         return
     print(f"Stopping the backend (pid {live['PID']}).")
-    paths.STOP_FLAG.touch()
+    supervisor_door.knock(paths.STOP_FLAG)
     with suppress(psutil.NoSuchProcess):
         supervisor.wait()
 
 
-def _upgrade_here() -> bool:
-    if not paths.INSTALLED:
-        paths.UPGRADE_FLAG.unlink(missing_ok=True)
-        print("\n  This backend runs from a git checkout, which updates with git pull, not cconnect update.", flush=True)
-        return False
-    print("\n  Updating CConnect...", flush=True)
-    result = repo.upgrade_in_place()
-    paths.UPDATE_LOG_FILE.write_text(result["message"], encoding="utf-8")
-    paths.UPGRADE_FLAG.unlink(missing_ok=True)
-    if not result["ok"]:
-        print(f"  The update failed. Log: {paths.UPDATE_LOG_FILE}", flush=True)
-    elif result["changed"]:
-        print(f"  Updated to {result['version']}. Starting the backend again.\n", flush=True)
-    else:
-        print(f"  CConnect is up to date ({result['version']}).\n", flush=True)
-    return result["changed"]
+def _run_tools(*args: str) -> int:
+    tools = subprocess.Popen([sys.executable, "-m", _TOOLS_MODULE, *args], cwd=paths.BACKEND_DIR)
+    try:
+        return tools.wait()
+    except KeyboardInterrupt:
+        return tools.wait()
 
 
 def _start_over(lifeline: threading.Thread | None) -> None:
@@ -730,53 +661,40 @@ def _start_over(lifeline: threading.Thread | None) -> None:
     os.execv(sys.executable, [sys.executable, "-m", detached.CLI_MODULE, *sys.argv[1:]])
 
 
-def _update_through(live: dict[str, str], supervisor: psutil.Process) -> None:
-    self_update.request(supervisor.pid)
-    paths.RESTART_FLAG.touch()
-    print(f"The backend (pid {live['PID']}) stops, updates and starts again where it runs.")
-    while self_update.upgrading():
-        time.sleep(_POLL_SECONDS)
+class _Serving:
+    """The server the supervisor runs, ended at once when another process leaves it a flag."""
+
+    def __init__(self, cmd: list[str]) -> None:
+        self._cmd = cmd
+        self._process: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+
+    def start(self) -> subprocess.Popen | None:
+        with self._lock:
+            if paths.STOP_FLAG.exists():
+                return None
+            paths.RESTART_FLAG.unlink(missing_ok=True)
+            self._process = subprocess.Popen(self._cmd, cwd=paths.BACKEND_DIR, stdin=subprocess.DEVNULL)
+            return self._process
+
+    def ended(self) -> None:
+        with self._lock:
+            self._process = None
+
+    def end(self, flag: Path) -> None:
+        with self._lock:
+            flag.touch()
+            if self._process is not None:
+                _terminate_tree(self._process.pid)
+
+    def pid(self) -> int:
+        running = self._process
+        return running.pid if running is not None else 0
 
 
-def _refuse_during_update() -> None:
+def refuse_during_update() -> None:
     if self_update.upgrading():
-        _abort("CConnect is being updated by the running backend, which starts again when it finishes.")
-
-
-def _update(plan: bool) -> None:
-    if not paths.INSTALLED:
-        _abort("this is a git checkout, not an installed release: update it with git pull.")
-    command = repo.upgrade_command()
-    if plan:
-        print(json.dumps({"command": command}))
-        return
-    _refuse_during_update()
-    print(f"Current version: {release.VERSION}")
-    print("Checking for updates to latest version...")
-    latest, problem = repo.released()
-    if latest is None:
-        _abort(f"could not check for updates. {problem}")
-    if not latest:
-        print(f"CConnect is up to date ({release.VERSION})")
-        return
-    print(f"Updating to {latest}...")
-    found = detached.runtime()
-    live = found if detached.same_install(found) else {}
-    supervisor = _supervisor(live) if live else None
-    if supervisor is not None:
-        _update_through(live, supervisor)
-        if repo.on_disk() != latest:
-            _abort(f"the update failed. Log: {paths.UPDATE_LOG_FILE}")
-        print(f"CConnect updated to {latest}")
-        return
-    result = repo.upgrade_in_place()
-    if not result["ok"]:
-        if result["message"]:
-            print(result["message"])
-        _abort("the update failed.")
-    print(f"CConnect updated to {latest}")
-    if live:
-        print("The backend that is running keeps the old version until it restarts.")
+        abort("CConnect is being updated by the running backend, which starts again when it finishes.")
 
 
 def main():
@@ -795,37 +713,34 @@ def main():
         return
 
     if args.command == "clients":
-        _print_clients()
-        return
+        sys.exit(_run_tools("clients"))
 
     if args.command == "logs":
         _print_logs(args.follow)
         return
 
     if args.command == "doctor":
-        _doctor(port)
-        return
+        sys.exit(_run_tools("doctor", "--port", str(port)))
 
     if args.command == "restart":
         _restart()
         return
 
     if args.command == "update":
-        _update(args.plan)
-        return
+        sys.exit(_run_tools("update", *(["--plan"] if args.plan else [])))
 
     if args.command == "stop":
         _stop_detached()
         return
 
-    _refuse_during_update()
+    refuse_during_update()
     if args.detach:
         running = detached.running_pid()
         if running is not None:
-            _abort(f"a detached backend is already running (pid {running}). Use --stop first.")
+            abort(f"a detached backend is already running (pid {running}). Use --stop first.")
         _hand_over()
-        if _port_taken(port):
-            _abort(f"port {port} is taken by another program.")
+        if port_taken(port):
+            abort(f"port {port} is taken by another program.")
         system_monitor.reset_log_file()
         key_generated = _ensure_security_key()
         if args.expose:
@@ -838,7 +753,7 @@ def main():
         print(
             f"  Detached   : pid {pid}"
             f"\n  Log        : {paths.DETACHED_LOG_FILE}"
-            f"\n  Stop with  : {_invocation()} stop\n"
+            f"\n  Stop with  : {invocation()} stop\n"
         )
         return
 
@@ -865,40 +780,26 @@ def main():
     paths.STOP_FLAG.unlink(missing_ok=True)
     paths.UPGRADE_FLAG.unlink(missing_ok=True)
     os.environ[SUPERVISOR_VAR] = str(os.getpid())
-    lifeline = _watch_lifeline() if os.environ.pop(_LIFELINE_VAR, None) else None
-    process_tree.adopt_orphans()
-    while True:
-        process = subprocess.Popen(cmd, cwd=paths.BACKEND_DIR, stdin=subprocess.DEVNULL)
-        asked = False
-        stopped = False
+    serving = _Serving(cmd)
+    close_door = supervisor_door.open_door(serving.end)
+    lifeline = _watch_lifeline(serving.end) if os.environ.pop(_LIFELINE_VAR, None) else None
+    process_tree.adopt_orphans(serving.pid)
+    while (process := serving.start()) is not None:
         try:
-            while True:
-                try:
-                    process.wait(timeout=_POLL_SECONDS)
-                    break
-                except subprocess.TimeoutExpired:
-                    process_tree.reap_adopted(process.pid)
-                    detached.cap_log()
-                    asked = paths.RESTART_FLAG.exists()
-                    stopped = paths.STOP_FLAG.exists()
-                    if asked or stopped:
-                        _terminate_tree(process.pid)
-                        process.wait()
-                        break
+            process.wait()
         except KeyboardInterrupt:
             _terminate_tree(process.pid)
             break
+        serving.ended()
         process_tree.terminate_descendants()
-        if stopped or paths.STOP_FLAG.exists():
-            paths.STOP_FLAG.unlink(missing_ok=True)
+        if paths.STOP_FLAG.exists():
             break
-        if paths.UPGRADE_FLAG.exists() and _upgrade_here() and sys.platform != "win32":
+        if paths.UPGRADE_FLAG.exists() and _run_tools("upgrade-here") == UPGRADED and sys.platform != "win32":
             _start_over(lifeline)
-        if asked or paths.RESTART_FLAG.exists():
-            paths.RESTART_FLAG.unlink(missing_ok=True)
-            continue
-        if process.returncode != RESTART_EXIT_CODE:
+        if not paths.RESTART_FLAG.exists() and process.returncode != RESTART_EXIT_CODE:
             break
+    paths.STOP_FLAG.unlink(missing_ok=True)
+    close_door()
     process_tree.terminate_descendants()
     _end_lifeline(lifeline)
 

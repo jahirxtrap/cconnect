@@ -2,8 +2,10 @@
 
 import ctypes
 import os
+import signal
 import sys
 from contextlib import suppress
+from typing import Callable
 
 import psutil
 
@@ -45,11 +47,12 @@ def terminate_descendants(timeout: float = _TIMEOUT) -> None:
         _stop([target for target in psutil.Process().children(recursive=True) if _reapable(target)], timeout)
 
 
-def adopt_orphans() -> None:
-    """Makes Linux hand this process the orphans of its descendants."""
+def adopt_orphans(running: Callable[[], int]) -> None:
+    """Makes Linux hand this process its descendants' orphans and collect each one as it exits."""
     if sys.platform.startswith("linux"):
         with suppress(OSError, AttributeError):
             ctypes.CDLL(None).prctl(_PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+        signal.signal(signal.SIGCHLD, lambda *_: reap_adopted(running()))
 
 
 def reap_adopted(running: int) -> None:
