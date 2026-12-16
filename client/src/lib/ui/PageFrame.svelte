@@ -1,23 +1,31 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { isInstallLink } from "$lib/data/installRequest";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { pageSandbox, pageSrc } from "$lib/services/pageSource";
   import ActionButton from "./ActionButton.svelte";
   import EmptyState from "./EmptyState.svelte";
+  import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
   import ServerUnavailable from "./ServerUnavailable.svelte";
   import { fileIcon } from "./fileIcons";
   import { frameScrollbars, themedPage } from "./frameScrollbars.svelte";
   import { framePage } from "./framePage.svelte";
   import { SHARED_HOLDER } from "./menuSurface";
+  import { EXTERNAL_LINK, openWebLink } from "./webLink";
 
   const CHANNEL = "cconnect-frame";
+
+  const followable = (link: unknown): link is string =>
+    typeof link === "string" && (EXTERNAL_LINK.test(link) || isInstallLink(link)) && navigator.userActivation?.isActive !== false;
 
   interface FrameNotice {
     shown?: boolean;
     missing?: string;
     menu?: { x: number; y: number };
+    link?: string;
+    escape?: boolean;
   }
 
   interface Props {
@@ -36,6 +44,7 @@
   let renewing = false;
   let wasOffline = false;
   let menuOffered = false;
+  let externalLink = $state<string | null>(null);
 
   const offline = $derived(backend.sharedProfileOf(url)?.id === backend.active?.id && serverStatus.unavailable);
 
@@ -62,13 +71,16 @@
         frame.contentWindow?.postMessage({ [CHANNEL]: { menu: menuOffered } }, "*");
       }
       const point = notice?.menu;
-      if (menuOffered && point && Number.isFinite(point.x) && Number.isFinite(point.y) && document.activeElement === frame) {
+      const focused = document.activeElement === frame;
+      if (menuOffered && point && Number.isFinite(point.x) && Number.isFinite(point.y) && focused) {
         const box = frame.getBoundingClientRect();
         const within = (value: number, size: number) => Math.min(Math.max(value, 0), size);
         const at = { clientX: box.left + within(point.x, box.width), clientY: box.top + within(point.y, box.height) };
         frame.blur();
         frame.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, ...at }));
       }
+      if (followable(notice?.link)) openWebLink(notice.link, false, (link) => (externalLink = link));
+      if (notice?.escape && focused) frame.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
       if (notice?.missing === "page" && !renewing) {
         renewing = true;
         reopen();
@@ -102,3 +114,6 @@
     </EmptyState>
   {/if}
 </div>
+{#if externalLink}
+  <ExternalLinkDialog url={externalLink} onDismiss={() => (externalLink = null)} />
+{/if}

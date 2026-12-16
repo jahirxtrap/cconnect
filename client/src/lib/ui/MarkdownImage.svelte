@@ -120,10 +120,9 @@
       <CenteredProgress class="pointer-events-none absolute inset-0" />
     {/if}
     {#if waiting}
-      <p role="status" class="absolute inset-x-0 top-1/2 mt-7 px-3 text-center text-body-md text-on-surface-variant">{waiting.text}</p>
-      {#if waiting.elapsed}
-        <span class="absolute right-3 bottom-(--chat-pad-md) text-caption text-faint tabular-nums">{waiting.elapsed}</span>
-      {/if}
+      <span role="status" aria-label={waiting.text} class="absolute right-3 bottom-(--chat-pad-md) text-caption text-faint tabular-nums">
+        {waiting.elapsed || ""}
+      </span>
     {:else if picture}
       <button
         type="button"

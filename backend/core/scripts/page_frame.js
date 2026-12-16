@@ -16,14 +16,42 @@
       .filter(Boolean)
       .join('+');
   const tell = (message) => parent.postMessage({ [CHANNEL]: message }, '*');
-  const replacing = (event) => {
-    const link = event.target instanceof Element && event.target.closest('a[href]');
-    if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
-    if (new URL(link.href, location.href).origin !== location.origin) return;
-    event.preventDefault();
-    location.replace(link.href);
+  const OUTSIDE = ['http:', 'https:', 'mailto:', 'tel:', 'cconnect:'];
+  const outward = (href) => {
+    try {
+      const url = new URL(href, location.href);
+      return OUTSIDE.includes(url.protocol) && url.origin !== location.origin ? url.href : null;
+    } catch {
+      return null;
+    }
   };
+  addEventListener('click', (event) => {
+    const link = event.target instanceof Element && event.target.closest('a[href]');
+    if (!link || event.defaultPrevented || event.button !== 0 || link.hasAttribute('download')) return;
+    const href = link.getAttribute('href');
+    const target = link.getAttribute('target');
+    const away = outward(href);
+    const here = new URL(href, location.href);
+    if (away) {
+      event.preventDefault();
+      tell({ link: away });
+    } else if (here.origin === location.origin && ((target && target !== '_self') || !window.navigation)) {
+      event.preventDefault();
+      location.replace(here.href);
+    }
+  });
+  const opened = window.open;
+  window.open = function (href, ...rest) {
+    const away = href === undefined || href === '' ? null : outward(String(href));
+    if (!away) return opened.call(window, href, ...rest);
+    tell({ link: away });
+    return null;
+  };
+  addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    if (event.target instanceof Element && event.target.closest(EDITABLE)) return;
+    setTimeout(() => event.defaultPrevented || tell({ escape: true }));
+  });
   history.pushState = history.replaceState.bind(history);
   if (window.navigation) {
     navigation.addEventListener('navigate', (event) => {
@@ -31,8 +59,6 @@
       event.preventDefault();
       navigation.navigate(event.destination.url, { history: 'replace' });
     });
-  } else {
-    addEventListener('click', replacing);
   }
   tell({ shown: true });
   addEventListener('message', (event) => {

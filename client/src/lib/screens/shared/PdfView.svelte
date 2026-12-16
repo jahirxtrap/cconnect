@@ -7,6 +7,7 @@
   import { arrivesLater, serveFile, type ServedFile } from "$lib/services/mediaSource";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import { OWN_LINKS } from "$lib/ui/linkOwner";
+  import { EXTERNAL_LINK } from "$lib/ui/webLink";
   import { wheelZoomFactor } from "$lib/ui/wheelZoom";
   import { nativePages, paintless, type Gesture } from "./pdfNativePages";
 
@@ -46,7 +47,6 @@
   const MAX_ROUND_UNIT = 8;
   const ALIGN_SLACK = 0.01;
   const HALF = 2;
-  const EXTERNAL_LINK = /^(https?|mailto):/i;
   const MOUSE = "mouse";
 
   let container = $state<HTMLDivElement | null>(null);

@@ -53,10 +53,14 @@ const listenNative = () => {
   if (listening || !isTauri) return;
   listening = true;
   let carryingFiles = false;
+  const carry = (carrying: boolean) => {
+    carryingFiles = carrying;
+    document.documentElement.classList.toggle("carrying-files", carrying);
+  };
   void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
     getCurrentWebview().onDragDropEvent(async ({ payload }) => {
       if (payload.type === "enter") {
-        carryingFiles = payload.paths.length > 0;
+        carry(payload.paths.length > 0);
         return;
       }
       if (payload.type === "over") {
@@ -64,13 +68,13 @@ const listenNative = () => {
         return;
       }
       if (payload.type !== "drop") {
-        carryingFiles = false;
+        carry(false);
         markDropTarget(null);
         return;
       }
       const dropped = payload.paths;
       const target = carryingFiles || dropped.length ? zoneAt(payload.position) : null;
-      carryingFiles = false;
+      carry(false);
       markDropTarget(null);
       if (!target) return;
       const files = await readPaths(dropped);

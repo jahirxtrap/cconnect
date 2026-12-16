@@ -88,6 +88,7 @@
 
   const profile = $derived(backend.active);
   const snapshot = $derived(connections.stateOf(profile));
+  const listed = $derived(snapshot !== null);
   const locked = $derived(securityKeys.unlocked(profile) === false);
   const unavailable = $derived(serverStatus.unavailable);
   const devicePorts = $derived(serverPorts.of(profile));
@@ -109,7 +110,7 @@
   });
 
   $effect(() => {
-    if (snapshot && !locked) return connections.connect(profile);
+    if (listed && !locked) return connections.connect(profile);
   });
 
   $effect(() => {

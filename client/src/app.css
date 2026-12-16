@@ -97,6 +97,14 @@ html[data-theme="dark"] {
   display: block;
 }
 
+html.carrying-files body {
+  pointer-events: auto !important;
+}
+
+html.carrying-files [data-menu-scrim] {
+  pointer-events: none;
+}
+
 @keyframes drop-overlay-enter {
   from {
     opacity: 0;
