@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import type { IconSource } from "./icons";
-  import MenuItem from "./MenuItem.svelte";
+  import MenuOptions from "./MenuOptions.svelte";
   import PopupMenu from "./PopupMenu.svelte";
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS, PREFERENCE_TRAILING_CLASS } from "./preferenceRow";
   import type { SelectOption } from "./SelectDialog.svelte";
@@ -25,16 +25,14 @@
 </script>
 
 <PopupMenu {open} label={title} align="end" onOpenChange={(value) => (open = value)} triggerChild={row}>
-  {#each options as option (option.value)}
-    <MenuItem
-      text={option.label}
-      selected={option.value === selected}
-      onclick={() => {
-        onSelect(option.value);
-        open = false;
-      }}
-    />
-  {/each}
+  <MenuOptions
+    {options}
+    {selected}
+    onSelect={(value) => {
+      onSelect(value);
+      open = false;
+    }}
+  />
 </PopupMenu>
 
 {#snippet row(props: Record<string, unknown>)}

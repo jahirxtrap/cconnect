@@ -11,6 +11,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import type { IconSource } from "$lib/ui/icons";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
+  import MenuFilter from "$lib/ui/MenuFilter.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSlider from "$lib/ui/MenuSlider.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
@@ -56,17 +57,21 @@
 </script>
 
 {#snippet choices(option: AgentOption)}
-  {#each option.choices as choice, index (choice.value)}
-    {#if choice.group && choice.group !== option.choices[index - 1]?.group}
-      <p class="px-2.5 pt-1.5 pb-1 {SECTION_LABEL_CLASS}">{choice.group}</p>
-    {/if}
-    <MenuItem
-      text={choice.name}
-      description={choice.description}
-      selected={choice.value === option.current}
-      onclick={() => onOption(option.id, choice.value)}
-    />
-  {/each}
+  <MenuFilter items={option.choices} labelOf={(choice) => choice.name}>
+    {#snippet children(shown)}
+      {#each shown as choice, index (choice.value)}
+        {#if choice.group && choice.group !== shown[index - 1]?.group}
+          <p class="px-2.5 pt-1.5 pb-1 {SECTION_LABEL_CLASS}">{choice.group}</p>
+        {/if}
+        <MenuItem
+          text={choice.name}
+          description={choice.description}
+          selected={choice.value === option.current}
+          onclick={() => onOption(option.id, choice.value)}
+        />
+      {/each}
+    {/snippet}
+  </MenuFilter>
 {/snippet}
 
 <div class="flex h-full min-w-0 flex-1 items-stretch {TOOLBAR_GAP_CLASS}">

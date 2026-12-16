@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { IconSource } from "./icons";
   import MenuItem from "./MenuItem.svelte";
+  import MenuOptions from "./MenuOptions.svelte";
   import PopupMenu from "./PopupMenu.svelte";
   import type { SelectOption } from "./SelectDialog.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
@@ -26,16 +27,8 @@
       <IconComponent />
     </TooltipIconButton>
   {/snippet}
-  {#each options as option (option.value)}
-    <MenuItem
-      text={option.label}
-      description={option.subtitle ?? undefined}
-      selected={option.value === selected}
-      onclick={() => onSelect(option.value)}
-    />
-  {:else}
-    {#if empty}
-      <MenuItem text={empty} enabled={false} />
-    {/if}
-  {/each}
+  <MenuOptions {options} {selected} {onSelect} />
+  {#if !options.length && empty}
+    <MenuItem text={empty} enabled={false} />
+  {/if}
 </PopupMenu>

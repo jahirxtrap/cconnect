@@ -18,6 +18,7 @@
   import { accountIcon } from "$lib/ui/accountIcon";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
+  import MenuOptions from "$lib/ui/MenuOptions.svelte";
   import MenuSlider from "$lib/ui/MenuSlider.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import { MENU_DIVIDER_CLASS, MENU_ICON_SIZE } from "$lib/ui/menuSurface";
@@ -149,12 +150,6 @@
   const serverPermission = $derived(capabilities?.defaults.permissionMode ?? "");
 </script>
 
-{#snippet choices(options: { value: string; label: string }[], selected: string, onPick: (value: string) => void)}
-  {#each options as option (option.value)}
-    <MenuItem text={option.label} selected={option.value === selected} onclick={() => onPick(option.value)} />
-  {/each}
-{/snippet}
-
 <div class="flex h-full min-w-0 flex-1 items-stretch {TOOLBAR_GAP_CLASS}">
 {#if can.quickChat}
   <ToolbarToggle label={t("QUICK_CHAT")} pressed={quickChatActive} onclick={onQuickChat}>
@@ -179,7 +174,7 @@
       <ToolbarSelect label={t("MODEL")} icon={Sparkles} text={modelLabel}>
         {#if effortLevels.length}
           <MenuSub text={modelLabel} icon={Sparkles}>
-            {@render choices(modelOptions, modelSelected, onModel)}
+            <MenuOptions options={modelOptions} selected={modelSelected} onSelect={onModel} />
           </MenuSub>
           <div class={MENU_DIVIDER_CLASS}></div>
           <MenuSlider icon={Gauge} options={effortOptions} selected={effortSelected} onPick={onEffort} />
@@ -191,7 +186,7 @@
             </MenuItem>
           {/if}
         {:else}
-          {@render choices(modelOptions, modelSelected, onModel)}
+          <MenuOptions options={modelOptions} selected={modelSelected} onSelect={onModel} />
         {/if}
       </ToolbarSelect>
     {/if}
@@ -213,10 +208,10 @@
 
     {#if (capabilities?.accounts ?? []).length > 1}
       <ToolbarSelect label={t("ACCOUNT")} icon={AccountIcon} text={accountLabel}>
-        {@render choices(accountOptions, accountSelected, onAccount)}
+        <MenuOptions options={accountOptions} selected={accountSelected} onSelect={onAccount} />
         {#if providerAccounts.length}
           <div class={MENU_DIVIDER_CLASS}></div>
-          {@render choices(providerAccounts, accountSelected, onAccount)}
+          <MenuOptions options={providerAccounts} selected={accountSelected} onSelect={onAccount} />
         {/if}
       </ToolbarSelect>
     {/if}
@@ -226,7 +221,7 @@
       icon={Radio}
       iconClass={streamTokens ? "text-green" : "text-on-surface-variant"}
     >
-      {@render choices(streamingOptions, streamingSelected, onStreamTokens)}
+      <MenuOptions options={streamingOptions} selected={streamingSelected} onSelect={onStreamTokens} />
     </ToolbarSelect>
 
     {#if can.visibility}

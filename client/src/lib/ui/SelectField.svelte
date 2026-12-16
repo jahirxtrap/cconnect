@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import type { Snippet } from "svelte";
-  import MenuItem from "./MenuItem.svelte";
+  import MenuOptions from "./MenuOptions.svelte";
   import PopupMenu from "./PopupMenu.svelte";
   import { FIELD_ACTIONS_CLASS, FIELD_ACTIONS_GAP, FIELD_BOX_CLASS, FIELD_LABEL_CLASS } from "./field";
   import type { SelectOption } from "./SelectDialog.svelte";
@@ -78,16 +78,14 @@
       {#snippet trigger()}
         {@render field()}
       {/snippet}
-      {#each options as option (option.value)}
-        <MenuItem
-          text={option.label}
-          selected={option.value === selected}
-          onclick={() => {
-            onSelect?.(option.value);
-            open = false;
-          }}
-        />
-      {/each}
+      <MenuOptions
+        {options}
+        {selected}
+        onSelect={(value) => {
+          onSelect?.(value);
+          open = false;
+        }}
+      />
     </PopupMenu>
   {/if}
 </div>

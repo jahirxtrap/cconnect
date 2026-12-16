@@ -1,11 +1,12 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import { DropdownMenu } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import type { IconSource } from "./icons";
   import { holdFocus, returnFocus } from "./keepFocus";
+  import { revealRow } from "./menuReveal";
   import { MENU_ICON_SIZE, MENU_ITEM_CLASS, MENU_VALUE_CLASS, menuIconClass } from "./menuSurface";
 
   interface Props {
@@ -40,10 +41,17 @@
     trailing,
   }: Props = $props();
 
+  let row = $state<HTMLElement | null>(null);
+
   const hint = $derived(shortcut ? shortcuts.hint(shortcut) : "");
+
+  $effect(() => {
+    if (row && untrack(() => selected)) return revealRow(row);
+  });
 </script>
 
 <DropdownMenu.Item
+  bind:ref={row}
   disabled={!enabled || !serverStatus.allows(needsServer)}
   aria-keyshortcuts={shortcut ? shortcuts.aria(shortcut) : undefined}
   {closeOnSelect}

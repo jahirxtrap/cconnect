@@ -6,8 +6,10 @@
   import { layout } from "$lib/platform/layout.svelte";
   import type { IconSource } from "./icons";
   import { menuDrill } from "./menuDrill.svelte";
+  import { provideMenuHead } from "./menuHead.svelte";
   import {
     MENU_FOOT_CLASS,
+    MENU_HEAD_CLASS,
     MENU_ICON_SIZE,
     MENU_ITEM_CLASS,
     MENU_PADDING,
@@ -32,6 +34,7 @@
   const { text, value, icon: IconComponent, enabled = true, leading, footer, children }: Props = $props();
 
   const drill = isTouch ? menuDrill() : undefined;
+  const head = drill ? undefined : provideMenuHead();
 </script>
 
 {#snippet face()}
@@ -73,7 +76,10 @@
         avoidCollisions={true}
         class={SUBMENU_CONTENT_CLASS}
       >
-        <div class={MENU_SCROLL_CLASS} use:viewportScrollbar>{@render children()}</div>
+        {#if head?.search}
+          <div class={MENU_HEAD_CLASS}>{@render head.search()}</div>
+        {/if}
+        <div data-menu-scroller class={MENU_SCROLL_CLASS} use:viewportScrollbar>{@render children()}</div>
         {#if footer}
           <div class={MENU_FOOT_CLASS}>{@render footer()}</div>
         {/if}

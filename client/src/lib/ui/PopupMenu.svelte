@@ -6,6 +6,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import MenuScrim from "./MenuScrim.svelte";
   import { provideMenuDrill } from "./menuDrill.svelte";
+  import { provideMenuHead } from "./menuHead.svelte";
   import {
     MENU_CONTENT_CLASS,
     MENU_FOOT_CLASS,
@@ -64,6 +65,7 @@
   );
 
   const drill = provideMenuDrill();
+  const head = provideMenuHead();
 
   $effect(() => {
     if (!open) drill.release();
@@ -75,16 +77,7 @@
 {#snippet body()}
   <div class={drill.current ? "hidden" : "contents"}>{@render children()}</div>
   {#each drill.levels as level, index (level)}
-    <div class={index === drill.levels.length - 1 ? "contents" : "hidden"}>
-      <DropdownMenu.Item closeOnSelect={false} onSelect={() => drill.back()} class={MENU_ITEM_CLASS}>
-        <ChevronLeft size={MENU_ICON_SIZE} class={menuIconClass()} />
-        <span class="min-w-0 flex-1 truncate text-body-md text-on-surface-variant">{level.text}</span>
-        {#if level.value()}
-          <span class={MENU_VALUE_CLASS}>{level.value()}</span>
-        {/if}
-      </DropdownMenu.Item>
-      {@render level.children()}
-    </div>
+    <div class={index === drill.levels.length - 1 ? "contents" : "hidden"}>{@render level.children()}</div>
   {/each}
 {/snippet}
 
@@ -123,7 +116,22 @@
       {#if header}
         <div class={MENU_HEAD_CLASS}>{@render header()}</div>
       {/if}
-      <div class={MENU_SCROLL_CLASS} use:viewportScrollbar>{@render body()}</div>
+      {#if drill.current}
+        {@const level = drill.current}
+        <div class={MENU_HEAD_CLASS}>
+          <DropdownMenu.Item closeOnSelect={false} onSelect={() => drill.back()} class={MENU_ITEM_CLASS}>
+            <ChevronLeft size={MENU_ICON_SIZE} class={menuIconClass()} />
+            <span class="min-w-0 flex-1 truncate text-body-md text-on-surface-variant">{level.text}</span>
+            {#if level.value()}
+              <span class={MENU_VALUE_CLASS}>{level.value()}</span>
+            {/if}
+          </DropdownMenu.Item>
+        </div>
+      {/if}
+      {#if head.search}
+        <div class={MENU_HEAD_CLASS}>{@render head.search()}</div>
+      {/if}
+      <div data-menu-scroller class={MENU_SCROLL_CLASS} use:viewportScrollbar>{@render body()}</div>
       {#if drill.current ? drill.current.footer : footer}
         {@const pinned = drill.current ? drill.current.footer : footer}
         <div class={MENU_FOOT_CLASS}>{@render pinned?.()}</div>
