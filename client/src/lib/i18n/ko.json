@@ -1429,7 +1429,7 @@
   "ACCOUNT_CONTEXT_STANDARD": "표준",
   "ACCOUNT_CONTEXT_STANDARD_HINT": "지침, 프로젝트 파일, 내 MCP 서버",
   "ACCOUNT_CONTEXT_LIGHT": "축소",
-  "ACCOUNT_CONTEXT_LIGHT_HINT": "프로젝트 파일과 MCP 서버 없이 파일 도구만",
+  "ACCOUNT_CONTEXT_LIGHT_HINT": "파일 도구와 필요할 때만 불러오는 내 MCP 서버, 프로젝트 파일 제외",
   "ACCOUNT_CONTEXT_MINIMAL": "최소",
   "ACCOUNT_CONTEXT_MINIMAL_HINT": "도구 없이 모델 그대로",
   "ACCOUNT_COMPACT_HINT": "메시지마다 전체 컨텍스트를 다시 보내므로 한도가 높을수록 더 많이 소비합니다",

@@ -1148,12 +1148,12 @@ async def _compact_limit(resident: Any, transport: Any, account: Optional[str]) 
     return await asyncio.to_thread(cli_info.observe_compact, account, usage)
 
 
-async def _connect_resident(resident, options) -> None:
+async def _connect_resident(resident, options, servers: bool) -> None:
     async with resident.connecting:
         if not resident.connected:
             await asyncio.to_thread(plugin_secrets.reconcile)
             session_of = lambda: resident.session_info().get("session_id")
-            resident.lazy = await mcp_lazy.open_for(options, session_of)
+            resident.lazy = await mcp_lazy.open_for(options, session_of) if servers else None
             resident.relay = await adb_relay.open_for(options.env, session_of)
             if resident.lazy is not None:
                 options = resident.lazy.apply(options)
@@ -1164,9 +1164,9 @@ async def _connect_resident(resident, options) -> None:
         await resident.attach_surface()
 
 
-async def _resident_stream(resident, options, prompt_arg, on_transport, adopt=False, retune=None) -> AsyncIterator[Any]:
+async def _resident_stream(resident, options, servers, prompt_arg, on_transport, adopt=False, retune=None) -> AsyncIterator[Any]:
     """Write the turn to the standing client and read until the session closes the input; adopting reads the turn the CLI already started."""
-    await _connect_resident(resident, options)
+    await _connect_resident(resident, options, servers)
     from claude_agent_sdk import ResultMessage
 
     client = resident.client
@@ -1312,7 +1312,11 @@ async def run_prompt(
     tools = scope["tools"]
     if tools is not True:
         allowed = tools if isinstance(tools, list) else []
-        options_kwargs["tools"] = [*allowed, _SHARE_RULE] if scope["guides"] else allowed
+        options_kwargs["tools"] = [
+            *allowed,
+            *([providers.TOOL_SEARCH] if scope["search"] else []),
+            *([_SHARE_RULE] if scope["guides"] else []),
+        ]
     session_env = _cli_env(account, resident is not None, model)
     if permission_mode == YOLO_MODE:
         session_env.update(YOLO_ENV)
@@ -1392,7 +1396,7 @@ async def run_prompt(
 
     if warm:
         if resident is not None:
-            await _connect_resident(resident, options)
+            await _connect_resident(resident, options, scope["servers"])
         return
 
     content = [{"type": "text", "text": prompt}, *images] if images else prompt
@@ -1647,10 +1651,10 @@ async def run_prompt(
         transport = None
         if resident is not None:
             resident.bind(persistent_sessions.TurnBinding(emit, ask_user, request_compact, reload, session_info))
-            source = _resident_stream(resident, options, prompt_arg, on_transport, adopt, retune)
+            source = _resident_stream(resident, options, scope["servers"], prompt_arg, on_transport, adopt, retune)
         else:
             await asyncio.to_thread(plugin_secrets.reconcile)
-            lazy = await mcp_lazy.open_for(options, lambda: current_sid or resume)
+            lazy = await mcp_lazy.open_for(options, lambda: current_sid or resume) if scope["servers"] else None
             relay = await adb_relay.open_for(options.env, lambda: current_sid or resume)
             if lazy is not None:
                 options = lazy.apply(options)

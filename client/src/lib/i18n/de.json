@@ -1429,7 +1429,7 @@
   "ACCOUNT_CONTEXT_STANDARD": "Standard",
   "ACCOUNT_CONTEXT_STANDARD_HINT": "Anweisungen, Projektdateien und deine MCP-Server",
   "ACCOUNT_CONTEXT_LIGHT": "Reduziert",
-  "ACCOUNT_CONTEXT_LIGHT_HINT": "Nur die Datei-Tools, ohne Projektdateien oder MCP-Server",
+  "ACCOUNT_CONTEXT_LIGHT_HINT": "Die Datei-Tools und deine MCP-Server, nur bei Bedarf geladen, ohne Projektdateien",
   "ACCOUNT_CONTEXT_MINIMAL": "Minimal",
   "ACCOUNT_CONTEXT_MINIMAL_HINT": "Das Modell pur, ohne Tools",
   "ACCOUNT_COMPACT_HINT": "Jede Nachricht schickt den ganzen Kontext erneut mit, ein höheres Limit verbraucht also mehr",

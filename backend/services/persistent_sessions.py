@@ -264,6 +264,9 @@ class PersistentSession:
     async def prune_servers(self) -> None:
         if self.lazy is None or self.client is None:
             return
+        if await self.lazy.outdated():
+            self.restart_pending = True
+            return
         for name in await self.lazy.prune():
             with suppress(Exception):
                 await self.client.reconnect_mcp_server(name)

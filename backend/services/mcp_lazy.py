@@ -35,16 +35,20 @@ from mcp_types import CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY, PROTOC
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, MODERN_PROTOCOL_VERSIONS
 from pydantic import TypeAdapter
 
+from core import paths
 from core.config import PORT
 from core.db import Session
 from core.models import McpCatalog
-from services import accounts, claude_assets
+from services import accounts, claude_assets, files
 
 PATH = "/api/mcp/lazy"
+CONFIGS_DIR = paths.STATE_DIR / "mcp-configs"
 SPAWN_MARKER = "CCONNECT_MCP_SPAWN"
 
 _SOURCES = frozenset({"user", "local", "plugin"})
 _USER_CONFIG = "user_config."
+_USER_SETTINGS = "user"
+_CONFIG_FLAG = "mcp-config"
 _PLACEHOLDER = re.compile(r"\$\{([^}]*)\}")
 _FALLBACK = ":-"
 _CLI_DROPPED = ("CLAUDE_CODE_SDK_READS_SESSION_STATE", "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE")
@@ -107,6 +111,7 @@ _direct: dict[str, Launch] = {}
 _building: set[str] = set()
 _served: dict[str, "_Served"] = {}
 _links: set["_Link"] = set()
+_configs: set[Path] = set()
 
 
 def _expand(text: str, known: dict[str, str]) -> Optional[str]:
@@ -147,12 +152,32 @@ def _expanded(cfg: dict[str, Any], known: dict[str, str]) -> Optional[tuple[str,
     return command, args, own
 
 
+def _offered(cwd: str) -> list[claude_assets.DeclaredMcp]:
+    return [server for server in claude_assets.declared_mcp(cwd) if server.source in _SOURCES and server.enabled and not server.muted]
+
+
+def _handed_config(server: claude_assets.DeclaredMcp, env: dict[str, str]) -> Optional[dict[str, Any]]:
+    """A server's config as the CLI takes it in an argument, with what only its plugin knows filled in."""
+    if server.plugin is None:
+        return server.config
+    plugin = _plugin_vars(server.plugin)
+    known = {**env, **plugin, **_option_vars(server.plugin, env)}
+    text = _expand(json.dumps(server.config), {name: json.dumps(value)[1:-1] for name, value in known.items()})
+    if text is None:
+        return None
+    cfg = json.loads(text)
+    return {**cfg, "env": {**plugin, **(cfg.get("env") or {})}} if claude_assets.mcp_kind(cfg) == "stdio" else cfg
+
+
+def _handed(cwd: str, env: dict[str, str]) -> dict[str, dict[str, Any]]:
+    configs = {server.name: _handed_config(server, env) for server in _offered(cwd)}
+    return {name: cfg for name, cfg in configs.items() if cfg is not None}
+
+
 def _specs(cwd: str, env: dict[str, str]) -> list[Spec]:
     specs = []
-    for server in claude_assets.declared_mcp(cwd):
+    for server in _offered(cwd):
         cfg = server.config
-        if server.source not in _SOURCES or not server.enabled or server.muted:
-            continue
         if (cfg.get("type") or "stdio") != "stdio" or not isinstance(cfg.get("command"), str):
             continue
         plugin = _plugin_vars(server.plugin)
@@ -743,14 +768,25 @@ class _Served:
 class LazyServers:
     """The servers one CLI gets through the backend, closed with that CLI."""
 
-    def __init__(self, served: list[_Served]):
+    def __init__(self, served: list[_Served], handed: Optional[dict[str, dict[str, Any]]], cwd: str, base: dict[str, str]):
         self._served = served
+        self._handed = handed
+        self._cwd = cwd
+        self._base = base
+        self._config: Optional[Path] = None
 
     def entries(self) -> dict[str, dict]:
-        return {served.spec.name: served.entry for served in self._served}
+        return {**(self._handed or {}), **{served.spec.name: served.entry for served in self._served}}
+
+    async def outdated(self) -> bool:
+        """Whether the servers handed to a CLI that reads no settings changed since it started."""
+        return self._handed is not None and await asyncio.to_thread(_handed, self._cwd, self._base) != self._handed
 
     def apply(self, options: Any) -> Any:
-        return dataclasses.replace(options, mcp_servers={**self.entries(), **(options.mcp_servers or {})})
+        """Hand the servers to the CLI in a private file instead of its arguments."""
+        own = options.mcp_servers or {}
+        self._config = _write_config({name: entry for name, entry in self.entries().items() if name not in own})
+        return dataclasses.replace(options, extra_args={**(options.extra_args or {}), _CONFIG_FLAG: str(self._config)})
 
     async def prune(self) -> list[str]:
         enabled = {plugin["name"] for plugin in await asyncio.to_thread(claude_assets.list_plugins) if plugin["enabled"]}
@@ -762,6 +798,20 @@ class LazyServers:
     async def close(self) -> None:
         served, self._served = self._served, []
         await asyncio.gather(*(item.close() for item in served), return_exceptions=True)
+        if self._config is not None:
+            _configs.discard(self._config)
+            self._config.unlink(missing_ok=True)
+
+
+def _write_config(servers: dict[str, dict]) -> Path:
+    CONFIGS_DIR.mkdir(mode=files.PRIVATE_DIR, parents=True, exist_ok=True)
+    for stale in CONFIGS_DIR.glob("*.json"):
+        if stale not in _configs:
+            stale.unlink(missing_ok=True)
+    path = CONFIGS_DIR / f"{uuid.uuid4().hex}.json"
+    files.write_private(path, json.dumps({"mcpServers": servers}))
+    _configs.add(path)
+    return path
 
 
 async def _build(spec: Spec, base: dict[str, str], cwd: str) -> None:
@@ -799,9 +849,7 @@ def _build_later(spec: Spec, base: dict[str, str], cwd: str) -> None:
 
 
 async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Optional[LazyServers]:
-    """Serve local servers with a catalog through the backend, those with skills in the 2026 protocol."""
-    if "user" not in (options.setting_sources or []):
-        return None
+    """Serve local servers through the backend; a CLI that reads no settings gets the rest handed over."""
     cwd = str(options.cwd or "")
     base = {**os.environ, **_SDK_ENV, **(options.env or {})}
     specs = await asyncio.to_thread(_specs, cwd, base)
@@ -816,7 +864,8 @@ async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Opt
             item = _Served(spec, base, cwd, session_id)
             await item.start()
             served.append(item)
-    return LazyServers(served) if served else None
+    handed = None if _USER_SETTINGS in (options.setting_sources or []) else await asyncio.to_thread(_handed, cwd, base)
+    return LazyServers(served, handed, cwd, base) if served or handed else None
 
 
 async def release_idle(still_short: Callable[[], bool]) -> None:
