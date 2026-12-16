@@ -32,6 +32,8 @@ export const TAB_CLOSE_CLASS =
 
 export const TAB_CLOSE_ICON_SIZE = 14;
 
+export const TAB_GRID_CLOSE_ICON_SIZE = 18;
+
 export const paneTabClass = (active: boolean, focused: boolean) =>
   active
     ? `${focused ? "bg-surface-variant" : "bg-hover"} text-on-surface`

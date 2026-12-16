@@ -118,6 +118,7 @@ class Tabs {
   rightFocused = $state(false);
 
   #following = false;
+  #place = 0;
   #written = settings.tabsState;
   #states = new Map<string, HeldChat>();
   #parsed = new Map<string, { text: string; tab: Tab }>();
@@ -129,7 +130,11 @@ class Tabs {
   });
   readonly center = $derived(this.list.filter((tab) => tab.pane === "center"));
   readonly right = $derived(this.list.filter((tab) => tab.pane === "right"));
-  readonly active = $derived(this.center.find((tab) => tab.id === this.activeId) ?? this.center[0]);
+  readonly active = $derived.by(() => {
+    const index = this.center.findIndex((tab) => tab.id === settings.tabsActive);
+    if (index >= 0) this.#place = index;
+    return this.center[index < 0 ? Math.min(this.#place, this.center.length - 1) : index];
+  });
   readonly state = $derived(this.stateFor(this.active));
 
   get list(): Tab[] {
@@ -141,7 +146,7 @@ class Tabs {
   }
 
   get activeId(): string {
-    return settings.tabsActive;
+    return this.active?.id ?? "";
   }
 
   set activeId(id: string) {
@@ -151,7 +156,7 @@ class Tabs {
   constructor() {
     for (const tab of this.list) restoredTabs.set(tab.id, tab.sessionId);
     const opened = this.center;
-    let activeId = opened.some((tab) => tab.id === this.activeId) ? this.activeId : (opened[0] ?? this.list[0]).id;
+    let activeId = (this.active ?? this.list[0]).id;
 
     const location = readChatLocation();
     if (location && !location.view) {
@@ -228,6 +233,7 @@ class Tabs {
   }
 
   #followStore() {
+    this.activeId = this.active.id;
     releaseMissing(this.#states, this.list);
     for (const tab of this.list) {
       const chat = this.liveState(tab.id);
@@ -237,6 +243,7 @@ class Tabs {
       else chat.newSession();
     }
     this.#syncEnvironment();
+    this.syncUrl();
   }
 
   #followHistory() {
@@ -510,18 +517,12 @@ class Tabs {
   }
 
   close(id: string) {
-    const target = this.list.find((tab) => tab.id === id);
-    if (!target) return;
-    const group = this.list.filter((tab) => tab.pane === target.pane);
-    const index = group.findIndex((tab) => tab.id === id);
+    if (!this.list.some((tab) => tab.id === id)) return;
     releaseChat(this.#states, id);
     let next = this.list.filter((tab) => tab.id !== id);
     if (!next.some((tab) => tab.pane === "center")) next = [...next, this.#default()];
     this.list = next;
-    if (this.activeId === id) {
-      const siblings = next.filter((tab) => tab.pane === target.pane);
-      this.activeId = siblings[Math.min(index, siblings.length - 1)]?.id ?? this.center[0].id;
-    }
+    this.activeId = this.active.id;
     this.#syncEnvironment();
     this.#persist();
   }
@@ -553,14 +554,10 @@ class Tabs {
   moveToPane(id: string, pane: PaneRole) {
     const target = this.list.find((tab) => tab.id === id);
     if (!target || target.pane === pane) return;
-    const index = this.center.findIndex((tab) => tab.id === id);
     let next = [...this.list.filter((tab) => tab.id !== id), { ...target, pane }];
     if (!next.some((tab) => tab.pane === "center")) next = [...next, this.#default()];
     this.list = next;
-    if (pane === "center") this.activeId = id;
-    else if (this.activeId === id) {
-      this.activeId = this.center[Math.min(index, this.center.length - 1)].id;
-    }
+    this.activeId = pane === "center" ? id : this.active.id;
     this.#syncEnvironment();
     this.#persist();
   }

@@ -14,7 +14,7 @@
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import { TAB_CLOSE_CLASS, TAB_CLOSE_ICON_SIZE, TAB_PILL_CLASS } from "./paneChrome";
+  import { TAB_CLOSE_CLASS, TAB_GRID_CLOSE_ICON_SIZE, TAB_PILL_CLASS } from "./paneChrome";
   import type { StripTab } from "./TabStrip.svelte";
 
   interface Props {
@@ -143,7 +143,7 @@
       aria-label={t("CLOSE_TAB")}
       class="{TAB_CLOSE_CLASS} size-7"
     >
-      <X size={TAB_CLOSE_ICON_SIZE} />
+      <X size={TAB_GRID_CLOSE_ICON_SIZE} />
     </button>
   </div>
 {/snippet}

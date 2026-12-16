@@ -432,6 +432,7 @@ class Panes {
   }
 
   #settleChats() {
+    if (!can.split) return;
     if (!(this.open && this.kind === CHAT)) {
       this.#dropBlankChats();
       return;
