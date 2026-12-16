@@ -45,6 +45,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
+  import type { InfoSection } from "$lib/ui/infoSections";
   import { copyImageEntries, FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import PageFrame from "$lib/ui/PageFrame.svelte";
@@ -85,6 +86,7 @@
     databaseFile?: DatabaseFileSource | null;
     drawing?: DrawingSource | null;
     file?: Blob | null;
+    facts?: InfoSection[];
   }
 
   interface Shown {
@@ -120,6 +122,7 @@
     databaseFile = null,
     drawing = null,
     file = null,
+    facts = [],
   }: Props = $props();
 
   const NUL = String.fromCharCode(0);
@@ -215,7 +218,7 @@
 
   const attach = $derived.by(() => {
     const path = relative;
-    if (!path) return null;
+    if (!path || !panes.focusedChat.takesAttachments) return null;
     return () => {
       const target = panes.focusedTab;
       if (target) tabs.stateFor(target).addSharedAttachments([{ path, name: filename }]);
@@ -230,7 +233,7 @@
   );
 
   const mention = $derived(
-    relative === null
+    relative === null || panes.focusedChat.image
       ? null
       : () => void sharedApi.absolutePaths([relative]).then((paths) => paths && mentionInChat(paths[0])),
   );
@@ -540,7 +543,7 @@
 {/if}
 
 {#if describing && describable}
-  <FileInfoDialog url={base} {filename} onDismiss={() => (describing = false)} />
+  <FileInfoDialog url={base} {filename} {facts} onDismiss={() => (describing = false)} />
 {/if}
 
 {#if confirmingDelete && onDelete}

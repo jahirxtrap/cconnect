@@ -12,7 +12,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 import orjson
 
@@ -665,6 +665,31 @@ def _append_entry(file: Path, entry: dict) -> None:
         os.utime(file, (stat.st_atime, stat.st_mtime))
 
 
+def append_entries(project_key: str, session_id: str, entries: list[dict]) -> None:
+    """Add rows of CConnect's own to a transcript, creating the one of a new chat."""
+    file = _session_file(project_key, session_id)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("a", encoding="utf-8") as fh:
+        fh.writelines(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n" for entry in entries)
+
+
+def _last_where(project_key: str, session_id: str, wanted: Callable[[dict], bool]) -> Optional[dict]:
+    file = _session_file(project_key, session_id)
+    found = None
+    for entry in _meta_entries(file) if file.is_file() else ():
+        if wanted(entry):
+            found = entry
+    return found
+
+
+def last_entry(project_key: str, session_id: str, etype: str) -> Optional[dict]:
+    return _last_where(project_key, session_id, lambda entry: entry.get("type") == etype)
+
+
+def last_uuid(project_key: str, session_id: str) -> Optional[str]:
+    return (_last_where(project_key, session_id, lambda entry: bool(entry.get("uuid"))) or {}).get("uuid")
+
+
 def set_session_color(project_key: str, session_id: str, color: str) -> bool:
     """Set the conversation accent the CLI shows, via its `agent-color` entry (the
     same one `claude --resume` reads). Empty color clears it."""
@@ -824,13 +849,13 @@ def delete_session(project_key: str, session_id: str) -> bool:
     if not file.is_file():
         return False
     if trash.enabled():
-        _, _, title, _, _, _ = _session_meta(file)
+        _, preview, title, _, _, _ = _session_meta(file)
         placement = categories.placement_of(session_id) or {}
         trash.store(
             project_key,
             session_id,
             file,
-            title,
+            title or preview,
             _read_cwd(file),
             placement.get("category_id"),
             placement.get("position"),
@@ -982,10 +1007,12 @@ def session_cwd(project_key: str, session_id: str) -> Optional[str]:
 
 def fork_session(project_key: str, session_id: str, up_to: Optional[str], title: Optional[str]) -> Optional[dict]:
     from claude_agent_sdk import fork_session as fork
+    from services import image_chats
     cwd = session_cwd(project_key, session_id)
     if not cwd:
         return None
     forked = fork(session_id, up_to_message_id=up_to or rewind.get_pending(session_id), title=title)
+    image_chats.carry(project_key, session_id, forked.session_id)
     return {"session_id": forked.session_id, "project_key": project_key, "path": cwd}
 
 
@@ -2150,6 +2177,7 @@ def _normalize(
             for b in c:
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
+    from services import image_chats
     from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, polls_program
 
     tool_result_by_id: dict[str, object] = {}
@@ -2288,6 +2316,10 @@ def _normalize(
                     program["ms"] = messages.cur_ts - program["ts"]
         elif message.get("role") == "assistant" and not polls_program(message.get("content")):
             program = None
+        drawn = image_chats.shown(entry)
+        if drawn is not None:
+            messages.append(drawn)
+            continue
         if entry.get("isApiErrorMessage"):
             err_text = _text_from_content(message.get("content")).strip()
             if err_text:

@@ -43,6 +43,10 @@ class CopyRequest(BaseModel):
     temporary: bool = False
 
 
+class ScreenshotRequest(BaseModel):
+    project: str = Field("", pattern=r"^[A-Za-z0-9-]*$", max_length=255)
+
+
 class PackageRequest(BaseModel):
     project: Optional[str] = None
     path: str = Field(min_length=1, max_length=4096)
@@ -131,10 +135,10 @@ async def _disconnect(serial: str) -> None:
         await devices.disconnect(serial)
 
 
-async def _screenshot(serial: str) -> dict:
+async def _screenshot(serial: str, project: str) -> dict:
     found = hub.ready_device(serial)
     image = await (iphones.screenshot(serial) if iphones.owns(serial) else devices.screenshot(serial))
-    target = shared.dated_file(shared.project_dir("") / shared.DEVICES_FOLDER, shared.file_safe(found["name"]) or shared.file_safe(serial), PNG)
+    target = shared.dated_file(shared.project_dir(project) / shared.DEVICES_FOLDER, shared.file_safe(found["name"]) or shared.file_safe(serial), PNG)
     await asyncio.to_thread(target.write_bytes, image)
     return {"path": shared.relative(target)}
 
@@ -321,8 +325,8 @@ async def stop_emulator(name: str, x_security_key: str = Header("")):
 
 
 @router.post("/devices/{serial}/screenshot")
-async def screenshot_device(serial: str, x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _screenshot(serial))
+async def screenshot_device(serial: str, body: ScreenshotRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _screenshot(serial, body.project))
 
 
 @router.post("/devices/{serial}/install")

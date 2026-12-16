@@ -9,6 +9,7 @@ export type ChatEvent =
   | Stop
   | TerminalOpened
   | AssistantText
+  | Images
   | Thinking
   | Working
   | ToolUse
@@ -98,6 +99,9 @@ export interface Ready {
   effort?: string | null;
   ultracode?: boolean | null;
   permission_mode?: string | null;
+  image?: boolean;
+  image_size?: string | null;
+  image_count?: number | null;
   running: boolean;
   activity?: string | null;
   resident: boolean;
@@ -140,6 +144,9 @@ export interface Generation {
   effort?: string | null;
   ultracode?: boolean | null;
   permission_mode?: string | null;
+  image?: boolean;
+  image_size?: string | null;
+  image_count?: number | null;
 }
 export interface Rejected {
   seq?: number | null;
@@ -268,6 +275,25 @@ export interface AssistantText {
   replay?: boolean | null;
   type: "assistant_text";
   text: string;
+}
+/**
+ * The pictures of one prompt: first how many are pending, then, with the same id, their paths.
+ */
+export interface Images {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  before?: string | null;
+  replay?: boolean | null;
+  type: "images";
+  id: string;
+  prompt: string;
+  model: string;
+  size?: string;
+  pending?: number;
+  files?: string[];
+  cost?: number | null;
 }
 export interface Thinking {
   seq?: number | null;

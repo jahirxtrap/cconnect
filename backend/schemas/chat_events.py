@@ -145,6 +145,9 @@ class Ready(Event):
     effort: Optional[str] = None
     ultracode: Optional[bool] = None
     permission_mode: Optional[str] = None
+    image: bool = False
+    image_size: Optional[str] = None
+    image_count: Optional[int] = None
     running: bool
     activity: Optional[str] = None
     resident: bool
@@ -168,6 +171,9 @@ class Generation(Event):
     effort: Optional[str] = None
     ultracode: Optional[bool] = None
     permission_mode: Optional[str] = None
+    image: bool = False
+    image_size: Optional[str] = None
+    image_count: Optional[int] = None
 
 
 class Rejected(Event):
@@ -299,6 +305,19 @@ class Shared(Event):
     type: Literal["shared"]
     id: Optional[str] = None
     files: list[SharedFile]
+
+
+class Images(Event):
+    """The pictures of one prompt: first how many are pending, then, with the same id, their paths."""
+
+    type: Literal["images"]
+    id: str
+    prompt: str
+    model: str
+    size: str = ""
+    pending: int = 0
+    files: list[str] = []
+    cost: Optional[float] = None
 
 
 class Compacting(Event):
@@ -784,7 +803,7 @@ class Pong(Event):
 ChatEvent = Annotated[
     Union[
         Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
-        AssistantText, Thinking, Working, ToolUse, ToolStarted, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
+        AssistantText, Images, Thinking, Working, ToolUse, ToolStarted, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,

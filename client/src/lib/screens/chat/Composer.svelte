@@ -95,6 +95,7 @@
     sessionColor?: string | null;
     blocked?: boolean;
     actionsEnabled?: boolean;
+    placeholder?: string;
     ghost?: string | null;
     onKey?: (event: KeyboardEvent, empty: boolean) => boolean;
     onEdit?: (text: string, cursor: number, stroke: ModStroke | null) => void;
@@ -138,6 +139,7 @@
     sessionColor = null,
     blocked = false,
     actionsEnabled = true,
+    placeholder = t("TYPE_MESSAGE"),
     ghost = null,
     onKey,
     onEdit,
@@ -841,7 +843,7 @@
             onblur={() => (fieldFocused = false)}
             onscroll={(event) => (fieldScroll = event.currentTarget.scrollTop)}
             rows="1"
-            placeholder={listening ? t("VOICE_LISTENING") : (ghost ?? t("TYPE_MESSAGE"))}
+            placeholder={listening ? t("VOICE_LISTENING") : (ghost ?? placeholder)}
             class="field-auto no-scrollbar relative block max-h-36 w-full resize-none bg-transparent caret-accent outline-none placeholder:text-faint {FIELD_TEXT} {shellMode
               ? 'font-mono'
               : ''} {ghost &&
@@ -904,7 +906,9 @@
               <MenuItem icon={SquareDashed} text={t("SCREEN_CROP")} enabled={!uploading} onclick={() => void shoot(true)} />
               <MenuItem icon={Monitor} text={t("SCREEN_CAPTURE")} enabled={!uploading} onclick={() => void shoot(false)} />
             {/if}
-            <MenuItem icon={SquareSlash} text={t("COMMANDS")} onclick={openCommands} />
+            {#if commandsReady}
+              <MenuItem icon={SquareSlash} text={t("COMMANDS")} onclick={openCommands} />
+            {/if}
             {#if shellAvailable}
               <MenuItem icon={SquareTerminal} text={t("SHELL_COMMAND")} onclick={openShell} />
             {/if}

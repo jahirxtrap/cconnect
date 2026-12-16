@@ -2,7 +2,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { GalleryFile } from "$lib/data/chatModels";
-  import type { CconnectBlock, SuggestionPicker } from "$lib/markdown/cconnectBlock";
+  import type { CconnectBlock, GalleryItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { layout } from "$lib/platform/layout.svelte";
   import { awaitSharedFile } from "$lib/services/sharedArrival.svelte";
   import InstallCards from "$lib/screens/install/InstallCards.svelte";
@@ -78,8 +78,8 @@
   <ExpandButton label={title ?? fileName(url)} onclick={() => onOpen(url, fileName(url))} />
 {/snippet}
 
-{#snippet media(item: { url: string; alt?: string; poster?: string }, framed: boolean)}
-  <MarkdownImage url={item.url} alt={item.alt ?? ""} poster={item.poster} onOpen={openInGallery} {compact} {framed} />
+{#snippet media(item: GalleryItem, framed: boolean)}
+  <MarkdownImage url={item.url} alt={item.alt ?? ""} poster={item.poster} waiting={item.waiting} onOpen={openInGallery} {compact} {framed} />
 {/snippet}
 
 {#if data.type === "gallery"}

@@ -17,6 +17,7 @@ export type Role =
   | "interaction"
   | "file_change"
   | "shared"
+  | "images"
   | "compact"
   | "system"
   | "api_error"
@@ -272,6 +273,33 @@ export type Resume = (typeof RESUMES)[number];
 export const resumeOf = (value: unknown): Resume | null =>
   RESUMES.find((resume) => resume === value) ?? null;
 
+export interface ImageChoice {
+  model: string;
+  size: string;
+  count: number;
+}
+
+export const sameImage = (one: ImageChoice | null, other: ImageChoice | null): boolean =>
+  one?.model === other?.model && one?.size === other?.size && one?.count === other?.count;
+
+export interface Drawing {
+  prompt: string;
+  model: string;
+  size: string;
+  pending: number;
+  files: string[];
+  cost: number | null;
+}
+
+export const drawingOf = (raw: Wire): Drawing => ({
+  prompt: text(raw, "prompt") ?? "",
+  model: text(raw, "model") ?? "",
+  size: text(raw, "size") ?? "",
+  pending: number(raw, "pending") ?? 0,
+  files: Array.isArray(raw.files) ? raw.files.map(String) : [],
+  cost: number(raw, "cost"),
+});
+
 export interface ChatMessage {
   id: number;
   role: Role;
@@ -285,6 +313,7 @@ export interface ChatMessage {
   diffLines: DiffLine[] | null;
   notebookCell: NotebookCell | null;
   files: SharedFile[] | null;
+  drawing: Drawing | null;
   query: QueryCall | null;
   statements: QueryStatement[] | null;
   compact: CompactData | null;
@@ -553,6 +582,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   diffLines: null,
   notebookCell: null,
   files: null,
+  drawing: null,
   query: null,
   statements: null,
   compact: null,

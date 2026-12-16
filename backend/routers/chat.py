@@ -27,6 +27,7 @@ from services import agent_sessions
 from services import blocks
 from services import chat_list
 from services import cli_info
+from services import image_chats
 from services import rewind as rewind_service
 from services import sessions as sessions_service
 from services import chat_terminal, settings_store, shell_commands, visibility
@@ -77,7 +78,20 @@ class _Session:
         self.agent: str | None = None
         self.locale: str | None = None
         self.side_of: str | None = None
+        self.image: bool = False
+        self.image_size: str = ""
+        self.image_count: int = 1
         self.chosen: set[str] = set()
+
+    def draw(self, size: str, count: int) -> None:
+        """Make this an image chat, with the options its next prompt uses."""
+        self.image, self.image_size, self.image_count = True, size, count
+
+    def recall(self, choice: dict) -> None:
+        """Go on with an image chat the way its last prompt left it."""
+        self.draw(choice.get("size") or "", choice.get("count") or 1)
+        self.account, self.model = choice.get("account"), choice.get("model")
+        self.chosen |= {"account", "model"}
 
     def choose(self, said: object, fields: tuple[str, ...] = CHOSEN_FIELDS) -> None:
         """Remember which generation fields a client picked by hand, not left to the server."""
@@ -93,6 +107,12 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
 
     def factory(ask_user, emit):
         async def one(text, attachments, seed_id, drain, request_compact, adopted=False):
+            if state.image:
+                work = image_chats.Work()
+                on_transport(work)
+                async for event in image_chats.turn(state, text, attachments or [], work):
+                    yield event
+                return
             command = shell_commands.pending_command(text)
             if command is not None:
                 text = await session.run_shell(command)
@@ -227,6 +247,10 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
     return factory
 
 
+def _image_choice(state: _Session) -> dict | None:
+    return image_chats.choice_of(sessions_service.project_key_for(state.cwd), state.session_id)
+
+
 async def _turn_start(state: _Session):
     if not (state.session_id and state.cwd):
         return None
@@ -277,6 +301,8 @@ async def _resume_queue(session, capabilities=None):
 
 async def _warm_resident(session, capabilities=None):
     state: _Session = session.state
+    if state.image:
+        return
     resident = await session.resident()
     if resident is None:
         return
@@ -537,6 +563,11 @@ async def chat_ws(ws: WebSocket):
                     state.ultracode = msg.ultracode if msg.ultracode is not None else settings_store.get("ultracode")
                     state.choose(msg)
                     state.partial = msg.partial if msg.partial is not None else settings_store.get("streaming")
+                    left = await asyncio.to_thread(_image_choice, state) if msg.resume else None
+                    if left is not None:
+                        state.recall(left)
+                    elif msg.image and not msg.resume:
+                        state.draw(msg.image_size, msg.image_count)
                     session = registry.create(state)
                 session.state.locale = msg.locale or session.state.locale
                 session.terminal_view = msg.terminal
@@ -619,9 +650,17 @@ async def chat_ws(ws: WebSocket):
                     settled = session.state.session_id is not None or session.running or session.resident_alive
                     if msg.cwd is not None and not settled:
                         session.state.cwd = msg.cwd or DEFAULT_CWD
+                    if msg.image is not None and not settled:
+                        session.state.image = msg.image
+                    if session.state.image:
+                        session.state.draw(
+                            session.state.image_size if msg.image_size is None else msg.image_size,
+                            session.state.image_count if msg.image_count is None else msg.image_count,
+                        )
                     if msg.model is not None:
                         session.state.model = msg.model
-                        await session.set_model(_resolve_model(msg.model))
+                        if not session.state.image:
+                            await session.set_model(_resolve_model(msg.model))
                     if msg.effort is not None:
                         session.state.effort = msg.effort
                     if msg.ultracode is not None:

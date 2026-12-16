@@ -135,18 +135,8 @@ def _is_full(failure: Failure) -> bool:
     return failure.message.startswith(("prompt is too long", "input length"))
 
 
-def _read_error(raw: Any) -> tuple[str, str, str]:
-    """The message, the code and the parameter of an error in any of its shapes."""
-    error = raw.get("error", raw) if isinstance(raw, dict) else raw
-    if not isinstance(error, dict):
-        return str(error or ""), "", ""
-    message = error.get("message") or error.get("detail") or error.get("msg") or orjson.dumps(error).decode()
-    code = " ".join(str(error[key]) for key in ("code", "type") if error.get(key))
-    return message if isinstance(message, str) else orjson.dumps(message).decode(), code, str(error.get("param") or "")
-
-
 def _failure(status: int, raw: Any, output: int, secret: str, retry_after: Optional[str] = None) -> Failure:
-    message, code, _param = _read_error(raw)
+    message, code, _param = providers.read_error(raw)
     if secret:
         message = message.replace(secret, "***")
     if status < 500 and status != 429 and (_FULL.search(code) or _FULL.search(message)):
@@ -154,10 +144,6 @@ def _failure(status: int, raw: Any, output: int, secret: str, retry_after: Optio
     by_code = next((known for pattern, known in _CODES if pattern.search(code)), None)
     known = _STATUS.get(status, max(status, 400))
     return Failure(known if status == 429 and by_code != 402 else by_code or known, message or f"The provider answered {status}.", retry_after)
-
-
-def _secret(auth: dict[str, Any]) -> str:
-    return auth.get("token") or auth.get("password") or auth.get("header_value") or ""
 
 
 async def _gone(request: Request) -> None:
@@ -212,7 +198,7 @@ class _Exchange:
         self.body = body
         self.known = accounts.refused_by(provider, body["model"])
         self.output = body.get("max_tokens") or 0
-        self.secret = _secret(provider.get("auth") or {})
+        self.secret = providers.secret_of(provider.get("auth") or {})
         self.origin: Optional[openai_requests.Origin] = None
         self.sent: Optional[openai_requests.Request] = None
         self.size = 0
@@ -272,7 +258,7 @@ class _Exchange:
         except ValueError:
             raw = "" if "<html" in text.lower() else text
         failure = _failure(response.status_code, raw, self.output, self.secret, response.headers.get("retry-after"))
-        message, _code, param = _read_error(raw)
+        message, _code, param = providers.read_error(raw)
         asked = response.status_code in (400, 415, 422) and not _is_full(failure) and self.sent
         return failure, openai_requests.refusals(self.sent.payload, param, message) if asked else set()
 

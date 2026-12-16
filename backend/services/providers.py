@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
+import orjson
 from loguru import logger
 
 from core import display
@@ -137,6 +138,36 @@ def endpoint(base_url: str, path: str, query: str = "") -> str:
     """A provider's address for a path, with the prefix and the query the person wrote."""
     parts = urlsplit(_root(base_url))
     return urlunsplit(parts._replace(path=f"{parts.path}/{path}", query="&".join(filter(None, (parts.query, query)))))
+
+
+def api_root(provider: dict) -> str:
+    """The versioned address of a provider, which the Anthropic format leaves out of its own."""
+    url = provider["base_url"].rstrip("/")
+    return endpoint(url, "v1") if format_of(provider) == ANTHROPIC else url
+
+
+def secret_of(auth: dict) -> str:
+    return auth.get("token") or auth.get("password") or auth.get("header_value") or ""
+
+
+def read_error(raw: Any) -> tuple[str, str, str]:
+    """The message, the code and the parameter of an error in any of its shapes."""
+    error = raw.get("error", raw) if isinstance(raw, dict) else raw
+    if not isinstance(error, dict):
+        return str(error or ""), "", ""
+    message = error.get("message") or error.get("detail") or error.get("msg") or orjson.dumps(error).decode()
+    code = " ".join(str(error[key]) for key in ("code", "type") if error.get(key))
+    return message if isinstance(message, str) else orjson.dumps(message).decode(), code, str(error.get("param") or "")
+
+
+def error_text(response: httpx.Response, auth: dict) -> str:
+    """What a provider says went wrong, without the key it may repeat."""
+    try:
+        message = read_error(response.json())[0]
+    except ValueError:
+        message = ""
+    secret = secret_of(auth)
+    return (message.replace(secret, "***") if secret else message) or f"The provider answered {response.status_code}."
 
 
 def preset_for(base_url: str) -> dict:
@@ -270,6 +301,11 @@ def _entries(payload: dict | None, key: str, read: Callable[[dict], dict | None]
     return [entry for entry in (read(item) for item in raw if isinstance(item, dict)) if entry] if isinstance(raw, list) else []
 
 
+async def listing(client: httpx.AsyncClient, url: str, read: Callable[[dict], dict | None]) -> list[dict]:
+    """The entries of a provider's list that the reader keeps."""
+    return _entries(await _get(client, url), "data", read)
+
+
 async def models(base_url: str, headers: Optional[dict] = None, api_format: str = ANTHROPIC) -> list[dict]:
     if not base_url:
         return []
@@ -281,7 +317,7 @@ async def models(base_url: str, headers: Optional[dict] = None, api_format: str 
             found = _entries(await _get(client, f"{root}/api/tags"), "models", _tagged)
         for query in _LISTINGS:
             url = endpoint(f"{root}/v1" if api_format == ANTHROPIC else root, "models", query)
-            found = found or _entries(await _get(client, url), "data", _listed)
+            found = found or await listing(client, url, _listed)
     return sorted(found, key=lambda entry: entry["id"])
 
 

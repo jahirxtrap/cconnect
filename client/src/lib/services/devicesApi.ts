@@ -15,7 +15,7 @@ import {
 import { judgeKey } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { withQuery } from "$lib/data/url";
-import type { Profile } from "./backend.svelte";
+import { lockedProjectOf, type Profile } from "./backend.svelte";
 import { createHttp, outcomeOf, type HttpResult, type Outcome } from "./http";
 import type { TerminalInfo } from "./terminalApi";
 
@@ -112,7 +112,8 @@ export const createDevicesApi = (profile: () => Profile) => {
     cancelCreation: (key: string) => changed(key, "DELETE", "/devices/creation"),
 
     async screenshot(serial: string, key: string): Promise<DeviceOutcome<string>> {
-      return outcome(await keyed(key).call<Wire>("POST", `${device(serial)}/screenshot`, undefined, {}), pathOf);
+      const body = { project: lockedProjectOf(profile()) };
+      return outcome(await keyed(key).call<Wire>("POST", `${device(serial)}/screenshot`, undefined, body), pathOf);
     },
 
     async install(serial: string, source: PackageSource, key: string): Promise<DeviceOutcome<string>> {

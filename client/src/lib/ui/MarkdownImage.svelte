@@ -3,6 +3,7 @@
   import { visibleName } from "$lib/data/format";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { previewKindOf } from "$lib/data/previewKind";
+  import type { Waiting } from "$lib/markdown/cconnectBlock";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { imageSrc } from "$lib/services/mediaSource";
   import { fittedImageOf, videoStillOf } from "$lib/services/sharedApi";
@@ -21,9 +22,10 @@
     onOpen: (url: string, filename: string) => void;
     compact?: boolean;
     framed?: boolean;
+    waiting?: Waiting;
   }
 
-  const { url, alt, poster, onOpen, compact = false, framed = false }: Props = $props();
+  const { url, alt, poster, onOpen, compact = false, framed = false, waiting }: Props = $props();
 
   const FRAME_ASPECT = 4 / 3;
 
@@ -72,7 +74,7 @@
   <div
     use:nearView={() => (near = true)}
     bind:clientHeight={frameHeight}
-    data-shared={resolved}
+    data-shared={waiting ? undefined : resolved}
     class="relative flex max-w-full shrink items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card select-none {compact
       ? 'h-40'
       : 'h-70'}"
@@ -115,9 +117,14 @@
         <span class="line-clamp-2 text-center text-body-sm">{alt || resolved}</span>
       </button>
     {:else if status === "loading" && near}
-      <CenteredProgress class="pointer-events-none absolute inset-0" size={24} />
+      <CenteredProgress class="pointer-events-none absolute inset-0" />
     {/if}
-    {#if picture}
+    {#if waiting}
+      <p role="status" class="absolute inset-x-0 top-1/2 mt-7 px-3 text-center text-body-md text-on-surface-variant">{waiting.text}</p>
+      {#if waiting.elapsed}
+        <span class="absolute right-3 bottom-(--chat-pad-md) text-caption text-faint tabular-nums">{waiting.elapsed}</span>
+      {/if}
+    {:else if picture}
       <button
         type="button"
         onclick={() => onOpen(resolved, filename)}

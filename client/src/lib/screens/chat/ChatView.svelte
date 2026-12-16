@@ -13,6 +13,7 @@
   import { agentUp } from "$lib/data/agentModels";
   import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, joined } from "$lib/data/format";
+  import { drawingSections } from "$lib/data/imageModels";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { FORKING_ACTIVITY, isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
@@ -255,7 +256,13 @@
 
   const sharedPreview = (url: string, name: string): PreviewRequest => {
     const relative = relativeFromUrl(url);
-    return { url, name, onDelete: relative ? () => void chat.shared.remove(relative) : null };
+    const drawing = relative && chat.drawingWith(relative);
+    return {
+      url,
+      name,
+      onDelete: relative ? () => void chat.shared.remove(relative) : null,
+      facts: drawing ? drawingSections(drawing) : [],
+    };
   };
 
   const linkActions = $derived.by((): FileActionEntry[] => {
@@ -263,8 +270,8 @@
     if (!target) return [];
     return sharedLinkActions({
       preview: sharedPreview(target.url, target.filename),
-      attach: (relative) => chat.addSharedAttachments([{ path: relative, name: target.filename }]),
-      mention: (path) => mentionIn(chat, path),
+      attach: chat.takesAttachments ? (relative) => chat.addSharedAttachments([{ path: relative, name: target.filename }]) : null,
+      mention: chat.image ? null : (path) => mentionIn(chat, path),
     });
   });
 
@@ -291,9 +298,9 @@
       chat.link === "connecting" ||
       (chat.agent
         ? chat.agentState?.status !== "ready"
-        : !chat.capabilitiesReady || chat.switchingAccount || !chat.capabilities?.models.length),
+        : !chat.capabilitiesReady || chat.switchingAccount || !(chat.image || chat.capabilities?.models.length)),
   );
-  const actionsEnabled = $derived(!chat.agent || !blocked);
+  const actionsEnabled = $derived(chat.image ? chat.takesAttachments : !chat.agent || !blocked);
   const pane = paneRole() ?? "center";
 
   let forkingReply = $state<ChatMessage | null>(null);
@@ -323,7 +330,7 @@
   };
 
   const replyCommands = $derived(
-    chat.agent || chat.viewOnly || chat.sessionId === null
+    chat.agent || chat.image || chat.viewOnly || chat.sessionId === null
       ? null
       : { fork: (reply: ChatMessage) => (forkingReply = reply), reply: (id: string, part: string | null) => chat.replyToMessage(id, part) },
   );
@@ -343,7 +350,9 @@
   const repliesBusy = $derived(!idle || running);
 
   const resumeTurn = $derived(
-    idle && !blocked && !chat.viewOnly ? (resume: Resume) => chat.submitText(t(RESUME_LOOK[resume].prompt)) : null,
+    idle && !blocked && !chat.viewOnly
+      ? (resume: Resume) => (chat.image ? chat.redraw() : chat.submitText(t(RESUME_LOOK[resume].prompt)))
+      : null,
   );
   const chatsWindow = $derived(
     !can.rail &&
@@ -353,6 +362,7 @@
   const canAttach = $derived(!chat.sideOpen && actionsEnabled);
 
   const availableCommands = $derived.by(() => {
+    if (chat.image) return [];
     if (chat.agent) return chat.connected ? chat.commands : [];
     const all = chat.commands;
     if (chat.sideOpen || !chat.connected) return [];
@@ -568,7 +578,7 @@
         <Trash />
       </TooltipIconButton>
     {:else}
-      {#if !chat.agent && chat.sessionId !== null && idle && !running}
+      {#if !chat.agent && !chat.image && chat.sessionId !== null && idle && !running}
         <TooltipIconButton
           label={t("REWIND")}
           onclick={() => {
@@ -766,8 +776,9 @@
         completions={chat.sideOpen ? null : completions}
         decorations={chat.sideOpen ? [] : decorations}
         {focused}
-        {blocked}
+        blocked={blocked || (!!chat.image && !chat.draft.trim())}
         {actionsEnabled}
+        placeholder={chat.image ? t("IMAGE_DESCRIBE") : undefined}
         streaming={chat.sideOpen ? chat.sideStreaming : busy}
         draft={chat.sideOpen ? chat.sideDraft : chat.draft}
         onDraft={(value) => (chat.sideOpen ? (chat.sideDraft = value) : (chat.draft = value))}
@@ -778,16 +789,16 @@
         queue={chat.sideOpen ? [] : chat.visibleQueue}
         onOpenQueued={(item) => (queuedId = item.id)}
         commands={availableCommands}
-        agents={chat.sideOpen || chat.agent ? [] : subagents}
-        onMention={chat.sideOpen || chat.agent ? null : loadSubagents}
+        agents={chat.sideOpen || chat.agent || chat.image ? [] : subagents}
+        onMention={chat.sideOpen || chat.agent || chat.image ? null : loadSubagents}
         pendingInput={chat.pendingInput}
         onConsumePending={() => chat.consumePendingInput()}
-        onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.submit(text))}
+        onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.image ? void chat.sendPrompt(text) : chat.submit(text))}
         history={() => chat.userHistory()}
         onCommand={(command) =>
           command.requireConfirmation ? (confirmCommand = command) : chat.runCommand(command)}
         onInterrupt={() => (chat.sideOpen ? chat.stopSide() : chat.interrupt())}
-        shellAvailable={!chat.sideOpen && chat.shellAvailable}
+        shellAvailable={!chat.sideOpen && !chat.image && chat.shellAvailable}
         shellLocked={chat.shellLocked}
         shellHistory={chat.shellHistory}
         onShell={(command) => chat.runShell(command)}
@@ -859,6 +870,9 @@
       requestBytes={chat.requestView}
       mediaBytes={chat.mediaView}
       {limits}
+      image={chat.image}
+      started={chat.started}
+      onImage={(choice) => chat.setImage(choice)}
       onModel={(value) => chat.setModel(value)}
       onEffort={(value) => chat.setEffort(value)}
       onUltracode={(on) => chat.setUltracode(on)}

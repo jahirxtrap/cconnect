@@ -4,10 +4,12 @@ import { MILLIS_PER_SECOND } from "$lib/data/time";
 
 export class WorkClock {
   #now = $state(Date.now());
+  #shown: () => boolean;
 
-  constructor(since: () => number | null) {
+  constructor(since: () => number | null, shown = () => settings.showElapsedTime) {
+    this.#shown = shown;
     $effect(() => {
-      if (since() === null || !settings.showElapsedTime) return;
+      if (since() === null || !shown()) return;
       this.#now = Date.now();
       const timer = setInterval(() => (this.#now = Date.now()), MILLIS_PER_SECOND);
       return () => clearInterval(timer);
@@ -15,7 +17,7 @@ export class WorkClock {
   }
 
   workedFor(since: number | null): string | false {
-    if (since === null || !settings.showElapsedTime) return false;
+    if (since === null || !this.#shown()) return false;
     const seconds = Math.floor((this.#now - since) / MILLIS_PER_SECOND);
     return seconds > 0 && formatDuration(seconds * MILLIS_PER_SECOND);
   }

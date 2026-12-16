@@ -1,10 +1,15 @@
 <script lang="ts">
   import Gauge from "@lucide/svelte/icons/gauge";
+  import ImageIcon from "@lucide/svelte/icons/image";
+  import Layers from "@lucide/svelte/icons/layers";
+  import Proportions from "@lucide/svelte/icons/proportions";
   import Radio from "@lucide/svelte/icons/radio";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Workflow from "@lucide/svelte/icons/workflow";
   import { QUICK_CHAT_ICON } from "$lib/app/screens";
+  import type { ImageChoice } from "$lib/data/chatModels";
   import { joined } from "$lib/data/format";
+  import { choiceOf, modelOptions as imageModelOptions, sizeLabel, sizeOptions } from "$lib/data/imageModels";
   import type { PromptCache } from "$lib/data/promptCache";
   import type { LimitWindow } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
@@ -61,6 +66,9 @@
     mediaBytes: number | null;
     limits: LimitWindow[];
     quickChatActive: boolean;
+    image: ImageChoice | null;
+    started: boolean;
+    onImage: (choice: ImageChoice | null) => void;
     onModel: (value: string) => void;
     onEffort: (value: string) => void;
     onUltracode: (on: boolean) => void;
@@ -97,6 +105,9 @@
     mediaBytes,
     limits,
     quickChatActive,
+    image,
+    started,
+    onImage,
     onModel,
     onEffort,
     onUltracode,
@@ -148,10 +159,43 @@
   const permissionLabel = $derived(optionLabel(capabilities?.permissionModes, permissionMode));
   const permission = $derived(permissionStyle(permissionMode));
   const serverPermission = $derived(capabilities?.defaults.permissionMode ?? "");
+
+  const imageModels = $derived(capabilities?.imageModels ?? []);
+  const imageModel = $derived(imageModels.find((item) => item.id === image?.model) ?? null);
+  const pickable = $derived(imageModels.length > 0 || (modelsAvailable && !(image && started)));
+  const imageCounts = $derived(
+    Array.from({ length: imageModel?.count ?? 0 }, (_, index) => ({ value: `${index + 1}`, label: `${index + 1}` })),
+  );
+
+  const pickImage = (id: string) => {
+    const model = imageModels.find((item) => item.id === id);
+    if (model) onImage(choiceOf(model, image));
+  };
+
+  const pickText = (id: string) => {
+    onImage(null);
+    onModel(id);
+  };
 </script>
 
+{#snippet imageMenu()}
+  <MenuOptions options={imageModelOptions(imageModels)} selected={image?.model ?? ""} onSelect={pickImage} />
+{/snippet}
+
+{#snippet effortItems()}
+  <div class={MENU_DIVIDER_CLASS}></div>
+  <MenuSlider icon={Gauge} options={effortOptions} selected={effortSelected} onPick={onEffort} />
+  {#if ultracodeOffered}
+    <MenuItem text={t("ULTRACODE")} icon={Workflow} closeOnSelect={false} onclick={() => onUltracode(!ultracode)}>
+      {#snippet trailing()}
+        <CompactSwitch checked={ultracode} onCheckedChange={onUltracode} />
+      {/snippet}
+    </MenuItem>
+  {/if}
+{/snippet}
+
 <div class="flex h-full min-w-0 flex-1 items-stretch {TOOLBAR_GAP_CLASS}">
-{#if can.quickChat}
+{#if can.quickChat && !image}
   <ToolbarToggle label={t("QUICK_CHAT")} pressed={quickChatActive} onclick={onQuickChat}>
     <QUICK_CHAT_ICON size={CHIP_ICON_SIZE} class="text-accent" />
   </ToolbarToggle>
@@ -168,43 +212,66 @@
   {:else}
     {#if switching}
       <ToolbarState text={t("LOADING")} loading />
-    {:else if !modelsAvailable}
-      <ToolbarState text={t("MODEL_UNAVAILABLE")} icon={Sparkles} />
+    {:else if !pickable}
+      <ToolbarState text={t("MODEL_UNAVAILABLE")} icon={image ? ImageIcon : Sparkles} />
     {:else}
-      <ToolbarSelect label={t("MODEL")} icon={Sparkles} text={modelLabel}>
-        {#if effortLevels.length}
+      <ToolbarSelect
+        label={t("MODEL")}
+        icon={image ? ImageIcon : Sparkles}
+        text={image ? (imageModel?.label ?? image.model) : modelLabel}
+      >
+        {#if image && started}
+          {@render imageMenu()}
+        {:else if imageModels.length && !started}
+          <MenuSub text={t("MODEL_TEXT")} icon={Sparkles}>
+            <MenuOptions options={modelOptions} selected={image ? "-" : modelSelected} onSelect={pickText} />
+          </MenuSub>
+          <MenuSub text={t("MODEL_IMAGE")} icon={ImageIcon}>
+            {@render imageMenu()}
+          </MenuSub>
+          {#if !image && effortLevels.length}
+            {@render effortItems()}
+          {/if}
+        {:else if effortLevels.length}
           <MenuSub text={modelLabel} icon={Sparkles}>
             <MenuOptions options={modelOptions} selected={modelSelected} onSelect={onModel} />
           </MenuSub>
-          <div class={MENU_DIVIDER_CLASS}></div>
-          <MenuSlider icon={Gauge} options={effortOptions} selected={effortSelected} onPick={onEffort} />
-          {#if ultracodeOffered}
-            <MenuItem text={t("ULTRACODE")} icon={Workflow} closeOnSelect={false} onclick={() => onUltracode(!ultracode)}>
-              {#snippet trailing()}
-                <CompactSwitch checked={ultracode} onCheckedChange={onUltracode} />
-              {/snippet}
-            </MenuItem>
-          {/if}
+          {@render effortItems()}
         {:else}
           <MenuOptions options={modelOptions} selected={modelSelected} onSelect={onModel} />
         {/if}
       </ToolbarSelect>
     {/if}
 
-    <ToolbarSelect label={t("PERMISSIONS")} icon={permission.icon} iconClass={permission.tone} text={permissionLabel}>
-      {#each permissionOptions as option (option.value)}
-        {@const style = permissionStyle(option.value || serverPermission)}
-        <MenuItem
-          text={option.label}
-          selected={option.value === permissionSelected}
-          onclick={() => onPermissionMode(option.value)}
-        >
-          {#snippet leading()}
-            <style.icon size={MENU_ICON_SIZE} class="shrink-0 {style.tone}" />
-          {/snippet}
-        </MenuItem>
-      {/each}
-    </ToolbarSelect>
+    {#if image && imageModel}
+      {#if imageModel.sizes.length > 1}
+        <ToolbarSelect label={t("IMAGE_SIZE")} icon={Proportions} text={sizeLabel(image.size)}>
+          <MenuOptions options={sizeOptions(imageModel)} selected={image.size} onSelect={(size) => onImage({ ...image, size })} />
+        </ToolbarSelect>
+      {/if}
+      {#if imageCounts.length > 1}
+        <ToolbarSelect label={t("IMAGE_COUNT")} icon={Layers} text={`${image.count}`}>
+          <MenuOptions options={imageCounts} selected={`${image.count}`} onSelect={(count) => onImage({ ...image, count: Number(count) })} />
+        </ToolbarSelect>
+      {/if}
+    {/if}
+
+    {#if !image}
+      <ToolbarSelect label={t("PERMISSIONS")} icon={permission.icon} iconClass={permission.tone} text={permissionLabel}>
+        {#each permissionOptions as option (option.value)}
+          {@const style = permissionStyle(option.value || serverPermission)}
+          <MenuItem
+            text={option.label}
+            selected={option.value === permissionSelected}
+            onclick={() => onPermissionMode(option.value)}
+          >
+            {#snippet leading()}
+              <style.icon size={MENU_ICON_SIZE} class="shrink-0 {style.tone}" />
+            {/snippet}
+          </MenuItem>
+        {/each}
+      </ToolbarSelect>
+    {/if}
 
     {#if (capabilities?.accounts ?? []).length > 1}
       <ToolbarSelect label={t("ACCOUNT")} icon={AccountIcon} text={accountLabel}>
@@ -216,22 +283,26 @@
       </ToolbarSelect>
     {/if}
 
-    <ToolbarSelect
-      label={t("STREAMING")}
-      icon={Radio}
-      iconClass={streamTokens ? "text-green" : "text-on-surface-variant"}
-    >
-      <MenuOptions options={streamingOptions} selected={streamingSelected} onSelect={onStreamTokens} />
-    </ToolbarSelect>
+    {#if !image}
+      <ToolbarSelect
+        label={t("STREAMING")}
+        icon={Radio}
+        iconClass={streamTokens ? "text-green" : "text-on-surface-variant"}
+      >
+        <MenuOptions options={streamingOptions} selected={streamingSelected} onSelect={onStreamTokens} />
+      </ToolbarSelect>
+    {/if}
 
-    {#if can.visibility}
+    {#if can.visibility && !image}
       <VisibilityToggle {simpleMode} {onVisibility} />
     {/if}
   {/if}
-  <SpeechToggle />
+  {#if !image}
+    <SpeechToggle />
+  {/if}
 </div>
 
-{#if !disconnected && !connecting && !loading && ready && contextWindow !== null}
+{#if !image && !disconnected && !connecting && !loading && ready && contextWindow !== null}
   <ContextRing
     tokens={contextTokens ?? 0}
     limit={contextWindow}

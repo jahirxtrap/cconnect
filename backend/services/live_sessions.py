@@ -827,7 +827,8 @@ class LiveSession:
             "ultracode": state.ultracode,
             "permission_mode": state.permission_mode,
         }
-        return {name: value if name in state.chosen else None for name, value in given.items()}
+        drawing = {"image": True, "image_size": state.image_size, "image_count": state.image_count} if state.image else {}
+        return {**{name: value if name in state.chosen else None for name, value in given.items()}, **drawing}
 
     async def announce_generation(self):
         payload = {"type": "generation", **self.generation(), "channel": self.channel}

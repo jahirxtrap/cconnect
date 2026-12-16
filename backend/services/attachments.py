@@ -139,6 +139,11 @@ def mention(path: Path) -> str:
     return f'@"{text}"' if any(character.isspace() for character in text) else f"@{text}"
 
 
+def image_paths(relpaths: list[str]) -> list[Path]:
+    found = (shared_service.resolve_file(rel) for rel in relpaths)
+    return [path for path in found if path is not None and is_image(path.name)]
+
+
 def compose_prompt(text: str, relpaths: list[str]) -> tuple[str, list[dict]]:
     images: list[dict] = []
     mentions: list[str] = []

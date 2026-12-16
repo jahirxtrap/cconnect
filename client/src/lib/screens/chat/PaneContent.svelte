@@ -219,6 +219,7 @@
             gallery={request.gallery}
             drawing={request.drawing}
             file={request.file}
+            facts={request.facts}
             onPick={showGalleryItem}
             onClose={closeFilePreview}
             onExpand={expandFilePreview}

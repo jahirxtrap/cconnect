@@ -1,5 +1,6 @@
 PASSING_ERRORS = frozenset({"rate_limit", "server_error", "max_output_tokens"})
-RESUMES = {"max_output_tokens": "continue", "server_error": "retry", "overloaded": "retry"}
+IMAGE_FAILED = "image_failed"
+RESUMES = {"max_output_tokens": "continue", "server_error": "retry", "overloaded": "retry", IMAGE_FAILED: "retry"}
 
 
 def api_error(text: str, error: str | None) -> dict:

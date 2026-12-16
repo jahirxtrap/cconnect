@@ -28,9 +28,11 @@ _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2
 _CHUNK_BYTES = 64 * 1024
 DEVICES_FOLDER = "devices"
 DEVICES_ROLE = "devices"
+GENERATED_FOLDER = "generated-images"
+GENERATED_ROLE = "images"
 _UNSAFE = re.compile(r"[^\w.-]+")
 _STAMP = "%Y%m%d-%H%M%S"
-_ROLES = {DEVICES_FOLDER: DEVICES_ROLE}
+_ROLES = {DEVICES_FOLDER: DEVICES_ROLE, GENERATED_FOLDER: GENERATED_ROLE}
 
 
 def _base() -> Path:
@@ -66,7 +68,8 @@ def _resolve(relpath: str) -> Path:
 
 
 def _role_of(path: Path) -> Optional[str]:
-    return _ROLES.get(path.name) if path.parent == _base() and path.is_dir() else None
+    """What a folder is for, when CConnect itself fills it: in the root or in a project's folder."""
+    return _ROLES.get(path.name) if _base() in (path.parent, path.parent.parent) and path.is_dir() else None
 
 
 def _entry_for(path: Path) -> dict:

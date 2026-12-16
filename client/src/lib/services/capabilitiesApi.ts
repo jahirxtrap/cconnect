@@ -54,6 +54,14 @@ export interface ModelOption {
   autoMode: boolean;
 }
 
+export interface ImageModelOption extends LabeledOption {
+  sizes: string[];
+  count: number;
+  reference: boolean;
+  price: number | null;
+  prices: Record<string, number>;
+}
+
 export interface CapabilitiesDefaults {
   permissionMode: string;
   effort: string;
@@ -64,6 +72,7 @@ export interface CapabilitiesDefaults {
 export interface Capabilities extends VersionInfo {
   permissionModes: LabeledOption[];
   models: ModelOption[];
+  imageModels: ImageModelOption[];
   subagentEfforts: string[];
   requestLimit: number | null;
   packSchema: number | null;
@@ -132,6 +141,7 @@ export interface CommandWire {
 interface CapabilitiesWire extends VersionWire {
   permission_modes?: Array<{ id?: string; label?: string }>;
   models?: ModelWire[];
+  image_models?: ImageModelOption[];
   subagent_efforts?: string[];
   request_limit?: number;
   pack_schema?: number;
@@ -260,6 +270,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
           fastMode: model.fast_mode === true,
           autoMode: model.auto_mode === true,
         })),
+      imageModels: data.image_models ?? [],
       subagentEfforts: data.subagent_efforts ?? [],
       requestLimit: data.request_limit ?? null,
       packSchema: data.pack_schema ?? null,

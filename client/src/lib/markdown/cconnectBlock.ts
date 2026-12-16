@@ -5,10 +5,16 @@ export const CCONNECT_LANG = "cconnect";
 const MAX_SUGGESTIONS = 3;
 const DRAWING_START = /^\s*<svg[\s>]/i;
 
+export interface Waiting {
+  text: string;
+  elapsed: string | false;
+}
+
 export interface GalleryItem {
   url: string;
   alt?: string;
   poster?: string;
+  waiting?: Waiting;
 }
 
 export interface PlaylistItem {

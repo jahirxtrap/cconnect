@@ -8,7 +8,7 @@
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { Snippet } from "svelte";
-  import type { ChatMessage, InteractionData, Resume, Role } from "$lib/data/chatModels";
+  import type { ChatMessage, GalleryFile, InteractionData, Resume, Role } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { fileIcon } from "$lib/ui/fileIcons";
   import { gridHeight } from "$lib/ui/gridHeight";
@@ -46,6 +46,7 @@
   import ProgramBlock from "./ProgramBlock.svelte";
   import Collapsible from "./Collapsible.svelte";
   import CompactBlock from "./CompactBlock.svelte";
+  import GeneratedImages from "./GeneratedImages.svelte";
   import SharedBlock from "./SharedBlock.svelte";
   import FileChangeBlock from "./FileChangeBlock.svelte";
   import InteractionBlock from "./InteractionBlock.svelte";
@@ -80,7 +81,7 @@
     onToggle?: (() => void) | null;
     onGrow?: (grow: () => void, anchor: HTMLElement | null) => void;
     onAnswer?: (requestId: string, optionId: string) => void;
-    onSharedLink?: (url: string, filename: string) => void;
+    onSharedLink?: (url: string, filename: string, gallery?: GalleryFile[]) => void;
     onSharedMenu?: SharedMenuHandler | null;
     onSuggest?: SuggestionPicker | null;
     component?: Snippet<[InteractionData, (grow: () => void, anchor: HTMLElement | null) => void]>;
@@ -500,6 +501,16 @@
       <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={fileChangeRow} inset />
     {:else}
       {@render fileChangeRow(props)}
+    {/if}
+  {:else if message.role === "images" && message.drawing}
+    <GeneratedImages
+      drawing={message.drawing}
+      startedAt={message.timestamp}
+      onOpen={(url, filename, gallery) => onSharedLink?.(url, filename, gallery)}
+      onMenu={onSharedMenu}
+    />
+    {#if timestamps && message.timestamp !== null && settings.showTimestamps && !message.drawing.pending}
+      <p class="px-(--page-inset) pt-1 text-caption text-faint select-none">{formatClock(message.timestamp)}</p>
     {/if}
   {:else if message.role === "shared"}
     <SharedBlock files={message.files ?? []} {onSharedLink} {onSharedMenu} {expanded} {onToggle} />

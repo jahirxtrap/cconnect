@@ -5,19 +5,21 @@
   import CompactDialog, { DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import InfoSections from "$lib/ui/InfoSections.svelte";
+  import type { InfoSection } from "$lib/ui/infoSections";
   import { fileInfoSections } from "./fileInfoSections";
 
   interface Props {
     url: string;
     filename: string;
+    facts?: InfoSection[];
     onDismiss: () => void;
   }
 
-  const { url, filename, onDismiss }: Props = $props();
+  const { url, filename, facts = [], onDismiss }: Props = $props();
 
   let info = $state<FileInfo | null | undefined>(undefined);
 
-  const sections = $derived(info ? fileInfoSections(info) : []);
+  const sections = $derived(info ? [...facts, ...fileInfoSections(info)] : []);
 
   $effect(() => {
     const target = url;

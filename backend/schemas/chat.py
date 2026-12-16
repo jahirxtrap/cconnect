@@ -47,6 +47,9 @@ class StartMessage(BaseModel):
     side_channel: Optional[str] = None
     side_resume: Optional[str] = None
     side_last_seq: int = 0
+    image: bool = False
+    image_size: str = ""
+    image_count: int = 1
 
 
 class PromptMessage(BaseModel):
@@ -66,6 +69,9 @@ class SetGenerationMessage(BaseModel):
     ultracode: Optional[bool] = None
     partial: Optional[bool] = None
     account: Optional[str] = None
+    image: Optional[bool] = None
+    image_size: Optional[str] = None
+    image_count: Optional[int] = None
 
 
 class SetPermissionMessage(BaseModel):
