@@ -69,6 +69,7 @@
     </DropdownMenu.SubTrigger>
     <DropdownMenu.Portal>
       <DropdownMenu.SubContent
+        strategy="fixed"
         align="start"
         sideOffset={4}
         alignOffset={-MENU_PADDING}

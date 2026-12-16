@@ -318,7 +318,8 @@
   const chats = $derived(chatListFor(profile));
 
   const workingText = (sessionIds: string[]) =>
-    sessionIds.length > 0 && t("DEVICE_IN_USE", formatList(sessionIds.map((id) => sessionLabelOf(chats?.sessions, id))));
+    sessionIds.length > 0 &&
+    t("DEVICE_IN_USE", formatList(sessionIds.map((id) => t("QUOTED_NAME", sessionLabelOf(chats?.sessions, id)))));
 
   const subtitleOf = (device: DeviceInfo) =>
     joined(

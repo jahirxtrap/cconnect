@@ -189,9 +189,7 @@
     document.documentElement.toggleAttribute("data-bare-scroll", windowKind === "companion" && !settings.companionScrollbars);
   });
 
-  $effect(() => {
-    document.documentElement.classList.toggle("collapsed", !!companion.collapsed);
-  });
+  $effect(() => companion.paint());
 
   const rootSize = $derived(
     companion.collapsed

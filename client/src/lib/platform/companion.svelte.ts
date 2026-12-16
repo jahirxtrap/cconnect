@@ -22,6 +22,7 @@ const COLLAPSE_EVENT = "companion-collapse";
 const OPEN_KEY = "companion.open";
 const DOCKED_KEY = "companion.docked";
 const PINNED_KEY = "companion.pinned";
+const SIZE_KEY = "companion.size";
 const SIZE = { width: 400, height: 480 };
 const NOTICE_SIZE = { width: 320, height: 96 };
 const FRAME_STYLE = "position:fixed;inset:0;width:100%;height:100%;border:0";
@@ -53,10 +54,14 @@ const bubble = (window as unknown as { AndroidBubble?: BubbleBridge }).AndroidBu
 
 const picture = !isTauri && "documentPictureInPicture" in window ? documentPictureInPicture : null;
 
+const leftDocked = () => store.get(DOCKED_KEY, false);
+
+const openSize = () => store.get<Viewport>(SIZE_KEY, SIZE);
+
 class Companion {
   shown = $state(false);
-  collapsed = $state<Viewport | null>(null);
-  docked = $state(false);
+  docked = $state(can.collapse && leftDocked());
+  collapsed = $state<Viewport | null>(this.docked ? openSize() : null);
   unread = $state.raw<CompanionNotice | null>(null);
 
   #reveal: ((sessionId: string) => void) | null = null;
@@ -115,7 +120,8 @@ class Companion {
 
   async collapse() {
     if (this.collapsed) return;
-    this.collapsed = { width: window.innerWidth, height: window.innerHeight };
+    store.set<Viewport>(SIZE_KEY, { width: window.innerWidth, height: window.innerHeight });
+    this.collapsed = openSize();
     await painted();
     await this.#shape(true);
     this.#dock(true);
@@ -135,16 +141,21 @@ class Companion {
 
   async listen(reveal: (sessionId: string) => void) {
     this.#reveal = reveal;
-    this.#dock(false);
     const { listen } = await import("@tauri-apps/api/event");
     void listen<CompanionNotice>(NOTICE_EVENT, (event) => void this.#receive(event.payload));
     void listen(EXPAND_EVENT, () => void this.expand());
     void listen(COLLAPSE_EVENT, () => void this.collapse());
     void this.#askPlaces();
+    await painted();
+    if (this.docked) await this.#shape(true);
+  }
+
+  paint() {
+    document.documentElement.classList.toggle("collapsed", !!this.collapsed);
   }
 
   takes(notice: CompanionNotice): boolean {
-    if (!isDesktop || !this.shown || !store.get(DOCKED_KEY, false)) return false;
+    if (!isDesktop || !this.shown || !leftDocked()) return false;
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo(COMPANION_WINDOW, NOTICE_EVENT, notice));
     return this.#floats;
   }
@@ -196,7 +207,9 @@ class Companion {
 
   async #toggle(focus: boolean) {
     const { invoke } = await import("@tauri-apps/api/core");
-    this.#set(await invoke<boolean>("companion_toggle", { title: t("COMPANION"), focus, ...SIZE }));
+    const docked = leftDocked();
+    const shape = { ...openSize(), circle: docked ? BUBBLE_SIZE : null };
+    this.#set(await invoke<boolean>("companion_toggle", { title: t("COMPANION"), focus: focus && !docked, ...shape }));
   }
 
   async #picture(host: DocumentPictureInPicture) {

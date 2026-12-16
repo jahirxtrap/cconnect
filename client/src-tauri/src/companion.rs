@@ -1,5 +1,5 @@
 #[cfg(desktop)]
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 #[cfg(desktop)]
 use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
@@ -68,6 +68,7 @@ pub(crate) async fn companion_toggle<R: Runtime>(
     focus: bool,
     width: f64,
     height: f64,
+    circle: Option<f64>,
 ) -> Result<bool, String> {
     let _turn = TOGGLING.lock().await;
     if let Some(window) = app.get_webview_window(COMPANION_WINDOW) {
@@ -92,10 +93,21 @@ pub(crate) async fn companion_toggle<R: Runtime>(
     {
         config.decorations = false;
     }
-    if let Some((x, y)) = corner(&app, width, height) {
+    let circle = circle.filter(|_| !cfg!(target_os = "linux"));
+    if let Some(diameter) = circle {
+        config.width = diameter;
+        config.height = diameter;
+        config.min_width = None;
+        config.min_height = None;
+        config.resizable = false;
+        config.shadow = false;
+        config.decorations = false;
+    }
+    if let Some((x, y)) = corner(&app, config.width, config.height) {
         config.x = Some(x);
         config.y = Some(y);
     }
+    *folded() = None;
     let window = WebviewWindowBuilder::from_config(&app, &config)
         .and_then(|builder| builder.icon(tauri::image::Image::from_bytes(ICON)?))
         .and_then(|builder| builder.build())
@@ -104,7 +116,11 @@ pub(crate) async fn companion_toggle<R: Runtime>(
     crate::caption::hold_key_menu(&window.as_ref().window());
     #[cfg(target_os = "macos")]
     collapse_on_minimize(&window);
-    let _ = expand_restored(&window, LogicalSize::new(width, height));
+    let size = LogicalSize::new(width, height);
+    let _ = match circle {
+        Some(diameter) => fold_from(&window, size, diameter),
+        None => expand_restored(&window, size),
+    };
     let _ = app.emit(SHOWN_EVENT, true);
     Ok(true)
 }
@@ -116,6 +132,11 @@ pub(crate) fn companion_collapse<R: Runtime>(window: WebviewWindow<R>, collapsed
 }
 
 #[cfg(desktop)]
+fn folded() -> MutexGuard<'static, Option<Folded>> {
+    FOLDED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(desktop)]
 fn client_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(i32, i32)> {
     let origin = window.inner_position()?;
     Ok((origin.x + window.inner_size()?.width as i32, origin.y))
@@ -123,10 +144,17 @@ fn client_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(i32, i
 
 #[cfg(desktop)]
 fn collapse<R: Runtime>(window: &WebviewWindow<R>, diameter: f64) -> tauri::Result<()> {
-    let scale = window.scale_factor()?;
-    let side = (diameter * scale).round() as i32;
-    let size = window.inner_size()?.to_logical(scale);
-    *FOLDED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Folded { size, side });
+    if folded().is_some() {
+        return Ok(());
+    }
+    let size = window.inner_size()?.to_logical(window.scale_factor()?);
+    fold_from(window, size, diameter)
+}
+
+#[cfg(desktop)]
+fn fold_from<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>, diameter: f64) -> tauri::Result<()> {
+    let side = (diameter * window.scale_factor()?).round() as i32;
+    *folded() = Some(Folded { size, side });
     fold(window, side)
 }
 
@@ -185,7 +213,7 @@ fn cut<R: Runtime>(window: &WebviewWindow<R>, side: Option<i32>) -> tauri::Resul
 
 #[cfg(desktop)]
 fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    let Some(Folded { size, .. }) = FOLDED.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+    let Some(Folded { size, .. }) = folded().take() else {
         return Ok(());
     };
     let (right, top) = client_corner(window)?;
@@ -203,15 +231,12 @@ fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
 }
 
 #[cfg(desktop)]
-fn expand_restored<R: Runtime>(window: &WebviewWindow<R>, fallback: LogicalSize<f64>) -> tauri::Result<()> {
+fn expand_restored<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>) -> tauri::Result<()> {
     let restored: LogicalSize<f64> = window.inner_size()?.to_logical(window.scale_factor()?);
     if restored.width.ceil() >= MIN_WIDTH {
         return Ok(());
     }
-    FOLDED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_or_insert(Folded { size: fallback, side: 0 });
+    *folded() = Some(Folded { size, side: 0 });
     expand(window)
 }
 
@@ -230,7 +255,7 @@ fn collapse_on_minimize<R: Runtime>(window: &WebviewWindow<R>) {
 fn notice_spot<R: Runtime>(circle: &WebviewWindow<R>, width: f64, height: f64) -> tauri::Result<(PhysicalPosition<i32>, bool)> {
     let scale = circle.scale_factor()?;
     let (right, top) = client_corner(circle)?;
-    let side = FOLDED.lock().unwrap_or_else(PoisonError::into_inner).map_or(0, |folded| folded.side);
+    let side = folded().map_or(0, |folded| folded.side);
     let (width, height) = ((width * scale).round() as i32, (height * scale).round() as i32);
     let mut y = top + (side - height) / 2;
     let mut left = true;

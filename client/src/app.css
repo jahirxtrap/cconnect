@@ -28,7 +28,6 @@ body,
 
 html {
   color-scheme: light;
-  overflow-x: auto;
   touch-action: pan-x pan-y;
 }
 
@@ -586,19 +585,16 @@ html.collapsed .companion-bubble {
 }
 
 @media (pointer: fine) {
-  .scrollbar-thin,
-  :where([data-companion] *) {
+  :where(.scrollbar-thin, [data-companion] *) {
     scrollbar-width: thin;
   }
 
-  .scrollbar-thin::-webkit-scrollbar,
-  :where([data-companion]) ::-webkit-scrollbar {
+  :where(.scrollbar-thin, [data-companion] *)::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb,
-  :where([data-companion]) ::-webkit-scrollbar-thumb {
+  :where(.scrollbar-thin, [data-companion] *)::-webkit-scrollbar-thumb {
     border-width: 2px;
   }
 
@@ -607,7 +603,7 @@ html.collapsed .companion-bubble {
     scrollbar-color: auto;
   }
 
-  :where([data-companion][data-bare-scroll]) ::-webkit-scrollbar {
+  :where([data-companion][data-bare-scroll] *)::-webkit-scrollbar {
     width: 0;
   }
 }
