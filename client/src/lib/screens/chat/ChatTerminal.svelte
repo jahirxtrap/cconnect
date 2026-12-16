@@ -6,11 +6,12 @@
 
   interface Props {
     tab: Tab;
+    focused: boolean;
     primary?: boolean;
     navigationIcon?: Snippet;
   }
 
-  const { tab, primary = false, navigationIcon }: Props = $props();
+  const { tab, focused, primary = false, navigationIcon }: Props = $props();
 
   const layers = $derived(
     tabs.list
@@ -19,4 +20,4 @@
   );
 </script>
 
-<SessionTerminal {tab} chat={tabs.stateFor(tab)} {layers} {primary} {navigationIcon} />
+<SessionTerminal {tab} chat={tabs.stateFor(tab)} {layers} {focused} {primary} {navigationIcon} />

@@ -5,6 +5,7 @@
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
+  import { navigation } from "$lib/app/navigation.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { chatTerminals, RETRIED } from "$lib/data/chatTerminals.svelte";
   import { KeyGate } from "$lib/data/keyGate.svelte";
@@ -13,6 +14,7 @@
   import { NO_LINK, type TerminalConnector } from "$lib/data/terminalLink";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
+  import { onSharedContent } from "$lib/platform/pastedContent";
   import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
   import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
   import ActionButton from "$lib/ui/ActionButton.svelte";
@@ -42,11 +44,12 @@
     tab: { id: string; title: string | null };
     chat: ChatState;
     layers: Layer[];
+    focused: boolean;
     primary?: boolean;
     navigationIcon?: Snippet;
   }
 
-  const { tab, chat, layers, primary = false, navigationIcon }: Props = $props();
+  const { tab, chat, layers, focused, primary = false, navigationIcon }: Props = $props();
 
   const gate = new KeyGate();
   const surfaces = $state<Record<string, ReturnType<typeof TerminalSurface> | null>>({});
@@ -128,6 +131,14 @@
   });
   $effect(() => {
     if (shown && !layout.touch) untrack(() => shown.focus());
+  });
+  $effect(() => {
+    const surface = shown;
+    if (!focused || !navigation.chatActive || !surface?.receives()) return;
+    return onSharedContent((content) => {
+      surface.receive(content);
+      return true;
+    });
   });
 
   const startOver = () => {

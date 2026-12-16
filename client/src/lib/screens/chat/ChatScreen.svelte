@@ -486,7 +486,7 @@
           />
         {/if}
         {#if shownTab && tabs.inTerminal(shownTab)}
-          <ChatTerminal tab={shownTab} primary navigationIcon={withDrawer ? menuButton : undefined} />
+          <ChatTerminal tab={shownTab} focused={chatFocused} primary navigationIcon={withDrawer ? menuButton : undefined} />
         {:else if shownTab}
           <ChatView
             chat={tabs.stateFor(shownTab)}

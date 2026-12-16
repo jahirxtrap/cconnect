@@ -23,7 +23,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
-  import { clipboardImages, onNativePaste } from "$lib/platform/pastedContent";
+  import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
   import { provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
@@ -84,7 +84,7 @@
   import BackgroundTasks from "./BackgroundTasks.svelte";
   import TaskIndicator from "./TaskIndicator.svelte";
   import type { Customization } from "$lib/services/claudeApi";
-  import { mentionIn } from "./mention";
+  import { appendIn, mentionIn } from "./mention";
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
   import { permissionWarning } from "./permissionStyle";
@@ -252,6 +252,17 @@
   $effect(() => {
     if (!onScreen) return;
     return onNativePaste((files) => canAttach && !dialogOpen && !dismissOpen() && chat.addAttachments(files));
+  });
+
+  $effect(() => {
+    if (!onScreen || chat.viewOnly || chat.sideOpen) return;
+    const attachable = canAttach && !chat.uploading;
+    return onSharedContent(({ files, text }) => {
+      if (files.length && !attachable) return false;
+      chat.addAttachments(files);
+      if (text) appendIn(chat, text);
+      return true;
+    });
   });
 
   const sharedPreview = (url: string, name: string): PreviewRequest => {

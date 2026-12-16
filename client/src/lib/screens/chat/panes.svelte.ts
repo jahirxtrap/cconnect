@@ -572,6 +572,7 @@ class Panes {
       return;
     }
     tabs.select(id);
+    if (layout.mobile && this.overlaid) this.open = false;
     this.focus(this.#bring("center"));
     this.commit();
   }

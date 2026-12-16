@@ -135,7 +135,7 @@
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if chatShown && shownTab}
         {#if tabs.inTerminal(shownTab)}
-          <ChatTerminal tab={shownTab} />
+          <ChatTerminal tab={shownTab} {focused} />
         {:else}
           <ChatView chat={tabs.stateFor(shownTab)} viewKey={shownTab.id} {focused} />
         {/if}

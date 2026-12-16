@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { decodeBase64 } from "$lib/data/base64";
 import { pastedName } from "$lib/data/pastedFile";
 import { isDesktop, systemName } from "$lib/platform";
@@ -12,13 +13,26 @@ interface NativeFile {
   data: string;
 }
 
+interface NativeContent {
+  text: string;
+  files: NativeFile[];
+}
+
+export interface SharedContent {
+  text: string;
+  files: File[];
+}
+
 type Host = {
-  __cconnectPaste?: (payload: string, opened?: boolean) => void;
+  __cconnectPaste?: (payload: string) => void;
+  __cconnectShare?: (payload: string, opened?: boolean) => void;
   __cconnectClipboard?: (payload: string) => void;
   AndroidClipboard?: { read: () => void };
 };
 
 type Route = (files: File[]) => Promise<File[]>;
+
+type Receiver = (content: SharedContent) => boolean;
 
 const OPENED_EVENT = "opened-files";
 
@@ -26,33 +40,35 @@ const decoded = (items: NativeFile[]): File[] =>
   items.map((item) => new File([decodeBase64(item.data)], item.name, { type: item.mime }));
 
 let attach: ((files: File[]) => void) | null = null;
-let waiting: File[] = [];
+let receiver: Receiver | null = null;
+let waiting: SharedContent[] = [];
 
-const deliver = (files: File[]) => {
-  if (!files.length) return;
-  if (attach) attach(files);
-  else waiting = [...waiting, ...files];
+const settle = () => {
+  waiting = waiting.filter((content) => !receiver?.(content));
 };
 
-const openedOnDesktop = async (route: Route) => {
+export const listenNativeContent = (route: Route | null, onArrive: () => void) => {
+  const hand = (files: File[], text = "") => {
+    if (!files.length && !text) return;
+    waiting = [...waiting, { files, text }];
+    onArrive();
+    settle();
+  };
+  const host = window as unknown as Host;
+  host.__cconnectPaste = (payload) => attach?.(decoded(JSON.parse(payload) as NativeFile[]));
+  host.__cconnectShare = (payload, opened = false) => {
+    const { text, files } = JSON.parse(payload) as NativeContent;
+    if (opened && route) void route(decoded(files)).then(hand);
+    else hand(decoded(files), text);
+  };
+  if (isDesktop && route) void openedOnDesktop(route, hand);
+};
+
+const openedOnDesktop = async (route: Route, hand: (files: File[]) => void) => {
   const [{ invoke }, { listen }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/api/event")]);
-  const take = async () => deliver(await route(decoded(await invoke<NativeFile[]>("opened_files"))));
+  const take = async () => hand(await route(decoded(await invoke<NativeFile[]>("opened_files"))));
   await listen(OPENED_EVENT, () => void take());
   await take();
-};
-
-export const listenNativeFiles = (route: Route) => {
-  (window as unknown as Host).__cconnectPaste = (payload, opened = false) => {
-    let items: NativeFile[];
-    try {
-      items = JSON.parse(payload) as NativeFile[];
-    } catch {
-      return;
-    }
-    if (opened) void route(decoded(items)).then(deliver);
-    else deliver(decoded(items));
-  };
-  if (isDesktop) void openedOnDesktop(route);
 };
 
 const pluginImage = async (): Promise<File[]> => {
@@ -78,7 +94,7 @@ export const clipboardImages = async (): Promise<File[]> => {
 };
 
 const heldTransfer = (payload: string): DataTransfer => {
-  const held = JSON.parse(payload) as { text: string; files: NativeFile[] };
+  const held = JSON.parse(payload) as NativeContent;
   const data = new DataTransfer();
   if (held.text) data.setData("text/plain", held.text);
   for (const file of decoded(held.files)) data.items.add(file);
@@ -122,10 +138,15 @@ export const followSystemClipboard = () => {
 
 export const onNativePaste = (handler: (files: File[]) => void): (() => void) => {
   attach = handler;
-  const held = waiting;
-  waiting = [];
-  if (held.length) handler(held);
   return () => {
     if (attach === handler) attach = null;
+  };
+};
+
+export const onSharedContent = (next: Receiver): (() => void) => {
+  receiver = next;
+  untrack(settle);
+  return () => {
+    if (receiver === next) receiver = null;
   };
 };

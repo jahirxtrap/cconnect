@@ -25,7 +25,7 @@
   import { restorePacks } from "$lib/design/packs/library";
   import { publishNotificationTitles, publishWatchedSessions } from "$lib/platform/androidNotify";
   import { listenOpenedLinks } from "$lib/platform/openedLinks";
-  import { followSystemClipboard, listenNativeFiles } from "$lib/platform/pastedContent";
+  import { followSystemClipboard, listenNativeContent } from "$lib/platform/pastedContent";
   import { isDesktop } from "$lib/platform";
   import { can, windowKind } from "$lib/platform/appWindow";
   import { companion } from "$lib/platform/companion.svelte";
@@ -66,8 +66,11 @@
   agentTabs.start();
   panes.syncEnvironment();
   serverStatus.start();
+  listenNativeContent(can.services ? takePacks : null, () => {
+    navigation.navigate("/");
+    if (panes.onTool && panes.focusedTab) panes.reveal(panes.focusedTab.id);
+  });
   if (can.services) {
-    listenNativeFiles(takePacks);
     listenOpenedLinks((link) => installOffers.offerLink(link));
     notifier.start(
       (chat) => {

@@ -17,7 +17,7 @@
   import { isDesktop, isTouch } from "$lib/platform";
   import { rawKeys } from "$lib/platform/androidKeys";
   import { copyText, pasteText } from "$lib/platform/clipboard";
-  import { clipboardImages } from "$lib/platform/pastedContent";
+  import { clipboardImages, type SharedContent } from "$lib/platform/pastedContent";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
   import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
@@ -83,6 +83,7 @@
   const RIGHT_BUTTON = 2;
   const NATIVE_PASTE = defaultKeys("terminal.paste");
   const XTERM_GUTTER = 14;
+  const CONTROL_CHARS = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
   const CLIPBOARD_OSC = 52;
   const CLIPBOARD_SELECTION = "c";
   const CLIPBOARD_QUERY = "?";
@@ -94,6 +95,7 @@
   let link: TerminalLink | null = null;
   let reduced = false;
   let pendingFocus = false;
+  let takesPaste = $state(false);
   let finder = $state.raw<SearchAddon | null>(null);
   let finding = $state(false);
   let findRequest = $state(0);
@@ -199,7 +201,9 @@
 
   const quoted = (path: string) => (/\s/.test(path) ? `"${path}"` : path);
 
-  const mention = (paths: string[]) => terminal?.paste(`${paths.map(quoted).join(" ")} `);
+  const paste = (text: string) => terminal?.paste(text.replace(CONTROL_CHARS, ""));
+
+  const mention = (paths: string[]) => paste(`${paths.map(quoted).join(" ")} `);
 
   const sendFiles = async (files: File[]) => {
     if (!upload || !files.length) return;
@@ -207,9 +211,9 @@
     if (paths.length) mention(paths);
   };
 
-  const pasteClipboard = async (term: Terminal) => {
+  const pasteClipboard = async () => {
     const text = await pasteText();
-    if (text) term.paste(text);
+    if (text) paste(text);
     else await sendFiles(await clipboardImages());
   };
 
@@ -224,7 +228,7 @@
     if (action !== "terminal.paste" || !isDesktop) return false;
     if (signature(event) === NATIVE_PASTE) return true;
     event.preventDefault();
-    void pasteClipboard(term);
+    void pasteClipboard();
     return true;
   };
 
@@ -243,7 +247,7 @@
     const term = terminal;
     if (!term || isTouch) return;
     event.preventDefault();
-    const otherwise = () => !copySelection(term) && term.modes.mouseTrackingMode === "none" && void pasteClipboard(term);
+    const otherwise = () => !copySelection(term) && term.modes.mouseTrackingMode === "none" && void pasteClipboard();
     if (hoveredLink && !term.hasSelection()) void showLinkMenu(hoveredLink, menuPointOf(event)).then((shown) => shown || otherwise());
     else otherwise();
   };
@@ -293,6 +297,13 @@
     claim();
     link?.send(new Uint8Array(bytes));
     terminal?.focus();
+  }
+
+  export const receives = () => takesPaste && upload !== null;
+
+  export function receive({ files, text }: SharedContent) {
+    if (text) paste(text);
+    void sendFiles(files);
   }
 
   export function disconnect() {
@@ -405,7 +416,10 @@
       const line = Math.round((rail.scrollTop * term.rows) / rail.clientHeight);
       if (line !== term.buffer.active.viewportY) term.scrollToLine(line);
     };
-    const parsed = term.onWriteParsed(syncRail);
+    const parsed = term.onWriteParsed(() => {
+      takesPaste = term.modes.bracketedPasteMode;
+      syncRail();
+    });
     const switched = term.buffer.onBufferChange(syncRail);
     const scrolled = term.onScroll(syncRail);
 
@@ -610,6 +624,7 @@
       finder = null;
       term.dispose();
       terminal = null;
+      takesPaste = false;
       relayout = null;
       reduced = false;
       link = null;

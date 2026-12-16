@@ -176,7 +176,7 @@
   {/if}
   <div class="relative flex min-h-0 flex-1 flex-col">
     {#if settings.chatOpenMode === "terminal"}
-      <SessionTerminal {tab} {chat} {layers} primary={principal} navigationIcon={principal ? navigation : switcher} />
+      <SessionTerminal {tab} {chat} {layers} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
     {:else}
       <ChatView {chat} viewKey={tab.id} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
     {/if}

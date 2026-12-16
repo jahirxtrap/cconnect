@@ -20,7 +20,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.view.View
-import androidx.core.content.IntentCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -30,7 +29,7 @@ import org.json.JSONObject
 
 private const val SHARE_ATTEMPTS = 20
 private const val SHARE_RETRY_MS = 400L
-private const val PASTE_HOOK = "__cconnectPaste"
+private const val SHARE_HOOK = "__cconnectShare"
 private const val LINK_HOOK = "__cconnectOpenLink"
 private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
@@ -126,6 +125,7 @@ open class MainActivity : TauriActivity() {
     trackWindowInsets()
     if (bubble) return
     alive = true
+    Bubble.offerShare(this, Bubble.shown(this))
     Bubble.listener = { shown ->
       content?.post { content?.evaluateJavascript("window.__cconnectBubble && window.__cconnectBubble($shown)", null) }
     }
@@ -159,17 +159,13 @@ open class MainActivity : TauriActivity() {
       queueCall(LINK_HOOK, JSONObject.quote(link.toString()))
       return
     }
-    val uris = when (intent?.action) {
-      Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-      Intent.ACTION_SEND_MULTIPLE ->
-        IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-      Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-      else -> return
-    }
-    if (uris.isEmpty()) return
-    val json = PastedContent.encode(this, uris)
-    if (json == "[]") return
-    queueCall(PASTE_HOOK, "${JSONObject.quote(json)}, ${intent.action == Intent.ACTION_VIEW}")
+    val shared = intent?.let { PastedContent.shared(this, it) } ?: return
+    queueCall(SHARE_HOOK, "${JSONObject.quote(shared)}, ${intent.action == Intent.ACTION_VIEW}")
+  }
+
+  protected fun receive(shared: String) {
+    queueCall(SHARE_HOOK, JSONObject.quote(shared))
+    deliverShare()
   }
 
   private fun queueCall(hook: String, arguments: String) {

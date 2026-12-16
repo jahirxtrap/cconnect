@@ -10,10 +10,13 @@ const AT_TOKEN = /(?:^|\s)@([\w:.@-]*)$/;
 const PLAIN_NAME = /^[\w:.@-]+$/;
 const AGENT_PREFIX = /^agent-/;
 
-export const mentionIn = (chat: Drafting, ...paths: string[]) => {
-  const mentions = `${paths.map(mentionToken).join(" ")} `;
-  chat.pendingInput = !chat.draft || /\s$/.test(chat.draft) ? `${chat.draft}${mentions}` : `${chat.draft} ${mentions}`;
+export const appendIn = (chat: Drafting, text: string) => {
+  const draft = chat.pendingInput ?? chat.draft;
+  chat.pendingInput = !draft || /\s$/.test(draft) ? `${draft}${text}` : `${draft} ${text}`;
 };
+
+export const mentionIn = (chat: Drafting, ...paths: string[]) =>
+  appendIn(chat, `${paths.map(mentionToken).join(" ")} `);
 
 export const mentionInChat = (...paths: string[]) => mentionIn(panes.focusedChat, ...paths);
 

@@ -6,8 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
@@ -19,6 +21,7 @@ import androidx.annotation.RequiresApi
 object Bubble {
   private const val CHANNEL_ID = "companion"
   private const val SHORTCUT_ID = "companion"
+  private const val SHARE_CATEGORY = "com.jahirtrap.cconnect.COMPANION"
   private const val NOTIFICATION_ID = 0x0C0B
   private const val QUIET_GROUP = "companion.quiet"
   private const val HEIGHT_DP = 600
@@ -29,6 +32,8 @@ object Bubble {
   @Volatile private var requested = false
 
   @Volatile private var open = false
+
+  @Volatile private var shared: String? = null
 
   private data class Notice(val title: String, val body: String, val time: Long)
 
@@ -41,8 +46,22 @@ object Bubble {
 
   fun dismiss(context: Context) {
     forget()
+    offerShare(context, false)
     manager(context).cancel(NOTIFICATION_ID)
   }
+
+  fun offerShare(context: Context, offered: Boolean) {
+    val state = if (offered) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+    val target = ComponentName(context, CompanionShareActivity::class.java)
+    context.packageManager.setComponentEnabledSetting(target, state, PackageManager.DONT_KILL_APP)
+  }
+
+  fun hand(context: Context, content: String) {
+    shared = content
+    expand(context)
+  }
+
+  fun takeShared(): String? = shared.also { shared = null }
 
   fun notice(context: Context, key: Int, title: String, body: String): Boolean {
     if (!available() || !shown(context)) return false
@@ -141,6 +160,7 @@ object Bubble {
         .setShortLabel(name)
         .setIcon(icon)
         .setLongLived(true)
+        .setCategories(setOf(SHARE_CATEGORY))
         .setPerson(appSender(context, icon))
         .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
         .build(),
@@ -148,6 +168,7 @@ object Bubble {
     val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH)
     channel.setAllowBubbles(true)
     manager(context).createNotificationChannel(channel)
+    offerShare(context, true)
     post(context, alert = false)
   }
 

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -13,6 +14,7 @@ import android.view.inputmethod.InputConnection
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
+import androidx.core.content.IntentCompat
 import androidx.core.view.ContentInfoCompat
 import androidx.core.view.OnReceiveContentListener
 import androidx.core.view.ViewCompat
@@ -36,6 +38,23 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
 
         fun encode(context: Context, clip: ClipData): String =
             encode(context, (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.takeIf { uri -> foreign(context, uri) } })
+
+        fun shared(context: Context, intent: Intent): String? {
+            val uris = when (intent.action) {
+                Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+                Intent.ACTION_SEND_MULTIPLE ->
+                    IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+                else -> return null
+            }
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                ?: intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.joinToString("\n")
+            val files = encode(context, uris.filter { foreign(context, it) })
+            return if (text.isNullOrBlank() && files == "[]") null else held(text.orEmpty(), files)
+        }
+
+        private fun held(text: String, files: String): String =
+            JSONObject().put("text", text).put("files", JSONArray(files)).toString()
 
         private fun foreign(context: Context, uri: Uri): Boolean {
             val authority = uri.authority ?: return false
@@ -85,10 +104,10 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
                 .mapNotNull { index -> it.getItemAt(index).takeIf { item -> item.uri == null }?.coerceToText(context)?.toString() }
                 .joinToString("\n")
         }.orEmpty()
-        val held = JSONObject().put("text", text).put("files", JSONArray(clip?.let { encode(context, it) } ?: "[]"))
+        val held = held(text, clip?.let { encode(context, it) } ?: "[]")
         webView.post {
             webView.evaluateJavascript(
-                "window.__cconnectClipboard && window.__cconnectClipboard(${JSONObject.quote(held.toString())})",
+                "window.__cconnectClipboard && window.__cconnectClipboard(${JSONObject.quote(held)})",
                 null,
             )
         }
