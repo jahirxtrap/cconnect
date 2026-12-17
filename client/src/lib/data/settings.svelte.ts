@@ -373,6 +373,13 @@ class Settings {
     this.#write("companion_scrollbars", value);
   }
 
+  get companionKeepAlive() {
+    return this.#read<boolean>("companion_keep_alive");
+  }
+  set companionKeepAlive(value: boolean) {
+    this.#write("companion_keep_alive", value);
+  }
+
   get speechAutoRead() {
     return this.#read<string>("speech_auto_read");
   }

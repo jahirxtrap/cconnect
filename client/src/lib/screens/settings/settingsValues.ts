@@ -71,6 +71,10 @@ export const appearanceValue = (): string => chosen(appearanceOptions(), theme.m
 
 export const companionStyled = (): boolean => companion.supported && !isMobile;
 
+export const companionKeepable = (): boolean => companion.keepable;
+
+export const companionSettings = (): boolean => companionStyled() || companionKeepable();
+
 export const companionBarOptions = (): SelectOption[] => [
   { value: "right", label: t("SIDE_RIGHT") },
   { value: "left", label: t("SIDE_LEFT") },

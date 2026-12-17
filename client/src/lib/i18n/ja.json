@@ -777,6 +777,8 @@
   "COMPANION_BAR": "ビューバー",
   "COMPANION_SCROLLBARS": "スクロールバー",
   "COMPANION_SCROLLBARS_DESC": "縦のスクロールバーを表示します",
+  "COMPANION_KEEP_ALIVE": "CConnect を閉じても残す",
+  "COMPANION_KEEP_ALIVE_DESC": "バブルが開いたままになり、通知を引き継ぎます。バッテリーの消費が増えます",
   "SIDE_LEFT": "左",
   "SIDE_RIGHT": "右",
   "MENU": "メニュー",

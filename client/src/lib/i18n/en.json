@@ -777,6 +777,8 @@
   "COMPANION_BAR": "Views bar",
   "COMPANION_SCROLLBARS": "Scroll bars",
   "COMPANION_SCROLLBARS_DESC": "Show the vertical scroll bars",
+  "COMPANION_KEEP_ALIVE": "Keep after closing CConnect",
+  "COMPANION_KEEP_ALIVE_DESC": "The bubble stays open and takes over the notifications; uses more battery",
   "SIDE_LEFT": "Left",
   "SIDE_RIGHT": "Right",
   "MENU": "Menu",

@@ -33,6 +33,7 @@ private const val SHARE_HOOK = "__cconnectShare"
 private const val LINK_HOOK = "__cconnectOpenLink"
 private const val COMPANION_HOOK = "__cconnectCompanionOpen"
 private const val RETURN_HOOK = "__cconnectCompanionReturn"
+private const val SERVE_HOOK = "__cconnectServe"
 private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
 private const val WEBVIEW_SEED = "variations_seed"
@@ -44,6 +45,13 @@ open class MainActivity : TauriActivity() {
   companion object {
     @Volatile var alive = false
       private set
+
+    @Volatile var present = false
+      private set
+
+    fun released() {
+      if (!present) alive = false
+    }
   }
 
   private lateinit var downloads: Downloads
@@ -107,6 +115,10 @@ open class MainActivity : TauriActivity() {
 
   private val screenShot by lazy { ScreenShot(this, bubble) { content } }
 
+  private val server: (Boolean) -> Unit = { serving ->
+    content?.post { content?.evaluateJavascript("window.$SERVE_HOOK && window.$SERVE_HOOK($serving)", null) }
+  }
+
   private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
     val write = pendingSave ?: return@registerForActivityResult
     pendingSave = null
@@ -125,8 +137,13 @@ open class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     onBackPressedDispatcher.addCallback(this, backCallback)
     trackWindowInsets()
-    if (bubble) return
+    if (bubble) {
+      Bubble.server = server
+      return
+    }
     alive = true
+    present = true
+    Bubble.serve(false)
     Bubble.offerShare(this, Bubble.shown(this))
     Bubble.listener = { shown ->
       content?.post { content?.evaluateJavascript("window.__cconnectBubble && window.__cconnectBubble($shown)", null) }
@@ -253,12 +270,19 @@ open class MainActivity : TauriActivity() {
     pdfScreen.dismiss()
     if (narrator.isInitialized()) narrator.value.shutdown()
     if (!bubble) Bubble.listener = null
+    if (bubble && Bubble.server === server) Bubble.server = null
+    val kept = !bubble && isFinishing && Bubble.keeps(this)
     if (!bubble && isFinishing) {
-      alive = false
-      Bubble.dismiss(this)
+      present = false
+      if (kept) {
+        Bubble.serve(true)
+      } else {
+        alive = false
+        Bubble.dismiss(this)
+      }
     }
     super.onDestroy()
-    if (bubble && !isChangingConfigurations) content?.destroy()
+    if ((bubble || kept) && !isChangingConfigurations) content?.destroy()
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean =
@@ -312,6 +336,14 @@ open class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun openApp(tab: String) = Bubble.openApp(this@MainActivity, tab)
+
+    @JavascriptInterface
+    fun keep(kept: Boolean) {
+      Bubble.keep = kept
+    }
+
+    @JavascriptInterface
+    fun serving(): Boolean = bubble && !present
   }
 
   inner class CodeScanner {

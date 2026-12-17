@@ -777,6 +777,8 @@
   "COMPANION_BAR": "Barra de vistas",
   "COMPANION_SCROLLBARS": "Barras de desplazamiento",
   "COMPANION_SCROLLBARS_DESC": "Muestra las barras de desplazamiento verticales",
+  "COMPANION_KEEP_ALIVE": "Mantener al cerrar CConnect",
+  "COMPANION_KEEP_ALIVE_DESC": "La burbuja sigue abierta y se encarga de las notificaciones; gasta más batería",
   "SIDE_LEFT": "Izquierda",
   "SIDE_RIGHT": "Derecha",
   "MENU": "Menú",

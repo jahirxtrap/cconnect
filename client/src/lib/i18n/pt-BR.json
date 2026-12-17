@@ -777,6 +777,8 @@
   "COMPANION_BAR": "Barra de visualizações",
   "COMPANION_SCROLLBARS": "Barras de rolagem",
   "COMPANION_SCROLLBARS_DESC": "Mostra as barras de rolagem verticais",
+  "COMPANION_KEEP_ALIVE": "Manter ao fechar o CConnect",
+  "COMPANION_KEEP_ALIVE_DESC": "A bolha continua aberta e cuida das notificações; gasta mais bateria",
   "SIDE_LEFT": "Esquerda",
   "SIDE_RIGHT": "Direita",
   "MENU": "Menu",

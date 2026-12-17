@@ -330,6 +330,8 @@ pub fn run() {
             preview::preview_close,
             media::media_open,
             media::media_close,
+            #[cfg(target_os = "android")]
+            companion::companion_keep,
             #[cfg(desktop)]
             companion::companion_toggle,
             #[cfg(desktop)]
@@ -462,6 +464,10 @@ pub fn run() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == MAIN_WINDOW => {
+                #[cfg(target_os = "android")]
+                if companion::keeps(app) {
+                    return;
+                }
                 #[cfg(desktop)]
                 let _ = app.remove_tray_by_id(TRAY_ID);
                 #[cfg(desktop)]
@@ -473,7 +479,12 @@ pub fn run() {
             tauri::RunEvent::ActivityRequested {
                 activity_id,
                 activity_name,
-            } if activity_name == companion::ACTIVITY => companion::attach(app, activity_id),
+            } if activity_name == companion::ACTIVITY => companion::attach(app, companion::COMPANION_WINDOW, activity_id),
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ActivityRequested {
+                activity_id,
+                activity_name,
+            } if activity_name == companion::MAIN_ACTIVITY => companion::attach(app, MAIN_WINDOW, activity_id),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
                 opened::hold(app, urls.iter().filter_map(|url| url.to_file_path().ok()));

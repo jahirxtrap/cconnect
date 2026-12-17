@@ -22,7 +22,7 @@
   import DiscordDialog from "./DiscordDialog.svelte";
   import NotificationsDialog from "./NotificationsDialog.svelte";
   import { rowHint, type SettingsDialog } from "./settingsIndex";
-  import { companionStyled } from "./settingsValues";
+  import { companionSettings } from "./settingsValues";
   import ShortcutsDialog from "./ShortcutsDialog.svelte";
   import SpeechDialog from "./SpeechDialog.svelte";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
@@ -73,7 +73,7 @@
       {/snippet}
     </PreferenceRow>
   {/if}
-  {#if companionStyled()}
+  {#if companionSettings()}
     <PreferenceRow icon={COMPANION_ICON} title={t("COMPANION")} summary={rowHint("companion")} onclick={() => (dialog = "companion")} />
   {/if}
   <PreferenceRow icon={Keyboard} title={t("SHORTCUTS")} summary={rowHint("shortcuts")} onclick={() => (dialog = "shortcuts")} />

@@ -51,6 +51,12 @@ interface BubbleBridge {
   toggle(): boolean;
   restore(): boolean;
   openApp(tab: string): void;
+  keep(kept: boolean): void;
+  serving(): boolean;
+}
+
+interface ServeHost {
+  __cconnectServe?: (serving: boolean) => void;
 }
 
 const bubble = (window as unknown as { AndroidBubble?: BubbleBridge }).AndroidBubble ?? null;
@@ -79,6 +85,17 @@ class Companion {
   #places = true;
 
   readonly supported = can.services && (isDesktop || !!bubble?.available() || !!picture);
+  readonly keepable = can.services && !!bubble?.available();
+  serving = $state(!can.services && !!bubble?.serving());
+
+  keepAlive(kept: boolean) {
+    bubble?.keep(kept);
+    void import("@tauri-apps/api/core").then(({ invoke }) => invoke("companion_keep", { kept }));
+  }
+
+  serve() {
+    (window as unknown as ServeHost).__cconnectServe = (serving) => (this.serving = serving);
+  }
 
   get focused(): boolean {
     return this.shown && store.get(FOCUSED_KEY, false);

@@ -777,6 +777,8 @@
   "COMPANION_BAR": "Ansichtsleiste",
   "COMPANION_SCROLLBARS": "Bildlaufleisten",
   "COMPANION_SCROLLBARS_DESC": "Die vertikalen Bildlaufleisten anzeigen",
+  "COMPANION_KEEP_ALIVE": "Nach dem Schließen von CConnect behalten",
+  "COMPANION_KEEP_ALIVE_DESC": "Die Blase bleibt offen und übernimmt die Benachrichtigungen; verbraucht mehr Akku",
   "SIDE_LEFT": "Links",
   "SIDE_RIGHT": "Rechts",
   "MENU": "Menü",

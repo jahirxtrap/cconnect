@@ -2,6 +2,10 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 #[cfg(desktop)]
 use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+#[cfg(target_os = "android")]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "android")]
+use tauri::Manager;
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 use tauri::{PhysicalSize, Size};
 use tauri::{AppHandle, Runtime, WebviewWindowBuilder};
@@ -17,6 +21,10 @@ const EXPAND_EVENT: &str = "companion-expand";
 const COLLAPSE_EVENT: &str = "companion-collapse";
 #[cfg(target_os = "android")]
 pub(crate) const ACTIVITY: &str = "CompanionActivity";
+#[cfg(target_os = "android")]
+pub(crate) const MAIN_ACTIVITY: &str = "MainActivity";
+#[cfg(target_os = "android")]
+static KEEP: AtomicBool = AtomicBool::new(false);
 
 #[cfg(desktop)]
 const MIN_WIDTH: f64 = 340.0;
@@ -361,9 +369,20 @@ pub(crate) fn closed<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn attach<R: Runtime>(app: &AppHandle<R>, activity_id: i32) {
-    let Ok(config) = crate::window_config(app, COMPANION_WINDOW) else {
+pub(crate) fn attach<R: Runtime>(app: &AppHandle<R>, label: &str, activity_id: i32) {
+    let Ok(config) = crate::window_config(app, label) else {
         return;
     };
     let _ = WebviewWindowBuilder::from_config(app, &config).and_then(|builder| builder.activity_id(activity_id).build());
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub(crate) fn companion_keep(kept: bool) {
+    KEEP.store(kept, Ordering::Relaxed);
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn keeps<R: Runtime>(app: &AppHandle<R>) -> bool {
+    KEEP.load(Ordering::Relaxed) && app.get_webview_window(COMPANION_WINDOW).is_some()
 }

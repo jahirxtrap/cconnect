@@ -777,6 +777,8 @@
   "COMPANION_BAR": "Barra delle viste",
   "COMPANION_SCROLLBARS": "Barre di scorrimento",
   "COMPANION_SCROLLBARS_DESC": "Mostra le barre di scorrimento verticali",
+  "COMPANION_KEEP_ALIVE": "Mantieni dopo la chiusura di CConnect",
+  "COMPANION_KEEP_ALIVE_DESC": "La bolla resta aperta e si occupa delle notifiche; consuma più batteria",
   "SIDE_LEFT": "Sinistra",
   "SIDE_RIGHT": "Destra",
   "MENU": "Menu",

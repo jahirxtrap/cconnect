@@ -42,6 +42,16 @@ object Bubble {
 
   @Volatile var listener: ((Boolean) -> Unit)? = null
 
+  @Volatile var server: ((Boolean) -> Unit)? = null
+
+  @Volatile var keep = false
+
+  fun keeps(context: Context): Boolean = keep && server != null && available() && shown(context)
+
+  fun serve(serving: Boolean) {
+    server?.invoke(serving)
+  }
+
   fun shown(context: Context): Boolean =
     manager(context).activeNotifications.any { it.id == NOTIFICATION_ID && (it.notification.flags and Notification.FLAG_BUBBLE) != 0 }
 
@@ -97,6 +107,7 @@ object Bubble {
   fun closed(context: Context) {
     dismiss(context)
     listener?.invoke(false)
+    MainActivity.released()
   }
 
   fun toggle(context: Context): Boolean {

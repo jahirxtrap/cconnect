@@ -777,6 +777,8 @@
   "COMPANION_BAR": "보기 막대",
   "COMPANION_SCROLLBARS": "스크롤 막대",
   "COMPANION_SCROLLBARS_DESC": "세로 스크롤 막대를 표시합니다",
+  "COMPANION_KEEP_ALIVE": "CConnect를 닫아도 유지",
+  "COMPANION_KEEP_ALIVE_DESC": "버블이 열린 채로 남아 알림을 맡습니다. 배터리를 더 사용합니다",
   "SIDE_LEFT": "왼쪽",
   "SIDE_RIGHT": "오른쪽",
   "MENU": "메뉴",

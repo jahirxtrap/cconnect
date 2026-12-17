@@ -777,6 +777,8 @@
   "COMPANION_BAR": "Barre des vues",
   "COMPANION_SCROLLBARS": "Barres de défilement",
   "COMPANION_SCROLLBARS_DESC": "Afficher les barres de défilement verticales",
+  "COMPANION_KEEP_ALIVE": "Garder après la fermeture de CConnect",
+  "COMPANION_KEEP_ALIVE_DESC": "La bulle reste ouverte et prend en charge les notifications ; consomme plus de batterie",
   "SIDE_LEFT": "Gauche",
   "SIDE_RIGHT": "Droite",
   "MENU": "Menu",

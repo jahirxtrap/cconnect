@@ -25,6 +25,11 @@ export const publishNotificationTitles = () => {
   );
 };
 
+export const silenceNotifications = () => {
+  nativeNotifications("", "{}", "", "{}", "");
+  nativeWatched([]);
+};
+
 export const publishWatchedSessions = () => {
   nativeWatched(
     tabs.list.flatMap((tab) =>

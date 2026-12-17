@@ -801,6 +801,8 @@
   "COMPANION_BAR": "Панель видов",
   "COMPANION_SCROLLBARS": "Полосы прокрутки",
   "COMPANION_SCROLLBARS_DESC": "Показывать вертикальные полосы прокрутки",
+  "COMPANION_KEEP_ALIVE": "Оставлять после закрытия CConnect",
+  "COMPANION_KEEP_ALIVE_DESC": "Пузырь остаётся открытым и берёт на себя уведомления; расходует больше заряда",
   "SIDE_LEFT": "Слева",
   "SIDE_RIGHT": "Справа",
   "MENU": "Меню",

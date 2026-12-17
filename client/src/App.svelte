@@ -23,7 +23,7 @@
   import { backend } from "$lib/services/backend.svelte";
   import { theme } from "$lib/design/theme.svelte";
   import { restorePacks } from "$lib/design/packs/library";
-  import { publishNotificationTitles, publishWatchedSessions } from "$lib/platform/androidNotify";
+  import { publishNotificationTitles, publishWatchedSessions, silenceNotifications } from "$lib/platform/androidNotify";
   import { listenOpenedLinks } from "$lib/platform/openedLinks";
   import { followSystemClipboard, listenNativeContent } from "$lib/platform/pastedContent";
   import { isDesktop } from "$lib/platform";
@@ -87,6 +87,7 @@
     void companion.returns((tabId) => panes.reveal(tabId));
     $effect(() => publishNotificationTitles());
     $effect(() => publishWatchedSessions());
+    if (companion.keepable) $effect(() => companion.keepAlive(settings.companionKeepAlive));
     watchPresence();
   }
   let chatOpenMode = settings.chatOpenMode;
@@ -118,6 +119,15 @@
     void companion.listen((sessionId) => {
       const tab = tabs.list.find((item) => item.sessionId === sessionId);
       if (tab) panes.reveal(tab.id);
+    });
+    companion.serve();
+    $effect(() => {
+      if (!companion.serving) {
+        silenceNotifications();
+        return;
+      }
+      publishNotificationTitles();
+      publishWatchedSessions();
     });
   }
 

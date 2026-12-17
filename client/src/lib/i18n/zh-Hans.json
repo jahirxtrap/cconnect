@@ -777,6 +777,8 @@
   "COMPANION_BAR": "视图栏",
   "COMPANION_SCROLLBARS": "滚动条",
   "COMPANION_SCROLLBARS_DESC": "显示垂直滚动条",
+  "COMPANION_KEEP_ALIVE": "关闭 CConnect 后保留",
+  "COMPANION_KEEP_ALIVE_DESC": "气泡保持打开并接管通知，会更耗电",
   "SIDE_LEFT": "左侧",
   "SIDE_RIGHT": "右侧",
   "MENU": "菜单",
