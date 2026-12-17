@@ -115,7 +115,9 @@ export const sessionLabelOf = (sessions: readonly SessionInfo[] | undefined, ses
   return session ? sessionLabel(session) : sessionIdPreview(sessionId);
 };
 
-const BUSY_ACTIVITIES = ["waiting", "working", "retrying", "compacting"];
+export const COMPACTING_ACTIVITY = "compacting";
+
+const BUSY_ACTIVITIES = ["waiting", "working", "retrying", COMPACTING_ACTIVITY];
 
 export const isBusyActivity = (activity: string | null): boolean => BUSY_ACTIVITIES.includes(activity ?? "");
 

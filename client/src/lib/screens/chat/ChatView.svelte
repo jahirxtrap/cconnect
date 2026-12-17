@@ -653,7 +653,7 @@
   <div class="relative min-h-0 flex-1" style="--composer-height: {composerHeight}px">
     {#if opening}
       <CenteredProgress class="absolute inset-0 z-10" />
-    {:else if !chat.view.length && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streaming}
+    {:else if !chat.view.length && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streamingView}
       <ChatWelcome
         project={welcomeProject}
         link={welcomeLink}
@@ -675,11 +675,11 @@
           pendingToolIds={chat.pendingView}
           backgroundTasks={chat.backgroundView}
           onSeekTask={(task) => void seekTask(task)}
-          streaming={chat.streaming}
-          {busy}
-          compacting={chat.compacting || activity === "compacting"}
-          streamStatus={chat.streamStatus}
-          apiRetry={chat.apiRetry}
+          streaming={chat.streamingView}
+          busy={chat.busyView}
+          compacting={chat.compactingView}
+          streamStatus={chat.streamStatusView}
+          apiRetry={chat.apiRetryView}
           visibility={{
             thinking: chat.showThinking,
             toolUse: chat.showToolUse,

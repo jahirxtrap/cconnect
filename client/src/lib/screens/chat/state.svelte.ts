@@ -37,6 +37,7 @@ import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import { agentStopText, sessionTitle, type AgentState } from "$lib/data/agentModels";
 import { emptyModState, type ModState } from "$lib/data/modModels";
 import {
+  COMPACTING_ACTIVITY,
   isBusyActivity,
   projectKeyOf,
   sessionInfo,
@@ -160,6 +161,11 @@ interface HeldView {
   backgroundTasks: BackgroundTask[];
   todos: TodoItem[];
   pendingToolIds: string[];
+  streaming: boolean;
+  busy: boolean;
+  compacting: boolean;
+  streamStatus: string | null;
+  apiRetry: ApiRetry | null;
 }
 
 interface Chosen<T> {
@@ -614,6 +620,11 @@ export class ChatState {
   readonly cacheView = $derived(this.#snapshot ? this.#snapshot.promptCache : this.promptCache);
   readonly requestView = $derived(this.#snapshot ? this.#snapshot.requestBytes : this.requestBytes);
   readonly mediaView = $derived(this.#snapshot ? this.#snapshot.mediaBytes : this.mediaBytes);
+  readonly streamingView = $derived(this.#snapshot ? this.#snapshot.streaming : this.streaming);
+  readonly busyView = $derived(this.#snapshot ? this.#snapshot.busy : this.busy);
+  readonly compactingView = $derived(this.#snapshot ? this.#snapshot.compacting : this.#compactingNow());
+  readonly streamStatusView = $derived(this.#snapshot ? this.#snapshot.streamStatus : this.streamStatus);
+  readonly apiRetryView = $derived(this.#snapshot ? this.#snapshot.apiRetry : this.apiRetry);
   readonly visibleQueue = $derived(this.queueView.filter((item) => !this.#silent.has(item.id)));
 
   readonly effectiveModel = $derived(this.modelOverride || this.model);
@@ -1518,7 +1529,16 @@ export class ChatState {
       backgroundTasks: this.backgroundTasks,
       todos: this.todos,
       pendingToolIds: this.pendingToolIds,
+      streaming: this.streaming,
+      busy: this.busy,
+      compacting: this.#compactingNow(),
+      streamStatus: this.streamStatus,
+      apiRetry: this.apiRetry,
     };
+  }
+
+  #compactingNow(): boolean {
+    return this.compacting || this.liveActivity === COMPACTING_ACTIVITY;
   }
 
   #freeze() {
