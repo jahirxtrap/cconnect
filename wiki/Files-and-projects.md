@@ -28,6 +28,12 @@ Claude writes for you land there, so with a project pinned you see that project'
 files and nothing else. The three-dot menu filters what to show — images, video,
 audio, PDF, Markdown, code, archives, packs.
 
+Its `temp` folder deletes what lands in it on its own, for mockups, captures and
+whatever is only worth keeping a while; Claude keeps those there too. Each item
+shows when it goes, **Change when it's deleted** in its menu sets another time or
+a date, and **Settings for temp** in the folder's menu picks how long new items
+last: one, seven, fifteen or thirty days.
+
 It works in both directions: drop a file into `~/.cconnect/data/shared/` on the PC — or
 just ask Claude to write one there — and you get a tap-to-download link in the
 chat.

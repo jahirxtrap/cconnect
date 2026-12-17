@@ -136,7 +136,8 @@ with the tailnet mode or a public one.
 - **Shared files.** A file manager over the server's shared folder: upload with progress, organize,
   and preview images, video, audio, PDF, Markdown, code, HTML and SQLite or DuckDB databases, with
   audio and video in CConnect's own player and each file's details under Information. What Claude
-  writes there arrives as a link in the chat.
+  writes there arrives as a link in the chat, and each project's `temp` folder deletes what lands in
+  it when its time comes.
 - **Project files.** Browse the chat's project with git colours and each change painted on its
   lines, then commit, pull and push from the same panel.
 - **Databases.** Over fifty engines (SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, DuckDB,

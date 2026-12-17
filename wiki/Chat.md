@@ -30,9 +30,9 @@ drawn in the chat, and ask it to compact and it does.
 photos on your device, and they land on the PC before the prompt runs. Claude
 sees images as images and opens other files directly. Pasting works without
 clicking the box first: files and images become attachments, text goes into the
-message. **Capture screen** and **Crop screen**, in the **+** menu, attach what is
-on your screen, whole or the part you drag over; Android and the browser ask each
-time. Sharing text, a link or files from another Android app puts them in the
+message. **Capture screen** and **Crop screen**, in the Companion's **+** menu,
+attach what is on your screen, whole or the part you drag over; Android and the
+browser ask each time. Sharing text, a link or files from another Android app puts them in the
 chat, or in the Companion while its bubble is on.
 
 **Images, videos and audio** come from the model menu: with the models of a
@@ -139,7 +139,8 @@ Shift+Tab) comes back to the toolbar. Three commands of CConnect's are added
 there: `/account` opens the chat again on another of your accounts, whose name
 shows at the bottom right, `/yolo` turns YOLO on or off, and `/quick` opens the
 quick chat in a pane. After `/account` or `/yolo` and a first letter, the
-accounts or `on` and `off` show as suggestions to pick. **Claude Code screen** picks its full or
+accounts or `on` and `off` show as suggestions to pick. On a provider account
+`/model` lists that provider's models, with a filter when there are many. **Claude Code screen** picks its full or
 classic layout. A chat works in one place at a time: writing in the app's view
 closes its terminal, and a chat still working in the app waits until it ends or
 you choose **Open here**.
@@ -174,6 +175,12 @@ a chat finishes or needs an answer, its notice shows beside the circle and
 leaves a red dot, and a tap opens that chat. Unpin it and other windows can
 cover it: the same button, the tray or the taskbar brings it back.
 
+While the Companion shows, a notification you tap opens its chat there, and the
+system's notifications stay quiet while you use it. **Open CConnect**, at its
+top, brings up the main window on the Companion's tab.
+
 On Android it is a bubble over your other apps, with the chat inside; the first
-time, Android asks you to allow bubbles for CConnect. In Chrome, Edge and the
-browsers built on them, the web app opens it as a floating window.
+time, Android asks you to allow bubbles for CConnect. **Keep after closing
+CConnect**, in the Companion settings, leaves the bubble open and sending
+notifications after you close the app, at the cost of more battery. In Chrome,
+Edge and the browsers built on them, the web app opens it as a floating window.
