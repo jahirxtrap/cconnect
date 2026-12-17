@@ -27,12 +27,13 @@ _SPEECH = "audio/speech"
 _LISTINGS = {
     IMAGE: ((f"{_IMAGES}/models", _IMAGES), ("models", _GENERATIONS)),
     VIDEO: ((f"{_VIDEOS}/models", _VIDEOS),),
-    AUDIO: (("audio-models", _SPEECH), ("models", _SPEECH)),
+    AUDIO: ((f"{_SPEECH}/models", _SPEECH), ("audio-models", _SPEECH), ("models", _SPEECH)),
 }
 _SIZE_FIELDS = (("aspect_ratio", "aspect_ratio"), ("resolution", "resolution"), ("resolutions", "resolution"))
 _COUNT_FIELDS = ("n", "max_output_images", "max_images")
 _COUNT_LIMIT = 4
-_SOUNDS = {"audio", "music"}
+_SOUNDS = {"audio", "music", "speech"}
+_CHOICES = ("resolution", "aspect_ratio", "duration", VOICE)
 _TEXT = "text"
 _DONE = "completed"
 _ENDED = {"failed", "cancelled", "expired"}
@@ -107,23 +108,37 @@ def _read_image(raw: dict, route: str) -> Optional[dict]:
     )
 
 
-def _read_video(raw: dict, route: str) -> Optional[dict]:
-    """A listed model that films a description, with the choices it declares."""
-    outputs = [item for item in raw.get("output_modalities") or [] if isinstance(item, dict) and item.get("type") == VIDEO]
-    if not raw.get("id") or not outputs or (raw.get("required_input_modalities") or [_TEXT]) != [_TEXT]:
+def _catalog(raw: dict, wanted: set[str]) -> Optional[dict]:
+    """The parameters a media catalog entry declares for its first wanted output, when text alone drives it."""
+    outputs = [item for item in raw.get("output_modalities") or [] if isinstance(item, dict) and item.get("type") in wanted]
+    taken = [item.get("type") for item in raw.get("input_modalities") or [] if isinstance(item, dict)]
+    if not raw.get("id") or not outputs or (raw.get("required_input_modalities") or taken or [_TEXT]) != [_TEXT]:
         return None
     parameters = outputs[0].get("supported_parameters")
-    parameters = parameters if isinstance(parameters, dict) else {}
-    return _entry(raw, route, [option for name, declared in parameters.items() for option in _option(name, _values(declared))], declared=parameters)
+    return parameters if isinstance(parameters, dict) else {}
+
+
+def _from_catalog(raw: dict, route: str, parameters: dict) -> dict:
+    known = {name: parameters[name] for name in _CHOICES if name in parameters}
+    return _entry(raw, route, [option for name, declared in known.items() for option in _option(name, _values(declared))], declared=known)
+
+
+def _read_video(raw: dict, route: str) -> Optional[dict]:
+    """A listed model that films a description, with the choices it declares."""
+    parameters = _catalog(raw, {VIDEO})
+    return None if parameters is None else _from_catalog(raw, route, parameters)
 
 
 def _read_audio(raw: dict, route: str) -> Optional[dict]:
     """A listed model that speaks a text or plays a description, with its voices."""
+    parameters = _catalog(raw, _SOUNDS)
+    if parameters is not None:
+        return _from_catalog(raw, route, parameters)
     takes, gives = _modalities(raw)
     if not raw.get("id") or takes != [_TEXT] or not _SOUNDS & set(gives):
         return None
-    parameters = raw.get("supported_parameters")
-    return _entry(raw, route, _option(VOICE, _values(parameters.get("voices")) if isinstance(parameters, dict) else []))
+    listed = raw.get("supported_parameters")
+    return _entry(raw, route, _option(VOICE, _values(listed.get("voices")) if isinstance(listed, dict) else []))
 
 
 _READERS = {IMAGE: _read_image, VIDEO: _read_video, AUDIO: _read_audio}

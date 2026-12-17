@@ -23,9 +23,16 @@ startup (`sdk_auto_update`).
   The runtime record names the supervisor (`SUPERVISOR`). `--detach` over a running server stops
   it with the stop flag and waits for that supervisor to exit, whose `atexit` drops the funnel,
   before exposing again; it reports success once the recorded server itself listens on the port.
+  The supervisor stays light: it imports none of the server's modules, and `doctor`, `clients`,
+  `update` and the update step run in a process of their own (`python -m core.cli_tools`). Restart
+  and stop reach it through `core/supervisor_door.py`: `knock(flag)` leaves the flag and wakes it
+  over a local connection whose address and key live in `state/.supervisor`, so nothing polls.
+  `/system/restart` and `/system/stop` knock before they exit, since in a checkout on Linux and
+  macOS uvicorn's reloader outlives its worker.
   On Windows the supervisor updates the install itself and starts the server again where it runs
   (terminal, `--detach` or the desktop app): the route and `cconnect update` leave `UPGRADE_FLAG`
-  with its pid and restart the server, and the supervisor runs `repo.upgrade_in_place`. That is
+  with its pid and restart the server, and the supervisor runs `repo.upgrade_in_place` in a
+  `core.cli_tools` process. That is
   `uv tool upgrade`, which follows the receipt and so never rebuilds an environment in use (a
   `--with` set that differs from the receipt does, and fails), then puts back the database drivers
   it pruned; its only failure is copying the launcher in use, which needs no update. The desktop
@@ -68,6 +75,23 @@ startup (`sdk_auto_update`).
   cannot read. MCP and account logins stay per account.
 - Every conversation CLI gets its environment from `claude_runtime._cli_env`; a provider model
   without a known window gets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`.
+- A provider account's starting context is one of `providers.CONTEXT_SCOPES`, which decides what
+  its CLI loads: the preset prompt, project files and memory, MCP servers (`servers`), CConnect's
+  own tools (`cconnect`, with their guides), the built-in tools (`tools`), tool search and which
+  tools are denied. Reduced keeps the file tools and Bash, every MCP server deferred and CConnect's
+  tools without their guides, all deferred but `share_files` and `history` (`_LEAN_TOOLS`).
+  Standard and Reduced deny `ORCHESTRATION_TOOLS`, which only Complete keeps.
+- `services/provider_media` lists the models of a provider account that make images, videos and
+  audio, each kind from the first listing that declares any, with the options each one lists, and
+  makes them: images through `images` or `images/generations`, videos only through the standard
+  asynchronous `videos` API (submit, poll the job on the same server, download its `content`),
+  speech and music through `audio/speech`. A video or speech catalog (`videos/models`,
+  `audio/speech/models`) declares each model's parameters; CConnect offers only the ones it knows
+  how to choose (`_CHOICES`), so nothing else reaches the provider. The cost shown is the one the
+  provider reports (`usage.cost`); list prices are read only for images, the one shape they share.
+  `services/media_chats` runs a media chat's turn: the choice goes in the transcript as a
+  `cconnect-media-chat` entry, what it made as a `cconnectMedia` row, and the files land in the
+  project's `generations/images`, `videos` or `audio`.
 - `mcps/` — the in-process MCP server Claude sees as `cconnect`.
 
 ## Auth
@@ -288,6 +312,12 @@ manifest's default, and an empty string for an optional field.
   `get_capabilities`. `stdio_client` needs the whole environment passed.
 - A persistent CLI's servers close with it, a one-shot's at the end of the turn, and
   `release_idle` stops unused ones when memory runs short.
+- A CLI that reads no user settings (the Reduced scope) is also handed the other servers of user,
+  local or plugin scope by their config, a plugin's `${CLAUDE_PLUGIN_ROOT}` and `${user_config.*}`
+  already filled. Every server a CLI gets goes in a private file under `state/mcp-configs`, passed
+  with `--mcp-config` and deleted with the CLI, never in its arguments, which every user can
+  read. When those servers change (a plugin turned on or off), `LazyServers.outdated` marks the
+  persistent CLI to restart on its next turn.
 
 ## Database (`data/config/cconnect.db`)
 
