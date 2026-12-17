@@ -1,9 +1,21 @@
-<script lang="ts">
+<script lang="ts" module>
   import { joined, SEPARATOR } from "$lib/data/format";
+  import { plural, t } from "$lib/i18n/index.svelte";
+  import type { RewindPreview } from "$lib/services/sessionsApi";
+
+  export const skippedText = (result: RewindPreview): string => {
+    const links = Math.max(0, result.skippedLinks - result.skippedForFailedBackup);
+    return joined(
+      links > 0 && t("REWIND_SKIPPED_LINKS", links),
+      result.skippedForFailedBackup > 0 && t("REWIND_SKIPPED_BACKUP", result.skippedForFailedBackup),
+    );
+  };
+</script>
+
+<script lang="ts">
   import { readableText } from "$lib/data/pickedElements";
   import { promptLine } from "$lib/data/shellPrompt";
-  import { plural, t } from "$lib/i18n/index.svelte";
-  import type { RewindPoint, RewindPreview } from "$lib/services/sessionsApi";
+  import type { RewindPoint } from "$lib/services/sessionsApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -89,6 +101,7 @@
               >{SEPARATOR}{joined(
                 plural("REWIND_FILES_COUNT", preview.filesChanged.length),
                 target.untracked && t("REWIND_UNTRACKED_MORE"),
+                skippedText(preview),
               )}</span
             >
           {:else}

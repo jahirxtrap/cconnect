@@ -983,6 +983,7 @@
   "REWIND_UNTRACKED_MORE": "ほかにも不明な変更があります",
   "REWIND_PARTIAL": "一部のファイルを復元できませんでした: {1}",
   "REWIND_SKIPPED_LINKS": "リンクのため変更しなかったパス: {1}",
+  "REWIND_SKIPPED_BACKUP": "バックアップに失敗したため変更しなかったファイル: {1}",
   "TASKS": "タスク",
   "RUNNING_TASKS": "実行中",
   "ALL_PROJECTS": "すべてのプロジェクト",

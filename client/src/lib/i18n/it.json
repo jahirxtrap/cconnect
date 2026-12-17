@@ -983,6 +983,7 @@
   "REWIND_UNTRACKED_MORE": "e altre modifiche sconosciute",
   "REWIND_PARTIAL": "Non tutti i file sono stati ripristinati: {1}",
   "REWIND_SKIPPED_LINKS": "Percorsi lasciati intatti perché sono collegamenti: {1}",
+  "REWIND_SKIPPED_BACKUP": "File lasciati intatti perché il loro backup non è riuscito: {1}",
   "TASKS": "Attività",
   "RUNNING_TASKS": "In esecuzione",
   "ALL_PROJECTS": "Tutti i progetti",

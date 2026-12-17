@@ -1,5 +1,6 @@
 import { t } from "$lib/i18n/index.svelte";
-import { formatClock, MILLIS_PER_SECOND } from "./time";
+import { formatSeconds } from "./format";
+import { formatClock, formatDayTime, MILLIS_PER_DAY, MILLIS_PER_SECOND } from "./time";
 import { list as listOf, number as numberOf, text as textOf, type Wire } from "./wire";
 
 export const ALERT_PERCENT = 90;
@@ -8,6 +9,13 @@ const WINDOW_LABELS: Record<string, string> = {
   session: "USAGE_SESSION",
   week: "USAGE_WEEK",
   spend: "USAGE_SPEND",
+};
+
+export const resetsText = (millis: number | null, now = Date.now()): string | null => {
+  const remaining = millis === null ? 0 : millis - now;
+  if (millis === null || remaining <= 0) return null;
+  if (remaining < MILLIS_PER_DAY) return t("RESETS_IN", formatSeconds(remaining / MILLIS_PER_SECOND));
+  return t("RESETS_ON", formatDayTime(millis));
 };
 
 export const usageWindowLabel = (id: string): string => (id in WINDOW_LABELS ? t(WINDOW_LABELS[id]) : id);

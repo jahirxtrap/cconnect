@@ -482,6 +482,7 @@ export interface Status {
   error_status?: number | null;
   error?: string | null;
   no_response?: unknown;
+  resets_at?: number | null;
 }
 export interface Compact {
   seq?: number | null;

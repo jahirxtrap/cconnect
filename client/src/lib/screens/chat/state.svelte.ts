@@ -1772,7 +1772,7 @@ export class ChatState {
     await this.#reloadConversation();
     this.rewindTarget = null;
     this.rewindPreview = null;
-    this.rewindShortfall = result.error || result.skippedLinks ? result : null;
+    this.rewindShortfall = result.error || result.skippedLinks || result.skippedForFailedBackup ? result : null;
     this.rewindBusy = false;
     this.restoreComposer(point.text);
     return true;

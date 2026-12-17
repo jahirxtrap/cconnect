@@ -8345,6 +8345,17 @@
         "no_response": {
           "default": null,
           "tsType": "unknown"
+        },
+        "resets_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

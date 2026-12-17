@@ -79,7 +79,7 @@
   import ChatWelcome from "./ChatWelcome.svelte";
   import Composer from "./Composer.svelte";
   import MessageList from "./MessageList.svelte";
-  import RewindDialog from "./RewindDialog.svelte";
+  import RewindDialog, { skippedText } from "./RewindDialog.svelte";
   import SidePanel from "./SidePanel.svelte";
   import ChatTopActions from "./ChatTopActions.svelte";
   import BackgroundTasks from "./BackgroundTasks.svelte";
@@ -726,9 +726,7 @@
         {#if chat.rewindShortfall}
           {@const shortfall = chat.rewindShortfall}
           <NoticeCard
-            text={shortfall.error
-              ? t("REWIND_PARTIAL", shortfall.error)
-              : t("REWIND_SKIPPED_LINKS", shortfall.skippedLinks)}
+            text={shortfall.error ? t("REWIND_PARTIAL", shortfall.error) : skippedText(shortfall)}
             onDismiss={() => (chat.rewindShortfall = null)}
           />
         {/if}

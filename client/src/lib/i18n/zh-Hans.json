@@ -983,6 +983,7 @@
   "REWIND_UNTRACKED_MORE": "以及其他未知更改",
   "REWIND_PARTIAL": "并非所有文件都已恢复：{1}",
   "REWIND_SKIPPED_LINKS": "因是链接而未改动的路径：{1}",
+  "REWIND_SKIPPED_BACKUP": "因备份失败而未改动的文件：{1}",
   "TASKS": "任务",
   "RUNNING_TASKS": "运行中",
   "ALL_PROJECTS": "所有项目",

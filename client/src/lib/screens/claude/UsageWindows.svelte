@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { formatPercent, formatSeconds } from "$lib/data/format";
-  import { formatDayTime, MILLIS_PER_DAY, MILLIS_PER_SECOND, parseIsoMillis } from "$lib/data/time";
-  import { severityTone, usageTitle, type UsageWindow } from "$lib/data/usageWindows";
+  import { formatPercent } from "$lib/data/format";
+  import { parseIsoMillis } from "$lib/data/time";
+  import { resetsText, severityTone, usageTitle, type UsageWindow } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
   import CollapsibleSection from "$lib/ui/CollapsibleSection.svelte";
   import MetricBar from "$lib/ui/MetricBar.svelte";
@@ -15,14 +15,7 @@
 
   const PERCENT = 100;
 
-  const resetsLabel = (resetsAt: string | null) => {
-    const millis = resetsAt === null ? null : parseIsoMillis(resetsAt);
-    if (millis === null) return "—";
-    const remaining = millis - Date.now();
-    if (remaining <= 0) return "—";
-    if (remaining < MILLIS_PER_DAY) return t("RESETS_IN", formatSeconds(remaining / MILLIS_PER_SECOND));
-    return t("RESETS_ON", formatDayTime(millis));
-  };
+  const resetsLabel = (resetsAt: string | null) => resetsText(resetsAt === null ? null : parseIsoMillis(resetsAt)) ?? "—";
 
   const subtitleOf = (window: UsageWindow) => {
     if (window.unused) return t("USAGE_UNUSED");

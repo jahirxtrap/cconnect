@@ -983,6 +983,7 @@
   "REWIND_UNTRACKED_MORE": "et d’autres modifications inconnues",
   "REWIND_PARTIAL": "Tous les fichiers n’ont pas été restaurés : {1}",
   "REWIND_SKIPPED_LINKS": "Chemins laissés intacts car ce sont des liens : {1}",
+  "REWIND_SKIPPED_BACKUP": "Fichiers laissés intacts car leur sauvegarde a échoué : {1}",
   "TASKS": "Tâches",
   "RUNNING_TASKS": "En cours",
   "ALL_PROJECTS": "Tous les projets",

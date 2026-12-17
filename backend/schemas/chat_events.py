@@ -336,6 +336,7 @@ class Status(Event):
     error_status: Optional[int] = None
     error: Optional[str] = None
     no_response: Unknown = None
+    resets_at: Optional[float] = None
 
 
 class Compact(Event):

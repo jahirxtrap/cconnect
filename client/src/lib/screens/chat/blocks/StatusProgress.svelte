@@ -4,6 +4,7 @@
   import { retryReason, type ApiRetry } from "$lib/data/apiRetry";
   import { formatDuration, joined } from "$lib/data/format";
   import { MILLIS_PER_SECOND } from "$lib/data/time";
+  import { resetsText } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import NoticeCard from "./NoticeCard.svelte";
@@ -45,6 +46,7 @@
           t("STATUS_RETRY_ATTEMPT", retry.attempt, retry.maxRetries),
           left > 0 && t("STATUS_RETRY_NEXT", formatDuration(Math.ceil(left / MILLIS_PER_SECOND) * MILLIS_PER_SECOND)),
           reason && t(reason),
+          resetsText(retry.resetsAt, now),
         )
       : "",
   );

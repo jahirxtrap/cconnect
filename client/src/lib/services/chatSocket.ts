@@ -54,6 +54,7 @@ import {
   type ModState,
 } from "$lib/data/modModels";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
+import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { transfers } from "$lib/data/transfers.svelte";
 import { flag, list, number, strings, text, type Wire } from "$lib/data/wire";
 import type * as Contract from "$lib/contract/chatEvents";
@@ -938,6 +939,7 @@ export class ChatSocket {
                   until: Date.now() + delayMs,
                   error: event.error ?? null,
                   noResponse: typeof event.no_response === "object" && event.no_response !== null,
+                  resetsAt: typeof event.resets_at === "number" ? event.resets_at * MILLIS_PER_SECOND : null,
                 },
         };
       }

@@ -65,6 +65,7 @@ def _normalize(response: dict[str, Any]) -> dict[str, Any]:
         "insertions": response.get("insertions") or 0,
         "deletions": response.get("deletions") or 0,
         "skipped_links": response.get("skippedLinks") or 0,
+        "skipped_for_failed_backup": response.get("skippedForFailedBackup") or 0,
     }
 
 

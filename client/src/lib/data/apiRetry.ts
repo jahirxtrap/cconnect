@@ -5,6 +5,7 @@ export interface ApiRetry {
   until: number;
   error: string | null;
   noResponse: boolean;
+  resetsAt: number | null;
 }
 
 const REASONS: Record<string, string> = {
@@ -13,5 +14,8 @@ const REASONS: Record<string, string> = {
   server_error: "STATUS_RETRY_SERVER_ERROR",
 };
 
-export const retryReason = (retry: ApiRetry): string | null =>
-  retry.noResponse ? "STATUS_RETRY_NO_RESPONSE" : ((retry.error && REASONS[retry.error]) ?? null);
+export const retryReason = (retry: ApiRetry): string | null => {
+  if (retry.noResponse) return "STATUS_RETRY_NO_RESPONSE";
+  if (retry.resetsAt !== null) return REASONS.rate_limit;
+  return (retry.error && REASONS[retry.error]) ?? null;
+};

@@ -47,6 +47,7 @@ export interface RewindPreview {
   insertions: number;
   deletions: number;
   skippedLinks: number;
+  skippedForFailedBackup: number;
 }
 
 interface RewindWire {
@@ -56,6 +57,7 @@ interface RewindWire {
   insertions?: number;
   deletions?: number;
   skipped_links?: number;
+  skipped_for_failed_backup?: number;
 }
 
 const toPreview = (data: RewindWire | null): RewindPreview | null =>
@@ -66,6 +68,7 @@ const toPreview = (data: RewindWire | null): RewindPreview | null =>
     insertions: data.insertions ?? 0,
     deletions: data.deletions ?? 0,
     skippedLinks: data.skipped_links ?? 0,
+    skippedForFailedBackup: data.skipped_for_failed_backup ?? 0,
   };
 
 export const createSessionsApi = (http: HttpClient) => ({

@@ -983,6 +983,7 @@
   "REWIND_UNTRACKED_MORE": "y otros cambios desconocidos",
   "REWIND_PARTIAL": "No se restauraron todos los archivos: {1}",
   "REWIND_SKIPPED_LINKS": "Rutas que no se tocaron por ser enlaces: {1}",
+  "REWIND_SKIPPED_BACKUP": "Archivos que no se tocaron porque falló su respaldo: {1}",
   "TASKS": "Tareas",
   "RUNNING_TASKS": "En ejecución",
   "ALL_PROJECTS": "Todos los proyectos",

@@ -983,6 +983,7 @@
   "REWIND_UNTRACKED_MORE": "plus unknown changes",
   "REWIND_PARTIAL": "Not every file was restored: {1}",
   "REWIND_SKIPPED_LINKS": "Paths left alone because they are links: {1}",
+  "REWIND_SKIPPED_BACKUP": "Files left alone because their backup failed: {1}",
   "TASKS": "Tasks",
   "RUNNING_TASKS": "Running",
   "ALL_PROJECTS": "All projects",

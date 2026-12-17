@@ -50,7 +50,9 @@ _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "er
 
 
 def _retry_status(data: dict) -> dict:
-    return {"type": "status", "kind": "retrying", **{field: data.get(field) for field in _RETRY_FIELDS}}
+    limit = data.get("usage_limit")
+    resets_at = limit.get("resets_at") if isinstance(limit, dict) else None
+    return {"type": "status", "kind": "retrying", **{field: data.get(field) for field in _RETRY_FIELDS}, "resets_at": resets_at}
 
 
 def _refusal_fallback(data: dict, message_tools: dict[str, list[str]]) -> list[dict]:
@@ -900,7 +902,11 @@ _NO_BACKGROUND_ENV = {
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": "1",
 }
 
-_HOST_ENV = {"CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": "1", "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG": "1"}
+_HOST_ENV = {
+    "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": "1",
+    "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG": "1",
+    "CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP": "1",
+}
 
 _FULL_PROMPT_ENV = {"CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT": "0"}
 
