@@ -1,3 +1,5 @@
+import { MILLIS_PER_SECOND } from "$lib/data/time";
+
 const WINDOW_MS = 100;
 
 export const FLING_SPEED = 350;
@@ -17,7 +19,7 @@ export class Velocity {
     const recent = this.#recent(endedAt);
     const first = recent[0];
     const last = recent.at(-1);
-    return first && last && last.at > first.at ? ((last.x - first.x) / (last.at - first.at)) * 1000 : 0;
+    return first && last && last.at > first.at ? ((last.x - first.x) / (last.at - first.at)) * MILLIS_PER_SECOND : 0;
   }
 
   #recent(until: number) {

@@ -1,10 +1,9 @@
+import { MILLIS_PER_SECOND } from "./time";
 import type { LimitWindow } from "./usageWindows";
-
-const SECOND_MS = 1000;
 
 const keyOf = (environmentId: string | null, account: string) => `${environmentId ?? ""}:${account}`;
 
-const resetOf = (window: LimitWindow) => (window.resetsAt === null ? Infinity : window.resetsAt * SECOND_MS);
+const resetOf = (window: LimitWindow) => (window.resetsAt === null ? Infinity : window.resetsAt * MILLIS_PER_SECOND);
 
 class LiveLimits {
   #windows = $state<Record<string, LimitWindow[]>>({});

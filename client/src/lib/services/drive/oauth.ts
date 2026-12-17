@@ -1,3 +1,4 @@
+import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { t } from "$lib/i18n/index.svelte";
 import { isTauri, openExternal } from "$lib/platform";
 import { androidGoogleAuth, androidGoogleToken } from "$lib/platform/androidGoogleAuth";
@@ -88,7 +89,7 @@ const exchange = async (params: Record<string, string>): Promise<Tokens | null> 
   return {
     accessToken: data.access_token,
     refreshToken: data.refresh_token ?? "",
-    expiresAt: Date.now() + (data.expires_in ?? 0) * 1000,
+    expiresAt: Date.now() + (data.expires_in ?? 0) * MILLIS_PER_SECOND,
   };
 };
 
@@ -145,7 +146,7 @@ const webTokens = async (): Promise<Tokens | null> => {
             ? {
                 accessToken: response.access_token,
                 refreshToken: "",
-                expiresAt: Date.now() + (response.expires_in ?? 0) * 1000,
+                expiresAt: Date.now() + (response.expires_in ?? 0) * MILLIS_PER_SECOND,
               }
             : null,
         ),

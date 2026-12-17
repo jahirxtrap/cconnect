@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import { formatSize } from "$lib/data/format";
   import { settings } from "$lib/data/settings.svelte";
-  import { formatDayTime } from "$lib/data/time";
+  import { formatDayTime, MILLIS_PER_SECOND } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import { systemName } from "$lib/platform";
   import BrowserClearDialog from "$lib/screens/browser/BrowserClearDialog.svelte";
@@ -123,7 +123,7 @@
           {failed
             ? t("BROWSER_SHIELD_FAILED")
             : deviceBrowser.shield.updated
-              ? t("BROWSER_SHIELD_UPDATED", formatDayTime(deviceBrowser.shield.updated * 1000))
+              ? t("BROWSER_SHIELD_UPDATED", formatDayTime(deviceBrowser.shield.updated * MILLIS_PER_SECOND))
               : t("BROWSER_SHIELD_PENDING")}
         </p>
         <ActionButton

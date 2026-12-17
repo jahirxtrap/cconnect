@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { MILLIS_PER_SECOND } from "$lib/data/time";
 import type { SpinnerHold } from "./CenteredProgress.svelte";
 
 export const PULL_REACH = 80;
@@ -8,7 +9,6 @@ const STIFFNESS = 1500;
 const SETTLED = 0.999;
 const OVERSHOOT = 2;
 const DAMPING = 4;
-const MS = 1000;
 const ARC_START = 0.4;
 const ARC_TURNS = 0.8;
 const TURN_START = -0.25;
@@ -67,7 +67,7 @@ export class PullState {
     const omega = Math.sqrt(STIFFNESS);
     const started = performance.now();
     const step = (now: number) => {
-      const elapsed = (now - started) / MS;
+      const elapsed = (now - started) / MILLIS_PER_SECOND;
       const progress = 1 - (1 + omega * elapsed) * Math.exp(-omega * elapsed);
       if (progress >= SETTLED) {
         this.#land(target);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { SECONDS_PER_HOUR } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
@@ -17,7 +18,7 @@
 
   const { persistent, grace, limit, reserve, onConfirm, onDismiss }: Props = $props();
 
-  const GRACE_MAX = 3600;
+  const GRACE_MAX = SECONDS_PER_HOUR;
   const LIMIT_MAX = 20;
   const RESERVE_MAX = 65536;
 

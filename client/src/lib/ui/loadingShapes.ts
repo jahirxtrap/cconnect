@@ -1,3 +1,5 @@
+import { MILLIS_PER_SECOND } from "$lib/data/time";
+
 const TAU = Math.PI * 2;
 const STAGES: readonly (readonly [order: number, amplitude: number])[] = [
   [3, 0.2],
@@ -24,7 +26,7 @@ const damped = natural * Math.sqrt(1 - DAMPING * DAMPING);
 const decay = DAMPING * natural;
 
 const settle = (ms: number) => {
-  const time = ms / 1000;
+  const time = ms / MILLIS_PER_SECOND;
   return 1 - Math.exp(-decay * time) * (Math.cos(damped * time) + (decay / damped) * Math.sin(damped * time));
 };
 
@@ -89,7 +91,7 @@ const pathAt = (elapsed: number): string => {
 
 const FRAME_RATE = 60;
 
-export const LOBE_FRAMES = Math.round((CYCLE_MS / 1000) * FRAME_RATE);
+export const LOBE_FRAMES = Math.round((CYCLE_MS / MILLIS_PER_SECOND) * FRAME_RATE);
 
 const frameTime = (frame: number) => (frame * CYCLE_MS) / LOBE_FRAMES;
 

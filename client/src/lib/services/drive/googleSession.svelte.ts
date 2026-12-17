@@ -1,3 +1,4 @@
+import { MILLIS_PER_MINUTE } from "$lib/data/time";
 import { secureStore } from "$lib/platform/secureStorage";
 import { fetchUser, type DriveUser } from "./driveApi";
 import {
@@ -11,7 +12,7 @@ import {
 } from "./oauth";
 
 const KEY = "drive.session";
-const EXPIRY_MARGIN_MS = 60_000;
+const EXPIRY_MARGIN_MS = MILLIS_PER_MINUTE;
 
 interface Stored {
   refresh: string;
