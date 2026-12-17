@@ -660,3 +660,21 @@ class PluginSecretMark(Base):
         server_default=text(NOW),
         comment="When the fingerprint was last recorded, in UTC",
     )
+
+
+class TempItem(Base):
+    __tablename__ = "temp_items"
+    __table_args__ = {"comment": "When each item in a project's temp shared folder is deleted"}
+
+    path: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Shared-relative path of a file or folder directly inside a project's temp folder",
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        comment="When the server deletes it, in UTC",
+    )
+    chosen: Mapped[bool] = mapped_column(
+        server_default=false(),
+        comment="Whether a person or Claude set that time; one left to the default moves later when its contents change",
+    )

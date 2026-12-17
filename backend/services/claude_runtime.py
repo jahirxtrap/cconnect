@@ -250,7 +250,7 @@ def _shared_dir(cwd: Optional[str]) -> Path:
 
 def system_append(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> str:
     """Read on every call so the markdown can be edited without restarting the server."""
-    text = _prompt_file("CCONNECT.md" if scope.get("chat", True) else "TERMINAL.md")
+    text = _join(_prompt_file("CCONNECT.md" if scope.get("chat", True) else "TERMINAL.md"), _prompt_file("TEMP.md"))
     if scope["guides"]:
         for guide in _extra_guides(cwd, capabilities, scope):
             text = _join(text, guide)

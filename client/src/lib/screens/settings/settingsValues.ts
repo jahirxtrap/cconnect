@@ -337,6 +337,11 @@ export const sessionsValue = (): string => {
   return joined(snapshot.persistentSessions && t("PERSISTENT_SESSIONS"), plural("SESSION_LIMIT_VALUE", snapshot.sessionLimit));
 };
 
+export const sharedValue = (): string => {
+  const snapshot = serverSettings.snapshot;
+  return snapshot ? formatDays(snapshot.tempDays) : "";
+};
+
 export const chatsValue = (): string => {
   const snapshot = serverSettings.snapshot;
   if (!snapshot) return "";

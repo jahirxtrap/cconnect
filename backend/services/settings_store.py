@@ -73,13 +73,14 @@ def all_effective() -> dict[str, Any]:
 
 
 def describe() -> dict[str, dict]:
-    """Per-key {effective, default, configured, description} for the app to render."""
+    """Per-key {effective, default, configured, description, choices} for the app to render."""
     return {
         key: {
             "effective": get(key),
             "default": defn.default,
             "configured": key in _overrides,
             "description": defn.description,
+            **({"choices": list(defn.allowed)} if defn.allowed is not None else {}),
         }
         for key, defn in SETTINGS.items()
     }

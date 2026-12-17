@@ -1,14 +1,5 @@
 import { localized, plural } from "$lib/i18n/index.svelte";
-import {
-  DAYS_PER_YEAR,
-  MILLIS_PER_DAY,
-  MILLIS_PER_HOUR,
-  MILLIS_PER_MINUTE,
-  MILLIS_PER_MONTH,
-  MILLIS_PER_SECOND,
-  MILLIS_PER_YEAR,
-  SECONDS_PER_MINUTE,
-} from "./time";
+import { DAYS_PER_YEAR, MILLIS_PER_MINUTE, MILLIS_PER_SECOND, SECONDS_PER_MINUTE, TIME_SPANS } from "./time";
 import { plainFileName } from "./paths";
 
 const BYTES_PER_UNIT = 1024;
@@ -72,21 +63,19 @@ type MeasureUnit =
   | "gigabyte"
   | "terabyte";
 
-const SPANS: { unit: MeasureUnit; millis: number }[] = [
-  { unit: "year", millis: MILLIS_PER_YEAR },
-  { unit: "month", millis: MILLIS_PER_MONTH },
-  { unit: "day", millis: MILLIS_PER_DAY },
-  { unit: "hour", millis: MILLIS_PER_HOUR },
-  { unit: "minute", millis: MILLIS_PER_MINUTE },
-  { unit: "second", millis: MILLIS_PER_SECOND },
-];
-
 export const formatUnit = (value: number, unit: MeasureUnit, decimals = 0): string =>
   localized(
     `unit:${unit}:${decimals}`,
     (locale) =>
       new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: decimals }),
   ).format(value);
+
+export const unitName = (unit: MeasureUnit, count: number): string =>
+  localized(`unit-name:${unit}`, (locale) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }))
+    .formatToParts(count)
+    .filter((part) => part.type === "unit")
+    .map((part) => part.value)
+    .join("") || unit;
 
 const collator = (key: string, options: Intl.CollatorOptions) =>
   localized(`collator:${key}`, (locale) => new Intl.Collator(locale, options));
@@ -102,9 +91,9 @@ export const slowDuration = (millis: number | null): string | null =>
 export const formatDuration = (millis: number): string => {
   if (millis < MILLIS_PER_SECOND) return formatUnit(Math.round(millis), "millisecond");
   if (millis < MILLIS_PER_MINUTE) return formatUnit(millis / MILLIS_PER_SECOND, "second", 1);
-  const top = SPANS.findIndex((span) => millis >= span.millis);
-  const major = SPANS[top];
-  const minor = SPANS[top + 1];
+  const top = TIME_SPANS.findIndex((span) => millis >= span.millis);
+  const major = TIME_SPANS[top];
+  const minor = TIME_SPANS[top + 1];
   const whole = formatUnit(Math.floor(millis / major.millis), major.unit);
   const rest = Math.floor((millis % major.millis) / minor.millis);
   return rest > 0 ? `${whole} ${formatUnit(rest, minor.unit)}` : whole;

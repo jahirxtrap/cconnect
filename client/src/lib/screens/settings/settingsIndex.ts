@@ -30,6 +30,7 @@ import {
   claudeAgentsValue,
   commandsValue,
   sessionsValue,
+  sharedValue,
   cliSourceValue,
   discordValue,
   cliValue,
@@ -94,6 +95,7 @@ export type SettingsDialog =
   | "generation"
   | "permissions"
   | "sessions"
+  | "shared"
   | "visibility"
   | "account"
   | "account_actions"
@@ -208,6 +210,8 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "session_grace", label: "SESSION_GRACE", summary: "SESSION_GRACE_HINT", section: "server", group: "SETTINGS_SERVER", dialog: "sessions" },
   { id: "session_limit", label: "SESSION_LIMIT", summary: "SESSION_LIMIT_HINT", section: "server", group: "SETTINGS_SERVER", dialog: "sessions" },
   { id: "memory_reserve", label: "MEMORY_RESERVE", summary: "MEMORY_RESERVE_HINT", section: "server", group: "SETTINGS_SERVER", dialog: "sessions" },
+  { id: "shared", label: "SHARED", value: sharedValue, section: "server", group: "SETTINGS_SERVER", dialog: "shared" },
+  { id: "temp_days", label: "TEMP_DEFAULT", summary: "TEMP_DEFAULT_HINT", section: "server", group: "SETTINGS_SERVER", dialog: "shared" },
   { id: "mod_surfaces", label: "MODS", summary: "MOD_SURFACES_DESC", section: "server", group: "SETTINGS_SERVER" },
 
   { id: "account", label: "ACCOUNT", value: accountValue, available: multipleAccounts, section: "server", group: "SETTINGS_SERVER", dialog: "account" },

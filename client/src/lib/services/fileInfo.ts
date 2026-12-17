@@ -71,6 +71,7 @@ export interface PdfInfo {
 export interface FileInfo {
   size: number | null;
   modified: number | null;
+  expiresAt: number | null;
   mime: string | null;
   image: ImageInfo | null;
   media: MediaInfo | null;
@@ -161,6 +162,7 @@ const toFileInfo = (raw: Wire): FileInfo => {
   return {
     size: number(raw, "size"),
     modified: number(raw, "modified"),
+    expiresAt: number(raw, "expires_at"),
     mime: text(raw, "mime"),
     image: image ? toImage(image) : null,
     media: media ? toMedia(media) : null,

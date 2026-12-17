@@ -42,6 +42,7 @@ SETTINGS: dict[str, SettingDef] = {
     "simple_mode": SettingDef(False, bool, "Collapse thinking, tools and edits into a single working block, like the quick chat"),
     "chat_order": SettingDef("auto", str, "How chats sort inside their category: by last activity, or as arranged by hand", allowed=("auto", "manual")),
     "trash_enabled": SettingDef(False, bool, "Deleting a chat moves it to a trash it can be restored from, instead of removing it"),
+    "temp_days": SettingDef(7, int, "Days an item left in a project's temp shared folder lasts when nobody set when it is deleted", allowed=(1, 7, 15, 30)),
     "terminal_shell": SettingDef(None, str, "Shell executable the terminal spawns; empty uses the platform default"),
     "browser_view": SettingDef(False, bool, "Give Claude a browser in the panel: its own tools plus any CDP client (Playwright, Puppeteer, Selenium), so you see what it does and can take over"),
     "suggestions": SettingDef(True, bool, "The model ends a turn with buttons for the next step, either sent as they are or left written for you to finish"),

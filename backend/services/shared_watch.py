@@ -7,10 +7,10 @@ from services.directory_watch import DirectoryWatchHub
 
 def _snapshot(path: str) -> dict:
     try:
-        entries = shared_service.list_entries(path)
+        entries, role = shared_service.list_entries(path), shared_service.role_at(path)
     except Exception:
-        entries = []
-    return {"type": "snapshot", "path": path, "entries": entries}
+        entries, role = [], None
+    return {"type": "snapshot", "path": path, "role": role, "entries": entries}
 
 
 hub = DirectoryWatchHub(paths.SHARED_DIR, _snapshot)

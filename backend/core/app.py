@@ -42,8 +42,9 @@ async def lifespan(app: FastAPI):
     await cli_info.refresh()
     from services import chat_list
     await chat_list.hub.start()
-    from services import packs, project_watch, shared_watch, system_watch
+    from services import packs, project_watch, shared_watch, system_watch, temp
     await shared_watch.hub.start()
+    await temp.keeper.start()
     await packs.watch.start()
     await project_watch.hub.start()
     await system_watch.hub.start()
@@ -55,6 +56,7 @@ async def lifespan(app: FastAPI):
     yield
     chat_list.hub.stop()
     shared_watch.hub.stop()
+    temp.keeper.stop()
     packs.watch.stop()
     project_watch.hub.stop()
     system_watch.hub.stop()

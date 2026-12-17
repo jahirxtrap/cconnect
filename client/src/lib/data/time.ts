@@ -28,6 +28,27 @@ const MONTHS_PER_YEAR = 12;
 export const MILLIS_PER_YEAR = DAYS_PER_YEAR * MILLIS_PER_DAY;
 export const MILLIS_PER_MONTH = MILLIS_PER_YEAR / MONTHS_PER_YEAR;
 
+export type TimeUnit = "year" | "month" | "day" | "hour" | "minute" | "second";
+
+export const UNIT_MILLIS: Record<TimeUnit, number> = {
+  year: MILLIS_PER_YEAR,
+  month: MILLIS_PER_MONTH,
+  day: MILLIS_PER_DAY,
+  hour: MILLIS_PER_HOUR,
+  minute: MILLIS_PER_MINUTE,
+  second: MILLIS_PER_SECOND,
+};
+
+export const TIME_SPANS = (Object.keys(UNIT_MILLIS) as TimeUnit[]).map((unit) => ({ unit, millis: UNIT_MILLIS[unit] }));
+
+export const spanIn = (millis: number, units: readonly TimeUnit[]): { amount: number; unit: TimeUnit } => {
+  const spans = TIME_SPANS.filter((span) => units.includes(span.unit));
+  const span = spans.find((candidate) => millis >= candidate.millis) ?? spans[spans.length - 1];
+  return { amount: Math.max(1, Math.round(millis / span.millis)), unit: span.unit };
+};
+
+const UNTIL_UNITS: readonly TimeUnit[] = ["day", "hour", "minute", "second"];
+
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 export const formatMediaTime = (seconds: number): string => {
@@ -43,15 +64,42 @@ export const dayIndex = (millis: number): number =>
 
 const RECENT_DAYS = 1;
 
-const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+const relativeTime = () => localized("relative", (locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
 
 export const formatRecent = (millis: number): string => {
   const days = dayIndex(Date.now()) - dayIndex(millis);
   if (days < 0 || days > RECENT_DAYS) return formatDateShort(millis);
-  const relative = localized("relative", (locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
-  const day = capitalized(relative.format(-days, "day"));
+  const day = capitalized(relativeTime().format(-days, "day"));
   return days === 0 ? `${day} ${formatClock(millis)}` : day;
 };
+
+export const formatUntil = (millis: number, now: number): string => {
+  const { amount, unit } = spanIn(Math.max(0, millis - now), UNTIL_UNITS);
+  return relativeTime().format(amount, unit);
+};
+
+export const formatZoned = (millis: number): string =>
+  dates("zoned", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "shortOffset",
+  }).format(millis);
+
+const zonePart = (style: "long" | "shortOffset", millis: number): string =>
+  dates(`zone:${style}`, { timeZoneName: style })
+    .formatToParts(millis)
+    .find((part) => part.type === "timeZoneName")?.value ?? "";
+
+export const zoneName = (millis: number): string => zonePart("long", millis);
+
+export const zoneOffset = (millis: number): string => zonePart("shortOffset", millis);
 
 export const formatDayTime = (millis: number): string =>
   dates("weekday", { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(millis);

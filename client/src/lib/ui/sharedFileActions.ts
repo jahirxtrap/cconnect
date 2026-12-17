@@ -1,4 +1,5 @@
 import AtSign from "@lucide/svelte/icons/at-sign";
+import CalendarClock from "@lucide/svelte/icons/calendar-clock";
 import Copy from "@lucide/svelte/icons/copy";
 import CopyPlus from "@lucide/svelte/icons/copy-plus";
 import Download from "@lucide/svelte/icons/download";
@@ -42,6 +43,7 @@ export const FILE_ACTION_ORDER = [
   "view",
   "openInShared",
   "external",
+  "expiry",
   "rename",
   "move",
   "copy",
@@ -69,6 +71,7 @@ export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconS
   view: { label: "VIEW", icon: Eye },
   openInShared: { label: "OPEN_IN_SHARED", icon: FolderOpen },
   external: { label: "OPEN_EXTERNALLY", icon: ExternalLink },
+  expiry: { label: "CHANGE_EXPIRY", icon: CalendarClock },
   rename: { label: "RENAME", icon: Pencil },
   move: { label: "MOVE", icon: FolderInput },
   copy: { label: "COPY", icon: Copy },

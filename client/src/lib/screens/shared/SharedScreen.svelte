@@ -11,6 +11,7 @@
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
+  import Settings2 from "@lucide/svelte/icons/settings-2";
   import PackageOpen from "@lucide/svelte/icons/package-open";
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
@@ -30,8 +31,10 @@
     type FileKind,
   } from "$lib/data/previewKind";
   import { settings } from "$lib/data/settings.svelte";
-  import { formatDateShort, MILLIS_PER_SECOND } from "$lib/data/time";
+  import { formatDateShort, formatUntil, formatZoned, MILLIS_PER_SECOND } from "$lib/data/time";
+  import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
+  import { Ticker } from "$lib/data/ticker.svelte";
   import { transfers } from "$lib/data/transfers.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
@@ -40,6 +43,7 @@
     archiveFileUrl,
     downloadUrl,
     sharedApi,
+    TEMP_ROLE,
     type ClashPolicy,
     type SharedEntry,
   } from "$lib/services/sharedApi";
@@ -90,11 +94,14 @@
   import SearchBar, { HEADER_SEARCH_CLASS } from "$lib/ui/SearchBar.svelte";
   import SelectionDot from "$lib/ui/SelectionDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import TooltipWrap from "$lib/ui/TooltipWrap.svelte";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import { FILE_ACTION_LOOK, type FileActionEntry, type FileActionId } from "$lib/ui/sharedFileActions";
   import { BAR_ACTION_CLASS, BAR_CARD_CLASS, BAR_DOCK_CLASS, BAR_LABEL_CLASS, BAR_REGION_CLASS } from "$lib/ui/actionBar";
   import PathBar from "$lib/ui/PathBar.svelte";
   import CompressDialog from "./CompressDialog.svelte";
+  import ExpiryDialog from "./ExpiryDialog.svelte";
+  import SharedDialog from "$lib/screens/settings/SharedDialog.svelte";
   import { recallShared, rememberShared } from "./sharedMemory";
   import { readSharedLocation, syncSharedLocation } from "./sharedUrl";
   import ToolbarAction from "./ToolbarAction.svelte";
@@ -133,6 +140,7 @@
 
   const SEARCH_DELAY_MS = 300;
   const SLIDE_MS = 150;
+  const EXPIRY_TICK_MS = MILLIS_PER_SECOND;
   const HEAD_SELECT_CLASS = "size-4 [&_svg]:size-4";
   const BAR_SHORTCUTS: Partial<Record<FileActionId, string>> = {
     move: "shared.cut",
@@ -191,7 +199,9 @@
   let uploading = $state<File[] | null>(null);
   let deleting = $state<SharedEntry[] | null>(null);
   let renaming = $state<SharedEntry | null>(null);
+  let expiring = $state<SharedEntry | null>(null);
   let creatingFolder = $state(false);
+  let tempSettings = $state(false);
   let compressing = $state<SharedEntry[] | null>(null);
   let extractRequest = $state<ExtractRequest | null>(null);
   let barMenu = $state(false);
@@ -220,6 +230,23 @@
 
   const wide = $derived(!compact && !layout.mobile && width >= WIDE_WIDTH);
   const iconSize = $derived(wide ? MENU_ICON_SIZE : PREFERENCE_ICON_SIZE);
+  const inTemp = $derived(archive === null && searchResults === null && watcher.role === TEMP_ROLE);
+  const expiryClock = new Ticker(EXPIRY_TICK_MS, () => inTemp);
+
+  const expiryOf = (entry: SharedEntry) =>
+    inTemp && entry.expiresAt !== null ? entry.expiresAt * MILLIS_PER_SECOND : null;
+
+  const sortLabel = (field: SortKey) => t(field === "date" && inTemp ? "EXPIRES_LABEL" : SORT_LABELS[field]);
+
+  const openTempSettings = () => {
+    serverSettings.ensure();
+    tempSettings = true;
+  };
+
+  const saveExpiry = (entry: SharedEntry, expiresAt: number) => {
+    expiring = null;
+    void sharedApi.setExpiry(child(entry.file), expiresAt).then(reload);
+  };
 
   const child = (name: string) => (path ? `${path}/${name}` : name);
 
@@ -315,7 +342,9 @@
     const direction = sortAscending ? 1 : -1;
     const compare = (a: SharedEntry, b: SharedEntry) => {
       if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-      if (sortField === "date") return direction * (a.modified - b.modified);
+      if (sortField === "date") {
+        return direction * (inTemp ? (a.expiresAt ?? 0) - (b.expiresAt ?? 0) : a.modified - b.modified);
+      }
       if (sortField === "size") {
         return direction * ((a.isDir ? a.items : a.size) - (b.isDir ? b.items : b.size));
       }
@@ -618,6 +647,7 @@
     offer("saveAs", () => saveEntriesAs(items), files);
     offer("share", () => shareEntries(items), files);
     if (archive !== null) return actions;
+    offer("expiry", () => (expiring = one), !!one && expiryOf(one) !== null);
     offer("rename", () => (renaming = one), !!one);
     offer("move", () => startTransfer("move", items));
     offer("copy", () => startTransfer("copy", items));
@@ -1043,7 +1073,7 @@
     <MenuSub text={t("SORT_BY")} icon={ArrowDownUp}>
       {#each SORT_KEYS as key (key)}
         <MenuItem
-          text={t(SORT_LABELS[key])}
+          text={sortLabel(key)}
           selected={key === sortField}
           closeOnSelect={false}
           onclick={() => selectSort(key)}
@@ -1076,6 +1106,9 @@
         needsServer
         onclick={() => (creatingFolder = true)}
       />
+    {/if}
+    {#if inTemp}
+      <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
     {/if}
   </PopupMenu>
 {/snippet}
@@ -1112,6 +1145,8 @@
   {@const isSelected = selectedSet.has(entry.file)}
   {@const dropping = dropTarget === entry.file}
   {@const Icon = iconOf(entry)}
+  {@const expires = expiryOf(entry)}
+  {@const until = expires === null ? null : formatUntil(expires, expiryClock.now)}
   {@const corners = isSelected
     ? joinedCorners(selectedSet.has(ordered[index - 1]?.file), selectedSet.has(ordered[index + 1]?.file))
     : joinedCorners(false, false)}
@@ -1141,12 +1176,18 @@
         {#if entry.link || entry.missing}
           {@render linkNote(entry, wide ? "flex-1" : "")}
         {:else if !wide}
-          <span class="truncate text-caption text-faint">{dateOf(entry)}</span>
+          <span class="truncate text-caption text-faint">{until === null ? dateOf(entry) : t("DELETES_WHEN", until)}</span>
         {/if}
       </span>
       {#if wide}
         <span class="{SIZE_COLUMN} text-body-sm text-on-surface-variant">{detailOf(entry)}</span>
-        <span class="{DATE_COLUMN} truncate text-body-sm text-on-surface-variant">{dateOf(entry)}</span>
+        {#if expires !== null && until !== null && !isTouch}
+          <TooltipWrap label={formatZoned(expires)} class="{DATE_COLUMN} truncate text-body-sm text-on-surface-variant">
+            {until}
+          </TooltipWrap>
+        {:else}
+          <span class="{DATE_COLUMN} truncate text-body-sm text-on-surface-variant">{until ?? dateOf(entry)}</span>
+        {/if}
       {:else}
         <span class="shrink-0 text-caption text-faint">{detailOf(entry)}</span>
       {/if}
@@ -1190,7 +1231,7 @@
       ? 'text-on-surface'
       : ''} {className}"
   >
-    <span class="truncate">{t(SORT_LABELS[field])}</span>
+    <span class="truncate">{sortLabel(field)}</span>
     {#if field === sortField}
       {#if sortAscending}
         <ChevronUp size={14} class="shrink-0" />
@@ -1481,6 +1522,29 @@
       void sharedApi.rename(child(target.file), full).then(reload);
     }}
     onDismiss={() => (renaming = null)}
+  />
+{/if}
+
+{#if expiring && expiring.expiresAt !== null}
+  {@const entry = expiring}
+  <ExpiryDialog
+    name={entry.name}
+    expiresAt={entry.expiresAt ?? 0}
+    onConfirm={(expiresAt) => saveExpiry(entry, expiresAt)}
+    onDismiss={() => (expiring = null)}
+  />
+{/if}
+
+{#if tempSettings && serverSettings.snapshot}
+  {@const snapshot = serverSettings.snapshot}
+  <SharedDialog
+    days={snapshot.tempDays}
+    choices={snapshot.tempDayChoices}
+    onConfirm={(temp_days) => {
+      tempSettings = false;
+      void serverSettings.update({ temp_days });
+    }}
+    onDismiss={() => (tempSettings = false)}
   />
 {/if}
 

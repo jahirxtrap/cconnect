@@ -5,6 +5,7 @@ import { ReconnectingSocket } from "./socket";
 
 export class SharedWatch {
   entries = $state.raw<SharedEntry[] | null>(null);
+  role = $state("");
 
   #socket: ReconnectingSocket;
   #path = "";
@@ -31,6 +32,7 @@ export class SharedWatch {
   watch(path: string) {
     this.#path = path;
     this.entries = null;
+    this.role = "";
     this.#sendWatch();
   }
 
@@ -46,6 +48,7 @@ export class SharedWatch {
     if (message.type !== "snapshot") return;
     if ((message.path ?? "") !== this.#path) return;
     const next = ((message.entries as Record<string, unknown>[]) ?? []).map(parseEntry);
+    this.role = typeof message.role === "string" ? message.role : "";
     this.entries = keepUnchanged(this.entries, next, (entry) => entry.file);
   }
 }

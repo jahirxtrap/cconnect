@@ -1,0 +1,78 @@
+"""When the items of the chat's temp shared folder are deleted: listing and changing it."""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from mcps.definition import Definition, reply
+from services import sessions, shared, temp
+
+TOOL = "temp"
+
+TEMP = Definition(
+    TOOL,
+    "See and change when each file or folder in this project's temp shared folder is deleted. "
+    "Without a name it lists every item with its time, in UTC. With a name it sets that item's time, "
+    "either at a moment (at) or a number of minutes from now (in_minutes).",
+    {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "An item directly inside the temp folder, by its name.",
+            },
+            "at": {
+                "type": "string",
+                "description": "When it is deleted, in ISO 8601 with its offset or Z, such as 2026-12-24T18:00:00Z.",
+            },
+            "in_minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Minutes from now until it is deleted.",
+            },
+        },
+    },
+)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _when(args: dict) -> datetime:
+    at, minutes = (args.get("at") or "").strip(), args.get("in_minutes")
+    if bool(at) == (minutes is not None):
+        raise ValueError("Pass either at or in_minutes.")
+    if minutes is not None:
+        return temp.now() + timedelta(minutes=int(minutes))
+    moment = datetime.fromisoformat(at)
+    if moment.tzinfo is None:
+        raise ValueError("Give at with its offset or Z, so the time means the same everywhere.")
+    return moment
+
+
+def make_tools(context: dict) -> list:
+    session_info = context.get("session_info")
+
+    @TEMP
+    async def temp_items(args):
+        cwd = (session_info() or {}).get("cwd") if session_info else None
+        folder = shared.project_dir(sessions.project_key_for(cwd) if cwd else "") / temp.FOLDER
+        name = (args.get("name") or "").strip()
+        if not name:
+            items = await asyncio.to_thread(temp.track, folder)
+            listed = "\n".join(
+                f"{item}: {_stamp(datetime.fromtimestamp(stamp, timezone.utc))}"
+                for item, stamp in sorted(items.items(), key=lambda pair: pair[1])
+            )
+            return reply(f"{folder}, now {_stamp(temp.now())}:\n{listed or '(empty)'}")
+        if Path(name).name != name:
+            return reply("Name an item directly inside the temp folder.", error=True)
+        try:
+            moment = _when(args)
+            await asyncio.to_thread(temp.set_expiry, folder / name, moment)
+        except ValueError as exc:
+            return reply(str(exc), error=True)
+        return reply(f"{name} is deleted at {_stamp(moment)}.")
+
+    return [temp_items]

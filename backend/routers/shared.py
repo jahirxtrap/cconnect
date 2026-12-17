@@ -1,6 +1,7 @@
 """Browse, download, upload and manage files in the backend's shared/ folder from the mobile app."""
 
 import asyncio
+from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import quote
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 from core.access import key_matches
 from core.responses import api_response, file_response, rendition_response
 from core.ws import stream_watch
-from services import attachments, file_info
+from services import attachments, file_info, temp
 from services import shared as shared_service
 from services.shared_watch import hub as watch_hub
 
@@ -111,6 +112,20 @@ def shared_clashes(body: TransferBody):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+class ExpiryBody(BaseModel):
+    path: str
+    expires_at: float
+
+
+@router.post("/shared/expiry")
+def set_shared_expiry(body: ExpiryBody):
+    try:
+        temp.set_expiry(shared_service.located(body.path), datetime.fromtimestamp(body.expires_at, timezone.utc))
+    except (ValueError, OverflowError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return api_response()
+
+
 @router.post("/shared/move")
 def move_shared(body: TransferBody):
     try:
@@ -186,7 +201,8 @@ def shared_info(path: str):
         raise HTTPException(status_code=400, detail=str(exc))
     if resolved is None:
         raise HTTPException(status_code=404, detail="file not found")
-    return api_response(data=file_info.describe(resolved))
+    expiry = temp.expiry_of(shared_service.located(path))
+    return api_response(data={**file_info.describe(resolved), "expires_at": expiry.timestamp() if expiry else None})
 
 
 @router.get("/shared-archive")

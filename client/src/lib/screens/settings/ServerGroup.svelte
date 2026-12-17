@@ -5,6 +5,7 @@
   import Lock from "@lucide/svelte/icons/lock";
   import Shield from "@lucide/svelte/icons/shield";
   import Flame from "@lucide/svelte/icons/flame";
+  import FolderClock from "@lucide/svelte/icons/folder-clock";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Unplug from "@lucide/svelte/icons/unplug";
@@ -42,6 +43,7 @@
   import GenerationDialog from "./GenerationDialog.svelte";
   import PrivacyDialog from "./PrivacyDialog.svelte";
   import SessionsDialog from "./SessionsDialog.svelte";
+  import SharedDialog from "./SharedDialog.svelte";
   import ServerVersion from "./ServerVersion.svelte";
   import { entryFor, entryHint, type SettingsDialog } from "./settingsIndex";
   import { keyGated } from "./settingsValues";
@@ -260,6 +262,14 @@
     onclick={() => (dialog = "sessions")}
   />
 
+  <PreferenceRow
+    icon={FolderClock}
+    title={t("SHARED")}
+    summary={rowSummary("shared")}
+    enabled={ready}
+    onclick={() => (dialog = "shared")}
+  />
+
   {#if snapshot && snapshot.modSurfaces !== null}
     {@const modsOn = snapshot.modSurfaces}
     <PreferenceRow
@@ -425,6 +435,13 @@
     reserve={snapshot.memoryReserve}
     onConfirm={(persistent_sessions, session_grace, session_limit, memory_reserve) =>
       void apply({ persistent_sessions, session_grace, session_limit, memory_reserve })}
+    onDismiss={() => (dialog = null)}
+  />
+{:else if dialog === "shared" && snapshot}
+  <SharedDialog
+    days={snapshot.tempDays}
+    choices={snapshot.tempDayChoices}
+    onConfirm={(temp_days) => void apply({ temp_days })}
     onDismiss={() => (dialog = null)}
   />
 {:else if dialog === "privacy" && snapshot}

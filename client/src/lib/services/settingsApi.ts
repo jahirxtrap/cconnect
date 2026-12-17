@@ -39,6 +39,8 @@ export interface SettingsSnapshot {
   retentionDays: number;
   retentionMin: number;
   retentionMax: number;
+  tempDays: number;
+  tempDayChoices: number[];
   chatLanguage: string;
   alwaysThinking: boolean;
   autoCompact: boolean;
@@ -94,6 +96,7 @@ export interface SettingsPatch {
   trash_enabled?: boolean;
   default_category?: string;
   retention_days?: number;
+  temp_days?: number;
   chat_language?: string;
   always_thinking?: boolean;
   auto_compact?: boolean;
@@ -155,6 +158,11 @@ const choicesOf = (wire: SettingsWire, key: string): string[] => {
   return Array.isArray(choices) ? choices.filter((choice): choice is string => typeof choice === "string") : [];
 };
 
+const numberChoicesOf = (wire: SettingsWire, key: string): number[] => {
+  const choices = wire[key]?.choices;
+  return Array.isArray(choices) ? choices.filter((choice): choice is number => typeof choice === "number") : [];
+};
+
 const inheritedOf = <T>(wire: SettingsWire, key: string, kind: string): T | null =>
   typeof wire[key]?.inherited === kind ? (wire[key]!.inherited as T) : null;
 
@@ -194,6 +202,8 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   retentionDays: effectiveNum(wire, "retention_days", 30),
   retentionMin: boundNum(wire, "retention_days", "minimum", 1),
   retentionMax: boundNum(wire, "retention_days", "maximum", Number.MAX_SAFE_INTEGER),
+  tempDays: effectiveNum(wire, "temp_days", 7),
+  tempDayChoices: numberChoicesOf(wire, "temp_days"),
   chatLanguage: effectiveStr(wire, "chat_language", ""),
   alwaysThinking: effectiveBool(wire, "always_thinking", false),
   autoCompact: effectiveBool(wire, "auto_compact", true),

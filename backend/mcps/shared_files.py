@@ -1,5 +1,6 @@
 """Handing a file to the user: puts it in the folder this backend serves and links it."""
 
+import asyncio
 import re
 import shutil
 from pathlib import Path
@@ -8,7 +9,8 @@ from urllib.parse import quote
 
 from core.config import SHARED_SCHEME
 from mcps.definition import Definition, reply
-from services import sessions, shared, shared_links
+from mcps.temp import TOOL as TEMP_TOOL
+from services import sessions, shared, shared_links, temp
 
 TOOL = "share_files"
 SHARED_LINK = re.compile(rf"\[([^\]\n]+)\]\(({re.escape(SHARED_SCHEME)}[^)\s]*)\)")
@@ -34,7 +36,9 @@ SHARE_FILES = Definition(
     "One call takes every file you are handing over, however many there are: splitting "
     "them across calls only litters the chat with repeated blocks. "
     "Set link for a big file or one that lives in the project: it is referenced where it "
-    "is instead of copied, and the user sees it marked as a reference.",
+    "is instead of copied, and the user sees it marked as a reference. Set temp for "
+    "something only worth keeping a while, such as a mockup or a capture: it goes to the "
+    "project's temp folder, which deletes it when its time comes.",
     {
         "type": "object",
         "properties": {
@@ -50,6 +54,10 @@ SHARE_FILES = Definition(
             "link": {
                 "type": "boolean",
                 "description": "Reference the files where they are instead of copying them.",
+            },
+            "temp": {
+                "type": "boolean",
+                "description": "Put them in the project's temp folder, deleted when their time comes.",
             },
         },
         "required": ["paths"],
@@ -72,6 +80,10 @@ def written(relative: str, project_key: str) -> dict:
     return {"name": Path(relative).name, "url": _link(project_key, relative)}
 
 
+def _subfolder(args: dict) -> str:
+    return f"{temp.FOLDER}/" if args.get("temp") is True else ""
+
+
 def listing(args: dict, project_key: str) -> list[dict]:
     """The files a call hands over, read from its arguments alone."""
     wanted = [str(item) for item in (args.get("paths") or []) if str(item).strip()]
@@ -82,7 +94,8 @@ def listing(args: dict, project_key: str) -> list[dict]:
         shown = rename or Path(item).name
         if linked:
             shown = shared_links.visible_name(shown)
-        entries.append({"name": shown, "url": _link(project_key, shared_links.link_name(shown) if linked else shown)})
+        stored = shared_links.link_name(shown) if linked else shown
+        entries.append({"name": shown, "url": _link(project_key, f"{_subfolder(args)}{stored}")})
     return entries
 
 
@@ -105,9 +118,11 @@ def make_tools(context: dict) -> list:
 
         cwd = (session_info() or {}).get("cwd") if session_info else None
         project_key = sessions.project_key_for(cwd) if cwd else ""
-        folder = shared.project_dir(project_key)
+        subfolder = _subfolder(args)
+        folder = shared.project_dir(project_key) / subfolder
         linked = args.get("link") is True
         delivered = listing(args, project_key)
+        placed = []
         for item, handed in zip(wanted, delivered):
             source = Path(item).expanduser()
             if not source.is_absolute() and cwd:
@@ -115,15 +130,24 @@ def make_tools(context: dict) -> list:
             if not source.is_file():
                 return reply(f"{source} is not a file that exists.", error=True)
             if linked and not shared.inside(source):
-                shared.create_link(str(source), project_key, handed["name"], replace=True)
+                shared.create_link(str(source), f"{project_key}/{subfolder}".strip("/"), handed["name"], replace=True)
+                placed.append(folder / shared_links.link_name(handed["name"]))
                 continue
             target = folder / handed["name"]
             if target.resolve() != source.resolve():
                 shutil.copy2(source, target)
+            placed.append(target)
 
         if emit is not None:
             await emit({"type": "shared", "files": delivered})
         listed = "\n".join(f"[{item['name']}]({item['url']})" for item in delivered)
-        return reply(f"Shared. Put these links in your reply, as they are: the user may not see this call.\n{listed}")
+        lasting = ""
+        if subfolder:
+            for target in placed:
+                await asyncio.to_thread(temp.enter, target)
+            soonest = min(filter(None, (temp.expiry_of(target) for target in placed)), default=None)
+            if soonest is not None:
+                lasting = f"\nIn the {temp.FOLDER} folder, deleted at {soonest.strftime('%Y-%m-%dT%H:%M:%SZ')} unless the {TEMP_TOOL} tool changes it."
+        return reply(f"Shared. Put these links in your reply, as they are: the user may not see this call.\n{listed}{lasting}")
 
     return [share_files]

@@ -16,7 +16,10 @@ export interface SharedEntry {
   link: string;
   missing: boolean;
   role: string;
+  expiresAt: number | null;
 }
+
+export const TEMP_ROLE = "temp";
 
 export type ClashPolicy = "keep" | "replace" | "skip";
 
@@ -47,6 +50,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   link: raw.link ?? "",
   missing: raw.missing === true,
   role: raw.role ?? "",
+  expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : null,
 });
 
 export const sharedPrefix = (profile: Profile = backend.active) => `${baseUrlOf(profile)}/shared/`;
@@ -146,6 +150,10 @@ export const createSharedApi = (client: HttpClient) => ({
 
   async rename(path: string, name: string): Promise<boolean> {
     return (await client.post("/shared/rename", { path, name })) !== null;
+  },
+
+  async setExpiry(path: string, expiresAt: number): Promise<boolean> {
+    return (await client.post("/shared/expiry", { path, expires_at: expiresAt })) !== null;
   },
 
   async absolutePaths(paths: string[]): Promise<string[] | null> {

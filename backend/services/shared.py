@@ -21,7 +21,7 @@ from py7zr.io import BytesIOFactory
 from py7zz.core import find_7z_binary
 
 from core import paths
-from services import files, shared_links
+from services import files, shared_links, temp
 
 COMPRESS_FORMATS = {"zip": ".zip", "7z": ".7z", "rar": ".rar", "tar.gz": ".tar.gz", "tar.xz": ".tar.xz"}
 _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
@@ -35,7 +35,12 @@ DATABASES_ROLE = "databases"
 PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
 _UNSAFE = re.compile(r"[^\w.-]+")
 _STAMP = "%Y%m%d-%H%M%S"
-_ROLES = {DEVICES_FOLDER: DEVICES_ROLE, GENERATIONS_FOLDER: GENERATIONS_ROLE, DATABASES_FOLDER: DATABASES_ROLE}
+_ROLES = {
+    DEVICES_FOLDER: DEVICES_ROLE,
+    GENERATIONS_FOLDER: GENERATIONS_ROLE,
+    DATABASES_FOLDER: DATABASES_ROLE,
+    temp.FOLDER: temp.ROLE,
+}
 
 
 def _base() -> Path:
@@ -63,6 +68,7 @@ def project_dir(project_key: str) -> Path:
         return base
     target = base / project_key
     target.mkdir(parents=True, exist_ok=True)
+    temp.keeper.ensure(target / temp.FOLDER)
     return target
 
 
@@ -103,9 +109,14 @@ def list_entries(relpath: str = "") -> list[dict]:
     target = _resolve(relpath)
     if not target.is_dir():
         raise ValueError("not a directory")
-    entries = [_entry_for(e) for e in target.iterdir() if not e.name.startswith(".")]
+    expiries = temp.track(target) if temp.is_folder(target) else {}
+    entries = [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if not e.name.startswith(".")]
     entries.sort(key=lambda f: (not f["is_dir"], -f["modified"]))
     return entries
+
+
+def role_at(relpath: str) -> Optional[str]:
+    return _role_of(_resolve(relpath))
 
 
 def located(relpath: str) -> Path:
@@ -219,7 +230,9 @@ def rename_entry(relpath: str, new_name: str) -> bool:
     taken = _occupied(path.parent, shown)
     if taken is not None and taken != path:
         raise ValueError("already exists")
-    path.rename(path.with_name(shared_links.link_name(shown) if shared_links.is_link(path.name) else shown))
+    renamed = path.with_name(shared_links.link_name(shown) if shared_links.is_link(path.name) else shown)
+    path.rename(renamed)
+    temp.moved(path, renamed)
     return True
 
 
@@ -356,11 +369,13 @@ def delete_entry(relpath: str) -> bool:
         raise ValueError("cannot delete the shared root")
     if path.is_dir():
         shutil.rmtree(path)
-        return True
-    if path.is_file():
+    elif path.is_file():
         path.unlink()
-        return True
-    return False
+    else:
+        return False
+    if temp.item_of(path) == path:
+        temp.forget(path)
+    return True
 
 
 def archive_kind(name: str) -> Optional[str]:

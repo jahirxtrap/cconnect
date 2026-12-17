@@ -9,12 +9,14 @@ import FileText from "@lucide/svelte/icons/file-text";
 import FileType from "@lucide/svelte/icons/file-type";
 import FileVideoCamera from "@lucide/svelte/icons/file-video-camera";
 import Folder from "@lucide/svelte/icons/folder";
+import FolderClock from "@lucide/svelte/icons/folder-clock";
 import FolderClosed from "@lucide/svelte/icons/folder-closed";
 import FolderGit from "@lucide/svelte/icons/folder-git";
 import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
 import FolderUp from "@lucide/svelte/icons/folder-up";
 import Package from "@lucide/svelte/icons/package";
 import { fileKindOf, type FileKind } from "$lib/data/previewKind";
+import { TEMP_ROLE } from "$lib/services/sharedApi";
 import FolderDatabasesIcon from "./FolderDatabasesIcon.svelte";
 import FolderDevicesIcon from "./FolderDevicesIcon.svelte";
 import FolderGenerationsIcon from "./FolderGenerationsIcon.svelte";
@@ -72,7 +74,12 @@ export const projectIcon = (path: string, isDir: boolean, isRepo: boolean): Icon
   return path.split("/").pop() === GIT_DIR ? FolderGit : Folder;
 };
 
-const ROLE_ICONS: Record<string, IconSource> = { databases: FolderDatabasesIcon, devices: FolderDevicesIcon, generations: FolderGenerationsIcon };
+const ROLE_ICONS: Record<string, IconSource> = {
+  databases: FolderDatabasesIcon,
+  devices: FolderDevicesIcon,
+  generations: FolderGenerationsIcon,
+  [TEMP_ROLE]: FolderClock,
+};
 
 export const entryIcon = (
   path: string,

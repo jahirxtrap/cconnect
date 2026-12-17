@@ -1,5 +1,5 @@
 import { formatDecimal, formatSize, formatUnit } from "$lib/data/format";
-import { formatDateTime, formatMediaTime, MILLIS_PER_SECOND, parseIsoMillis } from "$lib/data/time";
+import { formatDateTime, formatMediaTime, formatZoned, MILLIS_PER_SECOND, parseIsoMillis } from "$lib/data/time";
 import { plural, t } from "$lib/i18n/index.svelte";
 import type { AudioStream, FileInfo, ImageInfo, MediaInfo, MediaTag, PdfInfo, VideoStream } from "$lib/services/fileInfo";
 import { line, section, type InfoSection } from "$lib/ui/infoSections";
@@ -50,6 +50,7 @@ const fileLines = (info: FileInfo) => [
   line("FILE_INFO_TYPE", info.mime),
   line("FILE_INFO_SIZE", info.size === null ? null : formatSize(info.size)),
   line("FILE_INFO_MODIFIED", info.modified === null ? null : formatDateTime(info.modified * MILLIS_PER_SECOND)),
+  line("EXPIRES_LABEL", info.expiresAt === null ? null : formatZoned(info.expiresAt * MILLIS_PER_SECOND)),
 ];
 
 const imageSections = (image: ImageInfo) => [
