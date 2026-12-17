@@ -29,7 +29,7 @@ AUTH_API_KEY = "api_key"
 AUTH_BASIC = "basic"
 AUTH_HEADER = "header"
 
-_MODEL_ALIASES = ("SONNET", "OPUS", "HAIKU")
+_MODEL_ALIASES = ("FABLE", "OPUS", "SONNET", "HAIKU")
 _REFUSED = "refused"
 
 _META_FILE = "account.json"

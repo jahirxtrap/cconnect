@@ -68,7 +68,7 @@
       if (notice?.shown) {
         renewing = false;
         menuOffered = !!frame.closest(SHARED_HOLDER);
-        frame.contentWindow?.postMessage({ [CHANNEL]: { menu: menuOffered } }, "*");
+        frame.contentWindow?.postMessage({ [CHANNEL]: { menu: menuOffered, links: true } }, "*");
       }
       const point = notice?.menu;
       const focused = document.activeElement === frame;

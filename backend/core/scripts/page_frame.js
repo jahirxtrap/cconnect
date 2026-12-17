@@ -4,6 +4,7 @@
   const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
   let wanted = [];
   let menu = false;
+  let links = false;
   const codeOf = (event) =>
     SYMBOLS[event.key] ??
     (/^[0-9]$/.test(event.key)
@@ -18,6 +19,7 @@
   const tell = (message) => parent.postMessage({ [CHANNEL]: message }, '*');
   const OUTSIDE = ['http:', 'https:', 'mailto:', 'tel:', 'cconnect:'];
   const outward = (href) => {
+    if (!links) return null;
     try {
       const url = new URL(href, location.href);
       return OUTSIDE.includes(url.protocol) && url.origin !== location.origin ? url.href : null;
@@ -67,6 +69,7 @@
     if (typeof message.zoom === 'number') document.documentElement.style.zoom = String(message.zoom);
     if (Array.isArray(message.keys)) wanted = message.keys;
     if (typeof message.menu === 'boolean') menu = message.menu;
+    if (typeof message.links === 'boolean') links = message.links;
   });
   addEventListener('contextmenu', (event) => {
     if (!menu || event.defaultPrevented) return;

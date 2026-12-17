@@ -94,12 +94,16 @@ def _reportable_errors(errors: Any) -> list[str]:
     ]
 
 
-def _model_offered(info: dict[str, Any], model: Optional[str], account: Optional[str]) -> bool:
-    base = cli_info.MODEL_VARIANT.sub("", model) if model else model
-    return any(
+def _model_to_run(info: dict[str, Any], model: Optional[str], account: Optional[str]) -> str:
+    """The wanted model, or the account's default when it names none or one the account does not offer."""
+    if not model:
+        return cli_info.DEFAULT_MODEL
+    base = cli_info.MODEL_VARIANT.sub("", model)
+    offered = any(
         cli_info.known_model(info, name) or cli_info.provider_model(name, account)
         for name in dict.fromkeys((model, base))
     )
+    return model if offered else cli_info.DEFAULT_MODEL
 
 
 def _clean_error_text(text: str | None) -> str:
@@ -948,12 +952,9 @@ async def terminal_launch(
     from services import accounts
 
     info = await cli_info.server_info(account=account)
-    if not _model_offered(info, model, account):
-        model = None
+    model = _model_to_run(info, model, account)
     effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
-    flags = ["--permission-mode", cli_permission_mode(permission_mode)]
-    if model and model != cli_info.DEFAULT_MODEL:
-        flags += ["--model", model]
+    flags = ["--permission-mode", cli_permission_mode(permission_mode), "--model", model]
     if effort_level:
         flags += ["--effort", effort_level]
     env = _cli_env(account, True, model)
@@ -1254,8 +1255,7 @@ async def run_prompt(
     )
 
     info = await cli_info.server_info(account=account)
-    if not _model_offered(info, model, account):
-        model = None
+    model = _model_to_run(info, model, account)
     effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
     extra_args = {}
     if resume and resume_at:
