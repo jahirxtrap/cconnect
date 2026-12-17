@@ -303,16 +303,20 @@ def _without_yolo(account: Optional[str]) -> str:
     return resolve_permission_mode(FALLBACK_PERMISSION_MODE, account) if mode == YOLO_MODE else mode
 
 
-def generation_of(token: str, client: tuple[str, int]) -> Optional[dict]:
-    """What a terminal chat's commands offer, asked by its CLI: its account, the others and YOLO."""
+async def generation_of(token: str, client: tuple[str, int], with_models: bool) -> Optional[dict]:
+    """What a terminal chat's commands offer, asked by its CLI: accounts, YOLO and models."""
     chat = _by_token(token)
     if chat is None or chat.agent is not None or not chat.from_cli(client):
         return None
+    model = chat.tuning.get("model")
+    listed = await cli_info.offered_models(chat.account) if with_models and accounts.provider_for(chat.account) else []
     return {
         "account": chat.account,
         "accounts": _signed_in(),
         "yolo": chat.tuning.get("permission_mode") == YOLO_MODE,
         "yolo_offered": YOLO_MODE in permission_modes(chat.account),
+        "model": accounts.model_for(chat.account, model or "") if model in (None, cli_info.DEFAULT_MODEL) else model,
+        "models": [{"id": entry["id"], "label": entry["label"]} for entry in listed],
     }
 
 

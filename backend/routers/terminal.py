@@ -108,8 +108,8 @@ def _client(request: Request) -> tuple[str, int]:
 
 
 @router.get(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.GENERATION_PATH}")
-async def chat_generation(token: str, request: Request):
-    info = chat_terminal.generation_of(token, _client(request))
+async def chat_generation(token: str, request: Request, models: bool = Query(False)):
+    info = await chat_terminal.generation_of(token, _client(request), models)
     return api_response(data=info) if info is not None else api_response(status=404)
 
 

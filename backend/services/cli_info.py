@@ -484,13 +484,27 @@ def _provider_model(entry: dict, info: dict[str, Any], levels: list[str], compac
     }
 
 
+def _offered(target: str) -> list[dict]:
+    from services import accounts, providers
+
+    return providers.offered(_provider_models.get(target) or [], accounts.model_for(target, ""))
+
+
+async def offered_models(account: Optional[str] = None) -> list[dict]:
+    """The provider models a chat of the account can pick, read once when nothing asked for them yet."""
+    target = _target(account)
+    if target not in _provider_models:
+        await provider_models(target)
+    return _offered(target)
+
+
 def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
     """The CLI's model lineup in the capabilities shape."""
     from services import accounts, providers
 
     resolved = _target(account)
     measured = _measured_compacts(resolved)
-    listed = providers.offered(_provider_models.get(resolved) or [], accounts.model_for(resolved, ""))
+    listed = _offered(resolved)
     if listed:
         levels, size = _cli_levels(info), accounts.compact_window(resolved)
         return [

@@ -20,11 +20,12 @@ type Turn = { question: string; answer: string; done: boolean }
 let turns: Turn[] = []
 
 type Account = { id: string; label: string }
-type Generation = { account: string; accounts: Account[]; yolo: boolean; yolo_offered: boolean }
+type Model = { id: string; label: string }
+type Generation = { account: string; accounts: Account[]; yolo: boolean; yolo_offered: boolean; model: string; models: Model[] }
 
-async function generation($: EngineInterface): Promise<Generation | null> {
+async function generation($: EngineInterface, withModels = false): Promise<Generation | null> {
   const url = await $.env.get('CCONNECT_GENERATION_URL')
-  const answer = url ? await $.http.fetch(url).catch(() => null) : null
+  const answer = url ? await $.http.fetch(withModels ? `${url}?models=true` : url).catch(() => null) : null
   return answer?.ok ? ((JSON.parse(answer.text) as { data?: Generation }).data ?? null) : null
 }
 
@@ -68,29 +69,48 @@ type Choice = { value: string; description: string }
 const ACCOUNT = 'account'
 const YOLO = 'yolo'
 const YOLO_STATES = ['on', 'off'] as const
+const MODEL = 'model'
+const MODEL_TITLE = 'Model'
+const MODEL_FILTER = 'filter'
+const SELECT_LIMIT = 64
 
-async function choicesOf($: EngineInterface, command: string): Promise<Choice[]> {
-  const info = await generation($)
+let choosing: { current: string; models: Model[] } | null = null
+let modelFilter = ''
+
+const modelText = (model: Model) => (model.label && model.label !== model.id ? `${model.label} · ${model.id}` : model.id)
+const matching = (models: Model[], wanted: string) => models.filter((model) => modelText(model).toLowerCase().includes(wanted.toLowerCase()))
+
+async function choicesOf($: EngineInterface, command: string, wanted: string): Promise<Choice[]> {
+  const info = await generation($, command === MODEL)
   if (!info) return []
   if (command === ACCOUNT) {
     return info.accounts
-      .filter((account) => account.id !== info.account)
+      .filter((account) => account.id !== info.account && account.label.toLowerCase().startsWith(wanted))
       .map((account) => ({ value: account.label, description: `Open this chat again on ${account.label}` }))
   }
   if (command === YOLO && info.yolo_offered) {
-    return YOLO_STATES.filter((state) => (state === 'on') !== info.yolo).map((state) => ({ value: state, description: `Open this chat again with YOLO ${state}` }))
+    return YOLO_STATES.filter((state) => (state === 'on') !== info.yolo && state.startsWith(wanted)).map((state) => ({ value: state, description: `Open this chat again with YOLO ${state}` }))
+  }
+  if (command === MODEL) {
+    return matching(info.models, wanted)
+      .filter((model) => model.id !== info.model)
+      .slice(0, SELECT_LIMIT)
+      .map((model) => ({ value: model.id, description: model.label }))
   }
   return []
 }
 
 async function suggested($: EngineInterface, text: string, token: string, start: number) {
   const head = text.slice(0, start).trim()
-  const command = [ACCOUNT, YOLO].find((name) => head === `/${name}`)
+  const command = [ACCOUNT, YOLO, MODEL].find((name) => head === `/${name}`)
   if (!command) return []
-  const wanted = token.toLowerCase()
-  return (await choicesOf($, command))
-    .filter((choice) => choice.value.toLowerCase().startsWith(wanted))
-    .map((choice) => ({ text: choice.value, description: choice.description }))
+  return (await choicesOf($, command, token.toLowerCase())).map((choice) => ({ text: choice.value, description: choice.description }))
+}
+
+async function pickModel($: EngineInterface, id: string): Promise<void> {
+  choosing = null
+  await $.ui.close({ id: MODEL })
+  await $.command.run({ command: MODEL, args: id })
 }
 
 const labelOf = (info: Generation) => info.accounts.find((account) => account.id === info.account)?.label ?? info.account
@@ -229,6 +249,62 @@ export const register: Register = (on) => {
     const yolo = asked === 'on' ? true : asked === 'off' ? false : !info.yolo
     if (yolo === info.yolo) return { text: `YOLO is already ${yolo ? 'on' : 'off'}` }
     return retune($, { yolo }, `Opening this chat again with YOLO ${yolo ? 'on' : 'off'}…`)
+  })
+
+  on('command.run', { command: MODEL }, async ($, e, next) => {
+    const info = await generation($, true)
+    if (!info?.models.length) return next(e)
+    const wanted = e.args.trim()
+    if (wanted) {
+      const found = info.models.find((model) => [model.id, model.label].some((name) => name.toLowerCase() === wanted.toLowerCase()))
+      return next(found ? { ...e, args: found.id } : e)
+    }
+    choosing = { current: info.model, models: info.models }
+    modelFilter = ''
+    await $.ui.open({ id: MODEL, title: MODEL_TITLE, focus: true, closeOnEscape: true })
+    return { text: `Models of ${labelOf(info)} · esc to close`, isTextDisplayOnly: true }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: MODEL }, ($, e) => {
+    const { Box, Input, Select, Text } = $.ui.resolve(e)
+    if (!choosing) return Box({})
+    const found = matching(choosing.models, modelFilter)
+    const shown = found.slice(0, SELECT_LIMIT)
+    const filtered = choosing.models.length > SELECT_LIMIT
+    return Box({
+      flexDirection: 'column',
+      children: [
+        ...(filtered
+          ? [
+              Input({
+                key: MODEL_FILTER,
+                placeholder: `Filter ${choosing.models.length} models`,
+                submitLabel: 'pick',
+                autoFocus: true,
+                value: modelFilter,
+                onInput: (value) => {
+                  modelFilter = value
+                  $.ui.invalidate('ui.render')
+                },
+                onSubmit: () => {
+                  const first = shown[0]
+                  if (first) void pickModel($, first.id)
+                },
+              }),
+            ]
+          : []),
+        shown.length
+          ? Select({
+              key: MODEL,
+              options: shown.map((model) => ({ value: model.id, label: modelText(model) })),
+              value: shown.some((model) => model.id === choosing?.current) ? choosing.current : undefined,
+              ...(filtered ? {} : { autoFocus: true as const }),
+              onSelect: (value) => void pickModel($, value),
+            })
+          : Text({ dimColor: true, children: ['No model matches'] }),
+        ...(found.length > shown.length ? [Text({ dimColor: true, children: [`${shown.length} of ${found.length} · type to narrow`] })] : []),
+      ],
+    })
   })
 
   on('prompt.autocomplete', async ($, e, next) => {
