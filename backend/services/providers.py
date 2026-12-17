@@ -27,16 +27,17 @@ PRESETS = (
     {"id": "ollama", "label": "Ollama", "base_url": DEFAULT_BASE_URL, "pin_model": True, "default_scope": "light"},
 )
 
-_FILE_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"]
+_CODING_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Bash"]
 
 HOSTED_TOOLS = ["WebSearch", "WebFetch"]
+ORCHESTRATION_TOOLS = ["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents"]
 TOOL_SEARCH = "ToolSearch"
 
 CONTEXT_SCOPES = (
-    {"id": "full", "preset": True, "guides": True, "instructions": True, "project_files": True, "memory": True, "servers": True, "cconnect": True, "tools": True, "search": True, "hosted": True},
-    {"id": "standard", "preset": True, "guides": True, "instructions": True, "project_files": True, "memory": True, "servers": True, "cconnect": True, "tools": True, "search": True, "hosted": False},
-    {"id": "light", "preset": False, "guides": True, "instructions": True, "project_files": False, "memory": False, "servers": True, "cconnect": False, "tools": _FILE_TOOLS, "search": True, "hosted": False},
-    {"id": "minimal", "preset": False, "guides": False, "instructions": False, "project_files": False, "memory": False, "servers": False, "cconnect": False, "tools": False, "search": False, "hosted": False},
+    {"id": "full", "preset": True, "guides": True, "instructions": True, "project_files": True, "memory": True, "servers": True, "cconnect": True, "tools": True, "search": True, "hosted": True, "orchestration": True},
+    {"id": "standard", "preset": True, "guides": True, "instructions": True, "project_files": True, "memory": True, "servers": True, "cconnect": True, "tools": True, "search": True, "hosted": False, "orchestration": False},
+    {"id": "light", "preset": False, "guides": True, "instructions": True, "project_files": False, "memory": False, "servers": True, "cconnect": False, "tools": _CODING_TOOLS, "search": True, "hosted": False, "orchestration": False},
+    {"id": "minimal", "preset": False, "guides": False, "instructions": False, "project_files": False, "memory": False, "servers": False, "cconnect": False, "tools": False, "search": False, "hosted": False, "orchestration": False},
 )
 
 AGENT_SCOPE = {"guides": True, "instructions": False, "project_files": False, "cconnect": False}

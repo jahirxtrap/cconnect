@@ -19,6 +19,7 @@ from core.config import SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from mcps import build_cconnect_server, files_only, needs_key, standalone, tool_guides
 from mcps import databases as database_tools
 from mcps.media import block_types, single_media
+from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
 from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
@@ -27,6 +28,7 @@ from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSIO
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _MCP_PREFIX = "mcp__"
 _SHARE_RULE = f"{_MCP_PREFIX}cconnect__{SHARE_TOOL}"
+_LEAN_TOOLS = {"exclude": (RELOAD.name,), "eager": (SHARE_TOOL, HISTORY.name)}
 
 _MAX_CLI_MESSAGE_BYTES = 32 * 1024 * 1024
 _RESTARTING_CLI_SETTINGS = ("output_style", "instruction_files", "todo_tools", "code_mode")
@@ -229,7 +231,7 @@ def _cli_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any
     from services import accounts
 
     scope = accounts.context_scope(account)
-    deny = [] if scope["hosted"] else list(providers.HOSTED_TOOLS)
+    deny = [*([] if scope["hosted"] else providers.HOSTED_TOOLS), *([] if scope["orchestration"] else providers.ORCHESTRATION_TOOLS)]
     overrides: dict[str, Any] = {"permissions": {"deny": deny}}
     if not scope["memory"]:
         overrides["autoMemoryEnabled"] = False
@@ -1307,7 +1309,7 @@ async def run_prompt(
                 "capabilities": list(capabilities or ()),
                 "locale": locale,
             },
-            only=None if scope["cconnect"] else [SHARE_TOOL],
+            **({} if scope["cconnect"] else _LEAN_TOOLS),
         )}
     tools = scope["tools"]
     if tools is not True:

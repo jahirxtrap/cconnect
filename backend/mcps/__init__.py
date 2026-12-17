@@ -177,6 +177,7 @@ def build_cconnect_server(
     context: Optional[dict] = None,
     exclude: Iterable[str] = (),
     only: Optional[Iterable[str]] = None,
+    eager: Optional[Iterable[str]] = None,
 ) -> Any:
     from claude_agent_sdk import create_sdk_mcp_server
 
@@ -189,5 +190,6 @@ def build_cconnect_server(
     ]
     definitions = _definitions()
     config = create_sdk_mcp_server(name=SERVER, version="1.0.0", tools=[tool for _module, tool in collected])
-    _load_up_front(config["instance"], {_tool_name(tool) for _module, tool in collected if _declared(tool, definitions, "eager")})
+    declared = {_tool_name(tool) for _module, tool in collected if _declared(tool, definitions, "eager")}
+    _load_up_front(config["instance"], declared if eager is None else set(eager))
     return config
