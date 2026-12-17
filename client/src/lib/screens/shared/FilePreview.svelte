@@ -233,7 +233,7 @@
   );
 
   const mention = $derived(
-    relative === null || panes.focusedChat.image
+    relative === null || panes.focusedChat.media
       ? null
       : () => void sharedApi.absolutePaths([relative]).then((paths) => paths && mentionInChat(paths[0])),
   );

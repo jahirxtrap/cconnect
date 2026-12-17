@@ -31,7 +31,7 @@ const GROUPED: GapRole[] = [
   "waiting",
 ];
 
-const ROW_ALIKE: Partial<Record<GapRole, GapRole>> = { notice: "tool", hook: "tool", images: "assistant" };
+const ROW_ALIKE: Partial<Record<GapRole, GapRole>> = { notice: "tool", hook: "tool", media: "assistant" };
 
 const isNotice = (role: GapRole | null): boolean => role !== null && NOTICE.includes(role);
 

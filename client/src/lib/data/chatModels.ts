@@ -17,7 +17,7 @@ export type Role =
   | "interaction"
   | "file_change"
   | "shared"
-  | "images"
+  | "media"
   | "compact"
   | "system"
   | "api_error"
@@ -273,28 +273,42 @@ export type Resume = (typeof RESUMES)[number];
 export const resumeOf = (value: unknown): Resume | null =>
   RESUMES.find((resume) => resume === value) ?? null;
 
-export interface ImageChoice {
+export const MEDIA_KINDS = ["image", "video", "audio"] as const;
+
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+
+export const mediaKindOf = (value: unknown): MediaKind | null => MEDIA_KINDS.find((kind) => kind === value) ?? null;
+
+export interface MediaChoice {
+  kind: MediaKind;
   model: string;
-  size: string;
-  count: number;
+  options: Record<string, string>;
 }
 
-export const sameImage = (one: ImageChoice | null, other: ImageChoice | null): boolean =>
-  one?.model === other?.model && one?.size === other?.size && one?.count === other?.count;
+const sameOptions = (one: Record<string, string>, other: Record<string, string>): boolean =>
+  Object.keys({ ...one, ...other }).every((key) => one[key] === other[key]);
 
-export interface Drawing {
+export const sameMedia = (one: MediaChoice | null, other: MediaChoice | null): boolean =>
+  one === other || (!!one && !!other && one.kind === other.kind && one.model === other.model && sameOptions(one.options, other.options));
+
+export const mediaOptionsOf = (value: unknown): Record<string, string> =>
+  value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, String(item)])) : {};
+
+export interface Generated {
+  kind: MediaKind;
   prompt: string;
   model: string;
-  size: string;
+  options: Record<string, string>;
   pending: number;
   files: string[];
   cost: number | null;
 }
 
-export const drawingOf = (raw: Wire): Drawing => ({
+export const generatedOf = (raw: Wire): Generated => ({
+  kind: mediaKindOf(raw.kind) ?? "image",
   prompt: text(raw, "prompt") ?? "",
   model: text(raw, "model") ?? "",
-  size: text(raw, "size") ?? "",
+  options: mediaOptionsOf(raw.options),
   pending: number(raw, "pending") ?? 0,
   files: Array.isArray(raw.files) ? raw.files.map(String) : [],
   cost: number(raw, "cost"),
@@ -313,7 +327,7 @@ export interface ChatMessage {
   diffLines: DiffLine[] | null;
   notebookCell: NotebookCell | null;
   files: SharedFile[] | null;
-  drawing: Drawing | null;
+  generated: Generated | null;
   query: QueryCall | null;
   statements: QueryStatement[] | null;
   compact: CompactData | null;
@@ -582,7 +596,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   diffLines: null,
   notebookCell: null,
   files: null,
-  drawing: null,
+  generated: null,
   query: null,
   statements: null,
   compact: null,

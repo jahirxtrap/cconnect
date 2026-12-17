@@ -46,7 +46,7 @@
   import ProgramBlock from "./ProgramBlock.svelte";
   import Collapsible from "./Collapsible.svelte";
   import CompactBlock from "./CompactBlock.svelte";
-  import GeneratedImages from "./GeneratedImages.svelte";
+  import GeneratedMedia from "./GeneratedMedia.svelte";
   import SharedBlock from "./SharedBlock.svelte";
   import FileChangeBlock from "./FileChangeBlock.svelte";
   import InteractionBlock from "./InteractionBlock.svelte";
@@ -502,14 +502,14 @@
     {:else}
       {@render fileChangeRow(props)}
     {/if}
-  {:else if message.role === "images" && message.drawing}
-    <GeneratedImages
-      drawing={message.drawing}
+  {:else if message.role === "media" && message.generated}
+    <GeneratedMedia
+      generated={message.generated}
       startedAt={message.timestamp}
       onOpen={(url, filename, gallery) => onSharedLink?.(url, filename, gallery)}
       onMenu={onSharedMenu}
     />
-    {#if timestamps && message.timestamp !== null && settings.showTimestamps && !message.drawing.pending}
+    {#if timestamps && message.timestamp !== null && settings.showTimestamps && !message.generated.pending}
       <p class="px-(--page-inset) pt-1 text-caption text-faint select-none">{formatClock(message.timestamp)}</p>
     {/if}
   {:else if message.role === "shared"}

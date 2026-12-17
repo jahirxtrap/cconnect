@@ -35,11 +35,14 @@ on your screen, whole or the part you drag over; Android and the browser ask eac
 time. Sharing text, a link or files from another Android app puts them in the
 chat, or in the Companion while its bubble is on.
 
-**Images** come from the model menu: with the image models of a provider
-account such as NanoGPT, describe a picture and pick its size, how many and,
-when the model takes one, an attached picture to start from. Each model shows
-its price per image, and the pictures land in the project's `generated-images`
-folder.
+**Images, videos and audio** come from the model menu: with the models of a
+provider account that make them, describe a picture, a clip or the music, or
+write what a voice should say, and pick the options the model offers, such as
+the size and how many pictures, the length and resolution of a video or the
+voice. An image model shows its price per picture and can take an attached
+picture to start from. What they make lands in the project's `generations`
+folder, under `images`, `videos` or `audio`. Videos come from providers with the
+standard video API, such as OpenRouter.
 
 **Rewind** takes a conversation back to an earlier point. Pick the moment,
 preview what would change on disk, and roll back the conversation alone or code

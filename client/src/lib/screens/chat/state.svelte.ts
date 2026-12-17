@@ -12,6 +12,7 @@ import {
   holdsTool,
   isPending,
   message as newMessage,
+  sameMedia,
   VALUE_SEPARATOR,
   WAITING_STATUS,
   withoutRows,
@@ -21,9 +22,8 @@ import {
   type ComponentType,
   type ConnectionState,
   type CurrentSession,
-  sameImage,
-  type Drawing,
-  type ImageChoice,
+  type Generated,
+  type MediaChoice,
   type InteractionData,
   type InteractionOption,
   type InteractionRequest,
@@ -281,10 +281,10 @@ export interface ChatOverrides {
   account: string;
   permissionMode: string;
   streaming: boolean | null;
-  image: ImageChoice | null;
+  media: MediaChoice | null;
 }
 
-type SyncedField = "image" | "model" | "effort" | "ultracode" | "account" | "permissionMode";
+type SyncedField = "media" | "model" | "effort" | "ultracode" | "account" | "permissionMode";
 
 export interface ChatLink {
   sessionId: string;
@@ -423,7 +423,7 @@ export class ChatState {
 
   queue = $state<QueuedMessage[]>([]);
   #frozen = $state<(HeldView & { messages: ChatMessage[] }) | null>(null);
-  image = $state<ImageChoice | null>(null);
+  media = $state<MediaChoice | null>(null);
   attachments = $state<Attachment[]>([]);
   elements = $state<ComposerElement[]>([]);
   replyTo = $state<ReplyTarget | null>(null);
@@ -620,8 +620,10 @@ export class ChatState {
   readonly modelName = $derived(optionLabel(this.capabilities?.models, this.effectiveModel));
   readonly effectiveEffort = $derived(this.effortOverride || this.effort);
   readonly effectiveUltracode = $derived(this.ultracodeOverride ?? this.ultracode);
-  readonly imageModel = $derived(this.capabilities?.imageModels.find((item) => item.id === this.image?.model) ?? null);
-  readonly takesAttachments = $derived(!this.image || !!this.imageModel?.reference);
+  readonly mediaModel = $derived(
+    this.media ? (this.capabilities?.mediaModels[this.media.kind].find((item) => item.id === this.media?.model) ?? null) : null,
+  );
+  readonly takesAttachments = $derived(!this.media || !!this.mediaModel?.reference);
   readonly started = $derived(this.sessionId !== null || this.messages.length > 0);
   readonly effectiveAccount = $derived(this.accountOverride || this.account);
   readonly effectivePermissionMode = $derived(this.permissionOverride || this.permissionMode);
@@ -789,7 +791,7 @@ export class ChatState {
     if (next.account !== this.accountOverride) this.setAccount(next.account);
     if (next.permissionMode !== this.permissionOverride) this.setPermissionMode(next.permissionMode);
     if (next.streaming !== this.streamingOverride) this.#storeStreaming(next.streaming);
-    if (!this.started && !sameImage(next.image, this.image)) this.setImage(next.image);
+    if (!this.started && !sameMedia(next.media, this.media)) this.setMedia(next.media);
   }
 
   #connect() {
@@ -823,7 +825,7 @@ export class ChatState {
     this.ultracodeOverride = overrides?.ultracode ?? profile?.ultracode ?? null;
     this.permissionOverride = overrides?.permissionMode ?? profile?.permissionMode ?? "";
     this.streamingOverride = overrides?.streaming ?? profile?.streaming ?? null;
-    this.image = overrides?.image ?? null;
+    this.media = overrides?.media ?? null;
   }
 
   defaultProjectKey(projects: ProjectInfo[] = this.list?.projects ?? []): string | null {
@@ -1836,7 +1838,8 @@ export class ChatState {
   }
 
   #dropStaleOverrides(capabilities: Capabilities) {
-    if (this.image && !this.started && !capabilities.imageModels.some((item) => item.id === this.image?.model)) this.setImage(null);
+    const media = this.media;
+    if (media && !this.started && !capabilities.mediaModels[media.kind].some((item) => item.id === media.model)) this.setMedia(null);
     const staleModel = !!this.modelOverride && !capabilities.models.some((item) => item.id === this.modelOverride);
     const model = staleModel ? capabilities.defaults.model : this.modelOverride || capabilities.defaults.model;
     const stale = {
@@ -1878,15 +1881,15 @@ export class ChatState {
     this.#pushGeneration({ model: model || this.model });
   }
 
-  setImage(choice: ImageChoice | null) {
-    this.#storeImage(choice);
-    this.#pushGeneration(choice ? { image: choice } : { image: null, model: this.effectiveModel });
+  setMedia(choice: MediaChoice | null) {
+    this.#storeMedia(choice);
+    this.#pushGeneration(choice ? { media: choice } : { media: null, model: this.effectiveModel });
     if (!this.takesAttachments) this.attachments = [];
   }
 
-  #storeImage(choice: ImageChoice | null) {
-    this.onOverrides?.({ image: choice });
-    this.image = choice;
+  #storeMedia(choice: MediaChoice | null) {
+    this.onOverrides?.({ media: choice });
+    this.media = choice;
   }
 
   async answerLoweredCompact(window: number | null) {
@@ -1930,9 +1933,9 @@ export class ChatState {
     if (!this.agent && account && account !== this.effectiveAccount) this.#storeAccount(account);
   }
 
-  adoptGeneration({ account, model, effort, ultracode, permissionMode, image }: Generation) {
+  adoptGeneration({ account, model, effort, ultracode, permissionMode, media }: Generation) {
     if (this.agent) return;
-    if ((image || this.sessionId !== null) && !sameImage(image, this.image) && !this.#unsent.has("image")) this.#storeImage(image);
+    if ((media || this.sessionId !== null) && !sameMedia(media, this.media) && !this.#unsent.has("media")) this.#storeMedia(media);
     const kept = (field: SyncedField, value: string | null, current: string): value is string =>
       !!value && value !== current && !this.#unsent.has(field);
     const adopted: Partial<ChatOverrides> = {};
@@ -1958,7 +1961,7 @@ export class ChatState {
       ...(fields.has("effort") ? { effort: this.effectiveEffort } : {}),
       ...(fields.has("ultracode") ? { ultracode: this.effectiveUltracode } : {}),
       ...(fields.has("account") ? { account: this.effectiveAccount } : {}),
-      ...(fields.has("image") ? { image: this.image } : {}),
+      ...(fields.has("media") ? { media: this.media } : {}),
     };
     if (Object.keys(patch).length) this.#socket.sendSetGeneration(patch);
     if (fields.has("permissionMode")) this.#socket.sendSetPermissionMode(this.permissionOverride);
@@ -2291,7 +2294,7 @@ export class ChatState {
       this.#socket.sendSetGeneration(patch);
       return;
     }
-    for (const field of ["image", "model", "effort", "ultracode", "account"] as const) if (field in patch) this.#unsent.add(field);
+    for (const field of ["media", "model", "effort", "ultracode", "account"] as const) if (field in patch) this.#unsent.add(field);
   }
 
   async refreshServerInfo() {
@@ -2371,7 +2374,7 @@ export class ChatState {
       agent: this.agent,
       locale: i18n.resolved,
       terminal: settings.chatOpenMode === "terminal",
-      image: resume ? null : this.image,
+      media: resume ? null : this.media,
     });
   }
 
@@ -2638,12 +2641,12 @@ export class ChatState {
     return `${baseUrlOf(this.environment)}/sessions/${sessionId}/${path}?project=${encodeURIComponent(projectKey ?? "")}${trashed}`;
   }
 
-  drawingWith(path: string): Drawing | null {
-    return this.messages.find((item) => item.drawing?.files.includes(path))?.drawing ?? null;
+  generatedWith(path: string): Generated | null {
+    return this.messages.find((item) => item.generated?.files.includes(path))?.generated ?? null;
   }
 
   #dropFrames() {
-    if (this.messages.some((item) => item.drawing?.pending)) this.messages = this.messages.filter((item) => !item.drawing?.pending);
+    if (this.messages.some((item) => item.generated?.pending)) this.messages = this.messages.filter((item) => !item.generated?.pending);
   }
 
   redraw() {
@@ -2683,7 +2686,7 @@ export class ChatState {
         diffLines: item.diffLines,
         notebookCell: item.notebookCell,
         files: item.files,
-        drawing: item.drawing,
+        generated: item.generated,
         query: item.query,
         statements: item.statements,
         compact: item.compact,
@@ -3384,14 +3387,14 @@ export class ChatState {
         this.#breakStream();
         this.#append(this.#fromEvent("shared", { toolUseId: event.id, files: event.files }));
         break;
-      case "images": {
+      case "media": {
         this.#breakStream();
-        const { drawing } = event;
-        const row = this.messages.find((item) => item.role === "images" && item.toolUseId === event.id);
-        if (row) this.messages = this.messages.map((item) => (item === row ? { ...item, drawing } : item));
-        else this.#append(this.#fromEvent("images", { toolUseId: event.id, drawing }));
-        if (!event.replay && this.takesAttachments && drawing.files.length === 1) {
-          this.addSharedAttachments(drawing.files.map((path) => ({ path, name: fileNameOf(path) })));
+        const { generated } = event;
+        const row = this.messages.find((item) => item.role === "media" && item.toolUseId === event.id);
+        if (row) this.messages = this.messages.map((item) => (item === row ? { ...item, generated } : item));
+        else this.#append(this.#fromEvent("media", { toolUseId: event.id, generated }));
+        if (!event.replay && generated.kind === "image" && this.takesAttachments && generated.files.length === 1) {
+          this.addSharedAttachments(generated.files.map((path) => ({ path, name: fileNameOf(path) })));
         }
         break;
       }

@@ -5,9 +5,11 @@
   import type { GalleryFile } from "$lib/data/chatModels";
   import { formatMediaTime } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
+  import type { Waiting } from "$lib/markdown/cconnectBlock";
   import CardPanel from "./CardPanel.svelte";
+  import CenteredProgress from "./CenteredProgress.svelte";
   import ListRow from "./ListRow.svelte";
-  import { MEDIA_FRAME_CLASS } from "./mediaFrame";
+  import { AUDIO_BAR_CLASS, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
@@ -21,9 +23,13 @@
   interface Props {
     tracks: Track[];
     onOpen: (url: string, filename: string, gallery?: GalleryFile[]) => void;
+    waiting?: Waiting;
   }
 
-  const { tracks, onOpen }: Props = $props();
+  const { tracks, onOpen, waiting }: Props = $props();
+
+  const SPINNER = 20;
+  const SPINNER_STROKE = 2.5;
 
   let index = $state(0);
   let autoplay = $state(false);
@@ -60,7 +66,7 @@
   };
 </script>
 
-<div data-shared={listed ? undefined : current.url} class="contents">
+<div data-shared={listed || waiting ? undefined : current.url} class="contents">
 <CardPanel dense class="w-full gap-1 {MEDIA_FRAME_CLASS}">
   <div class="flex min-w-0 items-center pl-3">
     {#if listed}
@@ -68,9 +74,11 @@
     {:else}
       <span class="min-w-0 flex-1 truncate text-body-md">{titleOf(current)}</span>
     {/if}
-    <TooltipIconButton label={t("EXPAND")} onclick={expand}>
-      <Maximize2 />
-    </TooltipIconButton>
+    <span class={waiting ? "invisible contents" : "contents"}>
+      <TooltipIconButton label={t("EXPAND")} onclick={expand}>
+        <Maximize2 />
+      </TooltipIconButton>
+    </span>
   </div>
   {#if listed}
     <div class="flex flex-col">
@@ -99,16 +107,25 @@
       {/each}
     </div>
   {/if}
-  {#key current.url}
-    <MediaPlayer
-      bind:this={player}
-      bind:paused
-      url={current.url}
-      kind="audio"
-      duration={current.duration}
-      {autoplay}
-      onended={advance}
-    />
-  {/key}
+  {#if waiting}
+    <div role="status" aria-label={waiting.text} class={AUDIO_BAR_CLASS}>
+      <span class="flex size-8 shrink-0 items-center justify-center">
+        <CenteredProgress size={SPINNER} stroke={SPINNER_STROKE} />
+      </span>
+      <span class="{MEDIA_TIME_CLASS} text-on-surface-variant">{waiting.elapsed || ""}</span>
+    </div>
+  {:else}
+    {#key current.url}
+      <MediaPlayer
+        bind:this={player}
+        bind:paused
+        url={current.url}
+        kind="audio"
+        duration={current.duration}
+        {autoplay}
+        onended={advance}
+      />
+    {/key}
+  {/if}
 </CardPanel>
 </div>

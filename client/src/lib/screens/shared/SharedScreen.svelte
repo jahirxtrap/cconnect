@@ -623,7 +623,7 @@
     offer("copy", () => startTransfer("copy", items));
     offer("compress", () => (compressing = items));
     offer("attach", () => attachEntries(items), filesOf(items).length > 0 && panes.focusedChat.takesAttachments);
-    offer("mention", () => mentionEntries(items), filesOf(items).length > 0 && !panes.focusedChat.image);
+    offer("mention", () => mentionEntries(items), filesOf(items).length > 0 && !panes.focusedChat.media);
     offer("copyPath", () => copyPathsOf(items));
     offer("delete", () => (deleting = items));
     return actions;

@@ -35,7 +35,7 @@ from services import (
     cli_info,
     cli_settings,
     files,
-    image_chats,
+    media_chats,
     live_sessions,
     mcp_lazy,
     persistent_sessions,
@@ -547,8 +547,8 @@ async def open_chat(
     if not program:
         raise ValueError("Claude Code is not installed")
     folder_of_chat = (sessions.find_session_cwd(session) if session else None) or cwd
-    if session and image_chats.choice_of(sessions.project_key_for(folder_of_chat), session):
-        raise ValueError("this chat makes images and opens only in the app")
+    if session and media_chats.choice_of(sessions.project_key_for(folder_of_chat), session):
+        raise ValueError("this chat makes media and opens only in the app")
     _check_free(session, None, take)
     await _released_from_app(session, None)
     session_id = session or str(uuid.uuid4())

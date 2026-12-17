@@ -1,3 +1,4 @@
+import { MEDIA_KINDS, type MediaKind } from "$lib/data/chatModels";
 import { CLIENT_CAPABILITIES } from "$lib/data/clientCapabilities";
 import { SEPARATOR } from "$lib/data/format";
 import { http, type HttpClient } from "./http";
@@ -54,9 +55,13 @@ export interface ModelOption {
   autoMode: boolean;
 }
 
-export interface ImageModelOption extends LabeledOption {
-  sizes: string[];
-  count: number;
+export interface MediaOption {
+  name: string;
+  values: string[];
+}
+
+export interface MediaModelOption extends LabeledOption {
+  options: MediaOption[];
   reference: boolean;
   price: number | null;
   prices: Record<string, number>;
@@ -72,7 +77,7 @@ export interface CapabilitiesDefaults {
 export interface Capabilities extends VersionInfo {
   permissionModes: LabeledOption[];
   models: ModelOption[];
-  imageModels: ImageModelOption[];
+  mediaModels: Record<MediaKind, MediaModelOption[]>;
   subagentEfforts: string[];
   requestLimit: number | null;
   packSchema: number | null;
@@ -141,7 +146,7 @@ export interface CommandWire {
 interface CapabilitiesWire extends VersionWire {
   permission_modes?: Array<{ id?: string; label?: string }>;
   models?: ModelWire[];
-  image_models?: ImageModelOption[];
+  media_models?: Partial<Record<MediaKind, MediaModelOption[]>>;
   subagent_efforts?: string[];
   request_limit?: number;
   pack_schema?: number;
@@ -270,7 +275,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
           fastMode: model.fast_mode === true,
           autoMode: model.auto_mode === true,
         })),
-      imageModels: data.image_models ?? [],
+      mediaModels: Object.fromEntries(MEDIA_KINDS.map((kind) => [kind, data.media_models?.[kind] ?? []])) as Record<MediaKind, MediaModelOption[]>,
       subagentEfforts: data.subagent_efforts ?? [],
       requestLimit: data.request_limit ?? null,
       packSchema: data.pack_schema ?? null,

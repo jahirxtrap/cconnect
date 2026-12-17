@@ -13,7 +13,7 @@
   import { agentUp } from "$lib/data/agentModels";
   import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, joined } from "$lib/data/format";
-  import { drawingSections } from "$lib/data/imageModels";
+  import { generatedSections, KIND_PROMPTS } from "$lib/data/mediaModels";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { FORKING_ACTIVITY, isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
@@ -267,12 +267,12 @@
 
   const sharedPreview = (url: string, name: string): PreviewRequest => {
     const relative = relativeFromUrl(url);
-    const drawing = relative && chat.drawingWith(relative);
+    const generated = relative && chat.generatedWith(relative);
     return {
       url,
       name,
       onDelete: relative ? () => void chat.shared.remove(relative) : null,
-      facts: drawing ? drawingSections(drawing) : [],
+      facts: generated ? generatedSections(generated) : [],
     };
   };
 
@@ -282,7 +282,7 @@
     return sharedLinkActions({
       preview: sharedPreview(target.url, target.filename),
       attach: chat.takesAttachments ? (relative) => chat.addSharedAttachments([{ path: relative, name: target.filename }]) : null,
-      mention: chat.image ? null : (path) => mentionIn(chat, path),
+      mention: chat.media ? null : (path) => mentionIn(chat, path),
     });
   });
 
@@ -309,9 +309,9 @@
       chat.link === "connecting" ||
       (chat.agent
         ? chat.agentState?.status !== "ready"
-        : !chat.capabilitiesReady || chat.switchingAccount || !(chat.image || chat.capabilities?.models.length)),
+        : !chat.capabilitiesReady || chat.switchingAccount || !(chat.media || chat.capabilities?.models.length)),
   );
-  const actionsEnabled = $derived(chat.image ? chat.takesAttachments : !chat.agent || !blocked);
+  const actionsEnabled = $derived(chat.media ? chat.takesAttachments : !chat.agent || !blocked);
   const pane = paneRole() ?? "center";
 
   let forkingReply = $state<ChatMessage | null>(null);
@@ -341,7 +341,7 @@
   };
 
   const replyCommands = $derived(
-    chat.agent || chat.image || chat.viewOnly || chat.sessionId === null
+    chat.agent || chat.media || chat.viewOnly || chat.sessionId === null
       ? null
       : { fork: (reply: ChatMessage) => (forkingReply = reply), reply: (id: string, part: string | null) => chat.replyToMessage(id, part) },
   );
@@ -362,7 +362,7 @@
 
   const resumeTurn = $derived(
     idle && !blocked && !chat.viewOnly
-      ? (resume: Resume) => (chat.image ? chat.redraw() : chat.submitText(t(RESUME_LOOK[resume].prompt)))
+      ? (resume: Resume) => (chat.media ? chat.redraw() : chat.submitText(t(RESUME_LOOK[resume].prompt)))
       : null,
   );
   const chatsWindow = $derived(
@@ -373,7 +373,7 @@
   const canAttach = $derived(!chat.sideOpen && actionsEnabled);
 
   const availableCommands = $derived.by(() => {
-    if (chat.image) return [];
+    if (chat.media) return [];
     if (chat.agent) return chat.connected ? chat.commands : [];
     const all = chat.commands;
     if (chat.sideOpen || !chat.connected) return [];
@@ -589,7 +589,7 @@
         <Trash />
       </TooltipIconButton>
     {:else}
-      {#if !chat.agent && !chat.image && chat.sessionId !== null && idle && !running}
+      {#if !chat.agent && !chat.media && chat.sessionId !== null && idle && !running}
         <TooltipIconButton
           label={t("REWIND")}
           onclick={() => {
@@ -787,9 +787,9 @@
         completions={chat.sideOpen ? null : completions}
         decorations={chat.sideOpen ? [] : decorations}
         {focused}
-        blocked={blocked || (!!chat.image && !chat.draft.trim())}
+        blocked={blocked || (!!chat.media && !chat.draft.trim())}
         {actionsEnabled}
-        placeholder={chat.image ? t("IMAGE_DESCRIBE") : undefined}
+        placeholder={chat.media ? t(KIND_PROMPTS[chat.media.kind]) : undefined}
         streaming={chat.sideOpen ? chat.sideStreaming : busy}
         draft={chat.sideOpen ? chat.sideDraft : chat.draft}
         onDraft={(value) => (chat.sideOpen ? (chat.sideDraft = value) : (chat.draft = value))}
@@ -800,16 +800,16 @@
         queue={chat.sideOpen ? [] : chat.visibleQueue}
         onOpenQueued={(item) => (queuedId = item.id)}
         commands={availableCommands}
-        agents={chat.sideOpen || chat.agent || chat.image ? [] : subagents}
-        onMention={chat.sideOpen || chat.agent || chat.image ? null : loadSubagents}
+        agents={chat.sideOpen || chat.agent || chat.media ? [] : subagents}
+        onMention={chat.sideOpen || chat.agent || chat.media ? null : loadSubagents}
         pendingInput={chat.pendingInput}
         onConsumePending={() => chat.consumePendingInput()}
-        onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.image ? void chat.sendPrompt(text) : chat.submit(text))}
+        onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.media ? void chat.sendPrompt(text) : chat.submit(text))}
         history={() => chat.userHistory()}
         onCommand={(command) =>
           command.requireConfirmation ? (confirmCommand = command) : chat.runCommand(command)}
         onInterrupt={() => (chat.sideOpen ? chat.stopSide() : chat.interrupt())}
-        shellAvailable={!chat.sideOpen && !chat.image && chat.shellAvailable}
+        shellAvailable={!chat.sideOpen && !chat.media && chat.shellAvailable}
         shellLocked={chat.shellLocked}
         shellHistory={chat.shellHistory}
         onShell={(command) => chat.runShell(command)}
@@ -881,9 +881,9 @@
       requestBytes={chat.requestView}
       mediaBytes={chat.mediaView}
       {limits}
-      image={chat.image}
+      media={chat.media}
       started={chat.started}
-      onImage={(choice) => chat.setImage(choice)}
+      onMedia={(choice) => chat.setMedia(choice)}
       onModel={(value) => chat.setModel(value)}
       onEffort={(value) => chat.setEffort(value)}
       onUltracode={(on) => chat.setUltracode(on)}

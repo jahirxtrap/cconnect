@@ -3,7 +3,7 @@ import { agentStopText } from "./agentModels";
 import { joined } from "./format";
 import {
   diffKindOf,
-  drawingOf,
+  generatedOf,
   emptyInteraction,
   notebookCellOf,
   queryOf,
@@ -27,7 +27,7 @@ type MessageFields =
   | "diffLines"
   | "notebookCell"
   | "files"
-  | "drawing"
+  | "generated"
   | "query"
   | "statements"
   | "compact"
@@ -71,7 +71,7 @@ const ROLES: Record<string, Role> = {
   tool_result: "tool_result",
   file_change: "file_change",
   shared: "shared",
-  images: "images",
+  media: "media",
   interaction: "interaction",
   compact: "compact",
   summary: "summary",
@@ -174,7 +174,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
         : null,
     notebookCell: type === "file_change" ? notebookCellOf(raw) : null,
     files: type === "shared" ? sharedFilesFrom(raw.files) : null,
-    drawing: type === "images" ? drawingOf(raw) : null,
+    generated: type === "media" ? generatedOf(raw) : null,
     query: queryOf(raw),
     statements: statementsOf(raw),
     compact:
@@ -217,7 +217,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
   };
 };
 
-const VISIBLE_ROLES: Role[] = ["tool", "program", "file_change", "images", "working", "interrupted"];
+const VISIBLE_ROLES: Role[] = ["tool", "program", "file_change", "media", "working", "interrupted"];
 
 export const isVisible = (item: SessionMessage): boolean =>
   !!item.text.trim() ||

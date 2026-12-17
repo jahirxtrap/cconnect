@@ -3080,11 +3080,7 @@
           ],
           "default": null
         },
-        "image": {
-          "default": false,
-          "type": "boolean"
-        },
-        "image_size": {
+        "media": {
           "anyOf": [
             {
               "type": "string"
@@ -3095,10 +3091,13 @@
           ],
           "default": null
         },
-        "image_count": {
+        "media_options": {
           "anyOf": [
             {
-              "type": "integer"
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
             },
             {
               "type": "null"
@@ -3447,125 +3446,6 @@
         "text"
       ],
       "title": "Hook",
-      "type": "object"
-    },
-    "Images": {
-      "additionalProperties": false,
-      "description": "The pictures of one prompt: first how many are pending, then, with the same id, their paths.",
-      "properties": {
-        "seq": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "ts": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "channel": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "parent": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "before": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "replay": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "type": {
-          "const": "images",
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        },
-        "prompt": {
-          "type": "string"
-        },
-        "model": {
-          "type": "string"
-        },
-        "size": {
-          "default": "",
-          "type": "string"
-        },
-        "pending": {
-          "default": 0,
-          "type": "integer"
-        },
-        "files": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "cost": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        }
-      },
-      "required": [
-        "type",
-        "id",
-        "prompt",
-        "model"
-      ],
-      "title": "Images",
       "type": "object"
     },
     "InteractionOption": {
@@ -4135,6 +4015,132 @@
         "percent"
       ],
       "title": "LimitWindow",
+      "type": "object"
+    },
+    "Media": {
+      "additionalProperties": false,
+      "description": "What one prompt made: first how many files are pending, then, with the same id, their paths.",
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "media",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "pending": {
+          "default": 0,
+          "type": "integer"
+        },
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "kind",
+        "prompt",
+        "model"
+      ],
+      "title": "Media",
       "type": "object"
     },
     "ModFocus": {
@@ -6736,11 +6742,7 @@
           ],
           "default": null
         },
-        "image": {
-          "default": false,
-          "type": "boolean"
-        },
-        "image_size": {
+        "media": {
           "anyOf": [
             {
               "type": "string"
@@ -6751,10 +6753,13 @@
           ],
           "default": null
         },
-        "image_count": {
+        "media_options": {
           "anyOf": [
             {
-              "type": "integer"
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
             },
             {
               "type": "null"
@@ -10357,10 +10362,10 @@
       "history": "#/$defs/History",
       "history_chunk": "#/$defs/HistoryChunk",
       "hook": "#/$defs/Hook",
-      "images": "#/$defs/Images",
       "interaction_request": "#/$defs/InteractionRequest",
       "interaction_resolved": "#/$defs/InteractionResolved",
       "interrupted": "#/$defs/Interrupted",
+      "media": "#/$defs/Media",
       "mod_focus": "#/$defs/ModFocus",
       "mod_invalidate": "#/$defs/ModInvalidate",
       "mod_notify": "#/$defs/ModNotify",
@@ -10445,7 +10450,7 @@
       "$ref": "#/$defs/AssistantText"
     },
     {
-      "$ref": "#/$defs/Images"
+      "$ref": "#/$defs/Media"
     },
     {
       "$ref": "#/$defs/Thinking"

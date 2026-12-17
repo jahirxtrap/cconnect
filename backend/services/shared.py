@@ -28,14 +28,14 @@ _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2
 _CHUNK_BYTES = 64 * 1024
 DEVICES_FOLDER = "devices"
 DEVICES_ROLE = "devices"
-GENERATED_FOLDER = "generated-images"
-GENERATED_ROLE = "images"
+GENERATIONS_FOLDER = "generations"
+GENERATIONS_ROLE = "generations"
 DATABASES_FOLDER = "databases"
 DATABASES_ROLE = "databases"
 PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
 _UNSAFE = re.compile(r"[^\w.-]+")
 _STAMP = "%Y%m%d-%H%M%S"
-_ROLES = {DEVICES_FOLDER: DEVICES_ROLE, GENERATED_FOLDER: GENERATED_ROLE, DATABASES_FOLDER: DATABASES_ROLE}
+_ROLES = {DEVICES_FOLDER: DEVICES_ROLE, GENERATIONS_FOLDER: GENERATIONS_ROLE, DATABASES_FOLDER: DATABASES_ROLE}
 
 
 def _base() -> Path:

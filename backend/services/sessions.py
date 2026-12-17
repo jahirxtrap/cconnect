@@ -1014,12 +1014,12 @@ def session_cwd(project_key: str, session_id: str) -> Optional[str]:
 
 def fork_session(project_key: str, session_id: str, up_to: Optional[str], title: Optional[str]) -> Optional[dict]:
     from claude_agent_sdk import fork_session as fork
-    from services import image_chats
+    from services import media_chats
     cwd = session_cwd(project_key, session_id)
     if not cwd:
         return None
     forked = fork(session_id, up_to_message_id=up_to or rewind.get_pending(session_id), title=title)
-    image_chats.carry(project_key, session_id, forked.session_id)
+    media_chats.carry(project_key, session_id, forked.session_id)
     return {"session_id": forked.session_id, "project_key": project_key, "path": cwd}
 
 
@@ -2184,7 +2184,7 @@ def _normalize(
             for b in c:
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
-    from services import image_chats
+    from services import media_chats
     from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, polls_program
 
     tool_result_by_id: dict[str, object] = {}
@@ -2323,9 +2323,9 @@ def _normalize(
                     program["ms"] = messages.cur_ts - program["ts"]
         elif message.get("role") == "assistant" and not polls_program(message.get("content")):
             program = None
-        drawn = image_chats.shown(entry)
-        if drawn is not None:
-            messages.append(drawn)
+        made = media_chats.shown(entry)
+        if made is not None:
+            messages.append(made)
             continue
         if entry.get("isApiErrorMessage"):
             err_text = _text_from_content(message.get("content")).strip()

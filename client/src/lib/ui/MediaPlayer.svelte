@@ -17,7 +17,7 @@
   import { mediaDuration } from "$lib/services/mediaDuration";
   import { imageSrc, servedSrc } from "$lib/services/mediaSource";
   import CenteredProgress from "./CenteredProgress.svelte";
-  import { MEDIA_FADE_CLASS, MEDIA_SCRIM_CLASS, ON_MEDIA_CLASS } from "./mediaFrame";
+  import { AUDIO_BAR_CLASS, MEDIA_FADE_CLASS, MEDIA_SCRIM_CLASS, MEDIA_TIME_CLASS, ON_MEDIA_CLASS } from "./mediaFrame";
   import { leaveHandoff, takeHandoff } from "./mediaHandoff";
   import MenuItem from "./MenuItem.svelte";
   import MenuSlider from "./MenuSlider.svelte";
@@ -68,7 +68,6 @@
   const SEEK_STEP = 0.1;
   const VOLUME_STEP = 0.01;
   const CONTROLS_IDLE_MS = 2500;
-  const TIME_CLASS = "shrink-0 text-body-sm tabular-nums";
   const VOLUME_OPTIONS = Array.from({ length: Math.round(1 / VOLUME_STEP) + 1 }, (_, step) => ({
     value: String(step),
     label: formatPercent(step * VOLUME_STEP),
@@ -371,7 +370,7 @@
           {/if}
         </TooltipIconButton>
         {@render speaker(true)}
-        <span class="ml-1 min-w-0 truncate {TIME_CLASS} {ON_MEDIA_CLASS}">
+        <span class="ml-1 min-w-0 truncate {MEDIA_TIME_CLASS} {ON_MEDIA_CLASS}">
           {formatMediaTime(current)} / {formatMediaTime(duration)}
         </span>
         <span class="flex-1"></span>
@@ -404,9 +403,9 @@
   >
     {#if stage}
       <div class="flex min-w-0 items-center gap-2">
-        <span class="{TIME_CLASS} text-on-surface-variant">{formatMediaTime(current)}</span>
+        <span class="{MEDIA_TIME_CLASS} text-on-surface-variant">{formatMediaTime(current)}</span>
         {@render seekBar()}
-        <span class="{TIME_CLASS} text-on-surface-variant">{formatMediaTime(duration)}</span>
+        <span class="{MEDIA_TIME_CLASS} text-on-surface-variant">{formatMediaTime(duration)}</span>
       </div>
       <div class="mt-3 grid grid-cols-[1fr_auto_1fr] items-center">
         <div class="flex items-center gap-0.5">
@@ -437,7 +436,7 @@
         </div>
       </div>
     {:else}
-      <div class="flex min-w-0 items-center gap-2 rounded-full bg-surface-variant p-1">
+      <div class={AUDIO_BAR_CLASS}>
         <button
           type="button"
           aria-label={paused ? t("MEDIA_PLAY") : t("MEDIA_PAUSE")}
@@ -450,7 +449,7 @@
             <Pause size={16} fill="currentColor" />
           {/if}
         </button>
-        <span class="{TIME_CLASS} text-on-surface-variant">
+        <span class="{MEDIA_TIME_CLASS} text-on-surface-variant">
           {formatMediaTime(current)} / {formatMediaTime(duration)}
         </span>
         {@render seekBar()}

@@ -334,8 +334,8 @@ class Tabs {
   }
 
   inTerminal(tab: Tab): boolean {
-    const { viewOnly, image } = this.stateFor(tab);
-    return settings.chatOpenMode === "terminal" && !viewOnly && !image;
+    const { viewOnly, media } = this.stateFor(tab);
+    return settings.chatOpenMode === "terminal" && !viewOnly && !media;
   }
 
   running(tab: Tab): boolean {
@@ -388,7 +388,7 @@ class Tabs {
       account: profile?.account ?? "",
       permissionMode: profile?.permissionMode ?? "",
       streaming: profile?.streaming ?? null,
-      image: null,
+      media: null,
     };
   }
 

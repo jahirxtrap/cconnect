@@ -34,7 +34,7 @@ _compacts: dict[str, dict[str, int]] = {}
 _compact_basis = ""
 _warm_tasks: set[asyncio.Task] = set()
 _provider_models: dict[str, list[dict]] = {}
-_image_models: dict[str, list[dict]] = {}
+_media_models: dict[str, dict[str, list[dict]]] = {}
 _listing: dict[str, asyncio.Task] = {}
 _PROVIDER_PATIENCE = 1.0
 
@@ -320,7 +320,7 @@ async def cached_info(account: Optional[str] = None) -> dict[str, Any]:
 
 
 async def _read_provider(target: str, provider: dict, generation: int) -> None:
-    from services import accounts, provider_images, providers
+    from services import accounts, provider_media, providers
 
     headers = accounts.auth_headers(provider.get("auth") or {})
     if not providers.stored_format(provider):
@@ -328,23 +328,23 @@ async def _read_provider(target: str, provider: dict, generation: int) -> None:
         if seen["api_format"] and generation == _generation:
             provider = accounts.note_format(target, seen["base_url"], seen["api_format"])
     spoken, named = providers.format_of(provider), provider.get("model")
-    found, drawing = await asyncio.gather(
-        providers.models(provider["base_url"], headers, spoken), provider_images.models(provider)
+    found, making = await asyncio.gather(
+        providers.models(provider["base_url"], headers, spoken), provider_media.models(provider)
     )
     if spoken != providers.ANTHROPIC and named and all(entry["id"] != named for entry in found):
         found = [providers.unlisted(named), *found]
     if generation == _generation:
         _provider_models[target] = found
-        _image_models[target] = drawing
+        _media_models[target] = making
 
 
-def image_models(account: Optional[str] = None) -> list[dict]:
-    """The models of the account's provider that make images."""
-    return _image_models.get(_target(account)) or []
+def media_models(account: Optional[str] = None) -> dict[str, list[dict]]:
+    """The models of the account's provider that make images, videos and sound, by kind."""
+    return _media_models.get(_target(account)) or {}
 
 
-def image_model(model: Optional[str], account: Optional[str] = None) -> Optional[dict]:
-    return next((entry for entry in image_models(account) if entry["id"] == model), None)
+def media_model(kind: Optional[str], model: Optional[str], account: Optional[str] = None) -> Optional[dict]:
+    return next((entry for entry in media_models(account).get(kind or "", []) if entry["id"] == model), None)
 
 
 async def provider_models(account: Optional[str] = None) -> None:
@@ -384,7 +384,7 @@ def invalidate() -> None:
     _snapshots.clear()
     _listing.clear()
     _provider_models.clear()
-    _image_models.clear()
+    _media_models.clear()
     _windows.clear()
     load_windows()
 

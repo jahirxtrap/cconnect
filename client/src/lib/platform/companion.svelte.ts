@@ -1,8 +1,8 @@
-import PictureInPicture from "@lucide/svelte/icons/picture-in-picture";
 import PictureInPicture2 from "@lucide/svelte/icons/picture-in-picture-2";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "$lib/i18n/index.svelte";
 import type { IconSource } from "$lib/ui/icons";
+import PictureReturnIcon from "$lib/ui/PictureReturnIcon.svelte";
 import { can, COMPANION_WINDOW } from "./appWindow";
 import { isDesktop, isTauri } from "./index";
 import { store } from "./storage";
@@ -13,7 +13,7 @@ const MAIN_WINDOW = "main";
 
 export const COMPANION_ICON: IconSource = PictureInPicture2;
 
-export const COMPANION_RETURN_ICON: IconSource = PictureInPicture;
+export const COMPANION_RETURN_ICON: IconSource = PictureReturnIcon;
 
 const SHOWN_EVENT = "companion-shown";
 const NOTICE_EVENT = "companion-notice";

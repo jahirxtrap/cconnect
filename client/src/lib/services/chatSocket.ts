@@ -1,6 +1,8 @@
 import {
   diffKindOf,
-  drawingOf,
+  generatedOf,
+  mediaKindOf,
+  mediaOptionsOf,
   notebookCellOf,
   queryOf,
   sharedFilesFrom,
@@ -15,8 +17,8 @@ import {
   type ComponentOption,
   type ComponentType,
   type DiffLine,
-  type Drawing,
-  type ImageChoice,
+  type Generated,
+  type MediaChoice,
   type InteractionMod,
   type InteractionOption,
   type InteractionRequest,
@@ -68,7 +70,7 @@ export interface Generation {
   effort: string | null;
   ultracode: boolean | null;
   permissionMode: string | null;
-  image: ImageChoice | null;
+  media: MediaChoice | null;
 }
 
 export type ServerEvent =
@@ -133,7 +135,7 @@ export type ServerEvent =
       notebookCell: NotebookCell | null;
     }
   | { type: "shared"; id: string | null; files: SharedFile[] }
-  | { type: "images"; id: string; drawing: Drawing; replay: boolean }
+  | { type: "media"; id: string; generated: Generated; replay: boolean }
   | { type: "compacting" }
   | { type: "compacting_ended" }
   | { type: "status"; kind: string; retry: ApiRetry | null }
@@ -275,13 +277,13 @@ export interface StartOptions {
   agent: string | null;
   locale: string;
   terminal: boolean;
-  image: ImageChoice | null;
+  media: MediaChoice | null;
 }
 
-const imageWire = ({ model, size, count }: ImageChoice) => ({ model, image: true, image_size: size, image_count: count });
+const mediaWire = ({ kind, model, options }: MediaChoice) => ({ model, media: kind, media_options: options });
 
 export interface GenerationPatch {
-  image?: ImageChoice | null;
+  media?: MediaChoice | null;
   model?: string;
   effort?: string;
   ultracode?: boolean;
@@ -312,17 +314,19 @@ export const generationOf = (event: {
   effort?: string | null;
   ultracode?: boolean | null;
   permission_mode?: string | null;
-  image?: boolean;
-  image_size?: string | null;
-  image_count?: number | null;
-}): Generation => ({
-  account: event.account ?? null,
-  model: event.image ? null : (event.model ?? null),
-  effort: event.effort ?? null,
-  ultracode: event.ultracode ?? null,
-  permissionMode: event.permission_mode ?? null,
-  image: event.image ? { model: event.model ?? "", size: event.image_size ?? "", count: event.image_count ?? 1 } : null,
-});
+  media?: string | null;
+  media_options?: Record<string, string> | null;
+}): Generation => {
+  const kind = mediaKindOf(event.media);
+  return {
+    account: event.account ?? null,
+    model: kind ? null : (event.model ?? null),
+    effort: event.effort ?? null,
+    ultracode: event.ultracode ?? null,
+    permissionMode: event.permission_mode ?? null,
+    media: kind ? { kind, model: event.model ?? "", options: mediaOptionsOf(event.media_options) } : null,
+  };
+};
 
 export const agentFieldsOf = (raw: Wire) => ({
   subagentType: text(raw, "subagent_type"),
@@ -589,7 +593,7 @@ export class ChatSocket {
       visibility: options.visibility,
       locale: options.locale,
       ...(options.agent ? { agent: options.agent, terminal: options.terminal } : {}),
-      ...(options.image ? imageWire(options.image) : {}),
+      ...(options.media ? mediaWire(options.media) : {}),
       ...(this.#channel ? { channel: this.#channel } : {}),
       last_seq: this.#lastSeq,
       capabilities: CLIENT_CAPABILITIES,
@@ -680,8 +684,8 @@ export class ChatSocket {
     this.#send({ type: "mod_answer", id, answer });
   }
 
-  sendSetGeneration({ image, ...patch }: GenerationPatch) {
-    this.#send({ type: "set_generation", ...(image === null ? { image: false } : {}), ...patch, ...(image ? imageWire(image) : {}) });
+  sendSetGeneration({ media, ...patch }: GenerationPatch) {
+    this.#send({ type: "set_generation", ...(media === null ? { media: "" } : {}), ...patch, ...(media ? mediaWire(media) : {}) });
   }
 
   sendVisibility(prefs: VisibilityPrefs) {
@@ -911,8 +915,8 @@ export class ChatSocket {
         };
       case "shared":
         return { type: "shared", id: event.id ?? null, files: sharedFilesFrom(event.files) };
-      case "images":
-        return { type: "images", id: event.id, drawing: drawingOf(wire), replay: event.replay === true };
+      case "media":
+        return { type: "media", id: event.id, generated: generatedOf(wire), replay: event.replay === true };
       case "compacting":
         return { type: "compacting" };
       case "compacting_ended":

@@ -124,7 +124,7 @@ with the tailnet mode or a public one.
   card Claude offers. See [Install links](https://github.com/jahirxtrap/cconnect/wiki/Install-links).
 - **Accounts and providers.** Several Claude logins on one server, and providers such as Ollama,
   OmniRoute or NanoGPT for other models, whether they speak Anthropic's API or OpenAI's, with their
-  image models drawing pictures in the chat.
+  image, video and audio models making pictures, clips and sound in the chat.
 - **ACP agents and delegation.** Copilot, Codex, Gemini and other agents in chats of their own, in
   the app's view or in a terminal, and Claude can hand a task to one of them or to another of your
   accounts.
