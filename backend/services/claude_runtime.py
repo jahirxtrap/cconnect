@@ -24,6 +24,7 @@ from mcps.shared_files import TOOL as SHARE_TOOL
 from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
+from services.sessions import SYNTHETIC_MODEL
 
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _MCP_PREFIX = "mcp__"
@@ -585,7 +586,6 @@ PROGRAM_TOOLS = frozenset({"REPL", "Eval"})
 PROGRAM_POLL = "Poll"
 PROGRAM_WAITING = "waiting"
 PROGRAM_NAME = "Script"
-_SYNTHETIC_MODEL = "<synthetic>"
 _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
 _TURN_EVENTS = frozenset({"tool_use", "agent"})
 _LOCAL_AGENT = "local_agent"
@@ -595,7 +595,7 @@ _AGENT_TOOLS = ("Agent", "Task")
 
 def program_call(message: Any) -> bool:
     """A call a Code Mode script made, which the CLI reports as a synthetic message of its own."""
-    return getattr(message, "model", None) == _SYNTHETIC_MODEL and any(
+    return getattr(message, "model", None) == SYNTHETIC_MODEL and any(
         type(block).__name__ == "ToolUseBlock" for block in getattr(message, "content", None) or []
     )
 
@@ -1681,6 +1681,8 @@ async def run_prompt(
                 retrying = False
                 yield {"type": "status", "kind": "ok"}
             _msid = getattr(message, "session_id", None)
+            if isinstance(message, SystemMessage) and message.subtype == "init" and isinstance(message.data, dict):
+                _msid = message.data.get("session_id")
             if isinstance(_msid, str):
                 if _msid != current_sid:
                     yield {"type": "session_started", "session_id": _msid}

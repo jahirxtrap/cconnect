@@ -23,6 +23,8 @@ from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
 
+SYNTHETIC_MODEL = "<synthetic>"
+
 _KEY_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -757,12 +759,17 @@ def forget_pinned(session_id: str) -> None:
 
 
 
-def _transcript_for_title(path: Path, max_chars: int = 2000) -> str:
+def _transcript_for_title(path: Path, max_chars: int = 2000) -> tuple[str, Optional[str]]:
+    """The end of a chat as text, and the model that answered last in it."""
     parts: list[str] = []
+    model = None
     for entry in _iter_lines(path, max(_last_compact_offset(path), _tail_offset(path, 1 << 20))):
         if entry.get("type") not in _TRAVELLING_TYPES:
             continue
-        text = _text_from_content(entry.get("message", {}).get("content"))
+        message = entry.get("message", {})
+        if entry.get("type") == "assistant" and message.get("model") not in (None, SYNTHETIC_MODEL):
+            model = message["model"]
+        text = _text_from_content(message.get("content"))
         if not text:
             continue
         parts.append(f"{entry.get('type')}: {text[:600]}")
@@ -774,7 +781,7 @@ def _transcript_for_title(path: Path, max_chars: int = 2000) -> str:
         selected.append(chunk)
         total += len(chunk)
     selected.reverse()
-    return "\n".join(selected)[:max_chars]
+    return "\n".join(selected)[:max_chars], model
 
 
 async def auto_generate_title(project_key: str, session_id: str, account: str = "") -> Optional[str]:
@@ -783,7 +790,7 @@ async def auto_generate_title(project_key: str, session_id: str, account: str = 
     file = _session_file(project_key, session_id)
     if not file.is_file():
         return None
-    transcript = await asyncio.to_thread(_transcript_for_title, file)
+    transcript, model = await asyncio.to_thread(_transcript_for_title, file)
     if not transcript:
         return None
     from services.chat_list import hub
@@ -791,7 +798,7 @@ async def auto_generate_title(project_key: str, session_id: str, account: str = 
 
     hub.set_activity(session_id, "renaming")
     try:
-        title = _clean_title(await generate_title(transcript, account))
+        title = _clean_title(await generate_title(transcript, account, model))
         if not title:
             return None
         await rename_session(project_key, session_id, title)
@@ -800,18 +807,18 @@ async def auto_generate_title(project_key: str, session_id: str, account: str = 
         await hub.settle_activity(session_id)
 
 
-async def name_untitled(project_key: str, session_id: str, account: str = "", chat_model: Optional[str] = None) -> None:
+async def name_untitled(project_key: str, session_id: str, account: str = "") -> None:
     """Write an automatic `ai-title` for a new chat the CLI left untitled; a title the user set is never touched."""
     file = _session_file(project_key, session_id)
     if not file.is_file() or (await asyncio.to_thread(_session_meta, file))[2]:
         return
-    transcript = await asyncio.to_thread(_transcript_for_title, file)
+    transcript, model = await asyncio.to_thread(_transcript_for_title, file)
     if not transcript:
         return
     from services.chat_list import hub
     from services.claude_runtime import generate_title
 
-    title = _clean_title(await generate_title(transcript, account, chat_model))
+    title = _clean_title(await generate_title(transcript, account, model))
     if not title:
         return
     await asyncio.to_thread(_append_entry, file, _meta_entry("ai-title", title, session_id))

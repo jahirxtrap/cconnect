@@ -57,6 +57,8 @@ const storedOf = (tab: Tab): StoredTab => ({
   over: tab.overrides,
 });
 
+const currentUrl = () => window.location.pathname + window.location.search;
+
 const onChatRoute = () => {
   const path = window.location.pathname;
   return !ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
@@ -112,6 +114,8 @@ class Tabs {
   rightFocused = $state(false);
 
   #following = false;
+  #shownUrl = currentUrl();
+  #movedAway = false;
   #adopting = false;
   #place = 0;
   #written = settings.tabsState;
@@ -219,11 +223,18 @@ class Tabs {
     $effect(() => {
       const onPopState = () => {
         if (!onChatRoute()) return;
+        if (this.#movedAway) {
+          this.#movedAway = false;
+          this.#shownUrl = this.#url();
+          navigation.replace(window.history.state, this.#shownUrl);
+          return;
+        }
         this.#following = true;
         try {
           this.#followHistory();
         } finally {
           this.#following = false;
+          this.#shownUrl = currentUrl();
         }
       };
       window.addEventListener("popstate", onPopState);
@@ -571,7 +582,20 @@ class Tabs {
   }
 
   syncUrl() {
-    if (!onChatRoute() || this.#following) return;
+    if (this.#following) return;
+    const target = this.#url();
+    if (!onChatRoute()) {
+      this.#movedAway ||= target !== this.#shownUrl;
+      return;
+    }
+    this.#movedAway = false;
+    this.#shownUrl = target;
+    if (target === currentUrl()) return;
+    if (navigation.previewOverlay) navigation.replace(window.history.state, target);
+    else navigation.push(null, target);
+  }
+
+  #url(): string {
     const current = this.active;
     const index = Math.max(
       this.center.findIndex((tab) => tab.id === this.activeId),
@@ -594,10 +618,7 @@ class Tabs {
     }
     if (this.rightFocused) query.set("f", "r");
     const search = query.toString();
-    const target = search ? `/?${search}` : "/";
-    if (target === window.location.pathname + window.location.search) return;
-    if (navigation.previewOverlay) navigation.replace(window.history.state, target);
-    else navigation.push(null, target);
+    return search ? `/?${search}` : "/";
   }
 }
 

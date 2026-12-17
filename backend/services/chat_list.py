@@ -322,6 +322,9 @@ class ChatListHub:
         if cached is not None and cached[0] == sig:
             return True, cached[1]
         cwd, preview, title, color, entrypoint, has_content = sessions_service._session_meta(file)
+        if entrypoint not in (None, "cli") and sid in live:
+            sessions_service.normalize_entrypoint(file)
+            entrypoint = "cli"
         if (entrypoint != "cli" and sid not in live) or (not has_content and not title):
             meta = None
         else:
