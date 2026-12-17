@@ -84,6 +84,7 @@
       },
       (session, environmentId) => panes.revealSession(session, environmentId),
     );
+    void companion.returns((tabId) => panes.reveal(tabId));
     $effect(() => publishNotificationTitles());
     $effect(() => publishWatchedSessions());
     watchPresence();

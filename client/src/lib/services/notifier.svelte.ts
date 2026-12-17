@@ -72,7 +72,7 @@ class Notifier {
     source: ChatState | null = null,
     actions: NotificationAction[] = [],
   ) {
-    if (this.#foreground) return;
+    if (this.#foreground || companion.focused) return;
     if (source && !openableIn(source.environment, source.projectKey)) return;
     if (companion.takes({ title, body, sessionId: source?.sessionId ?? null }) || !this.granted) return;
     this.#pending = source;

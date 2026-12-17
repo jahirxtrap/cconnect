@@ -20,9 +20,11 @@ const NOTICE_EVENT = "companion-notice";
 const EXPAND_EVENT = "companion-expand";
 const COLLAPSE_EVENT = "companion-collapse";
 const OPEN_EVENT = "companion-open";
+const RETURN_EVENT = "companion-return";
 const OPEN_KEY = "companion.open";
 const DOCKED_KEY = "companion.docked";
 const PINNED_KEY = "companion.pinned";
+const FOCUSED_KEY = "companion.focused";
 const SIZE_KEY = "companion.size";
 const SIZE = { width: 400, height: 480 };
 const NOTICE_SIZE = { width: 320, height: 96 };
@@ -48,13 +50,17 @@ interface BubbleBridge {
   shown(): boolean;
   toggle(): boolean;
   restore(): boolean;
-  openApp(): void;
+  openApp(tab: string): void;
 }
 
 const bubble = (window as unknown as { AndroidBubble?: BubbleBridge }).AndroidBubble ?? null;
 
 interface CompanionFrame {
   __cconnectCompanionOpen?: (sessionId: string) => void;
+}
+
+interface ReturnHost {
+  __cconnectCompanionReturn?: (tabId: string) => void;
 }
 
 const picture = !isTauri && "documentPictureInPicture" in window ? documentPictureInPicture : null;
@@ -73,6 +79,10 @@ class Companion {
   #places = true;
 
   readonly supported = can.services && (isDesktop || !!bubble?.available() || !!picture);
+
+  get focused(): boolean {
+    return this.shown && store.get(FOCUSED_KEY, false);
+  }
 
   #set(shown: boolean) {
     this.shown = shown;
@@ -114,19 +124,27 @@ class Companion {
     await getCurrentWindow().setSkipTaskbar(pinned);
   }
 
-  async openMain() {
+  async openMain(tabId: string | null) {
     if (bubble) {
-      bubble.openApp();
+      bubble.openApp(tabId ?? "");
       return;
     }
-    await this.#raise(MAIN_WINDOW);
+    await this.#raise(MAIN_WINDOW, RETURN_EVENT, tabId ?? undefined);
     await getCurrentWindow().close();
+  }
+
+  async returns(reveal: (tabId: string) => void) {
+    (window as unknown as ReturnHost).__cconnectCompanionReturn = reveal;
+    if (!isDesktop) return;
+    const { listen } = await import("@tauri-apps/api/event");
+    void listen<string | null>(RETURN_EVENT, (event) => event.payload && reveal(event.payload));
   }
 
   async collapse() {
     if (this.collapsed) return;
     store.set<Viewport>(SIZE_KEY, { width: window.innerWidth, height: window.innerHeight });
     this.collapsed = openSize();
+    this.#reportFocus();
     await painted();
     await this.#shape(true);
     this.#dock(true);
@@ -142,6 +160,7 @@ class Companion {
     await painted();
     await this.#shape(false);
     this.collapsed = null;
+    this.#reportFocus();
   }
 
   open(sessionId: string): boolean {
@@ -158,6 +177,10 @@ class Companion {
 
   async listen(reveal: (sessionId: string) => void) {
     this.#reveal = reveal;
+    this.#reportFocus();
+    for (const change of ["focus", "blur"]) window.addEventListener(change, () => this.#reportFocus());
+    document.addEventListener("visibilitychange", () => this.#reportFocus());
+    window.addEventListener("pagehide", () => store.set(FOCUSED_KEY, false));
     if (!can.collapse) {
       (window as unknown as CompanionFrame).__cconnectCompanionOpen = reveal;
       return;
@@ -197,6 +220,10 @@ class Companion {
   async #askPlaces() {
     const { invoke } = await import("@tauri-apps/api/core");
     this.#places = await invoke<boolean>("companion_places");
+  }
+
+  #reportFocus() {
+    store.set(FOCUSED_KEY, document.visibilityState === "visible" && document.hasFocus() && !this.collapsed);
   }
 
   async #open(sessionId: string) {

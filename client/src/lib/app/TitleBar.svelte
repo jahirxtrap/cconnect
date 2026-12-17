@@ -14,6 +14,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import { windowBackdrop } from "$lib/screens/chat/backdrop.svelte";
+  import { panes } from "$lib/screens/chat/panes.svelte";
   import AppLogo from "$lib/ui/AppLogo.svelte";
   import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
   import { dismissMenus, menusOpen } from "$lib/ui/MenuScrim.svelte";
@@ -147,7 +148,7 @@
       {/if}
       <TitleBarUpdate />
       {#if can.returns}
-        <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain()} class="size-6">
+        <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain(panes.focusedTab?.id ?? null)} class="size-6">
           <COMPANION_RETURN_ICON />
         </TooltipIconButton>
       {/if}

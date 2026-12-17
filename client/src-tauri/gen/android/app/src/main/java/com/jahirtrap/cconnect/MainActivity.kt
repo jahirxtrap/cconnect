@@ -32,6 +32,7 @@ private const val SHARE_RETRY_MS = 400L
 private const val SHARE_HOOK = "__cconnectShare"
 private const val LINK_HOOK = "__cconnectOpenLink"
 private const val COMPANION_HOOK = "__cconnectCompanionOpen"
+private const val RETURN_HOOK = "__cconnectCompanionReturn"
 private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
 private const val WEBVIEW_SEED = "variations_seed"
@@ -140,6 +141,7 @@ open class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     link.tapped(intent)
+    takeReturn(intent)
     takeShare(intent)
     deliverShare()
   }
@@ -162,6 +164,12 @@ open class MainActivity : TauriActivity() {
     }
     val shared = intent?.let { PastedContent.shared(this, it) } ?: return
     queueCall(SHARE_HOOK, "${JSONObject.quote(shared)}, ${intent.action == Intent.ACTION_VIEW}")
+  }
+
+  private fun takeReturn(intent: Intent) {
+    val tab = intent.getStringExtra(Bubble.RETURN_TAB) ?: return
+    intent.removeExtra(Bubble.RETURN_TAB)
+    if (tab.isNotEmpty()) queueCall(RETURN_HOOK, JSONObject.quote(tab))
   }
 
   protected fun receive(shared: String) {
@@ -303,7 +311,7 @@ open class MainActivity : TauriActivity() {
     fun restore(): Boolean = Bubble.restore(this@MainActivity)
 
     @JavascriptInterface
-    fun openApp() = Bubble.openApp(this@MainActivity)
+    fun openApp(tab: String) = Bubble.openApp(this@MainActivity, tab)
   }
 
   inner class CodeScanner {

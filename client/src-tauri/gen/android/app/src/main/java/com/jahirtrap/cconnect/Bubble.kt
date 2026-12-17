@@ -19,6 +19,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 
 object Bubble {
+  const val RETURN_TAB = "cconnect.companion.tab"
   private const val CHANNEL_ID = "companion"
   private const val SHORTCUT_ID = "companion"
   private const val SHARE_CATEGORY = "com.jahirtrap.cconnect.COMPANION"
@@ -115,8 +116,8 @@ object Bubble {
     return true
   }
 
-  fun openApp(context: Context) {
-    context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  fun openApp(context: Context, tab: String) {
+    context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(RETURN_TAB, tab))
     closed(context)
   }
 

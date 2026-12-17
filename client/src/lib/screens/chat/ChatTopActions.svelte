@@ -11,6 +11,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ChatTabSwitcher from "./ChatTabSwitcher.svelte";
   import PaneActions from "./PaneActions.svelte";
+  import { panes } from "./panes.svelte";
   import type { PaneRole } from "./tabs.svelte";
 
   interface Props {
@@ -35,7 +36,7 @@
   <SquarePen />
 </TooltipIconButton>
 {#if can.returns && !desktop.titleBar}
-  <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain()}>
+  <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain(panes.focusedTab?.id ?? null)}>
     <COMPANION_RETURN_ICON />
   </TooltipIconButton>
 {/if}
