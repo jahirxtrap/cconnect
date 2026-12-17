@@ -279,7 +279,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   private fun notify(socket: String, session: String, title: String, body: String) {
     if (title.isEmpty()) return
     val key = session.ifEmpty { socket }.hashCode()
-    if (Bubble.notice(context, key, title, body)) return
+    if (Bubble.notice(context, key, title, body, session)) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       manager.createNotificationChannel(

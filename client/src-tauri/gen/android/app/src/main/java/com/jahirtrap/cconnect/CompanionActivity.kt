@@ -16,7 +16,7 @@ class CompanionActivity : MainActivity() {
 
   override fun onResume() {
     super.onResume()
-    Bubble.expanded(this)
+    Bubble.expanded(this)?.let(::reveal)
     Bubble.takeShared()?.let(::receive)
   }
 

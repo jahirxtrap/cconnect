@@ -97,7 +97,6 @@ class Notifier {
     }
     const notification = new Notification(title, { body: body ?? undefined });
     notification.onclick = () => {
-      window.focus();
       notification.close();
       this.#open();
     };
@@ -162,6 +161,8 @@ class Notifier {
   #open() {
     const chat = this.#pending;
     this.#pending = null;
+    if (chat?.sessionId && !chat.agent && companion.open(chat.sessionId)) return;
+    void this.#focusWindow();
     if (chat !== null) this.activate(chat);
   }
 
@@ -184,7 +185,6 @@ class Notifier {
           this.#actions = [];
           void http.post("/chat/interaction", { id: chosen.requestId, option_id: chosen.optionId });
         }
-        void this.#focusWindow();
         this.#open();
       });
     } catch {
@@ -193,6 +193,10 @@ class Notifier {
   }
 
   async #focusWindow() {
+    if (!isTauri) {
+      window.focus();
+      return;
+    }
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     const current = getCurrentWindow();
     await current.show();

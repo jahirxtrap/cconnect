@@ -113,7 +113,7 @@
     }
   });
   void desktop.start();
-  if (can.collapse) {
+  if (windowKind === "companion") {
     void companion.listen((sessionId) => {
       const tab = tabs.list.find((item) => item.sessionId === sessionId);
       if (tab) panes.reveal(tab.id);

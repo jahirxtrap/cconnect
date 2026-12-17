@@ -31,6 +31,7 @@ private const val SHARE_ATTEMPTS = 20
 private const val SHARE_RETRY_MS = 400L
 private const val SHARE_HOOK = "__cconnectShare"
 private const val LINK_HOOK = "__cconnectOpenLink"
+private const val COMPANION_HOOK = "__cconnectCompanionOpen"
 private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
 private const val WEBVIEW_SEED = "variations_seed"
@@ -165,6 +166,11 @@ open class MainActivity : TauriActivity() {
 
   protected fun receive(shared: String) {
     queueCall(SHARE_HOOK, JSONObject.quote(shared))
+    deliverShare()
+  }
+
+  protected fun reveal(session: String) {
+    queueCall(COMPANION_HOOK, JSONObject.quote(session))
     deliverShare()
   }
 

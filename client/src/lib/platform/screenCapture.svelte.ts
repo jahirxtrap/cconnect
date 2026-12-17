@@ -3,6 +3,7 @@ import { decodeBase64 } from "$lib/data/base64";
 import { uniqueName } from "$lib/data/pastedFile";
 import { theme } from "$lib/design/theme.svelte";
 import { t } from "$lib/i18n/index.svelte";
+import { can } from "./appWindow";
 import { isDesktop, isMobile, isTauri } from "./index";
 
 const PNG = "image/png";
@@ -16,7 +17,7 @@ const android = window as unknown as AndroidHost;
 
 const webCapture = !isTauri && !isMobile && !!navigator.mediaDevices?.getDisplayMedia;
 
-export const screenCapture = isDesktop || !!android.AndroidScreen || webCapture;
+export const screenCapture = can.capture && (isDesktop || !!android.AndroidScreen || webCapture);
 
 export interface CropArea {
   x: number;

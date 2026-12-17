@@ -19,6 +19,7 @@ const SHOWN_EVENT = "companion-shown";
 const NOTICE_EVENT = "companion-notice";
 const EXPAND_EVENT = "companion-expand";
 const COLLAPSE_EVENT = "companion-collapse";
+const OPEN_EVENT = "companion-open";
 const OPEN_KEY = "companion.open";
 const DOCKED_KEY = "companion.docked";
 const PINNED_KEY = "companion.pinned";
@@ -51,6 +52,10 @@ interface BubbleBridge {
 }
 
 const bubble = (window as unknown as { AndroidBubble?: BubbleBridge }).AndroidBubble ?? null;
+
+interface CompanionFrame {
+  __cconnectCompanionOpen?: (sessionId: string) => void;
+}
 
 const picture = !isTauri && "documentPictureInPicture" in window ? documentPictureInPicture : null;
 
@@ -139,9 +144,26 @@ class Companion {
     this.collapsed = null;
   }
 
+  open(sessionId: string): boolean {
+    if (!this.shown || bubble) return false;
+    if (picture) {
+      const frame = (picture.window as Window | null)?.document.querySelector("iframe")?.contentWindow as unknown as CompanionFrame | null;
+      const open = frame?.__cconnectCompanionOpen;
+      open?.(sessionId);
+      return !!open;
+    }
+    void this.#raise(COMPANION_WINDOW, OPEN_EVENT, sessionId);
+    return true;
+  }
+
   async listen(reveal: (sessionId: string) => void) {
     this.#reveal = reveal;
+    if (!can.collapse) {
+      (window as unknown as CompanionFrame).__cconnectCompanionOpen = reveal;
+      return;
+    }
     const { listen } = await import("@tauri-apps/api/event");
+    void listen<string>(OPEN_EVENT, (event) => void this.#open(event.payload));
     void listen<CompanionNotice>(NOTICE_EVENT, (event) => void this.#receive(event.payload));
     void listen(EXPAND_EVENT, () => void this.expand());
     void listen(COLLAPSE_EVENT, () => void this.collapse());
@@ -177,14 +199,19 @@ class Companion {
     this.#places = await invoke<boolean>("companion_places");
   }
 
-  async #raise(label: string, then?: string) {
+  async #open(sessionId: string) {
+    await this.expand();
+    this.#reveal?.(sessionId);
+  }
+
+  async #raise(label: string, then?: string, payload?: string) {
     const [{ WebviewWindow }, { emitTo }] = await Promise.all([
       import("@tauri-apps/api/webviewWindow"),
       import("@tauri-apps/api/event"),
     ]);
     const target = await WebviewWindow.getByLabel(label);
     if (target) await revealWindow(target);
-    if (then) await emitTo(label, then);
+    if (then) await emitTo(label, then, payload);
   }
 
   #dock(docked: boolean) {
