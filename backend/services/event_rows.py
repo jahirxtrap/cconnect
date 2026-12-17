@@ -85,7 +85,7 @@ def page(messages: list[dict], before_index: int | None, limit: int) -> tuple[li
 
 
 def notice_hidden(row: dict, vis: dict) -> bool:
-    return row.get("type") == "notice" and vis.get("notices") == "off" and row.get("level") != "error"
+    return row.get("type") == "notice" and vis.get("notices") == "off" and row.get("level") != "error" and not row.get("mod_row")
 
 
 def visible_rows(rows: list[dict], vis: dict, parent: str | None = None) -> list[dict]:

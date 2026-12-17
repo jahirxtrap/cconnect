@@ -2,7 +2,7 @@
   import { untrack, type Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { previewTakesEscape } from "$lib/app/filePreview";
-  import { isEmptyTree, type ModComponent, type ModElement, type ModKeyed } from "$lib/data/modModels";
+  import { isEmptyTree, type ModComponent, type ModElement, type ModKeyed, type ModSeat } from "$lib/data/modModels";
   import ModFit from "./ModFit.svelte";
   import { LAYOUT_UNIT } from "$lib/ui/gridHeight";
   import { fittedColumns, gridOf, gridStyle, provideGrid, ruleAxes } from "./modGrid";
@@ -13,6 +13,7 @@
     mods: ModSurface;
     component: ModComponent;
     instanceId: string;
+    placement?: ModSeat;
     rows?: number | null;
     focused?: boolean;
     onFocusChange?: (focused: boolean) => void;
@@ -32,6 +33,7 @@
     mods,
     component,
     instanceId,
+    placement,
     rows: fixedRows = null,
     focused = false,
     onFocusChange,
@@ -102,7 +104,7 @@
 
   $effect(() => {
     if (!surface || !columns || !rows) return;
-    return mods.mount({ component, instanceId, props: {}, columns, rows, offset });
+    return mods.mount({ component, instanceId, props: {}, columns, rows, offset, ...(placement && { placement }) });
   });
 
   const sitePayload = () => ({ component, instance_id: instanceId });

@@ -5462,6 +5462,17 @@
             }
           ],
           "default": null
+        },
+        "mod_row": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

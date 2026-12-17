@@ -755,6 +755,7 @@ export interface Notice {
   text: string;
   level?: string | null;
   uuid?: string | null;
+  mod_row?: string | null;
 }
 export interface Mods {
   seq?: number | null;

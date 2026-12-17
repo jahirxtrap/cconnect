@@ -433,7 +433,7 @@ async def _send_mod_tree(send, session, msg: ModRenderMessage):
     drawn = None
     try:
         if session is not None:
-            drawn = await session.mod_render(msg.component, msg.instance_id, msg.props, msg.columns, msg.rows, msg.offset)
+            drawn = await session.mod_render(msg.component, msg.instance_id, msg.props, msg.columns, msg.rows, msg.offset, msg.placement)
     except Exception as exc:
         logger.debug(f"mod render ended: {type(exc).__name__}: {exc}")
     await send(_mod_tree(msg.rid, msg.component, msg.instance_id, session, drawn))

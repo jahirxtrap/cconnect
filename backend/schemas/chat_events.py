@@ -500,6 +500,7 @@ class Notice(Event):
     text: str
     level: Optional[str] = None
     uuid: Optional[str] = None
+    mod_row: Optional[str] = None
 
 
 class Mods(Event):

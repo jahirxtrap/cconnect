@@ -639,7 +639,7 @@ class LiveSession:
             return None
         return resident.client
 
-    async def mod_render(self, component, instance_id, props, columns, rows, offset):
+    async def mod_render(self, component, instance_id, props, columns, rows, offset, placement=mods.DOCK):
         client = await self._mod_client()
         if client is None:
             return None
@@ -651,6 +651,7 @@ class LiveSession:
             "columns": columns,
             "rows": rows,
             "offset": offset,
+            "placement": placement,
         }
         sent = tool_props.to_engine(component, props)
         drawn = await (

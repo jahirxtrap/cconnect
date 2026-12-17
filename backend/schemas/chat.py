@@ -170,6 +170,7 @@ class ModRenderMessage(BaseModel):
     columns: Annotated[int, _clamped(10, 500)] = 80
     rows: Annotated[int, _clamped(1, 200)] = 24
     offset: int = Field(0, ge=0)
+    placement: Literal["dock", "full"] = "dock"
     rid: int = 0
 
 

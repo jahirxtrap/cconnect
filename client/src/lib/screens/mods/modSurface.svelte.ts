@@ -2,6 +2,7 @@ import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import {
   emptyModState,
+  FULL_SEAT,
   lookSite,
   THEME_LOOK,
   THEME_SCENE,
@@ -69,6 +70,10 @@ const REPLY_MS = 15000;
 
 type Hooked = "probing" | boolean;
 
+type Asked = "acting" | "settling" | null;
+
+const WORKED: ModAction[] = ["input", "select"];
+
 const keyOf = (component: ModComponent, instanceId: string) => `${component}:${instanceId}`;
 
 const LASTING_SITES: ModComponent[] = ["Pane", "AbovePrompt", "SessionMode", "PromptHint", "Spinner", "AskUserQuestion", "Theme"];
@@ -108,6 +113,7 @@ export class ModSurface {
   focusTarget = $state<ModFocus | null>(null);
   scrollTarget = $state<ModScroll | null>(null);
   raised = $state<string | null>(null);
+  full = $state<string | null>(null);
   readonly hotScopes = new SvelteSet<string>();
   readonly clients: ModClients;
   host = $state.raw<ModHost | null>(null);
@@ -133,6 +139,7 @@ export class ModSurface {
   #seq = 0;
   #stale = false;
   #transcript: string | null = null;
+  #asked: Asked = null;
 
   constructor(private readonly port: ModPort) {
     this.clients = new ModClients(this);
@@ -141,6 +148,8 @@ export class ModSurface {
   readonly shown = $derived(
     this.state.panes.find((pane) => pane.id === this.state.shownId) ?? this.state.panes[0] ?? null,
   );
+
+  readonly fullPane = $derived(this.state.panes.find((pane) => pane.id === this.full) ?? null);
 
   readonly look = $derived(
     serverStatus.unavailable
@@ -214,6 +223,7 @@ export class ModSurface {
   }
 
   act(action: ModAction, fields: ModActionFields) {
+    if (WORKED.includes(action) && this.#asked !== "acting") this.#asked = "settling";
     this.port.act(action, fields);
   }
 
@@ -239,8 +249,31 @@ export class ModSurface {
     this.#replies.get(rid)?.(answer);
   }
 
+  asked() {
+    this.#asked = "acting";
+  }
+
+  settled() {
+    if (this.#asked === "acting") this.#asked = "settling";
+  }
+
+  holdKeys(id: string, held: boolean) {
+    const wanted = held ? id : null;
+    if (this.state.focusedId !== wanted) this.act("focus", { id: wanted });
+  }
+
+  enterFull(id: string) {
+    this.full = id;
+  }
+
+  leaveFull() {
+    this.full = null;
+    this.#asked = null;
+  }
+
   async press(node: ModNode, site: ModSiteTarget, href?: string) {
     if (!node.press) return;
+    this.asked();
     const key = typeof node.props.key === "string" ? node.props.key : undefined;
     const at = keyOf(site.component, site.instanceId);
     const link = href === undefined ? {} : { href };
@@ -253,6 +286,7 @@ export class ModSurface {
       if (fresh?.press && fresh.press.handle !== node.press.handle) await this.#reached({ ...fresh.press, key, ...link });
     } finally {
       this.#release(at);
+      this.settled();
     }
   }
 
@@ -267,6 +301,7 @@ export class ModSurface {
   applyState(state: ModState) {
     const attached = state.surface && (this.#stale || !this.state.surface);
     this.#stale = false;
+    this.#seat(state);
     this.state = state;
     this.clients.prune((site) => site.component !== "Pane" || state.panes.some((pane) => pane.id === site.instance_id));
     if (!state.surface) {
@@ -375,6 +410,16 @@ export class ModSurface {
     this.#timers.set(id, setTimeout(() => this.dismissToast(id), timeoutMs ?? NOTICE_MS));
   }
 
+  #seat(state: ModState) {
+    const seated = (panes: ModState["panes"]) => new Set(panes.filter((pane) => pane.placement === FULL_SEAT).map((pane) => pane.id));
+    const before = seated(this.state.panes);
+    const now = seated(state.panes);
+    if (this.full && (!state.surface || !now.has(this.full))) this.full = null;
+    const earned = this.#asked && !this.full ? [...now].find((id) => !before.has(id)) : undefined;
+    if (earned) this.full = earned;
+    if (earned || this.#asked === "settling") this.#asked = null;
+  }
+
   dismissToast(id: number) {
     clearTimeout(this.#timers.get(id));
     this.#timers.delete(id);
@@ -405,6 +450,8 @@ export class ModSurface {
     this.rebind();
     this.#stale = false;
     this.#transcript = null;
+    this.full = null;
+    this.#asked = null;
     this.#drawn = {};
     for (const url of this.#urls) URL.revokeObjectURL(url);
     this.#urls.clear();

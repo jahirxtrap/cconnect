@@ -50,12 +50,13 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import type { FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
-  import { activityLook, type StatusLook } from "./activityLook";
+  import { activityLook, WAITING_TURN, type StatusLook } from "./activityLook";
   import { WorkClock } from "./workClock.svelte";
   import { startFork } from "./forkFlow";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ModBand from "$lib/screens/mods/ModBand.svelte";
+  import ModFullView from "$lib/screens/mods/ModFullView.svelte";
   import { lookSite, THEME_LOOK, THEME_SCENE, type ModCompletions, type ModDecoration, type ModStroke } from "$lib/data/modModels";
   import { BAND_ID, type ModHost } from "$lib/screens/mods/modSurface.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
@@ -299,6 +300,11 @@
     );
 
   const activity = $derived(chat.liveActivity);
+  const asking = $derived(activity === WAITING_TURN);
+
+  $effect(() => {
+    if (asking && chat.mods.full) chat.mods.leaveFull();
+  });
   const busy = $derived(chat.busy);
   const resident = $derived(chat.resident && chat.link === "connected");
   const idle = $derived(chat.link === "connected" && !chat.transcriptLoading && !busy);
@@ -926,6 +932,10 @@
     }}
     onDismiss={() => (forkingReply = null)}
   />
+{/if}
+
+{#if chat.mods.fullPane && !asking}
+  <ModFullView mods={chat.mods} pane={chat.mods.fullPane} />
 {/if}
 
 {#if rewindOpen}

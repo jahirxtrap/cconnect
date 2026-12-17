@@ -1,12 +1,13 @@
 <script lang="ts">
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Settings from "@lucide/svelte/icons/settings";
   import SquareSlash from "@lucide/svelte/icons/square-slash";
   import { untrack } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import { screenFor } from "$lib/app/screens";
-  import type { ModCommand } from "$lib/data/modModels";
+  import { FULL_SEAT, type ModCommand } from "$lib/data/modModels";
   import { paneFocus } from "$lib/data/paneFocus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -29,7 +30,7 @@
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import ModSite from "./ModSite.svelte";
+  import ModPaneBody from "./ModPaneBody.svelte";
   import ModsOptionsDialog from "./ModsOptionsDialog.svelte";
 
   interface Props {
@@ -93,11 +94,6 @@
     if (layout.mobile) panes.setOpen(false);
   };
 
-  const focusPane = (id: string, held: boolean) => {
-    const wanted = held ? id : null;
-    if (mods.state.focusedId !== wanted) mods.act("focus", { id: wanted });
-  };
-
   let view = $state<HTMLElement | null>(null);
 
   const step = (by: number) => {
@@ -152,6 +148,12 @@
 {/snippet}
 
 {#snippet trailing()}
+  {#if pane?.placement === FULL_SEAT && mods.full !== pane.id}
+    {@const id = pane.id}
+    <TooltipIconButton label={t("EXPAND")} onclick={() => mods.enterFull(id)}>
+      <Maximize2 />
+    </TooltipIconButton>
+  {/if}
   {#if configurable}
     {@const plugin = configurable}
     <TooltipIconButton label={t("MOD_OPTIONS", plugin.name)} onclick={() => (optionsFor = plugin)}>
@@ -194,26 +196,9 @@
   <EmptyState icon={MODS_ICON} text={t("MOD_PANES_IDLE")} class="min-h-0 flex-1" />
 {:else if !pane}
   <EmptyState icon={MODS_ICON} text={t("MOD_PANES_EMPTY")} class="min-h-0 flex-1" />
-{:else}
+{:else if mods.full !== pane.id}
   {#key pane.id}
-    <ModSite
-      {mods}
-      component="Pane"
-      instanceId={pane.id}
-      focused={mods.state.focusedId === pane.id}
-      onFocusChange={(held) => focusPane(pane.id, held)}
-      onEscape={pane.closeOnEscape ? () => mods.act("close", { id: pane.id }) : null}
-      class="min-h-0 flex-1"
-      bodyClass="px-4 py-3"
-      scrollClass="rounded-viewport"
-    >
-      {#snippet pending()}
-        <CenteredProgress class="flex-1" />
-      {/snippet}
-      {#snippet blank()}
-        <EmptyState icon={MODS_ICON} text={t("MOD_PANE_BLANK")} class="flex-1" />
-      {/snippet}
-    </ModSite>
+    <ModPaneBody {mods} {pane} onEscape={pane.closeOnEscape ? () => mods.act("close", { id: pane.id }) : null} />
   {/key}
 {/if}
 </div>

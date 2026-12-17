@@ -141,6 +141,10 @@ export interface ModNode {
   client: string | null;
 }
 
+export const FULL_SEAT = "full";
+
+export type ModSeat = "dock" | typeof FULL_SEAT;
+
 export interface ModRenderSite {
   component: ModComponent;
   instanceId: string;
@@ -148,6 +152,7 @@ export interface ModRenderSite {
   columns: number;
   rows: number;
   offset: number;
+  placement?: ModSeat;
 }
 
 export interface ModDrawn {
@@ -196,6 +201,7 @@ export interface ModPane {
   plugin: string | null;
   closeOnEscape: boolean;
   columns: number | null;
+  placement: typeof FULL_SEAT | null;
 }
 
 export interface ModStatus {
@@ -616,6 +622,7 @@ export const toModState = (raw: Wire): ModState => ({
       plugin: string(pane, "plugin"),
       closeOnEscape: pane.close_on_escape === true,
       columns: typeof pane.columns === "number" && pane.columns > 0 ? pane.columns : null,
+      placement: pane.placement === FULL_SEAT ? FULL_SEAT : null,
     })),
   shownId: string(raw, "shown_id"),
   focusedId: string(raw, "focused_id"),

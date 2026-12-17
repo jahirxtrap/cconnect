@@ -11,6 +11,8 @@ from services import cli_info, control_requests, settings_store
 SURFACE = "desktop"
 CLIENT_ID = "cconnect"
 THEME = "Theme"
+FULL = "full"
+DOCK = "dock"
 CONTROL_TIMEOUT = 15.0
 ANSWER_TIMEOUT = 4.0
 STATE_EVENTS = frozenset({"mod_surface", "mod_panes", "mod_status", "mod_commands", "mod_placed"})
@@ -105,13 +107,19 @@ def prompt_dropped(message: Any) -> bool:
     return isinstance(outcome, dict) and outcome.get("prompt_kept") is False
 
 
-def notice(text: Any, name: Optional[str] = None, level: Optional[str] = None, uuid: Optional[str] = None) -> dict:
-    return {"type": "notice", "text": str(text or "").strip(), "name": name, "level": level, "uuid": uuid}
+def notice(
+    text: Any, name: Optional[str] = None, level: Optional[str] = None, uuid: Optional[str] = None, mod_row: Optional[str] = None,
+) -> dict:
+    return {"type": "notice", "text": str(text or "").strip(), "name": name, "level": level, "uuid": uuid, "mod_row": mod_row}
 
 
-def kept_notice(content: Any, level: Optional[str], uuid: Optional[str]) -> dict:
-    """A line the CLI keeps in the transcript, its "<plugins>: " lead read as the name."""
-    match = _SOURCE.match(str(content or "").strip())
+def kept_notice(entry: dict) -> Optional[dict]:
+    """A line the CLI keeps in the transcript: a mod's named row under its plugin, else its "<plugins>: " lead."""
+    content, level, uuid = str(entry.get("content") or "").strip(), entry.get("level"), entry.get("uuid")
+    row = entry.get("pluginRow")
+    if isinstance(row, dict) and row.get("plugin"):
+        return notice(content, row["plugin"], level, uuid, str(row.get("name") or row["plugin"])) if content else None
+    match = _SOURCE.match(content)
     return notice(match.group(2), match.group(1), level, uuid) if match else notice(content, level=level, uuid=uuid)
 
 
@@ -123,6 +131,7 @@ def roster(data: dict) -> dict:
             "plugin": pane.get("plugin"),
             "close_on_escape": bool(pane.get("close_on_escape")),
             "columns": pane.get("columns") if isinstance(pane.get("columns"), int) else None,
+            "placement": FULL if pane.get("placement") == FULL else None,
         }
         for pane in data.get("panes") or []
         if isinstance(pane, dict) and pane.get("id")
@@ -175,7 +184,7 @@ def events(subtype: Optional[str], data: Any) -> list[dict]:
     if not isinstance(data, dict):
         return []
     if subtype == "informational":
-        return [kept_notice(data.get("content"), data.get("level"), data.get("uuid"))]
+        return [kept] if (kept := kept_notice(data)) else []
     if subtype == "commands_changed":
         listed = {"type": "commands", "commands": cli_info.commands({"commands": data.get("commands")})}
         return [listed, commands(data.get("commands"))] if enabled() else [listed]
@@ -392,7 +401,7 @@ def _props(component: str, own: dict, site: dict) -> dict:
         "title": site["title"],
         "isFocused": site["focused"],
         "bodyColumns": site["columns"],
-        "placement": "dock",
+        "placement": site["placement"],
         "scroll": scroll,
         "view": {},
     }

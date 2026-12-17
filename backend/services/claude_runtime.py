@@ -43,6 +43,7 @@ _QUEUED = "queued"
 _STARTED = "started"
 _SETTLED = frozenset({"completed", "cancelled"})
 _REQUEUE_WINDOW_MS = 10000
+_PERSON = {"kind": "human"}
 _EFFORT_MARK = ("effort", "ultracode")
 _LIVE_MARK = ("model", "permission_mode", *_EFFORT_MARK)
 _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error", "no_response")
@@ -1419,6 +1420,10 @@ async def run_prompt(
         read_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
     elif adopt and resume and read_from is not None:
         read_offsets[resume] = read_from
+    row_offsets = dict(read_offsets)
+    if resume and cwd and resume not in row_offsets:
+        from services import sessions as _seed
+        row_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
     virtual_results = bool(cli_settings.get("code_mode"))
     media_awaited: dict[str, list[tuple[int, Optional[str]]]] = {}
     media_offsets: dict[str, int] = {}
@@ -1525,10 +1530,18 @@ async def run_prompt(
                 events.extend(programs.describe(message_id, description))
         return events
 
+    def _written_rows(sid: str | None) -> list[dict]:
+        if not sid or not cwd:
+            return []
+        from services import sessions as _m
+        rows, row_offsets[sid] = _m.mod_rows_written(_m.project_key_for(cwd), sid, row_offsets.get(sid, 0))
+        return rows
+
     def _transcript_written(written: set[str]) -> None:
         if current_sid not in written:
             return
         events = [*_written_media(current_sid), *_written_scripts(current_sid)] if virtual_results else []
+        events.extend(_written_rows(current_sid))
         if any(chip.get("started") for chip in chips):
             events.extend(_flush_users(current_sid))
         if events:
@@ -1605,7 +1618,7 @@ async def run_prompt(
 
     async def _prompt_stream():
         if seed is not None:
-            yield {"type": "user", "message": {"role": "user", "content": content}, "uuid": seed["cli_uuid"]}
+            yield {"type": "user", "message": {"role": "user", "content": content}, "uuid": seed["cli_uuid"], "origin": _PERSON}
         if drain is not None:
             from services import attachments as attachments_service
             async for item in drain:
@@ -1622,8 +1635,9 @@ async def run_prompt(
                     "message": {"role": "user", "content": icontent},
                     "uuid": item["cli_uuid"],
                     "requeue_if_interrupted_within_ms": _REQUEUE_WINDOW_MS,
+                    "origin": _PERSON,
                 }
-    prompt_arg = _prompt_stream() if (adopt or ask_user is not None or images or drain is not None) else prompt
+    prompt_arg = _prompt_stream()
 
     hidden_tool_ids: set[str] = set()
     tool_asked: dict[str, Optional[str]] = {}
@@ -1918,6 +1932,8 @@ async def run_prompt(
                     if limit is not None:
                         yield limit
                 for ev in _flush_users(getattr(message, "session_id", None) or current_sid):
+                    yield ev
+                for ev in _written_rows(getattr(message, "session_id", None) or current_sid):
                     yield ev
                 if seed is not None and drain is not None and not seed.get("taken"):
                     continue

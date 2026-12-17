@@ -1071,7 +1071,7 @@ export class ChatState {
     this.replyTo = null;
     if (channel !== null && channel !== this.#socket.channel) {
       this.#describeAgent();
-      if (this.#socket.sendPrompt(body, uploaded, this.#nextOutgoingId(), channel)) this.#askedHere = true;
+      if (this.#socket.sendPrompt(body, uploaded, this.#nextOutgoingId(), channel)) this.#sentHere();
       return;
     }
     this.send(body, uploaded);
@@ -1792,6 +1792,11 @@ export class ChatState {
   }
 
   #askedHere = false;
+
+  #sentHere() {
+    this.#askedHere = true;
+    this.mods.asked();
+  }
 
   #readAloud() {
     if (!this.#askedHere || !readsNow(settings.speechAutoRead)) return;
@@ -2735,7 +2740,7 @@ export class ChatState {
       if (this.#socket.sendPrompt(item.text, item.attachments, item.id)) {
         this.#sent.add(item.id);
         this.#unacked.add(item.id);
-        this.#askedHere = true;
+        this.#sentHere();
       }
     }
   }
@@ -3559,7 +3564,10 @@ export class ChatState {
         break;
       case "done":
         if (this.streaming && !event.replay) this.#readAloud();
-        if (!event.replay) this.#askedHere = false;
+        if (!event.replay) {
+          this.#askedHere = false;
+          this.mods.settled();
+        }
         if (this.streaming && settings.notifyTaskDone && !event.replay) {
           void notifier.notify(
             t("NOTIF_TASK_DONE", this.assistantName),

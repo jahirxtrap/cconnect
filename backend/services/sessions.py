@@ -424,6 +424,24 @@ def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[lis
     return found, offset
 
 
+def mod_rows_written(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
+    """The rows mods added to the transcript past `offset`, as the chat shows them, and the new offset."""
+    found: list[dict] = []
+    try:
+        file = _session_file(project_key, session_id)
+        if offset > file.stat().st_size:
+            offset = 0
+        for raw, offset in _complete_lines(file, offset):
+            if b'"pluginRow"' not in raw:
+                continue
+            entry = _parse(raw) or {}
+            if entry.get("type") == "system" and entry.get("subtype") == "informational" and (row := mods.kept_notice(entry)):
+                found.append(row)
+    except (ValueError, OSError):
+        return found, offset
+    return found, offset
+
+
 def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
     """The user rows in the complete lines written past `offset`, and the offset those lines end at."""
     try:
@@ -2280,8 +2298,8 @@ def _normalize(
         if i < last_boundary:
             continue
         if etype == "system" and entry.get("subtype") == "informational":
-            notice = mods.kept_notice(entry.get("content"), entry.get("level"), entry.get("uuid"))
-            if not notice_hidden(notice, vis):
+            notice = mods.kept_notice(entry)
+            if notice and not notice_hidden(notice, vis):
                 messages.append(notice)
             continue
         if etype == "attachment":

@@ -668,6 +668,7 @@ export class ChatSocket {
       columns: site.columns,
       rows: site.rows,
       offset: site.offset,
+      ...(site.placement && { placement: site.placement }),
       rid,
     });
   }
