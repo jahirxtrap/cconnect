@@ -583,6 +583,9 @@ class LiveSession:
             self._crons = event.get("count") or 0
             self._schedule_cooldown()
             return None
+        if kind == "shell_cwd":
+            self._shell_folder = event["cwd"]
+            return None
         if kind == "prompts_screened":
             if self._prompts_screened != event["screened"]:
                 self._prompts_screened = event["screened"]

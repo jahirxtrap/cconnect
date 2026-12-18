@@ -3,8 +3,9 @@
 Claude Code's own slash commands show up in the composer, plus a `/usage` view
 of your plan's token limits, and `@` lists your subagents to hand the message
 to one. A message that starts with `!` runs as a shell command, like `!` in
-Claude Code, and Claude reads the command and its output and answers; the menu
-offers the chat's earlier commands. It takes the security key, like the
+Claude Code, and Claude reads the command and its output and answers; it runs
+in the folder Claude's own shell is in, and the menu offers the chat's earlier
+commands. It takes the security key, like the
 terminal. The context ring in the composer bar shows how full the context is,
 your session and weekly limits, and how long the cache has left. A **quick
 chat** button opens a pane under the chat for a throwaway question — handy to
@@ -17,11 +18,13 @@ a separate Claude answers it from the chat's latest messages.
 working and it waits above the composer until Claude Code takes it, in order,
 and only then shows in the chat. **Send now** in the queue hands it over at
 once, Stop sends whatever is still waiting, and anything still waiting comes
-back if you reload or resume the chat. With **Quick reply** on in Settings →
-Generation, a message you send while Claude works goes into the chat at once,
-and Claude answers it right away in a line under it without stopping the task;
-it acts on what you asked at its next step. Claude Code gives no quick replies
-while a mod is enabled, so messages wait in the queue as if it were off.
+back if you reload or resume the chat. A message sent before Claude has started
+answering the previous one replaces it: that answer is dropped and Claude goes
+straight to the new message. With **Quick reply** on in Settings → Generation, a
+message you send while Claude works goes into the chat at once, and Claude
+answers it right away in a line under it without stopping the task; it acts on
+what you asked at its next step. Claude Code gives no quick replies while a mod
+is enabled, so messages wait in the queue as if it were off.
 
 **Questions come as forms.** When Claude needs something from you it asks in
 the chat itself — choices, text fields, toggles and a note kept apart from the

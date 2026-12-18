@@ -884,6 +884,11 @@ async def _record_duration(input_data, tool_use_id, context):
     return {}
 
 
+async def _shell_moved(input_data, tool_use_id, context):
+    """Stands for the hook the CLI replaces with its shell folder frame; a CLI that predates it calls this."""
+    return {}
+
+
 def _waits_its_turn(event: dict, parent: Optional[str], asked: dict[str, Optional[str]]) -> bool:
     """Whether a call the CLI has not started yet was requested while an earlier one was unanswered."""
     tool_use_id = event.get("id")
@@ -1176,6 +1181,12 @@ async def _connect_resident(resident, options, servers: bool) -> None:
         await resident.attach_surface()
 
 
+def _idle(message: Any) -> bool:
+    """Whether the CLI says, as it cancels a message, that no turn is under way and none owes a result."""
+    data = getattr(message, "data", None)
+    return getattr(message, "subtype", None) == control_requests.LIFECYCLE and isinstance(data, dict) and data.get("idle") is True
+
+
 async def _resident_stream(resident, options, servers, prompt_arg, on_transport, adopt=False, retune=None) -> AsyncIterator[Any]:
     """Write the turn to the standing client and read until the session closes the input; adopting reads the turn the CLI already started."""
     await _connect_resident(resident, options, servers)
@@ -1205,7 +1216,7 @@ async def _resident_stream(resident, options, servers, prompt_arg, on_transport,
             if message is None:
                 break
             yield message
-            if isinstance(message, ResultMessage):
+            if isinstance(message, ResultMessage) or _idle(message):
                 answered = True
             elif type(message).__name__ in persistent_sessions.TURN_MESSAGES:
                 answered = False
@@ -1265,6 +1276,7 @@ async def run_prompt(
         HookMatcher,
     )
 
+    control_requests.declare_host()
     info = await cli_info.server_info(account=account)
     model = _model_to_run(info, model, account)
     effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
@@ -1359,6 +1371,7 @@ async def run_prompt(
         hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_start_report(turn_emit)]))
         for ended in ("PostToolUse", "PostToolUseFailure"):
             hooks_map[ended] = [HookMatcher(matcher=None, hooks=[_record_duration])]
+        hooks_map["PostToolUse"].append(HookMatcher(matcher=control_requests.SHELL_TOOLS, hooks=[_shell_moved]))
 
     async def _render_site(component: str, instance_id: str, props: dict) -> Optional[dict]:
         if resident is None or not resident.connected or not mods.enabled():
@@ -1901,6 +1914,8 @@ async def run_prompt(
                 if subtype == "init" and isinstance(data, dict):
                     cli_info.observe_init(account, data)
                     yield {"type": "prompts_screened", "screened": _SCREENED in (data.get("capabilities") or ())}
+                elif subtype == control_requests.SHELL_FRAME and isinstance(data, dict) and data.get("cwd"):
+                    yield {"type": "shell_cwd", "cwd": data["cwd"]}
                 elif subtype == "api_retry" and isinstance(data, dict):
                     retrying = True
                     yield _retry_status(data)

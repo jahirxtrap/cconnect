@@ -14,6 +14,34 @@ CONTROL_RESPONSE = "control_response"
 CONTROL_CANCEL = "control_cancel_request"
 LIFECYCLE = "command_lifecycle"
 SYSTEM = "system"
+INITIALIZE = "initialize"
+SHELL_TOOLS = "Bash|PowerShell"
+SHELL_FRAME = "shell_cwd"
+_HOST_DECLARES = {"rapidFollowupPreempt": True}
+
+
+def declare_host() -> None:
+    """Make every CLI started here cut a turn for a rapid follow-up and report its shell's folder."""
+    from claude_agent_sdk._internal.query import Query
+
+    sent = Query._send_control_request
+    if getattr(sent, "declares_host", False):
+        return
+
+    async def declaring(self: Any, request: dict, timeout: float = 60.0) -> dict:
+        return await sent(self, _declared(request) if request.get("subtype") == INITIALIZE else request, timeout)
+
+    declaring.declares_host = True
+    Query._send_control_request = declaring
+
+
+def _declared(request: dict) -> dict:
+    hooks = request.get("hooks")
+    ended = (hooks or {}).get("PostToolUse")
+    if ended:
+        shell = [{**matcher, "replacedByFrame": SHELL_FRAME} if matcher.get("matcher") == SHELL_TOOLS else matcher for matcher in ended]
+        hooks = {**hooks, "PostToolUse": shell}
+    return {**request, **_HOST_DECLARES, "hooks": hooks}
 
 
 def lifted(frame: dict) -> dict:
