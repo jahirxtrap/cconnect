@@ -863,6 +863,8 @@ def _build_can_use_tool(
             "free_text": "off",
         })
         option = response.get("option_id")
+        if option in (ALLOW_OPTION, "allow_always"):
+            tool_calls.allowed(getattr(ctx, "tool_use_id", None))
         if option == "allow_always":
             return PermissionResultAllow(updated_input=tool_input, updated_permissions=persist)
         if option == ALLOW_OPTION:
@@ -889,11 +891,6 @@ def _start_report(emit: Callable[[dict], Awaitable[None]]):
         return {}
 
     return report
-
-
-async def _record_duration(input_data, tool_use_id, context):
-    tool_calls.remember(tool_use_id, took=(input_data or {}).get("duration_ms"))
-    return {}
 
 
 async def _shell_moved(input_data, tool_use_id, context):
@@ -1382,9 +1379,7 @@ async def run_prompt(
         hooks_map["Stop"] = [HookMatcher(matcher=None, hooks=[resident.report_crons])]
     if turn_emit is not None:
         hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_start_report(turn_emit)]))
-        for ended in ("PostToolUse", "PostToolUseFailure"):
-            hooks_map[ended] = [HookMatcher(matcher=None, hooks=[_record_duration])]
-        hooks_map["PostToolUse"].append(HookMatcher(matcher=control_requests.SHELL_TOOLS, hooks=[_shell_moved]))
+        hooks_map["PostToolUse"] = [HookMatcher(matcher=control_requests.SHELL_TOOLS, hooks=[_shell_moved])]
 
     async def _render_site(component: str, instance_id: str, props: dict) -> Optional[dict]:
         if resident is None or not resident.connected or not mods.enabled():

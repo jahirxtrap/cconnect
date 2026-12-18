@@ -179,8 +179,13 @@ def started(tool_use_id: Any) -> bool:
     return "started" in (recall(tool_use_id) or {})
 
 
+def allowed(tool_use_id: Any) -> None:
+    """Counts a call's time from now, once the person has allowed it."""
+    remember(tool_use_id, started=time.monotonic())
+
+
 def finish(tool_use_id: Any) -> Optional[int]:
-    """The milliseconds a call ran, by the CLI's own count or since it started; None when it never did."""
+    """The milliseconds a call ran since it started or was allowed; None when it never did."""
     call = recall(tool_use_id) or {}
     if "started" in call and "took" not in call:
         remember(tool_use_id, took=int((time.monotonic() - call["started"]) * 1000))

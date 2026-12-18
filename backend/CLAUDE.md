@@ -173,8 +173,9 @@ was held.
   like shared files, always arrive whole whatever `show_tool_use` says.
 - The CLI runs the calls of one message in turns. The `PreToolUse` hook fires when a call's turn
   comes: a `tool_use` / `agent` still behind another carries `waiting`, and `tool_started` ends the
-  wait. Its `ms` is the CLI's own `duration_ms`; the transcript keeps none, so
-  `sessions._tool_durations` derives it without the wait.
+  wait. Its `ms` runs from that start, or from the moment the person allows the call, to its result
+  (`tool_calls.finish`), as `sessions._tool_durations` derives it from the transcript's timestamps.
+  No `PostToolUse` hook is registered for it: one delays every call.
 - An `api_error` takes its `severity` and its `resume` (`continue` or `retry`) from the CLI's error
   category, in `services/api_errors` alone, live and on resume. The app offers that action, and
   Continue after `interrupted`, only on the last row of an idle chat.
