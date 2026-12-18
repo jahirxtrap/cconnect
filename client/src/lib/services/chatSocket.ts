@@ -65,6 +65,11 @@ import { toCommands, type CommandOption, type CommandWire } from "./capabilities
 import { Redial } from "./socket";
 import type { VisibilityPrefs } from "$lib/data/settings.svelte";
 
+export interface SideExchange {
+  question: string;
+  response: string;
+}
+
 export interface Generation {
   account: string | null;
   model: string | null;
@@ -702,9 +707,9 @@ export class ChatSocket {
     this.#send({ type: "stop_task", id });
   }
 
-  sendAsk(prompt: string, resume: string | null) {
+  sendAsk(prompt: string, resume: string | null, history: SideExchange[]) {
     if (resume) this.#sideResume = resume;
-    this.#send({ type: "ask", text: prompt, ...(resume ? { resume } : {}) });
+    this.#send({ type: "ask", text: prompt, history, ...(resume ? { resume } : {}) });
   }
 
   sendUsage() {

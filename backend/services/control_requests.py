@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from contextlib import suppress
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
 from loguru import logger
@@ -39,6 +40,30 @@ async def _respond(write: Callable[[str], Awaitable[None]], request_id: Any, ans
         logger.warning(f"{data.get('subtype')} unanswered: {type(exc).__name__}: {exc}")
         response = {"subtype": "error", "request_id": request_id, "error": str(exc)}
     await write(json.dumps({"type": CONTROL_RESPONSE, "response": response}) + "\n")
+
+
+async def ask(client: Any, subtype: str, /, **payload) -> dict:
+    """A control request to a standing client's CLI, cancelled there when the caller stops waiting."""
+    query = client._query
+    request_id = f"req_{subtype}_{uuid.uuid4().hex[:8]}"
+    answered = asyncio.Event()
+    query.pending_control_responses[request_id] = answered
+    try:
+        await query.transport.write(json.dumps({"type": CONTROL_REQUEST, "request_id": request_id, "request": {"subtype": subtype, **payload}}) + "\n")
+        try:
+            await answered.wait()
+        except asyncio.CancelledError:
+            with suppress(Exception):
+                await asyncio.shield(query.transport.write(json.dumps({"type": CONTROL_CANCEL, "request_id": request_id}) + "\n"))
+            raise
+        result = query.pending_control_results.get(request_id)
+        if isinstance(result, Exception):
+            raise result
+        response = (result or {}).get("response")
+        return response if isinstance(response, dict) else {}
+    finally:
+        query.pending_control_responses.pop(request_id, None)
+        query.pending_control_results.pop(request_id, None)
 
 
 def serve(client: Any, answers: Answers) -> None:

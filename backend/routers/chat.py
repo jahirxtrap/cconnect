@@ -366,14 +366,17 @@ def _side_model(state: _Session) -> str | None:
     return _resolve_model(state.model)
 
 
-def _build_side_runner(main_state: _Session, side_state: _Session, question: str, resume_id: str | None, capabilities: list[str], channel: str):
-    """LiveSession runner for one quick-chat turn: runs the isolated side question (with the
-    interaction callback for permissions/AskUserQuestion) and records the side SDK session id
-    so it can be resumed/reattached like the main turn. The trailing ``done`` is added by the
-    LiveSession itself."""
+def _build_side_runner(session, side_state: _Session, question: str, history: list[dict], resume_id: str | None, capabilities: list[str], channel: str):
+    """One quick-chat turn: the chat's own CLI answers it, else an isolated, resumable side session."""
+    main_state = session.state
+
     def factory(ask_user, emit):
         async def gen():
             from services.claude_runtime import ask_side_question
+            answer = await session.answer_aside(question, history)
+            if answer is not None:
+                yield {"type": "ask_text", "text": answer}
+                return
             context = await asyncio.to_thread(
                 sessions_service.session_context, main_state.cwd, main_state.session_id or ""
             )
@@ -754,7 +757,8 @@ async def chat_ws(ws: WebSocket):
                         side_state.side_of = session.channel
                         side_session = registry.create(side_state)
                         await side_session.attach(send)
-                    if not side_session.start(_build_side_runner(session.state, side_session.state, question, resume_id, seen["capabilities"], side_session.channel)):
+                    history = [exchange.model_dump() for exchange in msg.history]
+                    if not side_session.start(_build_side_runner(session, side_session.state, question, history, resume_id, seen["capabilities"], side_session.channel)):
                         await send({"type": "error", "message": "busy: a side question is already running", "channel": side_session.channel})
 
             elif mtype == "usage":

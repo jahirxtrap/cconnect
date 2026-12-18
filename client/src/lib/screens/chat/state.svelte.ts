@@ -195,7 +195,7 @@ import {
   type Capabilities,
   type CommandOption,
 } from "$lib/services/capabilitiesApi";
-import { ChatSocket, type Generation, type ServerEvent } from "$lib/services/chatSocket";
+import { ChatSocket, type Generation, type ServerEvent, type SideExchange } from "$lib/services/chatSocket";
 import { createClaudeApi } from "$lib/services/claudeApi";
 import { createSharedApi } from "$lib/services/sharedApi";
 import { createHttp } from "$lib/services/http";
@@ -224,6 +224,16 @@ const HISTORY_PAGE = 100;
 const COMPACT_COMMAND = "/compact";
 
 const compacts = (body: string) => body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
+
+const sideHistory = (messages: ChatMessage[]): SideExchange[] => {
+  const history: SideExchange[] = [];
+  for (const item of messages) {
+    const last = history.at(-1);
+    if (item.role === "user") history.push({ question: item.text, response: "" });
+    else if (item.role === "assistant" && last) last.response = last.response ? `${last.response}\n\n${item.text}` : item.text;
+  }
+  return history.filter((exchange) => exchange.response.trim());
+};
 
 const withoutLiveCompact = (items: ChatMessage[]) =>
   items.filter((item) => !(item.role === "compact" && item.sourceIndex < 0));
@@ -1349,7 +1359,7 @@ export class ChatState {
         streaming: true,
       },
     };
-    this.#socket.sendAsk(body, side.sessionId);
+    this.#socket.sendAsk(body, side.sessionId, sideHistory(side.messages));
   }
 
   stopSide() {

@@ -15,6 +15,7 @@ CLOSE_TIMEOUT = 20.0
 OWN_TURN_TIMEOUT = 300.0
 _MEGABYTE = 1024 * 1024
 TURN_MESSAGES = frozenset({"AssistantMessage", "UserMessage", "StreamEvent"})
+SIDE_QUESTION = "side_question"
 UNATTENDED = "Nobody can answer this now: no turn is running in this chat, so there is no one to ask."
 
 
@@ -257,6 +258,19 @@ class PersistentSession:
         if self.client is None:
             return None
         return await mods.request(self.client, subtype, **payload)
+
+    async def answer_aside(self, question: str, history: list[dict]) -> Optional[str]:
+        """The CLI's answer to a question asked beside its conversation, None when it gave none."""
+        client = self.client
+        if client is None:
+            return None
+        try:
+            answer = await control_requests.ask(client, SIDE_QUESTION, question=question, history=history)
+        except Exception as exc:
+            logger.debug(f"side question unanswered: {type(exc).__name__}: {exc}")
+            return None
+        text = answer.get("response")
+        return text if isinstance(text, str) and text.strip() and not answer.get("synthetic") else None
 
     async def reload(self, subtype: str, hold: bool = False) -> Optional[dict]:
         return await self.request(subtype, **({"hold_on_cache_impact": True} if hold else {}))

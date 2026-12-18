@@ -103,10 +103,16 @@ class ReloadMessage(BaseModel):
     command: Optional[str] = None
 
 
+class SideExchange(BaseModel):
+    question: str
+    response: str
+
+
 class AskMessage(BaseModel):
     type: Literal["ask"]
     text: str = ""
     resume: Optional[str] = None
+    history: list[SideExchange] = []
 
 
 class InteractionResponseMessage(BaseModel):

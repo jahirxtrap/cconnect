@@ -8,7 +8,10 @@ offers the chat's earlier commands. It takes the security key, like the
 terminal. The context ring in the composer bar shows how full the context is,
 your session and weekly limits, and how long the cache has left. A **quick
 chat** button opens a pane under the chat for a throwaway question — handy to
-ask something while a long task keeps running, without derailing it.
+ask something while a long task keeps running, without derailing it. While the
+chat's Claude process is running, that Claude answers from the whole
+conversation, without tools, and the question stays out of the chat; otherwise
+a separate Claude answers it from the chat's latest messages.
 
 **Queue** keeps your messages flowing: send another while Claude is still
 working and it waits above the composer until Claude Code takes it, in order,

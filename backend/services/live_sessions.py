@@ -397,6 +397,10 @@ class LiveSession:
             self._wake_tail()
         self._publish_activity(self.activity)
 
+    async def answer_aside(self, question, history):
+        """This chat's own CLI answering a question beside it, None without one or without an answer."""
+        return await self._resident.answer_aside(question, history) if self.resident_alive else None
+
     async def rename(self, title):
         if self.resident_alive:
             await self._resident.request("rename_session", title=title, source="host")
