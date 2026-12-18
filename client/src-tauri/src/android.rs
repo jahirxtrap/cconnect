@@ -1,8 +1,8 @@
 use std::sync::OnceLock;
 
+use jni::errors::{LogErrorAndDefault, Result};
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jstring, JNI_FALSE, JNI_TRUE};
-use jni::JNIEnv;
+use jni::{Env, EnvUnowned};
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::shield::Shield;
@@ -13,12 +13,8 @@ pub fn install(app: &AppHandle<Wry>) {
     let _ = APP.set(app.clone());
 }
 
-fn text(env: &mut JNIEnv, value: &JString) -> String {
-    env.get_string(value).map(Into::into).unwrap_or_default()
-}
-
-fn answer(env: &mut JNIEnv, value: &str) -> jstring {
-    env.new_string(value).map(|value| value.into_raw()).unwrap_or(std::ptr::null_mut())
+fn text(env: &Env, value: &JString) -> String {
+    value.try_to_string(env).unwrap_or_default()
 }
 
 fn kind_of(url: &str, accept: &str) -> &'static str {
@@ -39,35 +35,41 @@ fn kind_of(url: &str, accept: &str) -> &'static str {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_blocks(
-    mut env: JNIEnv,
-    _: JClass,
-    url: JString,
-    source: JString,
-    accept: JString,
-) -> jboolean {
-    let Some(app) = APP.get() else {
-        return JNI_FALSE;
-    };
-    let (url, source, accept) = (text(&mut env, &url), text(&mut env, &source), text(&mut env, &accept));
-    match app.state::<Shield>().blocks(&url, &source, kind_of(&url, &accept)) {
-        true => JNI_TRUE,
-        false => JNI_FALSE,
-    }
+pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_blocks<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    url: JString<'local>,
+    source: JString<'local>,
+    accept: JString<'local>,
+) -> bool {
+    env.with_env(|env| -> Result<bool> {
+        let Some(app) = APP.get() else {
+            return Ok(false);
+        };
+        let (url, source, accept) = (text(env, &url), text(env, &source), text(env, &accept));
+        Ok(app.state::<Shield>().blocks(&url, &source, kind_of(&url, &accept)))
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_hiding(
-    mut env: JNIEnv,
-    _: JClass,
-    url: JString,
-) -> jstring {
-    let url = text(&mut env, &url);
-    let script = APP.get().and_then(|app| app.state::<Shield>().hiding(&url)).unwrap_or_default();
-    answer(&mut env, &script)
+pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_hiding<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    url: JString<'local>,
+) -> JString<'local> {
+    env.with_env(|env| {
+        let url = text(env, &url);
+        let script = APP.get().and_then(|app| app.state::<Shield>().hiding(&url)).unwrap_or_default();
+        env.new_string(script)
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_pageScript(mut env: JNIEnv, _: JClass) -> jstring {
-    answer(&mut env, crate::PAGE_SCRIPT)
+pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_pageScript<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+) -> JString<'local> {
+    env.with_env(|env| env.new_string(crate::PAGE_SCRIPT)).resolve::<LogErrorAndDefault>()
 }
