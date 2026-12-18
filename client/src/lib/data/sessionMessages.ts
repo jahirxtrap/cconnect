@@ -45,7 +45,8 @@ type MessageFields =
   | "timestamp"
   | "toolUseId"
   | "uuid"
-  | "reply";
+  | "reply"
+  | "quickReply";
 
 export interface SessionMessage extends Pick<ChatMessage, MessageFields> {
   resultMedia: MediaRef[] | null;
@@ -214,6 +215,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     toolUseId: text(raw, "id"),
     uuid: text(raw, "uuid"),
     reply: excerptFrom(raw.reply),
+    quickReply: text(raw, "quick_reply"),
   };
 };
 

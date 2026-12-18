@@ -87,6 +87,7 @@
     quoted?: QuoteLinks | null;
     repliesBusy?: boolean;
     onResume?: ((resume: Resume) => void) | null;
+    onOpenQueued?: ((id: string) => void) | null;
     column?: boolean;
     title?: string;
   }
@@ -128,8 +129,11 @@
     quoted = null,
     repliesBusy = false,
     onResume = null,
+    onOpenQueued = null,
     title = t("APP_NAME"),
   }: Props = $props();
+
+  const openQueued = (id: string | null) => (id !== null && onOpenQueued ? () => onOpenQueued(id) : null);
 
   provideTimings(() => visibility.timings);
 
@@ -527,6 +531,7 @@
     reply={replyOf(item, index)}
     {quoted}
     onResume={index === resumableAt ? onResume : null}
+    onQueued={openQueued(item.queued)}
   />
 {/snippet}
 

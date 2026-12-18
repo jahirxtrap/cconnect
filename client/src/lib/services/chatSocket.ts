@@ -93,6 +93,7 @@ export type ServerEvent =
       stale: boolean;
       committedCount: number | null;
       queued: QueuedMessage[];
+      quickReply: boolean;
       activity: string | null;
       resident: boolean;
       agent: string | null;
@@ -231,7 +232,8 @@ export type ServerEvent =
   | { type: "api_error"; message: string; severity: string | null; resume: Resume | null; uuid: string | null }
   | { type: "closed"; reason: string }
   | { type: "queued"; id: string | null; text: string; replay: boolean }
-  | { type: "queue"; items: QueuedMessage[] }
+  | { type: "queue"; items: QueuedMessage[]; quickReply: boolean }
+  | { type: "quick_reply"; ids: string[]; uuid: string | null; text: string }
   | {
       type: "dequeued";
       ids: string[];
@@ -239,8 +241,9 @@ export type ServerEvent =
       ts: number | null;
       uuid: string | null;
       reply: ReplyExcerpt | null;
+      quickReply: string | null;
     }
-  | { type: "taken"; ids: string[]; text: string; ts: number | null; reply: ReplyExcerpt | null }
+  | { type: "taken"; ids: string[]; text: string; ts: number | null; reply: ReplyExcerpt | null; quickReply: string | null }
   | { type: "requeued"; ids: string[] }
   | { type: "shell_output"; stream: "stdout" | "stderr"; text: string }
   | { type: "shell_exit"; prompt: string }
@@ -342,7 +345,13 @@ export const agentFieldsOf = (raw: Wire) => ({
 
 const queuedOf = (items: Contract.QueuedItem[] | undefined): QueuedMessage[] =>
   (items ?? [])
-    .map((item) => ({ id: item.id ?? "", text: item.text ?? "", attachments: item.attachments ?? [], uploading: false }))
+    .map((item) => ({
+      id: item.id ?? "",
+      text: item.text ?? "",
+      attachments: item.attachments ?? [],
+      uploading: false,
+      quickReply: item.quick_reply ?? null,
+    }))
     .filter((item) => item.id !== "");
 
 const toOption = (option: Contract.InteractionOption): InteractionOption => ({
@@ -838,6 +847,7 @@ export class ChatSocket {
         stale: event.stale === true,
         committedCount: event.committed_count ?? null,
         queued: queuedOf(event.queued),
+        quickReply: event.quick_reply === true,
         activity: event.activity ?? null,
         resident: event.resident === true,
         agent: event.agent ?? null,
@@ -1107,7 +1117,9 @@ export class ChatSocket {
       case "queued":
         return { type: "queued", id: event.id ?? null, text: event.text ?? "", replay: event.replay === true };
       case "queue":
-        return { type: "queue", items: queuedOf(event.items) };
+        return { type: "queue", items: queuedOf(event.items), quickReply: event.quick_reply === true };
+      case "quick_reply":
+        return { type: "quick_reply", ids: event.ids, uuid: event.uuid ?? null, text: event.text };
       case "dequeued":
         return {
           type: "dequeued",
@@ -1116,9 +1128,17 @@ export class ChatSocket {
           ts: event.ts ?? null,
           uuid: event.uuid ?? null,
           reply: excerptFrom(event.reply),
+          quickReply: event.quick_reply ?? null,
         };
       case "taken":
-        return { type: "taken", ids: event.ids, text: event.text, ts: event.ts ?? null, reply: excerptFrom(event.reply) };
+        return {
+          type: "taken",
+          ids: event.ids,
+          text: event.text,
+          ts: event.ts ?? null,
+          reply: excerptFrom(event.reply),
+          quickReply: event.quick_reply ?? null,
+        };
       case "requeued":
         return { type: "requeued", ids: event.ids };
       case "shell_output":

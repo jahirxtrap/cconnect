@@ -589,6 +589,7 @@ async def chat_ws(ws: WebSocket):
                     "stale": stale,
                     "committed_count": committed,
                     "queued": session.queued_items(),
+                    "quick_reply": session.quick_replies,
                     "agent": session.state.agent,
                     "unlocked": key_matches(msg.security_key or ""),
                 })

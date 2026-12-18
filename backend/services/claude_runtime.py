@@ -42,6 +42,8 @@ _USAGE_TIMEOUT = 15.0
 _QUEUED = "queued"
 _STARTED = "started"
 _SETTLED = frozenset({"completed", "cancelled"})
+_QUICK_REPLY = "quick_reply"
+_SCREENED = "prompts_screened_v1"
 _REQUEUE_WINDOW_MS = 10000
 _PERSON = {"kind": "human"}
 _EFFORT_MARK = ("effort", "ultracode")
@@ -1443,6 +1445,9 @@ async def run_prompt(
     def _uuid_of(chip: dict) -> Optional[str]:
         return (chip.get("item") or {}).get("cli_uuid")
 
+    def _answered(taken: list[dict]) -> Optional[str]:
+        return next((reply for chip in taken if (reply := (chip.get("item") or {}).get(_QUICK_REPLY))), None)
+
     def _lifecycle(command_uuid: Any, state: Any) -> list[dict]:
         """Follows a message the CLI reports taken into a turn, answered or dropped."""
         chip = next((c for c in chips if _uuid_of(c) == command_uuid), None)
@@ -1455,7 +1460,7 @@ async def run_prompt(
                 from services import sessions as _q
                 text = chip["item"].get("text") or ""
                 reply = _q.reply_excerpt(cwd, current_sid, text) if cwd and current_sid else None
-                events.insert(0, {"type": "taken", "ids": [chip["id"]], "text": text, "reply": reply})
+                events.insert(0, {"type": "taken", "ids": [chip["id"]], "text": text, "reply": reply, _QUICK_REPLY: _answered([chip])})
             return events
         if state == _QUEUED and chip is not None and chip.get("started"):
             chip["started"] = False
@@ -1474,6 +1479,13 @@ async def run_prompt(
             "consumed": int(chip["drained"]),
         })
         return events
+
+    def _quick_reply(command_uuid: Any, text: Any) -> list[dict]:
+        """The CLI's short answer to a message waiting behind the turn, for its chip or its written row."""
+        chip = next((c for c in [*chips, *answering.values()] if _uuid_of(c) == command_uuid), None)
+        if chip is None or not chip.get("id") or not isinstance(text, str) or not text.strip():
+            return []
+        return [{"type": _QUICK_REPLY, "ids": [chip["id"]], "uuid": chip.get("row"), "text": text}]
 
     def _ahead_of_prompt() -> Optional[str]:
         """The turn's own prompt id until the CLI takes it; what the CLI reports before goes above it."""
@@ -1609,6 +1621,8 @@ async def run_prompt(
             if row is None:
                 continue
             taken = [chip for chip in chips[:row] if chip.get("started")] + [chips[row]]
+            for chip in taken:
+                chip["row"] = uid
             chips[:] = [chip for chip in chips if chip not in taken]
             answering.update((_uuid_of(chip), chip) for chip in taken)
             events.append({
@@ -1619,6 +1633,7 @@ async def run_prompt(
                 "ts": u.get("ts") or next((c.get("ts") for c in taken if c.get("ts")), None),
                 "uuid": uid,
                 "reply": _q.reply_excerpt(cwd, sid, text),
+                _QUICK_REPLY: _answered(taken),
             })
         return events
 
@@ -1642,6 +1657,7 @@ async def run_prompt(
                     "uuid": item["cli_uuid"],
                     "requeue_if_interrupted_within_ms": _REQUEUE_WINDOW_MS,
                     "origin": _PERSON,
+                    **({_QUICK_REPLY: True} if settings_store.get(_QUICK_REPLY) else {}),
                 }
     prompt_arg = _prompt_stream()
 
@@ -1884,6 +1900,7 @@ async def run_prompt(
                 data = getattr(message, "data", None)
                 if subtype == "init" and isinstance(data, dict):
                     cli_info.observe_init(account, data)
+                    yield {"type": "prompts_screened", "screened": _SCREENED in (data.get("capabilities") or ())}
                 elif subtype == "api_retry" and isinstance(data, dict):
                     retrying = True
                     yield _retry_status(data)
@@ -1913,6 +1930,9 @@ async def run_prompt(
                     yield {"type": "context", "context_tokens": context_tokens}
                 elif subtype == control_requests.LIFECYCLE and isinstance(data, dict):
                     for event in _lifecycle(data.get("command_uuid"), data.get("state")):
+                        yield event
+                elif subtype == _QUICK_REPLY and isinstance(data, dict):
+                    for event in _quick_reply(data.get("message_uuid"), data.get("text")):
                         yield event
                 elif mods.prompt_dropped(message):
                     for event in [*_system_events(subtype, data), *_drop_pending()]:

@@ -21,6 +21,7 @@ from services import (
     mcp_lazy,
     mods,
     persistent_sessions,
+    settings_store,
     shell_commands,
     todos as todos_store,
     tool_props,
@@ -121,6 +122,7 @@ class LiveSession:
         self._settled = asyncio.Event()
         self._shell_folder = ""
         self._shell_stop = None
+        self._prompts_screened = False
         self._resident = None
         self._aside = False
         self.adopter = None
@@ -176,6 +178,16 @@ class LiveSession:
     @property
     def holds_process(self):
         return self.resident_alive or (self.agent is not None and self.agent.holding)
+
+    @property
+    def quick_replies(self):
+        """Whether Claude answers a message queued behind a turn at once."""
+        return (
+            bool(settings_store.get("quick_reply"))
+            and self.agent is None
+            and not self.state.media
+            and not self._prompts_screened
+        )
 
     @property
     def running(self):
@@ -571,6 +583,11 @@ class LiveSession:
             self._crons = event.get("count") or 0
             self._schedule_cooldown()
             return None
+        if kind == "prompts_screened":
+            if self._prompts_screened != event["screened"]:
+                self._prompts_screened = event["screened"]
+                self._publish_queue()
+            return None
         if kind == "model_fallback":
             self.state.model = event["model"]
             self.state.chosen.add("model")
@@ -723,6 +740,12 @@ class LiveSession:
         if kind in ("queued", "taken", "requeued"):
             self._publish_queue()
             return
+        if kind == "quick_reply":
+            for item in self._inflight + self._queued:
+                if item.get("id") in event.get("ids", ()):
+                    item["quick_reply"] = event.get("text")
+            self._publish_queue()
+            return
         if kind == "task_running":
             self._background[event.get("id")] = {
                 "type": "task_running",
@@ -871,7 +894,7 @@ class LiveSession:
             pass
 
     async def _send_queue(self):
-        payload = {"type": "queue", "items": self.queued_items(), "channel": self.channel}
+        payload = {"type": "queue", "items": self.queued_items(), "quick_reply": self.quick_replies, "channel": self.channel}
         for sink in list(self._sinks):
             await self._send_one(sink, payload)
 

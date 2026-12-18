@@ -72,6 +72,7 @@ export type ChatEvent =
   | ApiError
   | Queued
   | Queue
+  | QuickReply
   | Dequeued
   | Taken
   | Requeued
@@ -110,6 +111,7 @@ export interface Ready {
   stale?: boolean;
   committed_count?: number | null;
   queued: QueuedItem[];
+  quick_reply?: boolean;
   agent?: string | null;
   unlocked?: boolean;
 }
@@ -121,6 +123,7 @@ export interface QueuedItem {
   cli_uuid?: string | null;
   taken?: boolean | null;
   withdrawn?: boolean | null;
+  quick_reply?: string | null;
 }
 export interface PermissionMode {
   seq?: number | null;
@@ -1165,6 +1168,22 @@ export interface Queue {
   replay?: boolean | null;
   type: "queue";
   items: QueuedItem[];
+  quick_reply?: boolean;
+}
+/**
+ * Claude's short answer to a message waiting behind the running turn; uuid names its row once written.
+ */
+export interface QuickReply {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  before?: string | null;
+  replay?: boolean | null;
+  type: "quick_reply";
+  ids: string[];
+  uuid?: string | null;
+  text: string;
 }
 export interface Dequeued {
   seq?: number | null;
@@ -1178,6 +1197,7 @@ export interface Dequeued {
   text?: string | null;
   uuid?: string | null;
   reply?: ReplyExcerpt | null;
+  quick_reply?: string | null;
   consumed?: number;
 }
 export interface ReplyExcerpt {
@@ -1199,6 +1219,7 @@ export interface Taken {
   ids: string[];
   text: string;
   reply?: ReplyExcerpt | null;
+  quick_reply?: string | null;
 }
 /**
  * A taken message a Stop put back in the CLI's queue: it waits again and runs in a later turn.

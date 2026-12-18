@@ -30,6 +30,7 @@ class QueuedItem(Shape):
     cli_uuid: Optional[str] = None
     taken: Optional[bool] = None
     withdrawn: Optional[bool] = None
+    quick_reply: Optional[str] = None
 
 
 class ReplyExcerpt(Shape):
@@ -154,6 +155,7 @@ class Ready(Event):
     stale: bool = False
     committed_count: Optional[int] = None
     queued: list[QueuedItem]
+    quick_reply: bool = False
     agent: Optional[str] = None
     unlocked: bool = False
 
@@ -711,6 +713,16 @@ class Queued(Event):
 class Queue(Event):
     type: Literal["queue"]
     items: list[QueuedItem]
+    quick_reply: bool = False
+
+
+class QuickReply(Event):
+    """Claude's short answer to a message waiting behind the running turn; uuid names its row once written."""
+
+    type: Literal["quick_reply"]
+    ids: list[str]
+    uuid: Optional[str] = None
+    text: str
 
 
 class Dequeued(Event):
@@ -719,6 +731,7 @@ class Dequeued(Event):
     text: Optional[str] = None
     uuid: Optional[str] = None
     reply: Optional[ReplyExcerpt] = None
+    quick_reply: Optional[str] = None
     consumed: int = 0
 
 
@@ -729,6 +742,7 @@ class Taken(Event):
     ids: list[str]
     text: str
     reply: Optional[ReplyExcerpt] = None
+    quick_reply: Optional[str] = None
 
 
 class Requeued(Event):
@@ -809,7 +823,7 @@ ChatEvent = Annotated[
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
         PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor, Retract,
-        Done, Interrupted, Attached, Error, ApiError, Queued, Queue, Dequeued, Taken, Requeued, ShellOutput, ShellExit, HistoryChunk, Tail,
+        Done, Interrupted, Attached, Error, ApiError, Queued, Queue, QuickReply, Dequeued, Taken, Requeued, ShellOutput, ShellExit, HistoryChunk, Tail,
         InteractionRequest, InteractionResolved, Pong,
     ],
     Field(discriminator="type"),

@@ -671,7 +671,7 @@
           bind:this={messageList}
           title={chat.listed?.title ?? t("APP_NAME")}
           column={!settings.chatFullWidth}
-          messages={chat.view}
+          messages={chat.listView}
           pendingToolIds={chat.pendingView}
           backgroundTasks={chat.backgroundView}
           onSeekTask={(task) => void seekTask(task)}
@@ -702,6 +702,7 @@
           {quoted}
           {repliesBusy}
           onResume={resumeTurn}
+          onOpenQueued={(id) => (queuedId = id)}
           mods={chat.mods}
           expansion={chat.expansion}
           savedTop={chat.scrollTop}
@@ -801,7 +802,7 @@
         elements={chat.sideOpen ? [] : chat.elements}
         onRemoveElement={(id) => chat.removeElement(id)}
         uploading={!chat.sideOpen && chat.uploading}
-        queue={chat.sideOpen ? [] : chat.visibleQueue}
+        queue={chat.sideOpen || chat.quickReply ? [] : chat.visibleQueue}
         onOpenQueued={(item) => (queuedId = item.id)}
         commands={availableCommands}
         agents={chat.sideOpen || chat.agent || chat.media ? [] : subagents}

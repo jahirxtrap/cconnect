@@ -278,6 +278,8 @@
   "OPTION_OFF": "Désactivé",
   "OPTION_DEFAULT": "Par défaut",
   "STREAMING_DESC": "Afficher le raisonnement et les réponses au fil de leur génération",
+  "QUICK_REPLY": "Réponse rapide",
+  "QUICK_REPLY_DESC": "Pendant que Claude travaille, il répond aussitôt à chaque message envoyé, sans interrompre la tâche",
   "TASK_TOOLS": "Suivi des tâches",
   "TASK_TOOLS_DESC": "Laisser Claude tenir une liste de tâches, affichée dans la barre de la discussion. Les modèles récents s’en passent pour économiser du contexte",
   "CODE_MODE": "Mode code",

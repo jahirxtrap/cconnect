@@ -278,6 +278,8 @@
   "OPTION_OFF": "Aus",
   "OPTION_DEFAULT": "Standard",
   "STREAMING_DESC": "Denkprozess und Antworten anzeigen, während sie entstehen",
+  "QUICK_REPLY": "Schnelle Antwort",
+  "QUICK_REPLY_DESC": "Während Claude arbeitet, beantwortet es jede gesendete Nachricht sofort, ohne die Aufgabe anzuhalten",
   "TASK_TOOLS": "Aufgabenverfolgung",
   "TASK_TOOLS_DESC": "Lässt Claude eine Aufgabenliste führen, die in der Chatleiste erscheint. Neuere Modelle verzichten darauf, um Kontext zu sparen",
   "CODE_MODE": "Codemodus",

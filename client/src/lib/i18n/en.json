@@ -278,6 +278,8 @@
   "OPTION_OFF": "Off",
   "OPTION_DEFAULT": "Default",
   "STREAMING_DESC": "Show reasoning and replies as they are generated",
+  "QUICK_REPLY": "Quick reply",
+  "QUICK_REPLY_DESC": "While Claude works, it answers each message you send at once, without stopping the task",
   "TASK_TOOLS": "Task tracking",
   "TASK_TOOLS_DESC": "Let Claude keep a task list, shown in the chat bar. Recent models omit it to save context",
   "CODE_MODE": "Code mode",

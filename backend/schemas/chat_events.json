@@ -2613,6 +2613,17 @@
           ],
           "default": null
         },
+        "quick_reply": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "consumed": {
           "default": 0,
           "type": "integer"
@@ -6328,6 +6339,10 @@
             "$ref": "#/$defs/QueuedItem"
           },
           "type": "array"
+        },
+        "quick_reply": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -6500,9 +6515,123 @@
             }
           ],
           "default": null
+        },
+        "quick_reply": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "QueuedItem",
+      "type": "object"
+    },
+    "QuickReply": {
+      "additionalProperties": false,
+      "description": "Claude's short answer to a message waiting behind the running turn; uuid names its row once written.",
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "quick_reply",
+          "type": "string"
+        },
+        "ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "uuid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "ids",
+        "text"
+      ],
+      "title": "QuickReply",
       "type": "object"
     },
     "RateLimit": {
@@ -6818,6 +6947,10 @@
             "$ref": "#/$defs/QueuedItem"
           },
           "type": "array"
+        },
+        "quick_reply": {
+          "default": false,
+          "type": "boolean"
         },
         "agent": {
           "anyOf": [
@@ -8672,6 +8805,17 @@
             }
           ],
           "default": null
+        },
+        "quick_reply": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -10406,6 +10550,7 @@
       "program": "#/$defs/Program",
       "queue": "#/$defs/Queue",
       "queued": "#/$defs/Queued",
+      "quick_reply": "#/$defs/QuickReply",
       "rate_limit": "#/$defs/RateLimit",
       "ready": "#/$defs/Ready",
       "rejected": "#/$defs/Rejected",
@@ -10659,6 +10804,9 @@
     },
     {
       "$ref": "#/$defs/Queue"
+    },
+    {
+      "$ref": "#/$defs/QuickReply"
     },
     {
       "$ref": "#/$defs/Dequeued"

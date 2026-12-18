@@ -27,6 +27,7 @@ SETTINGS: dict[str, SettingDef] = {
     "ultracode": SettingDef(False, bool, "Standing workflow orchestration at any effort, where the account and the model allow it"),
     "permission_mode": SettingDef(DEFAULT_PERMISSION_MODE, str, "Default permission mode for new chat sessions"),
     "streaming": SettingDef(True, bool, "Stream tokens (partial messages) as they are generated"),
+    "quick_reply": SettingDef(False, bool, "Answer each message sent while Claude works at once, without stopping the running turn"),
     "mcp_disabled": SettingDef("", str, "Built-in cconnect MCP tools hidden from Claude, by name and comma separated"),
     "cli_source": SettingDef("system", str, "Which Claude CLI the backend drives: system, custom, or bundled", allowed=("system", "custom", "bundled")),
     "cli_custom_path": SettingDef(None, str, "Filesystem path to the CLI when cli_source is custom"),

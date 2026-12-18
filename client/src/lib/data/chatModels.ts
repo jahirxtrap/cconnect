@@ -356,6 +356,8 @@ export interface ChatMessage {
   beforeCompaction: string | null;
   shell: ShellRun | null;
   reply: ReplyExcerpt | null;
+  quickReply: string | null;
+  queued: string | null;
   workingStep: WorkingStep | null;
 }
 
@@ -380,6 +382,7 @@ export interface QueuedMessage {
   text: string;
   attachments: string[];
   uploading: boolean;
+  quickReply: string | null;
 }
 
 export const sharedFilesFrom = (value: unknown): SharedFile[] =>
@@ -625,6 +628,8 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   beforeCompaction: null,
   shell: null,
   reply: null,
+  quickReply: null,
+  queued: null,
   workingStep: null,
   ...patch,
 });

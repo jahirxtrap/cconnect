@@ -1,6 +1,7 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import Bot from "@lucide/svelte/icons/bot";
+  import Hourglass from "@lucide/svelte/icons/hourglass";
   import Inbox from "@lucide/svelte/icons/inbox";
   import Info from "@lucide/svelte/icons/info";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
@@ -90,6 +91,7 @@
     reply?: ReplyHandlers | null;
     quoted?: QuoteLinks | null;
     onResume?: ((resume: Resume) => void) | null;
+    onQueued?: (() => void) | null;
   }
 
   const SPINNER_ID = "spinner";
@@ -117,6 +119,7 @@
     reply = null,
     quoted = null,
     onResume = null,
+    onQueued = null,
   }: Props = $props();
 
   const resume = $derived(
@@ -212,7 +215,7 @@
             />{/if}
         </p>
       {/if}
-      {#if chips || showTime || message.sendStatus === "error"}
+      {#if chips || showTime || message.sendStatus === "error" || message.queued}
         <div class="flex w-full items-end">
           {#if chips}
             <div use:hscrollbar class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
@@ -239,6 +242,13 @@
           {/if}
           {#if message.sendStatus === "error"}
             <TriangleAlert size={14} class="ml-1.5 shrink-0 text-error" />
+          {/if}
+          {#if message.queued}
+            <span class="-my-1.5 -mr-1.5 ml-0.5 flex shrink-0 text-faint">
+              <TooltipIconButton label={t("QUEUED_MESSAGE")} inheritColor enabled={!!onQueued} class="size-7" onclick={() => onQueued?.()}>
+                <Hourglass />
+              </TooltipIconButton>
+            </span>
           {/if}
         </div>
       {/if}
@@ -387,6 +397,11 @@
       <ModInline {mods} component="UserMessage" instanceId={rowId} {props} engine={userRow} inset />
     {:else}
       {@render userRow(props)}
+    {/if}
+    {#if message.quickReply}
+      <div style="padding-top: {rowGap('user', 'assistant', gapAbove('user', 'assistant'))}">
+        {@render assistantRow({ text: message.quickReply })}
+      </div>
     {/if}
   {:else if message.role === "assistant"}
     {@const props = message.ephemeral

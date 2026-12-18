@@ -336,6 +336,7 @@
     ultracode={snapshot.ultracode}
     outputStyle={snapshot.outputStyle}
     streaming={snapshot.streaming}
+    quickReply={snapshot.quickReply}
     todoTools={snapshot.todoTools}
     codeMode={snapshot.codeMode}
     chatLanguage={snapshot.chatLanguage}
@@ -355,6 +356,7 @@
         ultracode: values.ultracode,
         output_style: values.outputStyle,
         streaming: values.streaming,
+        quick_reply: values.quickReply,
         todo_tools: values.todoTools,
         code_mode: values.codeMode,
         chat_language: values.chatLanguage,

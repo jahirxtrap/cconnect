@@ -278,6 +278,8 @@
   "OPTION_OFF": "关闭",
   "OPTION_DEFAULT": "默认",
   "STREAMING_DESC": "在生成过程中实时显示思考过程和回复",
+  "QUICK_REPLY": "快速回复",
+  "QUICK_REPLY_DESC": "Claude 工作时会立即回复你发送的每条消息，不会中断当前任务",
   "TASK_TOOLS": "任务跟踪",
   "TASK_TOOLS_DESC": "允许 Claude 维护任务列表，并显示在对话栏中。较新的模型会省略此功能以节省上下文",
   "CODE_MODE": "代码模式",

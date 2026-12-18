@@ -278,6 +278,8 @@
   "OPTION_OFF": "オフ",
   "OPTION_DEFAULT": "デフォルト",
   "STREAMING_DESC": "生成中の推論と応答をリアルタイムで表示します",
+  "QUICK_REPLY": "クイック返信",
+  "QUICK_REPLY_DESC": "Claude が作業中でも、送信したメッセージに作業を止めずにすぐ返信します",
   "TASK_TOOLS": "タスク管理",
   "TASK_TOOLS_DESC": "Claude がタスクリストを管理し、チャットバーに表示できるようにします。最近のモデルはコンテキストを節約するため使用しません",
   "CODE_MODE": "コードモード",

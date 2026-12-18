@@ -168,6 +168,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "instruction_files", label: "INSTRUCTION_FILES", summary: "INSTRUCTION_FILES_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "fast_mode", label: "FAST_MODE", summary: "FAST_MODE_DESC", available: fastModeAvailable, section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "streaming", label: "STREAMING", summary: "STREAMING_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
+  { id: "quick_reply", label: "QUICK_REPLY", summary: "QUICK_REPLY_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "task_tools", label: "TASK_TOOLS", summary: "TASK_TOOLS_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "code_mode", label: "CODE_MODE", summary: "CODE_MODE_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },
   { id: "always_thinking", label: "ALWAYS_THINKING", summary: "ALWAYS_THINKING_DESC", section: "server", group: "SETTINGS_SERVER", dialog: "generation" },

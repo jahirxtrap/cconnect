@@ -10,6 +10,7 @@ export interface SettingsSnapshot {
   ultracode: boolean;
   permissionMode: string;
   streaming: boolean;
+  quickReply: boolean;
   todoTools: boolean;
   codeMode: boolean;
   browserView: boolean;
@@ -69,6 +70,7 @@ export interface SettingsPatch {
   ultracode?: boolean;
   permission_mode?: string;
   streaming?: boolean;
+  quick_reply?: boolean;
   todo_tools?: boolean;
   code_mode?: boolean;
   browser_view?: boolean;
@@ -173,6 +175,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   ultracode: effectiveBool(wire, "ultracode", false),
   permissionMode: effectiveStr(wire, "permission_mode", "bypassPermissions"),
   streaming: effectiveBool(wire, "streaming", true),
+  quickReply: effectiveBool(wire, "quick_reply", false),
   todoTools: effectiveBool(wire, "todo_tools", false),
   codeMode: effectiveBool(wire, "code_mode", false),
   browserView: effectiveBool(wire, "browser_view", false),

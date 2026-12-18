@@ -278,6 +278,8 @@
   "OPTION_OFF": "Disattivato",
   "OPTION_DEFAULT": "Predefinito",
   "STREAMING_DESC": "Mostra il ragionamento e le risposte mentre vengono generati",
+  "QUICK_REPLY": "Risposta rapida",
+  "QUICK_REPLY_DESC": "Mentre Claude lavora, risponde subito a ogni messaggio inviato, senza interrompere l'attività",
   "TASK_TOOLS": "Monitoraggio delle attività",
   "TASK_TOOLS_DESC": "Consenti a Claude di tenere un elenco di attività, visibile nella barra della chat. I modelli recenti lo omettono per risparmiare contesto",
   "CODE_MODE": "Modalità codice",

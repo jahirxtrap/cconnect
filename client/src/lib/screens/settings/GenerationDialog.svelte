@@ -16,6 +16,7 @@
     ultracode: boolean;
     outputStyle: string;
     streaming: boolean;
+    quickReply: boolean;
     todoTools: boolean;
     codeMode: boolean;
     chatLanguage: string;
@@ -34,6 +35,7 @@
       ultracode: boolean;
       outputStyle: string;
       streaming: boolean;
+      quickReply: boolean;
       todoTools: boolean;
       codeMode: boolean;
       chatLanguage: string;
@@ -55,6 +57,7 @@
     ultracode,
     outputStyle,
     streaming,
+    quickReply,
     todoTools,
     codeMode,
     chatLanguage,
@@ -82,6 +85,7 @@
   let orchestrate = $state(untrack(() => ultracode));
   let selectedStyle = $state(untrack(() => outputStyle));
   let streamTokens = $state(untrack(() => streaming));
+  let answerAtOnce = $state(untrack(() => quickReply));
   let taskTools = $state(untrack(() => todoTools));
   let scriptTools = $state(untrack(() => codeMode));
   let language = $state(untrack(() => chatLanguage));
@@ -139,6 +143,7 @@
           ultracode: orchestrate,
           outputStyle: selectedStyle,
           streaming: streamTokens,
+          quickReply: answerAtOnce,
           todoTools: taskTools,
           codeMode: scriptTools,
           chatLanguage: language.trim(),
@@ -231,6 +236,13 @@
       summary={t("STREAMING_DESC")}
       checked={streamTokens}
       onChange={(value) => (streamTokens = value)}
+    />
+    <SwitchRow
+      class="-mt-2"
+      title={t("QUICK_REPLY")}
+      summary={t("QUICK_REPLY_DESC")}
+      checked={answerAtOnce}
+      onChange={(value) => (answerAtOnce = value)}
     />
     <SwitchRow
       class="-mt-2"

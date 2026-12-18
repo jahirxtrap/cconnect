@@ -2089,6 +2089,21 @@ def _normalized_stamp(file: Path, session_id: str, closed: Optional[tuple[int, i
     )
 
 
+def _quoted_reply(attachment: dict) -> Optional[str]:
+    """The quick reply a CLI note quotes as a JSON string for the row it answers."""
+    for line in attachment.get("content") or ():
+        start = line.find(': "') if isinstance(line, str) else -1
+        if start < 0:
+            continue
+        try:
+            reply, _ = json.JSONDecoder().raw_decode(line, start + 2)
+        except ValueError:
+            continue
+        if isinstance(reply, str) and reply.strip():
+            return reply
+    return None
+
+
 def get_session_messages(
     project_key: str,
     session_id: str,
@@ -2186,11 +2201,17 @@ def _normalize(
                 if real:
                     real_user_texts.add(line)
 
+    quick_replies: dict[str, str] = {}
+    sources: dict[str, str] = {}
     for entry in entries:
         if entry.get("type") == "attachment":
             att = entry.get("attachment") or {}
             if att.get("type") == "queued_command":
                 _register_user_text(_text_from_content(att.get("prompt")), real=False)
+                if att.get("source_uuid") and entry.get("uuid"):
+                    sources[entry["uuid"]] = att["source_uuid"]
+            elif att.get("answersRow") and (reply := _quoted_reply(att)):
+                quick_replies[att["answersRow"]] = reply
             continue
         if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
             continue
@@ -2566,6 +2587,10 @@ def _normalize(
                     messages.append({"type": "shared", "files": handed})
         if user_images:
             messages.append({"type": "text", "role": role, "text": "", "images": user_images})
+    for item in messages:
+        reply = quick_replies.get(sources.get(item.get("uuid"), item.get("uuid"))) if item.get("role") == "user" else None
+        if reply:
+            item["quick_reply"] = reply
     return (_working_blocks(messages) if vis.get("simple") else messages), calls, earlier
 
 

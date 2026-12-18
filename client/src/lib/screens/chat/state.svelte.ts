@@ -225,6 +225,8 @@ const COMPACT_COMMAND = "/compact";
 
 const compacts = (body: string) => body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
 
+const sharedPath = (path: string) => path.replace(/^uploads\//, "");
+
 const sideHistory = (messages: ChatMessage[]): SideExchange[] => {
   const history: SideExchange[] = [];
   for (const item of messages) {
@@ -438,6 +440,7 @@ export class ChatState {
   draft = $state("");
 
   queue = $state<QueuedMessage[]>([]);
+  quickReply = $state(false);
   #frozen = $state<(HeldView & { messages: ChatMessage[] }) | null>(null);
   media = $state<MediaChoice | null>(null);
   attachments = $state<Attachment[]>([]);
@@ -694,6 +697,8 @@ export class ChatState {
   #optimisticChipId: string | null = null;
   #optimisticMessageId: number | null = null;
   #shownChips = new Map<string, number>();
+  #waitingRows = new Map<string, number>();
+  #waitingNext = -1;
   #answering = false;
   #interrupting = false;
   #pendingTrim: ((list: ChatMessage[]) => ChatMessage[]) | null = null;
@@ -1119,7 +1124,7 @@ export class ChatState {
     const atOnce = this.#takenAtOnce(body);
     const id = this.#nextOutgoingId();
     if (silent || atOnce) this.#silent.add(id);
-    this.queue = [...this.queue, { id, text: body, attachments, uploading: false }];
+    this.queue = [...this.queue, { id, text: body, attachments, uploading: false, quickReply: null }];
 
     if (silent) {
       const compacting = compacts(body);
@@ -1527,6 +1532,26 @@ export class ChatState {
 
   get view(): ChatMessage[] {
     return this.#frozen?.messages ?? this.messages;
+  }
+
+  get listView(): ChatMessage[] {
+    if (!this.quickReply || this.#frozen || !this.visibleQueue.length) return this.view;
+    return [...this.view, ...this.visibleQueue.map((item) => this.#waitingRow(item))];
+  }
+
+  #waitingRow(item: QueuedMessage): ChatMessage {
+    let id = this.#waitingRows.get(item.id);
+    if (id === undefined) {
+      id = this.#waitingNext--;
+      this.#waitingRows.set(item.id, id);
+    }
+    return newMessage(id, "user", {
+      text: item.text,
+      attachments: item.attachments.length ? item.attachments.map(sharedPath) : null,
+      timestamp: null,
+      quickReply: item.quickReply,
+      queued: item.id,
+    });
   }
 
   #heldView(): HeldView {
@@ -2741,6 +2766,7 @@ export class ChatState {
         timestamp: item.timestamp,
         uuid: item.uuid,
         reply: item.reply,
+        quickReply: item.quickReply,
       }),
       parent: item.parent,
     };
@@ -2871,6 +2897,11 @@ export class ChatState {
     return target ? excerptOf(target) : null;
   }
 
+  #onQuickReply(ids: string[], uuid: string | null, text: string) {
+    const row = this.#shownRow(ids) ?? (uuid === null ? undefined : this.messages.find((item) => item.uuid === uuid)?.id);
+    if (row !== undefined) this.messages = this.messages.map((item) => (item.id === row ? { ...item, quickReply: text } : item));
+  }
+
   #onRequeued(ids: string[]) {
     const shown = this.#shownRow(ids);
     ids.forEach((id) => this.#shownChips.delete(id));
@@ -2882,13 +2913,27 @@ export class ChatState {
     return this.messages.some((item) => item.id === shown) ? shown : undefined;
   }
 
-  #tagShown(ids: string[], uuid: string | null, reply: ReplyExcerpt | null, ts: number | null, text = "") {
+  #tagShown(
+    ids: string[],
+    uuid: string | null,
+    reply: ReplyExcerpt | null,
+    ts: number | null,
+    text = "",
+    quickReply: string | null = null,
+  ) {
     const shown = this.#shownRow(ids);
     if (uuid !== null) ids.forEach((id) => this.#shownChips.delete(id));
     if (shown === undefined) return;
     this.messages = this.messages.map((item) =>
       item.id === shown
-        ? { ...item, text: text || item.text, uuid: uuid ?? item.uuid, reply: reply ?? item.reply, timestamp: ts ?? item.timestamp }
+        ? {
+            ...item,
+            text: text || item.text,
+            uuid: uuid ?? item.uuid,
+            reply: reply ?? item.reply,
+            quickReply: quickReply ?? item.quickReply,
+            timestamp: ts ?? item.timestamp,
+          }
         : item,
     );
   }
@@ -2899,6 +2944,7 @@ export class ChatState {
     ts: number | null,
     uuid: string | null,
     reply: ReplyExcerpt | null,
+    quickReply: string | null,
   ) {
     const body = text ?? "";
     const reconcile = this.#optimisticChipId !== null && ids.includes(this.#optimisticChipId);
@@ -2907,7 +2953,7 @@ export class ChatState {
         this.queue
           .filter((item) => ids.includes(item.id))
           .flatMap((item) => item.attachments)
-          .map((item) => item.replace(/^uploads\//, "")),
+          .map(sharedPath),
       ),
     ];
 
@@ -2920,13 +2966,20 @@ export class ChatState {
         if (!compacting) {
           this.messages = this.messages.map((item) =>
             item.id === messageId
-              ? { ...item, text: body, uuid: uuid ?? item.uuid, reply: excerpt ?? item.reply, timestamp: ts ?? item.timestamp }
+              ? {
+                  ...item,
+                  text: body,
+                  uuid: uuid ?? item.uuid,
+                  reply: excerpt ?? item.reply,
+                  quickReply: quickReply ?? item.quickReply,
+                  timestamp: ts ?? item.timestamp,
+                }
               : item,
           );
           if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
         }
       } else if (this.#shownRow(ids) !== undefined) {
-        this.#tagShown(ids, uuid, excerpt, ts, compacting ? "" : body);
+        this.#tagShown(ids, uuid, excerpt, ts, compacting ? "" : body, quickReply);
       } else {
         this.#breakStream();
         if (!this.streaming) {
@@ -2939,6 +2992,7 @@ export class ChatState {
         if (shown) {
           shown.uuid = uuid ?? shown.uuid;
           shown.timestamp = ts ?? shown.timestamp;
+          shown.quickReply = quickReply ?? shown.quickReply;
         } else if (!compacting) {
           const messageId = this.#nextId++;
           this.#append(
@@ -2948,6 +3002,7 @@ export class ChatState {
               timestamp: ts ?? Date.now(),
               uuid,
               reply: excerpt,
+              quickReply,
             }),
           );
           if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
@@ -2967,6 +3022,7 @@ export class ChatState {
         this.#sent.delete(id);
         this.#unacked.delete(id);
         this.#silent.delete(id);
+        this.#waitingRows.delete(id);
       });
     }
   }
@@ -3157,6 +3213,7 @@ export class ChatState {
             return [...kept.slice(0, lastUser + 1), ...kept.slice(lastUser + 1).filter(awaiting)];
           };
         }
+        this.quickReply = event.quickReply;
         this.#applyQueueSnapshot(event.queued);
         this.adoptGeneration(event);
         this.#sendUnsent();
@@ -3517,17 +3574,21 @@ export class ChatState {
             this.#silent.add(event.id);
             this.#showSent(event.id, event.text, [], this.#replyExcerptIn(event.text));
           }
-          this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], uploading: false }];
+          this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], uploading: false, quickReply: null }];
         }
         break;
       case "queue":
+        this.quickReply = event.quickReply;
         this.#applyQueueSnapshot(event.items);
         break;
+      case "quick_reply":
+        this.#onQuickReply(event.ids, event.uuid, event.text);
+        break;
       case "dequeued":
-        this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply);
+        this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply, event.quickReply);
         break;
       case "taken":
-        this.#onDequeued(event.ids, event.text, event.ts, null, event.reply);
+        this.#onDequeued(event.ids, event.text, event.ts, null, event.reply, event.quickReply);
         break;
       case "requeued":
         this.#onRequeued(event.ids);
