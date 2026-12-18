@@ -715,7 +715,6 @@ export class ChatSocket {
   sendStopTask(id: string) {
     this.#send({ type: "stop_task", id });
   }
-
   sendAsk(prompt: string, resume: string | null, history: SideExchange[]) {
     if (resume) this.#sideResume = resume;
     this.#send({ type: "ask", text: prompt, history, ...(resume ? { resume } : {}) });

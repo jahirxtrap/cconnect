@@ -377,6 +377,18 @@ def _system_events(subtype: Optional[str], data: Any) -> list[dict]:
         return [{"type": "thinking_tokens", "tokens": tokens}] if isinstance(tokens, int) else []
     if subtype == "hook_response":
         return [row for row in hook_events.from_response(data) if row]
+    if subtype == control_requests.PEER_HOLD and data.get("hold_id"):
+        preview = data.get("preview") if isinstance(data.get("preview"), dict) else {}
+        return [{
+            "type": "peer_hold",
+            "hold": data["hold_id"],
+            "state": data.get("state"),
+            "outcome": data.get("outcome"),
+            "sender": data.get("from_name"),
+            "cause": data.get("cause"),
+            "can_deliver": data.get("can_deliver") is True,
+            "text": preview.get("text"),
+        }]
     return mods.events(subtype, data)
 
 
@@ -1178,6 +1190,7 @@ async def _connect_resident(resident, options, servers: bool) -> None:
                 options = resident.relay.apply(options)
             await resident.connect(options)
             resident.listen()
+            await resident.request(control_requests.PEER_DELIVERY, shows_held_messages=True)
         await resident.attach_surface()
 
 

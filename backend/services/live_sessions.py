@@ -18,6 +18,7 @@ from services import (
     accounts,
     agent_connections,
     cli_info,
+    control_requests,
     mcp_lazy,
     mods,
     persistent_sessions,
@@ -47,6 +48,12 @@ RELOADS = {PLUGIN_RELOAD: "reload_plugins", "reload-skills": "reload_skills"}
 RELOAD_COUNTS = {"plugins": "plugins", "commands": "commands", "agents": "agents", "mcp_servers": "mcpServers"}
 
 AGENT_EVENTS = ("agent_state", "history")
+
+PEER_KIND = "peer"
+
+PEER_CHOICES = ("deliver", "drop")
+
+PEER_GONE = "gone"
 
 _CLOSE = object()
 
@@ -91,6 +98,7 @@ class LiveSession:
         self._sinks = {}
         self._worker = None
         self._pending = {}
+        self._held = {}
         self._seq = 0
         self._committed_seq = 0
         self._outbox = collections.deque()
@@ -407,6 +415,8 @@ class LiveSession:
             self._end_background()
             self._reassert_meta()
             self._wake_tail()
+            for hold in list(self._held):
+                asyncio.get_running_loop().create_task(self._settle_hold(hold, PEER_GONE))
         self._publish_activity(self.activity)
 
     async def answer_aside(self, question, history):
@@ -585,6 +595,9 @@ class LiveSession:
             return None
         if kind == "shell_cwd":
             self._shell_folder = event["cwd"]
+            return None
+        if kind == "peer_hold":
+            self._peer_hold(event)
             return None
         if kind == "prompts_screened":
             if self._prompts_screened != event["screened"]:
@@ -917,10 +930,10 @@ class LiveSession:
     def yolo(self) -> bool:
         return self.agent is None and resolve_permission_mode(self.state.permission_mode, self.state.account) == YOLO_MODE
 
-    async def _ask(self, payload):
+    async def _ask(self, payload, rid=None):
         """Bridge the SDK's permission/question callback to the client and wait
         for the answer. The wait lives on the session, so it survives reconnects."""
-        rid = uuid.uuid4().hex
+        rid = rid or uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         awaiting = _awaiting_of(payload)
         self._pending[rid] = {"future": future, "event": None, "awaiting": awaiting}
@@ -949,6 +962,43 @@ class LiveSession:
             "values": values,
             "dismissed": dismissed,
         })
+
+    def _peer_hold(self, event):
+        hold = event["hold"]
+        if event["state"] != control_requests.PEER_HELD:
+            settled = "deliver" if event["state"] == control_requests.PEER_RELEASED else "drop" if event.get("outcome") == control_requests.PEER_DENIED else PEER_GONE
+            asyncio.get_running_loop().create_task(self._settle_hold(hold, settled))
+        elif hold not in self._held:
+            rid = self._held[hold] = uuid.uuid4().hex
+            asyncio.get_running_loop().create_task(self._ask_peer(hold, rid, event))
+
+    async def _ask_peer(self, hold, rid, event):
+        """Ask the person whether a message another session sent, which Claude Code holds, may reach Claude."""
+        if self._held.get(hold) != rid:
+            return
+        choices = PEER_CHOICES if event["can_deliver"] else PEER_CHOICES[1:]
+        answer = await self._ask(
+            {
+                "kind": PEER_KIND,
+                "title": event.get("sender"),
+                "input": event.get("text") or "",
+                "variant": event.get("cause"),
+                "options": [{"id": choice} for choice in choices],
+            },
+            rid,
+        )
+        if self._held.pop(hold, None) is not None and answer.get("option_id") in choices:
+            await self._tell_cli(control_requests.PEER_DECISION, hold_id=hold, decision=answer["option_id"])
+
+    async def _settle_hold(self, hold, outcome):
+        rid = self._held.pop(hold, None)
+        if rid is not None and self.resolve(rid, {}):
+            await self.announce_resolved(rid, outcome, dismissed=True)
+
+    async def _tell_cli(self, subtype, **payload):
+        if self.resident_alive:
+            return await self._resident.request(subtype, **payload)
+        return await self._ask_cli(subtype, **payload)
 
     async def enqueue(self, mid, text, attachments=None, again=False):
         if mid and not again and (mid in self._seen_ids or any(it["id"] == mid for it in self._queued + self._inflight)):

@@ -10,8 +10,10 @@ import {
   componentValues,
   emptyInteraction,
   holdsTool,
+  IN_CHAT_OPTIONS,
   isPending,
   message as newMessage,
+  OPTION_LABEL_KEYS,
   sameMedia,
   VALUE_SEPARATOR,
   WAITING_STATUS,
@@ -198,6 +200,7 @@ import {
 import { ChatSocket, type Generation, type ServerEvent, type SideExchange } from "$lib/services/chatSocket";
 import { createClaudeApi } from "$lib/services/claudeApi";
 import { createSharedApi } from "$lib/services/sharedApi";
+import { saveFileToDownloads, textBlob } from "$lib/services/sharedFiles";
 import { createHttp } from "$lib/services/http";
 import { createSettingsApi } from "$lib/services/settingsApi";
 import { listTerminals } from "$lib/services/terminalApi";
@@ -253,12 +256,8 @@ const NOTIFICATION_BODY_LENGTH = 120;
 
 const optionNotificationLabel = (option: InteractionOption): string | null => {
   if (option.label) return option.label;
-  if (option.id === "allow") return t("PERMISSION_ALLOW");
-  if (option.id === "allow_always") return t("PERMISSION_ALLOW_ALWAYS");
-  if (option.id === "deny") return t("PERMISSION_DENY");
-  if (option.id === "enable") return t("MOD_HOT_RELOAD_ENABLE");
-  if (option.id === "decline") return t("MOD_HOT_RELOAD_DECLINE");
-  return null;
+  const key = IN_CHAT_OPTIONS.has(option.id) ? undefined : OPTION_LABEL_KEYS[option.id];
+  return key ? t(key) : null;
 };
 const MESSAGE_TAIL_CAP = 500;
 const MESSAGE_INITIAL_CAP = 100;
@@ -1252,7 +1251,6 @@ export class ChatState {
   stopTask(id: string) {
     this.#socket.sendStopTask(id);
   }
-
   get #sideKey(): string {
     return this.sessionId ?? "";
   }
@@ -2070,6 +2068,13 @@ export class ChatState {
       this.accountOverride || this.account,
     );
     if (title) this.#updateHistoryTitle(session.sessionId, title);
+  }
+
+  async exportChat(session: SessionInfo) {
+    if (!session.projectKey) return;
+    const exported = await this.#sessions.exportChat(session.sessionId, session.projectKey);
+    if (exported === null) floatNotice.tell(t("EXPORT_CHAT_FAILED"));
+    else await saveFileToDownloads(exported.filename ?? `${session.sessionId}.txt`, textBlob(exported.text));
   }
 
   async rename(session: SessionInfo, title: string) {
@@ -3110,6 +3115,7 @@ export class ChatState {
       return (title ?? this.#componentHeadline(blocks))?.slice(0, NOTIFICATION_BODY_LENGTH) ?? null;
     }
     if (kind === "mods") return t("MOD_HOT_RELOAD_QUESTION");
+    if (kind === "peer") return input?.slice(0, NOTIFICATION_BODY_LENGTH) || null;
     if (toolName !== "ExitPlanMode") return toolName?.slice(0, NOTIFICATION_BODY_LENGTH) ?? null;
     const heading = (input ?? "")
       .split("\n")

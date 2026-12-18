@@ -1,6 +1,7 @@
 <script lang="ts">
   import AppWindow from "@lucide/svelte/icons/app-window";
   import Copy from "@lucide/svelte/icons/copy";
+  import FileDown from "@lucide/svelte/icons/file-down";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import GitFork from "@lucide/svelte/icons/git-fork";
   import Palette from "@lucide/svelte/icons/palette";
@@ -43,6 +44,7 @@
     onOpenNewTab?: (() => void) | null;
     onOpenRight?: (() => void) | null;
     onFork?: (() => void) | null;
+    onExport?: (() => void) | null;
     onCloseResident?: (() => void) | null;
     onMove?: ((preset: string | null) => void) | null;
     onDelete?: (() => void) | null;
@@ -70,6 +72,7 @@
     onOpenNewTab = null,
     onOpenRight = null,
     onFork = null,
+    onExport = null,
     onCloseResident = null,
     onMove = null,
     onDelete = null,
@@ -155,6 +158,9 @@
       {/if}
       {#if onFork}
         <MenuItem icon={GitFork} text={t("CHAT_FORK")} enabled={canFork(activity ?? null)} onclick={() => run(onFork)} />
+      {/if}
+      {#if onExport}
+        <MenuItem icon={FileDown} text={t("EXPORT")} enabled={!busy} onclick={() => run(onExport)} />
       {/if}
       {#if onCloseResident && isPersistentSession(activity, resident)}
         <MenuItem icon={Power} text={t("PERSISTENT_CLOSE")} onclick={() => run(onCloseResident)} />

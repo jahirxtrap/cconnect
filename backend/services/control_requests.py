@@ -6,6 +6,8 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
 from loguru import logger
 
+from core import cli_manager
+
 Answer = Callable[[dict], Awaitable[dict]]
 Answers = dict[str, Answer]
 
@@ -17,6 +19,13 @@ SYSTEM = "system"
 INITIALIZE = "initialize"
 SHELL_TOOLS = "Bash|PowerShell"
 SHELL_FRAME = "shell_cwd"
+PEER_HOLD = "peer_message_hold"
+PEER_DECISION = "decide_held_peer_message"
+PEER_DELIVERY = "set_peer_delivery"
+PEER_HELD = "held"
+PEER_RELEASED = "released"
+PEER_DENIED = "denied"
+EXPORT = "export_conversation"
 _HOST_DECLARES = {"rapidFollowupPreempt": True}
 
 
@@ -42,6 +51,24 @@ def _declared(request: dict) -> dict:
         shell = [{**matcher, "replacedByFrame": SHELL_FRAME} if matcher.get("matcher") == SHELL_TOOLS else matcher for matcher in ended]
         hooks = {**hooks, "PostToolUse": shell}
     return {**request, **_HOST_DECLARES, "hooks": hooks}
+
+
+async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -> dict:
+    """A control request to a short-lived CLI that resumes a chat, with no settings or MCP servers loaded."""
+    from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
+
+    resumed = ClaudeAgentOptions(
+        cwd=cwd,
+        resume=session_id,
+        cli_path=cli_manager.resolve_cli_path(),
+        max_turns=1,
+        setting_sources=[],
+        strict_mcp_config=True,
+        **options,
+    )
+    async with ClaudeSDKClient(resumed) as client:
+        response = await client._query._send_control_request(request)
+    return response if isinstance(response, dict) else {}
 
 
 def lifted(frame: dict) -> dict:

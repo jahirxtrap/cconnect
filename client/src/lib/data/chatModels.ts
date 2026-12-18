@@ -153,6 +153,21 @@ export interface InteractionOption {
   preview: string | null;
 }
 
+export const OPTION_LABEL_KEYS: Record<string, string> = {
+  allow: "PERMISSION_ALLOW",
+  allow_always: "PERMISSION_ALLOW_ALWAYS",
+  deny: "PERMISSION_DENY",
+  different: "PERMISSION_DIFFERENT",
+  enable: "MOD_HOT_RELOAD_ENABLE",
+  decline: "MOD_HOT_RELOAD_DECLINE",
+  explain: "MOD_HOT_RELOAD_EXPLAIN",
+  deliver: "PERMISSION_ALLOW",
+  drop: "PERMISSION_DENY",
+  gone: "PEER_GONE",
+};
+
+export const IN_CHAT_OPTIONS: ReadonlySet<string> = new Set(["different", "explain"]);
+
 
 export const VALUE_SEPARATOR = "\u001F";
 

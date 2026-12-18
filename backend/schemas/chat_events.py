@@ -815,6 +815,7 @@ class Pong(Event):
     type: Literal["pong"]
 
 
+
 ChatEvent = Annotated[
     Union[
         Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,

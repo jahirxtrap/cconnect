@@ -9,9 +9,9 @@ from typing import Any, Optional
 
 from loguru import logger
 
-from core import cli_manager
 from core.db import Session
 from core.models import PendingRewind
+from services import control_requests
 
 
 def get_pending(session_id: Optional[str]) -> Optional[str]:
@@ -39,22 +39,12 @@ def clear_pending(session_id: Optional[str]) -> None:
 async def _rewind_control(cwd: str, session_id: str, user_message_id: str, dry_run: bool) -> dict[str, Any]:
     """The public rewind_files() hides dry_run and the response, so this calls the
     same control channel directly (the TS SDK does expose dryRun)."""
-    from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
-
-    options = ClaudeAgentOptions(
-        cwd=cwd,
-        resume=session_id,
+    return await control_requests.on_session(
+        cwd,
+        session_id,
+        {"subtype": "rewind_files", "user_message_id": user_message_id, "dry_run": dry_run},
         enable_file_checkpointing=True,
-        cli_path=cli_manager.resolve_cli_path(),
-        max_turns=1,
-        setting_sources=[],
-        strict_mcp_config=True,
     )
-    async with ClaudeSDKClient(options) as client:
-        response = await client._query._send_control_request(
-            {"subtype": "rewind_files", "user_message_id": user_message_id, "dry_run": dry_run}
-        )
-    return response if isinstance(response, dict) else {}
 
 
 def _normalize(response: dict[str, Any]) -> dict[str, Any]:

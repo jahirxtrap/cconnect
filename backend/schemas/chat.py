@@ -98,6 +98,7 @@ class StopTaskMessage(BaseModel):
     id: str
 
 
+
 class ReloadMessage(BaseModel):
     type: Literal["reload"]
     command: Optional[str] = None

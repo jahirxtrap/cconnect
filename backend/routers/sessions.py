@@ -11,6 +11,7 @@ from core.responses import api_response, fixed_response
 from services import categories as categories_service
 from services import chat_list
 from services import chat_terminal
+from services import control_requests
 from services import projects as projects_service
 from services import prompt_cache
 from services import trash as trash_service
@@ -302,6 +303,16 @@ def _session_cwd(project: str, session_id: str) -> str:
     if not cwd:
         raise HTTPException(status_code=404, detail="session not found")
     return cwd
+
+
+@router.post("/sessions/{session_id}/export")
+async def export_session(session_id: str, body: ProjectBody):
+    if not await registry.quiet(session_id):
+        raise HTTPException(status_code=409, detail="session is working")
+    exported = await control_requests.on_session(_session_cwd(body.project, session_id), session_id, {"subtype": control_requests.EXPORT})
+    if not exported.get("text"):
+        raise HTTPException(status_code=502, detail="Claude Code gave no export")
+    return api_response(data={"text": exported["text"], "filename": exported.get("default_filename")})
 
 
 @router.get("/sessions/{session_id}/checkpoints")
