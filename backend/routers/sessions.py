@@ -312,7 +312,8 @@ async def export_session(session_id: str, body: ProjectBody):
     exported = await control_requests.on_session(_session_cwd(body.project, session_id), session_id, {"subtype": control_requests.EXPORT})
     if not exported.get("text"):
         raise HTTPException(status_code=502, detail="Claude Code gave no export")
-    return api_response(data={"text": exported["text"], "filename": exported.get("default_filename")})
+    filename = await asyncio.to_thread(sessions_service.export_filename, body.project, session_id)
+    return api_response(data={"text": exported["text"], "filename": filename or exported.get("default_filename")})
 
 
 @router.get("/sessions/{session_id}/checkpoints")

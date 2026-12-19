@@ -64,6 +64,7 @@ async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -
         max_turns=1,
         setting_sources=[],
         strict_mcp_config=True,
+        extra_args={"no-session-persistence": None},
         **options,
     )
     async with ClaudeSDKClient(resumed) as client:

@@ -10,6 +10,7 @@ import time
 from collections import OrderedDict
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
 from typing import Any, Callable, Iterable, Optional
@@ -43,6 +44,10 @@ _SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 _COMPACT_MARK = b'"compact_boundary"'
 _INTERRUPT_RE = re.compile(r"^\[Request interrupted by user")
 _REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
+_EXPORT_PROMPT_CHARS = 50
+_EXPORT_DROPPED_RE = re.compile(r"[^\w\s-]|_")
+_EXPORT_SPACES_RE = re.compile(r"\s+")
+_EXPORT_HYPHENS_RE = re.compile(r"-+")
 
 _SDK_ENTRYPOINT_RE = re.compile(rb'"entrypoint":"sdk-[A-Za-z]+"')
 _CLI_ENTRYPOINT = b'"entrypoint":"cli"'
@@ -851,6 +856,17 @@ def shown_prompt(text: str) -> str:
     return f"!{found.group(1).strip()}" if found else text
 
 
+def export_filename(project_key: str, session_id: str) -> Optional[str]:
+    """The name Claude Code gives an export, made from the chat's first prompt."""
+    file = _session_file(project_key, session_id)
+    prompt = (_session_meta(file)[1] or "") if file.is_file() else ""
+    line = prompt.strip().split("\n")[0]
+    if len(line) > _EXPORT_PROMPT_CHARS:
+        line = line[:_EXPORT_PROMPT_CHARS - 1]
+    slug = _EXPORT_HYPHENS_RE.sub("-", _EXPORT_SPACES_RE.sub("-", _EXPORT_DROPPED_RE.sub("", line.lower()))).strip("-")
+    return f"{datetime.now():%Y-%m-%d-%H%M%S}-{slug}.txt" if slug else None
+
+
 def _joined_shell_output(messages: list[dict], role: str, text: str) -> bool:
     """Append the output the CLI writes as its own entry to the `!` command just before it."""
     last = messages[-1] if messages else None
@@ -1619,7 +1635,6 @@ def _parse_ts(value) -> Optional[int]:
     if not isinstance(value, str) or not value:
         return None
     try:
-        from datetime import datetime
         return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
     except Exception:
         return None
