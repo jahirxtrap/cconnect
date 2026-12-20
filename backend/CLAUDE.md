@@ -133,6 +133,13 @@ a video stream with a duration. Transcript slices are cursor-based (`before_inde
 events to replay the tail is cut at `turn_start` so a turn never arrives twice. Uploads
 stream to disk, so `PUT` is outside `MAX_BODY_SIZE`.
 
+`/remote-file` (`services/remote_files`, capability `remote_files`) reads a file on the web for a
+web page that may not read it itself (CORS). Every hop, redirects included, is fetched from an
+address its name resolves to only if all of them are public (`is_global`), pinned with `Host` and
+`sni_hostname`; anything else answers a 307 to the URL, so the browser fetches it from its own
+network and the server never reaches its own machine, LAN or tailnet. The answer is served as an
+attachment under `Content-Security-Policy: sandbox`.
+
 A plugin's icon (`icon` in its `plugin.json`, inside the plugin) and an MCP server's (`icons` in
 the `serverInfo` its stored catalog holds, else its plugin's) reach the apps only through
 `/claude/plugins/icon` and `/claude/mcp/icon` (`services/asset_icons`). An SVG goes as it is, any

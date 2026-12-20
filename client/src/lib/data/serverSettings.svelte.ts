@@ -11,6 +11,7 @@ class ServerSettings {
   loading = $state(true);
   #loadedFor = $state<string | null>(null);
   #requested: string | null | undefined = undefined;
+  #inflight: Promise<void> = Promise.resolve();
 
   get ready() {
     return this.snapshot !== null;
@@ -20,8 +21,15 @@ class ServerSettings {
     return profile && this.#loadedFor === profile.id ? this.capabilities : undefined;
   }
 
+  async settledCapabilitiesFor(profile: Profile | null): Promise<Capabilities | null | undefined> {
+    this.ensure();
+    await this.#inflight;
+    return this.capabilitiesFor(profile);
+  }
+
   load() {
-    return loads.track(this.#load());
+    this.#inflight = this.#load();
+    return loads.track(this.#inflight);
   }
 
   async #load() {

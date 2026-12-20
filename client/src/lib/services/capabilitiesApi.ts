@@ -85,6 +85,7 @@ export interface Capabilities extends VersionInfo {
   videoStills: boolean;
   audioCovers: boolean;
   fileInfo: boolean;
+  remoteFiles: boolean;
   renditionLimit: number | null;
   outputStyles: string[];
   fastMode: FastMode;
@@ -154,6 +155,7 @@ interface CapabilitiesWire extends VersionWire {
   video_stills?: boolean;
   audio_covers?: boolean;
   file_info?: boolean;
+  remote_files?: boolean;
   rendition_limit?: number;
   output_styles?: string[];
   fast_mode?: { state?: string; disabled_reason?: string | null };
@@ -283,6 +285,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
       videoStills: data.video_stills === true,
       audioCovers: data.audio_covers === true,
       fileInfo: data.file_info === true,
+      remoteFiles: data.remote_files === true,
       renditionLimit: data.rendition_limit ?? null,
       outputStyles: data.output_styles ?? [],
       fastMode: {

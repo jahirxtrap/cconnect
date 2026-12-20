@@ -148,6 +148,8 @@ export const isConfigured = (profile: Profile): profile is EnvironmentProfile =>
 
 export const baseUrlOf = (profile: Profile) => (isConfigured(profile) ? `${origin(profile, false)}/api` : "");
 
+export const servedBy = (url: string, profile: Profile) => url.startsWith(`${baseUrlOf(profile)}/`);
+
 export const sharedRootOf = (profile: Profile) => `${baseUrlOf(profile) || "/api"}/shared`;
 
 export const tokenOf = (profile: Profile) => (profile?.authKind === "bearer" ? profile.authToken : "");

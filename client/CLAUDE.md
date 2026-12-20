@@ -241,7 +241,12 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 ## Server files (`services/mediaSource.ts`, `services/pageSource.ts`)
 
 - `fetchFile` is the one way to read a served file (`sharedProfileOf`, `fileHeaders`,
-  `cache: "no-cache"`).
+  `cache: "no-cache"`). `fileHeaders` gives credentials only to a URL its environment serves
+  (`servedBy`); `sharedProfileOf` falls back to the active environment for any URL.
+- A web URL no environment serves goes through `serveFile` without credentials or version: the
+  apps open it with `media_open` (no CORS in Rust), the web through the active server's
+  `/remote-file` (capability `remote_files`, awaited with `settledCapabilitiesFor`); `blob:` and
+  `data:` stay as they are.
 - Video, audio, large images and PDFs go through `serveFile`: in the apps a loopback server
   (`media.rs`) forwards range requests, one port per file because Chromium allows six connections
   per origin, and one upstream connection per request so a request nobody reads never holds back

@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
-import { backend, baseUrlOf, tokenOf, withToken } from "./backend.svelte";
+import { backend, baseUrlOf, servedBy, tokenOf, withToken, type Profile } from "./backend.svelte";
 import { coversIn, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
 import { fileHeaders } from "./projectFilesApi";
 import { relativeFromUrl } from "./sharedApi";
@@ -67,7 +68,7 @@ const versioned = (url: string, version: string) => withQuery(url, "v", version)
 type Freshness = "same" | "changed" | "gone";
 
 const SAME: Promise<Freshness> = Promise.resolve("same");
-const LOCAL_SCHEME = "blob:";
+const WEB_ADDRESS = /^https?:\/\//i;
 
 const versions = new Map<string, string>();
 
@@ -107,24 +108,38 @@ export interface ServedFile {
   freshness: Promise<Freshness>;
 }
 
-export const serveFile = async (url: string, fresh = true): Promise<ServedFile> => {
-  if (url.startsWith(LOCAL_SCHEME)) return { url, src: url, cors: false, close: () => undefined, freshness: SAME };
-  const profile = backend.sharedProfileOf(url);
-  const headers = fileHeaders(url, profile);
-  const unsent = Object.keys(headers).filter((name) => !(name === AUTHORIZATION && tokenOf(profile)));
-  if (!isTauri && unsent.length) {
-    const src = await fetchObjectUrl(url);
-    return { url, src, cors: false, close: () => revoke(src), freshness: SAME };
-  }
-  const { version, freshness } = await versionOf(url, fresh);
-  const target = versioned(url, version);
-  if (!isTauri) {
-    const cors = url.startsWith(`${baseUrlOf(profile)}/`);
-    return { url, src: withToken(target, profile), cors, close: () => undefined, freshness };
-  }
+const unsentHeaders = (url: string, profile: Profile) =>
+  Object.keys(fileHeaders(url, profile)).filter((name) => !(name === AUTHORIZATION && tokenOf(profile)));
+
+const blobbed = async (url: string, fetched = url): Promise<ServedFile> => {
+  const src = await fetchObjectUrl(fetched);
+  return { url, src, cors: false, close: () => revoke(src), freshness: SAME };
+};
+
+const inApp = async (url: string, target: string, headers: Record<string, string>, freshness: Promise<Freshness>): Promise<ServedFile> => {
   const id = crypto.randomUUID();
   const src = await invoke<string>("media_open", { id, url: target, headers });
   return { url, src, cors: true, close: () => void invoke("media_close", { id }).catch(() => undefined), freshness };
+};
+
+const serveRemote = async (url: string): Promise<ServedFile> => {
+  const relay = backend.active;
+  const web = WEB_ADDRESS.test(url);
+  if (web && isTauri) return inApp(url, url, {}, SAME);
+  if (!web || !(await serverSettings.settledCapabilitiesFor(relay))?.remoteFiles) return { url, src: url, cors: false, close: () => undefined, freshness: SAME };
+  const relayed = withQuery(`${baseUrlOf(relay)}/remote-file`, "url", url);
+  if (unsentHeaders(relayed, relay).length) return blobbed(url, relayed);
+  return { url, src: withToken(relayed, relay), cors: true, close: () => undefined, freshness: SAME };
+};
+
+export const serveFile = async (url: string, fresh = true): Promise<ServedFile> => {
+  const profile = backend.sharedProfileOf(url);
+  if (!servedBy(url, profile)) return serveRemote(url);
+  if (!isTauri && unsentHeaders(url, profile).length) return blobbed(url);
+  const { version, freshness } = await versionOf(url, fresh);
+  const target = versioned(url, version);
+  if (!isTauri) return { url, src: withToken(target, profile), cors: true, close: () => undefined, freshness };
+  return inApp(url, target, fileHeaders(url, profile), freshness);
 };
 
 const serveRecalled = (url: string, _options: SourceOptions, fresh: boolean) => serveFile(url, fresh);

@@ -1,5 +1,5 @@
 import { securityKeys } from "$lib/data/securityKeys.svelte";
-import { authHeadersOf, backend, baseUrlOf, type Profile } from "./backend.svelte";
+import { authHeadersOf, backend, baseUrlOf, servedBy, type Profile } from "./backend.svelte";
 import { createHttp } from "./http";
 
 export interface ProjectEntry {
@@ -71,10 +71,13 @@ const projectRouteOf = (url: string, profile: Profile): string | null => {
   return route.startsWith(`${baseUrlOf(profile)}${PROJECTS}/`) ? route.slice(route.lastIndexOf("/") + 1) : null;
 };
 
-export const fileHeaders = (url: string, profile: Profile): Record<string, string> => ({
-  ...authHeadersOf(profile),
-  ...(KEYED_ROUTES.includes(projectRouteOf(url, profile) ?? "") ? securityKeys.headersFor(profile) : {}),
-});
+export const fileHeaders = (url: string, profile: Profile): Record<string, string> =>
+  servedBy(url, profile)
+    ? {
+        ...authHeadersOf(profile),
+        ...(KEYED_ROUTES.includes(projectRouteOf(url, profile) ?? "") ? securityKeys.headersFor(profile) : {}),
+      }
+    : {};
 
 export const projectFileOf = (
   url: string,
