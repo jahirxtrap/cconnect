@@ -44,8 +44,10 @@ EXTENSION_MANAGE = Definition(
     "app's Claude screen does. Use it rather than the claude command in your shell: it goes through the app's own "
     "queue, so the Claude screen follows it and the running chats reload.\n\n"
     "plugin takes install, uninstall, enable, disable and update; marketplace add, remove "
-    "and update; mcp add, remove, enable and disable; skill install. Most take one name or several; update without "
-    "names updates every plugin, or refreshes every marketplace. Plugin updates run one after another in the "
+    "and update; mcp add, remove, enable and disable; skill install. Most take one name or several. plugin update "
+    "without names is the Claude screen's Update all: it refreshes every marketplace, updates each plugin with a "
+    "newer version and reloads the chats once at the end; marketplace update without names refreshes every "
+    "marketplace. Plugin updates run one after another in the "
     "server's queue, which the Claude screen shows as it goes. Running chats reload their plugins and skills once "
     "their turn ends; an MCP server reaches a chat when its Claude Code process starts again.",
     {
@@ -114,9 +116,9 @@ def _line(name: str, result: dict, unchanged: str) -> str:
     return f"{name}: {result.get('message') or 'done'}"
 
 
-def _report(results: dict[str, dict], unchanged: str = "") -> dict:
+def _report(results: dict[str, dict], unchanged: str = "", held: bool = False) -> dict:
     lines = [_line(name, result, unchanged) for name, result in results.items()]
-    if any(result.get("held") for result in results.values()):
+    if held or any(result.get("held") for result in results.values()):
         lines.append(_HELD)
     return reply("\n".join(lines), error=not any(result.get("ok") for result in results.values()))
 
@@ -128,12 +130,13 @@ def _missing(what: str) -> dict:
 async def _plugins(action: str, names: list[str], source: str) -> dict:
     if action == INSTALL and source:
         return _report({source: await claude_manage.add_local_plugin(source)})
+    if action == UPDATE and not names:
+        done = await plugin_updates.updates.update_all(wait=True)
+        if done["ok"] and not done["results"]:
+            return reply("Every plugin is up to date.")
+        refresh = {} if done["ok"] else {"marketplaces": {"ok": False, "message": done["message"]}}
+        return _report({**refresh, **done["results"]}, "already up to date", done["held"])
     if action == UPDATE:
-        if not names:
-            listed = await asyncio.to_thread(claude_assets.listed_plugins)
-            names = [claude_assets.plugin_id(plugin) for plugin in listed if not plugin.get("local")]
-        if not names:
-            return reply("No installed plugin comes from a marketplace.")
         return _report(await plugin_updates.updates.run(names), "already up to date")
     if not names:
         return _missing("names as name@marketplace")

@@ -20,6 +20,7 @@ class Updates:
         self._batch: set[str] = set()
         self._batched: list[str] = []
         self._batch_changed = False
+        self._closings: list[asyncio.Future] = []
         self.lock = asyncio.Lock()
 
     def snapshot(self) -> dict[str, dict]:
@@ -39,26 +40,39 @@ class Updates:
             self._announce()
         return self.snapshot()
 
-    async def run(self, plugins: list[str]) -> dict[str, dict]:
+    def _awaited(self, plugins: list[str]) -> dict[str, asyncio.Future]:
         loop = asyncio.get_running_loop()
-        waits = {}
+        waits = {plugin: loop.create_future() for plugin in plugins}
+        for plugin, outcome in waits.items():
+            self._outcomes.setdefault(plugin, []).append(outcome)
+        return waits
+
+    async def run(self, plugins: list[str]) -> dict[str, dict]:
+        waits = self._awaited(plugins)
         for plugin in plugins:
-            waits[plugin] = loop.create_future()
-            self._outcomes.setdefault(plugin, []).append(waits[plugin])
             self.enqueue(plugin)
         return {plugin: await outcome for plugin, outcome in waits.items()}
 
-    async def update_all(self) -> dict:
+    async def update_all(self, wait: bool = False) -> dict:
         """Refresh every marketplace, then update each plugin with a newer version; chats reload once."""
         async with self.lock:
             refreshed = await asyncio.to_thread(claude_manage.update_marketplaces)
         plugins = await asyncio.to_thread(claude_assets.list_plugins)
         offered = [claude_assets.plugin_id(plugin) for plugin in plugins if plugin.get("latest")]
         fresh = [plugin for plugin in offered if self._states.get(plugin, {}).get("status") not in _PENDING]
+        waits = self._awaited(offered) if wait else {}
+        closing = asyncio.get_running_loop().create_future() if wait and fresh else None
+        if closing is not None:
+            self._closings.append(closing)
         self._batch.update(fresh)
         for plugin in fresh:
             self.enqueue(plugin)
-        return {"ok": bool(refreshed.get("ok")), "message": refreshed.get("message") or "", "plugins": offered, "updates": self.snapshot()}
+        summary = {"ok": bool(refreshed.get("ok")), "message": refreshed.get("message") or "", "plugins": offered, "updates": self.snapshot()}
+        if not wait:
+            return summary
+        results = {plugin: await outcome for plugin, outcome in waits.items()}
+        held = await closing if closing is not None else 0
+        return {**summary, "results": results, "held": held > 0}
 
     def forget(self, plugin: str) -> None:
         if self._states.get(plugin, {}).get("status") == FAILED:
@@ -81,6 +95,9 @@ class Updates:
         self._batched = []
         self._batch_changed = False
         self._announce(finished)
+        closings, self._closings = self._closings, []
+        for closing in closings:
+            closing.set_result(held)
 
     async def _drain(self) -> None:
         while self._waiting:

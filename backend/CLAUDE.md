@@ -182,7 +182,8 @@ also serializes the other plugin and marketplace actions, which write the same f
 runs with `--json`, and one the CLI reports as `up_to_date` reloads no chat. Each plugin's
 state (`queued`, `updating`, `failed` with the CLI's message) travels in `/claude/plugins` and as
 `plugin_updates` on the list socket, with `finished` naming the ones just done and whether a reload
-was held. Update all (`/claude/plugins/update-all`) refreshes every marketplace and queues each
+was held. Update all (`/claude/plugins/update-all`, and `extension_manage` updating plugins without names,
+which waits for the batch) refreshes every marketplace and queues each
 plugin with a newer version as one batch: the chats reload once, when the batch ends, and one
 `finished` names them all.
 
