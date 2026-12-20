@@ -16,6 +16,7 @@
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
+  import { dockSpot } from "$lib/ui/dockArea.svelte";
   import Drawer from "$lib/ui/Drawer.svelte";
   import { DROP_BORDER_CLASS } from "$lib/ui/fileDrop";
   import NoticeCard from "$lib/ui/NoticeCard.svelte";
@@ -55,6 +56,7 @@
   const listChat = $derived(panes.listChat);
   const paneLayer = $derived(layout.mobile && panes.overlaid);
   let paneOpened = $state(false);
+  let layerFrame = $state<HTMLElement | null>(null);
   const paneKept = $derived(paneOpened && layout.mobile && panes.kind !== panes.centerKind);
   const centerGroup = $derived(panes.groupAt("center"));
   const shownTab = $derived(layout.mobile && !paneLayer ? panes.focusedTab : panes.tabAt("center"));
@@ -141,6 +143,11 @@
 
   $effect(() => {
     if (paneLayer) paneOpened = true;
+  });
+
+  $effect(() => {
+    dockSpot.within = paneLayer ? layerFrame : null;
+    return () => (dockSpot.within = null);
   });
 
   $effect(() =>
@@ -237,7 +244,7 @@
   });
 
   $effect(() => {
-    layout.bottomInset = (panes.centerBusy || centerGroup === null ? 0 : composerHeight) + paneGap;
+    layout.bottomInset = (paneLayer || panes.centerBusy || centerGroup === null ? 0 : composerHeight) + paneGap;
     return () => (layout.bottomInset = 0);
   });
 
@@ -381,6 +388,7 @@
 
 {#if paneKept}
   <div
+    bind:this={layerFrame}
     class="safe-area fixed inset-x-0 top-0 z-40 bg-background {paneLayer ? '' : 'invisible'}"
     style="height: calc(100% - var(--keyboard, 0px)); {rightAccent}; {layerArt ? lookCss : ''}"
     inert={!paneLayer}

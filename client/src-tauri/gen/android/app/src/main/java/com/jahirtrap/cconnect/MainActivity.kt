@@ -119,7 +119,9 @@ open class MainActivity : TauriActivity() {
     content?.post { content?.evaluateJavascript("window.$SERVE_HOOK && window.$SERVE_HOOK($serving)", null) }
   }
 
-  private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+  private val createDocument = registerForActivityResult(object : ActivityResultContracts.CreateDocument("*/*") {
+    override fun createIntent(context: Context, input: String): Intent = super.createIntent(context, input).setType(mimeOf(input))
+  }) { uri: Uri? ->
     val write = pendingSave ?: return@registerForActivityResult
     pendingSave = null
     write(uri)

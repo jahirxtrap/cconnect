@@ -39,6 +39,11 @@ private const val CACHE_FOLDER = "shared"
 private const val CLIPBOARD_FOLDER = "clipboard"
 private const val CLIPBOARD_LABEL = "image"
 
+internal fun mimeOf(filename: String): String {
+    val extension = filename.substringAfterLast('.', "").lowercase()
+    return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+}
+
 class Downloads(
     private val activity: Activity,
     private val webView: () -> WebView?,
@@ -282,11 +287,6 @@ class Downloads(
         val parsed = JSONObject(json)
         parsed.keys().asSequence().associateWith { parsed.getString(it) }
     }.getOrDefault(emptyMap())
-
-    private fun mimeOf(filename: String): String {
-        val extension = filename.substringAfterLast('.', "").lowercase()
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
-    }
 
     private fun dedup(dir: File, name: String): File {
         dir.mkdirs()

@@ -36,10 +36,13 @@ export function dockArea(node: HTMLElement, options: boolean | { own?: boolean; 
 }
 
 class DockSpot {
+  within = $state<HTMLElement | null>(null);
+
   readonly #area = $derived.by(() => {
     const center = layout.width - layout.rightInset;
     let best: { box: DOMRect; bar: number; screen: boolean } | null = null;
     for (const [node, area] of areas) {
+      if (this.within && !this.within.contains(node)) continue;
       if (!area.shown || !node.isConnected || !node.checkVisibility({ visibilityProperty: true })) continue;
       const box = node.getBoundingClientRect();
       if (!box.width || !box.height || box.left >= center || box.right > center + 1) continue;
