@@ -66,6 +66,7 @@
     <Dialog.Overlay class={DIALOG_OVERLAY_CLASS} data-instant={instant || undefined} />
     <Dialog.Content
       data-instant={instant || undefined}
+      preventBodyPointerEvents={false}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onInteractOutside={keepOnTitleBar}
       class="{DIALOG_SURFACE_CLASS} safe-inset fixed z-60 m-auto flex {fullHeight

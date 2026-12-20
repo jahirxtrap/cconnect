@@ -706,7 +706,9 @@
           mods={chat.mods}
           expansion={chat.expansion}
           savedTop={chat.scrollTop}
+          savedAnchor={chat.scrollAnchor}
           onScrollTop={(top) => (chat.scrollTop = top)}
+          onAnchor={(anchor) => (chat.scrollAnchor = anchor)}
           {component}
           bottomInset={dockLift}
         />

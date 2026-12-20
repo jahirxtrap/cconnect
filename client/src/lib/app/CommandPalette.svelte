@@ -80,6 +80,7 @@
   <Dialog.Portal>
     <Dialog.Overlay class={DIALOG_OVERLAY_CLASS} />
     <Dialog.Content
+      preventBodyPointerEvents={false}
       onInteractOutside={keepOnTitleBar}
       class="{DIALOG_SURFACE_CLASS} fixed inset-x-0 top-24 z-60 mx-auto flex max-h-[min(30rem,70%)] w-[min(40rem,calc(100vw-3rem))] flex-col overflow-hidden"
     >

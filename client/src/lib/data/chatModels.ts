@@ -329,6 +329,11 @@ export const generatedOf = (raw: Wire): Generated => ({
   cost: number(raw, "cost"),
 });
 
+export interface ScrollAnchor {
+  id: number;
+  offset: number;
+}
+
 export interface ChatMessage {
   id: number;
   role: Role;

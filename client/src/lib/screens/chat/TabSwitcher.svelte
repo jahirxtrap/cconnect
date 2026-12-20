@@ -9,6 +9,7 @@
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
+  import { afterPaint } from "$lib/platform/afterPaint";
   import { ReorderDrag } from "$lib/ui/reorderDrag.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
@@ -42,10 +43,20 @@
     };
   });
 
-  const pick = (id: string) => {
-    onSelect(id);
+  let onceClosed: (() => void) | null = null;
+
+  const closeThen = (work: () => void) => {
+    onceClosed = work;
     open = false;
   };
+
+  const runOnceClosed = () => {
+    const work = onceClosed;
+    onceClosed = null;
+    if (work) afterPaint(work);
+  };
+
+  const pick = (id: string) => closeThen(() => onSelect(id));
 
   const centerDrag = new ReorderDrag(() => center, (id, to) => onMove(id, to), pick);
   const rightDrag = new ReorderDrag(() => right, (id, to) => onMove(id, to), pick);
@@ -58,9 +69,8 @@
   );
 
   const closeTab = (id: string) => {
-    const shown = id === activeId;
-    onClose(id);
-    if (shown) open = false;
+    if (id === activeId) closeThen(() => onClose(id));
+    else onClose(id);
   };
 </script>
 
@@ -73,9 +83,11 @@
   </span>
 </TooltipIconButton>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open onOpenChangeComplete={(shown) => !shown && runOnceClosed()}>
   <Dialog.Portal>
+    <Dialog.Overlay class="fixed inset-0 z-50" />
     <Dialog.Content
+      preventBodyPointerEvents={false}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onInteractOutside={keepOnTitleBar}
       class="safe-area above-keyboard fixed inset-0 z-50 flex flex-col bg-background text-on-surface"

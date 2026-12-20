@@ -32,6 +32,7 @@ import {
   type QueuedMessage,
   type ResultMedia,
   type Role,
+  type ScrollAnchor,
   type TodoItem,
   type BackgroundTask,
 } from "$lib/data/chatModels";
@@ -451,6 +452,7 @@ export class ChatState {
   transcriptLoading = $state(false);
   transcriptPaging = $state(false);
   scrollTop = $state(0);
+  scrollAnchor: ScrollAnchor | null = null;
   readonly expansion = new BlockExpansion();
   transcriptExhausted = $state(false);
   earlierCompaction = $state<string | null>(null);

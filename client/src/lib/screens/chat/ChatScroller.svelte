@@ -39,6 +39,7 @@
   const OWN_TOP_PX = 1;
   const SCROLL_BUTTON_GAP = 12;
   const HALF = 2;
+  const FILLED_VIEWPORTS = 1.5;
 
   let container = $state<HTMLDivElement | null>(null);
   let content = $state<HTMLDivElement | null>(null);
@@ -60,6 +61,8 @@
   export const distanceToBottom = () => (container ? endOf() - container.scrollTop : 0);
 
   export const distanceToTop = () => container?.scrollTop ?? 0;
+
+  export const short = () => !!container && !!content && content.offsetHeight < container.clientHeight * FILLED_VIEWPORTS;
 
   export const atBottom = () =>
     !container || container.scrollHeight <= container.clientHeight || distanceToBottom() <= AT_BOTTOM_PX;
@@ -111,6 +114,26 @@
     const box = target.getBoundingClientRect();
     const view = container.getBoundingClientRect();
     return box.top >= view.top && box.bottom <= view.bottom;
+  };
+
+  export const rowOffset = (row: Element) => (container ? row.getBoundingClientRect().top - container.getBoundingClientRect().top : 0);
+
+  export const firstInView = (): Element | null => {
+    if (!container || !content) return null;
+    const edge = container.getBoundingClientRect().top;
+    const rows = content.children;
+    let low = 0;
+    let high = rows.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / HALF);
+      if (rows[middle].getBoundingClientRect().bottom > edge) high = middle;
+      else low = middle + 1;
+    }
+    return rows[low] ?? null;
+  };
+
+  export const holdRow = (row: Element, offset: number) => {
+    if (container) holdAt(container.scrollTop + rowOffset(row) - offset);
   };
 
   export const items = (): HTMLCollection | null => content?.children ?? null;

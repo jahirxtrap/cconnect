@@ -82,6 +82,10 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - Which blocks are open is a `BlockExpansion` owned by the chat state (or the quick chat), never a
   prop the list writes into. A head opens and closes through `toggleBlock(id, expansion)`, and
   anything that grows goes through `grow`, which keeps the end pinned when it was there.
+- Switching to a chat mounts only the rows around where it opens, the end or `chat.scrollAnchor`
+  (the top row and its offset), until they fill the viewport, and `MessageList` adds the rest one
+  step per frame on a time budget (`firstShown` / `lastShown`), rows above held by `holdTail`.
+  Whatever looks a row up by id calls `uncover` first.
 - History pages in on scroll but never across a compaction: past it only **Earlier messages**
   loads (`loadEarlier`), and those messages carry `beforeCompaction`, which drops Fork.
 - `#transcriptOwner` names the session whose transcript `messages` holds. A chat whose history
@@ -340,6 +344,10 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   small pieces that change size, both with `PANEL_EASING`.
 - A dialog that switches or filters its content (catalogs, pickers) is `CompactDialog fullHeight` and
   keeps the previous list while the next one loads; `CenteredProgress` only on its first load.
+- Every modal `Dialog.Content` has a `Dialog.Overlay` and `preventBodyPointerEvents={false}`: bits-ui
+  otherwise sets the inherited `pointer-events` on the body, restyling the whole page on each open
+  and close. A panel whose choice mounts something heavy closes first and does it in
+  `onOpenChangeComplete` with `afterPaint` (`TabSwitcher`).
 - Plugin updates run on the server: `data/pluginUpdates.svelte.ts` keeps each environment's
   `plugin_updates` map from the list socket (and from `/claude/plugins` on load). A card shows the
   plugin's state in place of its on/off label, the detail disables its actions meanwhile, and
@@ -352,6 +360,8 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   hand-made swipe leaves it alone.
 - `MarkdownText` decorates and handles only the links it owns (`linkOwner`, `ui/linkOwner.ts`); a
   component whose DOM brings its own links, like pdf.js's annotation layer, declares `OWN_LINKS`.
+  Its icons are clones of one set of templates per window (`ui/markdownIcons.ts`), never mounted
+  per message.
 - `hasFiles(event)` gates every drag handler, or dragging text raises the file overlay.
 - Every QR the app draws is `ui/QrCode` (`uqr`), and `ui/QrDialog` shows one or several. The
   environment code is written and read in `data/qrPayload.ts`, the same JSON the server command

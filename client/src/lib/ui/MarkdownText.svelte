@@ -1,12 +1,5 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import Download from "@lucide/svelte/icons/download";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
-  import Info from "@lucide/svelte/icons/info";
-  import Lightbulb from "@lucide/svelte/icons/lightbulb";
-  import MessageSquareWarning from "@lucide/svelte/icons/message-square-warning";
-  import OctagonAlert from "@lucide/svelte/icons/octagon-alert";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { GalleryFile } from "$lib/data/chatModels";
   import { linkedFileName } from "$lib/data/format";
   import { isInstallLink } from "$lib/data/installRequest";
@@ -21,9 +14,9 @@
   import CconnectBlockView from "./CconnectBlockView.svelte";
   import CodeBlock from "./CodeBlock.svelte";
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
-  import { FILE_ICONS, fileIcon } from "./fileIcons";
   import { gridHeight } from "./gridHeight";
   import { chosen, linkOwner, OWN_LINKS } from "./linkOwner";
+  import { linkIconTemplate, markTemplates } from "./markdownIcons";
   import MarkdownImage from "./MarkdownImage.svelte";
   import { MEDIA_ROW_CLASS } from "./mediaFrame";
   import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "./menuSurface";
@@ -64,10 +57,6 @@
   const shared = (url: string) => url.startsWith(sharedRoot);
 
   let externalLink = $state<string | null>(null);
-  let icons = $state<HTMLElement | null>(null);
-  let fileIcons = $state<HTMLElement | null>(null);
-
-  const linkIcon = (url: string) => fileIcons?.children.item(FILE_ICONS.indexOf(fileIcon(linkedFileName(url))));
 
   const open =(url: string, filename = linkedFileName(url), gallery?: GalleryFile[], picked = false) => {
     const target = linkTarget?.(url);
@@ -116,9 +105,7 @@
         const url = images.has(image) ? null : besideFile(fileUrl ?? "", image.getAttribute(RELATIVE_SRC) ?? "");
         if (url) images.set(image, imageSrc(image, { url }));
       }
-      const sources = Array.from(icons?.querySelectorAll("svg") ?? []);
-      if (!sources.length) return;
-      const [external, install, ...alerts] = sources;
+      const [external, install, ...alerts] = markTemplates();
       for (const quote of within<HTMLElement>("blockquote.md-alert")) {
         if (quote.dataset.decorated) continue;
         quote.dataset.decorated = "true";
@@ -135,7 +122,7 @@
         const url = anchor.getAttribute("href") ?? "";
         const installing = isInstallLink(url);
         const own = installing || shared(url) || !!linkTarget?.(url);
-        const source = installing ? install : own ? linkIcon(url) : external;
+        const source = installing ? install : own ? linkIconTemplate(url) : external;
         if (!source) continue;
         const icon = source.cloneNode(true) as SVGElement;
         icon.classList.add("md-link-icon");
@@ -165,22 +152,6 @@
     };
   };
 </script>
-
-<span bind:this={icons} class="hidden" aria-hidden="true">
-  <ExternalLink size={16} />
-  <Download size={16} />
-  <Info size={16} />
-  <Lightbulb size={16} />
-  <MessageSquareWarning size={16} />
-  <TriangleAlert size={16} />
-  <OctagonAlert size={16} />
-</span>
-
-<span bind:this={fileIcons} class="hidden" aria-hidden="true">
-  {#each FILE_ICONS as Icon, index (index)}
-    <Icon size={16} />
-  {/each}
-</span>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
