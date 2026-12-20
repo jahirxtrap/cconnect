@@ -126,8 +126,9 @@ def _host_line(item: dict, vpn_names: dict[str, str], key_names: dict[str, str])
     port = "" if item["port"] == DEFAULT_PORT else f":{item['port']}"
     sign_in = f"key {key_names.get(item['key_id'], item['key_id'])}" if item["key_id"] else "password"
     through = f", through VPN {vpn_names.get(item['vpn_id'], item['vpn_id'])}" if item["vpn_id"] else ""
+    system = f", system {item['os']}" if item["os"] else ""
     allowed = "" if item["claude"] else ", the user has not let Claude use it"
-    return f"- {item['name']} (id {item['id']}): {item['user']}@{item['host']}{port}, {sign_in}{through}{allowed}"
+    return f"- {item['name']} (id {item['id']}): {item['user']}@{item['host']}{port}, {sign_in}{system}{through}{allowed}"
 
 
 def _vpn_line(item: dict) -> str:

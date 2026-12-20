@@ -33,6 +33,7 @@ _SOCKS_ADDRESS_SIZES = {1: 4, 4: 16}
 _PROBE_COMMAND = "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'"
 _PROBE_SECONDS = 10
 _OS_PREFIXES = ("ID=", "DISTRIB_ID=")
+_WINDOWS = "windows"
 
 
 class SshError(Exception):
@@ -130,14 +131,18 @@ async def connect(
     return connection
 
 
+def _os_of_banner(version: str) -> Optional[str]:
+    return _WINDOWS if _WINDOWS in version.lower() else None
+
+
 def _os_of(text: str) -> Optional[str]:
     if not text.strip():
-        return "windows"
+        return _WINDOWS
     upper = text.upper()
     if "DARWIN" in upper:
         return "macos"
     if any(marker in upper for marker in ("MINGW", "MSYS", "CYGWIN")):
-        return "windows"
+        return _WINDOWS
     for line in text.splitlines():
         stripped = line.strip()
         for prefix in _OS_PREFIXES:
@@ -148,6 +153,10 @@ def _os_of(text: str) -> Optional[str]:
 
 
 async def probe_os(connection: asyncssh.SSHClientConnection) -> Optional[str]:
+    """The host's system, from its SSH banner when it names Windows, else from a POSIX command."""
+    named = _os_of_banner(connection.get_extra_info("server_version") or "")
+    if named:
+        return named
     try:
         result = await connection.run(_PROBE_COMMAND, check=False, timeout=_PROBE_SECONDS)
     except (OSError, asyncssh.Error):

@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine;
-use russh::client::{self, Config, Handle, Handler};
+use russh::client::{self, Config, Handle, Handler, Session as ClientSession};
 use russh::keys::ssh_key::{HashAlg, PublicKey};
 use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
 use russh::keys::PublicKeyOrCertificate;
-use russh::{ChannelMsg, Disconnect};
+use russh::{ChannelMsg, Disconnect, Names};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
@@ -20,6 +20,11 @@ const DEFAULT_PORT: u16 = 22;
 const KEY_CHANGED: &str = "hostkey_changed:";
 const PROBE_COMMAND: &str =
     "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'";
+const WINDOWS: &str = "windows";
+
+fn os_of_banner(banner: &str) -> Option<String> {
+    banner.to_lowercase().contains(WINDOWS).then(|| WINDOWS.to_string())
+}
 
 async fn probe_os(handle: &Handle<Client>) -> Option<String> {
     let mut channel = handle.channel_open_session().await.ok()?;
@@ -32,16 +37,19 @@ async fn probe_os(handle: &Handle<Client>) -> Option<String> {
             _ => {}
         }
     }
-    let text = String::from_utf8_lossy(&raw).to_string();
+    os_of(&String::from_utf8_lossy(&raw))
+}
+
+fn os_of(text: &str) -> Option<String> {
     if text.trim().is_empty() {
-        return Some("windows".into());
+        return Some(WINDOWS.into());
     }
     let upper = text.to_uppercase();
     if upper.contains("DARWIN") {
         return Some("macos".into());
     }
     if upper.contains("MINGW") || upper.contains("MSYS") || upper.contains("CYGWIN") {
-        return Some("windows".into());
+        return Some(WINDOWS.into());
     }
     for line in text.lines() {
         let trimmed = line.trim();
@@ -85,10 +93,21 @@ struct Client {
     host: String,
     port: u16,
     changed: Arc<std::sync::Mutex<Option<String>>>,
+    banner: Arc<std::sync::Mutex<String>>,
 }
 
 impl Handler for Client {
     type Error = russh::Error;
+
+    async fn kex_done(
+        &mut self,
+        _shared_secret: Option<&[u8]>,
+        _names: &Names,
+        session: &mut ClientSession,
+    ) -> Result<(), Self::Error> {
+        *self.banner.lock().unwrap() = String::from_utf8_lossy(session.remote_sshid()).into_owned();
+        Ok(())
+    }
 
     async fn check_server_key(&mut self, offered: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
         let key: PublicKey = offered.public_key();
@@ -148,25 +167,19 @@ fn closed_event(id: &str) -> String {
     format!("ssh://closed/{id}")
 }
 
-#[tauri::command]
-pub async fn ssh_connect(
-    app: AppHandle,
-    state: State<'_, SshState>,
-    id: String,
-    profile: SshProfile,
-    cols: u32,
-    rows: u32,
-) -> Result<Option<String>, String> {
+async fn open(app: &AppHandle, profile: &SshProfile) -> Result<(Handle<Client>, String), String> {
     let config = Arc::new(Config {
         keepalive_interval: Some(std::time::Duration::from_secs(KEEPALIVE_SECS)),
         ..Config::default()
     });
     let changed = Arc::new(std::sync::Mutex::new(None));
+    let banner = Arc::new(std::sync::Mutex::new(String::new()));
     let client = Client {
-        known_hosts: known_hosts_file(&app)?,
+        known_hosts: known_hosts_file(app)?,
         host: profile.host.clone(),
         port: profile.port,
         changed: changed.clone(),
+        banner: banner.clone(),
     };
     let mut handle = client::connect(config, (profile.host.as_str(), profile.port), client)
         .await
@@ -182,8 +195,27 @@ pub async fn ssh_connect(
     if !authenticated.success() {
         return Err("auth".into());
     }
+    let banner = banner.lock().unwrap().clone();
+    Ok((handle, banner))
+}
 
-    let detected_os = probe_os(&handle).await;
+#[tauri::command]
+pub async fn ssh_connect(
+    app: AppHandle,
+    state: State<'_, SshState>,
+    id: String,
+    profile: SshProfile,
+    cols: u32,
+    rows: u32,
+) -> Result<Option<String>, String> {
+    let (mut handle, banner) = open(&app, &profile).await?;
+    let detected_os = match os_of_banner(&banner) {
+        Some(named) => Some(named),
+        None => probe_os(&handle).await,
+    };
+    if handle.is_closed() {
+        handle = open(&app, &profile).await?.0;
+    }
 
     let mut channel = handle
         .channel_open_session()

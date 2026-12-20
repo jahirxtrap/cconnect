@@ -499,7 +499,9 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 `tailscale` CLI, and the open tunnels.
 
 - `services/ssh` connects with asyncssh, pins the host's key the first time and answers `host_key`
-  when it changes. A host that goes through a VPN dials that VPN's loopback SOCKS5 proxy.
+  when it changes. A host's system comes from its banner when it names Windows, else from a POSIX
+  probe; a probe that closes the connection is not run again on that host until it is saved again or
+  the server restarts. A host that goes through a VPN dials that VPN's loopback SOCKS5 proxy.
 - A VPN is a wireproxy process, pinned by SHA-256 in `core/connections/tools.json`: the system's
   routes never change, and the system's own VPNs are only read.
 - Claude reaches only what the person allows: `mcps/connections._guarded` refuses a host that

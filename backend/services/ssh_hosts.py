@@ -139,9 +139,11 @@ def _remember(host_id: str, field: str, value: str) -> None:
 
 _pool: dict[str, tuple[asyncssh.SSHClientConnection, asyncio.AbstractEventLoop]] = {}
 _locks: dict[str, asyncio.Lock] = {}
+_probe_closed: set[str] = set()
 
 
 def _forget_connection(host_id: str) -> None:
+    _probe_closed.discard(host_id)
     held = _pool.pop(host_id, None)
     if held is not None:
         connection, loop = held
@@ -171,11 +173,18 @@ async def connection(host_id: str, for_claude: bool) -> asyncssh.SSHClientConnec
         if held is not None and not held[0].is_closed():
             return held[0]
         key = await asyncio.to_thread(ssh_keys.private, target["key_id"])
-        opened = await ssh.connect(target, key, await _proxy(target["vpn_id"]), lambda presented: _remember(host_id, "host_key", presented))
-        if target["os"] is None:
+
+        async def opening() -> asyncssh.SSHClientConnection:
+            return await ssh.connect(target, key, await _proxy(target["vpn_id"]), lambda presented: _remember(host_id, "host_key", presented))
+
+        opened = await opening()
+        if target["os"] is None and host_id not in _probe_closed:
             found = await ssh.probe_os(opened)
             if found:
                 await asyncio.to_thread(_remember, host_id, "os", found)
+            if opened.is_closed():
+                _probe_closed.add(host_id)
+                opened = await opening()
         _pool[host_id] = (opened, asyncio.get_running_loop())
         return opened
 
