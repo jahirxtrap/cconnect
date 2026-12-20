@@ -50,7 +50,7 @@ OUTSIDE_TRANSACTION = re.compile(
 )
 
 READ_COMMANDS = ("EXPLAIN", "SHOW", "DESCRIBE", "DESC")
-EXPLAIN_OPTIONS = re.compile(r"^\s*(\([^)]*\)|ANALYZE|ANALYSE|VERBOSE|QUERY\s+PLAN|FORMAT\s+\w+)\b", re.IGNORECASE)
+EXPLAIN_OPTIONS = re.compile(r"^\s*(\([^)]*\)|(?:ANALYZE|ANALYSE|VERBOSE|QUERY\s+PLAN|FORMAT\s+\w+)\b)", re.IGNORECASE)
 READ_TREES = (exp.Select, exp.SetOperation, exp.Describe, exp.Show)
 WRITE_NODES = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter, exp.TruncateTable, exp.Into)
 NO_PARAMETERS = {"no_parameters": True}

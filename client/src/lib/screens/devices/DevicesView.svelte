@@ -319,7 +319,7 @@
 
   const workingText = (sessionIds: string[]) =>
     sessionIds.length > 0 &&
-    t("DEVICE_IN_USE", formatList(sessionIds.map((id) => t("QUOTED_NAME", sessionLabelOf(chats?.sessions, id)))));
+    t("IN_USE_BY", formatList(sessionIds.map((id) => t("QUOTED_NAME", sessionLabelOf(chats?.sessions, id)))));
 
   const subtitleOf = (device: DeviceInfo) =>
     joined(

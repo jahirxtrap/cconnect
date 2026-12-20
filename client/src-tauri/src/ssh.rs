@@ -21,6 +21,15 @@ const KEY_CHANGED: &str = "hostkey_changed:";
 const PROBE_COMMAND: &str =
     "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'";
 const WINDOWS: &str = "windows";
+const LINUX: &str = "linux";
+const OS_ID_MAX: usize = 32;
+
+fn os_id(name: &str) -> bool {
+    name.len() <= OS_ID_MAX
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+}
 
 fn os_of_banner(banner: &str) -> Option<String> {
     banner.to_lowercase().contains(WINDOWS).then(|| WINDOWS.to_string())
@@ -55,14 +64,14 @@ fn os_of(text: &str) -> Option<String> {
         let trimmed = line.trim();
         for prefix in ["ID=", "DISTRIB_ID="] {
             if let Some(value) = trimmed.strip_prefix(prefix) {
-                let name = value.trim_matches('"').trim();
+                let name = value.trim_matches('"').trim().to_lowercase();
                 if !name.is_empty() {
-                    return Some(name.to_lowercase());
+                    return Some(if os_id(&name) { name } else { LINUX.into() });
                 }
             }
         }
     }
-    upper.contains("LINUX").then(|| "linux".to_string())
+    upper.contains("LINUX").then(|| LINUX.to_string())
 }
 
 #[derive(Debug, Deserialize)]

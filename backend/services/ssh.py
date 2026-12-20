@@ -1,6 +1,7 @@
 """SSH connections the server opens to its saved hosts, through a VPN's proxy when one is set."""
 
 import asyncio
+import re
 import socket
 import warnings
 from typing import Callable, Optional
@@ -33,7 +34,9 @@ _SOCKS_ADDRESS_SIZES = {1: 4, 4: 16}
 _PROBE_COMMAND = "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'"
 _PROBE_SECONDS = 10
 _OS_PREFIXES = ("ID=", "DISTRIB_ID=")
+_OS_ID = re.compile(r"[a-z0-9._-]{1,32}")
 _WINDOWS = "windows"
+_LINUX = "linux"
 
 
 class SshError(Exception):
@@ -146,10 +149,10 @@ def _os_of(text: str) -> Optional[str]:
     for line in text.splitlines():
         stripped = line.strip()
         for prefix in _OS_PREFIXES:
-            name = stripped[len(prefix):].strip('"').strip() if stripped.startswith(prefix) else ""
+            name = stripped[len(prefix):].strip('"').strip().lower() if stripped.startswith(prefix) else ""
             if name:
-                return name.lower()
-    return "linux" if "LINUX" in upper else None
+                return name if _OS_ID.fullmatch(name) else _LINUX
+    return _LINUX if "LINUX" in upper else None
 
 
 async def probe_os(connection: asyncssh.SSHClientConnection) -> Optional[str]:

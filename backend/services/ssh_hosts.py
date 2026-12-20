@@ -174,8 +174,12 @@ async def connection(host_id: str, for_claude: bool) -> asyncssh.SSHClientConnec
             return held[0]
         key = await asyncio.to_thread(ssh_keys.private, target["key_id"])
 
+        def trusted(presented: str) -> None:
+            target["host_key"] = presented
+            _remember(host_id, "host_key", presented)
+
         async def opening() -> asyncssh.SSHClientConnection:
-            return await ssh.connect(target, key, await _proxy(target["vpn_id"]), lambda presented: _remember(host_id, "host_key", presented))
+            return await ssh.connect(target, key, await _proxy(target["vpn_id"]), trusted)
 
         opened = await opening()
         if target["os"] is None and host_id not in _probe_closed:

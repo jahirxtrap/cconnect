@@ -12,7 +12,7 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from loguru import logger
-from sqlalchemy import Connection, String, column, create_engine, event, insert, select, table
+from sqlalchemy import Connection, Float, String, column, create_engine, event, insert, select, table
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -36,7 +36,7 @@ def _apply_pragmas(connection, _record) -> None:
 
 
 class Base(DeclarativeBase):
-    pass
+    type_annotation_map = {float: Float}
 
 
 class Timestamp(TypeDecorator):
