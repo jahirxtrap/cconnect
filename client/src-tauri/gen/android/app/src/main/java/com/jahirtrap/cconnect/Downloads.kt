@@ -62,6 +62,12 @@ class Downloads(
     fun saveAs(url: String, filename: String, headersJson: String): String =
         startPicked(filename) { progress, target -> fetchInto(url, headersJson, progress) { copy -> writeToUri(target, copy) } }
 
+    fun receive(filename: String, input: InputStream, total: Long): String =
+        start { progress ->
+            progress.total = total
+            input.use { stream -> writeToDownloads(filename) { out -> pump(stream, out, progress, null) } }
+        }
+
     @JavascriptInterface
     fun saveData(filename: String, base64: String): String =
         start { writeToDownloads(filename) { out -> out.write(Base64.decode(base64, Base64.NO_WRAP)) } }
@@ -214,7 +220,7 @@ class Downloads(
         runCatching { activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private fun pump(stream: InputStream, out: OutputStream, progress: Progress, host: String) {
+    private fun pump(stream: InputStream, out: OutputStream, progress: Progress, host: String?) {
         val buffer = ByteArray(BUFFER_SIZE)
         while (true) {
             if (progress.cancelled) throw InterruptedException()
@@ -222,7 +228,7 @@ class Downloads(
             if (read < 0) break
             out.write(buffer, 0, read)
             progress.bytes += read
-            LinkPulse.beat(host)
+            host?.let(LinkPulse::beat)
             report(progress)
         }
     }

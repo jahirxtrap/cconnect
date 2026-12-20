@@ -253,6 +253,11 @@ export const saveWebFileAs = async (file: WebFile, filename: string) => {
   return downloadInApp(file, filename, target);
 };
 
+export const savePageFile = async (filename: string, start: () => Promise<string | null>) => {
+  const bridge = androidDownloads();
+  return bridge ? androidTransfer(bridge, filename, "", async () => (await start().catch(() => null)) ?? "") : false;
+};
+
 export const saveFileToDownloads = (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
   if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveData(filename, await base64Of(blob)));

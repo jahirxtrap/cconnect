@@ -247,6 +247,14 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   starts all go to Transfers, named by `downloadName` (`data/paths.ts`): this device fetches them
   with the page's cookies (`browser_download` in `browser.rs`, the download bridge on Android),
   the server streams them from its Chromium (`/browser/download/<token>`, `/browser/fetch`).
+- `backend/core/scripts/page_blobs.js` keeps each `Blob` a page turns into a URL until 30 s after
+  it is revoked, so a `blob:` download is read without `fetch`, which the page's CSP may block:
+  Android hands it over the `cconnectBlob` message channel (`browser_blob`, `Downloads.receive`).
+  The frame that holds it offers it on that channel when its link is clicked (`page.js`), checked
+  against the blob's origin, so a blob from an iframe comes from its own frame.
+  A `data:` URL is decoded in the app (`dataUrlBlob`), never fetched: the app's CSP refuses it. A
+  POST that answers with a file (`posted` from `page.js`) is left to the desktop engine, and on
+  Android it shows as failed instead of being asked for again.
 - The ad blocker (`shield.rs`) answers per request on Windows and Android and compiles to
   content-blocking rules on macOS and Linux; local and tailnet hosts are never blocked. A proxy
   change needs `browser_restart` (WebView2 takes it only at launch).

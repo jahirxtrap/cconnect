@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { decodeBase64 } from "$lib/data/base64";
+import { dataUrlBlob, decodeBase64 } from "$lib/data/base64";
 import { datedName } from "$lib/data/format";
 import { downloadName } from "$lib/data/paths";
 import type { ElementPick } from "$lib/data/pickedElements";
@@ -8,7 +8,7 @@ import { transfers } from "$lib/data/transfers.svelte";
 import { isDesktop, systemName } from "$lib/platform";
 import { windowStore } from "$lib/platform/storage";
 import { backend } from "$lib/services/backend.svelte";
-import { saveFileToDownloads, saveWebFile } from "$lib/services/sharedFiles";
+import { saveFileToDownloads, savePageFile, saveWebFile } from "$lib/services/sharedFiles";
 import type { PageHold } from "$lib/services/browserSocket";
 import { zoomStep } from "$lib/ui/zoomLevels";
 import { hostOf, setZoomOf, zoomOf } from "./browserZoom";
@@ -83,6 +83,7 @@ interface PageDownload {
   disposition?: string;
   extension?: string;
   suggested?: string;
+  posted?: boolean;
   headers?: Record<string, string>;
 }
 
@@ -420,8 +421,17 @@ class DeviceBrowser {
       void this.#followEngine(request.url, name);
       return;
     }
+    if (request.posted) {
+      void transfers.download(name, async () => false, request.url);
+      return;
+    }
     if (request.url.startsWith("data:")) {
-      void saveFileToDownloads(name, await (await fetch(request.url)).blob());
+      const blob = dataUrlBlob(request.url);
+      if (blob) void saveFileToDownloads(name, blob);
+      return;
+    }
+    if (request.url.startsWith("blob:")) {
+      void savePageFile(name, () => browserCall<string | null>("browser_blob", { id: request.id, url: request.url, name }));
       return;
     }
     if (!/^https?:/i.test(request.url)) return;

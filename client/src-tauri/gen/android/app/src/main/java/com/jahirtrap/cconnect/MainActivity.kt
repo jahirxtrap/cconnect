@@ -103,14 +103,19 @@ open class MainActivity : TauriActivity() {
   }
 
   private val browser by lazy {
-    Browser(this, { content }) { intent, callback ->
-      pendingFiles?.onReceiveValue(null)
-      pendingFiles = callback
-      runCatching { pageFiles.launch(intent) }.onFailure {
-        pendingFiles = null
-        callback.onReceiveValue(null)
-      }
-    }
+    Browser(
+      this,
+      { content },
+      { intent, callback ->
+        pendingFiles?.onReceiveValue(null)
+        pendingFiles = callback
+        runCatching { pageFiles.launch(intent) }.onFailure {
+          pendingFiles = null
+          callback.onReceiveValue(null)
+        }
+      },
+      { name, input, total -> downloads.receive(name, input, total) },
+    )
   }
 
   private val screenShot by lazy { ScreenShot(this, bubble) { content } }

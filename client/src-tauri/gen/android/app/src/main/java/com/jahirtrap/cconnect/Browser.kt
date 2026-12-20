@@ -31,6 +31,7 @@ import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
@@ -43,7 +44,11 @@ import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -66,6 +71,8 @@ private const val PULL_EVENT = "browser-pull"
 private const val HOLD_EVENT = "browser-hold"
 private const val DOWNLOAD_EVENT = "browser-download"
 private const val GENERIC_TYPE = "application/octet-stream"
+private const val BLOB_CHANNEL = "cconnectBlob"
+private const val BLOB_WAIT_SECONDS = 30L
 private const val ANSWER_SECONDS = 10L
 private const val PNG_QUALITY = 100
 private const val BLOCKED_STATUS = 403
@@ -81,6 +88,54 @@ private val DESKTOP_SCRIPT = """
     }
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["name", "content"] });
 """.trimIndent()
+
+private class Inflow : InputStream() {
+  private val chunks = LinkedBlockingQueue<ByteArray>()
+  private var current = EMPTY
+  private var at = 0
+
+  fun push(bytes: ByteArray) = chunks.put(bytes)
+
+  fun end() = chunks.put(END)
+
+  fun fail() = chunks.put(FAILED)
+
+  override fun read(): Int {
+    val one = ByteArray(1)
+    return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xff
+  }
+
+  override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+    if (length == 0) return 0
+    while (at >= current.size) {
+      val next = chunks.poll(BLOB_WAIT_SECONDS, TimeUnit.SECONDS) ?: throw IOException("blob stalled")
+      if (next === FAILED) throw IOException("blob failed")
+      if (next === END) {
+        chunks.put(END)
+        return -1
+      }
+      current = next
+      at = 0
+    }
+    val count = minOf(length, current.size - at)
+    System.arraycopy(current, at, buffer, offset, count)
+    at += count
+    return count
+  }
+
+  private companion object {
+    val EMPTY = ByteArray(0)
+    val END = ByteArray(0)
+    val FAILED = ByteArray(0)
+  }
+}
+
+private class Arrival(val name: String, val reply: (String) -> Unit) {
+  val inflow = Inflow()
+  var started = false
+}
+
+private class Offer(val frame: JavaScriptReplyProxy, val name: String)
 
 private class Page(context: Context, private val overscrolled: (WebView) -> Unit) : WebView(context) {
   override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
@@ -101,6 +156,7 @@ class Browser(
   private val activity: Activity,
   private val content: () -> WebView?,
   private val chooseFiles: (Intent, ValueCallback<Array<Uri>>) -> Unit,
+  private val receive: (String, InputStream, Long) -> String,
 ) {
   private class Tab(val id: String, val view: WebView) {
     @Volatile var source = ""
@@ -109,6 +165,8 @@ class Browser(
     var agent: String? = null
     var desktop: ScriptHandler? = null
     var named: Pair<String, String>? = null
+    var posted: String? = null
+    val offers = HashMap<String, Offer>()
   }
 
   private val main = Handler(Looper.getMainLooper())
@@ -116,6 +174,8 @@ class Browser(
   private val profiled by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
   private val documentStart by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }
   private val agentMetadata by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA) }
+  private val messaging by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
+  private val arrivals = HashMap<String, Arrival>()
   private val script by lazy { BrowserNative.pageScript() }
   private var hole: RectF? = null
   private var cover: List<RectF> = emptyList()
@@ -158,6 +218,9 @@ class Browser(
       "browser_clear_site" -> wait { done -> clearSite(args.getString("host"), done) }
       "browser_capture" -> ask { reply -> reply(tab(args)?.let(::capture) ?: "null") }
       "browser_headers" -> ask { reply -> reply(tab(args)?.let { headers(it, args.getString("url")).toString() } ?: "null") }
+      "browser_blob" -> ask { reply ->
+        tab(args)?.let { blob(it, args.getString("url"), args.getString("name"), reply) } ?: reply("null")
+      }
       "browser_data_size" -> profileDirs().sumOf(::size).toString()
       else -> "null"
     }
@@ -284,6 +347,11 @@ class Browser(
     view.webViewClient = PageClient(tab)
     view.webChromeClient = PageChrome(tab)
     view.setDownloadListener { url, agent, disposition, mime, _ -> download(tab, url, agent, disposition, mime) }
+    if (messaging) {
+      WebViewCompat.addWebMessageListener(view, BLOB_CHANNEL, setOf("*")) { _, message, origin, _, frame ->
+        arrived(tab, message.data, origin, frame)
+      }
+    }
     parent.addView(view, 0, FrameLayout.LayoutParams(0, 0))
     place(tab, args)
     tabs[id] = tab
@@ -473,9 +541,50 @@ class Browser(
     return headers
   }
 
+  private fun blob(tab: Tab, url: String, name: String, reply: (String) -> Unit) {
+    if (!messaging) return reply("null")
+    val token = UUID.randomUUID().toString()
+    arrivals[token] = Arrival(name, reply)
+    val offer = tab.offers.remove(url)
+    if (offer != null) offer.frame.postMessage(JSONObject().put("url", url).put("token", token).toString())
+    else tab.view.evaluateJavascript("window.__cconnect && window.__cconnect.sendBlob(${JSONObject.quote(url)}, ${JSONObject.quote(token)})", null)
+  }
+
+  private fun arrived(tab: Tab, message: String?, origin: Uri, frame: JavaScriptReplyProxy) {
+    val parsed = message?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+    if (parsed.has("offer")) {
+      val url = parsed.getString("offer")
+      val owner = Uri.parse(url.removePrefix("blob:"))
+      if (owner.scheme == origin.scheme && owner.authority == origin.authority) tab.offers[url] = Offer(frame, parsed.optString("name"))
+      return
+    }
+    val token = parsed.optString("token")
+    val arrival = arrivals[token] ?: return
+    when {
+      parsed.has("size") && !arrival.started -> {
+        arrival.started = true
+        arrival.reply(JSONObject.quote(receive(arrival.name, arrival.inflow, parsed.getLong("size"))))
+      }
+      parsed.has("data") && arrival.started ->
+        runCatching { arrival.inflow.push(Base64.decode(parsed.getString("data"), Base64.DEFAULT)) }.onFailure { lost(token) }
+      parsed.optBoolean("done") && arrival.started -> {
+        arrivals.remove(token)
+        arrival.inflow.end()
+      }
+      else -> lost(token)
+    }
+  }
+
+  private fun lost(token: String) {
+    val arrival = arrivals.remove(token) ?: return
+    if (arrival.started) arrival.inflow.fail() else arrival.reply("null")
+  }
+
   private fun download(tab: Tab, url: String, agent: String, disposition: String?, mime: String?) {
-    val suggested = tab.named?.takeIf { it.first == url }?.second.orEmpty()
+    val suggested = tab.named?.takeIf { url.startsWith(it.first) }?.second ?: tab.offers[url]?.name.orEmpty()
+    val posted = tab.posted == url
     tab.named = null
+    tab.posted = null
     emit(
       DOWNLOAD_EVENT,
       JSONObject()
@@ -483,6 +592,7 @@ class Browser(
         .put("url", url)
         .put("disposition", disposition.orEmpty())
         .put("suggested", suggested)
+        .put("posted", posted)
         .put("extension", mime?.takeUnless { it == GENERIC_TYPE }?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType).orEmpty())
         .put("headers", headers(tab, url).put("User-Agent", agent)),
     )
@@ -510,6 +620,7 @@ class Browser(
       "favicon" -> report(tab, JSONObject().put("favicon", message.optString("data")))
       "hold" -> message.optJSONObject("data")?.let { emit(HOLD_EVENT, it.put("id", tab.id)) }
       "named" -> message.optJSONObject("data")?.let { tab.named = it.optString("url") to it.optString("name") }
+      "posted" -> message.optJSONObject("data")?.let { tab.posted = it.optString("url") }
     }
   }
 
@@ -533,6 +644,7 @@ class Browser(
       tab.source = url
       tab.title = ""
       tab.blocked.set(0)
+      tab.offers.clear()
       emit(SHIELD_EVENT, JSONObject().put("id", tab.id).put("blocked", 0))
       report(tab, JSONObject().put("url", url).put("loading", true))
     }

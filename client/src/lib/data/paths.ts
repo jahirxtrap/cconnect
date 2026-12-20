@@ -38,6 +38,7 @@ const dispositionName = (disposition: string): string => {
 const urlName = (url: string): string => {
   try {
     const parsed = new URL(url);
+    if (parsed.protocol === "data:") return "";
     return decoded(parsed.pathname.split("/").filter(Boolean).pop() ?? "") || parsed.hostname;
   } catch {
     return "";

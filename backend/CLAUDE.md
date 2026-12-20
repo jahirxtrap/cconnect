@@ -152,7 +152,16 @@ The browser never saves a file on the server: Chromium's downloads are denied
 (`Browser.setDownloadBehavior`), loaded again with the page's cookies
 (`Network.loadNetworkResource`) and streamed once through `/browser/download/<token>`, announced
 only to the socket that last drove the page (`drove`), so two viewers never both download.
-`/browser/fetch` streams a link or image the same way. Both answer under `CONTAINED_HEADERS`.
+A `blob:` is read in the frame that made it (`page_blobs.js` keeps its `Blob`, else a fetch in an
+isolated world) through `IO.resolveBlob`: each frame's main context is tracked (`_contexts`), and
+cross-site frames, which run in their own target, are auto-attached and get the same script
+(`_attach_frame`; `Page.enable` first, or the script never runs). A `data:` is decoded. A POST
+navigation is never asked for again: `Fetch` pauses every document response, and one that is a
+file (`_saved_as_file`) is taken as a stream and failed once read, so the page stays. The pauses
+and the frames waiting to start have their own queue (`_Cdp.waiting`), since an ordered handler
+waiting on that page would never answer them. A token
+nobody claims within a minute is released. `/browser/fetch` streams a link or image the same
+way. Both answer under `CONTAINED_HEADERS`.
 
 A plugin's icon (`icon` in its `plugin.json`, inside the plugin) and an MCP server's (`icons` in
 the `serverInfo` its stored catalog holds, else its plugin's) reach the apps only through

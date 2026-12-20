@@ -14,7 +14,8 @@ SSH hosts and VPNs, databases, Android and iPhone devices, a browser, a system m
   See `client/CLAUDE.md`.
 
 The client also builds from backend files: the pack format and the built-in packs
-(`backend/core/packs/`), the page icon and hold scripts (`backend/core/scripts/page_icon.js`, `page_hold.js`) and the
+(`backend/core/packs/`), the page icon, hold and blob scripts (`backend/core/scripts/page_icon.js`, `page_hold.js`,
+`page_blobs.js`) and the
 database file extensions (`backend/core/databases/engines.json`).
 
 ## Architecture

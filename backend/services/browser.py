@@ -23,7 +23,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
-from urllib.parse import quote
+from urllib.parse import quote, unquote_to_bytes
 
 from loguru import logger
 from websockets.asyncio.client import connect
@@ -70,9 +70,35 @@ _HOLD_WATCH = (
     f"({(paths.SCRIPTS_DIR / 'page_hold.js').read_text(encoding='utf-8')})"
     f"((target) => window.{_HOLD_BINDING}(JSON.stringify(target)))"
 )
+_BLOBS_KEEP = (paths.SCRIPTS_DIR / "page_blobs.js").read_text(encoding="utf-8")
+_BLOB_WORLD = "cconnect"
+_BLOB_KEPT = "window[Symbol.for('cconnect.pageBlobs')]?.get({url}) ?? null"
+_BLOB_READ = "fetch({url}).then((response) => response.blob())"
+_BLOB_FACTS = "function() { return [this.type, this.size]; }"
 _GENERIC_TYPE = "application/octet-stream"
 _STREAM_CHUNK = 256 * 1024
 _SERVED_HEADERS = ("content-type", "content-length")
+_UNCLAIMED_SECONDS = 60.0
+_PAUSED_DOCUMENTS = {"patterns": [{"resourceType": "Document", "requestStage": "Response"}]}
+_FRAME_ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True, "filter": [{"type": "iframe"}]}
+_WAITING_EVENTS = ("Fetch.requestPaused", "Target.attachedToTarget")
+_REFETCHED_METHODS = ("GET", "HEAD")
+_SHOWN_PREFIXES = ("text/", "image/", "audio/", "video/")
+_SHOWN_SUFFIXES = ("+xml", "+json")
+_SHOWN_TYPES = frozenset({"application/xhtml+xml", "application/xml", "application/json", "application/pdf"})
+_SAVED_TEXT_TYPES = frozenset(
+    {
+        "text/csv",
+        "text/x-csv",
+        "text/comma-separated-values",
+        "text/tab-separated-values",
+        "text/tsv",
+        "text/calendar",
+        "text/vcard",
+        "text/x-vcard",
+        "text/rtf",
+    }
+)
 
 _ANDROID = "14"
 _FALLBACK_MAJOR = "141"
@@ -311,12 +337,41 @@ def _editing(payload: str) -> dict:
     return {"active": reported.get("active") is True, "tapped": reported.get("tapped") is True}
 
 
+def _saved_as_file(status: int, headers: dict[str, str]) -> bool:
+    if not 200 <= status < 300:
+        return False
+    if headers.get("content-disposition", "").strip().lower().startswith("attachment"):
+        return True
+    kind = headers.get("content-type", "").split(";")[0].strip().lower()
+    if not kind or kind in _SAVED_TEXT_TYPES:
+        return bool(kind)
+    return not (kind.startswith(_SHOWN_PREFIXES) or kind.endswith(_SHOWN_SUFFIXES) or kind in _SHOWN_TYPES)
+
+
 @dataclass
 class _Stream:
     handle: str
     session: str
     url: str
     headers: dict[str, str]
+    paused: str = ""
+    data: Optional[bytes] = None
+
+
+def _data_stream(url: str) -> Optional[_Stream]:
+    header, separator, payload = url.removeprefix("data:").partition(",")
+    if not separator:
+        return None
+    try:
+        body = unquote_to_bytes(payload)
+        if header.lower().endswith(";base64"):
+            body = base64.b64decode(body)
+    except ValueError:
+        return None
+    kind = header.split(";")[0].strip() or "text/plain"
+    return _Stream(
+        handle="", session="", url="data:", headers={"content-type": kind, "content-length": str(len(body))}, data=body
+    )
 
 
 @dataclass
@@ -336,6 +391,7 @@ class _Cdp:
         self._last_id = 0
         self._pending: dict[int, asyncio.Future] = {}
         self.events: asyncio.Queue = asyncio.Queue()
+        self.waiting: asyncio.Queue = asyncio.Queue()
         self.closed = False
 
     def _envelope(self, method: str, params: Optional[dict], session: str) -> dict:
@@ -364,7 +420,7 @@ class _Cdp:
             message = json.loads(raw)
             identifier = message.get("id")
             if identifier is None:
-                self.events.put_nowait(message)
+                (self.waiting if message.get("method") in _WAITING_EVENTS else self.events).put_nowait(message)
                 continue
             future = self._pending.pop(identifier, None)
             if future is None or future.done():
@@ -425,6 +481,7 @@ class BrowserSession:
         self._frame_extra = (0, 0)
         self._inner = (0, 0)
         self._downloads: dict[str, _Stream] = {}
+        self._contexts: dict[str, tuple[str, int]] = {}
         self._driver: Optional[asyncio.Queue] = None
 
     @property
@@ -781,6 +838,7 @@ class BrowserSession:
         self._tasks = [
             asyncio.create_task(self._pump()),
             asyncio.create_task(self._consume()),
+            asyncio.create_task(self._answer_waiting()),
         ]
         self._agent = (await self._cdp.call("Browser.getVersion")).get("userAgent") or ""
         await self._cdp.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
@@ -846,13 +904,17 @@ class BrowserSession:
         self._tabs[tab.id] = tab
         await self._cdp.call("Page.enable", {}, tab.session)
         await self._cdp.call("Runtime.enable", {}, tab.session)
+        await self._cdp.call("Fetch.enable", _PAUSED_DOCUMENTS, tab.session)
+        await self._cdp.call("Target.setAutoAttach", _FRAME_ATTACH, tab.session)
         for binding, script in (
             (_CURSOR_BINDING, _CURSOR_SCRIPT),
             (_EDITING_BINDING, _EDITING_SCRIPT),
             (_ICON_BINDING, _ICON_WATCH),
             (_HOLD_BINDING, _HOLD_WATCH),
+            ("", _BLOBS_KEEP),
         ):
-            await self._cdp.call("Runtime.addBinding", {"name": binding}, tab.session)
+            if binding:
+                await self._cdp.call("Runtime.addBinding", {"name": binding}, tab.session)
             await self._cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": script}, tab.session)
             await self._cdp.call("Runtime.evaluate", {"expression": script}, tab.session)
         if self._device:
@@ -1139,6 +1201,51 @@ class BrowserSession:
             cdp.fail_pending(ConnectionClosed(None, None))
             self._publish(("state", {**self.status(), "running": False}))
 
+    async def _answer_waiting(self):
+        cdp = self._cdp
+        while True:
+            message = await cdp.waiting.get()
+            params = message.get("params") or {}
+            if message.get("method") == "Fetch.requestPaused":
+                self._spawn(self._paused(params, message.get("sessionId") or ""))
+            elif (params.get("targetInfo") or {}).get("type") == "iframe":
+                self._spawn(self._attach_frame(params.get("sessionId") or ""))
+
+    async def _attach_frame(self, session: str):
+        cdp = self._cdp
+        if cdp is None or not session:
+            return
+        with suppress(RuntimeError, ConnectionClosed, OSError):
+            await cdp.call("Page.enable", {}, session)
+            await cdp.call("Runtime.enable", {}, session)
+            await cdp.call("Fetch.enable", _PAUSED_DOCUMENTS, session)
+            await cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": _BLOBS_KEEP}, session)
+            await cdp.call("Target.setAutoAttach", _FRAME_ATTACH, session)
+        with suppress(RuntimeError, ConnectionClosed, OSError):
+            await cdp.call("Runtime.runIfWaitingForDebugger", {}, session)
+
+    def _forget_contexts(self, session: str, context: Optional[int] = None):
+        for frame, (owner, kept) in list(self._contexts.items()):
+            if owner == session and context in (None, kept):
+                del self._contexts[frame]
+
+    async def _paused(self, params: dict, session: str):
+        cdp = self._cdp
+        if cdp is None:
+            return
+        request_id = params.get("requestId") or ""
+        request = params.get("request") or {}
+        headers = {str(item.get("name")).lower(): str(item.get("value")) for item in params.get("responseHeaders") or []}
+        status = int(params.get("responseStatusCode") or 0)
+        if request.get("method") not in _REFETCHED_METHODS and _saved_as_file(status, headers):
+            with suppress(RuntimeError, ConnectionClosed, OSError):
+                taken = await cdp.call("Fetch.takeResponseBodyAsStream", {"requestId": request_id}, session)
+                url = request.get("url") or ""
+                self._announce(_Stream(handle=taken["stream"], session=session, url=url, headers=headers, paused=request_id))
+                return
+        with suppress(RuntimeError, ConnectionClosed, OSError):
+            await cdp.call("Fetch.continueRequest", {"requestId": request_id}, session)
+
     async def _consume(self):
         while True:
             message = await self._cdp.events.get()
@@ -1177,9 +1284,23 @@ class BrowserSession:
         if method == "Browser.downloadWillBegin":
             self._spawn(self._will_download(params))
             return
+        if method == "Runtime.executionContextCreated":
+            context = params.get("context") or {}
+            aux = context.get("auxData") or {}
+            if aux.get("isDefault") and aux.get("frameId"):
+                self._contexts[aux["frameId"]] = (session, int(context["id"]))
+            return
+        if method == "Runtime.executionContextDestroyed":
+            self._forget_contexts(session, params.get("executionContextId"))
+            return
+        if method == "Runtime.executionContextsCleared":
+            self._forget_contexts(session)
+            return
         if method == "Overlay.inspectNodeRequested" and session == self._page:
             await self._picked(int(params.get("backendNodeId") or 0), session)
             return
+        if method == "Target.detachedFromTarget":
+            self._forget_contexts(params.get("sessionId") or "")
         if method == "Target.detachedFromTarget" and params.get("sessionId") == self._capturer:
             self._capturer = ""
             if self._streaming == "video":
@@ -1250,6 +1371,9 @@ class BrowserSession:
         self._publish(("state", self.status()))
 
     async def _read(self, stream: _Stream) -> AsyncIterator[bytes]:
+        if stream.data is not None:
+            yield stream.data
+            return
         try:
             while self._cdp is not None:
                 chunk = await self._cdp.call("IO.read", {"handle": stream.handle, "size": _STREAM_CHUNK}, stream.session)
@@ -1259,9 +1383,17 @@ class BrowserSession:
                 if chunk.get("eof"):
                     break
         finally:
-            if self._cdp is not None:
-                with suppress(RuntimeError, ConnectionClosed, OSError):
-                    await self._cdp.call("IO.close", {"handle": stream.handle}, stream.session)
+            await self._release(stream)
+
+    async def _release(self, stream: _Stream):
+        cdp = self._cdp
+        if cdp is None or not stream.handle:
+            return
+        with suppress(RuntimeError, ConnectionClosed, OSError):
+            await cdp.call("IO.close", {"handle": stream.handle}, stream.session)
+        if stream.paused:
+            with suppress(RuntimeError, ConnectionClosed, OSError):
+                await cdp.call("Fetch.failRequest", {"requestId": stream.paused, "errorReason": "Aborted"}, stream.session)
 
     def _served(self, stream: _Stream) -> RemoteFile:
         decoded = stream.headers.get("content-encoding", "identity").lower() != "identity"
@@ -1300,9 +1432,15 @@ class BrowserSession:
         stream = self._downloads.pop(token, None)
         return None if stream is None else self._served(stream)
 
+    def _expire(self, token: str):
+        stream = self._downloads.pop(token, None)
+        if stream is not None:
+            self._spawn(self._release(stream))
+
     def _announce(self, stream: _Stream):
         token = secrets.token_urlsafe(16)
         self._downloads[token] = stream
+        asyncio.get_running_loop().call_later(_UNCLAIMED_SECONDS, self._expire, token)
         kind = stream.headers.get("content-type", "").split(";")[0].strip().lower()
         extension = (mimetypes.guess_extension(kind) or "").lstrip(".") if kind and kind != _GENERIC_TYPE else ""
         self._tell_driver(
@@ -1317,11 +1455,48 @@ class BrowserSession:
             )
         )
 
+    @staticmethod
+    async def _object(cdp: _Cdp, expression: str, session: str, context: Optional[int] = None) -> Optional[str]:
+        params: dict[str, Any] = {"expression": expression, "awaitPromise": True}
+        if context is not None:
+            params["contextId"] = context
+        found = await cdp.call("Runtime.evaluate", params, session)
+        return None if found.get("exceptionDetails") else (found.get("result") or {}).get("objectId")
+
+    async def _blob(self, url: str, frame: str) -> Optional[_Stream]:
+        cdp = self._cdp
+        session, context = self._contexts.get(frame, (self._page, None))
+        if cdp is None or not session:
+            return None
+        try:
+            blob = await self._object(cdp, _BLOB_KEPT.format(url=json.dumps(url)), session, context)
+            if blob is None and frame:
+                world = await cdp.call("Page.createIsolatedWorld", {"frameId": frame, "worldName": _BLOB_WORLD}, session)
+                blob = await self._object(cdp, _BLOB_READ.format(url=json.dumps(url)), session, world["executionContextId"])
+            if blob is None:
+                return None
+            facts = await cdp.call(
+                "Runtime.callFunctionOn",
+                {"objectId": blob, "functionDeclaration": _BLOB_FACTS, "returnByValue": True},
+                session,
+            )
+            handle = f"blob:{(await cdp.call('IO.resolveBlob', {'objectId': blob}, session))['uuid']}"
+        except (RuntimeError, KeyError):
+            return None
+        kind, size = (facts.get("result") or {}).get("value") or ["", 0]
+        headers = {"content-type": kind or _GENERIC_TYPE, "content-length": str(size)}
+        return _Stream(handle=handle, session=session, url=url, headers=headers)
+
     async def _will_download(self, params: dict):
         url = params.get("url") or ""
-        if not url.startswith(("http://", "https://")):
+        if url.startswith(("http://", "https://")):
+            stream = await self._load(url, self._page)
+        elif url.startswith("blob:"):
+            stream = await self._blob(url, params.get("frameId") or "")
+        elif url.startswith("data:"):
+            stream = _data_stream(url)
+        else:
             return
-        stream = await self._load(url, self._page)
         if stream is None:
             return
         suggested = params.get("suggestedFilename") or ""
@@ -1366,6 +1541,7 @@ class BrowserSession:
         self._capture_failed = False
         self._inner = (0, 0)
         self._downloads = {}
+        self._contexts = {}
 
         if cdp is not None:
             try:

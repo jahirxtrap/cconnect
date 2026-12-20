@@ -90,9 +90,69 @@
   }
   watchIcon((icon) => post('favicon', icon));
   watchHold((target) => post('hold', target));
+  const HINT_URL_LIMIT = 512;
+  const BLOB_CHUNK = 512 * 1024;
+  const channel = window.cconnectBlob;
+  const sendBlob = (url, token) => {
+    const send = (message) => channel.postMessage(JSON.stringify(Object.assign({ token }, message)));
+    const kept = window[Symbol.for('cconnect.pageBlobs')];
+    const found = kept && kept.get(url);
+    const base64Of = (part) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(part);
+    });
+    (found ? Promise.resolve(found) : fetch(url).then((response) => response.blob()))
+      .then(async (blob) => {
+        send({ size: blob.size });
+        for (let at = 0; at < blob.size; at += BLOB_CHUNK) send({ data: await base64Of(blob.slice(at, at + BLOB_CHUNK)) });
+        send({ done: true });
+      })
+      .catch(() => send({ error: true }));
+  };
+  if (channel) {
+    channel.addEventListener('message', (event) => {
+      let ask = null;
+      try { ask = JSON.parse(event.data); } catch { return; }
+      if (ask && ask.url && ask.token) sendBlob(ask.url, ask.token);
+    });
+  }
+  const clicked = (link) => {
+    if (!(link instanceof HTMLAnchorElement) || !link.href) return;
+    if (channel && /^blob:/i.test(link.href)) channel.postMessage(JSON.stringify({ offer: link.href, name: link.download }));
+    if (!link.download) return;
+    const own = /^(blob|data):/i.test(link.href) || (link.origin === location.origin && /^https?:/i.test(link.href));
+    if (own) post('named', { url: link.href.slice(0, HINT_URL_LIMIT), name: link.download });
+  };
   addEventListener('click', (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[download][href]') : null;
-    if (link && link.download && link.origin === location.origin && /^https?:/i.test(link.href)) post('named', { url: link.href, name: link.download });
+    if (event.target instanceof Element) clicked(event.target.closest('a[href]'));
   }, true);
-  Object.defineProperty(window, '__cconnect', { value: { pick: (on) => (on ? start() : stop()), describe } });
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!this.isConnected) clicked(this);
+    return click.call(this);
+  };
+  const dispatch = EventTarget.prototype.dispatchEvent;
+  EventTarget.prototype.dispatchEvent = function (event) {
+    if (event.type === 'click' && this instanceof HTMLAnchorElement && !this.isConnected) clicked(this);
+    return dispatch.call(this, event);
+  };
+  const attribute = (element, name) => (element && element.hasAttribute(name) ? element.getAttribute(name) : null);
+  const posted = (form, submitter) => {
+    const method = attribute(submitter, 'formmethod') ?? attribute(form, 'method') ?? 'get';
+    if (method.toLowerCase() !== 'post') return;
+    const target = new URL(attribute(submitter, 'formaction') ?? attribute(form, 'action') ?? '', document.baseURI);
+    target.hash = '';
+    post('posted', { url: target.href });
+  };
+  addEventListener('submit', (event) => {
+    if (event.target instanceof HTMLFormElement) posted(event.target, event.submitter);
+  }, true);
+  const submit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    posted(this, null);
+    return submit.call(this);
+  };
+  Object.defineProperty(window, '__cconnect', { value: { pick: (on) => (on ? start() : stop()), describe, sendBlob } });
 })();

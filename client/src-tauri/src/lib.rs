@@ -46,6 +46,8 @@ pub(crate) const PAGE_SCRIPT: &str = concat!(
     ";\nconst watchHold = ",
     include_str!("../../../backend/core/scripts/page_hold.js"),
     ";\n",
+    include_str!("../../../backend/core/scripts/page_blobs.js"),
+    ";\n",
     include_str!("page.js"),
     "})();\n"
 );
@@ -248,6 +250,7 @@ pub fn run() {
         builder = builder.manage(update::Updates::default());
         builder = builder.manage(browser::BrowserKeys::default());
         builder = builder.manage(browser::BrowserDownloads::default());
+        builder = builder.manage(browser::BrowserPosts::default());
         builder = builder.on_page_load(|webview, payload| {
             use tauri::Manager;
             if webview.label() == MAIN_WINDOW && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {

@@ -41,6 +41,9 @@ pub struct BrowserKeys(Mutex<HashSet<String>>);
 #[derive(Default)]
 pub struct BrowserDownloads(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
+#[derive(Default)]
+pub struct BrowserPosts(Mutex<HashMap<String, String>>);
+
 #[cfg(windows)]
 fn refocus<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview(crate::MAIN_WINDOW) {
@@ -303,6 +306,11 @@ fn signal<R: Runtime>(webview: &Webview<R>, id: &str, json: &str) {
                 let _ = app.emit_to(crate::MAIN_WINDOW, HOLD_EVENT, payload);
             }
         }
+        Some("posted") => {
+            if let (Some(url), Ok(mut posts)) = (data.get("url").and_then(|url| url.as_str()), app.state::<BrowserPosts>().0.lock()) {
+                posts.insert(id.to_string(), url.to_string());
+            }
+        }
         _ => {}
     }
 }
@@ -313,7 +321,8 @@ fn downloaded<R: Runtime>(webview: &Webview<R>, event: DownloadEvent<'_>) -> boo
     match event {
         DownloadEvent::Requested { url, destination } => {
             let name = destination.file_name().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
-            let fetched = matches!(url.scheme(), "http" | "https");
+            let posted = app.state::<BrowserPosts>().0.lock().ok().and_then(|mut posts| posts.remove(&id));
+            let fetched = matches!(url.scheme(), "http" | "https") && posted.as_deref() != Some(url.as_str());
             if !fetched {
                 if let Ok(folder) = app.path().download_dir() {
                     *destination = free_path(&folder, &name);
