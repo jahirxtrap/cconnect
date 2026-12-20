@@ -342,7 +342,7 @@ manifest's default, and an empty string for an optional field.
   start carries the marker, and Processes shows a marked tree as one part, like the CLI's own MCPs.
 - The proxy speaks the handshake era: it answers a newer `mcp-protocol-version` with the 400 an
   older server gives.
-- mcp 2.3: one stateful `StreamableHTTPSessionManager` per server and CLI, `json_response=False`
+- mcp 2.4: one stateful `StreamableHTTPSessionManager` per server and CLI, `json_response=False`
   (JSON drops progress, logs and forms) and `session_idle_timeout=None`. `_Proxy` overrides
   `get_capabilities`. `stdio_client` needs the whole environment passed.
 - A persistent CLI's servers close with it, a one-shot's at the end of the turn, and
