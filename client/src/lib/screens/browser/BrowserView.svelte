@@ -22,6 +22,7 @@
   import BrowserSideSwitch from "./BrowserSideSwitch.svelte";
   import BrowserTabIcon from "./BrowserTabIcon.svelte";
   import { boundsOf, BrowserLayer, coverOf } from "./browserLayer";
+  import { heldTitle, holdActions, type HeldTarget, type HoldHandlers } from "./browserHold";
   import { rememberBrowser, takeBrowser } from "./browserMemory";
   import { framePainter, type FramePainter } from "$lib/ui/framePainter";
   import { keepStill, takeStill } from "$lib/ui/frameStills";
@@ -50,13 +51,16 @@
   import { paneRole } from "$lib/screens/chat/paneSurface";
   import TabStrip from "$lib/screens/chat/TabStrip.svelte";
   import {
+    browserDownloadUrl,
+    browserFileUrl,
     browserLink,
     stopBrowser,
     type BrowserLink,
     type BrowserState,
     type BrowserViewport,
+    type PageHold,
   } from "$lib/services/browserSocket";
-  import { copyText, pasteText } from "$lib/platform/clipboard";
+  import { copyImage, copyText, pasteText } from "$lib/platform/clipboard";
   import { shortcuts, type ShortcutScope } from "$lib/platform/shortcuts.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -65,7 +69,11 @@
   import { FIELD_RING_CLASS, selectField } from "$lib/ui/field";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { onScreen } from "$lib/ui/onScreen";
-  import { TOUCH_SLOP } from "$lib/ui/press";
+  import { LONG_PRESS_MS, TOUCH_SLOP } from "$lib/ui/press";
+  import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
+  import { downloadName } from "$lib/data/paths";
+  import { fetchFile, fetchWebFile } from "$lib/services/mediaSource";
+  import { downloadShared, saveSharedAs, saveWebFile, saveWebFileAs } from "$lib/services/sharedFiles";
   import { PullState } from "$lib/ui/pull.svelte";
   import PullIndicator from "$lib/ui/PullIndicator.svelte";
   import { SURFACE_FRAME_CLASS } from "$lib/ui/surfaceFrame";
@@ -86,6 +94,7 @@
   const MAX_SCALE = 3;
   const BUTTONS = ["left", "middle", "right", "back", "forward"];
   const PRIMARY_BUTTON = 1;
+  const SECONDARY_BUTTON = 2;
   const SCOPES: ShortcutScope[] = ["browser", "global"];
   const ALT = 1;
   const CTRL = 2;
@@ -145,6 +154,46 @@
   let touchedAt = -Infinity;
 
   const onServer = $derived(side === "server");
+
+  let serverHeld = $state<HeldTarget | null>(null);
+
+  const serverHandlers: HoldHandlers = {
+    newTab: (url) => link?.newTab(url),
+    save: (url, name) => downloadShared(browserFileUrl(url), name),
+    saveAs: (url, name) => saveSharedAs(browserFileUrl(url), name),
+    copyImage: (url) => copyImage(fetchFile(browserFileUrl(url)).then((response) => response.blob())),
+  };
+
+  const deviceHandlers = (id: string): HoldHandlers => {
+    const file = async (url: string) => ({ url, headers: await deviceBrowser.headersFor(id, url) });
+    return {
+      newTab: (url) => deviceBrowser.openBeside(id, url),
+      save: async (url, name) => saveWebFile(await file(url), name),
+      saveAs: async (url, name) => saveWebFileAs(await file(url), name),
+      copyImage: (url) => copyImage(file(url).then((source) => fetchWebFile(source.url, source.headers))),
+    };
+  };
+
+  const held = $derived.by((): HeldTarget | null => {
+    if (onServer) return serverHeld;
+    const hold = deviceBrowser.held;
+    return hold && { ...hold, at: isTouch ? null : hold.at };
+  });
+
+  const heldActions = $derived(
+    held ? holdActions(held, onServer ? serverHandlers : deviceHandlers(deviceBrowser.held?.id ?? "")) : [],
+  );
+
+  const dismissHeld = () => {
+    serverHeld = null;
+    deviceBrowser.held = null;
+  };
+
+  const holdOnCanvas = (hold: PageHold) => {
+    const box = canvas?.getBoundingClientRect();
+    const scale = shown();
+    serverHeld = { ...hold, at: isTouch || !box ? null : { x: box.left + hold.x * scale, y: box.top + hold.y * scale } };
+  };
 
   const entryOf = (id: string, title: string, url: string, favicon: string): BrowserEntry =>
     blankPage(url) ? { id, title: t("NEW_TAB"), url, favicon: "" } : { id, title: title || url, url, favicon };
@@ -390,6 +439,12 @@
           if (text) void copyText(text);
         },
         onPicked: (pick) => pickToChat("server", page.url, page.title, pick),
+        onHold: holdOnCanvas,
+        onDownload: (download) =>
+          void downloadShared(
+            browserDownloadUrl(download.token),
+            downloadName(download.url, download.disposition, download.extension),
+          ),
         onError: () => {
           if (!launching) return;
           launching = false;
@@ -616,7 +671,22 @@
   };
 
   let swipe: { id: number; x: number; y: number; moved: boolean } | null = null;
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
   const touches = new Map<number, { x: number; y: number }>();
+
+  const clearHoldTimer = () => {
+    if (holdTimer !== null) clearTimeout(holdTimer);
+    holdTimer = null;
+  };
+
+  const rightClick = (spot: { x: number; y: number }) => {
+    for (const [kind, buttons] of [
+      ["mousePressed", SECONDARY_BUTTON],
+      ["mouseReleased", 0],
+    ] as const) {
+      link?.mouse({ event: kind, x: spot.x, y: spot.y, button: "right", buttons, clickCount: 1, modifiers: 0 });
+    }
+  };
 
   const forwardingTouches = () => onServer && !!page.device;
 
@@ -647,7 +717,17 @@
       sendTouches(event, "touchStart");
       return;
     }
-    if (swipe === null) swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    if (swipe !== null) return;
+    const pressed = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    const spot = at(event);
+    swipe = pressed;
+    clearHoldTimer();
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      if (swipe !== pressed) return;
+      swipe = null;
+      rightClick(spot);
+    }, LONG_PRESS_MS);
   };
 
   const moveCanvas = (event: PointerEvent) => {
@@ -664,12 +744,14 @@
     const dx = event.clientX - swipe.x;
     const dy = event.clientY - swipe.y;
     if (!swipe.moved && Math.hypot(dx, dy) < TOUCH_SLOP) return;
+    clearHoldTimer();
     swipe = { id: swipe.id, x: event.clientX, y: event.clientY, moved: true };
     const scale = shown();
     scrollPage(event, -dx / scale, -dy / scale);
   };
 
   const cancelCanvas = (event: PointerEvent) => {
+    clearHoldTimer();
     if (!endTouch(event, "touchCancel")) swipe = null;
   };
 
@@ -679,6 +761,7 @@
       return;
     }
     if (endTouch(event, "touchEnd")) return;
+    clearHoldTimer();
     if (swipe?.id !== event.pointerId) return;
     const tapped = !swipe.moved;
     swipe = null;
@@ -1140,6 +1223,10 @@
 
 {#if clearing}
   <BrowserClearDialog site={clearing.site} onDismiss={() => (clearing = null)} />
+{/if}
+
+{#if held}
+  <FileActionsPopup title={heldTitle(held)} actions={heldActions} at={held.at} onDismiss={dismissHeld} />
 {/if}
 
 {#if favoriting}

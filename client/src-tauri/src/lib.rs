@@ -8,6 +8,8 @@ mod caption;
 mod clipboard;
 #[cfg(any(desktop, target_os = "android"))]
 mod companion;
+#[cfg(desktop)]
+mod download;
 mod local_server;
 mod media;
 #[cfg(target_os = "macos")]
@@ -41,6 +43,8 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 pub(crate) const PAGE_SCRIPT: &str = concat!(
     "(() => {\nconst watchIcon = ",
     include_str!("../../../backend/core/scripts/page_icon.js"),
+    ";\nconst watchHold = ",
+    include_str!("../../../backend/core/scripts/page_hold.js"),
     ";\n",
     include_str!("page.js"),
     "})();\n"
@@ -243,6 +247,7 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
         builder = builder.manage(update::Updates::default());
         builder = builder.manage(browser::BrowserKeys::default());
+        builder = builder.manage(browser::BrowserDownloads::default());
         builder = builder.on_page_load(|webview, payload| {
             use tauri::Manager;
             if webview.label() == MAIN_WINDOW && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
@@ -406,6 +411,12 @@ pub fn run() {
             browser::browser_clear_data,
             #[cfg(desktop)]
             browser::browser_data_size,
+            #[cfg(desktop)]
+            browser::browser_headers,
+            #[cfg(desktop)]
+            browser::browser_download,
+            #[cfg(desktop)]
+            browser::browser_download_cancel,
             #[cfg(desktop)]
             update::update_ready,
             #[cfg(desktop)]

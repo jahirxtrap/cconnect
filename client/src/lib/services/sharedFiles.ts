@@ -205,6 +205,54 @@ export const downloadShared = (url: string, filename: string) => {
   return saveLoaded(filename, fromUrl(url), url, (blob) => saveBlob(blob, filename));
 };
 
+export interface WebFile {
+  url: string;
+  headers: Record<string, string>;
+}
+
+interface DownloadProgress {
+  received: number;
+  total: number;
+}
+
+const downloadInApp = (file: WebFile, filename: string, target: string | null) =>
+  transfers.download(
+    filename,
+    async (onProgress, signal, keep) => {
+      const { Channel, invoke } = await import("@tauri-apps/api/core");
+      const transfer = crypto.randomUUID();
+      const progress = new Channel<DownloadProgress>();
+      progress.onmessage = ({ received, total }) => onProgress(total ? received / total : 0);
+      signal.addEventListener("abort", () => void invoke("browser_download_cancel", { transfer }).catch(() => undefined));
+      const saved = await invoke<string | null>("browser_download", {
+        transfer,
+        url: file.url,
+        headers: file.headers,
+        name: filename,
+        target,
+        onProgress: progress,
+      });
+      if (saved === null) return null;
+      keep(saved);
+      return true;
+    },
+    file.url,
+  );
+
+export const saveWebFile = (file: WebFile, filename: string) => {
+  const bridge = androidDownloads();
+  if (bridge) return androidTransfer(bridge, filename, file.url, () => bridge.enqueue(file.url, filename, JSON.stringify(file.headers)));
+  return downloadInApp(file, filename, null);
+};
+
+export const saveWebFileAs = async (file: WebFile, filename: string) => {
+  const bridge = androidDownloads();
+  if (bridge) return androidTransfer(bridge, filename, file.url, () => bridge.saveAs(file.url, filename, JSON.stringify(file.headers)));
+  const target = await askSavePath(filename);
+  if (target === null) return false;
+  return downloadInApp(file, filename, target);
+};
+
 export const saveFileToDownloads = (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
   if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveData(filename, await base64Of(blob)));

@@ -148,6 +148,12 @@ address its name resolves to only if all of them are public (`is_global`), pinne
 network and the server never reaches its own machine, LAN or tailnet. The answer is served as an
 attachment under `Content-Security-Policy: sandbox`.
 
+The browser never saves a file on the server: Chromium's downloads are denied
+(`Browser.setDownloadBehavior`), loaded again with the page's cookies
+(`Network.loadNetworkResource`) and streamed once through `/browser/download/<token>`, announced
+only to the socket that last drove the page (`drove`), so two viewers never both download.
+`/browser/fetch` streams a link or image the same way. Both answer under `CONTAINED_HEADERS`.
+
 A plugin's icon (`icon` in its `plugin.json`, inside the plugin) and an MCP server's (`icons` in
 the `serverInfo` its stored catalog holds, else its plugin's) reach the apps only through
 `/claude/plugins/icon` and `/claude/mcp/icon` (`services/asset_icons`). An SVG goes as it is, any

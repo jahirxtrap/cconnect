@@ -22,7 +22,8 @@ import urllib.request
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
+from urllib.parse import quote
 
 from loguru import logger
 from websockets.asyncio.client import connect
@@ -30,6 +31,7 @@ from websockets.exceptions import ConnectionClosed
 
 from core import paths, process_job, process_tree
 from services import frames
+from services.remote_files import RemoteFile
 from core.config import (
     BROWSER_DEBUG_PORT,
     BROWSER_EXECUTABLE,
@@ -63,6 +65,14 @@ _ICON_BYTES = 64 * 1024
 _ICON_TIMEOUT = 5.0
 _ICON_BINDING = "cconnectIcon"
 _ICON_WATCH = f"({(paths.SCRIPTS_DIR / 'page_icon.js').read_text(encoding='utf-8')})((icon) => window.{_ICON_BINDING}(icon))"
+_HOLD_BINDING = "cconnectHold"
+_HOLD_WATCH = (
+    f"({(paths.SCRIPTS_DIR / 'page_hold.js').read_text(encoding='utf-8')})"
+    f"((target) => window.{_HOLD_BINDING}(JSON.stringify(target)))"
+)
+_GENERIC_TYPE = "application/octet-stream"
+_STREAM_CHUNK = 256 * 1024
+_SERVED_HEADERS = ("content-type", "content-length")
 
 _ANDROID = "14"
 _FALLBACK_MAJOR = "141"
@@ -302,6 +312,14 @@ def _editing(payload: str) -> dict:
 
 
 @dataclass
+class _Stream:
+    handle: str
+    session: str
+    url: str
+    headers: dict[str, str]
+
+
+@dataclass
 class _Tab:
     id: str
     target: str
@@ -406,6 +424,8 @@ class BrowserSession:
         self._capture_failed = False
         self._frame_extra = (0, 0)
         self._inner = (0, 0)
+        self._downloads: dict[str, _Stream] = {}
+        self._driver: Optional[asyncio.Queue] = None
 
     @property
     def running(self) -> bool:
@@ -477,6 +497,15 @@ class BrowserSession:
 
     def unsubscribe(self, queue: asyncio.Queue):
         self._subscribers.discard(queue)
+        if self._driver is queue:
+            self._driver = None
+
+    def drove(self, queue: asyncio.Queue):
+        self._driver = queue
+
+    def _tell_driver(self, item: tuple[str, Any]):
+        if self._driver is not None and self._driver in self._subscribers:
+            self._driver.put_nowait(item)
 
     async def delivered(self, number: int):
         """Acknowledges every frame up to one a viewer sent, so Chromium only encodes frames someone takes."""
@@ -754,6 +783,7 @@ class BrowserSession:
             asyncio.create_task(self._consume()),
         ]
         self._agent = (await self._cdp.call("Browser.getVersion")).get("userAgent") or ""
+        await self._cdp.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
         logger.info(f"browser: attached to {binary}")
         with suppress(Exception):
             await self._cdp.call("Extensions.loadUnpacked", {"path": str(paths.CAPTURE_DIR)})
@@ -820,6 +850,7 @@ class BrowserSession:
             (_CURSOR_BINDING, _CURSOR_SCRIPT),
             (_EDITING_BINDING, _EDITING_SCRIPT),
             (_ICON_BINDING, _ICON_WATCH),
+            (_HOLD_BINDING, _HOLD_WATCH),
         ):
             await self._cdp.call("Runtime.addBinding", {"name": binding}, tab.session)
             await self._cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": script}, tab.session)
@@ -1139,6 +1170,12 @@ class BrowserSession:
                 tab = next((item for item in self._tabs.values() if item.session == session), None)
                 if tab is not None:
                     self._spawn(self._favicon(tab, params.get("payload") or ""))
+            elif params.get("name") == _HOLD_BINDING and session == self._page:
+                with suppress(ValueError):
+                    self._tell_driver(("hold", json.loads(params.get("payload") or "{}")))
+            return
+        if method == "Browser.downloadWillBegin":
+            self._spawn(self._will_download(params))
             return
         if method == "Overlay.inspectNodeRequested" and session == self._page:
             await self._picked(int(params.get("backendNodeId") or 0), session)
@@ -1212,6 +1249,86 @@ class BrowserSession:
         self._forward = index < len(entries) - 1
         self._publish(("state", self.status()))
 
+    async def _read(self, stream: _Stream) -> AsyncIterator[bytes]:
+        try:
+            while self._cdp is not None:
+                chunk = await self._cdp.call("IO.read", {"handle": stream.handle, "size": _STREAM_CHUNK}, stream.session)
+                data = chunk.get("data") or ""
+                if data:
+                    yield base64.b64decode(data) if chunk.get("base64Encoded") else data.encode("utf-8")
+                if chunk.get("eof"):
+                    break
+        finally:
+            if self._cdp is not None:
+                with suppress(RuntimeError, ConnectionClosed, OSError):
+                    await self._cdp.call("IO.close", {"handle": stream.handle}, stream.session)
+
+    def _served(self, stream: _Stream) -> RemoteFile:
+        decoded = stream.headers.get("content-encoding", "identity").lower() != "identity"
+        headers = {
+            name: stream.headers[name]
+            for name in _SERVED_HEADERS
+            if stream.headers.get(name) and not (decoded and name == "content-length")
+        }
+        return RemoteFile(status=200, headers=headers, body=self._read(stream))
+
+    async def _load(self, url: str, session: str) -> Optional[_Stream]:
+        if self._cdp is None or not session:
+            return None
+        try:
+            tree = await self._cdp.call("Page.getFrameTree", {}, session)
+            frame = ((tree.get("frameTree") or {}).get("frame") or {}).get("id") or ""
+            loaded = await self._cdp.call(
+                "Network.loadNetworkResource",
+                {"frameId": frame, "url": url, "options": {"disableCache": False, "includeCredentials": True}},
+                session,
+            )
+        except RuntimeError:
+            return None
+        resource = loaded.get("resource") or {}
+        status = int(resource.get("httpStatusCode") or 0)
+        if not resource.get("success") or not resource.get("stream") or status >= 400:
+            return None
+        headers = {str(name).lower(): str(value) for name, value in (resource.get("headers") or {}).items()}
+        return _Stream(handle=resource["stream"], session=session, url=url, headers=headers)
+
+    async def open_file(self, url: str) -> Optional[RemoteFile]:
+        stream = await self._load(url, self._page)
+        return None if stream is None else self._served(stream)
+
+    def take_download(self, token: str) -> Optional[RemoteFile]:
+        stream = self._downloads.pop(token, None)
+        return None if stream is None else self._served(stream)
+
+    def _announce(self, stream: _Stream):
+        token = secrets.token_urlsafe(16)
+        self._downloads[token] = stream
+        kind = stream.headers.get("content-type", "").split(";")[0].strip().lower()
+        extension = (mimetypes.guess_extension(kind) or "").lstrip(".") if kind and kind != _GENERIC_TYPE else ""
+        self._tell_driver(
+            (
+                "download",
+                {
+                    "token": token,
+                    "url": stream.url,
+                    "disposition": stream.headers.get("content-disposition", ""),
+                    "extension": extension,
+                },
+            )
+        )
+
+    async def _will_download(self, params: dict):
+        url = params.get("url") or ""
+        if not url.startswith(("http://", "https://")):
+            return
+        stream = await self._load(url, self._page)
+        if stream is None:
+            return
+        suggested = params.get("suggestedFilename") or ""
+        if suggested and not stream.headers.get("content-disposition"):
+            stream.headers["content-disposition"] = f"attachment; filename*=UTF-8''{quote(suggested)}"
+        self._announce(stream)
+
     def _publish(self, item: tuple[str, Any]):
         kind = item[0]
         key_wanted = False
@@ -1248,6 +1365,7 @@ class BrowserSession:
         self._streaming = ""
         self._capture_failed = False
         self._inner = (0, 0)
+        self._downloads = {}
 
         if cdp is not None:
             try:

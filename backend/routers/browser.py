@@ -4,15 +4,16 @@ import asyncio
 import json
 from contextlib import suppress
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
-from core.responses import api_response
+from core.responses import api_response, contained_response
 from core.ws import opening_message, send_event
-from services import browser
+from services import browser, remote_files
 from services.browser import BrowserSession
 from services.frames import JPEG_KIND
 
 router = APIRouter(tags=["browser"])
+_PASSIVE = ("resize", "keyframe")
 
 
 @router.get("/browser/status")
@@ -24,6 +25,24 @@ def status():
 async def stop():
     await browser.session.stop()
     return api_response(data=browser.session.status())
+
+
+@router.get("/browser/fetch")
+async def browser_file(url: str):
+    if not remote_files.readable(url):
+        raise HTTPException(status_code=400, detail="only http and https files")
+    opened = await browser.session.open_file(url)
+    if opened is None:
+        raise HTTPException(status_code=502, detail="the browser could not read the file")
+    return contained_response(opened.body, opened.status, opened.headers)
+
+
+@router.get("/browser/download/{token}")
+def browser_download(token: str):
+    opened = browser.session.take_download(token)
+    if opened is None:
+        raise HTTPException(status_code=404, detail="no such download")
+    return contained_response(opened.body, opened.status, opened.headers)
 
 
 async def _dispatch(session: BrowserSession, payload: dict):
@@ -154,6 +173,8 @@ async def browser_ws(ws: WebSocket):
                 if watching:
                     await watch(payload)
                 continue
+            if payload.get("type") not in _PASSIVE:
+                session.drove(queue)
             try:
                 await _dispatch(session, payload)
             except (RuntimeError, OSError, AttributeError, KeyError) as exc:

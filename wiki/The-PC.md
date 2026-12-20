@@ -69,6 +69,13 @@ for the chat, attach a screenshot of the page, open it outside CConnect, copy it
 link or add it to your favorites. On Android, pulling down from the top reloads
 the page.
 
+A right click on a link or a picture, or a long press on a phone, opens a menu
+on both sides: open it in a new tab, copy the link or the picture, **Save** it to
+your downloads, **Save as** somewhere you pick, or share it. Everything you
+download goes to Transfers with the file's own name: this device saves it
+itself, and the server hands it straight to the device you are using without
+keeping a copy.
+
 This device's browser has an ad blocker built in and on by default; the shield
 inside the address bar turns it off for a site. **Clear site data** and **Clear
 browsing data** are under ⋮. **Browser** in the Device settings picks the

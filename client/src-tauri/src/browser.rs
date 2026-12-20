@@ -1,8 +1,15 @@
-use std::collections::HashSet;
-use std::sync::Mutex;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+use tauri::ipc::Channel;
+use tauri::webview::DownloadEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, Url, Webview};
+use tauri_plugin_http::reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+
+use crate::download::{free_path, partial_of, save, text, Progress};
 
 const LABEL_PREFIX: &str = "browser-";
 const PROFILE_DIR: &str = "Browser";
@@ -18,6 +25,9 @@ const PICKED_EVENT: &str = "browser-picked";
 const PICKING_EVENT: &str = "browser-picking";
 const FOCUSED_EVENT: &str = "browser-focused";
 const ZOOM_EVENT: &str = "browser-zoom";
+const HOLD_EVENT: &str = "browser-hold";
+const DOWNLOAD_EVENT: &str = "browser-download";
+const DOWNLOADED_EVENT: &str = "browser-downloaded";
 #[cfg(windows)]
 const KEY_EVENT: &str = "browser-key";
 #[cfg(windows)]
@@ -27,6 +37,9 @@ const SIGNAL_MARK: &str = "\u{2063}cconnect:";
 const HISTORY_PROBE: &str = "[location.href, window.navigation ? window.navigation.canGoBack : null, window.navigation ? window.navigation.canGoForward : null]";
 #[derive(Default)]
 pub struct BrowserKeys(Mutex<HashSet<String>>);
+
+#[derive(Default)]
+pub struct BrowserDownloads(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
 #[cfg(windows)]
 fn refocus<R: Runtime>(app: &AppHandle<R>) {
@@ -283,7 +296,45 @@ fn signal<R: Runtime>(webview: &Webview<R>, id: &str, json: &str) {
             state.favicon = data.as_str().map(str::to_string);
             report(webview, state);
         }
+        Some("hold") => {
+            let mut payload = data;
+            if let Some(fields) = payload.as_object_mut() {
+                fields.insert("id".to_string(), id.into());
+                let _ = app.emit_to(crate::MAIN_WINDOW, HOLD_EVENT, payload);
+            }
+        }
         _ => {}
+    }
+}
+
+fn downloaded<R: Runtime>(webview: &Webview<R>, event: DownloadEvent<'_>) -> bool {
+    let app = webview.app_handle();
+    let id = tab_of(webview.label());
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            let name = destination.file_name().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
+            let fetched = matches!(url.scheme(), "http" | "https");
+            if !fetched {
+                if let Ok(folder) = app.path().download_dir() {
+                    *destination = free_path(&folder, &name);
+                }
+            }
+            let _ = app.emit_to(
+                crate::MAIN_WINDOW,
+                DOWNLOAD_EVENT,
+                serde_json::json!({ "id": id, "url": url.to_string(), "name": name, "engine": !fetched }),
+            );
+            !fetched
+        }
+        DownloadEvent::Finished { url, path, success } => {
+            let _ = app.emit_to(
+                crate::MAIN_WINDOW,
+                DOWNLOADED_EVENT,
+                serde_json::json!({ "id": id, "url": url.to_string(), "path": path, "success": success }),
+            );
+            true
+        }
+        _ => true,
     }
 }
 
@@ -669,6 +720,7 @@ pub async fn browser_open<R: Runtime>(
             report(&webview, state);
             probe_history(&webview);
         })
+        .on_download(|webview, event| downloaded(&webview, event))
         .on_new_window(move |url, _| {
             let _ = opener.emit_to(
                 crate::MAIN_WINDOW,
@@ -1058,4 +1110,78 @@ pub async fn browser_keys(state: State<'_, BrowserKeys>, keys: Vec<String>) -> R
     let mut wanted = state.0.lock().map_err(|error| error.to_string())?;
     *wanted = keys.into_iter().collect();
     Ok(())
+}
+
+#[tauri::command]
+pub async fn browser_headers<R: Runtime>(app: AppHandle<R>, id: String, url: String) -> Result<HashMap<String, String>, String> {
+    let webview = page(&app, &id)?;
+    let target = parse(&url)?;
+    let mut headers = HashMap::new();
+    if let Ok(shown) = webview.url() {
+        headers.insert("Referer".to_string(), format!("{}/", shown.origin().ascii_serialization()));
+    }
+    let cookies = tauri::async_runtime::spawn_blocking(move || webview.cookies_for_url(target))
+        .await
+        .map_err(text)?
+        .map_err(text)?;
+    let jar = cookies
+        .iter()
+        .map(|cookie| format!("{}={}", cookie.name(), cookie.value()))
+        .collect::<Vec<_>>()
+        .join("; ");
+    if !jar.is_empty() {
+        headers.insert("Cookie".to_string(), jar);
+    }
+    Ok(headers)
+}
+
+#[tauri::command]
+pub async fn browser_download<R: Runtime>(
+    app: AppHandle<R>,
+    downloads: State<'_, BrowserDownloads>,
+    transfer: String,
+    url: String,
+    headers: HashMap<String, String>,
+    name: String,
+    target: Option<String>,
+    on_progress: Channel<Progress>,
+) -> Result<Option<String>, String> {
+    let source = parse(&url)?;
+    let destination = match target {
+        Some(path) => PathBuf::from(path),
+        None => free_path(&app.path().download_dir().map_err(text)?, &name),
+    };
+    let partial = partial_of(&destination);
+    let sent: HeaderMap = headers
+        .iter()
+        .filter_map(|(key, value)| Some((HeaderName::from_bytes(key.as_bytes()).ok()?, HeaderValue::from_str(value).ok()?)))
+        .collect();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    downloads.0.lock().map_err(text)?.insert(transfer.clone(), cancelled.clone());
+    let saved = save(&source, &sent, &partial, &cancelled, |progress| {
+        let _ = on_progress.send(progress);
+    })
+    .await;
+    downloads.0.lock().map_err(text)?.remove(&transfer);
+    match saved {
+        Ok(true) => {
+            tokio::fs::rename(&partial, &destination).await.map_err(text)?;
+            Ok(Some(destination.to_string_lossy().into_owned()))
+        }
+        Ok(false) => {
+            let _ = tokio::fs::remove_file(&partial).await;
+            Ok(None)
+        }
+        Err(error) => {
+            let _ = tokio::fs::remove_file(&partial).await;
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn browser_download_cancel(downloads: State<'_, BrowserDownloads>, transfer: String) {
+    if let Some(flag) = downloads.0.lock().ok().and_then(|running| running.get(&transfer).cloned()) {
+        flag.store(true, Ordering::SeqCst);
+    }
 }

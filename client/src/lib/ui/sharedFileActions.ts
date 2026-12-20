@@ -1,3 +1,4 @@
+import AppWindow from "@lucide/svelte/icons/app-window";
 import AtSign from "@lucide/svelte/icons/at-sign";
 import CalendarClock from "@lucide/svelte/icons/calendar-clock";
 import Copy from "@lucide/svelte/icons/copy";
@@ -35,6 +36,8 @@ import {
 import type { IconSource } from "./icons";
 
 export const FILE_ACTION_ORDER = [
+  "newTab",
+  "copyLink",
   "copyImage",
   "info",
   "bring",
@@ -63,6 +66,8 @@ export const FILE_ACTION_ORDER = [
 export type FileActionId = (typeof FILE_ACTION_ORDER)[number];
 
 export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconSource }> = {
+  newTab: { label: "OPEN_IN_NEW_TAB", icon: AppWindow },
+  copyLink: { label: "COPY_LINK", icon: Link2 },
   copyImage: { label: "COPY_IMAGE", icon: Copy },
   info: { label: "INFORMATION", icon: Info },
   bring: { label: "BRING_HERE", icon: HardDriveDownload },

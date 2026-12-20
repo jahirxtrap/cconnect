@@ -1,11 +1,10 @@
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse
 
-from core.responses import FILE_HEADERS
+from core.responses import contained_response
 from services import remote_files
 
 router = APIRouter(tags=["Remote files"])
-_CONTAINED = {"Content-Disposition": "attachment", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"}
 
 
 @router.get("/remote-file")
@@ -18,4 +17,4 @@ async def remote_file(url: str, request: Request):
         return RedirectResponse(url, status_code=307)
     if remote is None:
         raise HTTPException(status_code=502, detail="the file could not be reached")
-    return StreamingResponse(remote.body, status_code=remote.status, headers={**remote.headers, **FILE_HEADERS, **_CONTAINED})
+    return contained_response(remote.body, remote.status, remote.headers)

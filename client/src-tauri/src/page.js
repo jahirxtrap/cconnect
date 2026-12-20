@@ -89,5 +89,10 @@
     }, { passive: false });
   }
   watchIcon((icon) => post('favicon', icon));
+  watchHold((target) => post('hold', target));
+  addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[download][href]') : null;
+    if (link && link.download && link.origin === location.origin && /^https?:/i.test(link.href)) post('named', { url: link.href, name: link.download });
+  }, true);
   Object.defineProperty(window, '__cconnect', { value: { pick: (on) => (on ? start() : stop()), describe } });
 })();

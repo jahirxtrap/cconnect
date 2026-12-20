@@ -5,15 +5,21 @@ from email.utils import formatdate
 from http import HTTPStatus
 from math import ceil
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, AsyncIterator, Callable, Iterable, Optional
 
 import orjson
 from fastapi import HTTPException, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.staticfiles import NotModifiedResponse
 
 FILE_HEADERS = {"Content-Encoding": "identity", "Cache-Control": "no-cache"}
+CONTAINED_HEADERS = {"Content-Disposition": "attachment", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"}
+
+
+def contained_response(body: AsyncIterator[bytes], status: int, headers: dict[str, str]) -> StreamingResponse:
+    """A file from the web, streamed as a download that never renders on the server's origin."""
+    return StreamingResponse(body, status_code=status, headers={**headers, **FILE_HEADERS, **CONTAINED_HEADERS})
 
 
 def _held(request: Request, etag: str) -> bool:

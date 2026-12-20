@@ -4,25 +4,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_http::reqwest::{self, header, header::HeaderMap, StatusCode, Url};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
-use tokio::fs::{self, OpenOptions};
-use tokio::io::AsyncWriteExt;
+use tokio::fs;
+
+use crate::download::{save, text, Progress};
 
 const FOLDER: &str = "updates";
 const PACKAGE: &str = "pkg";
 const PARTIAL: &str = "part";
-const PERCENT: u64 = 100;
 
 #[derive(Default)]
 pub struct Updates {
     cancelled: AtomicBool,
-}
-
-#[derive(Clone, Serialize)]
-pub struct Progress {
-    received: u64,
-    total: u64,
 }
 
 #[derive(Serialize)]
@@ -31,10 +24,6 @@ pub enum Outcome {
     Ready,
     Cancelled,
     Missing,
-}
-
-fn text(error: impl ToString) -> String {
-    error.to_string()
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
@@ -88,51 +77,6 @@ async fn keep_only(app: &AppHandle, version: &str) -> Result<(), String> {
 
 async fn latest(app: &AppHandle) -> Result<Option<Update>, String> {
     app.updater().map_err(text)?.check().await.map_err(text)
-}
-
-async fn fetch(url: &Url, headers: &HeaderMap, from: u64) -> Result<reqwest::Response, String> {
-    let mut request = reqwest::Client::new().get(url.clone()).headers(headers.clone());
-    if from > 0 {
-        request = request.header(header::RANGE, format!("bytes={from}-"));
-    }
-    request.send().await.map_err(text)
-}
-
-async fn save(url: &Url, headers: &HeaderMap, partial: &Path, cancelled: &AtomicBool, mut report: impl FnMut(Progress)) -> Result<bool, String> {
-    let mut received = fs::metadata(partial).await.map_or(0, |meta| meta.len());
-    let mut response = fetch(url, headers, received).await?;
-    if received > 0 && response.status() != StatusCode::PARTIAL_CONTENT {
-        received = 0;
-        if !response.status().is_success() {
-            response = fetch(url, headers, 0).await?;
-        }
-    }
-    let mut response = response.error_for_status().map_err(text)?;
-    let total = received + response.content_length().unwrap_or(0);
-    let mut options = OpenOptions::new();
-    options.create(true);
-    if received > 0 {
-        options.append(true);
-    } else {
-        options.write(true).truncate(true);
-    }
-    let mut output = options.open(partial).await.map_err(text)?;
-    let mut shown = None;
-    while let Some(chunk) = response.chunk().await.map_err(text)? {
-        if cancelled.load(Ordering::SeqCst) {
-            output.flush().await.map_err(text)?;
-            return Ok(false);
-        }
-        output.write_all(&chunk).await.map_err(text)?;
-        received += chunk.len() as u64;
-        let percent = (total > 0).then(|| received * PERCENT / total);
-        if percent != shown {
-            shown = percent;
-            report(Progress { received, total });
-        }
-    }
-    output.flush().await.map_err(text)?;
-    Ok(true)
 }
 
 #[tauri::command]

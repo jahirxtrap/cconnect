@@ -2,7 +2,6 @@ package com.jahirtrap.cconnect
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -10,7 +9,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
 import android.net.Uri
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -20,7 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.URLUtil
+import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -65,6 +63,9 @@ private const val PICKED_EVENT = "browser-picked"
 private const val FOCUSED_EVENT = "browser-focused"
 private const val SHIELD_EVENT = "browser-shield"
 private const val PULL_EVENT = "browser-pull"
+private const val HOLD_EVENT = "browser-hold"
+private const val DOWNLOAD_EVENT = "browser-download"
+private const val GENERIC_TYPE = "application/octet-stream"
 private const val ANSWER_SECONDS = 10L
 private const val PNG_QUALITY = 100
 private const val BLOCKED_STATUS = 403
@@ -107,6 +108,7 @@ class Browser(
     val blocked = AtomicInteger()
     var agent: String? = null
     var desktop: ScriptHandler? = null
+    var named: Pair<String, String>? = null
   }
 
   private val main = Handler(Looper.getMainLooper())
@@ -155,6 +157,7 @@ class Browser(
       "browser_clear_data" -> wait(::clear)
       "browser_clear_site" -> wait { done -> clearSite(args.getString("host"), done) }
       "browser_capture" -> ask { reply -> reply(tab(args)?.let(::capture) ?: "null") }
+      "browser_headers" -> ask { reply -> reply(tab(args)?.let { headers(it, args.getString("url")).toString() } ?: "null") }
       "browser_data_size" -> profileDirs().sumOf(::size).toString()
       else -> "null"
     }
@@ -280,7 +283,7 @@ class Browser(
     if (documentStart) WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
     view.webViewClient = PageClient(tab)
     view.webChromeClient = PageChrome(tab)
-    view.setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
+    view.setDownloadListener { url, agent, disposition, mime, _ -> download(tab, url, agent, disposition, mime) }
     parent.addView(view, 0, FrameLayout.LayoutParams(0, 0))
     place(tab, args)
     tabs[id] = tab
@@ -461,16 +464,28 @@ class Browser(
     return JSONObject.quote(Base64.encodeToString(bytes, Base64.NO_WRAP))
   }
 
-  private fun download(url: String, agent: String, disposition: String?, mime: String?) {
-    runCatching {
-      val request = DownloadManager.Request(Uri.parse(url))
-        .setMimeType(mime)
-        .addRequestHeader("User-Agent", agent)
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, disposition, mime))
-      cookies(url)?.let { request.addRequestHeader("Cookie", it) }
-      (activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+  private fun headers(tab: Tab, url: String): JSONObject {
+    val headers = JSONObject().put("User-Agent", tab.view.settings.userAgentString)
+    Uri.parse(tab.view.url.orEmpty()).takeIf { it.scheme != null && it.host != null }?.let {
+      headers.put("Referer", "${it.scheme}://${it.authority}/")
     }
+    cookies(url)?.let { headers.put("Cookie", it) }
+    return headers
+  }
+
+  private fun download(tab: Tab, url: String, agent: String, disposition: String?, mime: String?) {
+    val suggested = tab.named?.takeIf { it.first == url }?.second.orEmpty()
+    tab.named = null
+    emit(
+      DOWNLOAD_EVENT,
+      JSONObject()
+        .put("id", tab.id)
+        .put("url", url)
+        .put("disposition", disposition.orEmpty())
+        .put("suggested", suggested)
+        .put("extension", mime?.takeUnless { it == GENERIC_TYPE }?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType).orEmpty())
+        .put("headers", headers(tab, url).put("User-Agent", agent)),
+    )
   }
 
   private fun current(tab: Tab) = JSONObject()
@@ -493,6 +508,8 @@ class Browser(
       "picking" -> emit(PICKING_EVENT, JSONObject().put("id", tab.id).put("picking", message.optBoolean("data")))
       "focused" -> emit(FOCUSED_EVENT, JSONObject().put("id", tab.id))
       "favicon" -> report(tab, JSONObject().put("favicon", message.optString("data")))
+      "hold" -> message.optJSONObject("data")?.let { emit(HOLD_EVENT, it.put("id", tab.id)) }
+      "named" -> message.optJSONObject("data")?.let { tab.named = it.optString("url") to it.optString("name") }
     }
   }
 

@@ -44,10 +44,8 @@
   import NoticeCard from "$lib/ui/NoticeCard.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import { SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
-  import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
-  import FileActionItems from "$lib/ui/FileActionItems.svelte";
+  import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
   import type { MenuPoint } from "$lib/ui/menuSurface";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import type { FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
   import { activityLook, WAITING_TURN, type StatusLook } from "./activityLook";
@@ -1020,21 +1018,8 @@
   />
 {/if}
 
-{#if sharedLink?.at}
-  <PopupMenu
-    open
-    onOpenChange={(open) => !open && (sharedLink = null)}
-    anchor={sharedLink.at}
-    label={sharedLink.filename}
-  >
-    <FileActionItems actions={linkActions} />
-  </PopupMenu>
-{:else if sharedLink}
-  <SharedLinkActionsDialog
-    filename={sharedLink.filename}
-    actions={linkActions}
-    onDismiss={() => (sharedLink = null)}
-  />
+{#if sharedLink}
+  <FileActionsPopup title={sharedLink.filename} actions={linkActions} at={sharedLink.at} onDismiss={() => (sharedLink = null)} />
 {/if}
 
 {#if queuedId && !navigation.preview}

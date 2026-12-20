@@ -15,6 +15,41 @@ export const plainFileName = (name: string): string => {
   return DOT_NAMES.has(last) ? "" : last;
 };
 
+const DISPOSITION_ENCODED = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i;
+const DISPOSITION_PLAIN = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i;
+const UNSAFE_NAME = /[<>:"/\\|?*\u0000-\u001f]/g;
+const FALLBACK_NAME = "download";
+
+const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
+const dispositionName = (disposition: string): string => {
+  const encoded = DISPOSITION_ENCODED.exec(disposition);
+  if (encoded) return decoded(encoded[1].trim());
+  const plain = DISPOSITION_PLAIN.exec(disposition);
+  return plain ? (plain[1] ?? plain[2] ?? "").trim() : "";
+};
+
+const urlName = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    return decoded(parsed.pathname.split("/").filter(Boolean).pop() ?? "") || parsed.hostname;
+  } catch {
+    return "";
+  }
+};
+
+export const downloadName = (url: string, disposition = "", extension = "", suggested = ""): string => {
+  const name =
+    (dispositionName(disposition) || suggested || urlName(url)).replace(UNSAFE_NAME, "_").trim() || FALLBACK_NAME;
+  return extension && !name.includes(".") ? `${name}.${extension}` : name;
+};
+
 export const parentPath = (path: string): string => {
   const clean = normalized(path);
   return clean.slice(0, Math.max(0, clean.lastIndexOf("/")));

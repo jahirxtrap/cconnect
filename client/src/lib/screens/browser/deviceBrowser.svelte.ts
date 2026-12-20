@@ -1,11 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { decodeBase64 } from "$lib/data/base64";
 import { datedName } from "$lib/data/format";
+import { downloadName } from "$lib/data/paths";
 import type { ElementPick } from "$lib/data/pickedElements";
 import { settings } from "$lib/data/settings.svelte";
+import { transfers } from "$lib/data/transfers.svelte";
 import { isDesktop, systemName } from "$lib/platform";
 import { windowStore } from "$lib/platform/storage";
 import { backend } from "$lib/services/backend.svelte";
+import { saveFileToDownloads, saveWebFile } from "$lib/services/sharedFiles";
+import type { PageHold } from "$lib/services/browserSocket";
 import { zoomStep } from "$lib/ui/zoomLevels";
 import { hostOf, setZoomOf, zoomOf } from "./browserZoom";
 import { browserCall, browserListen, deviceBrowsing } from "./deviceEngine";
@@ -64,6 +68,28 @@ interface CdpAnswer {
 interface Spot {
   x: number;
   y: number;
+}
+
+export interface DeviceHold extends PageHold {
+  id: string;
+  at: Spot;
+}
+
+interface PageDownload {
+  id: string;
+  url: string;
+  name?: string;
+  engine?: boolean;
+  disposition?: string;
+  extension?: string;
+  suggested?: string;
+  headers?: Record<string, string>;
+}
+
+interface EngineDownload {
+  url: string;
+  path: string | null;
+  success: boolean;
 }
 
 export interface ShieldState {
@@ -183,6 +209,7 @@ class DeviceBrowser {
   shown = $state<DeviceBounds | null>(null);
   blocked = $state<Record<string, number>>({});
   shield = $state<ShieldState>({ ready: false, updated: null });
+  held = $state<DeviceHold | null>(null);
   readonly active = $derived(this.tabs.find((tab) => tab.id === this.activeId) ?? null);
   onPicked: ((url: string, pick: ElementPick) => void) | null = null;
   onKey: ((keys: string) => void) | null = null;
@@ -201,6 +228,7 @@ class DeviceBrowser {
   #lit = 0;
   #started = false;
   #guarded: Promise<void> = Promise.resolve();
+  #engineDownloads = new Map<string, (done: EngineDownload) => void>();
 
   start() {
     if (this.#started) return;
@@ -209,10 +237,12 @@ class DeviceBrowser {
     this.tabs = stored.tabs.map((tab) => blank(tab.id, tab.url, tab.title, tab.favicon));
     this.activeId = this.tabs.some((tab) => tab.id === stored.active) ? stored.active : (this.tabs[0]?.id ?? "");
     browserListen<PageState>("browser-state", (state) => this.#apply(state));
-    browserListen<{ id: string; url: string }>("browser-open", (request) => {
-      const at = this.tabs.findIndex((tab) => tab.id === request.id);
-      this.newTab(request.url, at < 0 ? this.tabs.length : at + 1);
+    browserListen<{ id: string; url: string }>("browser-open", (request) => this.openBeside(request.id, request.url));
+    browserListen<PageHold & { id: string }>("browser-hold", (hold) => {
+      if (hold.id === this.activeId) this.held = { ...hold, at: this.#inApp(hold) };
     });
+    browserListen<PageDownload>("browser-download", (request) => void this.#download(request));
+    browserListen<EngineDownload>("browser-downloaded", (done) => this.#engineDownloads.get(done.url)?.(done));
     browserListen<{ id: string; picking: boolean }>("browser-picking", (state) => {
       if (state.id === this.activeId) this.picking = state.picking;
     });
@@ -362,6 +392,56 @@ class DeviceBrowser {
       x: Math.round((spot.x - (placed?.x ?? 0)) / zoom),
       y: Math.round((spot.y - (placed?.y ?? 0)) / zoom),
     };
+  }
+
+  #inApp(point: Spot): Spot {
+    const placed = this.#placed;
+    const scale = this.#fitted.get(this.activeId) ?? 1;
+    const zoom = (PRESETS[this.device] ? scale : 1) * this.#zoomOf(this.active?.url ?? "");
+    return {
+      x: Math.round((placed?.x ?? 0) + point.x * zoom),
+      y: Math.round((placed?.y ?? 0) + point.y * zoom),
+    };
+  }
+
+  openBeside(id: string, url: string) {
+    const at = this.tabs.findIndex((tab) => tab.id === id);
+    this.newTab(url, at < 0 ? this.tabs.length : at + 1);
+  }
+
+  async headersFor(id: string, url: string): Promise<Record<string, string>> {
+    const headers = (await browserCall<Record<string, string>>("browser_headers", { id, url }).catch(() => null)) ?? {};
+    return isDesktop ? { "User-Agent": navigator.userAgent, ...headers } : headers;
+  }
+
+  async #download(request: PageDownload) {
+    const name = request.name || downloadName(request.url, request.disposition, request.extension, request.suggested);
+    if (request.engine) {
+      void this.#followEngine(request.url, name);
+      return;
+    }
+    if (request.url.startsWith("data:")) {
+      void saveFileToDownloads(name, await (await fetch(request.url)).blob());
+      return;
+    }
+    if (!/^https?:/i.test(request.url)) return;
+    const headers = request.headers ?? (await this.headersFor(request.id, request.url));
+    void saveWebFile({ url: request.url, headers }, name);
+  }
+
+  #followEngine(url: string, name: string) {
+    return transfers.download(
+      name,
+      (_progress, _signal, keep) =>
+        new Promise<boolean>((resolve) => {
+          this.#engineDownloads.set(url, (done) => {
+            this.#engineDownloads.delete(url);
+            if (done.path) keep(done.path);
+            resolve(done.success);
+          });
+        }),
+      url,
+    );
   }
 
   async #follow() {

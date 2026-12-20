@@ -122,6 +122,17 @@ const inApp = async (url: string, target: string, headers: Record<string, string
   return { url, src, cors: true, close: () => void invoke("media_close", { id }).catch(() => undefined), freshness };
 };
 
+export const fetchWebFile = async (url: string, headers: Record<string, string>): Promise<Blob> => {
+  const served = await inApp(url, url, headers, SAME);
+  try {
+    const response = await fetch(served.src);
+    if (!response.ok) throw new Error(String(response.status));
+    return await response.blob();
+  } finally {
+    served.close();
+  }
+};
+
 const serveRemote = async (url: string): Promise<ServedFile> => {
   const relay = backend.active;
   const web = WEB_ADDRESS.test(url);

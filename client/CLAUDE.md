@@ -241,6 +241,12 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   page hides while something covers it.
 - **Server** (`services/browserSocket.ts`): the backend's Chromium, running only while `watch`ed.
 - Home is a blank page on both sides (`blankPage(url)`, the server's `home` message).
+- A right click or a long press on a link or image opens the app's menu on both sides
+  (`browserHold.ts`, `ui/FileActionsPopup`: a menu at the pointer, a dialog on touch); the page
+  reports it through `backend/core/scripts/page_hold.js`. Save, Save as and the downloads a page
+  starts all go to Transfers, named by `downloadName` (`data/paths.ts`): this device fetches them
+  with the page's cookies (`browser_download` in `browser.rs`, the download bridge on Android),
+  the server streams them from its Chromium (`/browser/download/<token>`, `/browser/fetch`).
 - The ad blocker (`shield.rs`) answers per request on Windows and Android and compiles to
   content-blocking rules on macOS and Linux; local and tailnet hosts are never blocked. A proxy
   change needs `browser_restart` (WebView2 takes it only at launch).

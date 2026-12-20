@@ -1,9 +1,30 @@
 import type { ElementPick } from "$lib/data/pickedElements";
+import { withQuery } from "$lib/data/url";
 import { streamInfoOf, videoDecodable, type StreamInfo } from "$lib/ui/frameSurface";
+import { backend, baseUrlOf } from "./backend.svelte";
 import { http } from "./http";
 import { ReconnectingSocket } from "./socket";
 
 export const stopBrowser = () => http.post("/browser/stop");
+
+export const browserFileUrl = (url: string) => withQuery(`${baseUrlOf(backend.active)}/browser/fetch`, "url", url);
+
+export const browserDownloadUrl = (token: string) => `${baseUrlOf(backend.active)}/browser/download/${encodeURIComponent(token)}`;
+
+export interface PageHold {
+  link: string;
+  image: string;
+  text: string;
+  x: number;
+  y: number;
+}
+
+export interface PageDownload {
+  token: string;
+  url: string;
+  disposition: string;
+  extension: string;
+}
 
 export interface BrowserTab {
   id: string;
@@ -37,6 +58,8 @@ export interface BrowserHooks {
   onCursor: (shape: string) => void;
   onEditing: (active: boolean, tapped: boolean) => void;
   onClipboard: (text: string) => void;
+  onHold: (hold: PageHold) => void;
+  onDownload: (download: PageDownload) => void;
   onError: () => void;
 }
 
@@ -96,6 +119,25 @@ export const browserLink = (hooks: BrowserHooks, viewport: () => BrowserViewport
       }
       if (data.type === "clipboard") {
         hooks.onClipboard((data.text as string) || "");
+        return;
+      }
+      if (data.type === "hold") {
+        hooks.onHold({
+          link: (data.link as string) ?? "",
+          image: (data.image as string) ?? "",
+          text: (data.text as string) ?? "",
+          x: (data.x as number) ?? 0,
+          y: (data.y as number) ?? 0,
+        });
+        return;
+      }
+      if (data.type === "download") {
+        hooks.onDownload({
+          token: (data.token as string) ?? "",
+          url: (data.url as string) ?? "",
+          disposition: (data.disposition as string) ?? "",
+          extension: (data.extension as string) ?? "",
+        });
         return;
       }
       if (data.type === "error") {
