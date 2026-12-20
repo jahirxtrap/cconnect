@@ -194,11 +194,6 @@ export const createSessionsApi = (http: HttpClient) => ({
     return data?.title ?? null;
   },
 
-  async exportChat(sessionId: string, project: string): Promise<{ text: string; filename: string | null } | null> {
-    const data = await http.post<{ text?: string; filename?: string | null }>(`/sessions/${sessionId}/export`, { project });
-    return data?.text ? { text: data.text, filename: data.filename ?? null } : null;
-  },
-
   async setColor(sessionId: string, project: string, color: string): Promise<boolean> {
     return (await http.post(`/sessions/${sessionId}/color`, { project, color })) !== null;
   },

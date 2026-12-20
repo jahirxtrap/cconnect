@@ -13,7 +13,6 @@
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
-  import { afterPaint } from "$lib/platform/afterPaint";
   import { copyText } from "$lib/platform/clipboard";
   import { findText, rangeOver, selectRange, tightRange } from "$lib/platform/selection";
   import { speech, speechKey } from "$lib/platform/speech.svelte";
@@ -364,15 +363,7 @@
 
   let scroller = $state<ChatScroller | null>(null);
 
-  let rowsShown = $state(false);
-  let showRows = () => {};
-  const rowsReady = new Promise<void>((resolve) => (showRows = resolve));
-  afterPaint(() => {
-    rowsShown = true;
-    showRows();
-  });
-
-  const rowOf =(item: ChatMessage) => scroller?.find(`[data-mid="${item.id}"]`) ?? null;
+  const rowOf = (item: ChatMessage) => scroller?.find(`[data-mid="${item.id}"]`) ?? null;
 
   const bodyOf = (row: HTMLElement) => row.lastElementChild ?? row;
 
@@ -402,7 +393,6 @@
   };
 
   export const showBlock = async (target: number, call: string | null = null) => {
-    await rowsReady;
     const id = shownRowOf(target);
     const run = runOf.get(target);
     expansion.set(run?.anchor === id ? run.id : id, true);
@@ -417,7 +407,6 @@
   };
 
   export const reveal = async (target: number, part: string | null = null) => {
-    await rowsReady;
     const id = shownRowOf(target);
     await tick();
     const { index, row } = shownRow(id);
@@ -498,7 +487,6 @@
   });
 
   $effect(() => {
-    if (!rowsShown) return;
     const top = untrack(() => savedTop);
     const following = untrack(() => follow);
     void tick().then(() => {
@@ -580,7 +568,6 @@
   onScroll={onScrollTop}
   onNearTop={onLoadOlder}
 >
-  {#if rowsShown}
     {#if !visible.length && onEarlier}
       <ChatSeparator {onEarlier} loading={earlierLoading} />
     {/if}
@@ -658,7 +645,6 @@
         <StatusProgress kind={status} retry={status === "retrying" ? apiRetry : null} />
       </div>
     {/if}
-  {/if}
 </ChatScroller>
 
 <svelte:document {onselectionchange} />

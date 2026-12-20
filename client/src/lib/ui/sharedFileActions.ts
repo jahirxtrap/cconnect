@@ -11,6 +11,7 @@ import FolderDown from "@lucide/svelte/icons/folder-down";
 import FolderInput from "@lucide/svelte/icons/folder-input";
 import FolderOpen from "@lucide/svelte/icons/folder-open";
 import HardDriveDownload from "@lucide/svelte/icons/hard-drive-download";
+import ImageDown from "@lucide/svelte/icons/image-down";
 import Info from "@lucide/svelte/icons/info";
 import Link2 from "@lucide/svelte/icons/link-2";
 import Package from "@lucide/svelte/icons/package";
@@ -54,6 +55,9 @@ export const FILE_ACTION_ORDER = [
   "compress",
   "save",
   "saveAs",
+  "saveImage",
+  "saveImageAs",
+  "saveLink",
   "saveToShared",
   "share",
   "attach",
@@ -84,6 +88,9 @@ export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconS
   compress: { label: "COMPRESS", icon: FolderArchive },
   save: { label: "SAVE", icon: Download },
   saveAs: { label: "SAVE_AS", icon: Save },
+  saveImage: { label: "SAVE_IMAGE", icon: ImageDown },
+  saveImageAs: { label: "SAVE_IMAGE_AS", icon: Save },
+  saveLink: { label: "SAVE_LINK", icon: Download },
   saveToShared: { label: "SAVE_TO_SHARED", icon: FolderDown },
   share: { label: "SHARE", icon: Share2 },
   attach: { label: "ATTACH_TO_CHAT", icon: Paperclip },

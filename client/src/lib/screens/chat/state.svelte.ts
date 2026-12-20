@@ -201,7 +201,6 @@ import {
 import { ChatSocket, type Generation, type ServerEvent, type SideExchange } from "$lib/services/chatSocket";
 import { createClaudeApi } from "$lib/services/claudeApi";
 import { createSharedApi } from "$lib/services/sharedApi";
-import { saveFileToDownloads, textBlob } from "$lib/services/sharedFiles";
 import { createHttp } from "$lib/services/http";
 import { createSettingsApi } from "$lib/services/settingsApi";
 import { listTerminals } from "$lib/services/terminalApi";
@@ -2069,13 +2068,6 @@ export class ChatState {
       this.accountOverride || this.account,
     );
     if (title) this.#updateHistoryTitle(session.sessionId, title);
-  }
-
-  async exportChat(session: SessionInfo) {
-    if (!session.projectKey) return;
-    const exported = await this.#sessions.exportChat(session.sessionId, session.projectKey);
-    if (exported === null) floatNotice.tell(t("EXPORT_CHAT_FAILED"));
-    else await saveFileToDownloads(exported.filename ?? `${session.sessionId}.txt`, textBlob(exported.text));
   }
 
   async rename(session: SessionInfo, title: string) {

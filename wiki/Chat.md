@@ -65,9 +65,7 @@ compaction, to fork from.
 
 **Fork** copies a chat into a new one and leaves the original as it is: the
 whole conversation from the chat's menu, or up to a point from Rewind or from
-the row under each reply, which also shares and copies it. **Export**, in a
-chat's menu in the list, downloads the conversation as text, as Claude Code's
-`/export` does, named after its first message.
+the row under each reply, which also shares and copies it.
 
 **Reply** answers a message from the row under it; with part of the reply
 selected, the same button answers just that part. The quote rides above what you

@@ -106,7 +106,6 @@
             onAfterSelect();
           },
         })}
-      onExport={() => void chat.exportChat(session)}
       onCloseResident={() => edits.closeResident(session)}
       onDelete={() => edits.remove(session)}
       trash={chat.trashEnabled}

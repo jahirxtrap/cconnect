@@ -82,9 +82,9 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - Which blocks are open is a `BlockExpansion` owned by the chat state (or the quick chat), never a
   prop the list writes into. A head opens and closes through `toggleBlock(id, expansion)`, and
   anything that grows goes through `grow`, which keeps the end pinned when it was there.
-- Switching to a chat paints the tab, its header and composer first: `MessageList` mounts its rows
-  whole after that paint (`rowsShown`, `afterPaint`), never a few at a time, so the scrollbar
-  never shrinks while they arrive. Whatever looks a row up by id awaits `rowsReady` first.
+- `MessageList` mounts all its rows in the frame that shows the chat, never a few at a time nor
+  after a first paint: the previous chat stays on screen until the next one is ready, with no
+  empty frame between them, and the scrollbar never shrinks while rows arrive.
 - A chat's refresh before its socket opens reuses the capabilities and settings `serverSettings`
   remembers for that server and account (`knownFor`); `ready` fetches them fresh, both at once.
 - History pages in on scroll but never across a compaction: past it only **Earlier messages**

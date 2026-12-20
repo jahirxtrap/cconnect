@@ -71,7 +71,8 @@ the page.
 
 A right click on a link or a picture, or a long press on a phone, opens a menu
 on both sides: open it in a new tab, copy the link or the picture, **Save** it to
-your downloads, **Save as** somewhere you pick, or share it. Everything you
+your downloads, **Save as** somewhere you pick, or share it; on a picture that
+is also a link, **Save image** and **Save link** tell them apart. Everything you
 download goes to Transfers with the file's own name, also files a page makes
 itself and forms that answer with a file: this device saves it itself, and the
 server hands it straight to the device you are using without keeping a copy.
