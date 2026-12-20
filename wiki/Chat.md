@@ -24,7 +24,9 @@ straight to the new message. With **Quick reply** on in Settings → Generation,
 message you send while Claude works goes into the chat at once, and Claude
 answers it right away in a line under it without stopping the task; it acts on
 what you asked at its next step. Claude Code gives no quick replies while a mod
-is enabled, so messages wait in the queue as if it were off.
+is enabled, so messages wait in the queue as if it were off. A message another
+Claude session sends while it runs in a different permission mode waits in the
+chat until you allow it.
 
 **Questions come as forms.** When Claude needs something from you it asks in
 the chat itself — choices, text fields, toggles and a note kept apart from the
@@ -36,8 +38,9 @@ diagram sketched right in the reply, that opens large like an image to save,
 share or save to Shared. Ask what the session is spending and the plan usage is
 drawn in the chat, and ask it to compact and it does.
 
-**Attachments** travel with your message: tap the clip, pick any files or
-photos on your device, and they land on the PC before the prompt runs. Claude
+**Attachments** travel with your message: tap the clip, pick any files, or
+photos and videos from **Gallery** on a phone, and they land on the PC before
+the prompt runs. Claude
 sees images as images and opens other files directly. Pasting works without
 clicking the box first: files and images become attachments, text goes into the
 message. **Capture screen** and **Crop screen**, in the Companion's **+** menu,
@@ -62,7 +65,9 @@ compaction, to fork from.
 
 **Fork** copies a chat into a new one and leaves the original as it is: the
 whole conversation from the chat's menu, or up to a point from Rewind or from
-the row under each reply, which also shares and copies it.
+the row under each reply, which also shares and copies it. **Export**, in a
+chat's menu in the list, downloads the conversation as text, as Claude Code's
+`/export` does, named after its first message.
 
 **Reply** answers a message from the row under it; with part of the reply
 selected, the same button answers just that part. The quote rides above what you

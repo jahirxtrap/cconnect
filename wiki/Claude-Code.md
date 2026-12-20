@@ -8,7 +8,9 @@ PC:
 - Browse any **marketplace** catalog and install **plugins** from the app;
   enable, disable, update, or uninstall the ones you have. A plugin with a newer
   version shows an **Update** tag, and one that needs a newer Claude Code says
-  so instead of showing as active.
+  so instead of showing as active. **Update all** refreshes every marketplace
+  and updates each plugin with a newer version, and the open chats reload once
+  at the end.
 - Add or remove **MCP servers**, with the credentials or environment variables
   they need, and marketplaces. A remote server can go to your account as a
   **claude.ai connector** instead, to have it on the web, desktop and mobile too.
@@ -38,11 +40,10 @@ Everything else is one configuration for all of them — conversation history,
 MCP servers, plugins, skills, settings and memories — so switching accounts only
 changes who pays for the turn, not what you see.
 
-Signing in to an MCP server is a credential too, so each account keeps its own.
-An MCP server that asks for a sign-in lists the accounts in its card in the
-Claude screen, each with its status: pick one to sign it in, again or out. If you
-finish the sign-in on another device and its last page doesn't load, paste that
-page's address back.
+An MCP server that asks for a sign-in takes one for every account: sign in, again
+or out from its card in the Claude screen, and the chats of all your accounts
+use it. If you finish the sign-in on another device and its last page doesn't
+load, paste that page's address back.
 
 Pick the account per chat from the composer bar, or set the default from the
 Claude screen's header or in Settings.

@@ -122,7 +122,8 @@ with the tailnet mode or a public one.
   Claude can install, update and turn its extensions on or off for you too.
 - **Install from a link.** MCP servers, plugins, agents and packs from a web page, a message or a
   card Claude offers. See [Install links](https://github.com/jahirxtrap/cconnect/wiki/Install-links).
-- **Accounts and providers.** Several Claude logins on one server, and providers such as Ollama,
+- **Accounts and providers.** Several Claude logins on one server, sharing one sign-in to each MCP
+  server, and providers such as Ollama,
   OmniRoute or NanoGPT for other models, whether they speak Anthropic's API or OpenAI's, with their
   image, video and audio models making pictures, clips and sound in the chat.
 - **ACP agents and delegation.** Copilot, Codex, Gemini and other agents in chats of their own, in
