@@ -93,7 +93,7 @@ export interface McpServer {
   enabled: boolean;
   source: string;
   oauth: boolean;
-  signedIn: string[];
+  signedIn: boolean;
   icon: string | null;
 }
 
@@ -472,7 +472,7 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
         enabled: item.enabled !== false,
         source: item.source || MCP_USER_SOURCE,
         oauth: item.oauth === true,
-        signedIn: Array.isArray(item.signed_in) ? item.signed_in : [],
+        signedIn: item.signed_in === true,
         icon: item.icon ?? null,
       }));
   },
@@ -510,26 +510,26 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
       }));
   },
 
-  async mcpLogin(name: string, account: string, cwd: string | null): Promise<McpLogin> {
-    const data = await client.post<Wire>("/claude/mcp/login", { name, account, cwd });
+  async mcpLogin(name: string, cwd: string | null): Promise<McpLogin> {
+    const data = await client.post<Wire>("/claude/mcp/login", { name, cwd });
     return { ...toAction(data), url: data?.url ?? null };
   },
 
-  async mcpLoginWait(name: string, account: string): Promise<boolean> {
-    const data = await client.post<Wire>("/claude/mcp/login/wait", { name, account });
+  async mcpLoginWait(name: string, cwd: string | null): Promise<boolean> {
+    const data = await client.post<Wire>("/claude/mcp/login/wait", { name, cwd });
     return data?.signed_in === true;
   },
 
-  async mcpLoginCallback(name: string, account: string, url: string): Promise<ActionResult> {
-    return toAction(await client.post<Wire>("/claude/mcp/login/callback", { name, account, url }));
+  async mcpLoginCallback(name: string, url: string): Promise<ActionResult> {
+    return toAction(await client.post<Wire>("/claude/mcp/login/callback", { name, url }));
   },
 
-  async mcpLoginCancel(name: string, account: string): Promise<void> {
-    await client.post("/claude/mcp/login/cancel", { name, account });
+  async mcpLoginCancel(name: string): Promise<void> {
+    await client.post("/claude/mcp/login/cancel", { name });
   },
 
-  async mcpSignOut(name: string, account: string, cwd: string | null): Promise<ActionResult> {
-    return toAction(await client.post<Wire>("/claude/mcp/logout", { name, account, cwd }));
+  async mcpSignOut(name: string, cwd: string | null): Promise<ActionResult> {
+    return toAction(await client.post<Wire>("/claude/mcp/logout", { name, cwd }));
   },
 
   async mcpToggle(name: string, enabled: boolean): Promise<ActionResult> {

@@ -7,12 +7,9 @@ from typing import Any, AsyncIterator, Optional
 import anyio
 from loguru import logger
 from mcp.client.client import Client
-from mcp.client.sse import sse_client
-from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from services import accounts, claude_assets, mcp_lazy
+from services import accounts, claude_assets, mcp_lazy, mcp_remote
 
-_REMOTE_TYPES = ("http", "sse")
 _SOURCES = ("user", "local", "plugin")
 _TIMEOUT = 10.0
 _SKILL_FILE = "SKILL.md"
@@ -30,37 +27,26 @@ def _token(name: str) -> str:
     return next((token for account in known if (token := accounts.mcp_tokens(account).get(name))), "")
 
 
-def _remote_of(server: claude_assets.DeclaredMcp) -> Optional[tuple[str, dict[str, str]]]:
-    cfg = server.config
-    url = cfg.get("url")
-    headers = {str(key): str(value) for key, value in (cfg.get("headers") or {}).items()}
-    if claude_assets.mcp_kind(cfg) not in _REMOTE_TYPES or not isinstance(url, str) or claude_assets.PLACEHOLDER_MARK in json.dumps([url, headers]):
-        return None
-    token = _token(server.name)
-    return url, {**headers, **({"Authorization": f"Bearer {token}"} if token else {})}
-
-
 @asynccontextmanager
-async def _connected(kind: str, url: str, headers: dict[str, str]) -> AsyncIterator[Client]:
-    transport = (
-        sse_client(url, headers=headers, timeout=_TIMEOUT)
-        if kind == "sse"
-        else streamable_http_client(url, http_client=create_mcp_http_client(headers=headers))
-    )
+async def _connected(remote: claude_assets.RemoteMcp, name: str) -> AsyncIterator[Client]:
+    if remote.url in await asyncio.to_thread(mcp_remote.held_urls):
+        transport = mcp_remote.transport(remote, mcp_remote.auth_for(remote.url))
+    else:
+        token = _token(name)
+        transport = mcp_remote.transport(remote, headers={"Authorization": f"Bearer {token}"} if token else None)
     with anyio.fail_after(_TIMEOUT):
         async with Client(transport, mode="auto", read_timeout_seconds=_TIMEOUT) as client:
             yield client
 
 
 async def _remote_skills(server: claude_assets.DeclaredMcp, refresh: bool) -> Optional[list[Any]]:
-    target = _remote_of(server)
-    if target is None:
+    remote = claude_assets.remote_mcp(server.config)
+    if remote is None:
         return None
-    url, headers = target
-    key = json.dumps([server.name, url, headers], sort_keys=True)
+    key = json.dumps([server.name, remote.kind, remote.url, remote.headers], sort_keys=True)
     if refresh or key not in _remote:
         try:
-            async with _connected(claude_assets.mcp_kind(server.config), url, headers) as client:
+            async with _connected(remote, server.name) as client:
                 _remote[key] = await mcp_lazy.skills_listed(client)
         except Exception as exc:
             logger.debug(f"skills of {server.name} unavailable: {type(exc).__name__}: {exc}")
@@ -138,12 +124,12 @@ async def read(server_name: str, uri: str, cwd: str) -> Optional[str]:
     if found is None or not _serves(found[1], uri):
         return None
     server = found[0]
-    target = _remote_of(server)
+    remote = claude_assets.remote_mcp(server.config)
     try:
-        if target is None:
+        if remote is None:
             result = await mcp_lazy.read_local(server.name, uri, cwd)
         else:
-            async with _connected(claude_assets.mcp_kind(server.config), *target) as client:
+            async with _connected(remote, server.name) as client:
                 result = await client.read_resource(uri)
     except Exception as exc:
         logger.debug(f"{uri} on {server_name} unreadable: {type(exc).__name__}: {exc}")

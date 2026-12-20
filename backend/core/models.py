@@ -430,6 +430,29 @@ class McpCatalog(Base):
     )
 
 
+class McpSignIn(Base):
+    __tablename__ = "mcp_sign_ins"
+    __table_args__ = {"comment": "The one sign-in CConnect holds for each remote MCP server, used by the CLI of every account through the local proxy"}
+
+    url: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Address of the remote MCP server the sign-in is for; every server name that points there shares it",
+    )
+    client: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON(none_as_null=True),
+        comment="OAuth client CConnect registered with that server's authorization server, reused by every sign-in and refresh",
+    )
+    tokens: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON(none_as_null=True),
+        comment="Access and refresh tokens the server granted, with the epoch second the access token expires; empty once signed out",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When the client or the tokens last changed, in UTC",
+    )
+
+
 class Device(Base):
     __tablename__ = "devices"
     __table_args__ = {"comment": "Android devices the Devices panel has seen authorized, so one paired over Wi-Fi keeps its name and can be connected again"}

@@ -63,16 +63,23 @@ startup (`sdk_auto_update`).
 - `services/accounts` / `cli_login` — an account is only its credentials: the CLI runs on the
   primary config with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the account folder. Sign-in and the
   models, plan and fast mode CConnect offers use `identity_env` (the account folder as the whole
-  config). Sign-in goes through the CLI's control requests (`claude_authenticate`,
-  `mcp_authenticate`), never a pseudo-terminal. `wait_mcp` watches `.credentials.json` because the
-  CLI reports no event when an MCP login finishes. `login_expiry` caches per `.credentials.json`.
+  config). Account sign-in goes through the CLI's control requests (`claude_authenticate`), never
+  a pseudo-terminal. `login_expiry` caches per `.credentials.json`.
+- `services/mcp_remote` — a remote MCP server's sign-in is CConnect's, one for every account: the
+  client it registered and the tokens live in `mcp_sign_ins`, and one `OAuthClientProvider` per URL
+  refreshes them for every CLI. The SDK loads stored tokens without their expiry, so the store keeps
+  the epoch second and hands back `expires_in` rounded down. A sign-in runs on its own provider
+  that sees no tokens, so cancelling or failing keeps the held one; it comes back to
+  `/api/mcp/sign-in/callback` (a browser on the server's machine) or as a pasted URL, matched by
+  `state`. A server answering 401 later clears the sign-in. `claude_assets.remote_mcp` is the one
+  reading of a remote server's kind, URL and headers.
 - `services/plugin_secrets` — the CLI keeps a plugin's sensitive options in the secure storage,
   so each account would hold its own. `reconcile` (before a chat's CLI starts) gives every account
   what another holds, through each account's `claude plugin configure`; a fingerprint per storage
   and plugin (`plugin_secret_marks`, never the values) tells which account changed one, the newest
   winning, and a plugin not installed is skipped. Saving options from the app (`share`) writes
   the secret ones to every account, also where they live in the macOS keychain, which `reconcile`
-  cannot read. MCP and account logins stay per account.
+  cannot read. Account logins stay per account; claude.ai connectors too.
 - Every conversation CLI gets its environment from `claude_runtime._cli_env`; a provider model
   without a known window gets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`.
 - A provider account's starting context is one of `providers.CONTEXT_SCOPES`, which decides what
@@ -99,8 +106,9 @@ startup (`sdk_auto_update`).
 - `PUBLIC_ACCESS_TOKEN` applies only with `CCONNECT_AUTH_ACTIVE=1`. `PublicAuthMiddleware` gates
   every `/api/*` except `/api/health` and the loopback routes that carry their own token
   (`/api/agents/browse`, `/api/mcp/agent/<token>`, `/api/mcp/lazy/<token>`, `/api/pages/<id>/…`,
-  since an iframe cannot send headers, and `/api/terminal/hook/<token>`). WS handshakes check it in
-  `accept_authorized` before accepting.
+  since an iframe cannot send headers, and `/api/terminal/hook/<token>`), plus
+  `/api/mcp/sign-in/callback`, which only completes a sign-in already waiting for its `state`. WS
+  handshakes check it in `accept_authorized` before accepting.
 - A terminal chat's hook routes take what changes the chat (account, YOLO, the toolbar it reports,
   the quick chat) only from the CLI's own connection (`Terminal.owns_connection`), never from a
   process it started, which inherits the token.
@@ -296,8 +304,10 @@ lives in the `LiveSession`.
 ## Local MCP servers on demand (`services/mcp_lazy.py`)
 
 Each stdio MCP server of user, local or plugin scope reaches a chat's CLI as
-`{"type": "http", "url": ".../api/mcp/lazy/<token>"}` under its own name. Project servers, the
-disabled ones and any config with an unresolved `${…}` stay with the CLI. A plugin's
+`{"type": "http", "url": ".../api/mcp/lazy/<token>"}` under its own name, and so does a remote one
+CConnect holds a sign-in for (`mcp_remote.held_urls`), reached with that sign-in, so the CLI of any
+account needs none. Project servers, the disabled ones, remote ones without CConnect's sign-in and
+any config with an unresolved `${…}` stay with the CLI. A plugin's
 `${user_config.*}` is filled the way the CLI fills it (`claude_assets.option_values`): its
 `pluginConfigs` options in `settings.json`, its `pluginSecrets` in the secure storage's
 `.credentials.json` (on macOS they live in the keychain, so those servers stay with the CLI), the
@@ -324,8 +334,9 @@ manifest's default, and an empty string for an optional field.
   local or plugin scope by their config, a plugin's `${CLAUDE_PLUGIN_ROOT}` and `${user_config.*}`
   already filled. Every server a CLI gets goes in a private file under `state/mcp-configs`, passed
   with `--mcp-config` and deleted with the CLI, never in its arguments, which every user can
-  read. When those servers change (a plugin turned on or off), `LazyServers.outdated` marks the
-  persistent CLI to restart on its next turn.
+  read. When those servers change (a plugin turned on or off, a remote sign-in held or dropped),
+  `LazyServers.outdated` marks the persistent CLI to restart on its next turn. A sign-in's
+  `/login/wait` reads the server's catalog (`mcp_lazy.prepare`), so the restart serves it.
 
 ## Database (`data/config/cconnect.db`)
 

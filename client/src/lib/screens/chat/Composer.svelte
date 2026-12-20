@@ -7,7 +7,7 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Camera from "@lucide/svelte/icons/camera";
   import Hourglass from "@lucide/svelte/icons/hourglass";
-  import ImageIcon from "@lucide/svelte/icons/image";
+  import Images from "@lucide/svelte/icons/images";
   import Mic from "@lucide/svelte/icons/mic";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -899,7 +899,7 @@
                 enabled={!uploading}
                 onclick={() => pickFrom("image/*", "environment")}
               />
-              <MenuItem icon={ImageIcon} text={t("ATTACH_PHOTOS")} enabled={!uploading} onclick={() => pickFrom("image/*")} />
+              <MenuItem icon={Images} text={t("ATTACH_GALLERY")} enabled={!uploading} onclick={() => pickFrom("image/*,video/*")} />
             {/if}
             <MenuItem icon={Paperclip} text={t("ATTACH_FILES")} enabled={!uploading} onclick={() => pickFrom()} />
             {#if screenCapture}

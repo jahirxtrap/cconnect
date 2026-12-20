@@ -1,20 +1,22 @@
 """Claude Code management: prompts, plugins, marketplaces, skills, hooks, MCP, styles, memories."""
 
 import asyncio
+import html
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from core.responses import api_response, derived_response, fixed_response
 from schemas.accounts import ProviderAuth
-from services import accounts, asset_icons, claude_assets, claude_manage, cli_login, plugin_secrets, plugin_updates
+from services import asset_icons, claude_assets, claude_manage, plugin_secrets, plugin_updates
 from core.config import DEFAULT_CWD
-from services import claude_custom, claude_status, mcp_skills
+from services import claude_custom, claude_status, mcp_lazy, mcp_remote, mcp_skills
 from services import usage as usage_service
 
 router = APIRouter(tags=["Claude"])
+_SIGN_IN_PAGE = '<!doctype html><meta charset="utf-8"><title>CConnect</title><p style="font:16px system-ui;margin:3em;text-align:center">{}</p>'
 
 
 @router.get("/claude/usage")
@@ -90,13 +92,11 @@ class ToggleBody(BaseModel):
 
 class McpLoginBody(BaseModel):
     name: str
-    account: str
     cwd: str | None = None
 
 
 class McpCallbackBody(BaseModel):
     name: str
-    account: str
     url: str
 
 
@@ -287,7 +287,7 @@ async def install_skill(body: SkillInstallBody):
 
 @router.get("/claude/mcp")
 def get_mcp(cwd: str | None = None):
-    return api_response(data=claude_assets.list_mcp_servers(cwd))
+    return api_response(data=claude_assets.list_mcp_servers(cwd, mcp_remote.held_urls()))
 
 
 @router.get("/claude/hooks")
@@ -316,32 +316,40 @@ def toggle_mcp(body: ToggleBody):
 
 @router.post("/claude/mcp/login")
 async def start_mcp_login(body: McpLoginBody):
-    if body.account not in accounts.known_ids():
-        return api_response(status=404)
-    return api_response(data=await cli_login.start_mcp(body.account, body.name, body.cwd))
+    return api_response(data=await mcp_remote.start(body.name, body.cwd))
 
 
 @router.post("/claude/mcp/login/wait")
 async def wait_mcp_login(body: McpLoginBody):
-    return api_response(data={"signed_in": await cli_login.wait_mcp(body.account, body.name)})
+    signed_in = await mcp_remote.wait(body.name)
+    if signed_in:
+        await mcp_lazy.prepare(body.name, body.cwd)
+    return api_response(data={"signed_in": signed_in})
 
 
 @router.post("/claude/mcp/login/callback")
 async def submit_mcp_callback(body: McpCallbackBody):
-    return api_response(data=await cli_login.submit_mcp_callback(body.account, body.name, body.url))
+    return api_response(data=await mcp_remote.submit(body.name, body.url))
+
+
+@router.get(mcp_remote.CALLBACK_ROUTE)
+async def finish_mcp_login(request: Request):
+    outcome = await mcp_remote.redirected(request.url.query)
+    if outcome is None:
+        return HTMLResponse(_SIGN_IN_PAGE.format("No sign-in is waiting for this answer."), status_code=404)
+    text = "Signed in. You can close this window." if outcome["ok"] else outcome["message"]
+    return HTMLResponse(_SIGN_IN_PAGE.format(html.escape(text)))
 
 
 @router.post("/claude/mcp/login/cancel")
 async def cancel_mcp_login(body: McpLoginBody):
-    await cli_login.cancel_mcp(body.account, body.name)
+    await mcp_remote.cancel(body.name)
     return api_response()
 
 
 @router.post("/claude/mcp/logout")
 async def sign_out_mcp(body: McpLoginBody):
-    if body.account not in accounts.known_ids():
-        return api_response(status=404)
-    return api_response(data=await cli_login.sign_out_mcp(body.account, body.name, body.cwd))
+    return api_response(data=await mcp_remote.sign_out(body.name, body.cwd))
 
 
 @router.delete("/claude/mcp/{name}")

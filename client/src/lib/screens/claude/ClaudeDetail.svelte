@@ -107,6 +107,7 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import KeyRound from "@lucide/svelte/icons/key-round";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import Plus from "@lucide/svelte/icons/plus";
   import ExternalLink from "@lucide/svelte/icons/external-link";
@@ -132,9 +133,6 @@
   import { backend } from "$lib/services/backend.svelte";
   import { isTouch, openExternal } from "$lib/platform";
   import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
-  import { accountsStore } from "$lib/data/accountsStore.svelte";
-  import type { Account } from "$lib/services/accountsApi";
-  import { accountIcon } from "$lib/ui/accountIcon";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SignInDialog from "./SignInDialog.svelte";
   import {
@@ -287,12 +285,12 @@
   let mcpConnector = $state(false);
   let connectorHandoff = $state.raw<ConnectorHandoff | null>(null);
   const connectorShown = $derived(mcpConnector && mcpTransport !== "stdio");
-  let mcpSigning = $state<string | null>(null);
-  let mcpLogin = $state.raw<{ server: McpServer; account: string; url: string } | null>(null);
+  let mcpSigning = $state(false);
+  let mcpLogin = $state.raw<{ server: McpServer; url: string } | null>(null);
   let mcpSubmitting = $state(false);
   let mcpLoginError = $state<string | null>(null);
-  let mcpAccount = $state.raw<{ server: McpServer; account: Account } | null>(null);
-  let mcpSignOut = $state.raw<{ server: McpServer; account: Account } | null>(null);
+  let mcpSession = $state.raw<McpServer | null>(null);
+  let mcpSignOut = $state.raw<McpServer | null>(null);
   let areaWidth = $state(0);
   let viewHeight = $state(0);
 
@@ -369,10 +367,7 @@
       if (extensions && backend.active) pluginUpdates.adopt(backend.active, extensions.updates);
     }
     else if (kind === "skills") skills = await claudeApi.skills(chat.workingPath, refreshing);
-    else if (kind === "mcp") {
-      accountsStore.ensure();
-      mcpServers = await claudeApi.mcp(chat.workingPath);
-    }
+    else if (kind === "mcp") mcpServers = await claudeApi.mcp(chat.workingPath);
     else if (kind === "hooks") hooks = await claudeApi.hooks(chat.workingPath);
     else if (kind === "memories") memories = await claudeApi.memories(activeProject);
     else if (kind === "status") service = await claudeApi.status();
@@ -605,18 +600,12 @@
 
   const mcpSignInShown = (server: McpServer) => server.oauth && server.enabled;
 
-  const mcpProblem = (server: McpServer) => {
-    const total = accountsStore.items.length;
-    if (!mcpSignInShown(server) || !total) return null;
-    const signedIn = accountsStore.items.filter((account) => server.signedIn.includes(account.id)).length;
-    if (!signedIn) return t("MCP_SIGN_IN_NEEDED");
-    return signedIn < total ? t("MCP_SIGNED_IN_COUNT", signedIn, total) : null;
-  };
+  const mcpProblem = (server: McpServer) => (mcpSignInShown(server) && !server.signedIn ? t("MCP_SIGN_IN_NEEDED") : null);
 
-  const beginMcpLogin = async (server: McpServer, account: string) => {
-    mcpSigning = account;
-    const started = await claudeApi.mcpLogin(server.name, account, chat.workingPath);
-    mcpSigning = null;
+  const beginMcpLogin = async (server: McpServer) => {
+    mcpSigning = true;
+    const started = await claudeApi.mcpLogin(server.name, chat.workingPath);
+    mcpSigning = false;
     if (!started.ok) {
       actionError = started.message || t("CONNECTION_ERROR");
       return;
@@ -625,10 +614,10 @@
       await reload();
       return;
     }
-    const current = { server, account, url: started.url };
+    const current = { server, url: started.url };
     mcpLoginError = null;
     mcpLogin = current;
-    const signedIn = await claudeApi.mcpLoginWait(server.name, account);
+    const signedIn = await claudeApi.mcpLoginWait(server.name, chat.workingPath);
     if (!signedIn || mcpLogin !== current) return;
     mcpLogin = null;
     await reload();
@@ -639,7 +628,7 @@
     if (!current) return;
     mcpSubmitting = true;
     mcpLoginError = null;
-    const result = await claudeApi.mcpLoginCallback(current.server.name, current.account, address);
+    const result = await claudeApi.mcpLoginCallback(current.server.name, address);
     mcpSubmitting = false;
     if (mcpLogin !== current) return;
     if (!result.ok) {
@@ -653,13 +642,13 @@
   const cancelMcpLogin = () => {
     const current = mcpLogin;
     mcpLogin = null;
-    if (current) void claudeApi.mcpLoginCancel(current.server.name, current.account).then(reload);
+    if (current) void claudeApi.mcpLoginCancel(current.server.name).then(reload);
   };
 
-  const signOutMcp = async (server: McpServer, account: string) => {
-    mcpSigning = account;
-    await runAction(() => claudeApi.mcpSignOut(server.name, account, chat.workingPath));
-    mcpSigning = null;
+  const signOutMcp = async (server: McpServer) => {
+    mcpSigning = true;
+    await runAction(() => claudeApi.mcpSignOut(server.name, chat.workingPath));
+    mcpSigning = false;
   };
 
   const sourceRank = (source: string) => {
@@ -1858,28 +1847,23 @@
     ].filter((fact) => fact.text)}
   />
   {#if mcpSignInShown(server)}
-    <SettingsGroup label={t("ACCOUNTS")}>
-      {#each accountsStore.items as account (account.id)}
-        {@const signedIn = server.signedIn.includes(account.id)}
-        <PreferenceRow
-          icon={accountIcon(!!account.provider)}
-          title={account.label}
-          summary={signedIn ? t("ACCOUNT_CONNECTED") : t("ACCOUNT_PENDING")}
-          enabled={!busy && !mcpSigning}
-          onclick={() => (signedIn ? (mcpAccount = { server, account }) : void beginMcpLogin(server, account.id))}
-        >
-          {#snippet trailing()}
-            <StatusDot class={signedIn ? "bg-green" : "bg-orange"} box={20} loading={mcpSigning === account.id} />
-          {/snippet}
-        </PreferenceRow>
-      {/each}
-    </SettingsGroup>
+    <PreferenceRow
+      icon={KeyRound}
+      title={server.signedIn ? t("ACCOUNT_CONNECTED") : t("ACCOUNT_PENDING")}
+      summary={t("MCP_SESSION_SHARED")}
+      enabled={!busy && !mcpSigning}
+      onclick={() => (server.signedIn ? (mcpSession = server) : void beginMcpLogin(server))}
+    >
+      {#snippet trailing()}
+        <StatusDot class={server.signedIn ? "bg-green" : "bg-orange"} box={20} loading={mcpSigning} />
+      {/snippet}
+    </PreferenceRow>
   {/if}
   {#if dialogBusy === "toggle"}
     <LinearProgress />
   {/if}
-  <div class="mt-auto flex flex-col gap-2.5">
-    {#if server.source === MCP_USER_SOURCE}
+  {#if server.source === MCP_USER_SOURCE}
+    <div class="mt-auto flex flex-col gap-2.5">
       <ActionButton
         text={t("DELETE")}
         enabled={!busy}
@@ -1887,8 +1871,8 @@
         onclick={() => (confirmMcpRemove = server)}
         class="w-full"
       />
-    {/if}
-  </div>
+    </div>
+  {/if}
 {/snippet}
 
 {#if mcpMenu && !sidePanel}
@@ -1926,19 +1910,18 @@
   />
 {/if}
 
-{#if mcpAccount}
-  {@const choice = mcpAccount}
-  <CompactDialog title={choice.account.label} onDismiss={() => (mcpAccount = null)}>
+{#if mcpSession}
+  {@const server = mcpSession}
+  <CompactDialog title={server.label} onDismiss={() => (mcpSession = null)}>
     {#snippet buttons()}
-      <Button onclick={() => (mcpAccount = null)} variant="outlined">{t("CANCEL")}</Button>
+      <Button onclick={() => (mcpSession = null)} variant="outlined">{t("CANCEL")}</Button>
     {/snippet}
     <div class="flex flex-col gap-1.5">
       <ActionButton
         text={t("ACCOUNT_RELOGIN")}
         onclick={() => {
-          const target = mcpAccount;
-          mcpAccount = null;
-          if (target) void beginMcpLogin(target.server, target.account.id);
+          mcpSession = null;
+          void beginMcpLogin(server);
         }}
         class="w-full"
       />
@@ -1946,9 +1929,8 @@
         text={t("SIGN_OUT")}
         danger
         onclick={() => {
-          const target = mcpAccount;
-          mcpAccount = null;
-          mcpSignOut = target;
+          mcpSession = null;
+          mcpSignOut = server;
         }}
         class="w-full"
       />
@@ -1957,16 +1939,15 @@
 {/if}
 
 {#if mcpSignOut}
-  {@const choice = mcpSignOut}
+  {@const server = mcpSignOut}
   <ConfirmDialog
-    title={choice.account.label}
-    text={t("SIGN_OUT_CONFIRM", choice.server.label)}
+    title={server.label}
+    text={t("SIGN_OUT_CONFIRM", server.label)}
     confirmLabel={t("SIGN_OUT")}
     danger
     onConfirm={() => {
-      const target = mcpSignOut;
       mcpSignOut = null;
-      if (target) void signOutMcp(target.server, target.account.id);
+      void signOutMcp(server);
     }}
     onDismiss={() => (mcpSignOut = null)}
   />

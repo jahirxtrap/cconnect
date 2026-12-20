@@ -7,9 +7,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from core.config import PUBLIC_ACCESS_TOKEN
 from core.responses import api_response
-from services import agent_mcp, chat_terminal, mcp_lazy, pages, provider_bridge
+from services import agent_mcp, chat_terminal, mcp_lazy, mcp_remote, pages, provider_bridge
 
-_OPEN_PATHS = frozenset({"/api/health", "/api/agents/browse"})
+_OPEN_PATHS = frozenset({"/api/health", "/api/agents/browse", mcp_remote.CALLBACK_PATH})
 _OPEN_PREFIXES = (
     f"{agent_mcp.PATH}/",
     f"{mcp_lazy.PATH}/",

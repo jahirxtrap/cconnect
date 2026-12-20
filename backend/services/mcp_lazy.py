@@ -39,7 +39,7 @@ from core import paths
 from core.config import PORT
 from core.db import Session
 from core.models import McpCatalog
-from services import accounts, claude_assets, files
+from services import accounts, claude_assets, files, mcp_remote
 
 PATH = "/api/mcp/lazy"
 CONFIGS_DIR = paths.STATE_DIR / "mcp-configs"
@@ -96,6 +96,7 @@ class Spec:
     entry: dict[str, Any]
     key: str
     plugin: Optional[str] = None
+    remote: Optional[claude_assets.RemoteMcp] = None
 
 
 @dataclass
@@ -174,10 +175,21 @@ def _handed(cwd: str, env: dict[str, str]) -> dict[str, dict[str, Any]]:
     return {name: cfg for name, cfg in configs.items() if cfg is not None}
 
 
+def _remote_spec(server: claude_assets.DeclaredMcp, remote: claude_assets.RemoteMcp) -> Spec:
+    key = hashlib.sha256(json.dumps([server.name, remote.kind, remote.url, remote.headers], sort_keys=True).encode()).hexdigest()
+    entry = {name: server.config[name] for name in _ENTRY_KEYS if name in server.config}
+    return Spec(server.name, "", (), {}, entry, key, (server.plugin or {}).get("name"), remote)
+
+
 def _specs(cwd: str, env: dict[str, str]) -> list[Spec]:
     specs = []
+    held = mcp_remote.held_urls()
     for server in _offered(cwd):
         cfg = server.config
+        remote = claude_assets.remote_mcp(cfg)
+        if remote is not None and remote.url in held:
+            specs.append(_remote_spec(server, remote))
+            continue
         if (cfg.get("type") or "stdio") != "stdio" or not isinstance(cfg.get("command"), str):
             continue
         plugin = _plugin_vars(server.plugin)
@@ -381,7 +393,7 @@ async def _modern_of(spec: Spec, env: dict[str, str], cwd: str) -> Optional[dict
 
 def _local(cwd: str) -> tuple[list[Spec], dict[str, str]]:
     base = {**os.environ, **_SDK_ENV}
-    specs = _specs(cwd, base)
+    specs = [spec for spec in _specs(cwd, base) if spec.remote is None]
     _load_catalogs(specs)
     return specs, base
 
@@ -448,22 +460,32 @@ class _Upstream:
             out["list_roots_callback"] = link.on_roots
         return out
 
+    async def _run_remote(self, remote: claude_assets.RemoteMcp) -> None:
+        async with mcp_remote.transport(remote, mcp_remote.auth_for(remote.url)) as (read, write):
+            async with ClientSession(read, write, **self._callbacks()) as session:
+                self.initialized = await session.initialize()
+                await self._hold(session, None, None)
+
+    async def _run_local(self, params: StdioServerParameters, marker: Optional[str]) -> None:
+        with open(os.devnull, "w", encoding="utf-8") as errlog:
+            if self.modern:
+                async with Client(stdio_client(params, errlog=errlog), mode="auto") as client:
+                    self.client = client
+                    await self._hold(client.session, params, marker)
+            else:
+                async with stdio_client(params, errlog=errlog) as (read, write):
+                    async with ClientSession(read, write, **self._callbacks()) as session:
+                        self.initialized = await session.initialize()
+                        await self._hold(session, params, marker)
+
     async def run(self) -> None:
-        params, marker = self._params()
+        remote = self.spec.remote
+        params, marker = (None, None) if remote is not None else self._params()
         try:
-            with open(os.devnull, "w", encoding="utf-8") as errlog:
-                if self.modern:
-                    async with Client(stdio_client(params, errlog=errlog), mode="auto") as client:
-                        self.client = client
-                        await self._hold(client.session, params, marker)
-                else:
-                    async with stdio_client(params, errlog=errlog) as (read, write):
-                        async with ClientSession(read, write, **self._callbacks()) as session:
-                            self.initialized = await session.initialize()
-                            await self._hold(session, params, marker)
+            await (self._run_remote(remote) if remote is not None else self._run_local(params, marker))
         except BaseException as exc:
             self.error = exc
-            if marker is None:
+            if marker is None and remote is None:
                 _direct.pop(self.spec.key, None)
             if not isinstance(exc, Exception):
                 raise
@@ -473,7 +495,7 @@ class _Upstream:
             self.ready.set()
             self.done.set()
 
-    async def _hold(self, session: ClientSession, params: StdioServerParameters, marker: Optional[str]) -> None:
+    async def _hold(self, session: ClientSession, params: Optional[StdioServerParameters], marker: Optional[str]) -> None:
         if marker is not None:
             launched = await asyncio.to_thread(_launched, marker)
             if launched is not None:
@@ -779,8 +801,11 @@ class LazyServers:
         return {**(self._handed or {}), **{served.spec.name: served.entry for served in self._served}}
 
     async def outdated(self) -> bool:
-        """Whether the servers handed to a CLI that reads no settings changed since it started."""
-        return self._handed is not None and await asyncio.to_thread(_handed, self._cwd, self._base) != self._handed
+        """Whether the handed servers, or the remote ones CConnect signs in to, changed since it started."""
+        if self._handed is not None and await asyncio.to_thread(_handed, self._cwd, self._base) != self._handed:
+            return True
+        served = {item.spec.key for item in self._served if item.spec.remote is not None}
+        return await asyncio.to_thread(_remote_keys, self._cwd, self._base) != served
 
     def apply(self, options: Any) -> Any:
         """Hand the servers to the CLI in a private file instead of its arguments."""
@@ -830,7 +855,7 @@ async def _build(spec: Spec, base: dict[str, str], cwd: str) -> None:
                 finally:
                     await upstream.close()
             if catalog is not None:
-                modern = await _modern_of(spec, env, cwd)
+                modern = None if spec.remote is not None else await _modern_of(spec, env, cwd)
                 catalog[_SKILLS] = _skills_in(modern)
                 if modern is not None:
                     catalog[_MODERN] = modern
@@ -839,6 +864,21 @@ async def _build(spec: Spec, base: dict[str, str], cwd: str) -> None:
         logger.debug(f"MCP catalog of {spec.name} unavailable: {type(exc).__name__}: {exc}")
     finally:
         _building.discard(spec.key)
+
+
+def _remote_keys(cwd: str, base: dict[str, str]) -> set[str]:
+    specs = [spec for spec in _specs(cwd, base) if spec.remote is not None]
+    _load_catalogs(specs)
+    return {spec.key for spec in specs if spec.key in _catalogs}
+
+
+async def prepare(name: str, cwd: Optional[str]) -> None:
+    """Read what a remote server offers right after its sign-in, so the next CLI is handed it."""
+    folder = claude_assets.project_folder(cwd)
+    base = {**os.environ, **_SDK_ENV}
+    spec = next((spec for spec in await asyncio.to_thread(_specs, folder, base) if spec.name == name and spec.remote), None)
+    if spec is not None:
+        await _build(spec, base, folder)
 
 
 def _build_later(spec: Spec, base: dict[str, str], cwd: str) -> None:

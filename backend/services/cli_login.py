@@ -2,40 +2,29 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
-from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from loguru import logger
-from watchfiles import awatch
 
 from core import cli_manager
 from core.config import DEFAULT_CWD
-from services import accounts, claude_assets, cli_settings
+from services import accounts
 
 _LOGIN_TIMEOUT = 600.0
 _EXCHANGE_TIMEOUT = 120.0
 _ACCOUNT = "account"
-_MCP = "mcp"
 
 
-def _options(env: dict[str, str], cwd: Optional[str] = None, servers: Optional[dict] = None):
+def _options(env: dict[str, str]):
     from claude_agent_sdk import ClaudeAgentOptions
 
     return ClaudeAgentOptions(
-        cwd=cwd if cwd and Path(cwd).is_dir() else DEFAULT_CWD,
+        cwd=DEFAULT_CWD,
         cli_path=cli_manager.resolve_cli_path(),
         setting_sources=[],
         strict_mcp_config=True,
-        mcp_servers=servers or {},
         env=env,
     )
-
-
-def _mcp_options(account_id: str, server: str, cwd: Optional[str]):
-    config = claude_assets.mcp_config(server, cwd)
-    if config is None:
-        return None
-    return _options({**cli_settings.env(), **accounts.env_for(account_id)}, cwd, {server: config})
 
 
 async def _ask(client: Any, request: dict, timeout: float = 60.0) -> dict:
@@ -43,14 +32,11 @@ async def _ask(client: Any, request: dict, timeout: float = 60.0) -> dict:
 
 
 class _Login:
-    def __init__(self, key: tuple, on_end: Optional[Callable[[], None]] = None) -> None:
+    def __init__(self, key: tuple) -> None:
         self.key = key
         self.client: Any = None
-        self.before = ""
-        self.ended = asyncio.Event()
         self._stop = asyncio.Event()
         self._owner: Optional[asyncio.Task] = None
-        self._on_end = on_end
 
     async def open(self, options: Any) -> None:
         ready: asyncio.Future = asyncio.get_running_loop().create_future()
@@ -75,10 +61,6 @@ class _Login:
             self.client = None
             if _logins.get(self.key) is self:
                 del _logins[self.key]
-            if self._on_end is not None:
-                with suppress(OSError):
-                    self._on_end()
-            self.ended.set()
 
     async def ask(self, request: dict, timeout: float = 60.0) -> dict:
         if self.client is None:
@@ -92,11 +74,9 @@ class _Login:
 _logins: dict[tuple, _Login] = {}
 
 
-async def _begin(
-    key: tuple, options: Any, request: dict, on_end: Optional[Callable[[], None]] = None
-) -> tuple[_Login, dict]:
+async def _begin(key: tuple, options: Any, request: dict) -> tuple[_Login, dict]:
     _cancel(key)
-    login = _Login(key, on_end)
+    login = _Login(key)
     _logins[key] = login
     try:
         await login.open(options)
@@ -120,10 +100,6 @@ def _end(login: _Login) -> None:
 
 def _account_key(account_id: str) -> tuple:
     return (_ACCOUNT, account_id)
-
-
-def _mcp_key(account_id: str, server: str) -> tuple:
-    return (_MCP, account_id, server)
 
 
 async def start_account(account_id: str) -> dict:
@@ -158,85 +134,3 @@ async def submit_account_code(account_id: str, code: str) -> dict:
 
 def cancel_account(account_id: str) -> None:
     _cancel(_account_key(account_id))
-
-
-async def start_mcp(account_id: str, server: str, cwd: Optional[str]) -> dict:
-    options = _mcp_options(account_id, server, cwd)
-    if options is None:
-        return {"ok": False, "message": f"Server not found: {server}"}
-    saved = accounts.mcp_entries(account_id, server)
-    try:
-        login, answer = await _begin(
-            _mcp_key(account_id, server),
-            options,
-            {"subtype": "mcp_authenticate", "serverName": server},
-            lambda: accounts.restore_mcp_entries(account_id, server, saved),
-        )
-    except Exception as exc:
-        return {"ok": False, "message": str(exc)}
-    url = answer.get("authUrl") if answer.get("requiresUserAction") else None
-    if not url:
-        _end(login)
-        return {"ok": True, "url": None}
-    login.before = accounts.mcp_tokens(account_id).get(server, "")
-    return {"ok": True, "url": url}
-
-
-def _renewed(login: _Login, account_id: str, server: str) -> bool:
-    token = accounts.mcp_tokens(account_id).get(server, "")
-    return bool(token) and token != login.before
-
-
-async def wait_mcp(account_id: str, server: str) -> bool:
-    login = _logins.get(_mcp_key(account_id, server))
-    if login is None:
-        return False
-    credentials = accounts.credentials_path(account_id)
-    if not _renewed(login, account_id, server):
-        async for _ in awatch(
-            credentials.parent,
-            watch_filter=lambda _change, path: Path(path).name == credentials.name,
-            stop_event=login.ended,
-            recursive=False,
-        ):
-            if _renewed(login, account_id, server):
-                break
-    done = _renewed(login, account_id, server)
-    if done:
-        _end(login)
-    return done
-
-
-async def submit_mcp_callback(account_id: str, server: str, url: str) -> dict:
-    login = _logins.get(_mcp_key(account_id, server))
-    if login is None:
-        return {"ok": False, "message": "no sign-in in progress"}
-    try:
-        await login.ask({"subtype": "mcp_oauth_callback_url", "serverName": server, "callbackUrl": url.strip()}, _EXCHANGE_TIMEOUT)
-    except Exception as exc:
-        return {"ok": False, "message": str(exc)}
-    _end(login)
-    return {"ok": True}
-
-
-async def cancel_mcp(account_id: str, server: str) -> None:
-    login = _logins.get(_mcp_key(account_id, server))
-    if login is None:
-        return
-    _end(login)
-    await login.ended.wait()
-
-
-async def sign_out_mcp(account_id: str, server: str, cwd: Optional[str]) -> dict:
-    from claude_agent_sdk import ClaudeSDKClient
-
-    await cancel_mcp(account_id, server)
-    options = _mcp_options(account_id, server, cwd)
-    if options is None:
-        return {"ok": False, "message": f"Server not found: {server}"}
-    try:
-        async with ClaudeSDKClient(options=options) as client:
-            await _ask(client, {"subtype": "mcp_clear_auth", "serverName": server})
-    except Exception as exc:
-        return {"ok": False, "message": str(exc)}
-    return {"ok": True}

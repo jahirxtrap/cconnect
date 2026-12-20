@@ -695,23 +695,38 @@ def delete_memory(scope: str, project_key: str, name: str) -> bool:
 @dataclass(frozen=True)
 class _McpLogins:
     needs_auth: set[str]
-    tokens: dict[str, dict[str, str]]
+    held: set[str]
+
+
+@dataclass(frozen=True, eq=False)
+class RemoteMcp:
+    kind: str
+    url: str
+    headers: dict[str, str]
 
 
 def mcp_kind(cfg: dict) -> str:
     return cfg.get("type") or ("http" if cfg.get("url") else "stdio")
 
 
-def _sign_in_key(cfg: dict) -> str:
-    return json.dumps([mcp_kind(cfg), cfg.get("url"), cfg.get("headers") or {}], sort_keys=True)
-
-
-def _asks_sign_in(cfg: dict) -> bool:
+def remote_mcp(cfg: dict) -> RemoteMcp | None:
     kind = mcp_kind(cfg)
-    headers = {**{str(key): str(value) for key, value in (cfg.get("headers") or {}).items()}, "Accept": _SIGN_IN_ACCEPT[kind]}
+    url = cfg.get("url")
+    headers = {str(key): str(value) for key, value in (cfg.get("headers") or {}).items()}
+    if kind not in _MCP_OAUTH_TYPES or not isinstance(url, str) or PLACEHOLDER_MARK in json.dumps([url, headers]):
+        return None
+    return RemoteMcp(kind, url, headers)
+
+
+def _sign_in_key(remote: RemoteMcp) -> str:
+    return json.dumps([remote.kind, remote.url, remote.headers], sort_keys=True)
+
+
+def _asks_sign_in(remote: RemoteMcp) -> bool:
+    headers = {**remote.headers, "Accept": _SIGN_IN_ACCEPT[remote.kind]}
     try:
         with httpx.Client(timeout=_SIGN_IN_TIMEOUT) as client, client.stream(
-            "GET" if kind == "sse" else "POST", cfg["url"], headers=headers, json=None if kind == "sse" else _SIGN_IN_PING
+            "GET" if remote.kind == "sse" else "POST", remote.url, headers=headers, json=None if remote.kind == "sse" else _SIGN_IN_PING
         ) as answer:
             return answer.status_code == _UNAUTHORIZED
     except httpx.HTTPError:
@@ -719,16 +734,12 @@ def _asks_sign_in(cfg: dict) -> bool:
 
 
 def _signs_in(configs: dict[str, dict]) -> set[str]:
-    remote = {
-        name: cfg
-        for name, cfg in configs.items()
-        if mcp_kind(cfg) in _MCP_OAUTH_TYPES and isinstance(cfg.get("url"), str) and PLACEHOLDER_MARK not in _sign_in_key(cfg)
-    }
-    unknown = {_sign_in_key(cfg): cfg for cfg in remote.values() if _sign_in_key(cfg) not in _sign_in_answers}
+    remote = {name: target for name, cfg in configs.items() if (target := remote_mcp(cfg)) is not None}
+    unknown = {_sign_in_key(target): target for target in remote.values() if _sign_in_key(target) not in _sign_in_answers}
     if unknown:
         with ThreadPoolExecutor(len(unknown)) as pool:
             _sign_in_answers.update(zip(unknown, pool.map(_asks_sign_in, unknown.values())))
-    return {name for name, cfg in remote.items() if _sign_in_answers[_sign_in_key(cfg)]}
+    return {name for name, target in remote.items() if _sign_in_answers[_sign_in_key(target)]}
 
 
 def _mcp_entry(
@@ -736,6 +747,7 @@ def _mcp_entry(
 ) -> dict:
     kind = mcp_kind(cfg)
     detail = cfg.get("url") or " ".join([cfg.get("command", ""), *cfg.get("args", [])]).strip()
+    held = cfg.get("url") in logins.held
     return {
         "name": name,
         "label": label,
@@ -743,10 +755,8 @@ def _mcp_entry(
         "detail": detail or None,
         "enabled": enabled,
         "source": source,
-        "oauth": kind in _MCP_OAUTH_TYPES and (
-            bool(cfg.get("oauth")) or name in logins.needs_auth or any(name in tokens for tokens in logins.tokens.values())
-        ),
-        "signed_in": sorted(account for account, tokens in logins.tokens.items() if tokens.get(name)),
+        "oauth": kind in _MCP_OAUTH_TYPES and (held or bool(cfg.get("oauth")) or name in logins.needs_auth),
+        "signed_in": held,
         "icon": _icon_version(icon),
     }
 
@@ -866,16 +876,14 @@ def declared_mcp(cwd: str | None) -> list[DeclaredMcp]:
     return _declared_mcp(project_folder(cwd))
 
 
-def list_mcp_servers(cwd: str | None = None) -> list[dict]:
+def list_mcp_servers(cwd: str | None, held: set[str]) -> list[dict]:
     folder = project_folder(cwd)
     declared = _declared_mcp(folder)
     disabled = {name: cfg for name, cfg in claude_manage.disabled_mcp_servers().items() if isinstance(cfg, dict)}
-    tokens = {account: accounts.mcp_tokens(account) for account in accounts.known_ids()}
     flagged = set(_read_json(_MCP_AUTH_CACHE))
-    known = flagged | {name for held in tokens.values() for name in held}
     configs = {**disabled, **{server.name: server.config for server in declared if server.source != _MCP_PROJECT_SOURCE}}
-    unknown = {name: cfg for name, cfg in configs.items() if name not in known and not cfg.get("oauth")}
-    logins = _McpLogins(needs_auth=flagged | _signs_in(unknown), tokens=tokens)
+    unknown = {name: cfg for name, cfg in configs.items() if name not in flagged and not cfg.get("oauth")}
+    logins = _McpLogins(needs_auth=flagged | _signs_in(unknown), held=held)
     uris = asset_icons.declared_uris([server.name for server in declared] + list(disabled))
     items = [
         _mcp_entry(
