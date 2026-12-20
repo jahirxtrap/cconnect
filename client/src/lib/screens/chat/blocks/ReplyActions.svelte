@@ -16,6 +16,7 @@
 <script lang="ts">
   import { formatClock } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
+  import CachedIcon from "$lib/ui/CachedIcon.svelte";
   import CopyButton from "$lib/ui/CopyButton.svelte";
   import StopIcon from "$lib/ui/StopIcon.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -51,11 +52,11 @@
         onpointerdown={onArm}
         class={BUTTON_CLASS}
       >
-        <Icon />
+        <CachedIcon icon={Icon} />
       </TooltipIconButton>
     {:else if action === "fork" && onFork}
       <TooltipIconButton label={t("FORK_FROM_HERE")} enabled={forkReady} onclick={onFork} class={BUTTON_CLASS}>
-        <Icon />
+        <CachedIcon icon={Icon} />
       </TooltipIconButton>
     {:else if action === "speak" && onSpeak}
       <TooltipIconButton
@@ -68,7 +69,7 @@
         {#if speaking}
           <StopIcon />
         {:else}
-          <Icon />
+          <CachedIcon icon={Icon} />
         {/if}
       </TooltipIconButton>
     {:else if action === "capture" && onCapture}
@@ -79,11 +80,11 @@
         onpointerdown={onArm}
         class={BUTTON_CLASS}
       >
-        <Icon />
+        <CachedIcon icon={Icon} />
       </TooltipIconButton>
     {:else if action === "share" && onShare}
       <TooltipIconButton label={t("SHARE")} onclick={onShare} class={BUTTON_CLASS}>
-        <Icon />
+        <CachedIcon icon={Icon} />
       </TooltipIconButton>
     {:else if action === "copy"}
       <CopyButton copy={onCopy} class={BUTTON_CLASS} />

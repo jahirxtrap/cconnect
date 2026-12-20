@@ -4,6 +4,7 @@
   import type { Snippet } from "svelte";
   import type { IconSource } from "$lib/ui/icons";
   import { t } from "$lib/i18n/index.svelte";
+  import CachedIcon from "$lib/ui/CachedIcon.svelte";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
   import { START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import { runningTone, WAITING_TURN, type Running } from "../activityLook";
@@ -64,7 +65,7 @@
   {#if leading}
     {@render leading(`${GLYPH} ${colors.icon}`)}
   {:else if IconComponent}
-    <IconComponent class="{GLYPH} {colors.icon}" />
+    <CachedIcon icon={IconComponent} class="{GLYPH} {colors.icon}" />
   {/if}
   {#if summary && summaryTail}
     <span class="flex min-w-0 flex-1 text-block">
@@ -94,10 +95,6 @@
     />
   {/if}
   {#if !labelOnly && expandable}
-    {#if expanded}
-      <ChevronDown class="{GLYPH} text-faint" />
-    {:else}
-      <ChevronRight class="{GLYPH} text-faint" />
-    {/if}
+    <CachedIcon icon={expanded ? ChevronDown : ChevronRight} class="{GLYPH} text-faint" />
   {/if}
 </button>

@@ -3,6 +3,7 @@ import type { ApiRetry } from "$lib/data/apiRetry";
 import { chatListFor, holdChatList } from "$lib/data/chatList.svelte";
 import { formatTokens, joined } from "$lib/data/format";
 import { pendingForks, type PendingFork } from "$lib/data/pendingForks.svelte";
+import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 import {
@@ -825,7 +826,7 @@ export class ChatState {
   }
 
   async #openSocket(opening: number) {
-    await this.refreshServerInfo();
+    await this.refreshServerInfo(true);
     if (opening !== this.#opening) return;
     await this.#consumeInitialSession();
     if (opening !== this.#opening) return;
@@ -2362,11 +2363,12 @@ export class ChatState {
     for (const field of ["media", "model", "effort", "ultracode", "account"] as const) if (field in patch) this.#unsent.add(field);
   }
 
-  async refreshServerInfo() {
+  async refreshServerInfo(reuseKnown = false) {
     const request = ++this.#serverInfoRequest;
-    const capabilities = await this.#capabilities.capabilities(
-      this.accountOverride || this.account,
-    );
+    const account = this.accountOverride || this.account;
+    const known = reuseKnown ? serverSettings.knownFor(this.environment, account) : null;
+    const snapshotRequest = known ? Promise.resolve(known.snapshot) : this.#settings.get();
+    const capabilities = known ? known.capabilities : await this.#capabilities.capabilities(account);
     if (request !== this.#serverInfoRequest) return;
     this.switchingAccount = false;
     if (capabilities) {
@@ -2381,8 +2383,9 @@ export class ChatState {
       const version = await this.#capabilities.versionInfo();
       if (version) backend.rememberScheme(this.environment, version.sharedScheme);
     }
-    const snapshot = await this.#settings.get();
+    const snapshot = await snapshotRequest;
     if (request !== this.#serverInfoRequest) return;
+    if (capabilities && snapshot && !known) serverSettings.remember(this.environment, account, capabilities, snapshot);
     if (snapshot) {
       this.model = servedModel(capabilities ?? this.capabilities, snapshot.model);
       this.effort = snapshot.effort;

@@ -85,6 +85,8 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - Switching to a chat paints the tab, its header and composer first: `MessageList` mounts its rows
   whole after that paint (`rowsShown`, `afterPaint`), never a few at a time, so the scrollbar
   never shrinks while they arrive. Whatever looks a row up by id awaits `rowsReady` first.
+- A chat's refresh before its socket opens reuses the capabilities and settings `serverSettings`
+  remembers for that server and account (`knownFor`); `ready` fetches them fresh, both at once.
 - History pages in on scroll but never across a compaction: past it only **Earlier messages**
   loads (`loadEarlier`), and those messages carry `beforeCompaction`, which drops Fork.
 - `#transcriptOwner` names the session whose transcript `messages` holds. A chat whose history
@@ -177,6 +179,8 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 - Every `Text` is `min-w-0`, as Yoga lays out an Ink row.
 - The band asks for fewer columns instead of wrapping; `needs` stops it oscillating.
 - A site's padding is derived, not measured in an effect.
+- `ModInline` sets the grid's CSS variables only while a mod draws there: on every row they
+  restyled the chat right after it mounted and forced a second layout.
 - One render in flight per site; a change while pending redraws when the reply lands.
 - `ready` calls `rebind()`, not `reset()`. The snapshot that arrives while attaching applies at
   `attached`, and the conversation publishes once its renders are answered (`whenDrawn`).
@@ -362,6 +366,9 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   component whose DOM brings its own links, like pdf.js's annotation layer, declares `OWN_LINKS`.
   Its icons are clones of one set of templates per window (`ui/markdownIcons.ts`), never mounted
   per message.
+- Icons repeated on every row (reply actions, copy, block heads) render through `ui/CachedIcon`:
+  lucide draws each icon once per set of props and the rest reuse its markup. Only lucide output
+  (`svg.lucide-icon`) without function props is reused; anything else renders as it is.
 - `TooltipIconButton` and `TooltipWrap` are plain elements that point the window's one tooltip
   (`ui/windowTips.svelte.ts`, `WindowTip` mounted on first use) at themselves on hover or a long
   press. It closes when that element scrolls, hides, turns disabled or leaves the page.

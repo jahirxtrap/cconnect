@@ -2,6 +2,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import { t } from "$lib/i18n/index.svelte";
+  import CachedIcon from "./CachedIcon.svelte";
   import { CopyFeedback } from "./copyFeedback.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
@@ -26,9 +27,5 @@
 </script>
 
 <TooltipIconButton {label} {tooltip} active={feedback.copied} onclick={run} class={className}>
-  {#if feedback.copied}
-    <Check />
-  {:else}
-    <Copy />
-  {/if}
+  <CachedIcon icon={feedback.copied ? Check : Copy} />
 </TooltipIconButton>

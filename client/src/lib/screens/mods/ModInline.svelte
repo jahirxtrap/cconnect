@@ -71,7 +71,7 @@
 
 <div
   bind:this={host}
-  style={gridStyle(grid)}
+  style={drawing?.tree ? gridStyle(grid) : undefined}
   class="relative min-w-0 {className}"
 >
   <span

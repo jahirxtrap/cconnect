@@ -5,6 +5,11 @@ import { backend, type Profile } from "$lib/services/backend.svelte";
 import { capabilitiesApi, type Capabilities } from "$lib/services/capabilitiesApi";
 import { settingsApi, type SettingsPatch, type SettingsSnapshot } from "$lib/services/settingsApi";
 
+interface KnownServer {
+  capabilities: Capabilities;
+  snapshot: SettingsSnapshot;
+}
+
 class ServerSettings {
   snapshot = $state<SettingsSnapshot | null>(null);
   capabilities = $state<Capabilities | null>(null);
@@ -12,6 +17,7 @@ class ServerSettings {
   #loadedFor = $state<string | null>(null);
   #requested: string | null | undefined = undefined;
   #inflight: Promise<void> = Promise.resolve();
+  #known = new Map<string, KnownServer>();
 
   get ready() {
     return this.snapshot !== null;
@@ -19,6 +25,21 @@ class ServerSettings {
 
   capabilitiesFor(profile: Profile | null): Capabilities | null | undefined {
     return profile && this.#loadedFor === profile.id ? this.capabilities : undefined;
+  }
+
+  remember(profile: Profile, account: string, capabilities: Capabilities, snapshot: SettingsSnapshot) {
+    if (!profile) return;
+    for (const name of new Set([account, capabilities.defaults.account])) this.#known.set(`${profile.id}|${name}`, { capabilities, snapshot });
+  }
+
+  knownFor(profile: Profile | null, account: string): KnownServer | null {
+    if (!profile) return null;
+    const remembered = this.#known.get(`${profile.id}|${account}`);
+    if (remembered) return remembered;
+    const capabilities = this.capabilitiesFor(profile);
+    const snapshot = this.snapshot;
+    if (!capabilities || !snapshot || (account && account !== capabilities.defaults.account)) return null;
+    return { capabilities, snapshot };
   }
 
   async settledCapabilitiesFor(profile: Profile | null): Promise<Capabilities | null | undefined> {
