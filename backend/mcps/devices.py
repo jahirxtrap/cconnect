@@ -83,11 +83,14 @@ SERIAL = {"type": "string", "description": f"The device's serial, from {LIST}; l
 
 DEVICE_LIST = Definition(
     LIST,
-    "The devices of the user's Devices panel: the Android phones, tablets and emulators adb sees from the server and"
-    " the iPhones plugged into it or reached by address, each with its serial, name, system version, how it is"
-    " connected, whether it is ready and which other chat is working with it, then the devices remembered from"
-    " before that are not connected, and the"
+    "The devices of the user's Devices panel, where they watch and drive each screen beside the chat; the same adb"
+    " is on the PATH of your shell for anything else. A device holds the user's own apps and accounts, so touch"
+    " only what the task needs, and never wipe, reset or lock one.\n\n"
+    "It lists the Android phones, tablets and emulators adb sees from the server and the iPhones plugged into it or"
+    " reached by address, each with its serial, name, system version, how it is connected, whether it is ready and"
+    " which other chat is working with it, then the devices remembered from before that are not connected, and the"
     " emulators of the machine's SDK that are not running. Call it first, to know which serial to pass.",
+    guide=True,
 )
 
 DEVICE_SCREENSHOT = Definition(

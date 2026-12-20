@@ -1,4 +1,4 @@
-import { localized, plural } from "$lib/i18n/index.svelte";
+import { localized } from "$lib/i18n/index.svelte";
 import { DAYS_PER_YEAR, MILLIS_PER_MINUTE, MILLIS_PER_SECOND, SECONDS_PER_MINUTE, TIME_SPANS } from "./time";
 import { plainFileName } from "./paths";
 
@@ -70,8 +70,13 @@ export const formatUnit = (value: number, unit: MeasureUnit, decimals = 0): stri
       new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: decimals }),
   ).format(value);
 
+const longUnit = (unit: MeasureUnit) =>
+  localized(`unit-long:${unit}`, (locale) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }));
+
+export const formatLongUnit = (value: number, unit: MeasureUnit): string => longUnit(unit).format(value);
+
 export const unitName = (unit: MeasureUnit, count: number): string =>
-  localized(`unit-name:${unit}`, (locale) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }))
+  longUnit(unit)
     .formatToParts(count)
     .filter((part) => part.type === "unit")
     .map((part) => part.value)
@@ -108,8 +113,8 @@ export const formatDays = (days: number): string => {
   const years = Math.floor(days / DAYS_PER_YEAR);
   const rest = days % DAYS_PER_YEAR;
   const parts: string[] = [];
-  if (years) parts.push(plural("DURATION_YEARS", years));
-  if (rest || !years) parts.push(plural("DURATION_DAYS", rest));
+  if (years) parts.push(formatLongUnit(years, "year"));
+  if (rest || !years) parts.push(formatLongUnit(rest, "day"));
   return parts.join(" ");
 };
 

@@ -145,9 +145,10 @@ def make_tools(context: dict) -> list:
         if subfolder:
             for target in placed:
                 await asyncio.to_thread(temp.enter, target)
-            soonest = min(filter(None, (temp.expiry_of(target) for target in placed)), default=None)
+            expiries = [await asyncio.to_thread(temp.expiry_of, target) for target in placed]
+            soonest = min(filter(None, expiries), default=None)
             if soonest is not None:
-                lasting = f"\nIn the {temp.FOLDER} folder, deleted at {soonest.strftime('%Y-%m-%dT%H:%M:%SZ')} unless the {TEMP_TOOL} tool changes it."
+                lasting = f"\nIn the {temp.FOLDER} folder, deleted at {temp.stamp(soonest)} unless the {TEMP_TOOL} tool changes it."
         return reply(f"Shared. Put these links in your reply, as they are: the user may not see this call.\n{listed}{lasting}")
 
     return [share_files]

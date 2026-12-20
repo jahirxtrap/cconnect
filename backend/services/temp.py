@@ -30,6 +30,10 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def stamp(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def lifetime() -> timedelta:
     return timedelta(days=settings_store.get("temp_days"))
 

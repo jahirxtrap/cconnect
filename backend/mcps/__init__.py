@@ -108,11 +108,11 @@ def _discover(context: dict) -> list[tuple[Any, Any]]:
     return collected
 
 
-def _probe(capabilities: Iterable[str]) -> dict:
+def _probe(capabilities: Iterable[str], cwd: Optional[str] = None) -> dict:
     return {
         "request_compact": lambda *_args: None,
         "reload": lambda *_args: None,
-        "session_info": lambda: {},
+        "session_info": lambda: {"cwd": cwd} if cwd else {},
         "emit": lambda *_args, **_kwargs: None,
         "ask_user": lambda *_args, **_kwargs: None,
         "account": None,
@@ -156,12 +156,12 @@ def tool_specs(capabilities: Iterable[str] = ()) -> list[dict]:
     return [specs[name] for name in sorted(specs)]
 
 
-def tool_guides(capabilities: Iterable[str]) -> list[str]:
+def tool_guides(capabilities: Iterable[str], cwd: Optional[str]) -> list[str]:
     hidden = disabled_tools()
     definitions = _definitions()
     return [
         f"- `{_tool_name(tool)}`: {_tool_opening(tool)}"
-        for _module, tool in _discover(_probe(capabilities))
+        for _module, tool in _discover(_probe(capabilities, cwd))
         if _tool_name(tool) not in hidden and _declared(tool, definitions, "guide")
     ]
 

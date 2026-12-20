@@ -139,8 +139,8 @@ def _blocks_guide(capabilities: list[str]) -> str:
     return guide.replace("{{SINGLE_MEDIA}}", single_media(capabilities))
 
 
-def _tools_guide(capabilities: list[str]) -> str:
-    lines = tool_guides(capabilities)
+def _tools_guide(capabilities: list[str], cwd: Optional[str]) -> str:
+    lines = tool_guides(capabilities, cwd)
     return _prompt_file("TOOLS.md").replace("{{TOOLS}}", "\n".join(lines)) if lines else ""
 
 
@@ -169,10 +169,6 @@ def _browser_guide(capabilities: list[str]) -> str:
         return ""
 
 
-def _devices_guide(capabilities: list[str]) -> str:
-    return _prompt_file("DEVICES.md") if "devices" in capabilities else ""
-
-
 def _prompt_file(name: str) -> str:
     try:
         return (paths.PROMPTS_DIR / name).read_text(encoding="utf-8").strip()
@@ -190,9 +186,8 @@ def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: 
     caps = list(capabilities or ())
     guides = [
         _blocks_guide(caps),
-        _tools_guide(caps) if scope["cconnect"] else "",
+        _tools_guide(caps, cwd) if scope["cconnect"] else "",
         _browser_guide(caps) if scope["cconnect"] else "",
-        _devices_guide(caps) if scope["cconnect"] else "",
         _suggestions_guide(),
     ]
     if not scope["instructions"]:
@@ -254,7 +249,7 @@ def _shared_dir(cwd: Optional[str]) -> Path:
 
 def system_append(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> str:
     """Read on every call so the markdown can be edited without restarting the server."""
-    text = _join(_prompt_file("CCONNECT.md" if scope.get("chat", True) else "TERMINAL.md"), _prompt_file("TEMP.md"))
+    text = _prompt_file("CCONNECT.md" if scope.get("chat", True) else "TERMINAL.md")
     if scope["guides"]:
         for guide in _extra_guides(cwd, capabilities, scope):
             text = _join(text, guide)
@@ -2097,7 +2092,8 @@ async def ask_side_question(
         "something you said or already told them. Never invent files, code, commands, or facts: if you "
         "don't know, say so plainly instead of guessing."
     )
-    shared = system_append(None, [], scope)
+    cwd = str(paths.AI_WORKDIR)
+    shared = system_append(cwd, [], scope)
     if shared:
         system = f"{system}\n\n{shared}"
     prompt = f"<session_context>\n{context}\n</session_context>\n\n{question}" if (context and not resume_id) else question
@@ -2108,7 +2104,7 @@ async def ask_side_question(
     if permission_mode == YOLO_MODE:
         side_env.update(YOLO_ENV)
     options_kwargs: dict[str, Any] = dict(
-        cwd=str(paths.AI_WORKDIR),
+        cwd=cwd,
         permission_mode=cli_permission_mode(permission_mode),
         model=side_model,
         system_prompt=None if resume_id else system,

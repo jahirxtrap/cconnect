@@ -14,7 +14,7 @@
   import Clock from "@lucide/svelte/icons/clock";
   import { Calendar, TimeField } from "bits-ui";
   import { untrack } from "svelte";
-  import { formatDays, formatDuration, joined, unitName } from "$lib/data/format";
+  import { formatLongUnit, joined, unitName } from "$lib/data/format";
   import { Ticker } from "$lib/data/ticker.svelte";
   import {
     capitalized,
@@ -80,9 +80,6 @@
   const unitOptions = $derived(UNITS.map((value) => ({ value, label: unitName(value, amountValid ? parsedAmount : 2) })));
   const zone = $derived(joined(zoneName(target ?? clock.now), zoneOffset(target ?? clock.now)));
 
-  const presetLabel = (preset: { amount: number; unit: TimeUnit }) =>
-    preset.unit === "day" ? formatDays(preset.amount) : formatDuration(preset.amount * UNIT_MILLIS[preset.unit]);
-
   const pick = (preset: { amount: number; unit: TimeUnit }) => {
     amount = String(preset.amount);
     unit = preset.unit;
@@ -114,7 +111,7 @@
       <div class="flex flex-wrap gap-1.5">
         {#each PRESETS as preset (`${preset.amount}${preset.unit}`)}
           <SelectChip
-            label={presetLabel(preset)}
+            label={formatLongUnit(preset.amount, preset.unit)}
             selected={amountValid && parsedAmount === preset.amount && unit === preset.unit}
             onclick={() => pick(preset)}
           />

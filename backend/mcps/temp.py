@@ -1,6 +1,7 @@
 """When the items of the chat's temp shared folder are deleted: listing and changing it."""
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,9 +12,12 @@ TOOL = "temp"
 
 TEMP = Definition(
     TOOL,
-    "See and change when each file or folder in this project's temp shared folder is deleted. "
-    "Without a name it lists every item with its time, in UTC. With a name it sets that item's time, "
-    "either at a moment (at) or a number of minutes from now (in_minutes).",
+    "When each file or folder in the project's temp folder is deleted, in UTC. That folder, {folder}, is for "
+    "what is only worth keeping a while, such as mockups, captures, test renders and scratch files: write them "
+    "there with your usual tools, and keep outside it what the user wants to keep. The user's time zone is "
+    "unknown, so tell them how long something has left, or give its time in UTC, saying so.\n\n"
+    "Without a name it lists every item with its time. With a name it sets that item's time, either at a "
+    "moment (at) or a number of minutes from now (in_minutes).",
     {
         "type": "object",
         "properties": {
@@ -32,11 +36,8 @@ TEMP = Definition(
             },
         },
     },
+    guide=True,
 )
-
-
-def _stamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _when(args: dict) -> datetime:
@@ -54,18 +55,23 @@ def _when(args: dict) -> datetime:
 def make_tools(context: dict) -> list:
     session_info = context.get("session_info")
 
-    @TEMP
-    async def temp_items(args):
+    def folder_now() -> Path:
         cwd = (session_info() or {}).get("cwd") if session_info else None
-        folder = shared.project_dir(sessions.project_key_for(cwd) if cwd else "") / temp.FOLDER
+        return shared.project_dir(sessions.project_key_for(cwd) if cwd else "") / temp.FOLDER
+
+    offered = replace(TEMP, description=TEMP.description.format(folder=folder_now()))
+
+    @offered
+    async def temp_items(args):
+        folder = folder_now()
         name = (args.get("name") or "").strip()
         if not name:
             items = await asyncio.to_thread(temp.track, folder)
             listed = "\n".join(
-                f"{item}: {_stamp(datetime.fromtimestamp(stamp, timezone.utc))}"
-                for item, stamp in sorted(items.items(), key=lambda pair: pair[1])
+                f"{item}: {temp.stamp(datetime.fromtimestamp(expiry, timezone.utc))}"
+                for item, expiry in sorted(items.items(), key=lambda pair: pair[1])
             )
-            return reply(f"{folder}, now {_stamp(temp.now())}:\n{listed or '(empty)'}")
+            return reply(f"{folder}, now {temp.stamp(temp.now())}:\n{listed or '(empty)'}")
         if Path(name).name != name:
             return reply("Name an item directly inside the temp folder.", error=True)
         try:
@@ -73,6 +79,6 @@ def make_tools(context: dict) -> list:
             await asyncio.to_thread(temp.set_expiry, folder / name, moment)
         except ValueError as exc:
             return reply(str(exc), error=True)
-        return reply(f"{name} is deleted at {_stamp(moment)}.")
+        return reply(f"{name} is deleted at {temp.stamp(moment)}.")
 
     return [temp_items]
