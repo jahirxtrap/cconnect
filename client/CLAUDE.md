@@ -82,10 +82,9 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - Which blocks are open is a `BlockExpansion` owned by the chat state (or the quick chat), never a
   prop the list writes into. A head opens and closes through `toggleBlock(id, expansion)`, and
   anything that grows goes through `grow`, which keeps the end pinned when it was there.
-- Switching to a chat mounts only the rows around where it opens, the end or `chat.scrollAnchor`
-  (the top row and its offset), until they fill the viewport, and `MessageList` adds the rest one
-  step per frame on a time budget (`firstShown` / `lastShown`), rows above held by `holdTail`.
-  Whatever looks a row up by id calls `uncover` first.
+- Switching to a chat paints the tab, its header and composer first: `MessageList` mounts its rows
+  whole after that paint (`rowsShown`, `afterPaint`), never a few at a time, so the scrollbar
+  never shrinks while they arrive. Whatever looks a row up by id awaits `rowsReady` first.
 - History pages in on scroll but never across a compaction: past it only **Earlier messages**
   loads (`loadEarlier`), and those messages carry `beforeCompaction`, which drops Fork.
 - `#transcriptOwner` names the session whose transcript `messages` holds. A chat whose history

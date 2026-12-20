@@ -1,6 +1,6 @@
 <script lang="ts">
   import FileSearch from "@lucide/svelte/icons/file-search";
-  import { flushSync, tick, untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { ApiRetry } from "$lib/data/apiRetry";
   import {
     isPending,
@@ -9,7 +9,6 @@
     type ChatMessage,
     type InteractionData,
     type Resume,
-    type ScrollAnchor,
   } from "$lib/data/chatModels";
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
@@ -44,10 +43,6 @@
   import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
   import { provideTimings } from "./blocks/timings";
 
-  const FIRST_ROWS = 10;
-  const ROWS_ABOVE = 4;
-  const MOST_ROWS = 40;
-  const STEP_BUDGET_MS = 10;
   const PLACED_START = "";
   const PLACED_END = "\n";
   const REPLYABLE: ChatMessage["role"][] = ["user", "assistant"];
@@ -84,9 +79,7 @@
     sessionId: string | null;
     expansion: BlockExpansion;
     savedTop: number;
-    savedAnchor?: ScrollAnchor | null;
     onScrollTop: (top: number) => void;
-    onAnchor?: ((anchor: ScrollAnchor) => void) | null;
     component: import("svelte").Snippet<[InteractionData, (grow: () => void, anchor: HTMLElement | null) => void]>;
     bottomInset?: number;
     mods?: ModSurface | null;
@@ -128,9 +121,7 @@
     sessionId,
     expansion,
     savedTop,
-    savedAnchor = null,
     onScrollTop,
-    onAnchor = null,
     component,
     bottomInset = 0,
     mods = null,
@@ -159,38 +150,6 @@
             : "full";
 
   const visible = $derived(messages.filter((item) => modeFor(item.role) !== "off"));
-
-  let firstShown = $state<number | null>(null);
-  let lastShown = $state<number | null>(null);
-  let windowed: string | null | undefined;
-  let restore: ScrollAnchor | null = null;
-  let stepRows = FIRST_ROWS;
-  let scheduled = false;
-  let anchoring = false;
-  let alive = true;
-
-  const from = $derived(firstShown === null ? 0 : Math.max(0, visible.findIndex((item) => item.id === firstShown)));
-  const to = $derived((lastShown === null ? 0 : visible.findIndex((item) => item.id === lastShown) + 1) || visible.length);
-  const shown = $derived(from || to < visible.length ? visible.slice(from, to) : visible);
-
-  const openWindow = () => {
-    const atEnd = follow || (windowed !== undefined && windowed !== sessionId);
-    const anchor = atEnd ? null : savedAnchor;
-    const at = anchor ? visible.findIndex((item) => item.id === anchor.id) : -1;
-    windowed = sessionId;
-    firstShown = null;
-    lastShown = null;
-    restore = null;
-    if (!atEnd && at < 0) return;
-    const start = atEnd ? visible.length - FIRST_ROWS : at - ROWS_ABOVE;
-    const end = atEnd ? visible.length : at + FIRST_ROWS;
-    if (start > 0) firstShown = visible[start].id;
-    if (end < visible.length) lastShown = visible[end - 1].id;
-    restore = anchor;
-  };
-
-  let filled = untrack(() => visible.length > 0);
-  if (filled) untrack(openWindow);
 
   const backgroundIds = $derived(backgroundTasks.map((task) => task.id));
 
@@ -405,7 +364,15 @@
 
   let scroller = $state<ChatScroller | null>(null);
 
-  const rowOf = (item: ChatMessage) => scroller?.find(`[data-mid="${item.id}"]`) ?? null;
+  let rowsShown = $state(false);
+  let showRows = () => {};
+  const rowsReady = new Promise<void>((resolve) => (showRows = resolve));
+  afterPaint(() => {
+    rowsShown = true;
+    showRows();
+  });
+
+  const rowOf =(item: ChatMessage) => scroller?.find(`[data-mid="${item.id}"]`) ?? null;
 
   const bodyOf = (row: HTMLElement) => row.lastElementChild ?? row;
 
@@ -434,89 +401,9 @@
     return { index, row: index < 0 ? null : rowOf(visible[index]) };
   };
 
-  const showAbove = (rows: number) => {
-    const gap = scroller?.tailGap() ?? 0;
-    const next = Math.max(0, from - rows);
-    flushSync(() => (firstShown = next > 0 ? visible[next].id : null));
-    scroller?.holdTail(gap);
-  };
-
-  const showBelow = (rows: number) => {
-    const next = to + rows;
-    flushSync(() => (lastShown = next < visible.length ? visible[next - 1].id : null));
-  };
-
-  const showMore = (rows: number) => (lastShown === null ? showAbove(rows) : showBelow(rows));
-
-  const partial = () => firstShown !== null || lastShown !== null;
-
-  const fill = () => {
-    scheduled = false;
-    if (!alive || !partial()) return;
-    const started = performance.now();
-    showMore(stepRows);
-    const spent = Math.max(1, performance.now() - started);
-    stepRows = Math.min(MOST_ROWS, Math.max(1, Math.round((stepRows * STEP_BUDGET_MS) / spent)));
-  };
-
-  const uncover = async (id: number) => {
-    const index = visible.findIndex((item) => item.id === id);
-    if (index < 0) return;
-    if (index >= to) showBelow(index - to + 1);
-    if (index < from) showAbove(from - index);
-    await tick();
-  };
-
-  $effect.pre(() => {
-    const now = visible.length > 0;
-    if (now && !filled) untrack(openWindow);
-    filled = now;
-  });
-
-  $effect(() => {
-    if (!partial()) return;
-    if (from === 0) firstShown = null;
-    if (to === visible.length) lastShown = null;
-    if (!partial()) return;
-    void tick().then(() => {
-      if (!alive || !partial()) return;
-      if (scroller?.short()) showMore(FIRST_ROWS);
-      else if (!scheduled) {
-        scheduled = true;
-        afterPaint(fill);
-      }
-    });
-  });
-
-  $effect(() => {
-    void shown;
-    const anchor = restore;
-    if (!anchor) return;
-    void tick().then(() => {
-      const row = scroller?.find(`[data-mid="${anchor.id}"]`);
-      if (!row || restore !== anchor) return;
-      restore = null;
-      scroller?.holdRow(row, anchor.offset);
-    });
-  });
-
-  $effect(() => () => (alive = false));
-
-  const scrolled = (top: number) => {
-    onScrollTop(top);
-    if (!onAnchor || follow || anchoring) return;
-    anchoring = true;
-    requestAnimationFrame(() => {
-      anchoring = false;
-      const row = alive ? scroller?.firstInView() : null;
-      const id = row?.getAttribute("data-mid");
-      if (row && id && scroller) onAnchor({ id: Number(id), offset: scroller.rowOffset(row) });
-    });
-  };
-
   export const showBlock = async (target: number, call: string | null = null) => {
+    await rowsReady;
     const id = shownRowOf(target);
-    await uncover(id);
     const run = runOf.get(target);
     expansion.set(run?.anchor === id ? run.id : id, true);
     await tick();
@@ -530,9 +417,8 @@
   };
 
   export const reveal = async (target: number, part: string | null = null) => {
+    await rowsReady;
     const id = shownRowOf(target);
-    const at = visible.findIndex((item) => item.id === id);
-    if (at >= 0) await uncover(visible[turnStart(at)].id);
     await tick();
     const { index, row } = shownRow(id);
     if (!scroller || !row) return;
@@ -612,12 +498,12 @@
   });
 
   $effect(() => {
+    if (!rowsShown) return;
     const top = untrack(() => savedTop);
     const following = untrack(() => follow);
-    const anchored = restore !== null;
     void tick().then(() => {
       if (following) scroller?.scrollToEnd();
-      else if (!anchored) scroller?.holdAt(top);
+      else scroller?.holdAt(top);
     });
   });
 </script>
@@ -691,15 +577,15 @@
   {bottomInset}
   dock
   contentClass={column ? CHAT_COLUMN_CLASS : ""}
-  onScroll={scrolled}
-  onNearTop={firstShown === null ? onLoadOlder : null}
+  onScroll={onScrollTop}
+  onNearTop={onLoadOlder}
 >
+  {#if rowsShown}
     {#if !visible.length && onEarlier}
       <ChatSeparator {onEarlier} loading={earlierLoading} />
     {/if}
     {@render placedAt(PLACED_START)}
-    {#each shown as item, offset (item.id)}
-      {@const index = from + offset}
+    {#each visible as item, index (item.id)}
       {@const run = runOf.get(item.id)}
       {#if !run || !groupHides(run, item.id)}
         {@const dated = newDays.has(item.id)}
@@ -752,7 +638,7 @@
       {@render placedAt(String(item.id))}
     {/each}
     {@render placedAt(PLACED_END)}
-    {#if waiting && lastShown === null}
+    {#if waiting}
       {@const before = visible.at(-1)?.role ?? null}
       <div
         style="padding-top: {rowGap(before, WAITING, gapAbove(before, WAITING), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
@@ -764,7 +650,7 @@
           onToggle={() => void scroller?.grow(() => expansion.set(WAITING, !expansion.isOpen(WAITING)))}
         />
       </div>
-    {:else if status && lastShown === null}
+    {:else if status}
       {@const before = visible.at(-1)?.role ?? null}
       <div
         style="padding-top: {rowGap(before, 'status', gapAbove(before, 'status'), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
@@ -772,6 +658,7 @@
         <StatusProgress kind={status} retry={status === "retrying" ? apiRetry : null} />
       </div>
     {/if}
+  {/if}
 </ChatScroller>
 
 <svelte:document {onselectionchange} />
