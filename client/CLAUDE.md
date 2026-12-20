@@ -363,6 +363,9 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   component whose DOM brings its own links, like pdf.js's annotation layer, declares `OWN_LINKS`.
   Its icons are clones of one set of templates per window (`ui/markdownIcons.ts`), never mounted
   per message.
+- `TooltipIconButton` and `TooltipWrap` are plain elements that point the window's one tooltip
+  (`ui/windowTips.svelte.ts`, `WindowTip` mounted on first use) at themselves on hover or a long
+  press. It closes when that element scrolls, hides, turns disabled or leaves the page.
 - `hasFiles(event)` gates every drag handler, or dragging text raises the file overlay.
 - Every QR the app draws is `ui/QrCode` (`uqr`), and `ui/QrDialog` shows one or several. The
   environment code is written and read in `data/qrPayload.ts`, the same JSON the server command

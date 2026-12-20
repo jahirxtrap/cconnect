@@ -1,16 +1,12 @@
 <script lang="ts">
-  import { Tooltip } from "bits-ui";
   import type { Snippet } from "svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { isTouch } from "$lib/platform";
-  import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import { keyboardNavigation } from "./keyboardNavigation.svelte";
   import { ON_MEDIA_CLASS } from "./mediaFrame";
-  import { TOOLTIP_CLASS } from "./menuSurface";
-  import { TOUCH_TIP_MS } from "./motion";
   import { LONG_PRESS_MS, NEUTRAL_PRESS_CLASS } from "./press";
-  import TouchTip from "./TouchTip.svelte";
+  import { windowTips } from "./windowTips.svelte";
 
   interface Props {
     label: string;
@@ -52,7 +48,6 @@
   const MEDIA_CLASS = `${ON_MEDIA_CLASS} enabled:hover:bg-white/15`;
   const INHERIT_CLASS = `enabled:hover:bg-hover ${NEUTRAL_PRESS_CLASS}`;
   const PRESS_SLOP = 10;
-  const HALF = 2;
 
   const SIZE_CLASS = /(^|\s)(size|w|h)-\S+/;
   const ICON_SIZE_CLASS = /\[&_svg\]:size-/;
@@ -71,11 +66,7 @@
   const hint = $derived(shortcut ? shortcuts.hint(shortcut) : "");
   const keyshortcuts = $derived(shortcut ? shortcuts.aria(shortcut) : undefined);
 
-  let open = $state(false);
-  let touchTip = $state<{ x: number; top: number; bottom: number } | null>(null);
-  let trigger = $state<HTMLElement | null>(null);
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let hideTimer: ReturnType<typeof setTimeout> | null = null;
   let longPressed = false;
 
   let lastX = Number.NaN;
@@ -83,51 +74,39 @@
   let startX = 0;
   let startY = 0;
 
+  const ownNode = (event: Event) => event.currentTarget as HTMLElement;
+
   const onFocus = (event: FocusEvent) => {
-    const target = event.currentTarget as HTMLElement;
-    hide();
+    const target = ownNode(event);
+    windowTips.unpoint(target);
     if (!keyboardNavigation.value) target.blur();
   };
 
-  const hide = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    open = false;
-  };
-
-  const hideTouchTip = () => {
-    if (hideTimer !== null) clearTimeout(hideTimer);
-    hideTimer = null;
-    touchTip = null;
-  };
-
-  const leave = () => {
+  const leave = (event: PointerEvent) => {
     lastX = Number.NaN;
     lastY = Number.NaN;
-    hide();
+    windowTips.unpoint(ownNode(event));
   };
 
   const show = (event: PointerEvent) => {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || !usable) return;
     const moved = event.clientX !== lastX || event.clientY !== lastY;
     lastX = event.clientX;
     lastY = event.clientY;
-    if (moved) open = true;
+    if (moved) windowTips.point(ownNode(event), () => label, () => hint);
   };
 
   const pressStart = (event: TouchEvent) => {
     if (!usable) return;
+    const node = ownNode(event);
     const touch = event.touches[0];
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     startX = touch.clientX;
     startY = touch.clientY;
     longPressed = false;
-    if (timer !== null) clearTimeout(timer);
+    pressEnd();
     timer = setTimeout(() => {
       longPressed = true;
-      touchTip = { x: box.left + box.width / HALF, top: box.top, bottom: box.bottom };
-      if (hideTimer !== null) clearTimeout(hideTimer);
-      hideTimer = setTimeout(hideTouchTip, TOUCH_TIP_MS);
+      windowTips.pin(node, label, true);
     }, LONG_PRESS_MS);
   };
 
@@ -135,7 +114,7 @@
     const touch = event.touches[0];
     if (Math.abs(touch.clientX - startX) <= PRESS_SLOP && Math.abs(touch.clientY - startY) <= PRESS_SLOP) return;
     pressEnd();
-    hideTouchTip();
+    windowTips.unpin(ownNode(event));
   };
 
   const pressEnd = () => {
@@ -150,74 +129,37 @@
       longPressed = false;
       return;
     }
-    hide();
+    windowTips.unpoint(ownNode(event));
     onclick?.(event);
   };
 
+  const touchHandlers = {
+    ontouchstart: pressStart,
+    ontouchmove: pressMove,
+    ontouchend: pressEnd,
+    ontouchcancel: pressEnd,
+    oncontextmenu: (event: MouseEvent) => event.preventDefault(),
+  };
+
+  const pointerHandlers = {
+    onpointermove: show,
+    onpointerleave: leave,
+    onfocus: onFocus,
+    onblur: (event: FocusEvent) => windowTips.unpoint(ownNode(event)),
+  };
+
+  const tipHandlers = $derived(!tooltip ? {} : isTouch ? touchHandlers : pointerHandlers);
 </script>
 
-{#if !tooltip}
-  <button
-    type="button"
-    aria-label={label}
-    aria-keyshortcuts={keyshortcuts}
-    onclick={activate}
-    class={TRIGGER_CLASS}
-    {...rest}
-    disabled={!usable}
-  >
-    {@render children()}
-  </button>
-{:else if isTouch}
-  <button
-    bind:this={trigger}
-    type="button"
-    aria-label={label}
-    aria-keyshortcuts={keyshortcuts}
-    onclick={activate}
-    ontouchstart={pressStart}
-    ontouchmove={pressMove}
-    ontouchend={pressEnd}
-    ontouchcancel={pressEnd}
-    oncontextmenu={(event) => event.preventDefault()}
-    class={TRIGGER_CLASS}
-    {...rest}
-    disabled={!usable}
-  >
-    {@render children()}
-  </button>
-  <TouchTip text={label} anchor={touchTip} within={trigger} onDismiss={hideTouchTip} />
-{:else}
-  <Tooltip.Provider>
-    <Tooltip.Root {open} onOpenChange={(value) => !value && hide()}>
-      <Tooltip.Trigger
-        aria-label={label}
-        aria-keyshortcuts={keyshortcuts}
-        onclick={activate}
-        onpointermove={show}
-        onpointerleave={leave}
-        onfocus={onFocus}
-        onblur={hide}
-        class={TRIGGER_CLASS}
-        {...rest}
-        disabled={!usable}
-      >
-        {@render children()}
-      </Tooltip.Trigger>
-      {#if open}
-        <Tooltip.Portal>
-          <Tooltip.Content
-            sideOffset={4}
-            collisionPadding={layout.menuPadding}
-            class="z-75 flex items-center gap-1.5 {TOOLTIP_CLASS}"
-          >
-            <span>{label}</span>
-            {#if hint}
-              <span class="text-caption text-faint">{hint}</span>
-            {/if}
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      {/if}
-    </Tooltip.Root>
-  </Tooltip.Provider>
-{/if}
+<button
+  type="button"
+  aria-label={label}
+  aria-keyshortcuts={keyshortcuts}
+  onclick={activate}
+  {...tipHandlers}
+  class={TRIGGER_CLASS}
+  {...rest}
+  disabled={!usable}
+>
+  {@render children()}
+</button>
