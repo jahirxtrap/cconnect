@@ -1,11 +1,13 @@
-- Video and Audio, in the model menu, make clips, speech and music with a provider's models, with the length, resolution or voice each one offers, and keep them with the pictures in the project's generations folder
-- Each project's `temp` folder in Shared deletes what lands in it on its own: every item shows when it goes, Change when it's deleted sets a time or a date, Settings for temp picks how long new items last, and Claude keeps its mockups and captures there
-- A notification you tap opens its chat in the Companion while it shows, the system's notifications stay quiet while you use it, and Open CConnect brings up the main window on its tab
-- Keep after closing CConnect, in the Companion settings on Android, leaves the bubble open and notifying after you close the app
-- `/model` in a terminal chat on a provider account lists that provider's models, with a filter when there are many
-- Reduced, in a provider account's Starting context, also runs commands and has CConnect's tools
-- What a mod writes in the chat shows with its name, and a mod's pane can fill the whole window
-- Waiting on a usage limit shows when it resets, Rewind tells how many files it left alone because their backup failed, Capture screen and Crop screen are in the Companion's + menu, Auto-rename uses the model that answered, a new chat stays in the list when the server stops during its first turn, Back no longer brings back the environment you left in Settings, and the buttons under a chat no longer flicker when you switch chats
+- An MCP server that asks for a sign-in takes one for every account: sign in, again or out from its card in the Claude screen and the chats of all your accounts use it
+- Update all, beside + in Plugins and Marketplaces, refreshes every marketplace and updates each plugin with a newer version, and the open chats reload once at the end
+- Quick reply, in Settings → Generation, answers each message you send while Claude works right away, in a line under it, without stopping the task
+- The quick chat asks the chat's own Claude while it runs, so it answers from the whole conversation
+- A message sent before Claude starts answering the previous one replaces it instead of waiting its turn
+- A message from another Claude session in a different permission mode waits in the chat until you allow it instead of expiring
+- Pictures, videos, audio and PDFs from a web address load in the chat, also in the web app
+- A right click on a link or picture in the browser, or a long press on a phone, opens it in a new tab, copies the link or the picture, saves it, saves it as or shares it, and on a picture that is a link Save image and Save link tell them apart
+- What you download in the browser goes to Transfers with its own name, also files a page makes itself and forms that answer with a file (except This device on Android), and the server's comes straight to your device without being kept there
+- The tabs panel on a phone closes as you tap a tab, dialogs open and close faster, Gallery in the attach menu on a phone takes photos and videos together, `!` commands run in the folder Claude's shell is in, a notice over a panel like Notes on a phone shows at the bottom of the screen, Save as on Android keeps the extension when the name is taken, and on Linux the desktop app no longer takes over the `cconnect` command
 
 > [!NOTE]
 > The web version is available at https://app.cconnect.dev/
