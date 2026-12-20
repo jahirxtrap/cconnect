@@ -394,6 +394,9 @@ a visibility setting. `LiveSession.turn_start` is a place in the transcript, not
   rest are **deferred behind tool search**. `eager` loads a tool up front (`_meta`
   `anthropic/alwaysLoad`, through mcp 2's handler API). `guide` puts the first paragraph of the
   description in the system prompt (`TOOLS.md`), which is what makes Claude reach for it.
+- Every tool can be turned off in Settings → Tools (`mcp_disabled`) except one marked
+  `configurable=False`: the `guide` tool only explains formats of features that have their own
+  switch and shows up with them, so it is never listed and `mcp_disabled` ignores it.
 - `ask_component` lives in `mcps/components.py`: every value is a string, an
   `id` means the element carries a value, labels travel as keys, `show_if` also drops the value,
   validation is client-side. `mcps/media.py` is the one table of what renders inline.

@@ -11,6 +11,7 @@ class Definition:
     schema: dict = field(default_factory=dict)
     eager: bool = False
     guide: bool = False
+    configurable: bool = True
     terminal: Optional[Callable[[dict, str, str], Optional[str]]] = None
     files: Optional[Callable[[dict, str, str], list[dict]]] = None
     files_only: bool = False

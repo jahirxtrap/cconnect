@@ -132,15 +132,21 @@ def disabled_tools() -> set[str]:
     from services import settings_store
 
     raw = settings_store.get(SETTING) or ""
-    return {name.strip() for name in raw.split(",") if name.strip()}
+    definitions = _definitions()
+    return {
+        name.strip()
+        for name in raw.split(",")
+        if name.strip() and getattr(definitions.get(name.strip()), "configurable", True)
+    }
 
 
 def tool_specs(capabilities: Iterable[str] = ()) -> list[dict]:
     """Every tool the server can expose to a client with these capabilities."""
     specs: dict[str, dict] = {}
+    definitions = _definitions()
     for module, tool in _discover(_probe([components.CAPABILITY, *capabilities])):
         name = _tool_name(tool)
-        if name and name not in specs:
+        if name and name not in specs and getattr(definitions.get(name), "configurable", True):
             specs[name] = {
                 "name": name,
                 "description": _tool_summary(tool),

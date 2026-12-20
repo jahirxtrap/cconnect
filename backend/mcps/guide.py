@@ -26,6 +26,7 @@ GUIDE = Definition(
         "required": ["topic"],
     },
     guide=True,
+    configurable=False,
 )
 
 
