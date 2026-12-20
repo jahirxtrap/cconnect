@@ -201,6 +201,10 @@ export interface PluginChange extends ActionResult {
   notes: string[];
 }
 
+export interface PluginsUpdated extends PluginChange {
+  plugins: string[];
+}
+
 export interface ActionOutcome extends ActionResult {
   status: number;
 }
@@ -556,6 +560,11 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
 
   async pluginAction(action: string, plugin: string): Promise<PluginChange> {
     return toPluginChange(await client.post<Wire>("/claude/plugins/action", { action, plugin }));
+  },
+
+  async updateAllPlugins(): Promise<PluginsUpdated> {
+    const data = await client.post<Wire>("/claude/plugins/update-all", {});
+    return { ...toPluginChange(data), plugins: Array.isArray(data?.plugins) ? data.plugins : [] };
   },
 
   async reloadPlugins(force: boolean): Promise<number | null> {

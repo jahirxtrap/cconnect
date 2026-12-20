@@ -345,6 +345,10 @@ def marketplace_action(action: str, target: str) -> dict:
     return _run(["plugin", "marketplace", action, target])
 
 
+def update_marketplaces() -> dict:
+    return _run(["plugin", "marketplace", "update"])
+
+
 def set_marketplace_auto_update(name: str, enabled: bool) -> dict:
     known = claude_assets.known_marketplaces()
     if not isinstance(known.get(name), dict):

@@ -194,6 +194,11 @@ async def plugin_action(body: PluginActionBody):
     return api_response(data=await plugin_updates.updates.act(body.action, body.plugin))
 
 
+@router.post("/claude/plugins/update-all")
+async def update_all_plugins():
+    return api_response(data=await plugin_updates.updates.update_all())
+
+
 @router.post("/claude/plugins/reload")
 async def reload_plugins(body: PluginReloadBody):
     return api_response(data=await claude_manage.reload_plugins(body.force))

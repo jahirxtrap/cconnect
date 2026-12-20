@@ -398,6 +398,8 @@
   "UP_TO_DATE": "已是最新版本",
   "UPDATE_CHECK_FAILED": "无法检查",
   "UPDATE_ACTION": "更新",
+  "UPDATE_ALL": "全部更新",
+  "PLUGINS_UP_TO_DATE": "所有插件均为最新",
   "APP_UPDATED_TAP": "已更新。点按即可打开。",
   "UPDATES": "更新",
   "UPDATE_TAG": "有更新",

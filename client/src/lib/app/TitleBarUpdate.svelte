@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Download from "@lucide/svelte/icons/download";
+  import CircleFadingArrowUp from "@lucide/svelte/icons/circle-fading-arrow-up";
   import { appUpdate } from "$lib/data/appUpdate.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import HeaderListMenu from "$lib/screens/chat/HeaderListMenu.svelte";
@@ -23,7 +23,7 @@
     peek={appUpdate.peek.shown}
   >
     {#snippet trigger()}
-      <Download size={16} class="text-accent" />
+      <CircleFadingArrowUp size={16} class="text-accent" />
     {/snippet}
     <div class="flex w-72 flex-col gap-2.5 px-2.5 pt-1 pb-2.5">
       {#if updater.progress !== null}

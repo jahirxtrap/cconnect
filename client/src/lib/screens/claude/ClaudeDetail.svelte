@@ -106,6 +106,7 @@
 
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import CircleFadingArrowUp from "@lucide/svelte/icons/circle-fading-arrow-up";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
@@ -192,6 +193,7 @@
   import SelectField from "$lib/ui/SelectField.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
+  import { floatNotice } from "$lib/ui/floatNotice.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -494,6 +496,17 @@
       if (!result.ok) failed ??= result.message || t("CONNECTION_ERROR");
     }
     if (report && failed) actionError = failed;
+    await reload();
+    updatingMarkets = false;
+  };
+
+  const updateAll = async () => {
+    if (updatingMarkets) return;
+    updatingMarkets = true;
+    const result = await claudeApi.updateAllPlugins();
+    if (result.updates && backend.active) pluginUpdates.adopt(backend.active, result.updates);
+    if (!result.ok) actionError = result.message || t("CONNECTION_ERROR");
+    else if (!result.plugins.length) floatNotice.tell(t("PLUGINS_UP_TO_DATE"));
     await reload();
     updatingMarkets = false;
   };
@@ -986,6 +999,11 @@
   {#snippet headerActions()}
     {#if kind !== "status" && kind !== "mcp"}
       {@render searchAction()}
+    {/if}
+    {#if kind === "plugins" || kind === "marketplaces"}
+      <TooltipIconButton label={t("UPDATE_ALL")} needsServer enabled={!updatingMarkets} onclick={() => void updateAll()}>
+        <CircleFadingArrowUp />
+      </TooltipIconButton>
     {/if}
     {#if kind === "plugins"}
       <TooltipIconButton label={t("INSTALL")} onclick={browse}>

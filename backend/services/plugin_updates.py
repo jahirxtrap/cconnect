@@ -2,7 +2,7 @@
 
 import asyncio
 
-from services import claude_manage
+from services import claude_assets, claude_manage
 
 QUEUED = "queued"
 UPDATING = "updating"
@@ -17,6 +17,9 @@ class Updates:
         self._waiting: list[str] = []
         self._outcomes: dict[str, list[asyncio.Future]] = {}
         self._worker: asyncio.Task | None = None
+        self._batch: set[str] = set()
+        self._batched: list[str] = []
+        self._batch_changed = False
         self.lock = asyncio.Lock()
 
     def snapshot(self) -> dict[str, dict]:
@@ -45,6 +48,18 @@ class Updates:
             self.enqueue(plugin)
         return {plugin: await outcome for plugin, outcome in waits.items()}
 
+    async def update_all(self) -> dict:
+        """Refresh every marketplace, then update each plugin with a newer version; chats reload once."""
+        async with self.lock:
+            refreshed = await asyncio.to_thread(claude_manage.update_marketplaces)
+        plugins = await asyncio.to_thread(claude_assets.list_plugins)
+        offered = [claude_assets.plugin_id(plugin) for plugin in plugins if plugin.get("latest")]
+        fresh = [plugin for plugin in offered if self._states.get(plugin, {}).get("status") not in _PENDING]
+        self._batch.update(fresh)
+        for plugin in fresh:
+            self.enqueue(plugin)
+        return {"ok": bool(refreshed.get("ok")), "message": refreshed.get("message") or "", "plugins": offered, "updates": self.snapshot()}
+
     def forget(self, plugin: str) -> None:
         if self._states.get(plugin, {}).get("status") == FAILED:
             del self._states[plugin]
@@ -60,22 +75,41 @@ class Updates:
         async with self.lock:
             return await asyncio.to_thread(claude_manage.marketplace_action, action, target)
 
+    async def _close_batch(self) -> None:
+        held = (await claude_manage.reload_plugins(False))["held"] if self._batch_changed else 0
+        finished = [{"plugin": plugin, "held": held > 0} for plugin in self._batched]
+        self._batched = []
+        self._batch_changed = False
+        self._announce(finished)
+
     async def _drain(self) -> None:
         while self._waiting:
             plugin = self._waiting.pop(0)
+            batched = plugin in self._batch
             self._states[plugin] = {"status": UPDATING, "message": ""}
             self._announce()
             async with self.lock:
                 result = await asyncio.to_thread(claude_manage.plugin_action, UPDATE, plugin)
-            result = await claude_manage.after_plugin_action(UPDATE, plugin, result)
+            if batched:
+                self._batch_changed |= bool(result.get("ok") and result.get("changed", True))
+            else:
+                result = await claude_manage.after_plugin_action(UPDATE, plugin, result)
             for outcome in self._outcomes.pop(plugin, []):
                 outcome.set_result(result)
             if result.get("ok"):
                 del self._states[plugin]
-                self._announce([{"plugin": plugin, "held": bool(result.get("held"))}])
             else:
                 self._states[plugin] = {"status": FAILED, "message": result.get("message") or ""}
+            if not batched:
+                self._announce([{"plugin": plugin, "held": bool(result.get("held"))}] if result.get("ok") else None)
+                continue
+            self._batch.discard(plugin)
+            if result.get("ok"):
+                self._batched.append(plugin)
+            if self._batch:
                 self._announce()
+            else:
+                await self._close_batch()
 
 
 updates = Updates()

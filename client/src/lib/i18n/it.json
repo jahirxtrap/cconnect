@@ -398,6 +398,8 @@
   "UP_TO_DATE": "Hai l'ultima versione",
   "UPDATE_CHECK_FAILED": "Impossibile controllare",
   "UPDATE_ACTION": "Aggiorna",
+  "UPDATE_ALL": "Aggiorna tutto",
+  "PLUGINS_UP_TO_DATE": "Tutti i plugin sono aggiornati",
   "APP_UPDATED_TAP": "Aggiornata. Tocca per aprire.",
   "UPDATES": "Aggiornamenti",
   "UPDATE_TAG": "Aggiornamento",

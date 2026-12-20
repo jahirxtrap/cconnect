@@ -410,6 +410,8 @@
   "UP_TO_DATE": "У вас последняя версия",
   "UPDATE_CHECK_FAILED": "Не удалось проверить",
   "UPDATE_ACTION": "Обновить",
+  "UPDATE_ALL": "Обновить всё",
+  "PLUGINS_UP_TO_DATE": "Все плагины обновлены",
   "APP_UPDATED_TAP": "Обновлено. Нажмите, чтобы открыть.",
   "UPDATES": "Обновления",
   "UPDATE_TAG": "Обновление",
