@@ -5,6 +5,7 @@ package com.jahirtrap.cconnect
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
@@ -32,7 +33,9 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 
-private const val ACTION_PLAY = "play"
+internal const val ACTION_PLAY = "play"
+internal const val ACTION_REVEAL = "reveal"
+internal const val REVEAL_EXTRA = "cconnect.media.reveal"
 private const val ACTION_PAUSE = "pause"
 private const val ACTION_SEEK = "seek"
 private const val ACTION_STOP = "stop"
@@ -161,6 +164,8 @@ object NowPlaying {
     controller?.let(MediaController::releaseFuture)
     controller = null
   }
+
+  fun reveal() = player.send(ACTION_REVEAL)
 }
 
 private class StepCommands(private val onStep: (String) -> Unit) : MediaSession.Callback {
@@ -195,11 +200,14 @@ class MediaService : MediaSessionService() {
     session = MediaSession.Builder(this, NowPlaying.player)
       .setId(SESSION_ID)
       .setCallback(StepCommands { NowPlaying.player.send(it) })
-      .apply {
-        packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
-          setSessionActivity(PendingIntent.getActivity(this@MediaService, 0, launch, PendingIntent.FLAG_IMMUTABLE))
-        }
-      }
+      .setSessionActivity(
+        PendingIntent.getActivity(
+          this,
+          0,
+          Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(REVEAL_EXTRA, true),
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ),
+      )
       .build()
     NowPlaying.player.addListener(follow)
     showSteps()

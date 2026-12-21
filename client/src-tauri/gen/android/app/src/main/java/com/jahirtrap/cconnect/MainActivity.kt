@@ -158,7 +158,10 @@ open class MainActivity : TauriActivity() {
     askNotifications()
     installer.prune()
     val relaunched = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-    if (savedInstanceState == null && !relaunched) takeShare(intent)
+    if (savedInstanceState == null && !relaunched) {
+      takeShare(intent)
+      takeReveal(intent)
+    }
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -166,8 +169,15 @@ open class MainActivity : TauriActivity() {
     setIntent(intent)
     link.tapped(intent)
     takeReturn(intent)
+    takeReveal(intent)
     takeShare(intent)
     deliverShare()
+  }
+
+  private fun takeReveal(intent: Intent) {
+    if (!intent.getBooleanExtra(REVEAL_EXTRA, false)) return
+    intent.removeExtra(REVEAL_EXTRA)
+    NowPlaying.reveal()
   }
 
   private fun dropWebViewExperiments() {
@@ -261,6 +271,7 @@ open class MainActivity : TauriActivity() {
       runOnUiThread {
         val view = content ?: return@runOnUiThread
         NowPlaying.show(applicationContext, view, playing) { event ->
+          if (bubble && event.optString("action") == ACTION_REVEAL) Bubble.expand(this@MainActivity)
           view.evaluateJavascript("window.__cconnectMedia && window.__cconnectMedia($event)", null)
         }
       }

@@ -332,6 +332,16 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   for the cover only when that file info says there is one.
 - **Information**, first in the preview's menu (`FileInfoDialog`, rows in `fileInfoSections.ts`), reads `/shared-info` or
   `/projects/<key>/info` when the server offers `file_info`.
+- The system's media controls go through `platform/nowPlaying.ts`: the player that started playing last owns them
+  (`report`, `release` with a short grace), and their actions come back to its controls. Android shows a Media3
+  notification (`Media.kt`, `window.AndroidMedia`); everywhere else it is `navigator.mediaSession`, which WebView2 and
+  WebKitGTK already publish to the system, so the desktop has no native code (a native session in Windows showed a
+  second entry). Windows names that entry "Unknown app", after `msedgewebview2.exe`; the app cannot set it.
+- Tapping the Android notification calls the owner's `reveal`, which the player's container gives it
+  (`provideMediaSource`): a chat shows itself through `notifier.activate`, a pane uncovers the chat screen
+  (`uncoverChatScreen`), a preview overlay is already on top, and a browser tab comes back through `browser-reveal`.
+- A browser tab reports its media through `page.js` only on Android (`reportsMedia`), which keeps a playing tab
+  visible so it is not paused; on the desktop the engine publishes it itself.
 
 ## Install links (`data/installRequest.ts`, `screens/install/`)
 

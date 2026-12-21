@@ -41,6 +41,7 @@
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import CaptureDialog from "$lib/screens/chat/CaptureDialog.svelte";
   import ChatScreen from "$lib/screens/chat/ChatScreen.svelte";
+  import { uncoverChatScreen } from "$lib/screens/chat/drawer.svelte";
   import { panes } from "$lib/screens/chat/panes.svelte";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
   import InstallDialog from "$lib/screens/install/InstallDialog.svelte";
@@ -74,6 +75,7 @@
     listenOpenedLinks((link) => installOffers.offerLink(link));
     notifier.start(
       (chat) => {
+        uncoverChatScreen();
         const agentTab = chat.agent ? agentTabs.tabOf(chat) : null;
         if (agentTab) {
           agentTabs.select(agentTab.pane, agentTab.id);
@@ -82,7 +84,10 @@
           panes.reveal(chat.tabId);
         }
       },
-      (session, environmentId) => panes.revealSession(session, environmentId),
+      (session, environmentId) => {
+        uncoverChatScreen();
+        panes.revealSession(session, environmentId);
+      },
     );
     void companion.returns((tabId) => panes.reveal(tabId));
     $effect(() => publishNotificationTitles());

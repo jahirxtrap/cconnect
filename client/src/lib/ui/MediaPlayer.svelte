@@ -14,7 +14,7 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
-  import { nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
+  import { mediaSource, nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
   import { mediaDuration } from "$lib/services/mediaDuration";
   import { imageSrc, servedSrc } from "$lib/services/mediaSource";
   import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
@@ -215,6 +215,7 @@
   const settle = () => (waiting = false);
 
   const owner = {};
+  const source = mediaSource();
   const artwork = $derived(video ? videoStillOf(url) : audioCoverOf(url));
   const controls: NowPlayingControls = {
     play,
@@ -224,6 +225,7 @@
     previous: () => onprevious?.(),
     next: () => onnext?.(),
     stop: () => media?.pause(),
+    reveal: () => source?.(),
   };
 
   const report = () =>

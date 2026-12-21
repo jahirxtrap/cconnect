@@ -23,8 +23,10 @@
   import { t } from "$lib/i18n/index.svelte";
   import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
+  import { provideMediaSource } from "$lib/platform/nowPlaying";
   import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
+  import { notifier } from "$lib/services/notifier.svelte";
   import { provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
   import { systemApi } from "$lib/services/systemApi";
@@ -125,6 +127,7 @@
 
   provideServer(() => chat.environment);
   provideSharedFolder(() => chat.workingProject ?? "");
+  provideMediaSource(() => notifier.activate(chat));
 
   let confirmCommand = $state<CommandOption | null>(null);
   let rewindOpen = $state(false);

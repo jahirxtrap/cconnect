@@ -70,9 +70,9 @@ private const val SHIELD_EVENT = "browser-shield"
 private const val PULL_EVENT = "browser-pull"
 private const val HOLD_EVENT = "browser-hold"
 private const val DOWNLOAD_EVENT = "browser-download"
+private const val REVEAL_EVENT = "browser-reveal"
 private const val GENERIC_TYPE = "application/octet-stream"
 private const val BLOB_CHANNEL = "cconnectBlob"
-private const val MEDIA_PLAY = "play"
 private const val BLOB_WAIT_SECONDS = 30L
 private const val ANSWER_SECONDS = 10L
 private const val PNG_QUALITY = 100
@@ -643,7 +643,11 @@ class Browser(
     tab.view.follow()
     NowPlaying.show(activity.applicationContext, tab, playing) { event ->
       val action = event.optString("action")
-      if (action == MEDIA_PLAY) tab.view.follow(wake = true)
+      if (action == ACTION_REVEAL) {
+        emit(REVEAL_EVENT, JSONObject().put("id", tab.id))
+        return@show
+      }
+      if (action == ACTION_PLAY) tab.view.follow(wake = true)
       tab.view.evaluateJavascript("window.__cconnect && window.__cconnect.media(${JSONObject.quote(action)}, ${event.optDouble("seconds", 0.0)})", null)
     }
   }

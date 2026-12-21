@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { navigation } from "$lib/app/navigation.svelte";
 import { dataUrlBlob, decodeBase64 } from "$lib/data/base64";
 import { datedName } from "$lib/data/format";
 import { downloadName } from "$lib/data/paths";
@@ -10,6 +11,8 @@ import { windowStore } from "$lib/platform/storage";
 import { backend } from "$lib/services/backend.svelte";
 import { saveFileToDownloads, savePageFile, saveWebFile } from "$lib/services/sharedFiles";
 import type { PageHold } from "$lib/services/browserSocket";
+import { uncoverChatScreen } from "$lib/screens/chat/drawer.svelte";
+import { panes } from "$lib/screens/chat/panes.svelte";
 import { zoomStep } from "$lib/ui/zoomLevels";
 import { hostOf, setZoomOf, zoomOf } from "./browserZoom";
 import { browserCall, browserListen, deviceBrowsing } from "./deviceEngine";
@@ -211,6 +214,7 @@ class DeviceBrowser {
   blocked = $state<Record<string, number>>({});
   shield = $state<ShieldState>({ ready: false, updated: null });
   held = $state<DeviceHold | null>(null);
+  revealing = $state(false);
   readonly active = $derived(this.tabs.find((tab) => tab.id === this.activeId) ?? null);
   onPicked: ((url: string, pick: ElementPick) => void) | null = null;
   onKey: ((keys: string) => void) | null = null;
@@ -265,6 +269,7 @@ class DeviceBrowser {
     browserListen<{ id: string; step: number }>("browser-zoom", (wheel) => {
       if (wheel.id === this.activeId) this.zoomBy(wheel.step);
     });
+    browserListen<{ id: string }>("browser-reveal", (tab) => this.reveal(tab.id));
     this.#guarded = this.guard();
   }
 
@@ -526,6 +531,14 @@ class DeviceBrowser {
     this.activeId = id;
     this.#persist();
     this.#present();
+  }
+
+  reveal(id: string) {
+    this.switchTab(id);
+    this.revealing = true;
+    if (navigation.route === "/browser") return;
+    uncoverChatScreen();
+    panes.show("browser");
   }
 
   closeTab(id: string) {

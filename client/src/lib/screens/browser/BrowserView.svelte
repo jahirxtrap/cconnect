@@ -481,6 +481,14 @@
   });
 
   $effect(() => {
+    if (!deviceBrowser.revealing) return;
+    untrack(() => {
+      deviceBrowser.revealing = false;
+      setSide("device");
+    });
+  });
+
+  $effect(() => {
     if (!link || !connected || serverBrowser.pending === null) return;
     untrack(() => {
       const url = serverBrowser.take();

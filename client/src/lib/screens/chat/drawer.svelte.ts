@@ -7,3 +7,8 @@ class Drawer {
 }
 
 export const drawer = new Drawer();
+
+export const uncoverChatScreen = () => {
+  navigation.navigate("/");
+  drawer.open = false;
+};

@@ -1,3 +1,4 @@
+import { getContext, setContext } from "svelte";
 import { blobBase64 } from "$lib/data/base64";
 import { sizedImage } from "$lib/services/imageSize";
 import { fetchFile } from "$lib/services/mediaSource";
@@ -14,7 +15,7 @@ export interface NowPlayingTrack {
   next: boolean;
 }
 
-export type NowPlayingAction = "play" | "pause" | "seek" | "skip" | "previous" | "next" | "stop";
+export type NowPlayingAction = "play" | "pause" | "seek" | "skip" | "previous" | "next" | "stop" | "reveal";
 
 export interface NowPlayingControls {
   play: () => void;
@@ -24,7 +25,14 @@ export interface NowPlayingControls {
   previous: () => void;
   next: () => void;
   stop: () => void;
+  reveal: () => void;
 }
+
+const MEDIA_SOURCE = Symbol("media-source");
+
+export const provideMediaSource = (reveal: () => void) => setContext(MEDIA_SOURCE, reveal);
+
+export const mediaSource = (): (() => void) | null => getContext<(() => void) | undefined>(MEDIA_SOURCE) ?? null;
 
 interface NowPlayingEvent {
   action: NowPlayingAction;
