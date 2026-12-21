@@ -8,7 +8,7 @@ import logging
 import time
 from datetime import datetime, timezone
 
-import httpx
+import httpx2
 
 from core.cli_manager import bundled_version
 from services import accounts
@@ -59,7 +59,7 @@ def _expired(account: str | None) -> bool:
     return isinstance(expires, (int, float)) and expires / 1000 <= time.time()
 
 
-def _limited(response: httpx.Response) -> dict:
+def _limited(response: httpx2.Response) -> dict:
     try:
         wait = float(response.headers.get("retry-after", ""))
     except ValueError:
@@ -71,19 +71,19 @@ def _limited(response: httpx.Response) -> dict:
     }
 
 
-async def _get(client: httpx.AsyncClient, url: str, headers: dict) -> dict:
+async def _get(client: httpx2.AsyncClient, url: str, headers: dict) -> dict:
     try:
         resp = await client.get(url, headers=headers)
         resp.raise_for_status()
         return resp.json()
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         code = exc.response.status_code
         if code in _REJECTED:
             return {"error": f"Couldn't fetch usage: {code} (sign in to the CLI again)", "reason": _UNAUTHORIZED}
         if code == _LIMITED:
             return _limited(exc.response)
         return {"error": f"Couldn't fetch usage: {code}", "reason": _UNAVAILABLE}
-    except (httpx.HTTPError, json.JSONDecodeError) as exc:
+    except (httpx2.HTTPError, json.JSONDecodeError) as exc:
         logger.debug(f"usage fetch failed: {type(exc).__name__}: {exc}")
         return {"error": f"Couldn't fetch usage: {type(exc).__name__}", "reason": _UNAVAILABLE}
 
@@ -102,7 +102,7 @@ async def _fetch(account: str | None, language: str | None) -> tuple[dict, str |
         "User-Agent": f"claude-code/{bundled_version() or '2.0.0'}",
         **({"Accept-Language": language} if language else {}),
     }
-    async with httpx.AsyncClient(timeout=8.0) as client:
+    async with httpx2.AsyncClient(timeout=8.0) as client:
         usage, profile = await asyncio.gather(_get(client, _USAGE_URL, headers), _get(client, _PROFILE_URL, headers))
     plan = (profile.get("organization") or {}).get("plan_display_name") if "error" not in profile else None
     return usage, plan if isinstance(plan, str) and plan.strip() else accounts.plan_name(account)

@@ -4,7 +4,7 @@ import platform
 import shutil
 from typing import NamedTuple, Optional
 
-import httpx
+import httpx2
 
 REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
 TIMEOUT = 30.0
@@ -43,10 +43,10 @@ def node_tools() -> Optional[tuple[str, str]]:
 
 def catalog() -> list[dict]:
     try:
-        answer = httpx.get(REGISTRY_URL, timeout=TIMEOUT, follow_redirects=True)
+        answer = httpx2.get(REGISTRY_URL, timeout=TIMEOUT, follow_redirects=True)
         answer.raise_for_status()
         agents = answer.json().get("agents")
-    except (httpx.HTTPError, ValueError, AttributeError) as exc:
+    except (httpx2.HTTPError, ValueError, AttributeError) as exc:
         raise RegistryError(str(exc) or type(exc).__name__) from None
     if not isinstance(agents, list):
         return []
@@ -77,8 +77,8 @@ def icon(item: dict) -> Optional[bytes]:
     if not isinstance(url, str) or not url:
         return None
     try:
-        answer = httpx.get(url, timeout=TIMEOUT, follow_redirects=True)
+        answer = httpx2.get(url, timeout=TIMEOUT, follow_redirects=True)
         answer.raise_for_status()
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         return None
     return answer.content

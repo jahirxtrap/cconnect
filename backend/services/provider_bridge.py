@@ -10,7 +10,7 @@ import secrets
 from typing import Any, AsyncIterator, Optional
 
 import anyio
-import httpx
+import httpx2
 import orjson
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import Response, StreamingResponse
@@ -22,8 +22,8 @@ from services import accounts, cli_info, openai_replies, openai_requests, provid
 PATH = "/api/provider"
 
 _MESSAGES = "/v1/messages"
-_TIMEOUT = httpx.Timeout(15.0, read=600.0, write=120.0, pool=None)
-_LIMITS = httpx.Limits(max_connections=None, max_keepalive_connections=20, keepalive_expiry=120.0)
+_TIMEOUT = httpx2.Timeout(15.0, read=600.0, write=120.0, pool=None)
+_LIMITS = httpx2.Limits(max_connections=None, max_keepalive_connections=20, keepalive_expiry=120.0)
 _PING_SECONDS = 10.0
 _FORWARDED = (b"x-forwarded-for", b"x-forwarded-host", b"forwarded")
 _BYTES_PER_TOKEN = 4
@@ -52,7 +52,7 @@ _SPLIT = re.compile(r"(\d[\d,]*)\s*(?:tokens\s*)?(?:in|from|of)\s+(?:the\s+)?(?:
 _NUMBER = re.compile(r"\d[\d,]{3,}")
 
 _doors: dict[str, str] = {}
-_client: Optional[asyncio.Future[httpx.AsyncClient]] = None
+_client: Optional[asyncio.Future[httpx2.AsyncClient]] = None
 
 
 class Failure(Exception):
@@ -98,11 +98,11 @@ def _is_local(scope: Scope) -> bool:
     return local and not any(name in _FORWARDED for name, _value in scope.get("headers") or [])
 
 
-def _http() -> asyncio.Future[httpx.AsyncClient]:
+def _http() -> asyncio.Future[httpx2.AsyncClient]:
     """The one client of every provider, made off the event loop."""
     global _client
     if _client is None:
-        _client = asyncio.ensure_future(asyncio.to_thread(httpx.AsyncClient, timeout=_TIMEOUT, limits=_LIMITS))
+        _client = asyncio.ensure_future(asyncio.to_thread(httpx2.AsyncClient, timeout=_TIMEOUT, limits=_LIMITS))
     return _client
 
 
@@ -165,7 +165,7 @@ async def _unless_gone(request: Request, work: Any) -> Any:
         await asyncio.gather(task, gone, return_exceptions=True)
 
 
-async def _events(response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
+async def _events(response: httpx2.Response) -> AsyncIterator[dict[str, Any]]:
     """The JSON events of a stream, or the one answer of a provider that does not stream."""
     if "json" in response.headers.get("content-type", ""):
         yield orjson.loads(await response.aread())
@@ -211,7 +211,7 @@ class _Exchange:
         self.size = len(content)
         return content
 
-    async def open(self) -> httpx.Response:
+    async def open(self) -> httpx2.Response:
         """The provider's reply, asked again without what it refuses and then in the other OpenAI format."""
         refused, first = self.known, None
         headers = {
@@ -229,7 +229,7 @@ class _Exchange:
             url = providers.endpoint(self.provider["base_url"], providers.PATHS[self.origin.api_format])
             try:
                 response = await client.send(client.build_request("POST", url, content=content, headers=headers), stream=True)
-            except httpx.HTTPError as exc:
+            except httpx2.HTTPError as exc:
                 raise Failure(529, f"The provider could not be reached: {type(exc).__name__}") from exc
             if response.is_success:
                 if refused != self.known:
@@ -245,11 +245,11 @@ class _Exchange:
                 raise first or failure
             first, refused = failure, refused | {self.origin.api_format}
 
-    async def _refusal(self, response: httpx.Response) -> tuple[Failure, set[str]]:
+    async def _refusal(self, response: httpx2.Response) -> tuple[Failure, set[str]]:
         """The error of a failed reply, and the optional things of the request it complains about."""
         try:
             text = (await response.aread()).decode("utf-8", "replace")
-        except httpx.HTTPError:
+        except httpx2.HTTPError:
             text = ""
         finally:
             await response.aclose()
@@ -262,7 +262,7 @@ class _Exchange:
         asked = response.status_code in (400, 415, 422) and not _is_full(failure) and self.sent
         return failure, openai_requests.refusals(self.sent.payload, param, message) if asked else set()
 
-    async def stream(self, response: httpx.Response) -> AsyncIterator[dict[str, Any]]:
+    async def stream(self, response: httpx2.Response) -> AsyncIterator[dict[str, Any]]:
         """The reply as Anthropic's events, with a ping while the provider is silent."""
         assert self.sent is not None
         writer = openai_replies.Writer(self.origin, self.sent.names, self.sent.call_ids)
@@ -291,7 +291,7 @@ class _Exchange:
         except openai_replies.ProviderFailure as exc:
             status = exc.error.get("code") if isinstance(exc.error, dict) else None
             yield _failure(status if isinstance(status, int) and status >= 400 else 500, exc.error, self.output, self.secret).body
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             yield Failure(529, f"The provider's reply was cut short: {type(exc).__name__}").body
         finally:
             with anyio.CancelScope(shield=True):

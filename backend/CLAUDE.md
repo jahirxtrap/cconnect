@@ -3,8 +3,10 @@
 FastAPI server between the CConnect apps and Claude Code, ACP agents and the machine, on the
 user's PC, VPS or phone. It drives the CLI through `claude-agent-sdk` on the **subscription**:
 `core/sdk.ensure_subscription_auth()` drops `ANTHROPIC_API_KEY`, which would otherwise win and bill
-API credits. The SDK import is deferred inside `claude_runtime` because the SDK upgrades itself on
-startup (`sdk_auto_update`).
+API credits. With `sdk_auto_update` the SDK upgrades itself once the server is up, after the first
+read of the CLI's info (`cli_info.refresh`), so a bundled CLI is never replaced while it runs; the new
+version loads at the next start, and stopping waits for the install to end (`update_settled`).
+Neither holds the port: a request that needs the CLI's info waits on that same first read.
 
 ```
 [app] ──WS  /api/chat/ws──> chat router ──> live_sessions ──> claude_runtime ──> SDK query()
@@ -15,7 +17,9 @@ startup (`sdk_auto_update`).
 
 ## Layout
 
-- `core/app.py` — the app (`core.app:app`): router auto-discovery, gzip, catch-all 404.
+- `core/app.py` — the app (`core.app:app`): router auto-discovery, compression, catch-all 404.
+  `middleware/compression` answers in zstd, or in gzip to a client that does not take zstd, by
+  `Accept-Encoding`; it builds on Starlette's `IdentityResponder`, so ranges, media and streams behave alike.
 - `core/cli.py` — the `cconnect` command and the supervisor that runs uvicorn as a child.
   `run.py` is the checkout's entry. Always **one worker**: every registry lives in memory. With
   `CCONNECT_LIFELINE=1` the server stops when its stdin pipe closes, so it never outlives the

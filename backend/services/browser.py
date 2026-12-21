@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote, unquote_to_bytes
 
-import httpx
+import httpx2
 from loguru import logger
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
@@ -275,10 +275,10 @@ def _watch_stderr(stream: Any, loop: asyncio.AbstractEventLoop, announced: async
 
 async def _endpoint(port: int) -> Optional[str]:
     try:
-        async with httpx.AsyncClient(timeout=_DEBUG_TIMEOUT, trust_env=False) as client:
+        async with httpx2.AsyncClient(timeout=_DEBUG_TIMEOUT, trust_env=False) as client:
             response = await client.get(f"http://127.0.0.1:{port}/json/version")
         return response.raise_for_status().json().get("webSocketDebuggerUrl")
-    except (httpx.HTTPError, ValueError):
+    except (httpx2.HTTPError, ValueError):
         return None
 
 
@@ -316,14 +316,14 @@ def _fetch_icon(url: str, agent: str) -> str:
         return ""
     body = b""
     try:
-        with httpx.stream("GET", url, headers={"User-Agent": agent} if agent else {}, timeout=_ICON_TIMEOUT, follow_redirects=True) as response:
+        with httpx2.stream("GET", url, headers={"User-Agent": agent} if agent else {}, timeout=_ICON_TIMEOUT, follow_redirects=True) as response:
             response.raise_for_status()
             kind = response.headers.get("content-type", "").partition(";")[0].strip().lower()
             for chunk in response.iter_bytes():
                 body += chunk
                 if len(body) > _ICON_BYTES:
                     break
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError):
         return ""
     if not kind.startswith("image/"):
         kind = mimetypes.guess_type(url.split("?", 1)[0])[0] or ""

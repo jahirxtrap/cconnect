@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import unquote_to_bytes, urlparse
 
-import httpx
+import httpx2
 
 from core.db import Session
 from core.models import McpCatalog
@@ -66,14 +66,14 @@ def fetched(uri: str) -> Optional[bytes]:
         return None
     data = bytearray()
     try:
-        with httpx.stream("GET", uri, timeout=FETCH_TIMEOUT, follow_redirects=False) as response:
-            if response.status_code != httpx.codes.OK:
+        with httpx2.stream("GET", uri, timeout=FETCH_TIMEOUT, follow_redirects=False) as response:
+            if response.status_code != httpx2.codes.OK:
                 return None
             for chunk in response.iter_bytes():
                 data += chunk
                 if len(data) > MAX_BYTES:
                     return None
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         return None
     return bytes(data)
 

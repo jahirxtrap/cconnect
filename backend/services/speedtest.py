@@ -9,7 +9,7 @@ import statistics
 import time
 from typing import AsyncIterator, Awaitable, Callable, Optional
 
-import httpx
+import httpx2
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
@@ -17,7 +17,7 @@ from core.release import VERSION
 
 ENDPOINT = "https://speed.cloudflare.com"
 _HEADERS = {"Referer": f"{ENDPOINT}/"}
-_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
+_TIMEOUT = httpx2.Timeout(20.0, connect=10.0)
 _LATENCY_SAMPLES = 12
 _STREAMS = 6
 _PHASE_SECONDS = 10.0
@@ -42,19 +42,19 @@ _NDT7_FIRST_MESSAGE = 1 << 13
 _NDT7_LARGEST_MESSAGE = 1 << 20
 _NDT7_SCALE = 16
 
-Transfer = Callable[[httpx.AsyncClient, list[int], float], Awaitable[None]]
-_FAILURES = (httpx.HTTPError, WebSocketException, OSError, asyncio.TimeoutError, ValueError, KeyError, IndexError)
+Transfer = Callable[[httpx2.AsyncClient, list[int], float], Awaitable[None]]
+_FAILURES = (httpx2.HTTPError, WebSocketException, OSError, asyncio.TimeoutError, ValueError, KeyError, IndexError)
 
 
-async def _meta(client: httpx.AsyncClient) -> dict:
+async def _meta(client: httpx2.AsyncClient) -> dict:
     try:
         response = await client.get(f"{ENDPOINT}/meta")
         return response.json() if response.is_success else {}
-    except (httpx.HTTPError, ValueError):
+    except (httpx2.HTTPError, ValueError):
         return {}
 
 
-async def _round_trip(client: httpx.AsyncClient) -> float:
+async def _round_trip(client: httpx2.AsyncClient) -> float:
     """The request's time minus what the server reports spending on it, which leaves the network's round trip."""
     started = time.perf_counter()
     response = await client.get(f"{ENDPOINT}/__down", params={"bytes": 0})
@@ -64,7 +64,7 @@ async def _round_trip(client: httpx.AsyncClient) -> float:
     return max(0.0, elapsed - spent)
 
 
-async def _download(client: httpx.AsyncClient, moved: list[int], deadline: float) -> None:
+async def _download(client: httpx2.AsyncClient, moved: list[int], deadline: float) -> None:
     loop = asyncio.get_running_loop()
     while loop.time() < deadline:
         async with client.stream("GET", f"{ENDPOINT}/__down", params={"bytes": _DOWNLOAD_BYTES}) as response:
@@ -75,7 +75,7 @@ async def _download(client: httpx.AsyncClient, moved: list[int], deadline: float
                     return
 
 
-async def _upload(client: httpx.AsyncClient, moved: list[int], deadline: float) -> None:
+async def _upload(client: httpx2.AsyncClient, moved: list[int], deadline: float) -> None:
     loop = asyncio.get_running_loop()
 
     async def body():
@@ -90,7 +90,7 @@ async def _upload(client: httpx.AsyncClient, moved: list[int], deadline: float) 
         response.raise_for_status()
 
 
-async def _throughput(client: httpx.AsyncClient, stage: str, transfer: Transfer, measured: dict) -> AsyncIterator[dict]:
+async def _throughput(client: httpx2.AsyncClient, stage: str, transfer: Transfer, measured: dict) -> AsyncIterator[dict]:
     """Several streams at once for a fixed time, counted from the end of the warm-up."""
     loop = asyncio.get_running_loop()
     moved = [0]
@@ -118,8 +118,8 @@ async def _throughput(client: httpx.AsyncClient, stage: str, transfer: Transfer,
 
 async def _cloudflare() -> AsyncIterator[dict]:
     measured: dict = {}
-    limits = httpx.Limits(max_connections=_STREAMS + 1, max_keepalive_connections=_STREAMS + 1)
-    async with httpx.AsyncClient(headers=_HEADERS, timeout=_TIMEOUT, limits=limits) as client:
+    limits = httpx2.Limits(max_connections=_STREAMS + 1, max_keepalive_connections=_STREAMS + 1)
+    async with httpx2.AsyncClient(headers=_HEADERS, timeout=_TIMEOUT, limits=limits) as client:
         meta = await _meta(client)
         await _round_trip(client)
         samples: list[float] = []
@@ -202,7 +202,7 @@ async def _ndt7_upload(url: str, measured: dict) -> AsyncIterator[dict]:
 
 
 async def _mlab() -> AsyncIterator[dict]:
-    async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+    async with httpx2.AsyncClient(timeout=_TIMEOUT) as client:
         response = await client.get(_MLAB_LOCATE, params=_MLAB_CLIENT)
         response.raise_for_status()
         target = response.json()["results"][0]

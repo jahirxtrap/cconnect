@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional
 
-import httpx
+import httpx2
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
@@ -92,7 +92,7 @@ def _moment(value: object) -> datetime:
         raise AppleError(f"unexpected date from Apple: {value}") from exc
 
 
-def _problem(response: httpx.Response) -> AppleError:
+def _problem(response: httpx2.Response) -> AppleError:
     try:
         errors = response.json().get("errors") or []
     except ValueError:
@@ -108,9 +108,9 @@ class _Client:
     async def call(self, method: str, path: str, body: Optional[dict] = None, params: Optional[dict] = None) -> dict:
         headers = {"Authorization": f"Bearer {_token(self._credentials)}"}
         try:
-            async with httpx.AsyncClient(base_url=API, timeout=_TIMEOUT, headers=headers) as client:
+            async with httpx2.AsyncClient(base_url=API, timeout=_TIMEOUT, headers=headers) as client:
                 response = await client.request(method, path, json=body, params=params)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise AppleError(str(exc) or type(exc).__name__) from exc
         if response.is_error:
             raise _problem(response)

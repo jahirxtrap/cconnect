@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-import httpx
+import httpx2
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -63,7 +63,7 @@ def unverified() -> ssl.SSLContext:
     return context
 
 
-def presented(response: httpx.Response) -> str:
+def presented(response: httpx2.Response) -> str:
     connection: ssl.SSLObject = response.extensions["network_stream"].get_extra_info("ssl_object")
     return ssl.DER_cert_to_PEM_cert(connection.getpeercert(binary_form=True))
 

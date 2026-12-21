@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 
 from core import packages, paths
 from core.db import Session
@@ -163,9 +163,9 @@ def launch(agent: dict) -> tuple[list[str], dict[str, str]]:
 
 def _download(url: str) -> bytes:
     try:
-        answer = httpx.get(url, timeout=DOWNLOAD_TIMEOUT, follow_redirects=True)
+        answer = httpx2.get(url, timeout=DOWNLOAD_TIMEOUT, follow_redirects=True)
         answer.raise_for_status()
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise AgentError(DOWNLOAD_FAILED, str(exc) or url) from None
     return answer.content
 

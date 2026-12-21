@@ -2,7 +2,7 @@ import base64
 import ssl
 from typing import AsyncIterator, NamedTuple, Optional
 
-import httpx
+import httpx2
 
 STATUS = "/status"
 DEVICE_INFO = "/wda/device/info"
@@ -26,7 +26,7 @@ VOLUME_UP = "volumeup"
 VOLUME_DOWN = "volumedown"
 
 _TIMEOUT = 15.0
-_MISSING_SESSION = (httpx.codes.NOT_FOUND,)
+_MISSING_SESSION = (httpx2.codes.NOT_FOUND,)
 _POINTER = "touch"
 _PART_HEADERS_END = b"\r\n\r\n"
 _LENGTH_HEADER = b"content-length:"
@@ -41,7 +41,7 @@ class WdaError(Exception):
         self.detail = detail
 
 
-def _value(response: httpx.Response) -> object:
+def _value(response: httpx2.Response) -> object:
     try:
         payload = response.json()
     except ValueError as exc:
@@ -85,7 +85,7 @@ class Link(NamedTuple):
 
 class Wda:
     def __init__(self, link: Link):
-        self._client = httpx.AsyncClient(base_url=link.base_url, timeout=_TIMEOUT, headers=bearer(link.token), verify=link.tls)
+        self._client = httpx2.AsyncClient(base_url=link.base_url, timeout=_TIMEOUT, headers=bearer(link.token), verify=link.tls)
         self._session: Optional[str] = None
 
     def use_token(self, token: str) -> None:
@@ -97,20 +97,20 @@ class Wda:
     async def _get(self, path: str) -> object:
         try:
             return _value(await self._client.get(path))
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise WdaError(str(exc) or type(exc).__name__) from exc
 
     async def _post(self, path: str, body: Optional[dict] = None) -> object:
         try:
             return _value(await self._client.post(path, json=body or {}))
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise WdaError(str(exc) or type(exc).__name__) from exc
 
     async def status(self) -> dict:
         try:
             response = await self._client.get(STATUS)
             payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             raise WdaError(str(exc) or type(exc).__name__) from exc
         if not isinstance(payload, dict) or not isinstance(payload.get("value"), dict):
             raise WdaError("not WebDriverAgent")
@@ -167,7 +167,7 @@ class Wda:
             session = await self._session_id()
             try:
                 response = await self._client.post(f"{SESSION}/{session}{path}", json=body)
-            except httpx.HTTPError as exc:
+            except httpx2.HTTPError as exc:
                 raise WdaError(str(exc) or type(exc).__name__) from exc
             if response.status_code not in _MISSING_SESSION:
                 return _value(response)
@@ -214,7 +214,7 @@ def _parts(buffer: bytearray) -> list[bytes]:
 async def mjpeg_frames(link: Link, path: str) -> AsyncIterator[bytes]:
     url = f"{link.base_url}{path}"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(_TIMEOUT, read=None), headers=bearer(link.token), verify=link.tls) as client:
+        async with httpx2.AsyncClient(timeout=httpx2.Timeout(_TIMEOUT, read=None), headers=bearer(link.token), verify=link.tls) as client:
             async with client.stream("GET", url) as response:
                 if response.is_error:
                     raise WdaError(f"{url}: {response.status_code}")
@@ -223,5 +223,5 @@ async def mjpeg_frames(link: Link, path: str) -> AsyncIterator[bytes]:
                     buffer += chunk
                     for frame in _parts(buffer):
                         yield frame
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         raise WdaError(str(exc) or type(exc).__name__) from exc

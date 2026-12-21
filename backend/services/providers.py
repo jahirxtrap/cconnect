@@ -6,7 +6,7 @@ import re
 from typing import Any, Callable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-import httpx
+import httpx2
 import orjson
 from loguru import logger
 
@@ -102,8 +102,8 @@ def compact_window_setting(limits: dict, size: int) -> int:
     return min(size + _compact_reserve(limits), COMPACT_WINDOWS[-1])
 
 
-_TIMEOUT = httpx.Timeout(5.0, read=15.0)
-_UNREACHABLE = (httpx.ConnectError, httpx.ConnectTimeout)
+_TIMEOUT = httpx2.Timeout(5.0, read=15.0)
+_UNREACHABLE = (httpx2.ConnectError, httpx2.ConnectTimeout)
 _LISTINGS = ("detailed=true&limit=1000", "")
 _ENDPOINT = re.compile(r"/(chat/completions|responses|messages|models)$")
 _VERSION = re.compile(r"/v\d+\w*$")
@@ -162,7 +162,7 @@ def read_error(raw: Any) -> tuple[str, str, str]:
     return message if isinstance(message, str) else orjson.dumps(message).decode(), code, str(error.get("param") or "")
 
 
-def error_text(response: httpx.Response, auth: dict) -> str:
+def error_text(response: httpx2.Response, auth: dict) -> str:
     """What a provider says went wrong, without the key it may repeat."""
     try:
         message = read_error(response.json())[0]
@@ -287,12 +287,12 @@ def offered(listed: list[dict], pinned: str = "") -> list[dict]:
     return [entry for entry in listed if entry["tools"] or entry["id"] == pinned]
 
 
-async def _get(client: httpx.AsyncClient, url: str) -> dict | None:
+async def _get(client: httpx2.AsyncClient, url: str) -> dict | None:
     try:
         response = await client.get(url)
         response.raise_for_status()
         payload = response.json()
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         logger.debug(f"provider listing failed at {url}: {type(exc).__name__}: {exc}")
         return None
     return {"data": payload} if isinstance(payload, list) else payload if isinstance(payload, dict) else None
@@ -303,7 +303,7 @@ def _entries(payload: dict | None, key: str, read: Callable[[dict], dict | None]
     return [entry for entry in (read(item) for item in raw if isinstance(item, dict)) if entry] if isinstance(raw, list) else []
 
 
-async def listing(client: httpx.AsyncClient, url: str, read: Callable[[dict], dict | None]) -> list[dict]:
+async def listing(client: httpx2.AsyncClient, url: str, read: Callable[[dict], dict | None]) -> list[dict]:
     """The entries of a provider's list that the reader keeps."""
     return _entries(await _get(client, url), "data", read)
 
@@ -314,7 +314,7 @@ async def models(base_url: str, headers: Optional[dict] = None, api_format: str 
     root = base_url.rstrip("/")
     found: list[dict] = []
     version = _VERSION_HEADER if api_format == ANTHROPIC else {}
-    async with httpx.AsyncClient(timeout=_TIMEOUT, headers={**version, **(headers or {})}) as client:
+    async with httpx2.AsyncClient(timeout=_TIMEOUT, headers={**version, **(headers or {})}) as client:
         if api_format == ANTHROPIC:
             found = _entries(await _get(client, f"{root}/api/tags"), "models", _tagged)
         for query in _LISTINGS:
@@ -323,13 +323,13 @@ async def models(base_url: str, headers: Optional[dict] = None, api_format: str 
     return sorted(found, key=lambda entry: entry["id"])
 
 
-async def _status(client: httpx.AsyncClient, url: str) -> int:
+async def _status(client: httpx2.AsyncClient, url: str) -> int:
     """What an address answers to an empty request, which nobody can run or bill, or 0 with nothing there."""
     try:
         response = await client.post(url, json={})
     except _UNREACHABLE:
         raise
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         return 0
     missing = response.status_code in _MISSING or "html" in response.headers.get("content-type", "")
     return 0 if missing else response.status_code
@@ -345,7 +345,7 @@ def _places(base_url: str) -> list[tuple[str, str]]:
 
 async def _locate(base_url: str, headers: dict, api_format: str) -> tuple[str, str, int]:
     """The format a provider answers in, its address for it and the status it gave, 0 when it cannot tell."""
-    async with httpx.AsyncClient(timeout=_TIMEOUT, headers={**_VERSION_HEADER, **headers}) as client:
+    async with httpx2.AsyncClient(timeout=_TIMEOUT, headers={**_VERSION_HEADER, **headers}) as client:
         anywhere = 0 if api_format else await _status(client, endpoint(base_url, "cconnect-check"))
         for name, address in _places(base_url):
             if name == (api_format or name):

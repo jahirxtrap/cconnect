@@ -1,6 +1,6 @@
 import mimetypes
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket
 from fastapi.responses import Response
 
@@ -24,7 +24,7 @@ def fetch_pack(url: str):
         data = packs.fetch(url)
     except PackFormatError as exc:
         return api_response(status=422, message=str(exc))
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         return api_response(status=502, message=str(exc))
     return Response(content=data, media_type=MIME, headers=FILE_HEADERS)
 

@@ -8,7 +8,7 @@ import sys
 import time
 from datetime import date, datetime
 
-import httpx
+import httpx2
 import psutil
 
 from core import cli_manager, detached, paths, release, sdk, self_update, supervisor_door
@@ -49,15 +49,15 @@ def _print_clients() -> None:
     token = os.environ.get(TOKEN_VAR)
     key = os.environ.get(SECURITY_KEY_VAR)
     try:
-        answer = httpx.get(
+        answer = httpx2.get(
             f"http://127.0.0.1:{live['PORT']}/api/clients",
             headers={**({"Authorization": f"Bearer {token}"} if token else {}), **({KEY_HEADER: key} if key else {})},
             timeout=_ANSWER_TIMEOUT,
         )
         answer.raise_for_status()
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         abort(f"the backend answered {exc.response.status_code} {exc.response.reason_phrase}.")
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         abort(f"the backend did not answer: {str(exc) or type(exc).__name__}")
     connected = answer.json()["data"]
     if not connected:

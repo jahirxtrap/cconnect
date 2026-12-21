@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from typing import Optional
 
-import httpx
+import httpx2
 
 from core.config import DEFAULT_PORT
 from core.packages import NO_WINDOW
@@ -47,13 +47,13 @@ def _machine(node: dict, own: bool) -> Optional[dict]:
     }
 
 
-async def _cconnect(client: httpx.AsyncClient, machine: dict) -> Optional[dict]:
+async def _cconnect(client: httpx2.AsyncClient, machine: dict) -> Optional[dict]:
     """The CConnect a machine serves, through tailscale serve or on the default port, if any."""
     for url in (f"https://{machine['dns']}", f"http://{machine['address']}:{DEFAULT_PORT}"):
         try:
             answer = await client.get(f"{url}{_HEALTH}")
             version = answer.json().get("data", {}).get("version")
-        except (httpx.HTTPError, ValueError, AttributeError):
+        except (httpx2.HTTPError, ValueError, AttributeError):
             continue
         if isinstance(version, str):
             return {"url": url, "version": version}
@@ -66,7 +66,7 @@ async def machines() -> Optional[list[dict]]:
     if status is None:
         return None
     found = [item for item in [_machine(status.get("Self") or {}, True), *(_machine(node, False) for node in (status.get("Peer") or {}).values())] if item]
-    async with httpx.AsyncClient(timeout=_PROBE_SECONDS, follow_redirects=False) as client:
+    async with httpx2.AsyncClient(timeout=_PROBE_SECONDS, follow_redirects=False) as client:
         probed = await asyncio.gather(*(_cconnect(client, item) if item["online"] and not item["own"] else asyncio.sleep(0) for item in found))
     for item, served in zip(found, probed):
         item["cconnect"] = served

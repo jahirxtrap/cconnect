@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import yaml
 
 from core import paths
@@ -725,11 +725,11 @@ def _sign_in_key(remote: RemoteMcp) -> str:
 def _asks_sign_in(remote: RemoteMcp) -> bool:
     headers = {**remote.headers, "Accept": _SIGN_IN_ACCEPT[remote.kind]}
     try:
-        with httpx.Client(timeout=_SIGN_IN_TIMEOUT) as client, client.stream(
+        with httpx2.Client(timeout=_SIGN_IN_TIMEOUT) as client, client.stream(
             "GET" if remote.kind == "sse" else "POST", remote.url, headers=headers, json=None if remote.kind == "sse" else _SIGN_IN_PING
         ) as answer:
             return answer.status_code == _UNAUTHORIZED
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         return False
 
 

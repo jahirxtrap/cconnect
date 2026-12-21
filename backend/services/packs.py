@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 
 from core import paths
 from services.directory_watch import DirectoryWatchHub
@@ -75,7 +75,7 @@ def fetch(url: str) -> bytes:
         raise PackFormatError("source", url)
     limit = SCHEMA["maxPackBytes"]
     data = bytearray()
-    with httpx.stream("GET", url, follow_redirects=True, timeout=_FETCH_TIMEOUT) as response:
+    with httpx2.stream("GET", url, follow_redirects=True, timeout=_FETCH_TIMEOUT) as response:
         if response.url.scheme != _SECURE:
             raise PackFormatError("source", str(response.url))
         response.raise_for_status()

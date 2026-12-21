@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import httpx
+import httpx2
 
 _SUMMARY_URL = "https://status.claude.com/api/v2/summary.json"
 
 
 async def _fetch() -> dict:
-    async with httpx.AsyncClient(timeout=8.0) as client:
+    async with httpx2.AsyncClient(timeout=8.0) as client:
         resp = await client.get(_SUMMARY_URL, headers={"User-Agent": "cconnect"})
     resp.raise_for_status()
     return resp.json()
@@ -48,5 +48,5 @@ def _normalize(data: dict) -> dict:
 async def service_status() -> dict:
     try:
         return _normalize(await _fetch())
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         return {"error": f"Couldn't fetch status: {type(exc).__name__}"}

@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from slowapi.errors import RateLimitExceeded
 
 from core import detached, paths, process_tree
@@ -17,8 +16,9 @@ from core.config import PORT, SUPERVISOR_VAR
 from core.db import init_db
 from core.rate_limit import limiter
 from core.responses import api_response
-from core.sdk import ensure_sdk_installed, ensure_subscription_auth
+from core.sdk import ensure_sdk_installed, ensure_subscription_auth, update_settled
 from services import agent_mcp, mcp_lazy, provider_bridge, settings_store, system_monitor
+from middleware.compression import register_compression_middleware
 from middleware.error_handler import register_error_handlers
 from middleware.public_auth import register_public_auth_middleware
 from middleware.security import register_security_middleware
@@ -37,9 +37,8 @@ async def lifespan(app: FastAPI):
     )
     system_monitor.setup_log_capture()
     ensure_subscription_auth()
-    await ensure_sdk_installed()
     from services import cli_info
-    await cli_info.refresh()
+    ensure_sdk_installed(after=cli_info.refresh())
     from services import chat_list
     await chat_list.hub.start()
     from services import packs, project_watch, shared_watch, system_watch, temp
@@ -54,6 +53,7 @@ async def lifespan(app: FastAPI):
     memory_pressure.watch(live_sessions.registry.relieve)
     power.watch.start()
     yield
+    await update_settled()
     chat_list.hub.stop()
     shared_watch.hub.stop()
     temp.keeper.stop()
@@ -90,7 +90,7 @@ async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
 
 app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
 
-app.add_middleware(GZipMiddleware, minimum_size=512)
+register_compression_middleware(app)
 register_security_middleware(app)
 register_public_auth_middleware(app)
 app.add_middleware(

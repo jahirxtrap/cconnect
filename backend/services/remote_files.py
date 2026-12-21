@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from typing import AsyncIterator, Optional
 from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
-import httpx
+import httpx2
 
 _SCHEMES = {"http": 80, "https": 443}
-_TIMEOUT = httpx.Timeout(30.0)
+_TIMEOUT = httpx2.Timeout(30.0)
 _REDIRECTS = 5
 _KEPT = ("content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified")
 
@@ -35,14 +35,14 @@ async def _public_address(parts: SplitResult) -> str:
     try:
         found = await asyncio.to_thread(socket.getaddrinfo, parts.hostname, port, type=socket.SOCK_STREAM)
     except (OSError, UnicodeError) as exc:
-        raise httpx.ConnectError(str(exc)) from exc
+        raise httpx2.ConnectError(str(exc)) from exc
     addresses = {info[4][0] for info in found}
     if not addresses or not all(ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
         raise NotPublic(parts.hostname)
     return min(addresses)
 
 
-async def _pinned(client: httpx.AsyncClient, url: str, headers: dict[str, str]) -> httpx.Response:
+async def _pinned(client: httpx2.AsyncClient, url: str, headers: dict[str, str]) -> httpx2.Response:
     parts = urlsplit(url)
     if parts.scheme not in _SCHEMES or not parts.hostname:
         raise NotPublic(url)
@@ -56,7 +56,7 @@ async def _pinned(client: httpx.AsyncClient, url: str, headers: dict[str, str]) 
 
 async def open_remote(url: str, byte_range: Optional[str]) -> Optional[RemoteFile]:
     """The file at a public address, following redirects only to public addresses; NotPublic otherwise."""
-    client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
+    client = httpx2.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
     headers = {"Accept-Encoding": "identity", **({"Range": byte_range} if byte_range else {})}
     try:
         for _ in range(_REDIRECTS + 1):
@@ -68,7 +68,7 @@ async def open_remote(url: str, byte_range: Optional[str]) -> Optional[RemoteFil
         else:
             await client.aclose()
             return None
-    except httpx.HTTPError:
+    except httpx2.HTTPError:
         await client.aclose()
         return None
     except NotPublic:

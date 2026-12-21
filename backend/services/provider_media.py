@@ -8,7 +8,7 @@ from base64 import b64decode, b64encode
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
 
-import httpx
+import httpx2
 
 from services import accounts, providers
 
@@ -39,8 +39,8 @@ _DONE = "completed"
 _ENDED = {"failed", "cancelled", "expired"}
 _POLL_SECONDS = 10.0
 _VIDEO_WAIT_SECONDS = 1800.0
-_LIST_TIMEOUT = httpx.Timeout(5.0, read=15.0)
-_TIMEOUT = httpx.Timeout(15.0, read=600.0, write=120.0)
+_LIST_TIMEOUT = httpx2.Timeout(5.0, read=15.0)
+_TIMEOUT = httpx2.Timeout(15.0, read=600.0, write=120.0)
 _SIGNATURES = (
     (b"\x89PNG", "png"), (b"\xff\xd8\xff", "jpeg"), (b"GIF8", "gif"), (b"<svg", "svg"), (b"<?xml", "svg"),
     (b"ID3", "mp3"), (b"\xff\xfb", "mp3"), (b"\xff\xf3", "mp3"), (b"\xff\xf2", "mp3"), (b"\xff\xf1", "aac"), (b"\xff\xf9", "aac"),
@@ -144,7 +144,7 @@ def _read_audio(raw: dict, route: str) -> Optional[dict]:
 _READERS = {IMAGE: _read_image, VIDEO: _read_video, AUDIO: _read_audio}
 
 
-async def _listed(client: httpx.AsyncClient, root: str, kind: str) -> list[dict]:
+async def _listed(client: httpx2.AsyncClient, root: str, kind: str) -> list[dict]:
     for path, route in _LISTINGS[kind]:
         found = await providers.listing(client, providers.endpoint(root, path), lambda raw: _READERS[kind](raw, route))
         if found:
@@ -155,7 +155,7 @@ async def _listed(client: httpx.AsyncClient, root: str, kind: str) -> list[dict]
 async def models(provider: dict) -> dict[str, list[dict]]:
     """The models of a provider that make each kind of media, from the first listing that declares any."""
     root, headers = providers.api_root(provider), accounts.auth_headers(provider.get("auth") or {})
-    async with httpx.AsyncClient(timeout=_LIST_TIMEOUT, headers=headers) as client:
+    async with httpx2.AsyncClient(timeout=_LIST_TIMEOUT, headers=headers) as client:
         found = await asyncio.gather(*(_listed(client, root, kind) for kind in KINDS))
     return dict(zip(KINDS, found))
 
@@ -176,7 +176,7 @@ def _reference(path: Path) -> dict:
     return {"type": "image_url", "image_url": {"url": url}}
 
 
-async def _picture(client: httpx.AsyncClient, item: dict) -> bytes:
+async def _picture(client: httpx2.AsyncClient, item: dict) -> bytes:
     if item.get("b64_json"):
         return b64decode(item["b64_json"])
     answer = await client.get(item.get("url") or "")
@@ -194,7 +194,7 @@ def _cost(body: dict) -> Optional[float]:
     return float(cost) if isinstance(cost, (int, float)) else None
 
 
-async def _draw(client: httpx.AsyncClient, root: str, auth: dict, model: dict, prompt: str, picked: dict[str, str], references: list[Path]) -> Generated:
+async def _draw(client: httpx2.AsyncClient, root: str, auth: dict, model: dict, prompt: str, picked: dict[str, str], references: list[Path]) -> Generated:
     payload: dict[str, Any] = {"model": model["id"], "prompt": prompt, "n": int(picked.get(COUNT, "1"))}
     if SIZE in picked:
         payload[model["size_field"]] = picked[SIZE]
@@ -210,7 +210,7 @@ async def _draw(client: httpx.AsyncClient, root: str, auth: dict, model: dict, p
     return Generated([(data, kind) for data in pictures if (kind := kind_of(data))], _cost(body))
 
 
-async def _speak(client: httpx.AsyncClient, root: str, auth: dict, model: dict, prompt: str, picked: dict[str, str]) -> Generated:
+async def _speak(client: httpx2.AsyncClient, root: str, auth: dict, model: dict, prompt: str, picked: dict[str, str]) -> Generated:
     answer = await client.post(providers.endpoint(root, model["route"]), json={"model": model["id"], "input": prompt, **picked}, headers=accounts.auth_headers(auth))
     if not answer.is_success:
         raise Refused(providers.error_text(answer, auth))
@@ -224,7 +224,7 @@ def _declared(model: dict, name: str, shown: str) -> Any:
     return next(value for value in (raw.get("values") if isinstance(raw, dict) else raw) if str(value) == shown)
 
 
-async def _film(client: httpx.AsyncClient, root: str, auth: dict, model: dict, prompt: str, picked: dict[str, str]) -> Generated:
+async def _film(client: httpx2.AsyncClient, root: str, auth: dict, model: dict, prompt: str, picked: dict[str, str]) -> Generated:
     headers = accounts.auth_headers(auth)
     declared = {name: _declared(model, name, shown) for name, shown in picked.items()}
     answer = await client.post(providers.endpoint(root, model["route"]), json={"model": model["id"], "prompt": prompt, **declared}, headers=headers)
@@ -253,7 +253,7 @@ async def _film(client: httpx.AsyncClient, root: str, auth: dict, model: dict, p
 async def generate(provider: dict, kind: str, model: dict, prompt: str, options: dict[str, str], references: list[Path]) -> Generated:
     """What a model makes of a description, already downloaded."""
     auth, root, picked = provider.get("auth") or {}, providers.api_root(provider), chosen(model, options)
-    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True) as client:
+    async with httpx2.AsyncClient(timeout=_TIMEOUT, follow_redirects=True) as client:
         try:
             if kind == IMAGE:
                 made = await _draw(client, root, auth, model, prompt, picked, references)
@@ -261,7 +261,7 @@ async def generate(provider: dict, kind: str, model: dict, prompt: str, options:
                 made = await _film(client, root, auth, model, prompt, picked)
             else:
                 made = await _speak(client, root, auth, model, prompt, picked)
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             raise Refused(f"The provider could not be reached: {type(exc).__name__}") from exc
     if not made.files:
         raise Refused("The provider answered without a file.")

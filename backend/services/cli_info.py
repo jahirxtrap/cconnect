@@ -367,10 +367,10 @@ def observe_init(account: Optional[str], data: dict) -> None:
         known[1].update(fast_mode_state=data["fast_mode_state"], fast_mode_disabled_reason=data.get("fast_mode_disabled_reason"))
 
 
-async def refresh() -> None:
-    """Prime the snapshot, probing unknown context windows in the background."""
+def refresh() -> asyncio.Task:
+    """Starts the first read of the snapshot; a request that needs it waits on that same read."""
     load_windows()
-    await server_info()
+    return _reread(_target(None))
 
 
 def refresh_later(account: Optional[str] = None, shared: bool = False) -> None:

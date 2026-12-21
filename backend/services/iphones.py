@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, NoReturn, Optional, TypeVar
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
 
 from core import paths
 from core.packages import NO_WINDOW
@@ -210,11 +210,11 @@ def _header_text(head: bytes, name: str) -> str:
     return _header(head, name.lower().encode()).decode("ascii", errors="replace")
 
 
-def _pairing_answer(response: httpx.Response, target: str) -> dict:
-    if response.status_code == httpx.codes.FORBIDDEN:
+def _pairing_answer(response: httpx2.Response, target: str) -> dict:
+    if response.status_code == httpx2.codes.FORBIDDEN:
         raise DeviceError(devices.PAIR_FAILED, target)
     try:
-        answer = response.json() if response.status_code == httpx.codes.OK else None
+        answer = response.json() if response.status_code == httpx2.codes.OK else None
     except ValueError:
         answer = None
     if not isinstance(answer, dict):
@@ -791,13 +791,13 @@ class Iphones:
     async def pair(self, address: str, code: str) -> None:
         target = devices.checked_address(address)
         try:
-            async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT, verify=bridge_tls.unverified()) as client:
+            async with httpx2.AsyncClient(timeout=_PROBE_TIMEOUT, verify=bridge_tls.unverified()) as client:
                 token, certificate = await self._exchange(client, target, code.strip())
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise NotIphone(str(exc) or type(exc).__name__) from exc
         await self.connect(target, token, certificate)
 
-    async def _exchange(self, client: httpx.AsyncClient, target: str, code: str) -> tuple[str, str]:
+    async def _exchange(self, client: httpx2.AsyncClient, target: str, code: str) -> tuple[str, str]:
         side, opening = await asyncio.to_thread(bridge_pairing.opening, code)
         started = await client.post(f"{_SCHEME}{target}{PAIR_START_PATH}", headers={PAKE_HEADER: opening})
         answer = _pairing_answer(started, target)
@@ -836,11 +836,11 @@ class Iphones:
 
     async def _unpaired(self, address: str) -> NoReturn:
         try:
-            async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT, verify=bridge_tls.unverified()) as client:
+            async with httpx2.AsyncClient(timeout=_PROBE_TIMEOUT, verify=bridge_tls.unverified()) as client:
                 response = await client.get(f"{_SCHEME}{address}{DEVICE_PATH}")
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise NotIphone(str(exc) or type(exc).__name__) from exc
-        if response.status_code == httpx.codes.UNAUTHORIZED:
+        if response.status_code == httpx2.codes.UNAUTHORIZED:
             raise DeviceError(UNPAIRED, address)
         raise NotIphone(f"{address}: {response.status_code}")
 
@@ -850,13 +850,13 @@ class Iphones:
 
     async def _hold(self, address: str, token: str, certificate: str, opened: asyncio.Future) -> None:
         udid = ""
-        timeout = httpx.Timeout(_PROBE_TIMEOUT, read=None)
+        timeout = httpx2.Timeout(_PROBE_TIMEOUT, read=None)
         try:
-            async with httpx.AsyncClient(timeout=timeout, headers=wda.bearer(token), verify=bridge_tls.pinned(certificate)) as client:
+            async with httpx2.AsyncClient(timeout=timeout, headers=wda.bearer(token), verify=bridge_tls.pinned(certificate)) as client:
                 async with client.stream("GET", f"{_SCHEME}{address}{DEVICE_PATH}") as response:
-                    if response.status_code == httpx.codes.UNAUTHORIZED:
+                    if response.status_code == httpx2.codes.UNAUTHORIZED:
                         raise DeviceError(UNPAIRED, address)
-                    if response.status_code != httpx.codes.OK:
+                    if response.status_code != httpx2.codes.OK:
                         raise NotIphone(f"{address}: {response.status_code}")
                     lines = response.aiter_lines()
                     info = json.loads(await asyncio.wait_for(anext(lines), _PROBE_TIMEOUT))
@@ -875,7 +875,7 @@ class Iphones:
         except DeviceError as exc:
             if not opened.done():
                 opened.set_exception(exc)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             if not opened.done():
                 opened.set_exception(DeviceError(UNPAIRED, address) if bridge_tls.rejected(exc) else NotIphone(str(exc) or type(exc).__name__))
         except (ValueError, KeyError, TypeError, StopAsyncIteration, asyncio.TimeoutError, NotIphone) as exc:
