@@ -41,7 +41,9 @@ use tauri::Manager;
 
 pub(crate) const MAIN_WINDOW: &str = "main";
 pub(crate) const PAGE_SCRIPT: &str = concat!(
-    "(() => {\nconst watchIcon = ",
+    "(() => {\nconst reportsMedia = ",
+    cfg!(target_os = "android"),
+    ";\nconst watchIcon = ",
     include_str!("../../../backend/core/scripts/page_icon.js"),
     ";\nconst watchHold = ",
     include_str!("../../../backend/core/scripts/page_hold.js"),

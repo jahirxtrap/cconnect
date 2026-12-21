@@ -1,5 +1,5 @@
 import type { WriteFileOptions } from "@tauri-apps/plugin-fs";
-import { encodeBase64 } from "$lib/data/base64";
+import { blobBase64 } from "$lib/data/base64";
 import { plainFileName } from "$lib/data/paths";
 import { transfers } from "$lib/data/transfers.svelte";
 import { isDesktop, isTauri, openExternal } from "$lib/platform";
@@ -197,8 +197,6 @@ const androidTransfer = (
     url,
   );
 
-const base64Of = async (blob: Blob): Promise<string> => encodeBase64(new Uint8Array(await blob.arrayBuffer()));
-
 export const downloadShared = (url: string, filename: string) => {
   const bridge = androidDownloads();
   if (bridge) return androidTransfer(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)));
@@ -260,7 +258,7 @@ export const savePageFile = async (filename: string, start: () => Promise<string
 
 export const saveFileToDownloads = (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
-  if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveData(filename, await base64Of(blob)));
+  if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveData(filename, await blobBase64(blob)));
   return saveLoaded(filename, fromBlob(blob), "", (data) => saveBlob(data, filename));
 };
 
@@ -272,7 +270,7 @@ export const saveSharedAs = (url: string, filename: string) => {
 
 export const saveFileAs = (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
-  if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveDataAs(filename, await base64Of(blob)));
+  if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveDataAs(filename, await blobBase64(blob)));
   return saveLoadedAs(filename, fromBlob(blob), "");
 };
 
@@ -291,7 +289,7 @@ const nativeShare = async (file: File): Promise<boolean> => {
 const shareData = async (filename: string, blob: Blob): Promise<boolean> => {
   const bridge = androidDownloads();
   if (!bridge) return nativeShare(new File([blob], filename, { type: blob.type }));
-  bridge.shareData(filename, await base64Of(blob));
+  bridge.shareData(filename, await blobBase64(blob));
   return true;
 };
 
@@ -419,6 +417,6 @@ export const openSharedExternally = (url: string, filename: string) => {
 
 export const openFileExternally = async (filename: string, blob: Blob) => {
   const bridge = androidDownloads();
-  if (bridge) bridge.openData(filename, await base64Of(blob));
+  if (bridge) bridge.openData(filename, await blobBase64(blob));
   else await openData(filename, blob);
 };

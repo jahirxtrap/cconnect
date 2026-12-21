@@ -121,6 +121,9 @@
         bind:paused
         url={current.url}
         kind="audio"
+        title={titleOf(current)}
+        onprevious={index > 0 ? () => select(index - 1) : null}
+        onnext={index < tracks.length - 1 ? () => select(index + 1) : null}
         duration={current.duration}
         {autoplay}
         onended={advance}

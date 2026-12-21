@@ -72,6 +72,7 @@ private const val HOLD_EVENT = "browser-hold"
 private const val DOWNLOAD_EVENT = "browser-download"
 private const val GENERIC_TYPE = "application/octet-stream"
 private const val BLOB_CHANNEL = "cconnectBlob"
+private const val MEDIA_PLAY = "play"
 private const val BLOB_WAIT_SECONDS = 30L
 private const val ANSWER_SECONDS = 10L
 private const val PNG_QUALITY = 100
@@ -138,10 +139,20 @@ private class Arrival(val name: String, val reply: (String) -> Unit) {
 private class Offer(val frame: JavaScriptReplyProxy, val name: String)
 
 private class Page(context: Context, private val overscrolled: (WebView) -> Unit) : WebView(context) {
+  var audible = false
+  private var shown = VISIBLE
+
   override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
     super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
     if (clampedY && scrollY == 0) overscrolled(this)
   }
+
+  override fun onWindowVisibilityChanged(visibility: Int) {
+    shown = visibility
+    follow()
+  }
+
+  fun follow(wake: Boolean = false) = super.onWindowVisibilityChanged(if (wake || audible) VISIBLE else shown)
 }
 
 object BrowserNative {
@@ -158,7 +169,7 @@ class Browser(
   private val chooseFiles: (Intent, ValueCallback<Array<Uri>>) -> Unit,
   private val receive: (String, InputStream, Long) -> String,
 ) {
-  private class Tab(val id: String, val view: WebView) {
+  private class Tab(val id: String, val view: Page) {
     @Volatile var source = ""
     var title = ""
     val blocked = AtomicInteger()
@@ -292,7 +303,7 @@ class Browser(
     if (view === gesture && atTop) overscrolled = true
   }
 
-  fun pause() = tabs.values.forEach { it.view.onPause() }
+  fun pause() = tabs.values.forEach { if (!it.view.audible) it.view.onPause() }
 
   fun resume() = tabs.values.forEach { it.view.onResume() }
 
@@ -399,6 +410,7 @@ class Browser(
 
   private fun close(id: String) {
     val tab = tabs.remove(id) ?: return
+    NowPlaying.clear(tab)
     if (shown == id) shown = null
     if (gesture == tab.view) gesture = null
     (tab.view.parent as? ViewGroup)?.removeView(tab.view)
@@ -621,7 +633,25 @@ class Browser(
       "hold" -> message.optJSONObject("data")?.let { emit(HOLD_EVENT, it.put("id", tab.id)) }
       "named" -> message.optJSONObject("data")?.let { tab.named = it.optString("url") to it.optString("name") }
       "posted" -> message.optJSONObject("data")?.let { tab.posted = it.optString("url") }
+      "media" -> message.optJSONObject("data")?.let { media(tab, it) }
     }
+  }
+
+  private fun media(tab: Tab, data: JSONObject) {
+    val playing = playingOf(data) ?: return
+    tab.view.audible = playing.playing
+    tab.view.follow()
+    NowPlaying.show(activity.applicationContext, tab, playing) { event ->
+      val action = event.optString("action")
+      if (action == MEDIA_PLAY) tab.view.follow(wake = true)
+      tab.view.evaluateJavascript("window.__cconnect && window.__cconnect.media(${JSONObject.quote(action)}, ${event.optDouble("seconds", 0.0)})", null)
+    }
+  }
+
+  private fun silence(tab: Tab) {
+    NowPlaying.clear(tab)
+    tab.view.audible = false
+    tab.view.follow()
   }
 
   private fun leave(view: WebView, target: Uri): Boolean {
@@ -641,6 +671,7 @@ class Browser(
 
   private inner class PageClient(private val tab: Tab) : WebViewClient() {
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+      silence(tab)
       tab.source = url
       tab.title = ""
       tab.blocked.set(0)

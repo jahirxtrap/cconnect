@@ -16,10 +16,23 @@
     autoplay?: boolean;
     onerror?: () => void;
     onended?: () => void;
+    onprevious?: (() => void) | null;
+    onnext?: (() => void) | null;
   }
 
-  const { url, base, filename, title, mini = false, active = true, autoplay = false, onerror, onended }: Props =
-    $props();
+  const {
+    url,
+    base,
+    filename,
+    title,
+    mini = false,
+    active = true,
+    autoplay = false,
+    onerror,
+    onended,
+    onprevious = null,
+    onnext = null,
+  }: Props = $props();
 
   let info = $state<FileInfo | null | undefined>(undefined);
   let player = $state<MediaPlayer | null>(null);
@@ -69,6 +82,10 @@
       bind:this={player}
       {url}
       kind="audio"
+      title={tags.title ?? title ?? filename}
+      artist={tags.artist ?? tags.album_artist ?? ""}
+      {onprevious}
+      {onnext}
       stage
       {active}
       {autoplay}

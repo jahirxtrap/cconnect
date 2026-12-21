@@ -91,6 +91,7 @@
             bind:this={player}
             url={resolved}
             kind="video"
+            title={alt || filename}
             poster={still}
             onPosterError={() => (stillMissing ||= still !== undefined)}
             preload={still ? "none" : undefined}

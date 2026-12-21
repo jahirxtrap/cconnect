@@ -23,3 +23,5 @@ export const encodeBase64 = (bytes: Uint8Array): string => {
   }
   return btoa(text);
 };
+
+export const blobBase64 = async (blob: Blob): Promise<string> => encodeBase64(new Uint8Array(await blob.arrayBuffer()));

@@ -127,6 +127,7 @@
 
   const NUL = String.fromCharCode(0);
   const SERVED_KINDS: PreviewKind[] = ["html", "database"];
+  const PLAYED_KINDS: PreviewKind[] = ["audio", "video"];
   const PDF_RESIZE_SETTLE_MS = 300;
 
   const centered = paneRole() === "center";
@@ -208,6 +209,14 @@
   const stepGallery = (step: number) => {
     if (strip) pickPage(strip.index + step);
   };
+
+  const playsAt = (index: number): boolean => {
+    const item = strip?.items[index];
+    return !!item && PLAYED_KINDS.includes(item.kind ?? previewKindOf(item.name));
+  };
+
+  const playNear = (position: number, step: number) =>
+    strip && position === strip.index && playsAt(position + step) ? () => pickPage(position + step, true) : null;
   const paneClass = $derived(strip ? PANE_SIDES_CLASS : PANE_FRAME_CLASS);
   const bodyClass = $derived(readsAsText(kind) || kind === "database" ? BODY_CLASS : embedded ? paneClass : FRAME_CLASS);
   const binary = $derived(shown !== null && shown.body.includes(NUL));
@@ -414,6 +423,7 @@
         <MediaPlayer
           url={source}
           kind="video"
+          title={filename}
           poster={videoPoster}
           zoomable
           onerror={() => (failed = true)}
@@ -501,6 +511,8 @@
                 revision={position === strip.index ? stamp : 0}
                 autoplay={continuing && position === strip.index}
                 onEnded={advance}
+                onPrevious={playNear(position, -1)}
+                onNext={playNear(position, 1)}
                 onmenu={position === strip.index ? imageMenu : undefined}
               />
             {/if}

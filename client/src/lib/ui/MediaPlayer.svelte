@@ -8,14 +8,16 @@
   import Play from "@lucide/svelte/icons/play";
   import Rewind from "@lucide/svelte/icons/rewind";
   import Volume2 from "@lucide/svelte/icons/volume-2";
-  import { formatDecimal, formatPercent } from "$lib/data/format";
+  import { formatDecimal, formatPercent, linkedFileName } from "$lib/data/format";
   import { settings } from "$lib/data/settings.svelte";
   import { formatMediaTime } from "$lib/data/time";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
+  import { nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
   import { mediaDuration } from "$lib/services/mediaDuration";
   import { imageSrc, servedSrc } from "$lib/services/mediaSource";
+  import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
   import CenteredProgress from "./CenteredProgress.svelte";
   import { AUDIO_BAR_CLASS, MEDIA_FADE_CLASS, MEDIA_SCRIM_CLASS, MEDIA_TIME_CLASS, ON_MEDIA_CLASS } from "./mediaFrame";
   import { leaveHandoff, takeHandoff } from "./mediaHandoff";
@@ -31,6 +33,10 @@
   interface Props {
     url: string;
     kind: "video" | "audio";
+    title?: string;
+    artist?: string;
+    onprevious?: (() => void) | null;
+    onnext?: (() => void) | null;
     poster?: string | null;
     duration?: number | null;
     preload?: "none" | "metadata" | "auto";
@@ -48,6 +54,10 @@
   let {
     url,
     kind,
+    title = "",
+    artist = "",
+    onprevious = null,
+    onnext = null,
     poster = null,
     duration: given = null,
     preload = "metadata",
@@ -203,6 +213,42 @@
   };
 
   const settle = () => (waiting = false);
+
+  const owner = {};
+  const artwork = $derived(video ? videoStillOf(url) : audioCoverOf(url));
+  const controls: NowPlayingControls = {
+    play,
+    pause: () => media?.pause(),
+    seek: (seconds) => (current = seconds),
+    skip,
+    previous: () => onprevious?.(),
+    next: () => onnext?.(),
+    stop: () => media?.pause(),
+  };
+
+  const report = () =>
+    nowPlaying.report(
+      owner,
+      {
+        title: title || linkedFileName(url),
+        artist,
+        artwork: artwork ?? null,
+        duration,
+        position: current,
+        rate,
+        playing: !paused,
+        previous: !!onprevious,
+        next: !!onnext,
+      },
+      controls,
+    );
+
+  $effect(() => {
+    void [paused, rate, duration, title, artist, artwork, onprevious, onnext];
+    untrack(report);
+  });
+
+  $effect(() => () => nowPlaying.release(owner));
 </script>
 
 {#snippet speed(onMedia: boolean)}
@@ -281,6 +327,7 @@
     onplaying={settle}
     oncanplay={settle}
     onpause={settle}
+    onseeked={report}
     {onended}
   ></audio>
 {/if}
@@ -323,7 +370,10 @@
           settle();
           started = true;
         }}
-        onseeked={() => (started = true)}
+        onseeked={() => {
+          started = true;
+          report();
+        }}
         oncanplay={settle}
         onpause={settle}
         {onended}

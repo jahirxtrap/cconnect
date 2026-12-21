@@ -254,6 +254,22 @@ open class MainActivity : TauriActivity() {
     fun get(): String = safeAreaJson()
   }
 
+  inner class MediaBridge {
+    @JavascriptInterface
+    fun show(state: String) {
+      val playing = playingOf(state) ?: return
+      runOnUiThread {
+        val view = content ?: return@runOnUiThread
+        NowPlaying.show(applicationContext, view, playing) { event ->
+          view.evaluateJavascript("window.__cconnectMedia && window.__cconnectMedia($event)", null)
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun clear() = runOnUiThread { content?.let(NowPlaying::clear) }
+  }
+
   override fun onResume() {
     super.onResume()
     dismissUpdateNotice(this)
@@ -279,6 +295,7 @@ open class MainActivity : TauriActivity() {
     if (!bubble) Bubble.listener = null
     if (bubble && Bubble.server === server) Bubble.server = null
     val kept = !bubble && isFinishing && Bubble.keeps(this)
+    if (!kept && !isChangingConfigurations) content?.let(NowPlaying::clear)
     if (!bubble && isFinishing) {
       present = false
       if (kept) {
@@ -310,6 +327,7 @@ open class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(fullscreenShape, "AndroidFullscreen")
     webView.addJavascriptInterface(SystemBars(), "AndroidSystemBars")
     webView.addJavascriptInterface(SafeAreaBridge(), "AndroidInsets")
+    webView.addJavascriptInterface(MediaBridge(), "AndroidMedia")
     webView.addJavascriptInterface(downloads, "AndroidDownloads")
     webView.addJavascriptInterface(Background(), "AndroidBackground")
     webView.addJavascriptInterface(CodeScanner(), "AndroidQrScan")

@@ -25,10 +25,12 @@
     revision: number;
     autoplay?: boolean;
     onEnded?: () => void;
+    onPrevious?: (() => void) | null;
+    onNext?: (() => void) | null;
     onmenu?: (event: MouseEvent) => void;
   }
 
-  const { item, active, revision, autoplay = false, onEnded, onmenu }: Props = $props();
+  const { item, active, revision, autoplay = false, onEnded, onPrevious = null, onNext = null, onmenu }: Props = $props();
 
   const kind = $derived(item.kind ?? previewKindOf(item.name));
   const base = $derived(withoutFallback(item.url));
@@ -69,7 +71,16 @@
       {/if}
     </ZoomPane>
   {:else if kind === "video" && active}
-    <MediaPlayer url={source} kind="video" poster={frame} zoomable class="min-h-0 flex-1" />
+    <MediaPlayer
+      url={source}
+      kind="video"
+      title={item.name}
+      onprevious={onPrevious}
+      onnext={onNext}
+      poster={frame}
+      zoomable
+      class="min-h-0 flex-1"
+    />
   {:else if kind === "video"}
     <div class="flex min-h-0 flex-1 items-center justify-center">
       {#if frame}
@@ -87,6 +98,8 @@
       {autoplay}
       onerror={() => (failedFor = source)}
       onended={onEnded}
+      onprevious={onPrevious}
+      onnext={onNext}
     />
   {:else}
     <EmptyState icon={fileIcon(item.name)} text={item.name} class="flex-1" />

@@ -154,5 +154,58 @@
     posted(this, null);
     return submit.call(this);
   };
-  Object.defineProperty(window, '__cconnect', { value: { pick: (on) => (on ? start() : stop()), describe, sendBlob } });
+  const MEDIA_EVENTS = ['play', 'playing', 'pause', 'ended', 'seeked', 'durationchange', 'ratechange', 'volumechange', 'loadedmetadata'];
+  const session = navigator.mediaSession;
+  const steps = {};
+  const watchesMedia = reportsMedia && window.top === window;
+  if (watchesMedia && session) {
+    const register = session.setActionHandler.bind(session);
+    session.setActionHandler = (action, handler) => {
+      steps[action] = handler;
+      return register(action, handler);
+    };
+  }
+  let playing = null;
+  let reported = '';
+  const audible = (item) => !item.muted && item.volume > 0;
+  const reportMedia = (item, moved) => {
+    const meta = session && session.metadata;
+    const art = meta && meta.artwork.length ? meta.artwork[meta.artwork.length - 1].src : '';
+    const state = {
+      playing: !item.paused && !item.ended && audible(item),
+      title: (meta && meta.title) || (kept ?? document.title),
+      artist: (meta && meta.artist) || '',
+      artwork: null,
+      artworkUrl: art ? new URL(art, location.href).href : '',
+      duration: isFinite(item.duration) ? item.duration : 0,
+      rate: item.playbackRate,
+      previous: Boolean(steps.previoustrack),
+      next: Boolean(steps.nexttrack)
+    };
+    const key = JSON.stringify(state);
+    if (key === reported && !moved) return;
+    reported = key;
+    post('media', Object.assign(state, { position: item.currentTime }));
+  };
+  if (watchesMedia) {
+    for (const type of MEDIA_EVENTS) {
+      document.addEventListener(type, (event) => {
+        const item = event.target;
+        if (!(item instanceof HTMLMediaElement)) return;
+        if (!item.paused && audible(item)) playing = item;
+        if (item === playing) reportMedia(item, type === 'seeked');
+      }, true);
+    }
+  }
+  const media = (action, seconds) => {
+    const item = playing;
+    if (!item) return;
+    if (action === 'play') item.play().catch(() => {});
+    else if (action === 'pause' || action === 'stop') item.pause();
+    else if (action === 'seek') item.currentTime = seconds;
+    else if (action === 'skip') item.currentTime = Math.max(0, item.currentTime + seconds);
+    else if (action === 'previous' && steps.previoustrack) steps.previoustrack({ action: 'previoustrack' });
+    else if (action === 'next' && steps.nexttrack) steps.nexttrack({ action: 'nexttrack' });
+  };
+  Object.defineProperty(window, '__cconnect', { value: { pick: (on) => (on ? start() : stop()), describe, sendBlob, media } });
 })();
