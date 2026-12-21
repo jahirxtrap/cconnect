@@ -44,6 +44,7 @@ from services import accounts, claude_assets, files, mcp_remote
 PATH = "/api/mcp/lazy"
 CONFIGS_DIR = paths.STATE_DIR / "mcp-configs"
 SPAWN_MARKER = "CCONNECT_MCP_SPAWN"
+SPAWN_NAME = "CCONNECT_MCP_NAME"
 
 _SOURCES = frozenset({"user", "local", "plugin"})
 _USER_CONFIG = "user_config."
@@ -90,6 +91,7 @@ _BUILDS = asyncio.Semaphore(2)
 @dataclass(frozen=True, eq=False)
 class Spec:
     name: str
+    label: str
     command: str
     args: tuple[str, ...]
     env: dict[str, str]
@@ -178,7 +180,7 @@ def _handed(cwd: str, env: dict[str, str]) -> dict[str, dict[str, Any]]:
 def _remote_spec(server: claude_assets.DeclaredMcp, remote: claude_assets.RemoteMcp) -> Spec:
     key = hashlib.sha256(json.dumps([server.name, remote.kind, remote.url, remote.headers], sort_keys=True).encode()).hexdigest()
     entry = {name: server.config[name] for name in _ENTRY_KEYS if name in server.config}
-    return Spec(server.name, "", (), {}, entry, key, (server.plugin or {}).get("name"), remote)
+    return Spec(server.name, server.label, "", (), {}, entry, key, (server.plugin or {}).get("name"), remote)
 
 
 def _specs(cwd: str, env: dict[str, str]) -> list[Spec]:
@@ -201,7 +203,7 @@ def _specs(cwd: str, env: dict[str, str]) -> list[Spec]:
         key = hashlib.sha256(json.dumps([server.name, *shape, plugin], sort_keys=True).encode()).hexdigest()
         command, args, own = launch
         entry = {name: cfg[name] for name in _ENTRY_KEYS if name in cfg}
-        specs.append(Spec(server.name, command, tuple(args), {**plugin, **own}, entry, key, (server.plugin or {}).get("name")))
+        specs.append(Spec(server.name, server.label, command, tuple(args), {**plugin, **own}, entry, key, (server.plugin or {}).get("name")))
     return specs
 
 
@@ -438,11 +440,12 @@ class _Upstream:
 
     def _params(self) -> tuple[StdioServerParameters, Optional[str]]:
         marker = uuid.uuid4().hex
+        spawned = {SPAWN_MARKER: marker, SPAWN_NAME: self.spec.label}
         direct = _direct.get(self.spec.key)
         if direct is not None and Path(direct.command).is_file():
-            env = {**self.env, **direct.env, SPAWN_MARKER: marker}
+            env = {**self.env, **direct.env, **spawned}
             return StdioServerParameters(command=direct.command, args=list(direct.args), env=env, cwd=self.cwd, encoding_error_handler="replace"), None
-        env = {**self.env, SPAWN_MARKER: marker}
+        env = {**self.env, **spawned}
         return StdioServerParameters(command=self.spec.command, args=list(self.spec.args), env=env, cwd=self.cwd, encoding_error_handler="replace"), marker
 
     def _callbacks(self) -> dict[str, Any]:

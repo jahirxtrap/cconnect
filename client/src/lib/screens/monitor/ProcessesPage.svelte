@@ -129,6 +129,7 @@
   const ROLE_ICONS: Record<NonNullable<ProcessRole>, IconSource> = {
     quick_chat: QUICK_CHAT_ICON,
     shell: toolIcon("Bash", false),
+    mcp: toolIcon(null, true),
   };
 
   const partIcon = (item: ProcessEntry, part: ProcessPart): IconSource =>

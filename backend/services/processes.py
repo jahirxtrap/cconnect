@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import shlex
 from typing import Optional
 
@@ -9,7 +10,7 @@ from services import browser, chat_list, chat_terminal, devices, files, sessions
 from services.agent_connections import pool as agent_pool
 from services.claude_runtime import CHANNEL_ENV
 from services.live_sessions import registry
-from services.mcp_lazy import SPAWN_MARKER
+from services.mcp_lazy import SPAWN_MARKER, SPAWN_NAME
 
 KINDS = ("server", "chat", "agent", "terminal", "browser", "emulator", "other")
 _SERVER = {"kind": "server", "title": None, "detail": None, "project_key": None, "stop": None}
@@ -20,6 +21,7 @@ LOCKED = "locked"
 UNKNOWN = "unknown"
 QUICK_CHAT = "quick_chat"
 SHELL = "shell"
+MCP = "mcp"
 _CORES = psutil.cpu_count() or 1
 _EXE = ".exe"
 _SHELLS = frozenset({"bash", "sh", "zsh", "dash", "fish"})
@@ -32,6 +34,7 @@ _VALUE_FLAGS = frozenset({
 })
 _GENERIC_SCRIPTS = frozenset({"server", "main", "index", "app", "cli", "__main__", "run", "start"})
 _NPX_SCRIPTS = frozenset({"npx-cli", "npm-cli"})
+_PLAIN_NAME = re.compile(r"\w[\w.+-]*")
 _DETAIL_LIMIT = 80
 
 _tracked: dict[int, psutil.Process] = {}
@@ -197,7 +200,8 @@ def _shell_command(script: str) -> str:
 def _launched(cmdline: list[str], fallback: str) -> tuple[str, Optional[str]]:
     if not cmdline:
         return _program(fallback), None
-    program = _program(cmdline[0]).lower()
+    started_as = _program(cmdline[0])
+    program = started_as.lower()
     args = [arg.replace("^", "") for arg in cmdline[1:]]
     if program == "cmd":
         after = next((args[index + 1:] for index, arg in enumerate(args) if arg.lower() == "/c"), [])
@@ -207,7 +211,7 @@ def _launched(cmdline: list[str], fallback: str) -> tuple[str, Optional[str]]:
         script = next((args[index + 1] for index, arg in enumerate(args[:-1]) if arg == "-c"), None)
         return (_SHELL_LABEL, _shell_command(script)) if script else (program, None)
     if program not in _LAUNCHERS:
-        return _program(fallback), None
+        return (started_as if _PLAIN_NAME.fullmatch(started_as) else _program(fallback)), None
     skip = False
     for index, arg in enumerate(args):
         if skip:
@@ -242,8 +246,8 @@ def _label(process: psutil.Process) -> tuple[str, Optional[str]]:
         return process.name(), None
 
 
-def _part(root: psutil.Process, usages: list[dict]) -> dict:
-    name, detail = _label(root)
+def _part(root: psutil.Process, usages: list[dict], server: Optional[str] = None) -> dict:
+    name, detail = (server, None) if server else _label(root)
     return {
         "pid": usages[0]["pid"],
         "name": name,
@@ -252,7 +256,7 @@ def _part(root: psutil.Process, usages: list[dict]) -> dict:
         "memory": _sum(usages, "memory"),
         "started": usages[0]["started"],
         "count": len(usages),
-        "role": SHELL if name == _SHELL_LABEL else None,
+        "role": MCP if server else SHELL if name == _SHELL_LABEL else None,
     }
 
 
@@ -337,7 +341,7 @@ def snapshot(found: dict) -> dict:
             continue
         whole = measured([process, *below(process.pid)])
         if SPAWN_MARKER in environs[process.pid]:
-            parts = [_part(process, whole)]
+            parts = [_part(process, whole, environs[process.pid].get(SPAWN_NAME))]
         else:
             root = _part(process, [usage])
             if channels[process.pid] in found["sides"]:

@@ -84,7 +84,7 @@ export interface ProcessUsage {
   started: number;
 }
 
-export const PROCESS_ROLES = ["quick_chat", "shell"] as const;
+export const PROCESS_ROLES = ["quick_chat", "shell", "mcp"] as const;
 
 export type ProcessRole = (typeof PROCESS_ROLES)[number] | null;
 
