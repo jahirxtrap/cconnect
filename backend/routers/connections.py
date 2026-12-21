@@ -32,6 +32,13 @@ class KeyRequest(BaseModel):
     name: str = Field(default="", max_length=120)
 
 
+class KeyImportRequest(BaseModel):
+    name: str = Field(default="", max_length=120)
+    private_key: str = Field(default="", max_length=ssh_keys.MAX_KEY_BYTES)
+    path: str = Field(default="", max_length=4096)
+    passphrase: str = Field(default="", max_length=1024)
+
+
 class HostRequest(BaseModel):
     id: Optional[str] = Field(default=None, max_length=64)
     name: str = Field(default="", max_length=120)
@@ -123,6 +130,14 @@ async def disconnect_vpn(vpn_id: str, x_security_key: str = Header("")):
 @router.post("/connections/keys")
 async def create_key(body: KeyRequest, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _changed(lambda: ssh_keys.create(body.name)))
+
+
+@router.post("/connections/keys/import")
+async def import_key(body: KeyImportRequest, x_security_key: str = Header("")):
+    return await _keyed(
+        x_security_key,
+        lambda: _changed(lambda: ssh_keys.import_key(body.name, body.private_key, body.path, body.passphrase)),
+    )
 
 
 @router.delete("/connections/keys/{key_id}")

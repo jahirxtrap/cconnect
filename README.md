@@ -178,8 +178,8 @@ with the tailnet mode or a public one.
   devices and its logs; **Network** checks the connection, switches Wi-Fi and runs a speed test.
 - **Terminal and SSH.** Shells on the server, in tabs that outlive the app, and an SSH client for
   your other machines.
-- **Connections.** SSH hosts the server keeps, with a password or an SSH key and through a WireGuard
-  VPN when they need one, the machines of your tailnet, and a port of the server opened on your
+- **Connections.** SSH hosts the server keeps, with a password or an SSH key it makes or imports, and
+  through a WireGuard VPN when they need one, the machines of your tailnet, and a port of the server opened on your
   device. Claude runs commands on the hosts you allow.
 - **Browser.** Pages on this device or on the server, with an ad blocker, a menu on links and
   pictures, and downloads that land on your device. Claude can open, read and capture pages on the

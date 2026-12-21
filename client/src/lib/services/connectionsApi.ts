@@ -33,6 +33,13 @@ export interface VpnFields {
   claude: boolean;
 }
 
+export interface KeyImportFields {
+  name: string;
+  private_key: string;
+  path: string;
+  passphrase: string;
+}
+
 const outcome = <T>(result: HttpResult<Wire>, parse: (data: Wire) => T): ConnectionOutcome<T> =>
   outcomeOf(result, parse, toConnectionFailure);
 
@@ -72,6 +79,8 @@ export const createConnectionsApi = (profile: () => Profile) => {
     disconnectVpn: (id: string, key: string) => changed(key, "POST", `${vpn(id)}/disconnect`),
 
     createKey: (name: string, key: string) => changed(key, "POST", "/connections/keys", { name }),
+
+    importKey: (fields: KeyImportFields, key: string) => changed(key, "POST", "/connections/keys/import", fields),
 
     removeKey: (id: string, key: string) => changed(key, "DELETE", `/connections/keys/${segment(id)}`),
 

@@ -1,14 +1,16 @@
-"""SSH keys created on the server for its SSH hosts; their private half never leaves it."""
+"""SSH keys made or imported on the server for its SSH hosts; their private half never leaves it."""
 
+from pathlib import Path
 from typing import Optional
 
 from core.db import Session
 from core.models import SshHost, SshKey
 from core.slugs import slug, unique
-from services import ssh
+from services import project_files, ssh
 from services.ssh import INVALID, MISSING, SshError, asyncssh
 
 DEFAULT_NAME = "id_ed25519"
+MAX_KEY_BYTES = 64 * 1024
 
 
 def _users() -> dict[str, list[str]]:
@@ -30,13 +32,11 @@ def listed() -> list[dict]:
         return [_entry(row, users) for row in session.query(SshKey).order_by(SshKey.name).all()]
 
 
-def create(name: str) -> dict:
-    clean = name.strip() or DEFAULT_NAME
-    algorithm, public_key, private_key = ssh.generate_key(clean)
+def _saved(name: str, algorithm: str, public_key: str, private_key: str) -> dict:
     with Session() as session:
         row = SshKey(
-            id=unique(slug(clean) or DEFAULT_NAME, {item for (item,) in session.query(SshKey.id)}),
-            name=clean,
+            id=unique(slug(name) or DEFAULT_NAME, {item for (item,) in session.query(SshKey.id)}),
+            name=name,
             algorithm=algorithm,
             public_key=public_key,
             private_key=private_key,
@@ -44,6 +44,40 @@ def create(name: str) -> dict:
         session.add(row)
         session.commit()
         return _entry(row, {})
+
+
+def create(name: str) -> dict:
+    clean = name.strip() or DEFAULT_NAME
+    return _saved(clean, *ssh.generate_key(clean))
+
+
+def _key_text(path: str) -> str:
+    try:
+        file = project_files.server_file(path)
+    except ValueError as exc:
+        raise SshError(INVALID, path) from exc
+    try:
+        if file is None or not file.is_file() or file.stat().st_size > MAX_KEY_BYTES:
+            raise SshError(INVALID, path)
+        return file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SshError(MISSING, path) from exc
+
+
+def _blob(public_key: str) -> str:
+    return " ".join(public_key.split()[:2])
+
+
+def import_key(name: str, private_key: str = "", path: str = "", passphrase: str = "") -> dict:
+    """Save an existing private key, pasted or in a file on the server; one already saved answers as it is."""
+    algorithm, public_key, unlocked, comment = ssh.imported_key(private_key if private_key.strip() else _key_text(path), passphrase)
+    users = _users()
+    with Session() as session:
+        same = next((row for row in session.query(SshKey).all() if _blob(row.public_key) == _blob(public_key)), None)
+        if same is not None:
+            return _entry(same, users)
+    clean = name.strip() or (Path(path).name if path.strip() else "") or comment or DEFAULT_NAME
+    return _saved(clean, algorithm, public_key, unlocked)
 
 
 def remove(key_id: str) -> None:

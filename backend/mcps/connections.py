@@ -4,7 +4,7 @@ from typing import Awaitable, Callable, Optional
 from mcps.definition import Definition, reply
 from services import databases, ssh_hosts, ssh_keys, vpns
 from services.connections import hub
-from services.ssh import DEFAULT_PORT, INVALID, MISSING, NOT_ALLOWED, SshError
+from services.ssh import DEFAULT_PORT, INVALID, MISSING, NOT_ALLOWED, NOT_KEY, PASSPHRASE, SshError
 
 CAPABILITY = "connections"
 GROUP = "connections"
@@ -59,8 +59,8 @@ SSH_RUN = Definition(
 CONNECTION_MANAGE = Definition(
     MANAGE,
     "Change the user's Connections panel. add_host saves an SSH host on the server and edit_host changes one;"
-    " remove_host deletes one; create_key makes an SSH key and answers its public half, to add to the host's"
-    " ~/.ssh/authorized_keys; add_vpn saves a WireGuard VPN from its configuration; connect_vpn starts one and answers"
+    " remove_host deletes one; create_key makes an SSH key, or imports the private key in a file on the server, and"
+    " answers its public half, to add to the host's ~/.ssh/authorized_keys; add_vpn saves a WireGuard VPN from its configuration; connect_vpn starts one and answers"
     " its SOCKS5 proxy, which reaches that network without changing the server's own (curl --proxy socks5h://…);"
     " disconnect_vpn stops it; open_tunnel opens a port on the server's loopback that reaches a port seen from a host;"
     " close_tunnel closes one; install_tools downloads wireproxy, which the VPNs need.",
@@ -77,6 +77,11 @@ CONNECTION_MANAGE = Definition(
             "key": {"type": "string", "description": f"add_host and edit_host: the id of the key it signs in with, from {LIST}."},
             "vpn": {"type": "string", "description": "add_host and edit_host: the VPN it goes through; connect_vpn and disconnect_vpn: the VPN's id or name."},
             "config": {"type": "string", "description": "add_vpn: the WireGuard configuration, an [Interface] and a [Peer]."},
+            "path": {
+                "type": "string",
+                "description": "create_key: a private key file on the server to import instead of making one, such as"
+                " ~/.ssh/id_ed25519. A key with a passphrase is imported by the user from the Connections panel.",
+            },
             "target_host": {"type": "string", "description": "open_tunnel: the machine to reach as the host sees it, localhost by default."},
             "target_port": {"type": "integer", "description": "open_tunnel: the port to reach."},
             "local_port": {"type": "integer", "description": "open_tunnel: the port to open on the server, any free one when left out."},
@@ -96,6 +101,10 @@ def _failure(exc: Exception) -> str:
         return f"The user has not let Claude use {exc.detail}; they can allow it from its menu in the Connections panel."
     if exc.reason == vpns.TOOL_MISSING:
         return f"The server lacks wireproxy; {MANAGE} with {INSTALL_TOOLS} downloads it."
+    if exc.reason == PASSPHRASE:
+        return "That key has a passphrase; the user imports it from the Connections panel, where they type it."
+    if exc.reason == NOT_KEY:
+        return "That file holds no SSH private key."
     return f"Failed ({exc.reason}){f': {exc.detail}' if exc.detail else ''}"
 
 
@@ -245,9 +254,11 @@ def make_tools(context: dict) -> list:
             await asyncio.to_thread(ssh_hosts.remove, found["id"])
             return f"Removed {found['name']}."
         if action == CREATE_KEY:
-            made = await asyncio.to_thread(ssh_keys.create, str(args.get("name") or ""))
+            name, path = str(args.get("name") or ""), str(args.get("path") or "")
+            made = await asyncio.to_thread(lambda: ssh_keys.import_key(name, path=path) if path.strip() else ssh_keys.create(name))
             hub.changed()
-            return f"Created the key {made['name']} (id {made['id']}). Its public half, for the host's ~/.ssh/authorized_keys:\n{made['public_key']}"
+            done = "Imported" if path.strip() else "Created"
+            return f"{done} the key {made['name']} (id {made['id']}). Its public half, for the host's ~/.ssh/authorized_keys:\n{made['public_key']}"
         if action == ADD_VPN:
             made = await asyncio.to_thread(vpns.add, str(args.get("name") or ""), str(args.get("config") or ""), True)
             hub.changed()

@@ -146,9 +146,8 @@ def _checked(config: str) -> str:
 
 def config_at(path: str) -> str:
     """The WireGuard configuration in a file on the server or in Shared, only when it is one."""
-    direct = Path(path).expanduser()
     try:
-        file = direct if direct.is_absolute() else project_files.located(None, path, True)
+        file = project_files.server_file(path)
     except ValueError as exc:
         raise VpnError(INVALID, path) from exc
     try:

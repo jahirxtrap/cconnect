@@ -3,6 +3,7 @@
   import Copy from "@lucide/svelte/icons/copy";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import FileKey from "@lucide/svelte/icons/file-key";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import Network from "@lucide/svelte/icons/network";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -61,6 +62,7 @@
   import HostDialog from "./HostDialog.svelte";
   import HostTerminal from "./HostTerminal.svelte";
   import KeyCreateDialog from "./KeyCreateDialog.svelte";
+  import KeyImportDialog from "./KeyImportDialog.svelte";
   import PortDialog from "./PortDialog.svelte";
   import VpnDialog from "./VpnDialog.svelte";
 
@@ -81,6 +83,7 @@
   let deletingHost = $state<ServerSshHost | null>(null);
   let editingVpn = $state<ServerVpn | "new" | null>(null);
   let creatingKey = $state(false);
+  let importingKey = $state(false);
   let openingPort = $state(false);
   let deletingVpn = $state<ServerVpn | null>(null);
   let deletingKey = $state<ServerSshKey | null>(null);
@@ -233,6 +236,7 @@
       <MenuItem icon={Network} text={t("ADD_SSH_HOST")} onclick={() => addHost(null)} />
       <MenuItem icon={Shield} text={t("ADD_VPN")} onclick={() => ((menuId = null), (editingVpn = "new"))} />
       <MenuItem icon={KeyRound} text={t("CREATE_SSH_KEY")} onclick={() => ((menuId = null), (creatingKey = true))} />
+      <MenuItem icon={FileKey} text={t("IMPORT_SSH_KEY")} onclick={() => ((menuId = null), (importingKey = true))} />
       {#if isTauri}
         <MenuItem icon={ArrowLeftRight} text={t("OPEN_SERVER_PORT")} onclick={() => ((menuId = null), (openingPort = true))} />
       {/if}
@@ -465,6 +469,9 @@
 
 {#if creatingKey}
   <KeyCreateDialog {gate} onDismiss={() => (creatingKey = false)} />
+{/if}
+{#if importingKey}
+  <KeyImportDialog {gate} onDismiss={() => (importingKey = false)} />
 {/if}
 
 {#if openingPort}

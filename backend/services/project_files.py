@@ -294,6 +294,12 @@ def located(project: Optional[str], relpath: str, unlocked: bool) -> Optional[Pa
     return resolve_file(root, relpath, unlocked) if root else None
 
 
+def server_file(path: str) -> Optional[Path]:
+    """A file named by its absolute path on the server or by its path in Shared."""
+    direct = Path(path).expanduser()
+    return direct if direct.is_absolute() else located(None, path, True)
+
+
 def archive_listing(root: Path, relpath: str, inner: str = "", unlocked: bool = False) -> list[dict]:
     path = resolve_file(root, relpath, unlocked)
     if path is None:

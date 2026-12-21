@@ -22,12 +22,15 @@ TERM = "xterm-256color"
 
 MISSING = "missing"
 INVALID = "invalid"
+NOT_KEY = "not_key"
+PASSPHRASE = "passphrase"
 NOT_ALLOWED = "not_allowed"
 CONNECT_FAILED = "connect"
 AUTH_FAILED = "auth"
 HOST_KEY_CHANGED = "host_key"
 PROXY_FAILED = "proxy"
 
+_PROBE_PASSPHRASE = "probe"
 _PROBE_COMMAND = "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'"
 _PROBE_SECONDS = 10
 _OS_PREFIXES = ("ID=", "DISTRIB_ID=")
@@ -143,3 +146,24 @@ def generate_key(name: str) -> tuple[str, str, str]:
 
 def loaded_key(private_key: str) -> asyncssh.SSHKey:
     return asyncssh.import_private_key(private_key)
+
+
+def _encrypted(private_key: str) -> bool:
+    try:
+        asyncssh.import_private_key(private_key, _PROBE_PASSPHRASE)
+    except asyncssh.KeyEncryptionError:
+        return True
+    except asyncssh.KeyImportError:
+        return False
+    return False
+
+
+def imported_key(private_key: str, passphrase: str) -> tuple[str, str, str, str]:
+    """An existing private key: its algorithm, public half, private half without passphrase and comment."""
+    try:
+        key = asyncssh.import_private_key(private_key, passphrase or None)
+    except asyncssh.KeyEncryptionError as exc:
+        raise SshError(PASSPHRASE) from exc
+    except asyncssh.KeyImportError as exc:
+        raise SshError(PASSPHRASE if not passphrase and _encrypted(private_key) else NOT_KEY) from exc
+    return key.get_algorithm(), key.export_public_key().decode().strip(), key.export_private_key().decode(), key.get_comment() or ""

@@ -180,9 +180,11 @@ const REASON_KEYS: Record<string, string> = {
   start: "CONNECTION_REASON_START",
   tools: "VPN_TOOLS_MISSING",
   install: "DEVICE_REASON_INSTALL",
+  passphrase: "SSH_KEY_REASON_PASSPHRASE",
+  not_key: "SSH_KEY_REASON_NOT_KEY",
 };
 
-const WITHOUT_DETAIL = new Set(["missing", "auth", "tools"]);
+const WITHOUT_DETAIL = new Set(["missing", "auth", "tools", "passphrase", "not_key"]);
 
 export const HOST_KEY_CHANGED = "host_key";
 
