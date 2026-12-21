@@ -307,19 +307,57 @@ def _result_view(tool_use_id: Any, content: str) -> dict:
     return database_tools.result_view(str(call.get("tool") or ""), content, call.get("input"))
 
 
-_FENCE_LINE = re.compile(r"^```", re.MULTILINE)
-_DRAWING_FENCE = re.compile(r"```cconnect[ \t]*\n\s*<svg[\s>]")
+_FENCE_LINE = re.compile(r"^[ \t]*(`{3,})([^\n]*)\n", re.MULTILINE)
+_DRAWING_FENCE = re.compile(r"[ \t]*`{3,}cconnect[ \t]*\n\s*<svg[\s>]")
+_UNDECIDED_LINE = re.compile(r"[ \t]*(?:`{0,2}|`{3,}.*)")
+_OPEN_LINK = re.compile(r"!?\[[^\]\n]*(?:\](?:\([^)\n]*)?)?")
 
 
-def _settled_len(text: str) -> int:
-    fences = list(_FENCE_LINE.finditer(text))
-    if len(fences) % 2 and _DRAWING_FENCE.match(text, fences[-1].start()):
-        return len(text)
-    cut = fences[-1].start() if len(fences) % 2 else len(text)
-    link = text.rfind("[", 0, cut)
-    if link >= 0 and ")" not in text[link:cut]:
-        cut = link - 1 if link > 0 and text[link - 1] == "!" else link
-    return max(cut, 0)
+class SettledText:
+    """Streamed Markdown passed on once it cannot change: a code fence when it closes, a link when it ends."""
+
+    def __init__(self):
+        self.pending = ""
+        self.line_start = True
+        self.drawing: Optional[int] = None
+
+    def feed(self, text: str) -> str:
+        self.pending += text
+        cut, self.drawing = self._settled()
+        ready, self.pending = self.pending[:cut], self.pending[cut:]
+        if ready:
+            self.line_start = ready.endswith("\n")
+        return ready
+
+    def rest(self) -> str:
+        ready, self.pending, self.line_start, self.drawing = self.pending, "", True, None
+        return ready
+
+    def _settled(self) -> tuple[int, Optional[int]]:
+        text = self.pending
+        opener, width = None, self.drawing
+        for fence in _FENCE_LINE.finditer(text):
+            if not (fence.start() or self.line_start):
+                continue
+            run, info = fence.group(1), fence.group(2)
+            if width is None and "`" not in info:
+                opener, width = fence.start(), len(run)
+            elif width is not None and len(run) >= width and not info.strip():
+                opener, width = None, None
+        drawing = width is not None and (opener is None or bool(_DRAWING_FENCE.match(text, opener)))
+        cut = opener if width is not None and not drawing else len(text)
+        line = text.rfind("\n", 0, cut) + 1
+        if (line or self.line_start) and _UNDECIDED_LINE.fullmatch(text, line, cut):
+            cut = line
+        if drawing:
+            return cut, width
+        bracket = text.rfind("[", 0, cut)
+        start = bracket - 1 if bracket > 0 and text[bracket - 1] == "!" else bracket
+        if bracket >= 0 and _OPEN_LINK.fullmatch(text, start, cut):
+            cut = start
+        if cut == len(text) and text.endswith("!"):
+            cut -= 1
+        return cut, None
 
 
 def _stream_event_to_events(event: Any) -> list[dict]:
@@ -1687,9 +1725,8 @@ async def run_prompt(
     request_started = time.time()
     cache_ttl: Optional[int] = None
     cache_window: Optional[dict] = None
-    first_chunk_pending: set[int] = set()
-    streamed_text: dict[int, str] = {}
-    streamed_sent: dict[int, int] = {}
+    first_chunk_pending: set[tuple[Optional[str], int]] = set()
+    streamed: dict[tuple[Optional[str], int], SettledText] = {}
     streamed_agents: set[str] = set()
     thinking_began: dict[tuple[Optional[str], int], float] = {}
     compacting_shown = False
@@ -1760,7 +1797,7 @@ async def run_prompt(
                 idx = raw.get("index") if isinstance(raw, dict) else None
                 if isinstance(raw, dict) and raw.get("type") == "content_block_start":
                     if isinstance(idx, int):
-                        first_chunk_pending.add(idx)
+                        first_chunk_pending.add((parent, idx))
                         if (raw.get("content_block") or {}).get("type") in _THINKING_BLOCKS:
                             thinking_began[(parent, idx)] = time.monotonic()
                     if not parent:
@@ -1774,7 +1811,8 @@ async def run_prompt(
                         for ev in _flush_users(current_sid):
                             yield ev
                 if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and isinstance(idx, int):
-                    held = streamed_text.pop(idx, "")[streamed_sent.pop(idx, 0):]
+                    stream = streamed.pop((parent, idx), None)
+                    held = stream.rest() if stream else ""
                     if held:
                         tail = {"type": "assistant_text", "text": held}
                         if parent:
@@ -1787,17 +1825,13 @@ async def run_prompt(
                             timed["parent"] = parent
                         yield timed
                 for event in _stream_event_to_events(raw):
-                    if isinstance(idx, int) and idx in first_chunk_pending and event.get("text"):
+                    if isinstance(idx, int) and (parent, idx) in first_chunk_pending and event.get("text"):
                         event["text"] = event["text"].lstrip()
-                        first_chunk_pending.discard(idx)
+                        first_chunk_pending.discard((parent, idx))
                     if event.get("type") == "assistant_text" and isinstance(idx, int):
-                        streamed_text[idx] = streamed_text.get(idx, "") + event.get("text", "")
-                        sent = streamed_sent.get(idx, 0)
-                        safe = _settled_len(streamed_text[idx])
-                        if safe <= sent:
+                        event["text"] = streamed.setdefault((parent, idx), SettledText()).feed(event.get("text", ""))
+                        if not event["text"]:
                             continue
-                        event["text"] = streamed_text[idx][sent:safe]
-                        streamed_sent[idx] = safe
                     if parent:
                         event["parent"] = parent
                         streamed_agents.add(parent)
@@ -2140,7 +2174,7 @@ async def ask_side_question(
     prompt_arg = _prompt_stream() if ask_user is not None else prompt
 
     worked = False
-    held, sent = "", 0
+    settled = SettledText()
     try:
         async for message in query(prompt=prompt_arg, options=options):
             if isinstance(message, StreamEvent):
@@ -2148,18 +2182,12 @@ async def ask_side_question(
                     worked = True
                     yield {"type": "ask_working"}
                 raw = message.event
-                if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and held[sent:]:
-                    yield {"type": "ask_text", "text": held[sent:]}
-                    held, sent = "", 0
+                if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and (held := settled.rest()):
+                    yield {"type": "ask_text", "text": held}
                 if partial:
                     for ev in _stream_event_to_events(message.event):
-                        if ev.get("type") == "assistant_text" and ev.get("text"):
-                            held += ev["text"]
-                            safe = _settled_len(held)
-                            if safe <= sent:
-                                continue
-                            yield {"type": "ask_text", "text": held[sent:safe]}
-                            sent = safe
+                        if ev.get("type") == "assistant_text" and ev.get("text") and (ready := settled.feed(ev["text"])):
+                            yield {"type": "ask_text", "text": ready}
             elif isinstance(message, AssistantMessage):
                 if not worked and any(type(b).__name__ in ("ThinkingBlock", "ToolUseBlock") for b in message.content):
                     worked = True
