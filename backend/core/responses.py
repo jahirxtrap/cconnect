@@ -13,6 +13,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.staticfiles import NotModifiedResponse
 
+from services.files import StoredFile
+
 FILE_HEADERS = {"Content-Encoding": "identity", "Cache-Control": "no-cache"}
 CONTAINED_HEADERS = {"Content-Disposition": "attachment", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"}
 
@@ -60,9 +62,9 @@ def _rendered(request: Request, headers: dict[str, str], render: Render) -> Opti
     return Response(data, media_type=media_type, headers=headers)
 
 
-def derived_response(request: Request, source: Path, variant: str, render: Render) -> Optional[Response]:
+def derived_response(request: Request, source: StoredFile, variant: str, render: Render) -> Optional[Response]:
     """A file made from `source`, answered 304 without making it again while the browser holds this version; None when it cannot be made."""
-    stat = os.stat(source)
+    stat = source.stat()
     etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}-{variant}"'
     return _rendered(request, {**FILE_HEADERS, "ETag": etag, "Last-Modified": formatdate(stat.st_mtime, usegmt=True)}, render)
 
@@ -70,7 +72,7 @@ def derived_response(request: Request, source: Path, variant: str, render: Rende
 Rendering = tuple[str, Render, bool]
 
 
-def rendition_response(request: Request, source: Path, rendering: Optional[Rendering]) -> Optional[Response]:
+def rendition_response(request: Request, source: StoredFile, rendering: Optional[Rendering]) -> Optional[Response]:
     """The rendition of `source`, keyed by its variant; None serves the file itself when the rendering allows it."""
     if rendering is None:
         return None

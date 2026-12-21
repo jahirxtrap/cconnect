@@ -3,10 +3,12 @@ image's camera, the streams and tags of audio or video, or a PDF's document prop
 
 import mimetypes
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Optional
+from typing import Any, BinaryIO, Optional
+
+from services.files import StoredFile
 
 _PDF_MAGIC = b"%PDF-"
+_MEDIA_TYPES = ("audio/", "video/")
 _TAGS = ("title", "artist", "album", "album_artist", "genre", "date", "track", "composer")
 _PDF_PROPERTIES = ("title", "author", "subject", "creator", "producer")
 _EXIF_DATE = "%Y:%m:%d %H:%M:%S"
@@ -14,25 +16,24 @@ _MINUTES_PER_DEGREE = 60
 _SECONDS_PER_DEGREE = 3600
 
 
-def describe(path: Path) -> dict:
-    stat = path.stat()
+def describe(source: StoredFile) -> dict:
+    stat = source.stat()
     info: dict[str, Any] = {
         "size": stat.st_size,
         "modified": stat.st_mtime,
-        "mime": mimetypes.guess_type(path.name)[0],
+        "mime": mimetypes.guess_type(source.name)[0],
     }
-    if _starts_with(path, _PDF_MAGIC):
-        info["pdf"] = _pdf(path)
-    else:
-        info["image"] = _image(path)
-        if info["image"] is None:
-            info["media"] = _media(path)
+    with source.open("rb") as handle:
+        is_pdf = handle.read(len(_PDF_MAGIC)) == _PDF_MAGIC
+        handle.seek(0)
+        if is_pdf:
+            info["pdf"] = _pdf(handle)
+        else:
+            info["image"] = _image(handle)
+            if info["image"] is None and (info["mime"] or _MEDIA_TYPES[0]).startswith(_MEDIA_TYPES):
+                handle.seek(0)
+                info["media"] = _media(handle)
     return _present(info)
-
-
-def _starts_with(path: Path, magic: bytes) -> bool:
-    with path.open("rb") as handle:
-        return handle.read(len(magic)) == magic
 
 
 def _present(values: dict) -> dict:
@@ -54,10 +55,10 @@ def _number(value: Any) -> Optional[float]:
         return None
 
 
-def _image(path: Path) -> Optional[dict]:
+def _image(handle: BinaryIO) -> Optional[dict]:
     try:
         from PIL import Image
-        with Image.open(path) as img:
+        with Image.open(handle) as img:
             frames = getattr(img, "n_frames", 1)
             return _present({
                 "format": img.format,
@@ -126,10 +127,10 @@ def _degrees(parts: Any, ref: Any, negative: str) -> Optional[float]:
     return -value if _text(ref) == negative else value
 
 
-def _media(path: Path) -> Optional[dict]:
+def _media(handle: BinaryIO) -> Optional[dict]:
     try:
         import av
-        with av.open(str(path)) as container:
+        with av.open(handle) as container:
             pictures = [s for s in container.streams if s.disposition & av.stream.Disposition.attached_pic]
             playable = [s for s in container.streams if s not in pictures]
             video = next((s for s in playable if s.type == "video"), None)
@@ -175,10 +176,10 @@ def _audio(stream) -> dict:
     })
 
 
-def _pdf(path: Path) -> Optional[dict]:
+def _pdf(handle: BinaryIO) -> Optional[dict]:
     try:
         from pypdf import PdfReader
-        reader = PdfReader(path)
+        reader = PdfReader(handle)
         encrypted = reader.is_encrypted
         if encrypted and not reader.decrypt(""):
             return {"encrypted": True, "version": _pdf_version(reader)}

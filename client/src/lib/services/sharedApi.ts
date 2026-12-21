@@ -1,7 +1,9 @@
+import { decodePath, encodePath } from "$lib/data/paths";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { backend, baseUrlOf, type Profile } from "./backend.svelte";
 import type { Capabilities } from "./capabilitiesApi";
+import { deviceFileOf } from "./deviceFileUrl";
 import { createHttp, http, type HttpClient } from "./http";
 import { fittedImage } from "./imageSize";
 import { projectFileOf } from "./projectFilesApi";
@@ -30,21 +32,6 @@ export type ClashPolicy = "keep" | "replace" | "skip";
 
 type Wire = Record<string, any>;
 
-export const encodePath = (path: string) =>
-  path
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-
-const decodeSegment = (segment: string) => {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-};
-
 export const parseEntry = (raw: Wire): SharedEntry => ({
   name: raw.name ?? "",
   file: raw.file ?? raw.name ?? "",
@@ -69,13 +56,13 @@ export const downloadUrl = (path: string, profile: Profile = backend.active) =>
 export const relativeFromUrl = (url: string, profile: Profile = backend.sharedProfileOf(url)): string | null => {
   const prefix = sharedPrefix(profile);
   if (!url.startsWith(prefix)) return null;
-  return url.slice(prefix.length).split("?")[0].split("/").map(decodeSegment).join("/");
+  return decodePath(url.slice(prefix.length).split("?")[0]);
 };
 
 export const servedProfileOf = (url: string): Profile => {
   const profile = backend.sharedProfileOf(url);
   if (relativeFromUrl(url, profile) !== null) return profile;
-  return projectFileOf(url) ? backend.active : null;
+  return projectFileOf(url) || deviceFileOf(url) ? backend.active : null;
 };
 
 const servedCapabilitiesOf = (url: string): Capabilities | null | undefined => {
@@ -124,6 +111,8 @@ const machine = createHttp(
 );
 
 export const fileApiAt = (client: HttpClient, root: string) => ({
+  info: (path: string) => client.get<Wire>(`${root}-info`, { path }),
+
   async remove(path: string): Promise<boolean> {
     return (await client.delete(`${root}/${encodePath(path)}`)) !== null;
   },
@@ -164,10 +153,6 @@ export type FileApi = ReturnType<typeof fileApiAt>;
 
 export const createSharedApi = (client: HttpClient) => ({
   ...fileApiAt(client, "/shared"),
-
-  async info(path: string): Promise<Wire | null> {
-    return await client.get<Wire>("/shared-info", { path });
-  },
 
   async archiveList(path: string, inner = ""): Promise<SharedEntry[] | null> {
     const data = await client.get<Wire[]>("/shared-archive", { path, inner });

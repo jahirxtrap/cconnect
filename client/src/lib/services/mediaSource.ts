@@ -5,7 +5,7 @@ import { isTauri } from "$lib/platform";
 import { backend, baseUrlOf, servedBy, tokenOf, withToken, type Profile } from "./backend.svelte";
 import { coversIn, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
 import { fileHeaders } from "./projectFilesApi";
-import { relativeFromUrl } from "./sharedApi";
+import { servedProfileOf } from "./sharedApi";
 import { awaitSharedFile, followSharedFile } from "./sharedArrival.svelte";
 
 export interface SourceOptions {
@@ -85,11 +85,11 @@ const recheck = (url: string, known: string): Promise<Freshness> =>
     },
   );
 
-const sharedFile = (url: string) => relativeFromUrl(url) !== null;
+const servedFile = (url: string) => servedProfileOf(url) !== null;
 
-const fileOf = (url: string) => (sharedFile(url) ? originalImage(url) : url);
+const fileOf = (url: string) => (servedFile(url) ? originalImage(url) : url);
 
-const renditionIn = (url: string) => (sharedFile(url) ? renditionOf(url) : null);
+const renditionIn = (url: string) => (servedFile(url) ? renditionOf(url) : null);
 
 const versionOf = async (url: string, fresh: boolean) => {
   const file = fileOf(url);

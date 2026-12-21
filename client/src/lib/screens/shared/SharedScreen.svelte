@@ -37,13 +37,12 @@
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { Ticker } from "$lib/data/ticker.svelte";
-  import { transfers, type TransferRun } from "$lib/data/transfers.svelte";
+  import { transfers } from "$lib/data/transfers.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
   import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
   import {
     archiveFileUrl,
-    downloadUrl,
     sharedApi,
     TEMP_ROLE,
     type ClashPolicy,
@@ -101,6 +100,7 @@
   import { FILE_ACTION_LOOK, type FileActionEntry, type FileActionId } from "$lib/ui/sharedFileActions";
   import { BAR_ACTION_CLASS, BAR_CARD_CLASS, BAR_DOCK_CLASS, BAR_LABEL_CLASS, BAR_REGION_CLASS } from "$lib/ui/actionBar";
   import PathBar from "$lib/ui/PathBar.svelte";
+  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import CompressDialog from "./CompressDialog.svelte";
   import ExpiryDialog from "./ExpiryDialog.svelte";
   import { sharedStore, type FileStore } from "./fileStore.svelte";
@@ -267,16 +267,17 @@
   const hiddenKeys = $derived(
     new Set(projects.filter((item) => settings.hiddenProjects.includes(item.projectKey)).map((item) => item.projectKey)),
   );
-  const ceiling = $derived(store.shared ? lockedProjectOf(backend.active) : "");
+  const ceiling = $derived(store.shared ? lockedProjectOf(backend.active) : (store.root ?? ""));
   const outage = $derived(store.outage?.() ?? null);
+  const lobby = $derived(path || archive !== null ? undefined : store.lobby);
 
   const entryLabel = (path: string, name: string) =>
-    projectKeys.has(path) ? projectNameOf(projects, path) : name;
+    store.nameOf?.(path) ?? (projectKeys.has(path) ? projectNameOf(projects, path) : name);
 
   const pathLabel = (target: string) => entryLabel(target, fileNameOf(target));
 
   const crumbPath = $derived(archive === null ? path : [archive, archiveDir].filter(Boolean).join("/"));
-  const crumbLabel = $derived(ceiling ? projectNameOf(projects, ceiling) : null);
+  const crumbLabel = $derived(store.shared && ceiling ? projectNameOf(projects, ceiling) : null);
 
   $effect(() => {
     const locked = ceiling;
@@ -379,6 +380,7 @@
   const transferAllowed = $derived(
     transfer !== null &&
       archive === null &&
+      !lobby &&
       !transfer.folders.some((folder) => path === folder || path.startsWith(`${folder}/`)) &&
       (transfer.kind !== "move" || path !== transfer.sourceDir),
   );
@@ -575,25 +577,12 @@
     finishWith(items);
   };
 
-  const savedInShared = async (file: SharedFile, save: NonNullable<FileStore["toShared"]>): Promise<SharedFile | null> => {
-    const profile = backend.active;
-    let saved = null as string | null;
-    const run: TransferRun = async (onProgress, signal, _keep, land) => {
-      saved = await save(file.path, onProgress, signal);
-      if (saved !== null) land(downloadUrl(saved, profile));
-      return saved !== null;
-    };
-    return (await transfers.task("upload", file.name, run, store.urlOf(file.path))) && saved
-      ? { ...file, path: saved, name: fileNameOf(saved) }
-      : null;
-  };
-
   const inShared = async (items: SharedEntry[], landed: (files: SharedFile[]) => void) => {
     const save = store.toShared;
     if (!save) return landed(filesOf(items));
     for (const file of filesOf(items)) {
-      const saved = await savedInShared(file, save);
-      if (saved) landed([saved]);
+      const saved = await save(file.path);
+      if (saved) landed([{ ...file, path: saved, name: fileNameOf(saved) }]);
     }
   };
 
@@ -703,11 +692,7 @@
   const rowActions = (items: SharedEntry[]) => actionsFor(items).filter((action) => action.id !== "compress");
 
   const barIds = $derived<FileActionId[]>(
-    archive !== null
-      ? ["extract", "save", "share"]
-      : store.shared
-        ? ["move", "copy", "share", "delete"]
-        : ["save", "move", "copy", "delete"],
+    archive !== null ? ["extract", "save", "share"] : ["move", "copy", "share", "delete"],
   );
 
   const barMore = $derived(actionsFor(selectedEntries).filter((action) => !barIds.includes(action.id)));
@@ -925,7 +910,7 @@
 
   const stepUp = () => {
     if (panes.previewing || navigation.preview !== null) return false;
-    if (archive !== null || (path && path !== home)) {
+    if (archive !== null || (path && path !== (ceiling || home))) {
       goUp();
       return true;
     }
@@ -969,7 +954,7 @@
   });
 
   const onPaste = (event: ClipboardEvent) => {
-    if (!shortcutsEnabled || archive !== null || transfer || outage) return;
+    if (!shortcutsEnabled || archive !== null || transfer || outage || lobby) return;
     const files = clipboardFiles(event.clipboardData);
     if (files.length) {
       event.preventDefault();
@@ -1134,42 +1119,8 @@
         <EllipsisVertical />
       </TooltipIconButton>
     {/snippet}
-    <MenuSub text={t("SORT_BY")} icon={ArrowDownUp}>
-      {#each SORT_KEYS as key (key)}
-        <MenuItem
-          text={sortLabel(key)}
-          selected={key === sortField}
-          closeOnSelect={false}
-          onclick={() => selectSort(key)}
-        />
-      {/each}
-      <MenuItem text={t("SORT_ASCENDING")} closeOnSelect={false} onclick={toggleSortDirection}>
-        {#snippet trailing()}
-          <CompactSwitch checked={sortAscending} onCheckedChange={toggleSortDirection} />
-        {/snippet}
-      </MenuItem>
-    </MenuSub>
-    <MenuSub text={t("SHOW_KINDS")} icon={Filter}>
-      {#each FILE_KINDS as kind (kind)}
-        <MenuItem
-          text={t(kindLabel(kind))}
-          icon={kindIcon(kind)}
-          closeOnSelect={false}
-          onclick={() => toggleKind(kind)}
-        >
-          {#snippet trailing()}
-            <CompactSwitch checked={!hiddenKinds.has(kind)} onCheckedChange={() => toggleKind(kind)} />
-          {/snippet}
-        </MenuItem>
-      {/each}
-    </MenuSub>
-    {#if archive === null}
-      <MenuItem
-        text={t("NEW_FOLDER")}
-        icon={FolderPlus}
-        needsServer
-        onclick={() => (creatingFolder = true)}
-      />
+    {#if !lobby}
+      {@render listOptions()}
     {/if}
     {#if inTemp}
       <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
@@ -1180,8 +1131,48 @@
   </PopupMenu>
 {/snippet}
 
+{#snippet listOptions()}
+  <MenuSub text={t("SORT_BY")} icon={ArrowDownUp}>
+    {#each SORT_KEYS as key (key)}
+      <MenuItem
+        text={sortLabel(key)}
+        selected={key === sortField}
+        closeOnSelect={false}
+        onclick={() => selectSort(key)}
+      />
+    {/each}
+    <MenuItem text={t("SORT_ASCENDING")} closeOnSelect={false} onclick={toggleSortDirection}>
+      {#snippet trailing()}
+        <CompactSwitch checked={sortAscending} onCheckedChange={toggleSortDirection} />
+      {/snippet}
+    </MenuItem>
+  </MenuSub>
+  <MenuSub text={t("SHOW_KINDS")} icon={Filter}>
+    {#each FILE_KINDS as kind (kind)}
+      <MenuItem
+        text={t(kindLabel(kind))}
+        icon={kindIcon(kind)}
+        closeOnSelect={false}
+        onclick={() => toggleKind(kind)}
+      >
+        {#snippet trailing()}
+          <CompactSwitch checked={!hiddenKinds.has(kind)} onCheckedChange={() => toggleKind(kind)} />
+        {/snippet}
+      </MenuItem>
+    {/each}
+  </MenuSub>
+  {#if archive === null}
+    <MenuItem
+      text={t("NEW_FOLDER")}
+      icon={FolderPlus}
+      needsServer
+      onclick={() => (creatingFolder = true)}
+    />
+  {/if}
+{/snippet}
+
 {#snippet browseActions()}
-  {#if !transfer && archive === null}
+  {#if !transfer && archive === null && !lobby}
     <TooltipIconButton
       label={t("UPLOAD_FILES")}
       needsServer
@@ -1198,7 +1189,7 @@
 {/snippet}
 
 {#snippet headerSearch()}
-  {#if archive === null}
+  {#if archive === null && !lobby}
     <SearchBar value={searchQuery} oninput={search} placeholder={t("SEARCH")} class={HEADER_SEARCH_CLASS} />
   {/if}
 {/snippet}
@@ -1385,7 +1376,7 @@
   <div
     class="relative flex min-h-0 flex-1 flex-col"
     use:fileDrop={{
-      accepts: () => archive === null && !outage,
+      accepts: () => archive === null && !outage && !lobby,
       drop: (files) => {
         pendingUploads = files;
       },
@@ -1401,7 +1392,7 @@
       {narrow}
       count={shownCount}
       query={searchQuery}
-      searchable={archive === null && !wide}
+      searchable={archive === null && !wide && !lobby}
       onQueryChange={(value) => (searchQuery = value)}
       onToggleSearch={toggleSearch}
       onNavigate={navigateTo}
@@ -1415,6 +1406,10 @@
       {:else if outage}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
           <EmptyState icon={outage.icon} text={outage.text} detail={outage.detail} class="flex-1" />
+        </div>
+      {:else if lobby}
+        <div use:viewportScrollbar class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset)">
+          {@render lobby(navigateTo)}
         </div>
       {:else}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">

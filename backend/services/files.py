@@ -3,10 +3,27 @@
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO, Protocol
 
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
+
+
+class StoredStat(Protocol):
+    st_size: int
+    st_mtime: float
+    st_mtime_ns: int
+
+
+class StoredFile(Protocol):
+    """A file to read wherever it is stored; a `Path` is one."""
+
+    @property
+    def name(self) -> str: ...
+
+    def stat(self) -> StoredStat: ...
+
+    def open(self, mode: str) -> BinaryIO: ...
 
 
 def folder_key(path: str) -> str:

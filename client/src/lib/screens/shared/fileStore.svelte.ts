@@ -1,3 +1,4 @@
+import type { Snippet } from "svelte";
 import { keepUnchanged } from "$lib/data/stableList";
 import { t } from "$lib/i18n/index.svelte";
 import { downloadUrl, sharedApi, type FileApi, type SharedEntry, type TempHolder } from "$lib/services/sharedApi";
@@ -28,8 +29,11 @@ export interface FileStore {
   readonly api: FileApi;
   readonly uploads: UploadTarget;
   readonly shared: boolean;
+  readonly root?: string;
+  readonly lobby?: Snippet<[open: (path: string) => void]>;
   urlOf(path: string): string;
-  toShared?: (path: string, onProgress: (value: number) => void, signal: AbortSignal) => Promise<string | null>;
+  nameOf?(path: string): string | undefined;
+  toShared?: (path: string) => Promise<string | null>;
   outage?: () => FileOutage | null;
   onBack?: () => void;
 }
@@ -40,12 +44,14 @@ export class ListedWatch implements FileWatch {
   readonly holder = null;
 
   #list: (path: string) => Promise<SharedEntry[] | null>;
+  #refreshed: () => void;
   #path = "";
   #asked = 0;
   #listed = new Map<string, SharedEntry[]>();
 
-  constructor(list: (path: string) => Promise<SharedEntry[] | null>) {
+  constructor(list: (path: string) => Promise<SharedEntry[] | null>, refreshed: () => void) {
     this.#list = list;
+    this.#refreshed = refreshed;
   }
 
   connect() {}
@@ -61,6 +67,7 @@ export class ListedWatch implements FileWatch {
 
   refresh() {
     this.#listed.clear();
+    this.#refreshed();
     void this.#load();
   }
 

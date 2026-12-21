@@ -179,6 +179,7 @@ export interface Memory {
   scope: string;
   name: string;
   description: string | null;
+  limit: { lines: number; characters: number } | null;
 }
 
 export interface Memories {
@@ -664,7 +665,12 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
     const parse = (key: string): Memory[] =>
       (data[key] ?? [])
         .filter((item: Wire) => item.scope && item.name)
-        .map((item: Wire) => ({ scope: item.scope, name: item.name, description: item.description ?? null }));
+        .map((item: Wire) => ({
+          scope: item.scope,
+          name: item.name,
+          description: item.description ?? null,
+          limit: item.limit ?? null,
+        }));
     return { global: parse("global"), project: parse("project") };
   },
 

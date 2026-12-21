@@ -1,17 +1,25 @@
+import { fileNameOf } from "$lib/data/paths";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
-import { authHeadersOf, baseUrlOf, lockedProjectOf, type Profile } from "./backend.svelte";
+import { transfers, type TransferRun } from "$lib/data/transfers.svelte";
+import { authHeadersOf, lockedProjectOf, type Profile } from "./backend.svelte";
+import { deviceFileUrl, deviceStorageRoot } from "./deviceFileUrl";
 import { createHttp } from "./http";
-import { encodePath, fileApiAt, parseEntry, type SharedEntry } from "./sharedApi";
+import { downloadUrl, fileApiAt, parseEntry, type SharedEntry } from "./sharedApi";
 import type { UploadTarget } from "./uploadApi";
 
 type Wire = Record<string, unknown>;
 
+export type StorageKind = "internal" | "card" | "usb";
+
+export interface StorageUnit {
+  id: string;
+  kind: StorageKind;
+  label: string;
+  used: number;
+  total: number;
+}
+
 const PERCENT = 100;
-
-const storageOf = (serial: string) => `/devices/${encodeURIComponent(serial)}/storage`;
-
-export const deviceFileUrl = (profile: Profile, serial: string, path: string) =>
-  `${baseUrlOf(profile)}${storageOf(serial)}/${encodePath(path)}`;
 
 export const deviceUploads = (profile: Profile, serial: string): UploadTarget => ({
   key: `device|${profile?.id ?? ""}|${serial}`,
@@ -21,22 +29,30 @@ export const deviceUploads = (profile: Profile, serial: string): UploadTarget =>
 
 export const createDeviceStorageApi = (profile: Profile, serial: string) => {
   const client = createHttp(() => profile, () => securityKeys.headersFor(profile));
-  const root = storageOf(serial);
+  const root = deviceStorageRoot(serial);
   return {
     ...fileApiAt(client, root),
+
+    units: () => client.get<StorageUnit[]>(`${root}-units`),
 
     async list(path: string): Promise<SharedEntry[] | null> {
       const data = await client.get<Wire[]>(root, { path });
       return Array.isArray(data) ? data.map(parseEntry) : null;
     },
 
-    async toShared(path: string, onProgress: (value: number) => void, signal: AbortSignal): Promise<string | null> {
-      let saved: string | null = null;
-      const told = (line: Wire) => {
-        if (typeof line.percent === "number") onProgress(line.percent / PERCENT);
-        if (typeof line.path === "string") saved = line.path;
+    async toShared(path: string): Promise<string | null> {
+      let saved = null as string | null;
+      const run: TransferRun = async (onProgress, signal, _keep, land) => {
+        const told = (line: Wire) => {
+          if (typeof line.percent === "number") onProgress(line.percent / PERCENT);
+          if (typeof line.path === "string") saved = line.path;
+        };
+        const done = await client.lines(`${root}/shared`, { path, project: lockedProjectOf(profile) }, told, signal);
+        if (!done || saved === null) return false;
+        land(downloadUrl(saved, profile));
+        return true;
       };
-      return (await client.lines(`${root}/shared`, { path, project: lockedProjectOf(profile) }, told, signal)) ? saved : null;
+      return (await transfers.task("upload", fileNameOf(path), run, deviceFileUrl(profile, serial, path))) ? saved : null;
     },
   };
 };

@@ -3,7 +3,7 @@
 import asyncio
 import subprocess
 from pathlib import Path
-from typing import AsyncIterator
+from typing import AsyncIterator, Optional
 
 from core.packages import NO_WINDOW
 from services import device_tools
@@ -15,7 +15,7 @@ FAILED = "adb"
 _OKAY = b"OKAY"
 _FAIL = b"FAIL"
 _LENGTH_DIGITS = 4
-_COMMAND_TIMEOUT = 120
+COMMAND_TIMEOUT = 120
 _OUTPUT_TAIL = 2000
 _STREAM_CHUNK = 64 * 1024
 _CONSOLE_TOKEN_FILE = Path.home() / ".emulator_console_auth_token"
@@ -76,7 +76,7 @@ def executable() -> str:
     return found
 
 
-async def run(*args: str, timeout: float = _COMMAND_TIMEOUT) -> str:
+async def run(*args: str, timeout: float = COMMAND_TIMEOUT) -> str:
     process = await asyncio.create_subprocess_exec(
         executable(), *args,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -138,7 +138,7 @@ async def transport(serial: str) -> Connection:
     return link
 
 
-async def exec_out(serial: str, command: str, timeout: float = _COMMAND_TIMEOUT) -> bytes:
+async def exec_out(serial: str, command: str, timeout: Optional[float] = COMMAND_TIMEOUT) -> bytes:
     link = await transport(serial)
     try:
         await link.request(f"exec:{command}")
@@ -159,7 +159,7 @@ async def exec_stream(serial: str, command: str) -> AsyncIterator[bytes]:
         link.close()
 
 
-async def shell(serial: str, command: str, timeout: float = _COMMAND_TIMEOUT) -> str:
+async def shell(serial: str, command: str, timeout: float = COMMAND_TIMEOUT) -> str:
     return (await exec_out(serial, command, timeout)).decode("utf-8", "replace")
 
 

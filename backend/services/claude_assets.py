@@ -629,6 +629,17 @@ def _project_path(project_key: str) -> Path | None:
 _MEMORY_NAME_RE = re.compile(r"^[\w.\- ]+\.md$")
 
 _REPO_MEMORIES = ("CLAUDE.md", "AGENTS.md")
+_MEMORY_INDEX = "MEMORY.md"
+_INDEX_LINES = 200
+_INDEX_CHARACTERS = 25_000
+
+
+def _index_limit(file: Path) -> dict[str, int] | None:
+    """How much of a memory index the CLI loads, when the file holds more."""
+    text = file.read_text(encoding="utf-8", errors="replace").strip()
+    if text.count("\n") < _INDEX_LINES and len(text) <= _INDEX_CHARACTERS:
+        return None
+    return {"lines": _INDEX_LINES, "characters": _INDEX_CHARACTERS}
 
 
 def _memory_file(scope: str, project_key: str, name: str) -> Path:
@@ -668,6 +679,7 @@ def list_memories(project_key: str | None) -> dict:
                     "scope": "memory",
                     "name": file.name,
                     "description": meta.get("description") if meta else None,
+                    "limit": _index_limit(file) if file.name == _MEMORY_INDEX else None,
                 })
     return out
 
@@ -682,8 +694,8 @@ def delete_memory(scope: str, project_key: str, name: str) -> bool:
     if not path.is_file():
         return False
     path.unlink()
-    if scope == "memory" and path.name != "MEMORY.md":
-        index = path.parent / "MEMORY.md"
+    if scope == "memory" and path.name != _MEMORY_INDEX:
+        index = path.parent / _MEMORY_INDEX
         if index.is_file():
             lines = index.read_text(encoding="utf-8").splitlines()
             kept = [line for line in lines if f"({path.name})" not in line]

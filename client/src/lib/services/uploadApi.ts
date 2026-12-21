@@ -1,5 +1,6 @@
+import { encodePath } from "$lib/data/paths";
 import { authHeadersOf, backend, baseUrlOf, type Profile } from "./backend.svelte";
-import { encodePath, type ClashPolicy } from "./sharedApi";
+import type { ClashPolicy } from "./sharedApi";
 
 export const UPLOAD_DIR = "uploads";
 const OK_MIN = 200;

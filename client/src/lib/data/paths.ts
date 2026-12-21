@@ -28,7 +28,11 @@ const decoded = (text: string) => {
   }
 };
 
-const dispositionName = (disposition: string): string => {
+export const encodePath = (path: string) => path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+
+export const decodePath = (path: string) => path.split("/").map(decoded).join("/");
+
+const dispositionName =(disposition: string): string => {
   const encoded = DISPOSITION_ENCODED.exec(disposition);
   if (encoded) return decoded(encoded[1].trim());
   const plain = DISPOSITION_PLAIN.exec(disposition);

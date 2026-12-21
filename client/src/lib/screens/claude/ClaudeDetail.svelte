@@ -120,7 +120,7 @@
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import ProjectSelector from "$lib/screens/chat/ProjectSelector.svelte";
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
-  import { compareText, formatSeconds, joined, SEPARATOR } from "$lib/data/format";
+  import { compareText, formatDecimal, formatSeconds, joined, SEPARATOR } from "$lib/data/format";
   import { holdRefresh } from "$lib/data/inflight";
   import { fileNameOf } from "$lib/data/paths";
   import { sessionLabelOf } from "$lib/data/models";
@@ -1219,8 +1219,11 @@
               {#each memoryList as memory (`${memory.scope}/${memory.name}`)}
                 <ClaudeCard
                   title={memory.name}
+                  tag={memory.limit && t("MEMORY_TOO_LONG")}
                   source={scopeLabel(memory.scope)}
-                  description={memory.description}
+                  description={memory.limit
+                    ? t("MEMORY_TOO_LONG_HINT", memory.limit.lines, formatDecimal(memory.limit.characters, 0))
+                    : memory.description}
                   onclick={() => openMemory(memory.scope, memory.name)}
                 />
               {/each}

@@ -1,4 +1,6 @@
 import { number, record, text, type Wire } from "$lib/data/wire";
+import { deviceFileOf } from "./deviceFileUrl";
+import { createDeviceStorageApi } from "./deviceStorageApi";
 import { createHttp } from "./http";
 import { createProjectFilesApi, projectFileOf } from "./projectFilesApi";
 import { createSharedApi, fileInfoServed, relativeFromUrl, servedProfileOf } from "./sharedApi";
@@ -177,6 +179,11 @@ const requestOf = (url: string): (() => Promise<Wire | null>) | null => {
   if (relative !== null) {
     const api = createSharedApi(createHttp(() => profile));
     return () => api.info(relative);
+  }
+  const device = deviceFileOf(url, profile);
+  if (device) {
+    const api = createDeviceStorageApi(profile, device.serial);
+    return () => api.info(device.path);
   }
   const project = projectFileOf(url, profile);
   if (!project) return null;

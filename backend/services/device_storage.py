@@ -1,21 +1,30 @@
 """An Android device's shared storage: adb's sync protocol for files, its shell for the rest."""
 
 import asyncio
+import io
 import json
+import os
 import posixpath
+import re
 import shlex
 import struct
 import time
 from collections.abc import AsyncIterator
-from typing import Optional
+from types import SimpleNamespace
+from typing import BinaryIO, Optional
 
 from services import adb, file_tree, files, shared
 from services.devices import INVALID, MISSING, DeviceError
+from services.files import StoredStat
 
-ROOT = "/sdcard"
+INTERNAL = "internal"
+CARD = "card"
+USB = "usb"
 FAILED = "storage"
 SEARCH_LIMIT = 200
 CHUNK = 64 * 1024
+_READ_AHEAD = 512 * 1024
+_NANOSECONDS = 1_000_000_000
 
 _LIST_V2 = "ls_v2"
 _STAT_V2 = "stat_v2"
@@ -32,28 +41,53 @@ _EXIT = "__cconnect_exit="
 _FOUND = "|"
 _DIRECTORY_KIND = "directory"
 _OUTPUT_TAIL = 2000
+_INTERNAL_ROOT = "/sdcard"
+_VOLUMES_ROOT = "/storage"
+_UNIT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+_RESERVED_UNITS = ("emulated", "self")
+_KIND_ORDER = (INTERNAL, CARD, USB)
+_DISK = re.compile(r"DiskInfo\{([^}]+)\}:\s+flags=(\S*)")
+_VOLUME = re.compile(
+    r"VolumeInfo\{[^}]+\}:\s+type=PUBLIC diskId=(\S+)[^\n]*? state=MOUNTED\S*\s+fsType=\S+ fsUuid=\S+ fsLabel=([^\n]*)\n\s+path=(\S+)"
+)
+_ROOM = re.compile(r"^(\d+)\|(\d+)\|(\d+)\|(\S+)$", re.MULTILINE)
+_UNITS_COMMAND = (
+    "dumpsys mount | sed -n '/^Disks:/,/^Records:/p'; "
+    f"stat -f -c '%S|%a|%b|%n' {_INTERNAL_ROOT} {_VOLUMES_ROOT}/* 2>/dev/null; true"
+)
 
 _features: dict[str, set[str]] = {}
 
 
+def _unit_root(unit: str) -> str:
+    return _INTERNAL_ROOT if unit == INTERNAL else posixpath.join(_VOLUMES_ROOT, unit)
+
+
 def located(relative: str) -> str:
-    parts = [part for part in relative.replace("\\", "/").split("/") if part not in ("", ".")]
-    if ".." in parts:
+    """The device path of one that starts with its unit: the internal storage, a card or a drive."""
+    unit, *parts = [part for part in relative.replace("\\", "/").split("/") if part not in ("", ".")] or [""]
+    if ".." in parts or unit in _RESERVED_UNITS or not _UNIT_ID.fullmatch(unit):
         raise DeviceError(INVALID, relative)
-    return posixpath.join(ROOT, *parts)
+    return posixpath.join(_unit_root(unit), *parts)
 
 
 def _relative(path: str) -> str:
-    return posixpath.relpath(path, ROOT)
+    if path == _INTERNAL_ROOT or path.startswith(f"{_INTERNAL_ROOT}/"):
+        return posixpath.normpath(posixpath.join(INTERNAL, posixpath.relpath(path, _INTERNAL_ROOT)))
+    return posixpath.relpath(path, _VOLUMES_ROOT)
 
 
 def _folder(path: str) -> str:
     return f"{path.rstrip('/')}/"
 
 
+def _is_unit(path: str) -> bool:
+    return path == _INTERNAL_ROOT or posixpath.dirname(path) == _VOLUMES_ROOT
+
+
 def _named(relative: str) -> str:
     path = located(relative)
-    if path == ROOT or not file_tree.valid_name(posixpath.basename(path)):
+    if _is_unit(path) or not file_tree.valid_name(posixpath.basename(path)):
         raise DeviceError(INVALID, relative)
     return path
 
@@ -72,8 +106,8 @@ async def _supports(serial: str, feature: str) -> bool:
     return feature in _features[serial]
 
 
-async def _shell(serial: str, command: str) -> str:
-    output = (await adb.exec_out(serial, f"{command} 2>&1; echo {_EXIT}$?")).decode("utf-8", "replace")
+async def _shell(serial: str, command: str, timeout: Optional[float] = adb.COMMAND_TIMEOUT) -> str:
+    output = (await adb.exec_out(serial, f"{command} 2>&1; echo {_EXIT}$?", timeout)).decode("utf-8", "replace")
     body, _, code = output.rpartition(_EXIT)
     if code.strip() != "0":
         raise DeviceError(FAILED, body.strip()[-_OUTPUT_TAIL:])
@@ -217,11 +251,11 @@ class _Phone:
         self._forget(node)
 
     async def move(self, source: str, target: str) -> None:
-        await _shell(self._serial, f"mv -- {shlex.quote(source)} {shlex.quote(target)}")
+        await _shell(self._serial, f"mv -- {shlex.quote(source)} {shlex.quote(target)}", timeout=None)
         self._forget(source, target)
 
     async def copy(self, source: str, target: str) -> None:
-        await _shell(self._serial, f"cp -r -- {shlex.quote(source)} {shlex.quote(target)}")
+        await _shell(self._serial, f"cp -r -- {shlex.quote(source)} {shlex.quote(target)}", timeout=None)
         self._forget(target)
 
     async def prune(self, folder: str) -> None:
@@ -234,6 +268,27 @@ class _Phone:
 
 async def _phone(serial: str, sync: _Sync) -> _Phone:
     return _Phone(serial, sync, await _supports(serial, _LIST_V2))
+
+
+def _units_in(report: str) -> list[dict]:
+    flags = {disk: set(kinds.split("|")) for disk, kinds in _DISK.findall(report)}
+    room = {path: (int(block) * int(free), int(block) * int(total)) for block, free, total, path in _ROOM.findall(report)}
+    found = [(INTERNAL, INTERNAL, "", _INTERNAL_ROOT)]
+    for disk, label, path in _VOLUME.findall(report):
+        unit = posixpath.basename(path)
+        if path == _unit_root(unit) and _UNIT_ID.fullmatch(unit):
+            kind = USB if "USB" in flags.get(disk, ()) else CARD
+            found.append((kind, unit, "" if label.strip() == "null" else label.strip(), path))
+    units = []
+    for kind, unit, label, path in sorted(found, key=lambda item: _KIND_ORDER.index(item[0])):
+        free, total = room.get(path, (0, 0))
+        units.append({"id": unit, "kind": kind, "label": label, "used": total - free, "total": total})
+    return units
+
+
+async def units(serial: str) -> list[dict]:
+    """The internal storage and every card or drive mounted on the device, with the room each has."""
+    return _units_in(await _shell(serial, _UNITS_COMMAND))
 
 
 async def listing(serial: str, relative: str) -> list[dict]:
@@ -267,14 +322,68 @@ async def search(serial: str, relative: str, query: str) -> list[dict]:
     return found
 
 
-async def file_stat(serial: str, relative: str) -> tuple[int, int]:
-    """A file's size and modification time."""
+class _Reader(io.RawIOBase):
+    """A device file read by position from a worker thread, each read a range asked through adb."""
+
+    def __init__(self, serial: str, relative: str, size: int, loop: asyncio.AbstractEventLoop):
+        super().__init__()
+        self.name = posixpath.basename(relative)
+        self._serial = serial
+        self._relative = relative
+        self._size = size
+        self._loop = loop
+        self._at = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._at
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        base = {os.SEEK_SET: 0, os.SEEK_CUR: self._at, os.SEEK_END: self._size}[whence]
+        self._at = max(base + offset, 0)
+        return self._at
+
+    def readinto(self, buffer) -> int:
+        length = min(len(buffer), self._size - self._at)
+        if length <= 0:
+            return 0
+        asked = adb.exec_out(self._serial, _range_command(self._relative, self._at, length))
+        data = asyncio.run_coroutine_threadsafe(asked, self._loop).result()
+        buffer[:len(data)] = data
+        self._at += len(data)
+        return len(data)
+
+
+class DeviceFile:
+    """A file on a device, read like one on disk; opened only in a worker thread."""
+
+    def __init__(self, serial: str, relative: str, size: int, modified: int):
+        self.name = posixpath.basename(relative)
+        self.size = size
+        self.modified = modified
+        self._serial = serial
+        self._relative = relative
+        self._loop = asyncio.get_running_loop()
+
+    def stat(self) -> StoredStat:
+        return SimpleNamespace(st_size=self.size, st_mtime=self.modified, st_mtime_ns=self.modified * _NANOSECONDS)
+
+    def open(self, _mode: str) -> BinaryIO:
+        return io.BufferedReader(_Reader(self._serial, self._relative, self.size, self._loop), _READ_AHEAD)
+
+
+async def stored(serial: str, relative: str) -> DeviceFile:
     path = located(relative)
     async with await _Sync.open(serial) as sync:
         found = await sync.stat(path, await _supports(serial, _STAT_V2))
     if found is None or found[0] & _TYPE_MASK != _REGULAR:
         raise DeviceError(MISSING, relative)
-    return found[1], found[2]
+    return DeviceFile(serial, relative, found[1], found[2])
 
 
 async def read(serial: str, relative: str) -> AsyncIterator[bytes]:
@@ -284,11 +393,13 @@ async def read(serial: str, relative: str) -> AsyncIterator[bytes]:
             yield chunk
 
 
-def read_range(serial: str, relative: str, start: int, length: int) -> AsyncIterator[bytes]:
+def _range_command(relative: str, start: int, length: int) -> str:
     path = shlex.quote(located(relative))
-    return adb.exec_stream(
-        serial, f"dd if={path} bs={CHUNK} iflag=skip_bytes,count_bytes skip={start} count={length} 2>/dev/null"
-    )
+    return f"dd if={path} bs={CHUNK} iflag=skip_bytes,count_bytes skip={start} count={length} 2>/dev/null"
+
+
+def read_range(serial: str, relative: str, start: int, length: int) -> AsyncIterator[bytes]:
+    return adb.exec_stream(serial, _range_command(relative, start, length))
 
 
 async def save_upload(serial: str, relative: str, chunks: AsyncIterator[bytes], policy: str = file_tree.KEEP) -> str:
@@ -341,7 +452,7 @@ async def delete(serial: str, relatives: list[str]) -> None:
 
 async def _sources(phone: _Phone, relatives: list[str], dest: str) -> tuple[list[str], str]:
     folder = located(dest)
-    if folder != ROOT and not await phone.is_dir(folder):
+    if not _is_unit(folder) and not await phone.is_dir(folder):
         raise DeviceError(INVALID, dest)
     sources = []
     for relative in relatives:

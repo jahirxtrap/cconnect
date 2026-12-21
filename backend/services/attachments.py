@@ -10,6 +10,7 @@ from pathlib import Path
 
 from core.responses import Rendering
 from services import shared as shared_service
+from services.files import StoredFile
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 _VIDEO_EXTENSIONS = {".mp4", ".webm", ".ogv", ".mov", ".mkv"}
@@ -57,7 +58,7 @@ def _encoded(img, limit: int, cover: bool) -> tuple[str, bytes]:
 
 
 def shrunk(
-    source: Path | bytes,
+    source: StoredFile | bytes,
     limit: int,
     cover: bool = False,
     stills_only: bool = False,
@@ -65,7 +66,7 @@ def shrunk(
 ) -> tuple[str, bytes] | None:
     try:
         from PIL import Image
-        with Image.open(io.BytesIO(source) if isinstance(source, bytes) else source) as img:
+        with io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as handle, Image.open(handle) as img:
             if stills_only and getattr(img, "is_animated", False):
                 return None
             if reduce_only and _side(img, cover) <= limit:
@@ -77,11 +78,11 @@ def shrunk(
         return None
 
 
-def video_still(path: Path, limit: int) -> tuple[str, bytes] | None:
+def video_still(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
     """A frame a tenth of the way into the video."""
     try:
         import av
-        with av.open(str(path)) as container:
+        with source.open("rb") as handle, av.open(handle) as container:
             stream = container.streams.video[0]
             target = (stream.start_time or 0) + int((stream.duration or 0) * _STILL_AT)
             if target:
@@ -96,11 +97,11 @@ def video_still(path: Path, limit: int) -> tuple[str, bytes] | None:
         return None
 
 
-def audio_cover(path: Path, limit: int) -> tuple[str, bytes] | None:
+def audio_cover(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
     """The picture an audio file carries, such as its album cover."""
     try:
         import av
-        with av.open(str(path)) as container:
+        with source.open("rb") as handle, av.open(handle) as container:
             picture = next((s for s in container.streams if s.disposition & av.stream.Disposition.attached_pic), None)
             packet = next(container.demux(picture), None) if picture is not None else None
             return shrunk(bytes(packet), limit, cover=True) if packet is not None and packet.size else None
@@ -108,19 +109,19 @@ def audio_cover(path: Path, limit: int) -> tuple[str, bytes] | None:
         return None
 
 
-def rendering(path: Path, size: int | None, fit: int | None) -> Rendering | None:
+def rendering(source: StoredFile, size: int | None, fit: int | None) -> Rendering | None:
     """What `?size=` (a square cover) or `?fit=` (the long side) makes of a file; None serves the file itself."""
     limit = thumbnail_size(size or fit)
     if not limit:
         return None
     cover = size is not None
-    if is_image(path.name):
+    if is_image(source.name):
         variant = f"{limit}" if cover else f"fit{limit}"
-        return variant, lambda: shrunk(path, limit, cover=cover, stills_only=True, reduce_only=True), True
-    if cover and is_video(path.name):
-        return f"still{limit}", lambda: video_still(path, limit), False
-    if cover and is_audio(path.name):
-        return f"cover{limit}", lambda: audio_cover(path, limit), False
+        return variant, lambda: shrunk(source, limit, cover=cover, stills_only=True, reduce_only=True), True
+    if cover and is_video(source.name):
+        return f"still{limit}", lambda: video_still(source, limit), False
+    if cover and is_audio(source.name):
+        return f"cover{limit}", lambda: audio_cover(source, limit), False
     return None
 
 
