@@ -9,7 +9,7 @@
   import CardPanel from "./CardPanel.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import ListRow from "./ListRow.svelte";
-  import { AUDIO_BAR_CLASS, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS } from "./mediaFrame";
+  import { AUDIO_BAR_CLASS, documentFrame, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS, upTo } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
@@ -24,9 +24,10 @@
     tracks: Track[];
     onOpen: (url: string, filename: string, gallery?: GalleryFile[]) => void;
     waiting?: Waiting;
+    compact?: boolean;
   }
 
-  const { tracks, onOpen, waiting }: Props = $props();
+  const { tracks, onOpen, waiting, compact = false }: Props = $props();
 
   const SPINNER = 20;
   const SPINNER_STROKE = 2.5;
@@ -66,8 +67,8 @@
   };
 </script>
 
-<div data-shared={listed || waiting ? undefined : current.url} class="contents">
-<CardPanel dense class="w-full gap-1 {MEDIA_FRAME_CLASS}">
+<div data-shared={listed || waiting ? undefined : current.url} style:width={upTo(documentFrame(compact).width)}>
+<CardPanel dense class="gap-1 {MEDIA_FRAME_CLASS}">
   <div class="flex min-w-0 items-center pl-3">
     {#if listed}
       <span class="min-w-0 flex-1 truncate text-label-md text-on-surface-variant">{t("MEDIA_PLAYLIST")}</span>

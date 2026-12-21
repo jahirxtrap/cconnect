@@ -295,7 +295,9 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   previous screen past entries some other frame left.
 - A file linked before it exists waits on its shared folder (`services/sharedArrival.svelte.ts`).
   A loaded image follows its file (`followSharedFile`) and swaps in off screen.
-- Media blocks share `.media-frame` (`ui/mediaFrame.ts`).
+- Media blocks share `.media-frame` and their sizes (`ui/mediaFrame.ts`), centred at 4:3 and never wider
+  than the column: `pictureFrame` for images and videos, the larger `documentFrame` for pages and PDFs,
+  whose width audio takes too. Each has its compact size, for forms and tool results.
 
 ## Media player (`ui/MediaPlayer.svelte`)
 

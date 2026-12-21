@@ -11,7 +11,7 @@
   import AudioStage from "./AudioStage.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExpandButton from "./ExpandButton.svelte";
-  import { MEDIA_FRAME_CLASS } from "./mediaFrame";
+  import { FRAME_ASPECT, MEDIA_FRAME_CLASS, pictureFrame } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import { nearView } from "./nearView";
 
@@ -26,8 +26,6 @@
   }
 
   const { url, alt, poster, onOpen, compact = false, framed = false, waiting }: Props = $props();
-
-  const FRAME_ASPECT = 4 / 3;
 
   let status = $state<"loading" | "ready" | "error">("loading");
   let player = $state<MediaPlayer | null>(null);
@@ -69,15 +67,14 @@
 </script>
 
 {#if audio && !framed}
-  <AudioCard tracks={[{ url: resolved, name: filename, title: alt }]} {onOpen} />
+  <AudioCard tracks={[{ url: resolved, name: filename, title: alt }]} {onOpen} {compact} />
 {:else}
   <div
     use:nearView={() => (near = true)}
     bind:clientHeight={frameHeight}
     data-shared={waiting ? undefined : resolved}
-    class="relative flex max-w-full shrink items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card select-none {compact
-      ? 'h-40'
-      : 'h-70'}"
+    class="relative flex max-w-full shrink items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card select-none"
+    style:height={pictureFrame(compact).height}
     style:aspect-ratio={FRAME_ASPECT}
   >
     {#if video || audio}

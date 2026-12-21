@@ -1,5 +1,17 @@
 export const MEDIA_FRAME_CLASS = "media-frame rounded-panel";
 
+export const FRAME_ASPECT = 4 / 3;
+
+const units = (count: number) => `calc(var(--spacing) * ${count})`;
+
+const frame = (height: number) => ({ height: units(height), width: units(height * FRAME_ASPECT) });
+
+export const pictureFrame = (compact: boolean) => frame(compact ? 39 : 69);
+
+export const documentFrame = (compact: boolean) => frame(compact ? 57 : 96);
+
+export const upTo = (width: string) => `min(100%, ${width})`;
+
 export const AUDIO_BAR_CLASS = "flex min-w-0 items-center gap-2 rounded-full bg-surface-variant p-1";
 
 export const MEDIA_TIME_CLASS = "shrink-0 text-body-sm tabular-nums";

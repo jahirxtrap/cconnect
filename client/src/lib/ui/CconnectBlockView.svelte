@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import type { Snippet } from "svelte";
   import type { GalleryFile } from "$lib/data/chatModels";
   import type { CconnectBlock, GalleryItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { layout } from "$lib/platform/layout.svelte";
@@ -12,7 +13,7 @@
   import MarkdownImage from "./MarkdownImage.svelte";
   import PageFrame from "./PageFrame.svelte";
   import ExpandButton from "./ExpandButton.svelte";
-  import { MEDIA_FRAME_CLASS } from "./mediaFrame";
+  import { documentFrame, MEDIA_FRAME_CLASS, pictureFrame, upTo } from "./mediaFrame";
   import { ROUND_ARROW_CLASS, ROUND_ICON_SIZE } from "./roundButton";
   import SuggestionChips from "./SuggestionChips.svelte";
 
@@ -25,12 +26,13 @@
 
   const { data, onOpen, compact = false, onSuggest = null }: Props = $props();
 
-  const MEDIA_HEIGHT = $derived(`calc(var(--spacing) * ${compact ? 48 : 96})`);
-  const DOC_HEIGHT = $derived(compact ? "14rem" : "32rem");
+  const DRAWING_SIZE = $derived(`calc(var(--spacing) * ${compact ? 48 : 96})`);
   const ARROW_CLASS = `${ROUND_ARROW_CLASS} pointer-events-auto`;
-  const IMAGE_WIDTH = $derived(compact ? "13.333rem" : "23.333rem");
   const PEEK = "2.5rem";
-  const RAIL_WIDTH = $derived(`min(100%, calc(${IMAGE_WIDTH} + ${PEEK} * 2))`);
+
+  const sheet = $derived(documentFrame(compact));
+  const slideWidth = $derived(pictureFrame(compact).width);
+  const railWidth = $derived(upTo(`calc(${slideWidth} + ${PEEK} * 2)`));
 
   const fileName = (url: string) => {
     const clean = url.split(/[?#]/)[0];
@@ -74,8 +76,15 @@
   };
 </script>
 
-{#snippet expand(url: string, title?: string)}
-  <ExpandButton label={title ?? fileName(url)} onclick={() => onOpen(url, fileName(url))} />
+{#snippet framed(url: string, title: string | undefined, view: Snippet)}
+  <div class="flex w-full justify-center select-none">
+    <div data-shared={url} class="relative" style="width: {upTo(sheet.width)}">
+      <div class="flex w-full overflow-hidden {MEDIA_FRAME_CLASS} bg-card" style="height: {sheet.height}">
+        {@render view()}
+      </div>
+      <ExpandButton label={title ?? fileName(url)} onclick={() => onOpen(url, fileName(url))} />
+    </div>
+  </div>
 {/snippet}
 
 {#snippet media(item: GalleryItem, framed: boolean)}
@@ -87,7 +96,7 @@
     <div class="flex w-full justify-center select-none">{@render media(data.items[0], false)}</div>
   {:else}
     <div class="flex w-full flex-col items-center gap-2 select-none">
-      <div class="relative flex items-center" style="width: {RAIL_WIDTH}">
+      <div class="relative flex items-center" style="width: {railWidth}">
         <div
           bind:this={track}
           onscroll={syncPage}
@@ -97,7 +106,7 @@
           {#each data.items as item, index (index)}
             <div
               class="flex shrink-0 snap-center justify-center"
-              style="width: min({IMAGE_WIDTH}, 100%)"
+              style="width: {upTo(slideWidth)}"
             >
               {@render media(item, true)}
             </div>
@@ -139,13 +148,15 @@
     </div>
   {/if}
 {:else if data.type === "playlist"}
-  <AudioCard tracks={data.items.map((item) => ({ ...item, name: fileName(item.url) }))} {onOpen} />
+  <div class="flex w-full justify-center">
+    <AudioCard tracks={data.items.map((item) => ({ ...item, name: fileName(item.url) }))} {onOpen} {compact} />
+  </div>
 {:else if data.type === "suggestions"}
   <SuggestionChips items={data.items} onSelect={onSuggest} />
 {:else if data.type === "install"}
   <InstallCards items={data.items} />
 {:else if data.type === "drawing"}
-  <DrawingBlock svg={data.svg} size={MEDIA_HEIGHT} />
+  <DrawingBlock svg={data.svg} size={DRAWING_SIZE} />
 {:else if data.type === "pdf"}
   {#if pdfFailed}
     <a
@@ -157,30 +168,23 @@
       {data.title ?? fileName(data.url)}
     </a>
   {:else}
-    <div data-shared={data.url} class="relative w-full select-none">
-      <div
-        class="flex w-full overflow-hidden {MEDIA_FRAME_CLASS} bg-card"
-        style="height: {DOC_HEIGHT}"
-      >
-        <PdfView
-          url={data.url}
-          zoomable={!layout.mobile}
-          onerror={(missing) => (pdfFailed = missing ? "missing" : "broken")}
-        />
-      </div>
-      {@render expand(data.url, data.title)}
-    </div>
+    {#snippet view()}
+      <PdfView
+        url={data.url}
+        zoomable={!layout.mobile}
+        onerror={(missing) => (pdfFailed = missing ? "missing" : "broken")}
+      />
+    {/snippet}
+    {@render framed(data.url, data.title, view)}
   {/if}
 {:else}
-  <div data-shared={data.url} class="relative w-full select-none">
-    <div class="flex w-full overflow-hidden {MEDIA_FRAME_CLASS} bg-card" style="height: {MEDIA_HEIGHT}">
-      <PageFrame
-        url={data.url}
-        name={fileName(data.url)}
-        title={data.title ?? fileName(data.url)}
-        class="size-full"
-      />
-    </div>
-    {@render expand(data.url, data.title)}
-  </div>
+  {#snippet view()}
+    <PageFrame
+      url={data.url}
+      name={fileName(data.url)}
+      title={data.title ?? fileName(data.url)}
+      class="size-full"
+    />
+  {/snippet}
+  {@render framed(data.url, data.title, view)}
 {/if}
