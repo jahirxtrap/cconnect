@@ -1,7 +1,7 @@
 import type { WriteFileOptions } from "@tauri-apps/plugin-fs";
 import { blobBase64 } from "$lib/data/base64";
-import { plainFileName } from "$lib/data/paths";
-import { transfers } from "$lib/data/transfers.svelte";
+import { numberedName, plainFileName } from "$lib/data/paths";
+import { transfers, type TransferTurn } from "$lib/data/transfers.svelte";
 import { isDesktop, isTauri, openExternal } from "$lib/platform";
 import { androidDownloads, trackAndroidDownload, type AndroidDownloadsBridge } from "$lib/platform/androidDownloads";
 import { copyText } from "$lib/platform/clipboard";
@@ -52,6 +52,34 @@ const writeBlob = async (path: string, blob: Blob, options?: WriteFileOptions) =
   await writeFile(path, new Uint8Array(await blob.arrayBuffer()), options);
 };
 
+const claimPath = async (folder: string, filename: string): Promise<string> => {
+  const { exists, writeFile } = await import("@tauri-apps/plugin-fs");
+  const { join } = await import("@tauri-apps/api/path");
+  for (let copy = 0; ; copy++) {
+    const target = await join(folder, numberedName(filename, copy));
+    try {
+      await writeFile(target, new Uint8Array(), { createNew: true });
+      return target;
+    } catch (error) {
+      if (!(await exists(target))) throw error;
+    }
+  }
+};
+
+const writeInto = async (folder: string, filename: string, blob: Blob): Promise<string | null> => {
+  const name = plainFileName(filename);
+  if (!name) return null;
+  const target = await claimPath(folder, name);
+  try {
+    await writeBlob(target, blob);
+  } catch (error) {
+    const { remove } = await import("@tauri-apps/plugin-fs");
+    await remove(target);
+    throw error;
+  }
+  return target;
+};
+
 const askSavePath = async (filename: string): Promise<string | null> => {
   const { save } = await import("@tauri-apps/plugin-dialog");
   const target = await save({ defaultPath: filename });
@@ -69,10 +97,8 @@ const saveBlob = async (blob: Blob, filename: string): Promise<string | null> =>
     return "";
   }
   try {
-    const { BaseDirectory } = await import("@tauri-apps/plugin-fs");
-    await writeBlob(filename, blob, { baseDir: BaseDirectory.Download });
-    const { downloadDir, join } = await import("@tauri-apps/api/path");
-    return await join(await downloadDir(), filename);
+    const { downloadDir } = await import("@tauri-apps/api/path");
+    return await writeInto(await downloadDir(), filename, blob);
   } catch {
     return null;
   }
@@ -129,7 +155,13 @@ const fromBlob =
   async () =>
     blob;
 
-const saveLoaded = (filename: string, load: Load, url: string, write: (blob: Blob) => Promise<string | null>) =>
+const saveLoaded = (
+  filename: string,
+  load: Load,
+  url: string,
+  write: (blob: Blob) => Promise<string | null>,
+  turn: TransferTurn = "now",
+) =>
   transfers.download(
     filename,
     async (onProgress, signal, keep) => {
@@ -142,6 +174,7 @@ const saveLoaded = (filename: string, load: Load, url: string, write: (blob: Blo
       return true;
     },
     url,
+    turn,
   );
 
 type SavePicker = (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
@@ -162,22 +195,24 @@ const writeHandle = async (handle: FileSystemFileHandle, blob: Blob) => {
   await writable.close();
 };
 
-const saveLoadedAs = async (filename: string, load: Load, url: string): Promise<boolean> => {
+const saveLoadedAs = async (filename: string, load: Load, url: string, turn?: TransferTurn): Promise<boolean> => {
   if (isTauri) {
     const target = await askSavePath(filename);
     if (target === null) return false;
-    return saveLoaded(filename, load, url, async (blob) => {
+    const write = async (blob: Blob) => {
       await writeBlob(target, blob);
       return target;
-    });
+    };
+    return saveLoaded(filename, load, url, write, turn);
   }
   const handle = await pickSaveTarget(filename);
   if (handle === null) return false;
-  if (handle === undefined) return saveLoaded(filename, load, url, (blob) => saveBlob(blob, filename));
-  return saveLoaded(filename, load, url, async (blob) => {
+  if (handle === undefined) return saveLoaded(filename, load, url, (blob) => saveBlob(blob, filename), turn);
+  const write = async (blob: Blob) => {
     await writeHandle(handle, blob);
     return "";
-  });
+  };
+  return saveLoaded(filename, load, url, write, turn);
 };
 
 const androidTransfer = (
@@ -185,6 +220,7 @@ const androidTransfer = (
   filename: string,
   url: string,
   start: () => string | Promise<string>,
+  turn?: TransferTurn,
 ) =>
   transfers.download(
     filename,
@@ -195,12 +231,13 @@ const androidTransfer = (
       return trackAndroidDownload(bridge, id, onProgress, signal);
     },
     url,
+    turn,
   );
 
-export const downloadShared = (url: string, filename: string) => {
+export const downloadShared = (url: string, filename: string, turn: TransferTurn = "queue") => {
   const bridge = androidDownloads();
-  if (bridge) return androidTransfer(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)));
-  return saveLoaded(filename, fromUrl(url), url, (blob) => saveBlob(blob, filename));
+  if (bridge) return androidTransfer(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)), turn);
+  return saveLoaded(filename, fromUrl(url), url, (blob) => saveBlob(blob, filename), turn);
 };
 
 export interface WebFile {
@@ -262,10 +299,10 @@ export const saveFileToDownloads = (filename: string, blob: Blob) => {
   return saveLoaded(filename, fromBlob(blob), "", (data) => saveBlob(data, filename));
 };
 
-export const saveSharedAs = (url: string, filename: string) => {
+export const saveSharedAs = (url: string, filename: string, turn: TransferTurn = "queue") => {
   const bridge = androidDownloads();
   if (bridge) return androidTransfer(bridge, filename, url, () => bridge.saveAs(url, filename, headersJson(url)));
-  return saveLoadedAs(filename, fromUrl(url), url);
+  return saveLoadedAs(filename, fromUrl(url), url, turn);
 };
 
 export const saveFileAs = (filename: string, blob: Blob) => {
@@ -325,30 +362,22 @@ export const sharePlainText = async (text: string) => {
   }
 };
 
-export const saveAllShared = async (items: SharedItem[]) => {
-  if (androidDownloads() || !isTauri) {
-    for (const item of items) await downloadShared(item.url, item.name);
-    return;
-  }
-  const { open } = await import("@tauri-apps/plugin-dialog");
-  const directory = await open({ directory: true, multiple: false });
-  if (typeof directory !== "string") return;
-  for (const item of items) {
-    const target = `${directory}/${item.name}`;
-    await saveLoaded(item.name, fromUrl(item.url), item.url, async (blob) => {
-      await writeBlob(target, blob);
-      return target;
-    });
-  }
-};
-
 export const downloadAllShared = async (items: SharedItem[]) => {
-  for (const item of items) await downloadShared(item.url, item.name);
+  await Promise.all(items.map(({ url, name }) => downloadShared(url, name)));
 };
 
 export const saveSharedItemsAs = async (items: SharedItem[]) => {
-  if (items.length === 1) await saveSharedAs(items[0].url, items[0].name);
-  else if (items.length) await saveAllShared(items);
+  if (items.length === 1) {
+    await saveSharedAs(items[0].url, items[0].name);
+    return;
+  }
+  if (androidDownloads() || !isTauri) return downloadAllShared(items);
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const directory = await open({ directory: true, multiple: false });
+  if (typeof directory !== "string") return;
+  const save = ({ url, name }: SharedItem) =>
+    saveLoaded(name, fromUrl(url), url, (blob) => writeInto(directory, name, blob), "queue");
+  await Promise.all(items.map(save));
 };
 
 export const shareAllShared = async (items: SharedItem[]) => {

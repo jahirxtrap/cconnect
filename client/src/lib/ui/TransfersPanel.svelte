@@ -29,7 +29,7 @@
   }
 
   const items = $derived(transfers.items);
-  const running = $derived(transfers.active.length);
+  const running = $derived(transfers.pending.length);
 
   let panelHeight = $state(0);
   let surface = $state<HTMLDivElement | null>(null);

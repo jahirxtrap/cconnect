@@ -32,7 +32,14 @@ export const encodePath = (path: string) => path.split("/").filter(Boolean).map(
 
 export const decodePath = (path: string) => path.split("/").map(decoded).join("/");
 
-const dispositionName =(disposition: string): string => {
+export const numberedName = (name: string, copy: number): string => {
+  if (!copy) return name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  return `${stem} (${copy})${name.slice(stem.length)}`;
+};
+
+const dispositionName = (disposition: string): string => {
   const encoded = DISPOSITION_ENCODED.exec(disposition);
   if (encoded) return decoded(encoded[1].trim());
   const plain = DISPOSITION_PLAIN.exec(disposition);

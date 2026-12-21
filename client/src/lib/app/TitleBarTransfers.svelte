@@ -9,7 +9,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import TransferList from "$lib/ui/TransferList.svelte";
 
-  const running = $derived(transfers.active.length > 0);
+  const running = $derived(transfers.pending.length > 0);
 </script>
 
 {#if transfers.items.length}

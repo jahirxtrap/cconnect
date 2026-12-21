@@ -52,7 +52,8 @@ export const createDeviceStorageApi = (profile: Profile, serial: string) => {
         land(downloadUrl(saved, profile));
         return true;
       };
-      return (await transfers.task("upload", fileNameOf(path), run, deviceFileUrl(profile, serial, path))) ? saved : null;
+      const url = deviceFileUrl(profile, serial, path);
+      return (await transfers.task("upload", fileNameOf(path), run, url, "queue")) ? saved : null;
     },
   };
 };

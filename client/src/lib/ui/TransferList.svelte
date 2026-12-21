@@ -5,7 +5,7 @@
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import X from "@lucide/svelte/icons/x";
   import { openFilePreview, openLocalPreview } from "$lib/app/filePreview";
-  import { transfers, type Transfer } from "$lib/data/transfers.svelte";
+  import { isPending, transfers, type Transfer } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
   import { dragSaved, openSavedFile, revealSaved } from "$lib/services/sharedFiles";
@@ -58,7 +58,7 @@
     </span>
     <span class="pointer-events-none {LIST_ROW_TRAILING_CLASS}">
       <span class="flex size-7 items-center justify-center">
-        {#if item.status === "active"}
+        {#if isPending(item)}
           <ProgressRing value={item.progress} size={MENU_ICON_SIZE} stroke={2} />
         {:else if item.status === "done"}
           <Check size={MENU_ICON_SIZE} class="text-accent" />
@@ -66,7 +66,7 @@
           <X size={MENU_ICON_SIZE} class="text-red" />
         {/if}
       </span>
-      {#if item.status === "active"}
+      {#if isPending(item)}
         <TooltipIconButton
           label={t("CANCEL")}
           class={LIST_ROW_ACTION_CLASS}

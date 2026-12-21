@@ -4,9 +4,11 @@ import { sharedUploads, uploadFile, type UploadTarget } from "$lib/services/uplo
 import { Peek } from "$lib/ui/peek.svelte";
 
 const COLLAPSED_KEY = "transfers.collapsed";
+const PARALLEL = 3;
 
 export type TransferKind = "upload" | "download";
-export type TransferStatus = "active" | "done" | "failed";
+export type TransferStatus = "waiting" | "active" | "done" | "failed";
+export type TransferTurn = "now" | "queue";
 export type SavedFile = string | Blob;
 
 export type TransferRun = (
@@ -28,6 +30,8 @@ export interface Transfer {
   status: TransferStatus;
 }
 
+export const isPending = ({ status }: Transfer) => status === "waiting" || status === "active";
+
 class TransferManager {
   items = $state<Transfer[]>([]);
   closing = $state(false);
@@ -38,6 +42,8 @@ class TransferManager {
   #cancelled = new Set<number>();
   #aborts = new Map<number, AbortController>();
   #progressAt = new Map<number, number>();
+  #line = new Map<number, (go: boolean) => void>();
+  #running = 0;
 
   get collapsed() {
     return store.get(COLLAPSED_KEY, false);
@@ -47,27 +53,27 @@ class TransferManager {
     store.set(COLLAPSED_KEY, value);
   }
 
-  get active() {
-    return this.items.filter((item) => item.status === "active");
+  get pending() {
+    return this.items.filter(isPending);
   }
 
   get finished() {
-    return this.items.filter((item) => item.status !== "active");
+    return this.items.filter((item) => !isPending(item));
   }
 
   get progress() {
     if (!this.items.length) return 0;
-    const total = this.items.reduce((sum, item) => sum + (item.status === "active" ? item.progress : 1), 0);
+    const total = this.items.reduce((sum, item) => sum + (isPending(item) ? item.progress : 1), 0);
     return total / this.items.length;
   }
 
   get count() {
-    const running = this.active.length > 0;
+    const running = this.pending.length > 0;
     return `${running ? this.finished.length + 1 : this.items.length}/${this.items.length}`;
   }
 
   requestClose() {
-    if (this.active.length) this.closing = true;
+    if (this.pending.length) this.closing = true;
     else this.dismiss();
   }
 
@@ -94,8 +100,61 @@ class TransferManager {
     return uploaded?.path ?? null;
   }
 
-  async task(kind: TransferKind, name: string, run: TransferRun, url = "") {
-    const id = this.#start(kind, name, "", url);
+  async task(kind: TransferKind, name: string, run: TransferRun, url = "", turn: TransferTurn = "now") {
+    const id = this.#start(kind, name, "", url, "", turn === "queue" ? "waiting" : "active");
+    if (turn === "now") return this.#run(id, run);
+    if (!(await this.#turnOf(id))) return false;
+    this.#patch(id, { status: "active" });
+    const done = await this.#run(id, run);
+    this.#pass();
+    return done;
+  }
+
+  download(name: string, run: TransferRun, url = "", turn: TransferTurn = "now") {
+    this.peek.show();
+    return this.task("download", name, run, url, turn);
+  }
+
+  cancel(id: number) {
+    const answer = this.#line.get(id);
+    if (answer) {
+      this.#line.delete(id);
+      answer(false);
+    } else {
+      this.#cancelled.add(id);
+      this.#aborts.get(id)?.abort();
+      this.#aborts.delete(id);
+    }
+    this.items = this.items.filter((item) => !(item.id === id && isPending(item)));
+  }
+
+  clearFinished() {
+    this.items = this.pending;
+  }
+
+  dismiss() {
+    this.pending.forEach((item) => this.cancel(item.id));
+    this.items = [];
+  }
+
+  async #turnOf(id: number): Promise<boolean> {
+    if (this.#running < PARALLEL) {
+      this.#running++;
+      return true;
+    }
+    return new Promise((answer) => this.#line.set(id, answer));
+  }
+
+  #pass() {
+    for (const [id, answer] of this.#line) {
+      this.#line.delete(id);
+      answer(true);
+      return;
+    }
+    this.#running--;
+  }
+
+  async #run(id: number, run: TransferRun): Promise<boolean> {
     const abort = new AbortController();
     this.#aborts.set(id, abort);
     try {
@@ -114,30 +173,9 @@ class TransferManager {
     }
   }
 
-  download(name: string, run: TransferRun, url = "") {
-    this.peek.show();
-    return this.task("download", name, run, url);
-  }
-
-  cancel(id: number) {
-    this.#cancelled.add(id);
-    this.#aborts.get(id)?.abort();
-    this.#aborts.delete(id);
-    this.items = this.items.filter((item) => !(item.id === id && item.status === "active"));
-  }
-
-  clearFinished() {
-    this.items = this.active;
-  }
-
-  dismiss() {
-    this.items.filter((item) => item.status === "active").forEach((item) => this.cancel(item.id));
-    this.items = [];
-  }
-
-  #start(kind: TransferKind, name: string, dir: string, url = "", place = "") {
+  #start(kind: TransferKind, name: string, dir: string, url = "", place = "", status: TransferStatus = "active") {
     const id = ++this.#nextId;
-    this.items = [...this.items, { id, kind, name, dir, place, url, saved: null, progress: 0, status: "active" }];
+    this.items = [...this.items, { id, kind, name, dir, place, url, saved: null, progress: 0, status }];
     return id;
   }
 

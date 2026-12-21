@@ -580,9 +580,10 @@
   const inShared = async (items: SharedEntry[], landed: (files: SharedFile[]) => void) => {
     const save = store.toShared;
     if (!save) return landed(filesOf(items));
-    for (const file of filesOf(items)) {
-      const saved = await save(file.path);
-      if (saved) landed([{ ...file, path: saved, name: fileNameOf(saved) }]);
+    const saving = filesOf(items).map((file) => ({ file, saved: save(file.path) }));
+    for (const { file, saved } of saving) {
+      const path = await saved;
+      if (path) landed([{ ...file, path, name: fileNameOf(path) }]);
     }
   };
 

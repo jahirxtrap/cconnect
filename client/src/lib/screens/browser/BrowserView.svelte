@@ -159,8 +159,8 @@
 
   const serverHandlers: HoldHandlers = {
     newTab: (url) => link?.newTab(url),
-    save: (url, name) => downloadShared(browserFileUrl(url), name),
-    saveAs: (url, name) => saveSharedAs(browserFileUrl(url), name),
+    save: (url, name) => downloadShared(browserFileUrl(url), name, "now"),
+    saveAs: (url, name) => saveSharedAs(browserFileUrl(url), name, "now"),
     copyImage: (url) => copyImage(fetchFile(browserFileUrl(url)).then((response) => response.blob())),
   };
 
@@ -444,6 +444,7 @@
           void downloadShared(
             browserDownloadUrl(download.token),
             downloadName(download.url, download.disposition, download.extension),
+            "now",
           ),
         onError: () => {
           if (!launching) return;
