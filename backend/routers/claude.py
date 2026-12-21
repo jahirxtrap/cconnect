@@ -162,6 +162,7 @@ async def get_plugins():
         "marketplaces": claude_assets.list_marketplaces(),
         "chat_mods": claude_assets.list_chat_mods({plugin["name"] for plugin in plugins}),
         "updates": plugin_updates.updates.snapshot(),
+        "marketplace_updates": plugin_updates.updates.markets(),
     })
 
 

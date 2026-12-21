@@ -159,6 +159,7 @@
     type PluginChange,
     type PluginNeed,
     type PluginReview,
+    type PluginUpdate,
     type ServiceStatus,
     type Skill,
   } from "$lib/services/claudeApi";
@@ -366,7 +367,10 @@
   const load = async () => {
     if (kind === "plugins" || kind === "marketplaces") {
       extensions = await claudeApi.extensions();
-      if (extensions && backend.active) pluginUpdates.adopt(backend.active, extensions.updates);
+      if (extensions && backend.active) {
+        pluginUpdates.adopt(backend.active, extensions.updates);
+        pluginUpdates.adoptMarkets(backend.active, extensions.marketplaceUpdates);
+      }
     }
     else if (kind === "skills") skills = await claudeApi.skills(chat.workingPath, refreshing);
     else if (kind === "mcp") mcpServers = await claudeApi.mcp(chat.workingPath);
@@ -433,27 +437,25 @@
   };
 
   const updates = $derived(pluginUpdates.of(backend.active));
+  const marketUpdates = $derived(pluginUpdates.marketsOf(backend.active));
   const finished = $derived(pluginUpdates.finishedOf(backend.active));
 
   const updateOf = (plugin: Plugin) => updates[pluginKey(plugin)] ?? null;
 
-  const pendingOf = (plugin: Plugin) => {
-    const status = updateOf(plugin)?.status;
-    return status === "queued" || status === "updating";
-  };
+  const marketUpdateOf = (market: Marketplace) => marketUpdates[market.name] ?? null;
 
-  const updateLabel = (plugin: Plugin) => (pendingOf(plugin) ? "PLUGIN_UPDATING" : "UPDATE_ACTION");
+  const pending = (state: PluginUpdate | null) => state?.status === "queued" || state?.status === "updating";
 
-  const progressOf = (plugin: Plugin): CardProgress | null => {
-    const state = updateOf(plugin);
-    if (!state) return null;
-    const pending = pendingOf(plugin);
-    return {
-      label: t(pending ? "PLUGIN_UPDATING" : "PLUGIN_UPDATE_FAILED"),
-      loading: pending,
-      tone: pending ? "bg-faint" : "bg-red",
+  const pendingOf = (plugin: Plugin) => pending(updateOf(plugin));
+
+  const updateLabel = (state: PluginUpdate | null) => (pending(state) ? "PLUGIN_UPDATING" : "UPDATE_ACTION");
+
+  const progressOf = (state: PluginUpdate | null): CardProgress | null =>
+    state && {
+      label: t(pending(state) ? "PLUGIN_UPDATING" : "PLUGIN_UPDATE_FAILED"),
+      loading: pending(state),
+      tone: pending(state) ? "bg-faint" : "bg-red",
     };
-  };
 
   const queueUpdate = async (plugin: Plugin) => {
     const result = await claudeApi.pluginAction("update", pluginKey(plugin));
@@ -1121,7 +1123,7 @@
                   title={plugin.name}
                   tag={plugin.needsCli ? t("PLUGIN_NOT_LOADED") : plugin.latest ? t("UPDATE_TAG") : plugin.mod ? t("MOD") : null}
                   enabled={plugin.enabled}
-                  progress={progressOf(plugin)}
+                  progress={progressOf(updateOf(plugin))}
                   source={joined(plugin.local ? t("PLUGIN_LOCAL") : plugin.marketplace, plugin.version, plugin.scope)}
                   description={plugin.description}
                   selected={sidePanel && !!pluginMenu && pluginKey(pluginMenu) === pluginKey(plugin)}
@@ -1173,6 +1175,8 @@
               {#each filteredMarkets as market (market.name)}
                 <ClaudeCard
                   title={market.name}
+                  enabled
+                  progress={progressOf(marketUpdateOf(market))}
                   source={market.repo}
                   selected={sidePanel && marketMenu?.name === market.name}
                   onclick={() => (marketMenu = market)}
@@ -1499,7 +1503,7 @@
       {/if}
       {#if !plugin.local}
         <ActionButton
-          text={t(updateLabel(plugin))}
+          text={t(updateLabel(updateOf(plugin)))}
           enabled={!busy && !pendingOf(plugin)}
           onclick={() => void queueUpdate(plugin)}
           class="w-full"
@@ -1743,7 +1747,7 @@
     title={t("MARKETPLACE_AUTO_UPDATE")}
     summary={t("MARKETPLACE_AUTO_UPDATE_SUMMARY")}
     checked={market.autoUpdate}
-    enabled={!busy}
+    enabled={!busy && !pending(marketUpdateOf(market))}
     onChange={(checked) => void runAction(() => claudeApi.marketplaceAutoUpdate(market.name, checked))}
   />
   {#if dialogBusy === "update"}
@@ -1751,8 +1755,8 @@
   {/if}
   <div class="mt-auto flex flex-col gap-2.5">
     <ActionButton
-      text={t("UPDATE_ACTION")}
-      enabled={!busy}
+      text={t(updateLabel(marketUpdateOf(market)))}
+      enabled={!busy && !pending(marketUpdateOf(market))}
       onclick={() => {
         dialogBusy = "update";
         void runAction(() => claudeApi.marketplaceAction("update", market.name));
@@ -1761,7 +1765,7 @@
     />
     <ActionButton
       text={t("DELETE")}
-      enabled={!busy}
+      enabled={!busy && !pending(marketUpdateOf(market))}
       danger
       onclick={() => (confirmMarketRemove = market)}
       class="w-full"

@@ -48,6 +48,7 @@ export interface Extensions {
   marketplaces: Marketplace[];
   chatMods: ChatMod[];
   updates: Record<string, PluginUpdate>;
+  marketplaceUpdates: Record<string, PluginUpdate>;
 }
 
 export interface PluginReview {
@@ -381,6 +382,7 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
           installed: item.installed === true,
         })),
       updates: parsePluginUpdates(data.updates),
+      marketplaceUpdates: parsePluginUpdates(data.marketplace_updates),
     };
   },
 

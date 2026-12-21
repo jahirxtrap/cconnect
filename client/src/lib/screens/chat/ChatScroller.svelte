@@ -181,6 +181,7 @@
       belowFold = distanceToBottom();
       viewport = element.clientHeight;
       onMove?.();
+      if (endOf() <= 0) onNearTop?.();
     });
     observer.observe(element);
     observer.observe(inner);

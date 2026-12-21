@@ -1,6 +1,7 @@
 """The plugin updates in flight: one CLI command at a time, each plugin's state pushed to every client."""
 
 import asyncio
+from typing import Callable
 
 from services import claude_assets, claude_manage
 
@@ -21,15 +22,42 @@ class Updates:
         self._batched: list[str] = []
         self._batch_changed = False
         self._closings: list[asyncio.Future] = []
+        self._refreshes: dict[object, tuple[list[str], str]] = {}
         self.lock = asyncio.Lock()
 
     def snapshot(self) -> dict[str, dict]:
         return {plugin: dict(state) for plugin, state in self._states.items()}
 
+    def markets(self) -> dict[str, dict]:
+        states: dict[str, dict] = {}
+        for names, status in self._refreshes.values():
+            for name in names:
+                if states.get(name, {}).get("status") != UPDATING:
+                    states[name] = {"status": status, "message": ""}
+        return states
+
     def _announce(self, finished: list[dict] | None = None) -> None:
         from services import chat_list
 
-        chat_list.hub.publish([{"type": "plugin_updates", "updates": self.snapshot(), "finished": finished or []}])
+        chat_list.hub.publish([{
+            "type": "plugin_updates",
+            "updates": self.snapshot(),
+            "marketplace_updates": self.markets(),
+            "finished": finished or [],
+        }])
+
+    async def _refresh(self, names: list[str], run: Callable[[], dict]) -> dict:
+        call = object()
+        self._refreshes[call] = (names, QUEUED)
+        self._announce()
+        try:
+            async with self.lock:
+                self._refreshes[call] = (names, UPDATING)
+                self._announce()
+                return await asyncio.to_thread(run)
+        finally:
+            del self._refreshes[call]
+            self._announce()
 
     def enqueue(self, plugin: str) -> dict[str, dict]:
         if self._states.get(plugin, {}).get("status") not in _PENDING:
@@ -55,8 +83,8 @@ class Updates:
 
     async def update_all(self, wait: bool = False) -> dict:
         """Refresh every marketplace, then update each plugin with a newer version; chats reload once."""
-        async with self.lock:
-            refreshed = await asyncio.to_thread(claude_manage.update_marketplaces)
+        names = [market["name"] for market in claude_assets.list_marketplaces()]
+        refreshed = await self._refresh(names, claude_manage.update_marketplaces)
         plugins = await asyncio.to_thread(claude_assets.list_plugins)
         offered = [claude_assets.plugin_id(plugin) for plugin in plugins if plugin.get("latest")]
         fresh = [plugin for plugin in offered if self._states.get(plugin, {}).get("status") not in _PENDING]
@@ -86,6 +114,8 @@ class Updates:
         return await claude_manage.after_plugin_action(action, plugin, result)
 
     async def marketplace(self, action: str, target: str) -> dict:
+        if action == UPDATE:
+            return await self._refresh([target], lambda: claude_manage.marketplace_action(action, target))
         async with self.lock:
             return await asyncio.to_thread(claude_manage.marketplace_action, action, target)
 

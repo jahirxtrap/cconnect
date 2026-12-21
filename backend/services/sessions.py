@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
-from typing import Any, Callable, Iterable, Optional
+from typing import IO, Any, Callable, Iterable, Optional
 
 import orjson
 
@@ -71,6 +71,9 @@ _conversations: "OrderedDict[str, tuple[int, list[dict], list[dict]]]" = Ordered
 _BOUNDARY_SCANS_KEPT = 4
 _boundary_scans: "OrderedDict[str, tuple[int, list[tuple[int, dict]]]]" = OrderedDict()
 _boundary_lock = threading.Lock()
+_COMPACT_SCANS_KEPT = 64
+_compact_scans: "OrderedDict[str, tuple[tuple[int, int], int, int]]" = OrderedDict()
+_compact_lock = threading.Lock()
 _conversation_lock = threading.Lock()
 
 
@@ -247,30 +250,72 @@ def _closed_span(path: Path, until: str) -> Optional[tuple[int, int]]:
     return (marks[at - 1][0] if at else 0), marks[at][0]
 
 
-def _last_mark_offset(path: Path, mark: bytes, block: int = 1 << 20) -> Optional[int]:
-    """Where the last line holding `mark` starts, read backwards from the end of the file."""
-    try:
-        size = path.stat().st_size
-        with path.open("rb") as fh:
-            pos = size
-            tail = b""
-            while pos > 0:
-                step = min(block, pos)
-                pos -= step
-                fh.seek(pos)
-                chunk = fh.read(step) + tail
-                found = chunk.rfind(mark)
-                if found != -1:
-                    start = chunk.rfind(b"\n", 0, found)
-                    return pos + start + 1 if start != -1 else pos
-                tail = chunk[: len(mark)]
-    except OSError:
-        return None
+def _last_index(fh: IO[bytes], end: int, needle: bytes, block: int) -> Optional[int]:
+    """Where the last `needle` before `end` starts, read backwards."""
+    pos, tail = end, b""
+    while pos > 0:
+        step = min(block, pos)
+        pos -= step
+        fh.seek(pos)
+        chunk = fh.read(step) + tail
+        found = chunk.rfind(needle)
+        if found != -1:
+            return pos + found
+        tail = chunk[: len(needle)]
     return None
 
 
+def _line_start(fh: IO[bytes], at: int, block: int) -> int:
+    found = _last_index(fh, at, b"\n", block)
+    return 0 if found is None else found + 1
+
+
+def _compact_scan(fh: IO[bytes], size: int, block: int) -> tuple[int, int]:
+    """The last compaction mark's line and the end of the last complete line, read backwards."""
+    mark = _last_index(fh, size, _COMPACT_MARK, block)
+    return (0 if mark is None else _line_start(fh, mark, block)), _line_start(fh, size, block)
+
+
+def _marks_after(fh: IO[bytes], scanned: int, offset: int) -> tuple[int, int]:
+    """The same pair from the lines past `scanned`; a line still being written waits for the next read."""
+    fh.seek(scanned)
+    for raw in fh:
+        if _COMPACT_MARK in raw:
+            offset = scanned
+        if not raw.endswith(b"\n"):
+            break
+        scanned += len(raw)
+    return offset, scanned
+
+
+def _still_marked(fh: IO[bytes], offset: int) -> bool:
+    if not offset:
+        return True
+    fh.seek(offset - 1)
+    return fh.read(1) == b"\n" and _COMPACT_MARK in fh.readline()
+
+
 def _last_compact_offset(path: Path, block: int = 1 << 20) -> int:
-    return _last_mark_offset(path, _COMPACT_MARK, block) or 0
+    """Where the last line holding a compaction mark starts; once read, only what the file gains is read."""
+    key = str(path)
+    try:
+        stat = path.stat()
+        identity = (stat.st_dev, stat.st_ino)
+        with _compact_lock:
+            known = _compact_scans.get(key)
+        with path.open("rb") as fh:
+            if known is not None and known[0] == identity and known[1] <= stat.st_size and _still_marked(fh, known[2]):
+                offset, scanned = _marks_after(fh, known[1], known[2])
+            else:
+                offset, scanned = _compact_scan(fh, stat.st_size, block)
+    except OSError:
+        return 0
+    with _compact_lock:
+        _compact_scans[key] = (identity, scanned, offset)
+        _compact_scans.move_to_end(key)
+        while len(_compact_scans) > _COMPACT_SCANS_KEPT:
+            _compact_scans.popitem(last=False)
+    return offset
 
 
 def transcript_stamp(project_key: str, session_id: str) -> Optional[tuple[int, int]]:

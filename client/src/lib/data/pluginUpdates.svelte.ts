@@ -10,10 +10,19 @@ const NONE: PluginsFinished = { count: 0, held: false };
 
 class PluginUpdates {
   #byProfile = $state<Record<string, Record<string, PluginUpdate>>>({});
+  #markets = $state<Record<string, Record<string, PluginUpdate>>>({});
   #finished = $state<Record<string, PluginsFinished>>({});
 
   of(profile: Profile | null): Record<string, PluginUpdate> {
     return profile ? (this.#byProfile[profileKey(profile)] ?? {}) : {};
+  }
+
+  marketsOf(profile: Profile | null): Record<string, PluginUpdate> {
+    return profile ? (this.#markets[profileKey(profile)] ?? {}) : {};
+  }
+
+  adoptMarkets(profile: Profile, markets: Record<string, PluginUpdate>) {
+    this.#markets[profileKey(profile)] = markets;
   }
 
   finishedOf(profile: Profile | null): PluginsFinished {

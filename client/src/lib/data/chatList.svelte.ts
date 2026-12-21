@@ -302,6 +302,7 @@ export class ChatListStore {
       }
       case "plugin_updates":
         pluginUpdates.adopt(this.#profile, parsePluginUpdates(message.updates), parsePluginFinished(message.finished));
+        pluginUpdates.adoptMarkets(this.#profile, parsePluginUpdates(message.marketplace_updates));
         break;
       case "clients":
         this.clients = parseClients(message.clients);

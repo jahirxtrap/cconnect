@@ -67,15 +67,16 @@ def rows_of(events: list[dict]) -> list[dict]:
 
 
 def page_start(messages: list[dict], end: int, limit: int) -> int:
-    """Where a page of ``limit`` top-level messages ending at ``end`` starts."""
-    seen = 0
-    for index in range(end - 1, -1, -1):
-        if messages[index].get("parent"):
-            continue
-        seen += 1
-        if seen == limit:
-            return index
-    return 0
+    """Where a page of ``limit`` rows ending at ``end`` starts, never inside a block it would split."""
+    start = max(0, end - limit)
+    heads: dict[str, int] = {}
+    for index, row in enumerate(messages[:start]):
+        if row.get("id"):
+            heads.setdefault(row["id"], index)
+    checked = end
+    while checked > start:
+        checked, start = start, min((start, *(heads.get(row["parent"], start) for row in messages[start:checked] if row.get("parent"))))
+    return start
 
 
 def page(messages: list[dict], before_index: int | None, limit: int) -> tuple[list[dict], int]:
