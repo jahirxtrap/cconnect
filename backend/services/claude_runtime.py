@@ -15,7 +15,7 @@ from urllib.parse import quote
 from loguru import logger
 
 from core import cli_manager, paths
-from core.config import SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
+from core.config import PLAN_MODE, SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from mcps import build_cconnect_server, files_only, needs_key, standalone, tool_guides
 from mcps import databases as database_tools
 from mcps.media import block_types, single_media
@@ -115,6 +115,11 @@ def _model_to_run(info: dict[str, Any], model: Optional[str], account: Optional[
         for name in dict.fromkeys((model, base))
     )
     return model if offered else fallback
+
+
+def _cli_model(info: dict[str, Any], model: str, account: Optional[str], permission_mode: str) -> str:
+    """The model a CLI starts with: the lineup's exact id, but the alias itself in plan mode."""
+    return model if permission_mode == PLAN_MODE else cli_info.exact_model(info, model, account)
 
 
 def _clean_error_text(text: str | None) -> str:
@@ -1064,6 +1069,7 @@ async def terminal_launch(
     info = await cli_info.server_info(account=account)
     model = _model_to_run(info, model, account)
     effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
+    model = _cli_model(info, model, account, permission_mode)
     flags = ["--permission-mode", cli_permission_mode(permission_mode), "--model", model]
     if effort_level:
         flags += ["--effort", effort_level]
@@ -1375,6 +1381,7 @@ async def run_prompt(
     info = await cli_info.server_info(account=account)
     model = _model_to_run(info, model, account)
     effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)
+    model = _cli_model(info, model, account, permission_mode)
     extra_args = {}
     if resume and resume_at:
         extra_args["resume-session-at"] = resume_at
@@ -2096,8 +2103,9 @@ async def fast_reply(prompt: str, system_prompt: str, account: Optional[str], ch
     from services import accounts
 
     target = accounts.resolve(account)
-    await cli_info.cached_info(target)
-    model = chat_model if cli_info.provider_model(chat_model, target) else accounts.model_for(target, "haiku")
+    info = await cli_info.cached_info(target)
+    chosen = chat_model if chat_model and cli_info.provider_model(chat_model, target) else accounts.model_for(target, "haiku")
+    model = cli_info.exact_model(info, chosen, target)
     options = ClaudeAgentOptions(
         cwd=str(paths.AI_WORKDIR),
         permission_mode="default",
@@ -2161,7 +2169,8 @@ async def ask_side_question(
     from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, StreamEvent, UserMessage, ResultMessage, HookMatcher
     from services import accounts
 
-    scope = accounts.context_scope(accounts.resolve(account))
+    target = accounts.resolve(account)
+    scope = accounts.context_scope(target)
     system = (
         "You are a helpful assistant answering a developer's quick questions, concisely and directly. "
         "<session_context> is recent messages from their current Claude Code session, written by a "
@@ -2174,8 +2183,8 @@ async def ask_side_question(
     if shared:
         system = f"{system}\n\n{shared}"
     prompt = f"<session_context>\n{context}\n</session_context>\n\n{question}" if (context and not resume_id) else question
-    side_model = model or "sonnet"
-    side_env = _cli_env(accounts.resolve(account), model=side_model)
+    side_model = _cli_model(await cli_info.cached_info(target), model or "sonnet", target, permission_mode)
+    side_env = _cli_env(target, model=side_model)
     if channel:
         side_env[CHANNEL_ENV] = channel
     if permission_mode == YOLO_MODE:
@@ -2190,7 +2199,7 @@ async def ask_side_question(
         cli_path=cli_manager.resolve_cli_path(),
         resume=resume_id,
         env=side_env,
-        settings=json.dumps(_cli_settings(accounts.resolve(account), side_model)),
+        settings=json.dumps(_cli_settings(target, side_model)),
         max_buffer_size=_MAX_CLI_MESSAGE_BYTES,
     )
     if scope["cconnect"]:

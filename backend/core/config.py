@@ -50,13 +50,14 @@ REQUEST_LIMIT_BYTES = 32 * 1024 * 1024
 
 BYPASS_MODE = "bypassPermissions"
 YOLO_MODE = "yolo"
+PLAN_MODE = "plan"
 YOLO_ENV = {"CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS": "1"}
-_BY_FREEDOM = (YOLO_MODE, BYPASS_MODE, "auto", "acceptEdits", "default", "dontAsk", "plan")
+_BY_FREEDOM = (YOLO_MODE, BYPASS_MODE, "auto", "acceptEdits", "default", "dontAsk", PLAN_MODE)
 
 PERMISSION_LABELS = {
     "default": "Default",
     "acceptEdits": "Accept edits",
-    "plan": "Plan",
+    PLAN_MODE: "Plan",
     BYPASS_MODE: "Bypass",
     YOLO_MODE: "YOLO",
     "dontAsk": "Don't ask",

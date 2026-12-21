@@ -67,7 +67,10 @@ Neither holds the port: a request that needs the CLI's info waits on that same f
 - `services/accounts` / `cli_login` — an account is only its credentials: the CLI runs on the
   primary config with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the account folder. Sign-in and the
   models, plan and fast mode CConnect offers use `identity_env` (the account folder as the whole
-  config). Account sign-in goes through the CLI's control requests (`claude_authenticate`), never
+  config). Every CLI a Claude account starts is told the id that lineup resolves its choice to
+  (`claude_runtime._cli_model`, `cli_info.exact_model`), since the primary config resolves an alias
+  as whichever account wrote it last; in plan mode the alias goes as chosen, as the CLI may plan with
+  another model. Account sign-in goes through the CLI's control requests (`claude_authenticate`), never
   a pseudo-terminal. `login_expiry` caches per `.credentials.json`.
 - `services/mcp_remote` — a remote MCP server's sign-in is CConnect's, one for every account: the
   client it registered and the tokens live in `mcp_sign_ins`, and one `OAuthClientProvider` per URL

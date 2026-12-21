@@ -16,6 +16,7 @@ from services.claude_runtime import (
     _blocks_to_events,
     _build_can_use_tool,
     _cli_env,
+    _cli_model,
     _flatten_result_content,
     compact_settings,
 )
@@ -118,8 +119,8 @@ async def _account_options(destination: dict, turn: Turn, **extra):
     from claude_agent_sdk import ClaudeAgentOptions
 
     account = accounts.resolve(destination["account"])
-    await cli_info.cached_info(account)
-    model = _model_of(account, turn.model)
+    info = await cli_info.cached_info(account)
+    model = _cli_model(info, _model_of(account, turn.model), account, turn.mode)
     return ClaudeAgentOptions(
         cwd=turn.cwd,
         model=model,

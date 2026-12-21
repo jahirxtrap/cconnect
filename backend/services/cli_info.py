@@ -606,6 +606,18 @@ def known_model(info: dict[str, Any], model: Optional[str]) -> bool:
     return not entries or model is None or any(entry["value"] == model for entry in entries)
 
 
+def exact_model(info: dict[str, Any], model: str, account: Optional[str] = None) -> str:
+    """The id a Claude account's lineup resolves a choice to, keeping a variant the id lacks."""
+    from services import accounts
+
+    entry = next((item for item in _entries(info) if item["value"] == (model or DEFAULT_MODEL)), None)
+    resolved = entry.get("resolvedModel") if entry else None
+    if not isinstance(resolved, str) or not resolved or accounts.provider_for(_target(account)):
+        return model
+    variant = MODEL_VARIANT.search(model)
+    return resolved if variant is None or MODEL_VARIANT.search(resolved) else resolved + variant.group()
+
+
 def effort_for(
     info: dict[str, Any],
     model: Optional[str],
