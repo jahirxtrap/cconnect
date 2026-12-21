@@ -138,7 +138,8 @@ with the tailnet mode or a public one.
   and preview images, video, audio, PDF, Markdown, code, HTML and SQLite or DuckDB databases, with
   audio and video in CConnect's own player, which the system's media controls also drive, and each
   file's details under Information. What Claude writes there arrives as a link in the chat, and each
-  project's `temp` folder deletes what lands in it when its time comes.
+  project's `temp` folder deletes what lands in it when its time comes, saying when inside every
+  folder it holds.
 - **Project files.** Browse the chat's project with git colours and each change painted on its
   lines, then commit, pull and push from the same panel.
 - **Databases.** Over fifty engines (SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, DuckDB,
@@ -150,8 +151,8 @@ with the tailnet mode or a public one.
   form, a SQL console runs anything else, a table or a query exports to CSV, and a table, a schema or
   the whole database exports as SQL with its structure. On a public server the saved connections
   open with the security key, and Claude gets them as tools in turns sent with it: it queries,
-  changes data, exports, manages connections and drivers, and each query shows in the chat with
-  its rows.
+  in the schema it names, changes data, exports, manages connections and drivers, and each query
+  shows in the chat with its rows.
 - **Notes.** A Markdown editor with formatting, search and syntax highlighting.
 
 ### Devices
@@ -160,7 +161,9 @@ with the tailnet mode or a public one.
   appear: plugged in over USB, paired over Wi‑Fi with a QR code or a pairing code and found again on
   their own, or started from the machine's Android SDK, where the app also creates emulators from
   Google's system images. Tapping one mirrors its screen live through
-  scrcpy, with touch, keyboard, the navigation keys, rotation, screenshots, APK installs and logcat.
+  scrcpy, with touch, keyboard, the navigation keys, rotation, screenshots, APK installs and logcat,
+  and its files open in the same file manager as Shared: preview, upload, save, move, copy, rename
+  and delete, or save one to Shared to use it in a chat.
   The server uses the adb it has, or downloads adb and scrcpy's server with one tap; nothing else is
   bundled.
 - **iPhone.** The iPhones plugged into the server, with their screen live, touch and buttons,
@@ -168,8 +171,8 @@ with the tailnet mode or a public one.
   on the network, so another CConnect uses it by its address. The control CConnect installs on the
   iPhone is signed with an App Store Connect key and renewed before it expires.
 - **On a public server.** The panel opens with the security key, and Claude gets the same devices
-  as tools in turns sent with it: list, screenshot, shell, logcat, tap and type, install and manage,
-  on Android and iPhone alike.
+  as tools in turns sent with it: list, screenshot, read what the screen holds, logcat, tap an element
+  by its text or id and type, install and manage, on Android and iPhone alike.
 
 ### The machine
 

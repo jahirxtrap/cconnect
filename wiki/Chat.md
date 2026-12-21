@@ -24,7 +24,8 @@ straight to the new message. With **Quick reply** on in Settings → Generation,
 message you send while Claude works goes into the chat at once, and Claude
 answers it right away in a line under it without stopping the task; it acts on
 what you asked at its next step. Claude Code gives no quick replies while a mod
-is enabled, so messages wait in the queue as if it were off. A message another
+is enabled or with a model provider's account, so messages wait in the queue as
+if it were off. A message another
 Claude session sends while it runs in a different permission mode waits in the
 chat until you allow it.
 

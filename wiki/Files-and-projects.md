@@ -36,7 +36,9 @@ Its `temp` folder deletes what lands in it on its own, for mockups, captures and
 whatever is only worth keeping a while; Claude keeps those there too. Each item
 shows when it goes, **Change when it's deleted** in its menu sets another time or
 a date, and **Settings for temp** in the folder's menu picks how long new items
-last: one, seven, fifteen or thirty days.
+last: one, seven, fifteen or thirty days. A folder in `temp` goes whole, with
+everything inside: within it, a line under the path says when, and opens the same
+dialog to change it.
 
 It works in both directions: drop a file into `~/.cconnect/data/shared/` on the PC — or
 just ask Claude to write one there — and you get a tap-to-download link in the
@@ -100,7 +102,8 @@ and buttons to duplicate or delete it; the add button fills a new one.
 
 The console runs one statement or several separated by semicolons, with Ctrl +
 Enter (⌘ + Enter on a Mac). A query shows its rows and how long it took; anything
-else shows the rows it changed.
+else shows the rows it changed. **Open SQL console** on a query Claude ran opens
+it with that query, and in the schema Claude named when it named one.
 
 Every row of the tree has a menu, held down, right-clicked or from its ⋮. A
 database or a schema exports as SQL in the database's own dialect. A table
@@ -144,7 +147,10 @@ Tapping a connected device shows its screen live: touch and drag, type with the
 keyboard, scroll with the wheel, and the row under the picture gives Back, Home,
 Recents, Power and the volume keys. The menu rotates the device, installs an APK
 from the server's files or from this device, opens its logcat, turns the screen
-off and on, and disconnects a Wi‑Fi device or shuts an emulator down; the camera
+off and on, and disconnects a Wi‑Fi device or shuts an emulator down; **Files**
+opens an Android's storage in the same file manager as the shared folder, to
+preview, upload, save, move, copy, rename and delete, and **Save to Shared** copies
+a file into the `devices` folder with its progress under Transfers; the camera
 takes a screenshot, saved in the `devices` folder of the locked project, or of the
 shared folder when none is locked. Emulators start from their row, and their menu duplicates
 one: a temporary copy is deleted when it shuts down, the other keeps its changes
@@ -166,8 +172,8 @@ by that address under **Pair device** or **Address**, the same as an Android.
 
 On a public server the panel opens with the security key, like Databases, and
 Claude gets the same devices as tools in turns sent with it, Android and iPhone
-alike: it lists them, takes a screenshot, runs shell commands, reads logcat,
-taps and types, installs an APK or an IPA, and pairs, connects, renames,
+alike: it lists them, reads what a screen holds without a screenshot, takes one,
+reads logcat, taps an element by its text or id and types, installs an APK or an IPA, and pairs, connects, renames,
 forgets, creates, starts and stops them.
 
 ## Notes

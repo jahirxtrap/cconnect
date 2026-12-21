@@ -145,6 +145,12 @@ a video stream with a duration. Transcript slices are cursor-based (`before_inde
 events to replay the tail is cut at `turn_start` so a turn never arrives twice. Uploads
 stream to disk, so `PUT` is outside `MAX_BODY_SIZE`.
 
+Each project's `temp` folder (`services/temp`) deletes its items when their time comes; a folder
+inside it is one item, deleted whole, so nothing inside has a time of its own. The `/shared/ws`
+snapshot carries `temp_item`, the item a listed folder lies in, and a time that changes with no
+file changing (`set_expiry`, a renewal, a sweep) reaches the viewers through `temp.follow` and
+`DirectoryWatchHub.refresh`.
+
 `/remote-file` (`services/remote_files`, capability `remote_files`) reads a file on the web for a
 web page that may not read it itself (CORS). Every hop, redirects included, is fetched from an
 address its name resolves to only if all of them are public (`is_global`), pinned with `Host` and
@@ -214,6 +220,12 @@ marketplaces' Update all (`/claude/marketplaces/update-all`) refreshes every cat
   wait. Its `ms` runs from that start, or from the moment the person allows the call, to its result
   (`tool_calls.finish`), as `sessions._tool_durations` derives it from the transcript's timestamps.
   No `PostToolUse` hook is registered for it: one delays every call.
+- A Code Mode script runs detached: `REPL` answers `(dispatched #N)` and its calls reach the SDK only
+  when it ends, without the `ranByToolUseId` the transcript gives them. `_Programs` opens each
+  script as `program-<REPL id>` (the same id on resume) when the transcript writes the call, keeps it
+  running until that eval's `repl-eval` (`settled`, `late`, `lost`) and holds its calls until the
+  transcript names their script (`sessions.scripts_written`). A step it waits on (`task_started` with
+  `is_backgrounded: false`) is no background task unless it moves there or outlives the turn.
 - An `api_error` takes its `severity` and its `resume` (`continue` or `retry`) from the CLI's error
   category, in `services/api_errors` alone, live and on resume. The app offers that action, and
   Continue after `interrupted`, only on the last row of an idle chat.
@@ -270,6 +282,11 @@ turn taking it in makes the CLI put it back in its queue under the same uuid, so
 never swallows a message the model has not started answering. The CLI's `started` for a queued
 message sends `taken` (its bubble, before the transcript holds the row) and drops it from the queue
 snapshot; a second `queued` for it is a put-back and sends `requeued`, which takes the bubble away.
+
+With `quick_reply` on, queued messages carry `quick_reply: true` and the CLI's `system/quick_reply`
+is kept on the queue item (`LiveSession.quick_replies`). The CLI gives none while a mod screens
+prompts (`prompts_screened_v1` in `system/init`) or on a provider account (it declares the same
+capabilities there, so the account decides), and then messages stay in the queue's chips.
 
 The turn's own prompt is handed over with a `uuid` like the drained ones, and the CLI replays it
 (`replay-user-messages`) before that prompt's `result`, slash commands included. A `result`
@@ -432,6 +449,11 @@ Connections are `file`, `server` or `url` (`custom`, which borrows its backend's
   failing closed: only SELECT, set operations, DESCRIBE, SHOW, EXPLAIN of a read and a PRAGMA
   without `=` read; anything else writes and takes the key. A read runs in a transaction that is
   rolled back, after the engine's read-only preludes.
+- A `schema` in the scope (`db_query`, `db_execute`, the console, a query export) looks names
+  without one up there and only for that call, through the engine's `schema` in `engines.json`:
+  `transaction` (PostgreSQL's `SET LOCAL`) inside a transaction, else `session`, after which the
+  connection is invalidated so the pool never hands the schema on; `silent` engines check it exists
+  first. An engine without `schema` refuses with `NO_SCHEMA`.
 - Each statement answers on its own (`results`, with `kind` and `effect`). Writes return the rows
   touched where `returning` allows (`clause` or `cte`). A CREATE or ALTER is reflected on its own
   connection right after it runs; an ALTER also carries `changes`. A statement no transaction
@@ -496,6 +518,17 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 
 - `services/emulator_catalog` creates emulators from Google's repository or from an image file, in
   the SDK's own layout so Android Studio recognizes them, and writes only inside the SDK folder.
+- An Android device's shared storage (`/sdcard`) is `services/device_storage`, behind the key on
+  `/devices/{serial}/storage…`: adb's sync protocol for listing, reading and writing (`LIS2`, `STA2`,
+  `RECV`, `SEND` on the socket, streamed with no copy on the server), `exec:` for the rest and `dd`
+  for a byte range. Moves and copies follow `services/file_tree`, the one rule Shared also follows
+  (folders merge, files clash, `keep` numbers the copy). Save to Shared answers one line per percent
+  (`lines_response`) and lands through `shared.arriving`, a hidden `.part` like any upload, so a
+  cancelled request leaves nothing.
+- `services/screen_elements` reads what a screen holds: `uiautomator dump /dev/tty` through
+  `exec-out` on Android (no file left, it waits for the screen to settle), WDA's `/source` on an
+  iPhone, both in pixels of the screenshot. `device_ui` prints it one element per line and
+  `device_input`'s `target` touches an element's centre, refusing when several answer.
 
 ## Connections
 

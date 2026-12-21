@@ -139,6 +139,8 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   run succeeds.
 - Tree rows hand a `TreeMenuTarget` to `DatabasesView.treeMenu`. **Query in console** quotes with
   `sqlIdentifier` and the engine's `quote`; every export ends in `deliverExport`.
+- A console carries a schema when it opens from a query that named one: its draft is kept per schema
+  and every run sends it.
 - `db_query` / `db_execute` rows draw with `QueryBlock` under the `ToolUse` mod site, in the
   `action` tone (Claude Code's own work stays `process`), each part held to `CAPPED_HEIGHT`. Its
   chips and **Open SQL console** need a saved connection (`query.saved`).
@@ -156,6 +158,11 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   `/devices/<serial>/screen` through `services/deviceScreenSocket.ts`; touches go out in the
   video's pixels, so the canvas scales them from its own box. The keys row is `ui/SoftKeys` with
   `deviceKeys.ts`, the same component the terminal uses.
+- **Files**, in an Android device's menu, is `DeviceFiles`: `screens/shared/SharedScreen` with a
+  `FileStore` (`fileStore.svelte.ts`) whose `ListedWatch` lists each folder once and again only on
+  Refresh or after an action of its own. `store.shared` turns off what only Shared has (archives,
+  temp, links, Mention, Compress, dragging to the chat). Save to Shared and Attach go through
+  Transfers one file at a time, with the server's progress, and the finished row opens the copy.
 - The pair dialog's QR is `ui/QrCode` with the `WIFI:T:ADB;…` text the server makes. A pairing
   (QR or code) moves the dialog to the Address tab with the phone's IP, since adb only connects
   by itself where mDNS works; the dialog closes once a device with that address is listed.
@@ -386,6 +393,10 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   `dismissStack`), never `history` directly.
 - An element that drags sideways by itself declares `OWN_SWIPE` (`ui/swipe.ts`), and every
   hand-made swipe leaves it alone.
+- Inside a `temp` item the Shared screen shows when that item goes (`watcher.holder`), and the line
+  opens the same `ExpiryDialog` for it.
+- «Waiting» (`WaitingBlock`) lists the Code Mode scripts still running, each one leading to its row,
+  before the background tasks.
 - `MarkdownText` decorates and handles only the links it owns (`linkOwner`, `ui/linkOwner.ts`); a
   component whose DOM brings its own links, like pdf.js's annotation layer, declares `OWN_LINKS`.
   Its icons are clones of one set of templates per window (`ui/markdownIcons.ts`), never mounted
