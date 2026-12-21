@@ -17,14 +17,13 @@ import shutil
 import subprocess
 import sys
 import threading
-import urllib.error
-import urllib.request
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote, unquote_to_bytes
 
+import httpx
 from loguru import logger
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
@@ -63,6 +62,7 @@ _HOME = "about:blank"
 _PAGE_EVENTS = ("Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired")
 _ICON_BYTES = 64 * 1024
 _ICON_TIMEOUT = 5.0
+_DEBUG_TIMEOUT = 1.0
 _ICON_BINDING = "cconnectIcon"
 _ICON_WATCH = f"({(paths.SCRIPTS_DIR / 'page_icon.js').read_text(encoding='utf-8')})((icon) => window.{_ICON_BINDING}(icon))"
 _HOLD_BINDING = "cconnectHold"
@@ -241,8 +241,8 @@ def executable() -> Optional[str]:
     return next((found for name in _LINUX_CANDIDATES if (found := shutil.which(name))), None)
 
 
-def endpoint() -> str:
-    return _endpoint(BROWSER_DEBUG_PORT) or ""
+async def endpoint() -> str:
+    return await _endpoint(BROWSER_DEBUG_PORT) or ""
 
 
 def http_endpoint() -> str:
@@ -256,7 +256,7 @@ async def ready_endpoint() -> str:
         except (RuntimeError, OSError) as exc:
             logger.info(f"browser: not available for playwright ({exc})")
             return ""
-    return endpoint()
+    return await endpoint()
 
 
 def _settle(announced: asyncio.Future, target: Optional[str]) -> None:
@@ -273,11 +273,12 @@ def _watch_stderr(stream: Any, loop: asyncio.AbstractEventLoop, announced: async
     loop.call_soon_threadsafe(_settle, announced, None)
 
 
-def _endpoint(port: int) -> Optional[str]:
+async def _endpoint(port: int) -> Optional[str]:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as response:
-            return json.loads(response.read()).get("webSocketDebuggerUrl")
-    except (urllib.error.URLError, OSError, ValueError):
+        async with httpx.AsyncClient(timeout=_DEBUG_TIMEOUT, trust_env=False) as client:
+            response = await client.get(f"http://127.0.0.1:{port}/json/version")
+        return response.raise_for_status().json().get("webSocketDebuggerUrl")
+    except (httpx.HTTPError, ValueError):
         return None
 
 
@@ -286,7 +287,7 @@ def _aligned(size: float) -> int:
 
 
 async def _close_stale(port: int) -> None:
-    target = _endpoint(port)
+    target = await _endpoint(port)
     if not target:
         return
     with suppress(OSError, ConnectionClosed, asyncio.TimeoutError):
@@ -294,7 +295,7 @@ async def _close_stale(port: int) -> None:
             await socket.send(json.dumps({"id": 1, "method": "Browser.close"}))
             await asyncio.wait_for(socket.recv(), _CLOSE_TIMEOUT)
     for _ in range(int(_CLOSE_TIMEOUT / _CAPTURER_POLL)):
-        if _endpoint(port) is None:
+        if await _endpoint(port) is None:
             return
         await asyncio.sleep(_CAPTURER_POLL)
 
@@ -313,12 +314,16 @@ def _fetch_icon(url: str, agent: str) -> str:
         return url if len(url) <= _ICON_BYTES else ""
     if not url.startswith(("http://", "https://")):
         return ""
-    request = urllib.request.Request(url, headers={"User-Agent": agent} if agent else {})
+    body = b""
     try:
-        with urllib.request.urlopen(request, timeout=_ICON_TIMEOUT) as response:
-            kind = response.headers.get_content_type()
-            body = response.read(_ICON_BYTES + 1)
-    except (urllib.error.URLError, OSError, ValueError):
+        with httpx.stream("GET", url, headers={"User-Agent": agent} if agent else {}, timeout=_ICON_TIMEOUT, follow_redirects=True) as response:
+            response.raise_for_status()
+            kind = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+            for chunk in response.iter_bytes():
+                body += chunk
+                if len(body) > _ICON_BYTES:
+                    break
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
         return ""
     if not kind.startswith("image/"):
         kind = mimetypes.guess_type(url.split("?", 1)[0])[0] or ""

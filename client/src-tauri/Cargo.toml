@@ -16,6 +16,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 adblock = { version = "0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 base64 = "0.23.1"
+bytes = "1.12.2"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 regex = "1"
 russh = { version = "0.66.1", default-features = false, features = ["flate2", "ring"] }
 serde = { version = "1.0.230", features = ["derive"] }

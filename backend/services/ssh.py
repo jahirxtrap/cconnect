@@ -1,12 +1,13 @@
 """SSH connections the server opens to its saved hosts, through a VPN's proxy when one is set."""
 
-import asyncio
 import re
 import socket
 import warnings
 from typing import Callable, Optional
 
 from cryptography.utils import CryptographyDeprecationWarning
+from python_socks import ProxyError, ProxyType
+from python_socks.async_.asyncio import Proxy
 
 from core.ports import LOOPBACK
 
@@ -27,10 +28,6 @@ AUTH_FAILED = "auth"
 HOST_KEY_CHANGED = "host_key"
 PROXY_FAILED = "proxy"
 
-_SOCKS_VERSION = 5
-_SOCKS_CONNECT = 1
-_SOCKS_DOMAIN = 3
-_SOCKS_ADDRESS_SIZES = {1: 4, 4: 16}
 _PROBE_COMMAND = "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'"
 _PROBE_SECONDS = 10
 _OS_PREFIXES = ("ID=", "DISTRIB_ID=")
@@ -44,37 +41,6 @@ class SshError(Exception):
         super().__init__(detail or reason)
         self.reason = reason
         self.detail = detail
-
-
-def _exact(sock: socket.socket, size: int) -> bytes:
-    data = b""
-    while len(data) < size:
-        chunk = sock.recv(size - len(data))
-        if not chunk:
-            raise SshError(PROXY_FAILED, "the VPN proxy closed the connection")
-        data += chunk
-    return data
-
-
-def _through_socks(proxy_port: int, host: str, port: int) -> socket.socket:
-    """A socket connected to host:port through a SOCKS5 proxy on loopback, without authentication."""
-    sock = socket.create_connection((LOOPBACK, proxy_port), CONNECT_SECONDS)
-    try:
-        sock.sendall(bytes([_SOCKS_VERSION, 1, 0]))
-        if _exact(sock, 2) != bytes([_SOCKS_VERSION, 0]):
-            raise SshError(PROXY_FAILED, "the VPN proxy refused the handshake")
-        name = host.encode("idna")
-        sock.sendall(bytes([_SOCKS_VERSION, _SOCKS_CONNECT, 0, _SOCKS_DOMAIN, len(name)]) + name + port.to_bytes(2, "big"))
-        reply = _exact(sock, 4)
-        if reply[1] != 0:
-            raise SshError(PROXY_FAILED, f"the VPN could not reach {host}:{port} (SOCKS error {reply[1]})")
-        bound = _exact(sock, 1)[0] if reply[3] == _SOCKS_DOMAIN else _SOCKS_ADDRESS_SIZES.get(reply[3], 0)
-        _exact(sock, bound + 2)
-        sock.settimeout(None)
-        return sock
-    except BaseException:
-        sock.close()
-        raise
 
 
 def _pattern(host: str, port: int) -> str:
@@ -98,9 +64,10 @@ def _options(target: dict, key: Optional[asyncssh.SSHKey]) -> dict:
 async def _socket(target: dict, proxy_port: Optional[int]) -> Optional[socket.socket]:
     if proxy_port is None:
         return None
+    proxy = Proxy(ProxyType.SOCKS5, LOOPBACK, proxy_port, rdns=True)
     try:
-        return await asyncio.to_thread(_through_socks, proxy_port, target["host"], target["port"])
-    except OSError as exc:
+        return await proxy.connect(target["host"], target["port"], timeout=CONNECT_SECONDS)
+    except (ProxyError, OSError) as exc:
         raise SshError(PROXY_FAILED, str(exc)) from exc
 
 

@@ -72,6 +72,7 @@ bullets, and the `> [!NOTE]` block with the web link at the end.
 ```bash
 cd backend && python run.py                     # local (no reload on Windows: restart by hand)
 cd backend && python -m pytest                  # tests, on a temporary data folder of their own
+cd client/src-tauri && cargo test --lib         # Rust tests: the media server and the OAuth redirect
 cd client  && npm run check                     # svelte-check
 cd client  && npm run dev
 ```

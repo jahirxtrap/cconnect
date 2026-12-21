@@ -1,16 +1,28 @@
 use std::collections::{HashMap, VecDeque};
+use std::convert::Infallible;
 use std::io::SeekFrom;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use bytes::Bytes;
+use futures_util::stream;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Empty, StreamBody};
+use hyper::body::{Frame, Incoming};
+use hyper::header::{HeaderName, HeaderValue};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::{TokioIo, TokioTimer};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_http::reqwest;
 use tokio::fs::{File, OpenOptions};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::time::{sleep, timeout};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::sync::mpsc;
+use tokio::time::sleep;
 
 const LOOPBACK: &str = "127.0.0.1";
 const ACCEPT_RETRY: Duration = Duration::from_millis(50);
@@ -18,26 +30,39 @@ const HEAD_WAIT: Duration = Duration::from_secs(10);
 const IDLE_LIMIT: usize = 256;
 const HEAD_LIMIT: usize = 16 * 1024;
 const READ_BUFFER: usize = 64 * 1024;
-const HEAD_END: &[u8] = b"\r\n\r\n";
+const QUEUED_CHUNKS: usize = 4;
 const STORE_FOLDER: &str = "media";
 const FORWARDED: [&str; 4] = ["range", "if-range", "if-none-match", "if-modified-since"];
 const PASSED: [&str; 6] = ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"];
 const KEPT: [&str; 4] = ["content-type", "accept-ranges", "etag", "last-modified"];
-const COMMON: &str = "cache-control: no-cache\r\naccess-control-allow-origin: *\r\naccess-control-expose-headers: content-type, content-length, content-range, accept-ranges\r\nconnection: close\r\n";
-const PREFLIGHT: &str = "access-control-allow-methods: GET, HEAD, OPTIONS\r\naccess-control-allow-headers: range\r\naccess-control-max-age: 600\r\n";
+const COMMON: [(&str, &str); 4] = [
+    ("cache-control", "no-cache"),
+    ("access-control-allow-origin", "*"),
+    ("access-control-expose-headers", "content-type, content-length, content-range, accept-ranges"),
+    ("connection", "close"),
+];
+const PREFLIGHT: [(&str, &str); 3] = [
+    ("access-control-allow-methods", "GET, HEAD, OPTIONS"),
+    ("access-control-allow-headers", "range"),
+    ("access-control-max-age", "600"),
+];
+
+type Body = UnsyncBoxBody<Bytes, std::io::Error>;
+type Headers = Vec<(HeaderName, HeaderValue)>;
 
 struct Meta {
     total: u64,
-    head: String,
+    kept: Headers,
     etag: Option<String>,
     modified: Option<String>,
 }
 
 impl Meta {
-    fn validators(&self) -> String {
-        let etag = self.etag.as_ref().map(|etag| format!("etag: {etag}\r\n")).unwrap_or_default();
-        let modified = self.modified.as_ref().map(|modified| format!("last-modified: {modified}\r\n")).unwrap_or_default();
-        etag + &modified
+    fn validators(&self) -> Headers {
+        [("etag", &self.etag), ("last-modified", &self.modified)]
+            .into_iter()
+            .filter_map(|(name, value)| pair(name, value.as_deref()?))
+            .collect()
     }
 
     fn unchanged_for(&self, forwarded: &[(String, String)]) -> bool {
@@ -136,6 +161,18 @@ impl Source {
     }
 }
 
+struct Out(mpsc::Sender<Result<Frame<Bytes>, std::io::Error>>);
+
+impl Out {
+    async fn send(&self, bytes: Bytes) -> std::io::Result<()> {
+        self.0.send(Ok(Frame::data(bytes))).await.map_err(|_| std::io::ErrorKind::BrokenPipe.into())
+    }
+
+    async fn fail(&self, error: std::io::Error) {
+        let _ = self.0.send(Err(error)).await;
+    }
+}
+
 struct Store {
     file: File,
     at: Option<u64>,
@@ -164,7 +201,7 @@ impl Store {
         Ok(())
     }
 
-    async fn copy(&mut self, socket: &mut (impl AsyncWrite + Unpin), from: u64, to: u64) -> std::io::Result<u64> {
+    async fn copy(&mut self, out: &Out, from: u64, to: u64) -> std::io::Result<u64> {
         let mut copied = 0;
         if self.seek(from).await.is_err() {
             self.at = None;
@@ -180,7 +217,7 @@ impl Store {
                     break;
                 }
             };
-            socket.write_all(&buffer[..read]).await?;
+            out.send(Bytes::copy_from_slice(&buffer[..read])).await?;
             copied += read as u64;
             self.at = Some(from + copied);
         }
@@ -249,6 +286,38 @@ fn reuse(servers: &mut Servers, key: &str, id: &str) -> Option<String> {
     Some(src)
 }
 
+fn pair(name: &'static str, value: &str) -> Option<(HeaderName, HeaderValue)> {
+    Some((HeaderName::from_static(name), HeaderValue::from_str(value).ok()?))
+}
+
+fn copied(response: &reqwest::Response, names: &[&'static str]) -> Headers {
+    names
+        .iter()
+        .filter_map(|name| Some((HeaderName::from_static(name), response.headers().get(*name)?.clone())))
+        .collect()
+}
+
+fn fixed(headers: &[(&'static str, &'static str)]) -> Headers {
+    headers.iter().map(|(name, value)| (HeaderName::from_static(name), HeaderValue::from_static(value))).collect()
+}
+
+fn empty() -> Body {
+    Empty::<Bytes>::new().map_err(|never| match never {}).boxed_unsync()
+}
+
+fn streamed() -> (Out, Body) {
+    let (sender, receiver) = mpsc::channel(QUEUED_CHUNKS);
+    let frames = stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|frame| (frame, receiver)) });
+    (Out(sender), StreamBody::new(frames).boxed_unsync())
+}
+
+fn respond(status: StatusCode, headers: Headers, body: Body) -> Response<Body> {
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    response.headers_mut().extend(fixed(&COMMON).into_iter().chain(headers));
+    response
+}
+
 async fn listen(listener: TcpListener, source: Arc<Source>, client: reqwest::Client) {
     loop {
         let Ok((socket, _)) = listener.accept().await else {
@@ -257,57 +326,35 @@ async fn listen(listener: TcpListener, source: Arc<Source>, client: reqwest::Cli
         };
         let (source, client) = (source.clone(), client.clone());
         tauri::async_runtime::spawn(async move {
-            let _ = serve(socket, &source, &client).await;
+            let service = service_fn(move |request| {
+                let (source, client) = (source.clone(), client.clone());
+                async move { Ok::<_, Infallible>(serve(request, source, client).await) }
+            });
+            let _ = http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(HEAD_WAIT)
+                .max_buf_size(HEAD_LIMIT)
+                .keep_alive(false)
+                .serve_connection(TokioIo::new(socket), service)
+                .await;
         });
     }
 }
 
-async fn read_head(socket: &mut TcpStream) -> std::io::Result<String> {
-    let mut head = Vec::new();
-    let mut chunk = [0u8; 1024];
-    while !head.windows(HEAD_END.len()).any(|window| window == HEAD_END) {
-        let read = socket.read(&mut chunk).await?;
-        if read == 0 || head.len() + read > HEAD_LIMIT {
-            return Err(std::io::ErrorKind::InvalidData.into());
-        }
-        head.extend_from_slice(&chunk[..read]);
+async fn serve(request: Request<Incoming>, source: Arc<Source>, client: reqwest::Client) -> Response<Body> {
+    if request.method() == Method::OPTIONS {
+        return respond(StatusCode::NO_CONTENT, fixed(&PREFLIGHT), empty());
     }
-    Ok(String::from_utf8_lossy(&head).into_owned())
-}
-
-async fn reply(socket: &mut (impl AsyncWrite + Unpin), status: &str, extra: &str) -> std::io::Result<()> {
-    let head = format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\n{COMMON}{extra}\r\n");
-    socket.write_all(head.as_bytes()).await
-}
-
-fn stalled(_: tokio::time::error::Elapsed) -> std::io::Error {
-    std::io::ErrorKind::TimedOut.into()
-}
-
-async fn serve(mut socket: TcpStream, source: &Source, client: &reqwest::Client) -> std::io::Result<()> {
-    let head = timeout(HEAD_WAIT, read_head(&mut socket)).await.map_err(stalled)??;
-    let mut lines = head.split("\r\n");
-    let mut request = lines.next().unwrap_or_default().split(' ');
-    let method = request.next().unwrap_or_default();
-    let target = request.next().unwrap_or_default();
-    let forwarded: Vec<(String, String)> = lines
-        .filter_map(|line| line.split_once(':'))
-        .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))
+    if request.uri().path().trim_start_matches('/') != source.id {
+        return respond(StatusCode::NOT_FOUND, Vec::new(), empty());
+    }
+    let forwarded: Vec<(String, String)> = request
+        .headers()
+        .iter()
         .filter(|(name, _)| FORWARDED.contains(&name.as_str()))
+        .filter_map(|(name, value)| Some((name.as_str().to_string(), value.to_str().ok()?.trim().to_string())))
         .collect();
-    if method == "OPTIONS" {
-        return reply(&mut socket, "204 No Content", PREFLIGHT).await;
-    }
-    let id = target.trim_start_matches('/').split(['?', '#']).next().unwrap_or_default();
-    if id != source.id {
-        return reply(&mut socket, "404 Not Found", "").await;
-    }
-    let (mut reader, mut writer) = socket.split();
-    let mut probe = [0u8; 1];
-    tokio::select! {
-        relayed = relay(&mut writer, method, &forwarded, source, client) => relayed,
-        _ = reader.read(&mut probe) => Ok(()),
-    }
+    relay(request.method(), &forwarded, source, client).await
 }
 
 fn value_of<'a>(forwarded: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -341,10 +388,9 @@ fn meta_of(response: &reqwest::Response) -> Option<Meta> {
         200 => header(response, "content-length")?.parse().ok()?,
         _ => return None,
     };
-    let head = KEPT.iter().filter_map(|name| header(response, name).map(|value| format!("{name}: {value}\r\n"))).collect();
     Some(Meta {
         total,
-        head,
+        kept: copied(response, &KEPT),
         etag: header(response, "etag").map(str::to_string),
         modified: header(response, "last-modified").map(str::to_string),
     })
@@ -358,46 +404,41 @@ fn begins_at(response: &reqwest::Response) -> Option<u64> {
     }
 }
 
-async fn forward(socket: &mut (impl AsyncWrite + Unpin), method: &str, mut response: reqwest::Response) -> std::io::Result<()> {
-    let status = response.status();
-    let mut answer = format!("HTTP/1.1 {} {}\r\n", status.as_u16(), status.canonical_reason().unwrap_or_default());
-    for name in PASSED {
-        if let Some(value) = header(&response, name) {
-            answer.push_str(&format!("{name}: {value}\r\n"));
+fn forward(method: &Method, mut response: reqwest::Response) -> Response<Body> {
+    let (status, headers) = (response.status(), copied(&response, &PASSED));
+    if *method == Method::HEAD {
+        return respond(status, headers, empty());
+    }
+    let (out, body) = streamed();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    if out.send(chunk).await.is_err() {
+                        return;
+                    }
+                }
+                Ok(None) => return,
+                Err(error) => return out.fail(std::io::Error::other(error)).await,
+            }
         }
-    }
-    answer.push_str(COMMON);
-    answer.push_str("\r\n");
-    socket.write_all(answer.as_bytes()).await?;
-    if method == "HEAD" {
-        return Ok(());
-    }
-    while let Ok(Some(chunk)) = response.chunk().await {
-        socket.write_all(&chunk).await?;
-    }
-    socket.shutdown().await
+    });
+    respond(status, headers, body)
 }
 
-async fn relay(
-    socket: &mut (impl AsyncWrite + Unpin),
-    method: &str,
-    forwarded: &[(String, String)],
-    source: &Source,
-    client: &reqwest::Client,
-) -> std::io::Result<()> {
-    let Some(mut wanted) = wanted(forwarded).filter(|_| method == "GET") else {
-        let Ok(response) = upstream(client, source, forwarded).send().await else {
-            return reply(socket, "502 Bad Gateway", "").await;
+async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Source>, client: reqwest::Client) -> Response<Body> {
+    let Some(mut wanted) = wanted(forwarded).filter(|_| *method == Method::GET) else {
+        return match upstream(&client, &source, forwarded).send().await {
+            Ok(response) => forward(method, response),
+            Err(_) => respond(StatusCode::BAD_GATEWAY, Vec::new(), empty()),
         };
-        return forward(socket, method, response).await;
     };
     let generation = source.generation();
     let mut pending = None;
     let meta = match source.meta() {
         Some(meta) => {
             if meta.unchanged_for(forwarded) {
-                let head = format!("HTTP/1.1 304 Not Modified\r\n{}{COMMON}\r\n", meta.validators());
-                return socket.write_all(head.as_bytes()).await;
+                return respond(StatusCode::NOT_MODIFIED, meta.validators(), empty());
             }
             if value_of(forwarded, "if-range").is_some_and(|condition| !meta.holds(condition)) {
                 wanted = Wanted::Whole;
@@ -405,15 +446,15 @@ async fn relay(
             meta
         }
         None => {
-            let Ok(response) = upstream(client, source, forwarded).send().await else {
-                return reply(socket, "502 Bad Gateway", "").await;
+            let Ok(response) = upstream(&client, &source, forwarded).send().await else {
+                return respond(StatusCode::BAD_GATEWAY, Vec::new(), empty());
             };
             let asked = match wanted {
                 Wanted::Whole => 0,
                 Wanted::From(start, _) => start,
             };
             let Some(meta) = meta_of(&response).filter(|_| begins_at(&response) == Some(asked)) else {
-                return forward(socket, method, response).await;
+                return forward(method, response);
             };
             pending = Some(response);
             source.keep_meta(meta)
@@ -424,32 +465,52 @@ async fn relay(
         Wanted::From(start, _) => start,
     };
     if meta.total == 0 {
-        return reply(socket, "200 OK", &meta.head).await;
+        return respond(StatusCode::OK, meta.kept.clone(), empty());
     }
     let last = match wanted {
         Wanted::From(_, Some(end)) => end.min(meta.total - 1),
         _ => meta.total - 1,
     };
     if start >= meta.total || last < start {
-        return reply(socket, "416 Range Not Satisfiable", &format!("content-range: bytes */{}\r\n", meta.total)).await;
+        let unsatisfied = pair("content-range", &format!("bytes */{}", meta.total)).into_iter().collect();
+        return respond(StatusCode::RANGE_NOT_SATISFIABLE, unsatisfied, empty());
     }
-    let (status, range) = match wanted {
-        Wanted::Whole => ("200 OK", String::new()),
-        Wanted::From(..) => ("206 Partial Content", format!("content-range: bytes {start}-{last}/{}\r\n", meta.total)),
+    let mut headers = meta.kept.clone();
+    headers.extend(pair("content-length", &(last - start + 1).to_string()));
+    let status = match wanted {
+        Wanted::Whole => StatusCode::OK,
+        Wanted::From(..) => {
+            headers.extend(pair("content-range", &format!("bytes {start}-{last}/{}", meta.total)));
+            StatusCode::PARTIAL_CONTENT
+        }
     };
-    let head = format!("HTTP/1.1 {status}\r\ncontent-length: {}\r\n{range}{}{COMMON}\r\n", last - start + 1, meta.head);
-    socket.write_all(head.as_bytes()).await?;
+    let (out, body) = streamed();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = fill(&out, &source, &client, generation, start, last + 1, pending).await {
+            out.fail(error).await;
+        }
+    });
+    respond(status, headers, body)
+}
 
+async fn fill(
+    out: &Out,
+    source: &Source,
+    client: &reqwest::Client,
+    generation: u64,
+    start: u64,
+    end: u64,
+    mut pending: Option<reqwest::Response>,
+) -> std::io::Result<()> {
     let mut store = match source.file_of(generation) {
         Some(path) => Store::open(path).await,
         None => None,
     };
-    let end = last + 1;
     let mut position = start;
     while position < end {
         if let (Some(saved), Some(until)) = (store.as_mut(), source.cached_until(generation, position)) {
             let stop = until.min(end);
-            position += saved.copy(&mut *socket, position, stop).await?;
+            position += saved.copy(out, position, stop).await?;
             pending = None;
             if position < stop {
                 store = None;
@@ -476,18 +537,18 @@ async fn relay(
             let Some(chunk) = response.chunk().await.map_err(std::io::Error::other)? else {
                 return Err(std::io::ErrorKind::UnexpectedEof.into());
             };
-            let piece = &chunk[..chunk.len().min((limit - position) as usize)];
+            let piece = chunk.slice(..chunk.len().min((limit - position) as usize));
             if let Some(saved) = store.as_mut() {
-                match saved.write(position, piece).await {
+                match saved.write(position, &piece).await {
                     Ok(()) => source.mark(generation, position, position + piece.len() as u64),
                     Err(_) => store = None,
                 }
             }
-            socket.write_all(piece).await?;
             position += piece.len() as u64;
+            out.send(piece).await?;
         }
     }
-    socket.shutdown().await
+    Ok(())
 }
 
 #[tauri::command]
@@ -550,5 +611,144 @@ pub fn media_close(media: State<'_, Media>, id: String) {
         if let Some(gone) = servers.served.remove(&oldest) {
             gone.task.abort();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use http_body_util::Full;
+
+    const CONTENT: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    const ETAG: &str = "\"v1\"";
+
+    fn origin_reply(request: &Request<Incoming>) -> Response<Full<Bytes>> {
+        let total = CONTENT.len();
+        let asked = request
+            .headers()
+            .get("range")
+            .and_then(|value| value.to_str().ok()?.strip_prefix("bytes=")?.split_once('-').map(|(start, end)| (start.to_string(), end.to_string())));
+        let (start, end) = match &asked {
+            Some((start, end)) => (start.parse().unwrap(), if end.is_empty() { total - 1 } else { end.parse::<usize>().unwrap().min(total - 1) }),
+            None => (0, total - 1),
+        };
+        if start >= total {
+            let mut refused = Response::new(Full::new(Bytes::new()));
+            *refused.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
+            return refused;
+        }
+        let mut response = Response::new(Full::new(Bytes::copy_from_slice(&CONTENT[start..=end])));
+        if asked.is_some() {
+            *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+            response
+                .headers_mut()
+                .insert("content-range", HeaderValue::from_str(&format!("bytes {start}-{end}/{total}")).unwrap());
+        }
+        let headers = response.headers_mut();
+        headers.insert("etag", HeaderValue::from_static(ETAG));
+        headers.insert("content-type", HeaderValue::from_static("video/mp4"));
+        headers.insert("accept-ranges", HeaderValue::from_static("bytes"));
+        response
+    }
+
+    async fn origin() -> u16 {
+        let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                let service = service_fn(|request| async move { Ok::<_, Infallible>(origin_reply(&request)) });
+                tokio::spawn(http1::Builder::new().serve_connection(TokioIo::new(socket), service));
+            }
+        });
+        port
+    }
+
+    async fn proxy(folder: Option<PathBuf>) -> String {
+        let source = Arc::new(Source {
+            id: "clip".into(),
+            url: format!("http://{LOOPBACK}:{}/file", origin().await),
+            headers: HashMap::new(),
+            folder,
+            stored: Mutex::default(),
+        });
+        let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+        let address = format!("http://{LOOPBACK}:{}/clip", listener.local_addr().unwrap().port());
+        tokio::spawn(listen(listener, source, Media::default().client));
+        address
+    }
+
+    async fn ask(method: reqwest::Method, url: &str, headers: &[(&str, &str)]) -> reqwest::Response {
+        let mut request = reqwest::Client::new().request(method, url);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        request.send().await.unwrap()
+    }
+
+    async fn get(url: &str, headers: &[(&str, &str)]) -> reqwest::Response {
+        ask(reqwest::Method::GET, url, headers).await
+    }
+
+    #[tokio::test]
+    async fn a_range_comes_back_as_partial_content() {
+        let url = proxy(None).await;
+        let response = get(&url, &[("range", "bytes=10-19")]).await;
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(header(&response, "content-range"), Some("bytes 10-19/36"));
+        assert_eq!(header(&response, "content-type"), Some("video/mp4"));
+        assert_eq!(header(&response, "access-control-allow-origin"), Some("*"));
+        assert_eq!(response.bytes().await.unwrap(), &CONTENT[10..20]);
+    }
+
+    #[tokio::test]
+    async fn the_whole_file_and_a_cached_range_match_the_origin() {
+        let folder = std::env::temp_dir().join(format!("cconnect-media-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let url = proxy(Some(folder.clone())).await;
+        let whole = get(&url, &[]).await;
+        assert_eq!(whole.status(), StatusCode::OK);
+        assert_eq!(header(&whole, "content-length"), Some("36"));
+        assert_eq!(whole.bytes().await.unwrap(), CONTENT);
+        let tail = get(&url, &[("range", "bytes=30-")]).await;
+        assert_eq!(tail.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(tail.bytes().await.unwrap(), &CONTENT[30..]);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[tokio::test]
+    async fn a_known_version_is_not_modified() {
+        let url = proxy(None).await;
+        get(&url, &[("range", "bytes=0-")]).await.bytes().await.unwrap();
+        let response = get(&url, &[("if-none-match", ETAG)]).await;
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(header(&response, "etag"), Some(ETAG));
+    }
+
+    #[tokio::test]
+    async fn a_range_past_the_end_is_refused() {
+        let url = proxy(None).await;
+        get(&url, &[("range", "bytes=0-")]).await.bytes().await.unwrap();
+        let response = get(&url, &[("range", "bytes=100-")]).await;
+        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(header(&response, "content-range"), Some("bytes */36"));
+    }
+
+    #[tokio::test]
+    async fn a_preflight_and_an_unknown_file() {
+        let url = proxy(None).await;
+        let preflight = ask(reqwest::Method::OPTIONS, &url, &[]).await;
+        assert_eq!(preflight.status(), StatusCode::NO_CONTENT);
+        assert_eq!(header(&preflight, "access-control-allow-headers"), Some("range"));
+        let missing = get(&url.replace("/clip", "/other"), &[]).await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn a_head_request_tells_the_size_without_a_body() {
+        let url = proxy(None).await;
+        let response = ask(reqwest::Method::HEAD, &url, &[]).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(header(&response, "content-length"), Some("36"));
     }
 }
