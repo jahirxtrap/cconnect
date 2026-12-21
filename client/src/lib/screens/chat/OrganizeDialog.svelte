@@ -121,11 +121,16 @@
     editing = null;
   };
 
+  const deleteProject = async ({ projectKey }: ProjectInfo) => {
+    const shown = chat.historyProject === projectKey;
+    await chat.deleteProject(projectKey);
+    if (shown && chat.agent) agentTabs.selectProject(chat, chat.contextProject);
+  };
+
   const ownerLabel = (category: ChatCategory) => {
     const owner = sortedProjects.find((item) => item.projectKey === category.projectKey);
     return owner ? projectLabel(owner) : t("ALL_PROJECTS");
   };
-
 
   const startDrag = (event: PointerEvent, id: string) => {
     if (event.button !== 0) return;
@@ -394,11 +399,9 @@
     text={t("DELETE_PROJECT_CONFIRM", projectLabel(target))}
     confirmLabel={t("DELETE")}
     danger
-    onConfirm={async () => {
+    onConfirm={() => {
+      void deleteProject(target);
       deletingProject = null;
-      const shown = chat.historyProject === target.projectKey;
-      await chat.deleteProject(target.projectKey);
-      if (shown && chat.agent) agentTabs.selectProject(chat, chat.contextProject);
     }}
     onDismiss={() => (deletingProject = null)}
   />

@@ -46,10 +46,10 @@
   <CardPanel dense>
     {#if content}
       <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
-        {#if shell}{prompt}{:else}<UserText
-            runs={content.runs}
-            onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
-          />{/if}
+        <UserText
+          runs={shell ? [{ kind: "text", text: prompt }] : content.runs}
+          onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
+        />
       </p>
     {:else}
       <MarkdownText text={body} class="selectable" />

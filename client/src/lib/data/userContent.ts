@@ -111,6 +111,21 @@ const runsOf = (text: string, profile: Profile): UserRun[] => {
   return runs;
 };
 
+export const runLines = (runs: UserRun[]): UserRun[][] => {
+  const lines: UserRun[][] = [[]];
+  for (const run of runs) {
+    if (run.kind !== "text") {
+      lines[lines.length - 1].push(run);
+      continue;
+    }
+    run.text.split("\n").forEach((text, index) => {
+      if (index) lines.push([]);
+      if (text) lines[lines.length - 1].push({ kind: "text", text });
+    });
+  }
+  return lines;
+};
+
 export const userContent = (
   message: Pick<ChatMessage, "text" | "attachments" | "images">,
   profile: Profile,

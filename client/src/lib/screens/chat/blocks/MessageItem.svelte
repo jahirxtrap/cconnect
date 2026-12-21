@@ -206,11 +206,11 @@
         <ShellOutput run={shell} />
       {:else if body}
         <p data-reply-text class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">
-          {#if body !== content.body}{body}{:else}<UserText
-              runs={content.runs}
-              onOpen={onSharedLink}
-              onMenu={onSharedMenu}
-            />{/if}
+          <UserText
+            runs={body === content.body ? content.runs : [{ kind: "text", text: body }]}
+            onOpen={onSharedLink}
+            onMenu={onSharedMenu}
+          />
         </p>
       {/if}
       {#if chips || showTime || message.sendStatus === "error" || message.queued}

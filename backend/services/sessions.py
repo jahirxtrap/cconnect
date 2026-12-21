@@ -1630,6 +1630,20 @@ def _active_entries(entries: list[dict], anchor: Optional[str]) -> list[dict]:
     ]
 
 
+def prompts_after(project_key: str, session_id: str, anchor: str) -> list[str]:
+    """The user entries of the active branch past an entry, newest first, without tool results."""
+    file = _session_file(project_key, session_id)
+    if not file.is_file():
+        return []
+    entries = _active_entries([entry for entry in _iter_lines(file, _last_compact_offset(file)) if _readable(entry)], None)
+    at = next((index for index, entry in enumerate(entries) if entry.get("uuid") == anchor), len(entries))
+    return [
+        entry["uuid"]
+        for entry in reversed(entries[at + 1:])
+        if entry.get("type") == "user" and entry.get("uuid") and not entry.get("isSidechain") and not _carries_only_tool_results(entry)
+    ]
+
+
 def list_checkpoints(project_key: str, session_id: str, until: Optional[str] = None) -> dict:
     """Rewind points: each real user prompt on the active branch. `id` rewinds files;
     `rewind_id` is the previous assistant TEXT entry (--resume-session-at accepts only

@@ -16,6 +16,8 @@ OWN_TURN_TIMEOUT = 300.0
 _MEGABYTE = 1024 * 1024
 TURN_MESSAGES = frozenset({"AssistantMessage", "UserMessage", "StreamEvent"})
 SIDE_QUESTION = "side_question"
+REWIND = "rewind_conversation"
+_REWINDS_IN_PLACE = "rewind_replaces_restart_v2"
 UNATTENDED = "Nobody can answer this now: no turn is running in this chat, so there is no one to ask."
 
 
@@ -37,6 +39,7 @@ class PersistentSession:
         self.shape = shape
         self.mark: Optional[dict] = None
         self.restart_pending = False
+        self.features: frozenset[str] = frozenset()
         self.connecting = asyncio.Lock()
         self.client: Any = None
         self.inbox: Optional[asyncio.Queue] = None
@@ -125,6 +128,7 @@ class PersistentSession:
 
     async def connect(self, options: Any) -> None:
         ready: asyncio.Future = asyncio.get_running_loop().create_future()
+        self.features = frozenset()
         self._stop = asyncio.Event()
         self._owner = asyncio.create_task(self._own(options, ready))
         await ready
@@ -284,6 +288,18 @@ class PersistentSession:
         for name in await self.lazy.prune():
             with suppress(Exception):
                 await self.client.reconnect_mcp_server(name)
+
+    async def rewind(self, prompts: list[str], anchor: str) -> bool:
+        """Drop each prompt and what followed it, newest first; whether the chat now ends at the anchor."""
+        if _REWINDS_IN_PLACE not in self.features:
+            return False
+        await self.settle()
+        last = None
+        for prompt in prompts:
+            answer = await self.request(REWIND, target_message_uuid=prompt, replaces_restart=True)
+            if answer and answer.get("rewound"):
+                last = answer.get("precedingAssistantUuid")
+        return last == anchor
 
     async def retune(self, changes: dict) -> None:
         """Retune the running CLI's model, mode and effort; each answers with a line, so bind a turn."""

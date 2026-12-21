@@ -1964,8 +1964,8 @@
       <ActionButton
         text={t("ACCOUNT_RELOGIN")}
         onclick={() => {
-          mcpSession = null;
           void beginMcpLogin(server);
+          mcpSession = null;
         }}
         class="w-full"
       />
@@ -1973,8 +1973,8 @@
         text={t("SIGN_OUT")}
         danger
         onclick={() => {
-          mcpSession = null;
           mcpSignOut = server;
+          mcpSession = null;
         }}
         class="w-full"
       />
@@ -1990,8 +1990,8 @@
     confirmLabel={t("SIGN_OUT")}
     danger
     onConfirm={() => {
-      mcpSignOut = null;
       void signOutMcp(server);
+      mcpSignOut = null;
     }}
     onDismiss={() => (mcpSignOut = null)}
   />

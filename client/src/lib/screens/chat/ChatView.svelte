@@ -929,9 +929,9 @@
     text={t("FORK_CONFIRM_HERE")}
     confirmLabel={t("CHAT_FORK")}
     onConfirm={() => {
-      forkingReply = null;
       const source = chat.forkSource();
       if (source) void startFork(chat, source, reply.uuid, (session) => panes.openSession(session, pane));
+      forkingReply = null;
     }}
     onDismiss={() => (forkingReply = null)}
   />

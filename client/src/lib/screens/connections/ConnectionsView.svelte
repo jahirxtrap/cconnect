@@ -458,7 +458,11 @@
     confirmLabel={t("DELETE")}
     danger
     {gate}
-    onConfirm={() => ((deletingHost = null), void run((key) => api.removeHost(host.id, key)))}
+    onConfirm={() => {
+      const { id } = host;
+      deletingHost = null;
+      void run((key) => api.removeHost(id, key));
+    }}
     onDismiss={() => (deletingHost = null)}
   />
 {/if}
@@ -486,7 +490,11 @@
     confirmLabel={t("DELETE")}
     danger
     {gate}
-    onConfirm={() => ((deletingVpn = null), void run((key) => api.removeVpn(vpn.id, key)))}
+    onConfirm={() => {
+      const { id } = vpn;
+      deletingVpn = null;
+      void run((key) => api.removeVpn(id, key));
+    }}
     onDismiss={() => (deletingVpn = null)}
   />
 {/if}
@@ -499,7 +507,11 @@
     confirmLabel={t("DELETE")}
     danger
     {gate}
-    onConfirm={() => ((deletingKey = null), void run((secret) => api.removeKey(key.id, secret)))}
+    onConfirm={() => {
+      const { id } = key;
+      deletingKey = null;
+      void run((secret) => api.removeKey(id, secret));
+    }}
     onDismiss={() => (deletingKey = null)}
   />
 {/if}

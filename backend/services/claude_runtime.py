@@ -1282,6 +1282,16 @@ async def _connect_resident(resident, options, servers: bool) -> None:
         await resident.attach_surface()
 
 
+async def _rewound(resident, cwd: Optional[str], session_id: Optional[str], anchor: str) -> bool:
+    """Whether the standing CLI went back to the anchor by itself, keeping the tasks started before it."""
+    from services import sessions
+
+    if not cwd or not session_id:
+        return False
+    prompts = await asyncio.to_thread(sessions.prompts_after, sessions.project_key_for(cwd), session_id, anchor)
+    return await resident.rewind(prompts, anchor)
+
+
 def _idle(message: Any) -> bool:
     """Whether the CLI says, as it cancels a message, that no turn is under way and none owes a result."""
     data = getattr(message, "data", None)
@@ -1501,7 +1511,7 @@ async def run_prompt(
             "mods": mods.enabled(),
             "capabilities": sorted(capabilities or ()),
         }
-        if resident.connected and (resume_at or fork):
+        if resident.connected and (fork or (resume_at and not await _rewound(resident, cwd, resume, resume_at))):
             await resident.close("rewinding" if resume_at else "forking")
         elif resident.connected and resident.restart_pending and not tasks_alive:
             await resident.close("restart requested")
@@ -1999,7 +2009,10 @@ async def run_prompt(
                 data = getattr(message, "data", None)
                 if subtype == "init" and isinstance(data, dict):
                     cli_info.observe_init(account, data)
-                    yield {"type": "prompts_screened", "screened": _SCREENED in (data.get("capabilities") or ())}
+                    features = frozenset(data.get("capabilities") or ())
+                    if resident is not None:
+                        resident.features = features
+                    yield {"type": "prompts_screened", "screened": _SCREENED in features}
                 elif subtype == control_requests.SHELL_FRAME and isinstance(data, dict) and data.get("cwd"):
                     yield {"type": "shell_cwd", "cwd": data["cwd"]}
                 elif subtype == "api_retry" and isinstance(data, dict):
