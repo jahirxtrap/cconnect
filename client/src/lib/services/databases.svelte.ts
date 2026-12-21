@@ -168,12 +168,12 @@ class Databases {
     this.#expanded = { ...this.#expanded, [slotOf(profile, ...path)]: open };
   }
 
-  draftOf(profile: Profile, scope: DatabaseScope): ConsoleDraft {
-    return this.#drafts[scopeSlot(profile, scope)] ?? EMPTY_DRAFT;
+  draftOf(profile: Profile, scope: DatabaseScope, schema: string | null): ConsoleDraft {
+    return this.#drafts[scopeSlot(profile, scope, schema)] ?? EMPTY_DRAFT;
   }
 
-  saveDraft(profile: Profile, scope: DatabaseScope, draft: Partial<ConsoleDraft>) {
-    const slot = scopeSlot(profile, scope);
+  saveDraft(profile: Profile, scope: DatabaseScope, schema: string | null, draft: Partial<ConsoleDraft>) {
+    const slot = scopeSlot(profile, scope, schema);
     this.#drafts = { ...this.#drafts, [slot]: { ...(this.#drafts[slot] ?? EMPTY_DRAFT), ...draft } };
   }
 

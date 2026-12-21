@@ -144,8 +144,8 @@
 
   const openConsole = () => {
     const scope = { connection: query.connection, database: query.database };
-    databases.saveDraft(backend.active, scope, { sql: query.sql });
-    reveal({ ...scope, schema: null, name: "", kind: "console" });
+    databases.saveDraft(backend.active, scope, query.schema, { sql: query.sql });
+    reveal({ ...scope, schema: query.schema, name: "", kind: "console" });
   };
 </script>
 

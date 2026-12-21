@@ -43,8 +43,11 @@ class Scoped(BaseModel):
     database: Optional[str] = Field(None, max_length=255)
 
 
-class TableRef(Scoped):
+class SchemaScoped(Scoped):
     schema_name: Optional[str] = Field(None, alias="schema")
+
+
+class TableRef(SchemaScoped):
     name: str = Field(min_length=1)
 
 
@@ -65,8 +68,11 @@ class DatabaseFile(BaseModel):
     path: str = Field(min_length=1, max_length=4096)
 
 
-class Statement(Scoped):
+class Statement(SchemaScoped):
     sql: str = Field(min_length=1)
+
+    def scope(self, connection_id: str) -> databases.Scope:
+        return databases.Scope(connection_id, self.database, self.schema_name)
 
 
 class NewRow(TableRef):
@@ -94,8 +100,8 @@ class QueryExport(Statement, Exported):
     pass
 
 
-class SchemaExport(Scoped, Exported):
-    schema_name: Optional[str] = Field(None, alias="schema")
+class SchemaExport(SchemaScoped, Exported):
+    pass
 
 
 def _failed(exc: Exception) -> Response:
@@ -217,7 +223,7 @@ async def browse_table(connection_id: str, body: Browse, x_security_key: str = H
 
 @router.post("/databases/{connection_id}/query")
 async def run_query(connection_id: str, body: Statement, x_security_key: str = Header("")):
-    return await _reading(connection_id, x_security_key, database_data.query, databases.Scope(connection_id, body.database), body.sql, key_matches(x_security_key))
+    return await _reading(connection_id, x_security_key, database_data.query, body.scope(connection_id), body.sql, key_matches(x_security_key))
 
 
 @router.post("/databases/{connection_id}/rows")
@@ -250,7 +256,7 @@ async def export_table(connection_id: str, body: TableExport, x_security_key: st
 async def export_query(connection_id: str, body: QueryExport, x_security_key: str = Header("")):
     return await _reading(
         connection_id, x_security_key,
-        lambda: {"path": database_data.export_query(databases.Scope(connection_id, body.database), body.sql, body.project)},
+        lambda: {"path": database_data.export_query(body.scope(connection_id), body.sql, body.project)},
     )
 
 

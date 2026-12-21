@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "{1} linhas encontradas em vez de uma",
   "DATABASE_REASON_INSTALL": "Não foi possível instalar",
   "DATABASE_REASON_ENGINE": "Mecanismo desconhecido",
+  "DATABASE_REASON_SCHEMA": "Este mecanismo não permite trocar de esquema: escreva-o antes de cada nome",
   "DATABASE_REASON_SSH_MISSING": "Precisa do cliente ssh no servidor",
   "DATABASE_REASON_TUNNEL": "Não foi possível abrir o túnel SSH",
   "DEVICES": "Dispositivos",

@@ -303,7 +303,7 @@ export const toQueryResult = (raw: Wire): QueryResult => ({
   elapsed: number(raw, "elapsed") ?? 0,
 });
 
-const WITHOUT_DETAIL = new Set(["missing", "timeout", "rows"]);
+const WITHOUT_DETAIL = new Set(["missing", "timeout", "rows", "schema"]);
 
 const COUNTED = new Set(["timeout", "rows"]);
 
@@ -319,6 +319,7 @@ const REASON_KEYS: Record<string, string> = {
   rows: "DATABASE_REASON_ROWS",
   install: "DATABASE_REASON_INSTALL",
   engine: "DATABASE_REASON_ENGINE",
+  schema: "DATABASE_REASON_SCHEMA",
   ssh_missing: "DATABASE_REASON_SSH_MISSING",
   tunnel: "DATABASE_REASON_TUNNEL",
 };

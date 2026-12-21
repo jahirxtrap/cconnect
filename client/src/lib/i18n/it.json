@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "{1} righe corrispondenti invece di una",
   "DATABASE_REASON_INSTALL": "Impossibile installare",
   "DATABASE_REASON_ENGINE": "Motore sconosciuto",
+  "DATABASE_REASON_SCHEMA": "Questo motore non può cambiare schema: scrivilo davanti a ogni nome",
   "DATABASE_REASON_SSH_MISSING": "Richiede il client ssh sul server",
   "DATABASE_REASON_TUNNEL": "Impossibile aprire il tunnel SSH",
   "DEVICES": "Dispositivi",

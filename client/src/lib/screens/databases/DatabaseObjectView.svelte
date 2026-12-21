@@ -85,7 +85,7 @@
   const entry = $derived(databases.find(profile, connection));
   const scope = $derived<DatabaseScope>({ connection, database });
   const consoleView = $derived(kind === "console");
-  const title = $derived(consoleView ? joined(t("DATABASE_CONSOLE"), database) : qualifiedName(database, schema, name));
+  const title = $derived(consoleView ? joined(t("DATABASE_CONSOLE"), database, schema) : qualifiedName(database, schema, name));
 
   let failure = $state<string | null>(null);
   let loading = $state(false);
@@ -98,7 +98,7 @@
   let running = $state(false);
   let run = 0;
 
-  const draft = $derived(databases.draftOf(profile, scope));
+  const draft = $derived(databases.draftOf(profile, scope, schema));
   const sql = $derived(draft.sql);
   const result = $derived(draft.result);
   const view = $derived(databases.tableViewOf(profile, scope, schema, name));
@@ -199,23 +199,23 @@
 
   const exportQuery = async () => {
     exporting = true;
-    await download(await api.exportQuery(scope, draft.ran));
+    await download(await api.exportQuery(scope, schema, draft.ran));
   };
 
-  const setSql = (value: string) => databases.saveDraft(profile, scope, { sql: value });
+  const setSql = (value: string) => databases.saveDraft(profile, scope, schema, { sql: value });
 
   const execute = async () => {
     const text = sql.trim();
     if (!text || running) return;
     running = true;
-    const querying = gate.run((key) => api.query(scope, text, key));
+    const querying = gate.run((key) => api.query(scope, schema, text, key));
     const held = holdRefresh(querying);
     const found = await querying;
     if (!found.ok) {
       if (!keyRefused(found)) report(found.failure);
     } else {
       failure = null;
-      databases.saveDraft(profile, scope, { result: found.value, ran: text });
+      databases.saveDraft(profile, scope, schema, { result: found.value, ran: text });
       if (found.value.wrote) databases.forget(profile, connection);
     }
     await held;
@@ -225,7 +225,7 @@
   const clear = () => {
     setSql("");
     failure = null;
-    databases.saveDraft(profile, scope, { result: null, ran: "" });
+    databases.saveDraft(profile, scope, schema, { result: null, ran: "" });
   };
 
   const onSqlKey = (event: KeyboardEvent) => {

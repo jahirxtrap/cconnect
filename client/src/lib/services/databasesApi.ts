@@ -132,9 +132,9 @@ export const createDatabasesApi = (profile: () => Profile) => {
       );
     },
 
-    async query(scope: DatabaseScope, sql: string, key: string) {
+    async query(scope: DatabaseScope, schema: string | null, sql: string, key: string) {
       return outcome(
-        await keyed(key).call<Wire>("POST", `${base(scope.connection)}/query`, undefined, { database: scope.database, sql }),
+        await keyed(key).call<Wire>("POST", `${base(scope.connection)}/query`, undefined, { database: scope.database, schema, sql }),
         toQueryResult,
       );
     },
@@ -178,9 +178,9 @@ export const createDatabasesApi = (profile: () => Profile) => {
       );
     },
 
-    async exportQuery(scope: DatabaseScope, sql: string) {
+    async exportQuery(scope: DatabaseScope, schema: string | null, sql: string) {
       return outcome(
-        await client.call<Wire>("POST", `${base(scope.connection)}/export/query`, undefined, { ...exported(scope), sql }),
+        await client.call<Wire>("POST", `${base(scope.connection)}/export/query`, undefined, { ...exported(scope), schema, sql }),
         pathOf,
       );
     },

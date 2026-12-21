@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from schemas.chat_events import CHAT_EVENT
-from services import accounts, claude_runtime, live_sessions, tool_calls, visibility
+from services import accounts, claude_runtime, live_sessions, settings_store, tool_calls, visibility
 from services.chat_list import hub
 from services.live_calls import LiveCalls
 
@@ -79,6 +79,19 @@ def test_a_script_described_after_it_ended_does_not_run_again():
     calls.follow(_result("script"), False, ())
     assert calls.follow(_call("script", kind="program", name="Script", description="late"), False, ()) is False
     assert _shown(calls) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("account", "screened", "answered"),
+    [(None, False, True), ("custom", False, False), (None, True, False)],
+)
+def test_claude_answers_queued_messages_unless_a_provider_or_a_mod_prevents_it(monkeypatch, account, screened, answered):
+    monkeypatch.setattr(settings_store, "get", lambda key: key == "quick_reply")
+    monkeypatch.setattr(accounts, "resolve", lambda found: found or "primary")
+    monkeypatch.setattr(accounts, "provider_for", lambda found: {"base_url": "https://models.example"} if found == "custom" else {})
+    chat = live_sessions.LiveSession("channel", SimpleNamespace(session_id=None, cwd=None, account=account, agent=None, media=None))
+    chat._prompts_screened = screened
+    assert chat.quick_replies is answered
 
 
 @pytest.fixture

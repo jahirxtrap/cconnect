@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "Coincidieron {1} filas en lugar de una",
   "DATABASE_REASON_INSTALL": "No se pudo instalar",
   "DATABASE_REASON_ENGINE": "Motor desconocido",
+  "DATABASE_REASON_SCHEMA": "Este motor no permite cambiar de esquema: escríbelo delante de cada nombre",
   "DATABASE_REASON_SSH_MISSING": "Necesita el cliente ssh en el servidor",
   "DATABASE_REASON_TUNNEL": "No se pudo abrir el túnel SSH",
   "DEVICES": "Dispositivos",

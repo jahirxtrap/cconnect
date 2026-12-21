@@ -37,12 +37,13 @@
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { Ticker } from "$lib/data/ticker.svelte";
-  import { transfers } from "$lib/data/transfers.svelte";
+  import { transfers, type TransferRun } from "$lib/data/transfers.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
   import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
   import {
     archiveFileUrl,
+    downloadUrl,
     sharedApi,
     TEMP_ROLE,
     type ClashPolicy,
@@ -575,9 +576,11 @@
   };
 
   const savedInShared = async (file: SharedFile, save: NonNullable<FileStore["toShared"]>): Promise<SharedFile | null> => {
+    const profile = backend.active;
     let saved = null as string | null;
-    const run = async (onProgress: (value: number) => void, signal: AbortSignal) => {
+    const run: TransferRun = async (onProgress, signal, _keep, land) => {
       saved = await save(file.path, onProgress, signal);
+      if (saved !== null) land(downloadUrl(saved, profile));
       return saved !== null;
     };
     return (await transfers.task("upload", file.name, run, store.urlOf(file.path))) && saved

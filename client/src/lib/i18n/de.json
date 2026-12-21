@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "{1} Zeilen statt einer gefunden",
   "DATABASE_REASON_INSTALL": "Konnte nicht installiert werden",
   "DATABASE_REASON_ENGINE": "Unbekannte Engine",
+  "DATABASE_REASON_SCHEMA": "Diese Engine kann das Schema nicht wechseln: Schreibe es vor jeden Namen",
   "DATABASE_REASON_SSH_MISSING": "Benötigt den ssh-Client auf dem Server",
   "DATABASE_REASON_TUNNEL": "Der SSH-Tunnel konnte nicht geöffnet werden",
   "DEVICES": "Geräte",

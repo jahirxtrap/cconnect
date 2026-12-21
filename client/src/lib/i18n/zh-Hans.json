@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "匹配到 {1} 行，而不是 1 行",
   "DATABASE_REASON_INSTALL": "无法安装",
   "DATABASE_REASON_ENGINE": "未知的引擎",
+  "DATABASE_REASON_SCHEMA": "此引擎无法切换架构：请在每个名称前写明架构",
   "DATABASE_REASON_SSH_MISSING": "服务器上需要 ssh 客户端",
   "DATABASE_REASON_TUNNEL": "无法打开 SSH 隧道",
   "DEVICES": "设备",

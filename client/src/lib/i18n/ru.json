@@ -1725,6 +1725,7 @@
   "DATABASE_REASON_ROWS_OTHER": "Совпало {1} строки вместо одной",
   "DATABASE_REASON_INSTALL": "Не удалось установить",
   "DATABASE_REASON_ENGINE": "Неизвестная СУБД",
+  "DATABASE_REASON_SCHEMA": "Эта СУБД не переключает схему: укажите её перед каждым именем",
   "DATABASE_REASON_SSH_MISSING": "Нужен ssh-клиент на сервере",
   "DATABASE_REASON_TUNNEL": "Не удалось открыть SSH-туннель",
   "DEVICES": "Устройства",

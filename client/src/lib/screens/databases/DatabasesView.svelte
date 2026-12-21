@@ -132,7 +132,7 @@
     const engine = databases.engine(profile, databases.find(profile, scope.connection)?.engine ?? "");
     const quote = engine?.quote ?? SQL_QUOTE;
     const table = [schema, name].filter((part) => part !== null).map((part) => sqlIdentifier(part, quote));
-    databases.saveDraft(profile, scope, { sql: `SELECT * FROM ${table.join(".")};` });
+    databases.saveDraft(profile, scope, null, { sql: `SELECT * FROM ${table.join(".")};` });
     openDatabaseObject({ connection: scope.connection, database: scope.database, schema: null, name: "", kind: "console" });
   };
 

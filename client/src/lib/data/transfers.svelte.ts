@@ -9,10 +9,11 @@ export type TransferKind = "upload" | "download";
 export type TransferStatus = "active" | "done" | "failed";
 export type SavedFile = string | Blob;
 
-type TransferRun = (
+export type TransferRun = (
   onProgress: (value: number) => void,
   signal: AbortSignal,
   keep: (saved: SavedFile) => void,
+  land: (url: string) => void,
 ) => Promise<boolean | null>;
 
 export interface Transfer {
@@ -102,6 +103,7 @@ class TransferManager {
         (progress) => this.#patch(id, { progress }),
         abort.signal,
         (saved) => this.#patch(id, { saved }),
+        (landed) => this.#patch(id, { url: landed }),
       );
       if (done === null) this.#drop(id);
       else this.#settle(id, done);

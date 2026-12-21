@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "일치한 행이 1개가 아니라 {1}개입니다",
   "DATABASE_REASON_INSTALL": "설치하지 못했습니다",
   "DATABASE_REASON_ENGINE": "알 수 없는 엔진입니다",
+  "DATABASE_REASON_SCHEMA": "이 엔진은 스키마를 전환할 수 없습니다. 각 이름 앞에 스키마를 적으세요",
   "DATABASE_REASON_SSH_MISSING": "서버에 ssh 클라이언트가 필요합니다",
   "DATABASE_REASON_TUNNEL": "SSH 터널을 열 수 없습니다",
   "DEVICES": "기기",

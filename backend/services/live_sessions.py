@@ -197,6 +197,7 @@ class LiveSession:
             and self.agent is None
             and not self.state.media
             and not self._prompts_screened
+            and not accounts.provider_for(accounts.resolve(self.state.account))
         )
 
     @property
@@ -892,6 +893,7 @@ class LiveSession:
         payload = {"type": "generation", **self.generation(), "channel": self.channel}
         for sink in list(self._sinks):
             await self._send_one(sink, payload)
+        self._publish_queue()
 
     def _settle_dequeued(self, event):
         ids = event.get("ids") or []

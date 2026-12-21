@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "{1} rows matched instead of one",
   "DATABASE_REASON_INSTALL": "Could not install",
   "DATABASE_REASON_ENGINE": "Unknown engine",
+  "DATABASE_REASON_SCHEMA": "This engine cannot switch schema: write it before each name",
   "DATABASE_REASON_SSH_MISSING": "Needs the ssh client on the server",
   "DATABASE_REASON_TUNNEL": "The SSH tunnel could not be opened",
   "DEVICES": "Devices",

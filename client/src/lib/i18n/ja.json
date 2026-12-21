@@ -1633,6 +1633,7 @@
   "DATABASE_REASON_ROWS_OTHER": "一致した行が 1 行ではなく {1} 行でした",
   "DATABASE_REASON_INSTALL": "インストールできませんでした",
   "DATABASE_REASON_ENGINE": "不明なエンジンです",
+  "DATABASE_REASON_SCHEMA": "このエンジンではスキーマを切り替えられません。各名前の前にスキーマを書いてください",
   "DATABASE_REASON_SSH_MISSING": "サーバーに ssh クライアントが必要です",
   "DATABASE_REASON_TUNNEL": "SSH トンネルを開けませんでした",
   "DEVICES": "デバイス",
