@@ -3,11 +3,13 @@
 import asyncio
 import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
 from core.config import SHARED_SCHEME
+from mcps import OFFERED
 from mcps.definition import Definition, reply
 from mcps.temp import TOOL as TEMP_TOOL
 from services import sessions, shared, shared_links, temp
@@ -25,8 +27,7 @@ def _files(args: dict, _result: str, project_key: str) -> list[dict]:
     return listing(args, project_key)
 
 
-SHARE_FILES = Definition(
-    TOOL,
+_SHARING = (
     "Give the user a file to download. Write the file wherever you are working, pass its "
     "path and this copies it into the folder this backend serves, then answers with a ready "
     "link for each one. Use it whenever the user asks you to share, send, export or pass them "
@@ -36,32 +37,43 @@ SHARE_FILES = Definition(
     "One call takes every file you are handing over, however many there are: splitting "
     "them across calls only litters the chat with repeated blocks. "
     "Set link for a big file or one that lives in the project: it is referenced where it "
-    "is instead of copied, and the user sees it marked as a reference. Set temp for "
-    "something only worth keeping a while, such as a mockup or a capture: it goes to the "
-    "project's temp folder, which deletes it when its time comes.",
-    {
-        "type": "object",
-        "properties": {
-            "paths": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Files to hand over, by absolute path.",
-            },
-            "name": {
-                "type": "string",
-                "description": "Name it takes in the folder. Only with a single file.",
-            },
-            "link": {
-                "type": "boolean",
-                "description": "Reference the files where they are instead of copying them.",
-            },
-            "temp": {
-                "type": "boolean",
-                "description": "Put them in the project's temp folder, deleted when their time comes.",
-            },
-        },
-        "required": ["paths"],
+    "is instead of copied, and the user sees it marked as a reference."
+)
+_TEMP_USE = (
+    " Set temp for something only worth keeping a while, such as a mockup or a capture: it goes to the "
+    "project's temp folder, which deletes it when its time comes."
+)
+_PROPERTIES = {
+    "paths": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Files to hand over, by absolute path.",
     },
+    "name": {
+        "type": "string",
+        "description": "Name it takes in the folder. Only with a single file.",
+    },
+    "link": {
+        "type": "boolean",
+        "description": "Reference the files where they are instead of copying them.",
+    },
+}
+_TEMP_PROPERTY = {
+    "temp": {
+        "type": "boolean",
+        "description": "Put them in the project's temp folder, deleted when their time comes.",
+    },
+}
+
+
+def _schema(properties: dict) -> dict:
+    return {"type": "object", "properties": properties, "required": ["paths"]}
+
+
+SHARE_FILES = Definition(
+    TOOL,
+    _SHARING + _TEMP_USE,
+    _schema({**_PROPERTIES, **_TEMP_PROPERTY}),
     eager=True,
     terminal=_terminal,
     files=_files,
@@ -106,8 +118,11 @@ def needs_key(name: str, args: dict) -> bool:
 def make_tools(context: dict) -> list:
     session_info = context.get("session_info")
     emit = context.get("emit")
+    offered = context.get(OFFERED)
+    with_temp = offered is None or offered(TEMP_TOOL)
+    definition = SHARE_FILES if with_temp else replace(SHARE_FILES, description=_SHARING, schema=_schema(_PROPERTIES))
 
-    @SHARE_FILES
+    @definition
     async def share_files(args):
         wanted = [str(item) for item in (args.get("paths") or []) if str(item).strip()]
         if not wanted:
@@ -148,7 +163,8 @@ def make_tools(context: dict) -> list:
             expiries = [await asyncio.to_thread(temp.expiry_of, target) for target in placed]
             soonest = min(filter(None, expiries), default=None)
             if soonest is not None:
-                lasting = f"\nIn the {temp.FOLDER} folder, deleted at {temp.stamp(soonest)} unless the {TEMP_TOOL} tool changes it."
+                changed = f" unless the {TEMP_TOOL} tool changes it" if with_temp else ""
+                lasting = f"\nIn the {temp.FOLDER} folder, deleted at {temp.stamp(soonest)}{changed}."
         return reply(f"Shared. Put these links in your reply, as they are: the user may not see this call.\n{listed}{lasting}")
 
     return [share_files]

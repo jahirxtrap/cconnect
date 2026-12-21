@@ -15,6 +15,7 @@ from mcps import components
 from mcps.definition import Definition
 
 SETTING = "mcp_disabled"
+OFFERED = "offered"
 SERVER = "cconnect"
 LIST_TOOLS = "tools/list"
 ALWAYS_LOAD = "anthropic/alwaysLoad"
@@ -189,11 +190,11 @@ def build_cconnect_server(
 
     hidden = disabled_tools() | set(exclude)
     wanted = None if only is None else set(only)
-    collected = [
-        (module, tool)
-        for module, tool in _discover(context or {})
-        if _tool_name(tool) not in hidden and (wanted is None or _tool_name(tool) in wanted)
-    ]
+
+    def offered(name: str) -> bool:
+        return name not in hidden and (wanted is None or name in wanted)
+
+    collected = [(module, tool) for module, tool in _discover({**(context or {}), OFFERED: offered}) if offered(_tool_name(tool))]
     definitions = _definitions()
     config = create_sdk_mcp_server(name=SERVER, version="1.0.0", tools=[tool for _module, tool in collected])
     declared = {_tool_name(tool) for _module, tool in collected if _declared(tool, definitions, "eager")}
