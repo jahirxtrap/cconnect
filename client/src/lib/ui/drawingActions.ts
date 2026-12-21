@@ -1,6 +1,7 @@
 import { datedName } from "$lib/data/format";
 import { transfers } from "$lib/data/transfers.svelte";
 import { drawingImage, type DrawingSource } from "$lib/markdown/drawing";
+import { sharedUploads } from "$lib/services/uploadApi";
 import { FILE_ACTIONS, type FileActionEntry } from "./sharedFileActions";
 
 const IMAGE_EXTENSION = "png";
@@ -22,7 +23,7 @@ export const drawingActions = (
     {
       id: "saveToShared",
       run: withImage((blob, filename) =>
-        transfers.upload(new File([blob], filename, { type: blob.type }), source.folder, "keep", source.server),
+        transfers.upload(new File([blob], filename, { type: blob.type }), source.folder, "keep", sharedUploads(source.server)),
       ),
     },
   ];

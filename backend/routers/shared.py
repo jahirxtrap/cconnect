@@ -2,7 +2,6 @@
 
 import asyncio
 from datetime import datetime, timezone
-from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket
@@ -16,6 +15,7 @@ from core.ws import stream_watch
 from services import attachments, file_info, temp
 from services import shared as shared_service
 from services.shared_watch import hub as watch_hub
+from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody
 
 router = APIRouter(tags=["Shared"])
 
@@ -28,25 +28,6 @@ def _watch_message(queue: asyncio.Queue, msg: dict):
 @router.websocket("/shared/ws")
 async def shared_ws(ws: WebSocket):
     await stream_watch(ws, watch_hub, _watch_message)
-
-
-class FolderBody(BaseModel):
-    path: str
-
-
-class RenameEntryBody(BaseModel):
-    path: str
-    name: str
-
-
-class TransferBody(BaseModel):
-    paths: list[str]
-    dest: str
-    policy: Literal["keep", "replace", "skip"] = "keep"
-
-
-class PathsBody(BaseModel):
-    paths: list[str]
 
 
 class LinkBody(BaseModel):
@@ -105,9 +86,9 @@ def shared_paths(body: PathsBody):
 
 
 @router.post("/shared/clashes")
-def shared_clashes(body: TransferBody):
+async def shared_clashes(body: TransferBody):
     try:
-        return api_response(data={"names": shared_service.transfer_clashes(body.paths, body.dest)})
+        return api_response(data={"names": await shared_service.transfer_clashes(body.paths, body.dest)})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -127,18 +108,18 @@ def set_shared_expiry(body: ExpiryBody):
 
 
 @router.post("/shared/move")
-def move_shared(body: TransferBody):
+async def move_shared(body: TransferBody):
     try:
-        count = shared_service.move_entries(body.paths, body.dest, body.policy)
+        count = await shared_service.move_entries(body.paths, body.dest, body.policy)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return api_response(data={"count": count})
 
 
 @router.post("/shared/copy")
-def copy_shared(body: TransferBody):
+async def copy_shared(body: TransferBody):
     try:
-        count = shared_service.copy_entries(body.paths, body.dest, body.policy)
+        count = await shared_service.copy_entries(body.paths, body.dest, body.policy)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return api_response(data={"count": count})
@@ -229,7 +210,7 @@ def archive_file(path: str, inner: str):
 
 
 @router.put("/shared/{path:path}")
-async def upload_shared(path: str, request: Request, policy: Literal["keep", "replace", "skip"] = "keep"):
+async def upload_shared(path: str, request: Request, policy: Policy = "keep"):
     try:
         saved = await shared_service.save_upload(path, request.stream(), policy)
     except ClientDisconnect:

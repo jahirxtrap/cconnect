@@ -115,15 +115,47 @@ const machine = createHttp(
   () => securityKeys.headersFor(backend.active),
 );
 
-export const createSharedApi = (client: HttpClient) => ({
+export const fileApiAt = (client: HttpClient, root: string) => ({
   async remove(path: string): Promise<boolean> {
-    return (await client.delete(`/shared/${encodePath(path)}`)) !== null;
+    return (await client.delete(`${root}/${encodePath(path)}`)) !== null;
   },
 
   async search(path: string, query: string): Promise<SharedEntry[] | null> {
-    const data = await client.get<Wire[]>("/shared-search", { q: query, path });
+    const data = await client.get<Wire[]>(`${root}-search`, { q: query, path });
     return Array.isArray(data) ? data.map(parseEntry) : null;
   },
+
+  async mkdir(path: string): Promise<boolean> {
+    return (await client.post(`${root}/folder`, { path })) !== null;
+  },
+
+  async rename(path: string, name: string): Promise<boolean> {
+    return (await client.post(`${root}/rename`, { path, name })) !== null;
+  },
+
+  async absolutePaths(paths: string[]): Promise<string[] | null> {
+    const data = await client.post<string[]>(`${root}/paths`, { paths });
+    return Array.isArray(data) ? data : null;
+  },
+
+  async clashes(paths: string[], dest: string): Promise<string[]> {
+    const data = await client.post<Wire>(`${root}/clashes`, { paths, dest });
+    return (data?.names as string[]) ?? [];
+  },
+
+  async move(paths: string[], dest: string, policy: ClashPolicy = "keep"): Promise<boolean> {
+    return (await client.post(`${root}/move`, { paths, dest, policy })) !== null;
+  },
+
+  async copy(paths: string[], dest: string, policy: ClashPolicy = "keep"): Promise<boolean> {
+    return (await client.post(`${root}/copy`, { paths, dest, policy })) !== null;
+  },
+});
+
+export type FileApi = ReturnType<typeof fileApiAt>;
+
+export const createSharedApi = (client: HttpClient) => ({
+  ...fileApiAt(client, "/shared"),
 
   async info(path: string): Promise<Wire | null> {
     return await client.get<Wire>("/shared-info", { path });
@@ -132,10 +164,6 @@ export const createSharedApi = (client: HttpClient) => ({
   async archiveList(path: string, inner = ""): Promise<SharedEntry[] | null> {
     const data = await client.get<Wire[]>("/shared-archive", { path, inner });
     return Array.isArray(data) ? data.map(parseEntry) : null;
-  },
-
-  async mkdir(path: string): Promise<boolean> {
-    return (await client.post("/shared/folder", { path })) !== null;
   },
 
   async link(source: string, dest = ""): Promise<string | null> {
@@ -148,30 +176,8 @@ export const createSharedApi = (client: HttpClient) => ({
     return data?.path ?? null;
   },
 
-  async rename(path: string, name: string): Promise<boolean> {
-    return (await client.post("/shared/rename", { path, name })) !== null;
-  },
-
   async setExpiry(path: string, expiresAt: number): Promise<boolean> {
     return (await client.post("/shared/expiry", { path, expires_at: expiresAt })) !== null;
-  },
-
-  async absolutePaths(paths: string[]): Promise<string[] | null> {
-    const data = await client.post<string[]>("/shared/paths", { paths });
-    return Array.isArray(data) ? data : null;
-  },
-
-  async clashes(paths: string[], dest: string): Promise<string[]> {
-    const data = await client.post<Wire>("/shared/clashes", { paths, dest });
-    return (data?.names as string[]) ?? [];
-  },
-
-  async move(paths: string[], dest: string, policy: ClashPolicy = "keep"): Promise<boolean> {
-    return (await client.post("/shared/move", { paths, dest, policy })) !== null;
-  },
-
-  async copy(paths: string[], dest: string, policy: ClashPolicy = "keep"): Promise<boolean> {
-    return (await client.post("/shared/copy", { paths, dest, policy })) !== null;
   },
 
   async compressFormats(): Promise<string[] | null> {

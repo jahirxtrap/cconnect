@@ -3,6 +3,7 @@
   import CopyPlus from "@lucide/svelte/icons/copy-plus";
   import Download from "@lucide/svelte/icons/download";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import Folder from "@lucide/svelte/icons/folder";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import MonitorSmartphone from "@lucide/svelte/icons/monitor-smartphone";
   import Network from "@lucide/svelte/icons/network";
@@ -56,7 +57,7 @@
   import type { TerminalInfo } from "$lib/services/terminalApi";
   import { downloadUrl } from "$lib/services/sharedApi";
   import { downloadShared } from "$lib/services/sharedFiles";
-  import { UPLOAD_DIR } from "$lib/services/uploadApi";
+  import { sharedUploads, UPLOAD_DIR } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import AlertTip from "$lib/ui/AlertTip.svelte";
   import AndroidIcon from "$lib/ui/AndroidIcon.svelte";
@@ -77,6 +78,7 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import type { IconSource } from "$lib/ui/icons";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import DeviceFiles from "./DeviceFiles.svelte";
   import DeviceLogcat from "./DeviceLogcat.svelte";
   import DeviceScreen from "./DeviceScreen.svelte";
   import EmulatorCatalogDialog from "./EmulatorCatalogDialog.svelte";
@@ -132,6 +134,7 @@
   let packageTarget = $state<DeviceInfo | null>(null);
   let browsing = $state(false);
   let log = $state<{ device: DeviceInfo; session: TerminalInfo } | null>(null);
+  let files = $state<DeviceInfo | null>(null);
 
   const profile = $derived(backend.active);
   const snapshot = $derived(devices.stateOf(profile));
@@ -262,7 +265,7 @@
     browsing = false;
     busy = true;
     failed = null;
-    const path = await transfers.upload(file, UPLOAD_DIR, "keep", profile);
+    const path = await transfers.upload(file, UPLOAD_DIR, "keep", sharedUploads(profile));
     busy = false;
     if (path) deliver(path);
     else failed = { text: t("CONNECTION_ERROR"), on: snapshot };
@@ -289,6 +292,13 @@
   };
 
   const byCable = (device: DeviceInfo) => device.platform === "android" || device.kind === "usb";
+
+  const browsable = (device: DeviceInfo) => device.platform === "android" && device.state === DEVICE_READY;
+
+  const openFiles = (device: DeviceInfo) => {
+    menuId = null;
+    files = device;
+  };
 
   const rename = (target: Renaming, name: string) => {
     renaming = null;
@@ -430,6 +440,9 @@
       </TooltipIconButton>
     {/snippet}
     <MenuItem icon={Camera} text={t("DEVICE_SCREENSHOT")} enabled={!busy} onclick={() => void screenshot(device)} />
+    {#if browsable(device)}
+      <MenuItem icon={Folder} text={t("FILES")} onclick={() => openFiles(device)} />
+    {/if}
     {#if byCable(device)}
       <MenuItem icon={PackagePlus} text={deviceInstallText(device.platform)} enabled={!busy} onclick={() => pickPackage(device)} />
       <MenuItem icon={ScrollText} text={deviceLogText(device.platform)} onclick={() => void logcat(device)} />
@@ -480,6 +493,8 @@
   {/if}
   {#if log}
     <DeviceLogcat device={log.device} session={log.session} onBack={() => (log = null)} />
+  {:else if files}
+    <DeviceFiles device={files} onBack={() => (files = null)} />
   {:else if openedDevice}
     {@const device = openedDevice}
     <DeviceScreen
@@ -487,6 +502,7 @@
       {busy}
       onBack={() => devices.open(profile, null)}
       onScreenshot={() => void screenshot(device)}
+      onFiles={browsable(device) ? () => openFiles(device) : null}
       onInstall={byCable(device) ? () => pickPackage(device) : null}
       onLogcat={byCable(device) ? () => void logcat(device) : null}
       onDisconnect={device.kind === "usb" ? null : () => void disconnect(device)}

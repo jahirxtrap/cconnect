@@ -1,5 +1,6 @@
 """File serving from the shared drop folder (PC <-> phone), with subfolders."""
 
+import asyncio
 import functools
 import os
 import re
@@ -10,10 +11,10 @@ import tempfile
 import time
 import zipfile
 from collections.abc import Iterator
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import BinaryIO, Optional
 
 import py7zr
 import rarfile
@@ -21,7 +22,7 @@ from py7zr.io import BytesIOFactory
 from py7zz.core import find_7z_binary
 
 from core import paths
-from services import files, shared_links, temp
+from services import file_tree, files, shared_links, temp
 
 COMPRESS_FORMATS = {"zip": ".zip", "7z": ".7z", "rar": ".rar", "tar.gz": ".tar.gz", "tar.xz": ".tar.xz"}
 _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
@@ -110,9 +111,9 @@ def list_entries(relpath: str = "") -> list[dict]:
     if not target.is_dir():
         raise ValueError("not a directory")
     expiries = temp.track(target) if temp.is_folder(target) else {}
-    entries = [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if not e.name.startswith(".")]
-    entries.sort(key=lambda f: (not f["is_dir"], -f["modified"]))
-    return entries
+    return file_tree.ordered(
+        [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if not file_tree.hidden(e.name)]
+    )
 
 
 def role_at(relpath: str) -> Optional[str]:
@@ -184,29 +185,20 @@ def materialize(relpath: str) -> Optional[str]:
     return target.relative_to(_base().resolve()).as_posix()
 
 
-async def save_upload(relpath: str, chunks, policy: str = "keep") -> str:
+async def save_upload(relpath: str, chunks, policy: str = file_tree.KEEP) -> str:
     path = _resolve(relpath)
     if path == _base().resolve() or path.is_dir():
         raise ValueError("invalid destination")
     path.parent.mkdir(parents=True, exist_ok=True)
     taken = _occupied(path.parent, path.name)
-    if policy == "replace" and taken is not None:
+    if policy == file_tree.REPLACE and taken is not None:
         taken.unlink()
-    elif policy == "skip" and taken is not None:
+    elif policy == file_tree.SKIP and taken is not None:
         return taken.relative_to(_base().resolve()).as_posix()
-    path = _reserve_target(path.parent, path.name)
-    tmp = path.parent / f".{path.name}.part"
-    try:
-        with tmp.open("wb") as fh:
-            async for chunk in chunks:
-                fh.write(chunk)
-        tmp.replace(path)
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
-    finally:
-        tmp.unlink(missing_ok=True)
-    return path.relative_to(_base().resolve()).as_posix()
+    with arriving(path.parent, path.name) as (landed, handle):
+        async for chunk in chunks:
+            handle.write(chunk)
+    return landed.relative_to(_base().resolve()).as_posix()
 
 
 def create_folder(relpath: str) -> None:
@@ -220,7 +212,7 @@ def create_folder(relpath: str) -> None:
 
 def rename_entry(relpath: str, new_name: str) -> bool:
     shown = shared_links.visible_name(new_name)
-    if not shown or "/" in shown or "\\" in shown or shown.startswith("."):
+    if not file_tree.valid_name(shown):
         raise ValueError("invalid name")
     path = _resolve(relpath)
     if path == _base().resolve():
@@ -236,14 +228,8 @@ def rename_entry(relpath: str, new_name: str) -> bool:
     return True
 
 
-def _candidates(dest_dir: Path, name: str):
-    parsed = Path(name)
-    stem, suffix = parsed.stem, parsed.suffix
-    yield dest_dir / name
-    index = 1
-    while True:
-        yield dest_dir / f"{stem} ({index}){suffix}"
-        index += 1
+def _candidates(dest_dir: Path, name: str) -> Iterator[Path]:
+    return (dest_dir / candidate for candidate in file_tree.numbered(name))
 
 
 def _occupied(dest_dir: Path, name: str) -> Optional[Path]:
@@ -258,6 +244,22 @@ def _occupied(dest_dir: Path, name: str) -> Optional[Path]:
 def _dedup_target(dest_dir: Path, name: str) -> Path:
     free = next(c for c in _candidates(dest_dir, shared_links.visible_name(name)) if _occupied(dest_dir, c.name) is None)
     return free.with_name(shared_links.link_name(free.name)) if shared_links.is_link(name) else free
+
+
+@contextmanager
+def arriving(dest_dir: Path, name: str) -> Iterator[tuple[Path, BinaryIO]]:
+    """A free name in a folder and the hidden file that takes it once everything has arrived."""
+    path = _reserve_target(dest_dir, name)
+    tmp = path.parent / f".{path.name}.part"
+    try:
+        with tmp.open("wb") as handle:
+            yield path, handle
+        tmp.replace(path)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _reserve_target(dest_dir: Path, name: str) -> Path:
@@ -289,78 +291,58 @@ def _resolve_transfer(relpaths: list[str], dest: str) -> tuple[list[Path], Path]
     return sources, dest_dir
 
 
-def _clashes(src: Path, dest_dir: Path, prefix: str = "") -> list[str]:
-    """Files that already exist at the destination; folders merge instead of clashing."""
-    label = f"{prefix}{shared_links.visible_name(src.name)}"
-    taken = _occupied(dest_dir, src.name)
-    if not src.is_dir() or taken is None or not taken.is_dir():
-        return [label] if taken is not None else []
-    found: list[str] = []
-    for child in src.iterdir():
-        found.extend(_clashes(child, taken, f"{label}/"))
-    return found
+class _Disk:
+    def name(self, node: Path) -> str:
+        return node.name
+
+    def parent(self, node: Path) -> Path:
+        return node.parent
+
+    def label(self, node: Path) -> str:
+        return shared_links.visible_name(node.name)
+
+    def child(self, folder: Path, name: str) -> Path:
+        return folder / name
+
+    async def is_dir(self, node: Path) -> bool:
+        return node.is_dir()
+
+    async def children(self, folder: Path) -> list[Path]:
+        return list(folder.iterdir())
+
+    async def taken(self, folder: Path, name: str) -> Optional[Path]:
+        return _occupied(folder, name)
+
+    async def free(self, folder: Path, name: str) -> Path:
+        return _dedup_target(folder, name)
+
+    async def remove(self, node: Path) -> None:
+        await asyncio.to_thread(shutil.rmtree if node.is_dir() else Path.unlink, node)
+
+    async def move(self, source: Path, target: Path) -> None:
+        await asyncio.to_thread(shutil.move, str(source), str(target))
+
+    async def copy(self, source: Path, target: Path) -> None:
+        await asyncio.to_thread(shutil.copytree if source.is_dir() else shutil.copy2, source, target)
+
+    async def prune(self, folder: Path) -> None:
+        with suppress(OSError):
+            folder.rmdir()
 
 
-def transfer_clashes(relpaths: list[str], dest: str) -> list[str]:
-    sources, dest_dir = _resolve_transfer(relpaths, dest)
-    found: list[str] = []
-    for src in sources:
-        if src.parent == dest_dir:
-            continue
-        found.extend(_clashes(src, dest_dir))
-    return found
+_DISK = _Disk()
 
 
-def _place(src: Path, dest_dir: Path, policy: str, move: bool) -> bool:
-    target = dest_dir / src.name
-
-    if src.is_dir() and target.is_dir():
-        for child in list(src.iterdir()):
-            _place(child, target, policy, move)
-        if move:
-            with suppress(OSError):
-                src.rmdir()
-        return True
-
-    taken = _occupied(dest_dir, src.name)
-    if taken is not None:
-        if policy == "skip":
-            return False
-        if policy == "replace":
-            if taken.is_dir():
-                shutil.rmtree(taken)
-            else:
-                taken.unlink()
-        else:
-            target = _dedup_target(dest_dir, src.name)
-
-    if move:
-        shutil.move(str(src), str(target))
-    elif src.is_dir():
-        shutil.copytree(src, target)
-    else:
-        shutil.copy2(src, target)
-    return True
+async def transfer_clashes(relpaths: list[str], dest: str) -> list[str]:
+    return await file_tree.transfer_clashes(_DISK, *_resolve_transfer(relpaths, dest))
 
 
-def move_entries(relpaths: list[str], dest: str, policy: str = "keep") -> int:
-    sources, dest_dir = _resolve_transfer(relpaths, dest)
-    moved = 0
-    for src in sources:
-        if src.parent == dest_dir:
-            continue
-        if _place(src, dest_dir, policy, move=True):
-            moved += 1
-    return moved
+async def move_entries(relpaths: list[str], dest: str, policy: str = file_tree.KEEP) -> int:
+    return await file_tree.transfer(_DISK, *_resolve_transfer(relpaths, dest), policy, move=True)
 
 
-def copy_entries(relpaths: list[str], dest: str, policy: str = "keep") -> int:
-    sources, dest_dir = _resolve_transfer(relpaths, dest)
-    copied = 0
-    for src in sources:
-        if _place(src, dest_dir, policy, move=False):
-            copied += 1
-    return copied
+async def copy_entries(relpaths: list[str], dest: str, policy: str = file_tree.KEEP) -> int:
+    return await file_tree.transfer(_DISK, *_resolve_transfer(relpaths, dest), policy, move=False)
 
 
 def delete_entry(relpath: str) -> bool:

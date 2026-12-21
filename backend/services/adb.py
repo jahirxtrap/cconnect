@@ -17,6 +17,7 @@ _FAIL = b"FAIL"
 _LENGTH_DIGITS = 4
 _COMMAND_TIMEOUT = 120
 _OUTPUT_TAIL = 2000
+_STREAM_CHUNK = 64 * 1024
 _CONSOLE_TOKEN_FILE = Path.home() / ".emulator_console_auth_token"
 _CONSOLE_OK = b"OK"
 _CONSOLE_KO = b"KO:"
@@ -144,6 +145,16 @@ async def exec_out(serial: str, command: str, timeout: float = _COMMAND_TIMEOUT)
         return await asyncio.wait_for(link.read_all(), timeout)
     except asyncio.TimeoutError as exc:
         raise AdbError(FAILED, f"{command} did not finish") from exc
+    finally:
+        link.close()
+
+
+async def exec_stream(serial: str, command: str) -> AsyncIterator[bytes]:
+    link = await transport(serial)
+    try:
+        await link.request(f"exec:{command}")
+        while chunk := await link.reader.read(_STREAM_CHUNK):
+            yield chunk
     finally:
         link.close()
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Camera from "@lucide/svelte/icons/camera";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import Folder from "@lucide/svelte/icons/folder";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import Moon from "@lucide/svelte/icons/moon";
   import PackagePlus from "@lucide/svelte/icons/package-plus";
@@ -34,12 +35,13 @@
     busy: boolean;
     onBack: () => void;
     onScreenshot: () => void;
+    onFiles: (() => void) | null;
     onInstall: (() => void) | null;
     onLogcat: (() => void) | null;
     onDisconnect: (() => void) | null;
   }
 
-  const { device, busy, onBack, onScreenshot, onInstall, onLogcat, onDisconnect }: Props = $props();
+  const { device, busy, onBack, onScreenshot, onFiles, onInstall, onLogcat, onDisconnect }: Props = $props();
 
   const BACK_BUTTON = 2;
   const PRIMARY_BUTTON = 0;
@@ -251,6 +253,9 @@
       </TooltipIconButton>
     {/snippet}
     <MenuItem icon={RotateCw} text={t("DEVICE_ROTATE")} enabled={ready} onclick={rotate} />
+    {#if onFiles}
+      <MenuItem icon={Folder} text={t("FILES")} onclick={picked(onFiles)} />
+    {/if}
     {#if onInstall}
       <MenuItem icon={PackagePlus} text={deviceInstallText(device.platform)} enabled={!busy} onclick={picked(onInstall)} />
     {/if}

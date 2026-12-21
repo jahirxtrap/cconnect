@@ -30,6 +30,7 @@ export const outcomeOf = <T, F, W = Record<string, unknown>>(
 
 export interface HttpClient {
   call: <T>(method: string, path: string, query?: Query, body?: unknown, timeout?: number) => Promise<HttpResult<T>>;
+  lines: <T>(path: string, body: unknown, onLine: (line: T) => void, signal: AbortSignal) => Promise<boolean>;
   get: <T>(path: string, query?: Query, timeout?: number) => Promise<T | null>;
   post: <T>(path: string, body?: unknown) => Promise<T | null>;
   put: <T>(path: string, body?: unknown) => Promise<T | null>;
@@ -49,6 +50,18 @@ const withQuery = (base: string, path: string, query?: Query) => {
 };
 
 export const createHttp = (profile: () => Profile, extraHeaders?: () => Record<string, string>): HttpClient => {
+  const send = (target: Profile, method: string, path: string, query?: Query, body?: unknown, signal?: AbortSignal) =>
+    fetch(withQuery(baseUrlOf(target), path, query), {
+      method,
+      signal,
+      headers: {
+        ...authHeadersOf(target),
+        ...(extraHeaders?.() ?? {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body ?? {}),
+    });
+
   const call = async <T>(
     method: string,
     path: string,
@@ -59,16 +72,7 @@ export const createHttp = (profile: () => Profile, extraHeaders?: () => Record<s
     const target = profile();
     if (!isConfigured(target)) return { ok: false, status: 0, data: null };
     try {
-      const response = await fetch(withQuery(baseUrlOf(target), path, query), {
-        method,
-        signal: timeout ? AbortSignal.timeout(timeout) : undefined,
-        headers: {
-          ...authHeadersOf(target),
-          ...(extraHeaders?.() ?? {}),
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body ?? {}),
-      });
+      const response = await send(target, method, path, query, body, timeout ? AbortSignal.timeout(timeout) : undefined);
       const envelope = (await response.json()) as Envelope<T>;
       return { ok: envelope.success, status: envelope.status ?? response.status, data: envelope.data ?? null };
     } catch {
@@ -87,8 +91,29 @@ export const createHttp = (profile: () => Profile, extraHeaders?: () => Record<s
     return result.ok ? (result.data ?? ({} as T)) : null;
   };
 
+  const lines = async <T>(path: string, body: unknown, onLine: (line: T) => void, signal: AbortSignal): Promise<boolean> => {
+    const target = profile();
+    if (!isConfigured(target)) return false;
+    try {
+      const response = await send(target, "POST", path, undefined, body, signal);
+      if (!response.ok || !response.body) return false;
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return true;
+        const parts = (rest + value).split("\n");
+        rest = parts.pop() ?? "";
+        for (const part of parts) if (part.trim()) onLine(JSON.parse(part) as T);
+      }
+    } catch {
+      return false;
+    }
+  };
+
   return {
     call,
+    lines,
     get: <T>(path: string, query?: Query, timeout?: number) => execute<T>("GET", path, query, undefined, timeout),
     post: <T>(path: string, body?: unknown) => execute<T>("POST", path, undefined, body ?? {}),
     put: <T>(path: string, body?: unknown) => execute<T>("PUT", path, undefined, body ?? {}),

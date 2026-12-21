@@ -10,6 +10,18 @@ interface Uploaded {
   file: string;
 }
 
+export interface UploadTarget {
+  key: string;
+  url: (path: string, policy: ClashPolicy) => string;
+  headers: () => Record<string, string>;
+}
+
+export const sharedUploads = (profile: Profile = backend.active): UploadTarget => ({
+  key: `shared|${profile?.id ?? ""}`,
+  url: (path, policy) => `${baseUrlOf(profile)}/shared/${encodePath(path)}?policy=${policy}`,
+  headers: () => authHeadersOf(profile),
+});
+
 export const uploadAttachment = async (
   file: File,
   onProgress: (value: number) => void,
@@ -17,23 +29,23 @@ export const uploadAttachment = async (
   path = `${UPLOAD_DIR}/${file.name}`,
   signal?: AbortSignal,
   policy: ClashPolicy = "keep",
-): Promise<string | null> => (await uploadShared(file, onProgress, profile, path, signal, policy))?.path ?? null;
+): Promise<string | null> => (await uploadFile(file, onProgress, sharedUploads(profile), path, signal, policy))?.path ?? null;
 
 export const uploadForTerminal = async (file: File, profile: Profile, dir = UPLOAD_DIR): Promise<string | null> =>
-  (await uploadShared(file, () => {}, profile, `${dir}/${file.name}`))?.file ?? null;
+  (await uploadFile(file, () => {}, sharedUploads(profile), `${dir}/${file.name}`))?.file ?? null;
 
-const uploadShared = (
+export const uploadFile = (
   file: File,
   onProgress: (value: number) => void,
-  profile: Profile,
+  target: UploadTarget,
   path: string,
   signal?: AbortSignal,
   policy: ClashPolicy = "keep",
 ): Promise<Uploaded | null> =>
   new Promise((resolve) => {
     const request = new XMLHttpRequest();
-    request.open("PUT", `${baseUrlOf(profile)}/shared/${encodePath(path)}?policy=${policy}`);
-    for (const [header, value] of Object.entries(authHeadersOf(profile))) request.setRequestHeader(header, value);
+    request.open("PUT", target.url(path, policy));
+    for (const [header, value] of Object.entries(target.headers())) request.setRequestHeader(header, value);
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded / event.total);
     };

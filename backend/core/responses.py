@@ -22,6 +22,27 @@ def contained_response(body: AsyncIterator[bytes], status: int, headers: dict[st
     return StreamingResponse(body, status_code=status, headers={**headers, **FILE_HEADERS, **CONTAINED_HEADERS})
 
 
+def lines_response(lines: AsyncIterator[str]) -> StreamingResponse:
+    """An answer told as it happens, one JSON object per line."""
+    return StreamingResponse(lines, media_type="application/x-ndjson", headers=FILE_HEADERS)
+
+
+def byte_range(value: Optional[str], size: int) -> Optional[tuple[int, int]]:
+    """The single span a Range header asks of a file, as (start, length); None for the whole file."""
+    if not value or not value.startswith("bytes=") or "," in value:
+        return None
+    first, _, last = value.removeprefix("bytes=").strip().partition("-")
+    try:
+        if not first:
+            length = min(int(last), size)
+            return size - length, length
+        start = int(first)
+        end = min(int(last), size - 1) if last else size - 1
+    except ValueError:
+        return None
+    return (start, end - start + 1) if start <= end else (size, 0)
+
+
 def _held(request: Request, etag: str) -> bool:
     return etag in [tag.strip(" W/") for tag in request.headers.get("if-none-match", "").split(",")]
 

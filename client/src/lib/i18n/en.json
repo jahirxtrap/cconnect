@@ -1667,6 +1667,7 @@
   "DEVICE_OFFLINE": "Offline",
   "DEVICE_BOOTING": "Starting",
   "DEVICE_DISCONNECTED": "Disconnected",
+  "DEVICE_FILES_RECONNECT": "Reconnect {1} to see its files",
   "DEVICE_SCREENSHOT": "Screenshot",
   "DEVICE_INSTALL_APK": "Install APK",
   "DEVICE_APK_LOCAL": "From this device",

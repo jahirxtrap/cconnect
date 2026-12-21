@@ -1759,6 +1759,7 @@
   "DEVICE_OFFLINE": "Не в сети",
   "DEVICE_BOOTING": "Запускается",
   "DEVICE_DISCONNECTED": "Отключено",
+  "DEVICE_FILES_RECONNECT": "Подключите {1} снова, чтобы увидеть его файлы",
   "DEVICE_SCREENSHOT": "Снимок экрана",
   "DEVICE_INSTALL_APK": "Установить APK",
   "DEVICE_APK_LOCAL": "С этого устройства",

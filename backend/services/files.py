@@ -46,11 +46,9 @@ def count_children(path: Path) -> int:
         return 0
 
 
+def listed(name: str, is_dir: bool, size: int, modified: float, items: int = 0) -> dict:
+    return {"name": name, "is_dir": is_dir, "size": 0 if is_dir else size, "modified": modified, "items": items}
+
+
 def entry(path: Path, stat: os.stat_result, is_dir: bool, name: str = "") -> dict:
-    return {
-        "name": name or path.name,
-        "is_dir": is_dir,
-        "size": 0 if is_dir else stat.st_size,
-        "modified": stat.st_mtime,
-        "items": count_children(path) if is_dir else 0,
-    }
+    return listed(name or path.name, is_dir, stat.st_size, stat.st_mtime, count_children(path) if is_dir else 0)

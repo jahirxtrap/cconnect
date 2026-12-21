@@ -120,6 +120,7 @@ class Panes {
   history = $state<Record<PaneRole, boolean>>({ center: false, right: false });
 
   #wideOpen = false;
+  #claims = new Map<PaneRole, Pane>();
   #mobile = layout.mobile;
   #tool = $state<RightKind>(DEFAULT_TOOL);
   #listed: SideList = { kind: CHAT, role: "center" };
@@ -615,9 +616,23 @@ class Panes {
     if (this.focusedTab) this.close(this.focusedTab.id);
   }
 
+  #scopeAt(role: PaneRole): Pane {
+    const shown = this.busyRole === role ? otherPane(role) : role;
+    return this.#claims.get(shown) ?? SCOPE[this.viewAt(shown)];
+  }
+
+  claimScope(role: PaneRole, scope: Pane) {
+    this.#claims.set(role, scope);
+    if (this.focused === role) paneFocus.set(this.#scopeAt(role));
+    return () => {
+      if (this.#claims.get(role) === scope) this.#claims.delete(role);
+      if (this.focused === role) paneFocus.set(this.#scopeAt(role));
+    };
+  }
+
   focus(role: PaneRole) {
     this.focused = role;
-    paneFocus.set(SCOPE[this.busyRole === role ? this.viewAt(otherPane(role)) : this.viewAt(role)]);
+    paneFocus.set(this.#scopeAt(role));
     this.syncEnvironment();
     tabs.rightFocused = this.focused === "right";
     tabs.rightActiveId = this.#shownRight();

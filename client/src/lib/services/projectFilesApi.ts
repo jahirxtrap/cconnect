@@ -45,6 +45,7 @@ const parseEntry = (raw: Wire): ProjectEntry => ({
 });
 
 const PROJECTS = "/projects";
+const DEVICES = "/devices/";
 const FILE_ROUTE = "file";
 const ARCHIVE_FILE_ROUTE = "archive-file";
 const KEYED_ROUTES = [FILE_ROUTE, ARCHIVE_FILE_ROUTE];
@@ -71,12 +72,12 @@ const projectRouteOf = (url: string, profile: Profile): string | null => {
   return route.startsWith(`${baseUrlOf(profile)}${PROJECTS}/`) ? route.slice(route.lastIndexOf("/") + 1) : null;
 };
 
+const keyedFile = (url: string, profile: Profile) =>
+  KEYED_ROUTES.includes(projectRouteOf(url, profile) ?? "") || url.startsWith(`${baseUrlOf(profile)}${DEVICES}`);
+
 export const fileHeaders = (url: string, profile: Profile): Record<string, string> =>
   servedBy(url, profile)
-    ? {
-        ...authHeadersOf(profile),
-        ...(KEYED_ROUTES.includes(projectRouteOf(url, profile) ?? "") ? securityKeys.headersFor(profile) : {}),
-      }
+    ? { ...authHeadersOf(profile), ...(keyedFile(url, profile) ? securityKeys.headersFor(profile) : {}) }
     : {};
 
 export const projectFileOf = (

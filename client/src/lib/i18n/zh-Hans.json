@@ -1667,6 +1667,7 @@
   "DEVICE_OFFLINE": "离线",
   "DEVICE_BOOTING": "正在启动",
   "DEVICE_DISCONNECTED": "已断开连接",
+  "DEVICE_FILES_RECONNECT": "重新连接 {1} 以查看其文件",
   "DEVICE_SCREENSHOT": "截屏",
   "DEVICE_INSTALL_APK": "安装 APK",
   "DEVICE_APK_LOCAL": "来自此设备",

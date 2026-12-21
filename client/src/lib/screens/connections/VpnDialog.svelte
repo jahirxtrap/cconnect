@@ -7,7 +7,7 @@
   import { backend } from "$lib/services/backend.svelte";
   import { connections } from "$lib/services/connections.svelte";
   import { createConnectionsApi } from "$lib/services/connectionsApi";
-  import { UPLOAD_DIR } from "$lib/services/uploadApi";
+  import { sharedUploads, UPLOAD_DIR } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
@@ -53,7 +53,7 @@
 
   const upload = async (file: File) => {
     browsing = false;
-    const path = await transfers.upload(file, UPLOAD_DIR, "keep", profile);
+    const path = await transfers.upload(file, UPLOAD_DIR, "keep", sharedUploads(profile));
     if (path) void load(path);
     else failure = t("CONNECTION_ERROR");
   };

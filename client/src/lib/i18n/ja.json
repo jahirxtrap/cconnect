@@ -1667,6 +1667,7 @@
   "DEVICE_OFFLINE": "オフライン",
   "DEVICE_BOOTING": "起動中",
   "DEVICE_DISCONNECTED": "未接続",
+  "DEVICE_FILES_RECONNECT": "ファイルを見るには {1} を再接続してください",
   "DEVICE_SCREENSHOT": "スクリーンショット",
   "DEVICE_INSTALL_APK": "APK をインストール",
   "DEVICE_APK_LOCAL": "このデバイスから",

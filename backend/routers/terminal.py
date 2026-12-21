@@ -4,10 +4,10 @@ import asyncio
 import json
 
 from fastapi import APIRouter, Body, Header, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from core.access import key_matches
-from core.responses import api_response, file_response
+from core.responses import api_response, file_response, lines_response
 from core.ws import keyed_opening, refuse, send_event
 from services import chat_terminal, terminal
 
@@ -126,7 +126,7 @@ async def chat_retune(token: str, request: Request, body: dict = Body(default={}
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.ASK_PATH}")
 async def chat_ask(token: str, request: Request, body: dict = Body(default={})):
     answer = chat_terminal.ask(token, _client(request), str(body.get("question") or ""))
-    return StreamingResponse(answer, media_type="application/x-ndjson") if answer is not None else api_response(status=404)
+    return lines_response(answer) if answer is not None else api_response(status=404)
 
 
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{chat_terminal.GUARD_PATH}")

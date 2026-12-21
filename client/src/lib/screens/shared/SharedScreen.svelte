@@ -13,6 +13,7 @@
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import PackageOpen from "@lucide/svelte/icons/package-open";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
@@ -39,14 +40,7 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
   import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
-  import {
-    archiveFileUrl,
-    downloadUrl,
-    sharedApi,
-    TEMP_ROLE,
-    type ClashPolicy,
-    type SharedEntry,
-  } from "$lib/services/sharedApi";
+  import { archiveFileUrl, sharedApi, TEMP_ROLE, type ClashPolicy, type SharedEntry } from "$lib/services/sharedApi";
   import {
     downloadAllShared,
     openSharedExternally,
@@ -54,7 +48,6 @@
     shareAllShared,
     shareShared,
   } from "$lib/services/sharedFiles";
-  import { SharedWatch } from "$lib/services/sharedWatch.svelte";
   import { UPLOAD_DIR } from "$lib/services/uploadApi";
   import { dragTransfer, type SharedFile } from "$lib/app/dragPayload.svelte";
   import { activeScope } from "$lib/app/activeScope.svelte";
@@ -101,6 +94,7 @@
   import PathBar from "$lib/ui/PathBar.svelte";
   import CompressDialog from "./CompressDialog.svelte";
   import ExpiryDialog from "./ExpiryDialog.svelte";
+  import { sharedStore, type FileStore } from "./fileStore.svelte";
   import SharedDialog from "$lib/screens/settings/SharedDialog.svelte";
   import { recallShared, rememberShared } from "./sharedMemory";
   import { readSharedLocation, syncSharedLocation } from "./sharedUrl";
@@ -130,6 +124,13 @@
     base: string;
     stem: string;
   }
+
+  interface Props {
+    store?: FileStore;
+  }
+
+  const props: Props = $props();
+  const store = untrack(() => props.store) ?? sharedStore();
 
   const role = paneRole();
   const compact = role !== null;
@@ -176,12 +177,13 @@
     ".txz",
   ];
 
-  const watcher = new SharedWatch();
-  const initial = compact ? null : readSharedLocation();
+  const watcher = store.watch;
+  const initial = compact || !store.shared ? null : readSharedLocation();
+  const projectOf = () => (store.shared ? tabs.state.historyProject || "" : "");
 
-  const home = $derived(tabs.state.historyProject || "");
+  const home = $derived(projectOf());
 
-  let path = $state(initial?.path || tabs.state.historyProject || "");
+  let path = $state(initial?.path || projectOf());
   let archive = $state<string | null>(initial?.archive ?? null);
   let archiveDir = $state(initial?.archiveDir ?? "");
   let entries = $state.raw<SharedEntry[]>([]);
@@ -250,16 +252,13 @@
 
   const child = (name: string) => (path ? `${path}/${name}` : name);
 
-  const projects = $derived(chatListFor(backend.active)?.projects ?? []);
+  const projects = $derived(store.shared ? (chatListFor(backend.active)?.projects ?? []) : []);
   const projectKeys = $derived(new Set(projects.map((item) => item.projectKey)));
   const hiddenKeys = $derived(
-    new Set(
-      (chatListFor(backend.active)?.projects ?? [])
-        .filter((item) => settings.hiddenProjects.includes(item.projectKey))
-        .map((item) => item.projectKey),
-    ),
+    new Set(projects.filter((item) => settings.hiddenProjects.includes(item.projectKey)).map((item) => item.projectKey)),
   );
-  const ceiling = $derived(lockedProjectOf(backend.active));
+  const ceiling = $derived(store.shared ? lockedProjectOf(backend.active) : "");
+  const outage = $derived(store.outage?.() ?? null);
 
   const entryLabel = (path: string, name: string) =>
     projectKeys.has(path) ? projectNameOf(projects, path) : name;
@@ -277,7 +276,7 @@
     });
   });
 
-  let followed = tabs.state.historyProject || "";
+  let followed = projectOf();
 
   $effect(() => {
     const next = home;
@@ -471,18 +470,18 @@
     if (entry.missing) {
       const relative = child(entry.file);
       openFilePreview({
-        url: downloadUrl(relative),
+        url: store.urlOf(relative),
         name: entry.name,
         kind: "text",
-        onDelete: () => void sharedApi.remove(relative).then(reload),
+        onDelete: () => void store.api.remove(relative).then(reload),
       });
       return;
     }
     if (isPackFile(entry.name)) {
-      offerShared(downloadUrl(child(entry.file)), entry.name);
+      offerShared(store.urlOf(child(entry.file)), entry.name);
       return;
     }
-    if (isArchive(entry.name)) {
+    if (store.shared && isArchive(entry.name)) {
       archive = child(entry.file);
       archiveDir = "";
       searching = false;
@@ -492,9 +491,9 @@
     if (isPreviewable(entry.name)) {
       const relative = child(entry.file);
       openFilePreview({
-        url: downloadUrl(relative),
+        url: store.urlOf(relative),
         name: entry.name,
-        onDelete: () => void sharedApi.remove(relative).then(reload),
+        onDelete: () => void store.api.remove(relative).then(reload),
       });
       return;
     }
@@ -522,15 +521,15 @@
     const op = transfer;
     if (!op) return;
     if (policy === null && op.kind !== "extract") {
-      const names = await sharedApi.clashes(op.paths, path);
+      const names = await store.api.clashes(op.paths, path);
       if (names.length) {
         clashing = names;
         return;
       }
     }
     const chosen = policy ?? "keep";
-    if (op.kind === "move") await sharedApi.move(op.paths, path, chosen);
-    else if (op.kind === "copy") await sharedApi.copy(op.paths, path, chosen);
+    if (op.kind === "move") await store.api.move(op.paths, path, chosen);
+    else if (op.kind === "copy") await store.api.copy(op.paths, path, chosen);
     else {
       await sharedApi.extract(op.paths[0], {
         dest: path,
@@ -545,7 +544,7 @@
   };
 
   const sourceOf = (entry: SharedEntry) => ({
-    url: archive === null ? downloadUrl(child(entry.file)) : archiveFileUrl(archive, innerChild(entry.name)),
+    url: archive === null ? store.urlOf(child(entry.file)) : archiveFileUrl(archive, innerChild(entry.name)),
     name: entry.name,
   });
 
@@ -566,21 +565,46 @@
     finishWith(items);
   };
 
+  const savedInShared = async (file: SharedFile, save: NonNullable<FileStore["toShared"]>): Promise<SharedFile | null> => {
+    let saved = null as string | null;
+    const run = async (onProgress: (value: number) => void, signal: AbortSignal) => {
+      saved = await save(file.path, onProgress, signal);
+      return saved !== null;
+    };
+    return (await transfers.task("upload", file.name, run, store.urlOf(file.path))) && saved
+      ? { ...file, path: saved, name: fileNameOf(saved) }
+      : null;
+  };
+
+  const inShared = async (items: SharedEntry[], landed: (files: SharedFile[]) => void) => {
+    const save = store.toShared;
+    if (!save) return landed(filesOf(items));
+    for (const file of filesOf(items)) {
+      const saved = await savedInShared(file, save);
+      if (saved) landed([saved]);
+    }
+  };
+
   const attachEntries = (items: SharedEntry[]) => {
     const target = panes.focusedTab;
-    if (target) tabs.stateFor(target).addSharedAttachments(filesOf(items));
+    if (target) void inShared(items, (files) => tabs.stateFor(target).addSharedAttachments(files));
+    finishWith(items);
+  };
+
+  const saveToShared = (items: SharedEntry[]) => {
+    void inShared(items, () => {});
     finishWith(items);
   };
 
   const mentionEntries = (items: SharedEntry[]) => {
-    void sharedApi
+    void store.api
       .absolutePaths(filesOf(items).map((file) => file.path))
       .then((paths) => paths && mentionInChat(...paths));
     finishWith(items);
   };
 
   const copyPathsOf = (items: SharedEntry[]) => {
-    void sharedApi
+    void store.api
       .absolutePaths(items.map((entry) => child(entry.file)))
       .then((paths) => paths && copyText(paths.join("\n")));
     finishWith(items);
@@ -596,7 +620,7 @@
     openFilePreview({
       url: sourceOf(entry).url,
       name: entry.name,
-      onDelete: archive === null ? () => void sharedApi.remove(relative).then(reload) : null,
+      onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
     });
     finishWith([entry]);
   };
@@ -638,8 +662,8 @@
       offer("extract", () => extractMembers(items));
     } else {
       offer("bring", () => one && bringHere(one), !!one?.link && !one.missing);
-      offer("extract", () => file && extractArchive(file), !!file && isArchive(file.name));
-      offer("install", () => file && offerShared(downloadUrl(child(file.file)), file.name), !!file && isPackFile(file.name));
+      offer("extract", () => file && extractArchive(file), store.shared && !!file && isArchive(file.name));
+      offer("install", () => file && offerShared(store.urlOf(child(file.file)), file.name), !!file && isPackFile(file.name));
     }
     offer("view", () => file && viewEntry(file), !!file && isPreviewable(file.name));
     offer("external", () => file && openExternally(file), !!file);
@@ -651,9 +675,10 @@
     offer("rename", () => (renaming = one), !!one);
     offer("move", () => startTransfer("move", items));
     offer("copy", () => startTransfer("copy", items));
-    offer("compress", () => (compressing = items));
+    offer("compress", () => (compressing = items), store.shared);
+    offer("saveToShared", () => saveToShared(items), files && !!store.toShared);
     offer("attach", () => attachEntries(items), filesOf(items).length > 0 && panes.focusedChat.takesAttachments);
-    offer("mention", () => mentionEntries(items), filesOf(items).length > 0 && !panes.focusedChat.media);
+    offer("mention", () => mentionEntries(items), store.shared && filesOf(items).length > 0 && !panes.focusedChat.media);
     offer("copyPath", () => copyPathsOf(items));
     offer("delete", () => (deleting = items));
     return actions;
@@ -661,7 +686,13 @@
 
   const rowActions = (items: SharedEntry[]) => actionsFor(items).filter((action) => action.id !== "compress");
 
-  const barIds = $derived<FileActionId[]>(archive === null ? ["move", "copy", "share", "delete"] : ["extract", "save", "share"]);
+  const barIds = $derived<FileActionId[]>(
+    archive !== null
+      ? ["extract", "save", "share"]
+      : store.shared
+        ? ["move", "copy", "share", "delete"]
+        : ["save", "move", "copy", "delete"],
+  );
 
   const barMore = $derived(actionsFor(selectedEntries).filter((action) => !barIds.includes(action.id)));
 
@@ -688,7 +719,8 @@
     settings.sharedHiddenKinds = [...next];
   };
 
-  const iconOf = (entry: SharedEntry) => entryIcon(child(entry.name), entry.isDir, projectKeys, UPLOAD_DIR, entry.role);
+  const iconOf = (entry: SharedEntry) =>
+    entryIcon(child(entry.name), entry.isDir, projectKeys, store.shared ? UPLOAD_DIR : "", entry.role);
 
 
   const rowTone = (isSelected: boolean, dropping: boolean) =>
@@ -697,7 +729,7 @@
   const dateOf = (entry: SharedEntry) => formatDateShort(entry.modified * MILLIS_PER_SECOND);
 
   const detailOf = (entry: SharedEntry) =>
-    entry.isDir ? plural("ITEM_COUNT", entry.items) : entry.missing ? "" : formatSize(entry.size);
+    entry.isDir ? (store.shared ? plural("ITEM_COUNT", entry.items) : "") : entry.missing ? "" : formatSize(entry.size);
 
 
   const rowAt = (x: number, y: number) => {
@@ -796,7 +828,7 @@
     }
     if (pendingDrag && !dragging && moved(event)) {
       dragging = pendingDrag;
-      dragTransfer.begin({ kind: "shared", files: pendingFiles });
+      if (store.shared) dragTransfer.begin({ kind: "shared", files: pendingFiles });
       capture(event.pointerId);
     }
     if (dragging) {
@@ -829,7 +861,7 @@
     }
     if (!sources?.length || !target) return;
     exitSelection();
-    void sharedApi.move(sources, child(target)).then(reload);
+    void store.api.move(sources, child(target)).then(reload);
   };
 
   const onClickCapture = (event: MouseEvent) => {
@@ -839,7 +871,11 @@
     event.stopPropagation();
   };
 
-  const engaged = $derived(activeScope() === "shared");
+  const engaged = $derived(
+    activeScope() === "shared" && (role === null || (navigation.chatActive && panes.focused === role)),
+  );
+
+  $effect(() => (role ? panes.claimScope(role, "shared") : undefined));
 
   const shortcutsEnabled = $derived(
     engaged &&
@@ -877,7 +913,8 @@
       goUp();
       return true;
     }
-    return false;
+    store.onBack?.();
+    return !!store.onBack;
   };
 
   const stepBack = () => (isTouch ? cancelMode() || stepUp() : stepUp() || cancelMode());
@@ -916,7 +953,7 @@
   });
 
   const onPaste = (event: ClipboardEvent) => {
-    if (!shortcutsEnabled || archive !== null || transfer) return;
+    if (!shortcutsEnabled || archive !== null || transfer || outage) return;
     const files = clipboardFiles(event.clipboardData);
     if (files.length) {
       event.preventDefault();
@@ -942,6 +979,14 @@
   $effect(() => {
     watcher.connect();
     return () => watcher.close();
+  });
+
+  let wasOut = false;
+
+  $effect(() => {
+    const out = outage !== null;
+    if (wasOut && !out) untrack(() => void reload());
+    wasOut = out;
   });
 
   $effect(() => {
@@ -982,7 +1027,7 @@
 
   $effect(() => () => untrack(remember));
 
-  const slot = $derived(`${backend.activeId ?? ""}|${archive ?? ""}|${archiveDir}|${path}`);
+  const slot = $derived(`${store.id}|${backend.activeId ?? ""}|${archive ?? ""}|${archiveDir}|${path}`);
 
   $effect(() => {
     const current = archive;
@@ -1019,7 +1064,7 @@
     }
     const target = path;
     const timer = setTimeout(() => {
-      void sharedApi.search(target, query).then((result) => {
+      void store.api.search(target, query).then((result) => {
         if (searching && searchQuery.trim() === query && path === target) searchResults = result;
       });
     }, SEARCH_DELAY_MS);
@@ -1035,7 +1080,10 @@
     const finished = transfers.finished;
     const fresh = finished.filter((item) => !seenUploads.has(item.id));
     seenUploads = new Set(finished.map((item) => item.id));
-    if (fresh.some((item) => item.kind === "upload" && item.status === "done" && item.dir === untrack(() => path))) {
+    const here = untrack(() => path);
+    const landed = (item: (typeof finished)[number]) =>
+      item.kind === "upload" && item.status === "done" && item.place === store.uploads.key && item.dir === here;
+    if (fresh.some(landed)) {
       void reload();
     }
   });
@@ -1066,7 +1114,7 @@
     label={t("MORE_OPTIONS")}
   >
     {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
+      <TooltipIconButton label={t("MORE_OPTIONS")} enabled={!outage} {...props}>
         <EllipsisVertical />
       </TooltipIconButton>
     {/snippet}
@@ -1110,6 +1158,9 @@
     {#if inTemp}
       <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
     {/if}
+    {#if !store.shared}
+      <MenuItem text={t("REFRESH")} icon={RefreshCw} needsServer onclick={() => void reload()} />
+    {/if}
   </PopupMenu>
 {/snippet}
 
@@ -1118,12 +1169,15 @@
     <TooltipIconButton
       label={t("UPLOAD_FILES")}
       needsServer
+      enabled={!outage}
       onclick={() => picker?.click()}
     >
       <Upload />
     </TooltipIconButton>
   {/if}
-  <EnvironmentAction />
+  {#if store.shared}
+    <EnvironmentAction />
+  {/if}
   {@render moreMenu()}
 {/snippet}
 
@@ -1278,13 +1332,14 @@
   bind:clientWidth={width}
   class="flex h-full min-h-0 flex-col"
   role="application"
-  aria-label={t("SHARED")}
+  aria-label={store.title}
 >
   {#if compact}
     <PaneHeader
-      title={selecting ? plural("ITEM_COUNT", selected.length) : t("SHARED")}
+      title={selecting ? plural("ITEM_COUNT", selected.length) : store.title}
       leading={selecting ? selectAllAction : undefined}
       actions={selecting ? cancelAction : browseActions}
+      onBack={selecting ? undefined : store.onBack}
     />
   {:else if selecting && !wide}
     <AppTopBar title={plural("ITEM_COUNT", selected.length)}>
@@ -1297,7 +1352,7 @@
     </AppTopBar>
   {:else}
     <AppTopBar
-      title={t("SHARED")}
+      title={store.title}
       server
       search={wide ? headerSearch : undefined}
       actions={browseActions}
@@ -1314,7 +1369,7 @@
   <div
     class="relative flex min-h-0 flex-1 flex-col"
     use:fileDrop={{
-      accepts: () => archive === null,
+      accepts: () => archive === null && !outage,
       drop: (files) => {
         pendingUploads = files;
       },
@@ -1340,6 +1395,10 @@
       {#if serverStatus.unavailable}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
           <ServerUnavailable class="flex-1" />
+        </div>
+      {:else if outage}
+        <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
+          <EmptyState icon={outage.icon} text={outage.text} detail={outage.detail} class="flex-1" />
         </div>
       {:else}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
@@ -1455,7 +1514,7 @@
         uploading = files;
         clashing = clashes.map((file) => file.name);
       } else {
-        files.forEach((file) => transfers.upload(file, path));
+        files.forEach((file) => transfers.upload(file, path, "keep", store.uploads));
       }
       pendingUploads = [];
     }}
@@ -1474,7 +1533,7 @@
         return;
       }
       uploading = null;
-      files.forEach((file) => transfers.upload(file, path, policy));
+      files.forEach((file) => transfers.upload(file, path, policy, store.uploads));
     }}
     onDismiss={() => {
       clashing = null;
@@ -1496,7 +1555,7 @@
       const chosen = items;
       deleting = null;
       finishWith(chosen);
-      void Promise.all(chosen.map((entry) => sharedApi.remove(child(entry.file)))).then(reload);
+      void Promise.all(chosen.map((entry) => store.api.remove(child(entry.file)))).then(reload);
     }}
     onDismiss={() => (deleting = null)}
   />
@@ -1519,7 +1578,7 @@
       const full = extension ? `${input.trim()}.${extension}` : input.trim();
       renaming = null;
       finishWith([target]);
-      void sharedApi.rename(child(target.file), full).then(reload);
+      void store.api.rename(child(target.file), full).then(reload);
     }}
     onDismiss={() => (renaming = null)}
   />
@@ -1557,7 +1616,7 @@
       entries.some((item) => item.name.toLowerCase() === input.trim().toLowerCase()) ? t("ALREADY_EXISTS") : null}
     onConfirm={(name) => {
       creatingFolder = false;
-      void sharedApi.mkdir(child(name.trim())).then(reload);
+      void store.api.mkdir(child(name.trim())).then(reload);
     }}
     onDismiss={() => (creatingFolder = false)}
   />

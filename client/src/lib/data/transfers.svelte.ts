@@ -1,7 +1,6 @@
 import { store } from "$lib/platform/storage";
-import { backend, type Profile } from "$lib/services/backend.svelte";
 import type { ClashPolicy } from "$lib/services/sharedApi";
-import { uploadAttachment } from "$lib/services/uploadApi";
+import { sharedUploads, uploadFile, type UploadTarget } from "$lib/services/uploadApi";
 import { Peek } from "$lib/ui/peek.svelte";
 
 const COLLAPSED_KEY = "transfers.collapsed";
@@ -21,6 +20,7 @@ export interface Transfer {
   kind: TransferKind;
   name: string;
   dir: string;
+  place: string;
   url: string;
   saved: SavedFile | null;
   progress: number;
@@ -77,20 +77,20 @@ class TransferManager {
     );
   }
 
-  async upload(file: File, dir: string, policy: ClashPolicy = "keep", profile: Profile = backend.active): Promise<string | null> {
-    const id = this.#start("upload", file.name, dir);
+  async upload(file: File, dir: string, policy: ClashPolicy = "keep", target: UploadTarget = sharedUploads()): Promise<string | null> {
+    const id = this.#start("upload", file.name, dir, "", target.key);
     const abort = new AbortController();
     this.#aborts.set(id, abort);
-    const saved = await uploadAttachment(
+    const uploaded = await uploadFile(
       file,
       (progress) => this.#patch(id, { progress }),
-      profile,
+      target,
       dir ? `${dir}/${file.name}` : file.name,
       abort.signal,
       policy,
     );
-    this.#settle(id, saved !== null);
-    return saved;
+    this.#settle(id, uploaded !== null);
+    return uploaded?.path ?? null;
   }
 
   async task(kind: TransferKind, name: string, run: TransferRun, url = "") {
@@ -133,9 +133,9 @@ class TransferManager {
     this.items = [];
   }
 
-  #start(kind: TransferKind, name: string, dir: string, url = "") {
+  #start(kind: TransferKind, name: string, dir: string, url = "", place = "") {
     const id = ++this.#nextId;
-    this.items = [...this.items, { id, kind, name, dir, url, saved: null, progress: 0, status: "active" }];
+    this.items = [...this.items, { id, kind, name, dir, place, url, saved: null, progress: 0, status: "active" }];
     return id;
   }
 
