@@ -129,8 +129,9 @@ terminal.
   opening a host starts its terminal in the panel, run by the server. A host whose key
   changed asks before trusting the new one. The hosts the apps keep on the device stay
   in the drawer's **SSH client**.
-- **SSH keys**: created on the server, where their private half stays. Copy the public
-  key to the host's `~/.ssh/authorized_keys`.
+- **SSH keys**: created on the server or imported, pasted or from a file on the server,
+  and their private half stays there. Copy the public key to the host's
+  `~/.ssh/authorized_keys`.
 - **Tunnels**: the ports open on the server for a database connection or by Claude,
   and, in the apps, the server's ports you opened on this device with **Open server
   port**, so a dev server running on the server opens in your own browser.

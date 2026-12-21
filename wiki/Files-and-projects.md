@@ -12,10 +12,14 @@ Video and audio play in CConnect's own player, the same in the preview, the
 gallery and the chat: seek, volume, playback speed and full screen, and a video
 zooms like an image with the mouse wheel or a pinch. An audio file shows its
 cover, title and artist. A playlist plays its tracks one after another, and
-expanding it opens them as a gallery. **Information**, first in the preview's
-menu, lists what the file itself records: an image's dimensions and camera, the
-codecs, duration and tags of audio and video, a PDF's pages and document
-properties.
+expanding it opens them as a gallery. What plays also shows in the system's
+media controls — a notification on Android, the media flyout on Windows, the
+player of Linux and macOS — to pause, seek or skip without opening CConnect; on
+Android a page playing in the browser shows there too, and tapping the
+notification takes you to what is playing. **Information**, first in the
+preview's menu, lists what the file itself records: an image's dimensions and
+camera, the codecs, duration and tags of audio and video, a PDF's pages and
+document properties.
 
 With the side panel open the preview lands there instead of covering the chat,
 so you can watch a file while Claude rewrites it — it reloads on its own when it
