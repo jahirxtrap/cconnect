@@ -55,6 +55,11 @@ DATABASE = {
     "type": "string",
     "description": f"One of the databases {INSPECT} lists for a connection that names none; the connection's own when left out.",
 }
+SCHEMA = {
+    "type": "string",
+    "description": f"The schema, as {INSPECT} lists it, where names written without one are looked up, instead of a SET search_path or USE"
+    " in the SQL. Only there, and only for this call; the connection's own when left out.",
+}
 SQL = {"type": "string", "description": "One or more statements separated by semicolons."}
 LIMIT = {"type": "integer", "description": f"Rows per statement, {DEFAULT_LIMIT} by default and at most {database_data.MAX_ROWS}."}
 OFFSET = {"type": "integer", "description": "Rows to skip in each statement's result, to read on past the last answer."}
@@ -85,7 +90,7 @@ DB_QUERY = Definition(
     f" NULL written as {NULL} and long values cut; the header says the offset that reads on.",
     {
         "type": "object",
-        "properties": {"connection": CONNECTION, "database": DATABASE, "sql": SQL, "limit": LIMIT, "offset": OFFSET},
+        "properties": {"connection": CONNECTION, "database": DATABASE, "schema": SCHEMA, "sql": SQL, "limit": LIMIT, "offset": OFFSET},
         "required": ["connection", "sql"],
     },
     terminal=lambda _args, result, _project: _terminal(result),
@@ -152,7 +157,7 @@ DB_MANAGE = Definition(
                 },
                 "description": "add and update: an SSH tunnel through another machine, with the server's ssh client.",
             },
-            "schema": {"type": "string", "description": "export: the schema to write, or the table's; the default one when left out."},
+            "schema": {"type": "string", "description": "export: the schema to write, the table's, or the one sql looks its names up in; the default one when left out."},
             "table": {"type": "string", "description": "export: the table to write. Without table and sql, the schema or the whole database is written."},
             "sql": {"type": "string", "description": "export: a query that reads, written instead of a table."},
             "format": {"type": "string", "enum": list(database_data.TABLE_FORMATS), "description": "export: csv or sql for a table, csv when left out; a schema or a database is always sql."},
@@ -387,6 +392,7 @@ def query_view(tool_name: str, raw: Any) -> dict:
         "connection": connection,
         "name": found["name"] if found else connection,
         "database": str(raw["database"]) if raw.get("database") else None,
+        "schema": str(raw["schema"]) if raw.get("schema") else None,
         "sql": str(raw.get("sql") or ""),
         "writes": tool_name.endswith(EXECUTE),
         "saved": found is not None and not databases.is_file(connection),
@@ -401,7 +407,8 @@ def result_view(tool_name: str, text: str, raw: Any) -> dict:
     if tool_name not in QUERY_TOOLS:
         return {}
     found = statements_of(text or "")
-    known = database_data.effects(str(raw.get("connection") or ""), str(raw.get("sql") or "")) if isinstance(raw, dict) else []
+    args = raw if isinstance(raw, dict) else {}
+    known = database_data.effects(str(args.get("connection") or ""), str(args.get("sql") or ""), args.get("schema") or None)
     return {"statements": [
         {**{key: value for key, value in item.items() if key != "index"}, "effect": known[item["index"] - 1] if 0 < item["index"] <= len(known) else None}
         for item in found
@@ -497,6 +504,8 @@ def _failure(exc: Exception) -> str:
     reason = getattr(exc, "reason", "")
     if reason == database_data.WRITES:
         return f"That SQL writes. {QUERY} only reads; {EXECUTE} runs a change the user asked for."
+    if reason == database_data.NO_SCHEMA:
+        return "This engine cannot switch schema for a call: write the schema before each name instead."
     statement = getattr(exc, "statement", None)
     detail = getattr(exc, "detail", "")
     return f"Failed ({reason}){f' at statement {statement}' if statement else ''}{f': {detail}' if detail else ''}"
@@ -511,6 +520,10 @@ async def _answer(work: Callable[[], str]) -> dict:
 
 def _scope(args: dict) -> databases.Scope:
     return databases.Scope(str(args.get("connection") or ""), args.get("database") or None)
+
+
+def _sql_scope(args: dict) -> databases.Scope:
+    return _scope(args)._replace(schema=args.get("schema") or None)
 
 
 def _limit(args: dict) -> int:
@@ -540,7 +553,7 @@ def _tested(found: dict) -> str:
 def _export_file(args: dict, project: str) -> str:
     scope = _scope(args)
     if args.get("sql"):
-        path = database_data.export_query(scope, args["sql"], project)
+        path = database_data.export_query(_sql_scope(args), args["sql"], project)
     elif args.get("table"):
         path = database_data.export_table(
             scope, args.get("schema") or None, args["table"], None, False, "", args.get("format") or database_data.CSV, project,
@@ -593,12 +606,12 @@ def make_tools(context: dict) -> list:
     @DB_QUERY
     async def db_query(args):
         offset = _offset(args)
-        return await _answer(lambda: render(database_data.query(_scope(args), args["sql"], False, _limit(args), offset), offset))
+        return await _answer(lambda: render(database_data.query(_sql_scope(args), args["sql"], False, _limit(args), offset), offset))
 
     @DB_EXECUTE
     async def db_execute(args):
         offset = _offset(args)
-        return await _answer(lambda: render(database_data.query(_scope(args), args["sql"], True, _limit(args), offset), offset))
+        return await _answer(lambda: render(database_data.query(_sql_scope(args), args["sql"], True, _limit(args), offset), offset))
 
     @DB_MANAGE
     async def db_manage(args):

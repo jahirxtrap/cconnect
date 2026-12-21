@@ -36,6 +36,7 @@ class DatabaseError(Exception):
 class Scope(NamedTuple):
     connection: str
     database: Optional[str] = None
+    schema: Optional[str] = None
 
 
 def detail_of(exc: Exception) -> str:

@@ -63,6 +63,7 @@ export interface QueryCall {
   connection: string;
   name: string;
   database: string | null;
+  schema: string | null;
   sql: string;
   writes: boolean;
   saved: boolean;
@@ -421,6 +422,7 @@ export const queryOf = (raw: Wire): QueryCall | null => {
         connection: text(call, "connection") ?? "",
         name: text(call, "name") ?? "",
         database: text(call, "database"),
+        schema: text(call, "schema"),
         sql,
         writes: flag(call, "writes"),
         saved: flag(call, "saved"),

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 from mcps.definition import Definition, reply
-from services import adb, attachments, device_tools, devices, emulator_catalog, wda
+from services import adb, attachments, device_tools, devices, emulator_catalog, screen_elements, wda
 from services.devices import hub
 from services.work_claims import DEVICE, claims, in_use, quoted
 from services.iphones import CONTROL, DEVELOPER, TOOLS, UNTRUSTED, NotIphone, iphones
@@ -16,6 +16,7 @@ GROUP_SUMMARY = "See and drive the Android devices, emulators and iPhones of the
 PREFIX = "device_"
 LIST = "device_list"
 SCREENSHOT = "device_screenshot"
+UI = "device_ui"
 LOGCAT = "device_logcat"
 INPUT = "device_input"
 INSTALL = "device_install"
@@ -78,6 +79,7 @@ class InUse(Exception):
 
 
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError, emulator_catalog.CatalogError)
+INDENT = "  "
 
 SERIAL = {"type": "string", "description": f"The device's serial, from {LIST}; left out when exactly one authorized device is connected."}
 
@@ -89,16 +91,34 @@ DEVICE_LIST = Definition(
     "It lists the Android phones, tablets and emulators adb sees from the server and the iPhones plugged into it or"
     " reached by address, each with its serial, name, system version, how it is connected, whether it is ready and"
     " which other chat is working with it, then the devices remembered from before that are not connected, and the"
-    " emulators of the machine's SDK that are not running. Call it first, to know which serial to pass.",
+    " emulators of the machine's SDK that are not running. Call it first, to know which serial to pass. To know"
+    f" what a screen holds and where, read it with {UI}, which costs far less than a {SCREENSHOT}; take a picture"
+    " when how it looks matters.",
     guide=True,
 )
 
 DEVICE_SCREENSHOT = Definition(
     SCREENSHOT,
-    "A picture of a device's screen right now. Use it to see what an app shows, check a layout or find out why"
-    f" something looks wrong; for text, {LOGCAT} or adb shell from your shell cost far less.",
+    "A picture of a device's screen right now. Use it to check a layout or find out why something looks wrong; to"
+    f" know what the screen says and where to touch, {UI} costs far less, and for logs {LOGCAT}.",
     {"type": "object", "properties": {"serial": SERIAL}},
     standalone=True,
+)
+
+DEVICE_UI = Definition(
+    UI,
+    "What a device's screen holds now, one line per element a person sees or can touch: its kind, text, content"
+    " description and id, the point at its centre and its size in pixels of the screen, and its state (clickable,"
+    " checked, focused, disabled…), indented under the element holding it; empty containers are left out. Use it"
+    f" before {INPUT} to know what to touch, and to check what an action did. match keeps only the elements whose"
+    " text, description or id holds it.",
+    {
+        "type": "object",
+        "properties": {
+            "serial": SERIAL,
+            "match": {"type": "string", "description": "A text, description or id the elements must hold, in any case."},
+        },
+    },
 )
 
 DEVICE_LOGCAT = Definition(
@@ -121,13 +141,19 @@ DEVICE_INPUT = Definition(
     "Touch and type on a device as a user would. tap presses a point, swipe drags from one point to another, text"
     " types into the focused field and key presses a key by name: back, home, recents, power, volume_up, volume_down,"
     " enter, tab, delete, escape or any Android KEYCODE name; an iPhone takes home, power (locks or unlocks it),"
-    f" volume_up, volume_down, enter, tab and delete. Take a {SCREENSHOT} first to know where things are: the"
-    " coordinates are pixels of the screen.",
+    f" volume_up, volume_down, enter, tab and delete. A touch goes to target, an element {UI} lists, or to x and y,"
+    " pixels of the screen; when several elements answer to target nothing is touched and the answer lists them."
+    f" ui adds what the screen holds once the action is done, as {UI} reads it.",
     {
         "type": "object",
         "properties": {
             "serial": SERIAL,
             "action": {"type": "string", "enum": INPUT_ACTIONS},
+            "target": {
+                "type": "string",
+                "description": "tap and swipe: instead of x and y, the centre of the element with this text, description or id;"
+                " an exact one first, else one that holds it.",
+            },
             "x": {"type": "integer", "description": "tap and swipe: where the touch starts, from the left."},
             "y": {"type": "integer", "description": "tap and swipe: where the touch starts, from the top."},
             "x2": {"type": "integer", "description": "swipe: where the drag ends, from the left."},
@@ -135,6 +161,7 @@ DEVICE_INPUT = Definition(
             "duration": {"type": "integer", "description": f"swipe: how long the drag takes, in milliseconds; {SWIPE_MILLIS} by default."},
             "text": {"type": "string", "description": "text: what to type, ASCII only."},
             "key": {"type": "string", "description": "key: the key's name."},
+            "ui": {"type": "boolean", "description": f"Also answer with the screen's elements after the action, as {UI} does."},
         },
         "required": ["action"],
     },
@@ -315,6 +342,40 @@ def _keycode(name: str) -> str:
     return code if code.startswith(KEYCODE_PREFIX) else f"{KEYCODE_PREFIX}{code}"
 
 
+def _plain(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _element_line(element: screen_elements.Element, indented: bool) -> str:
+    x, y = element.centre
+    traits = [
+        element.kind or "element",
+        element.text and f'"{_plain(element.text)}"',
+        element.desc and element.desc != element.text and f'desc="{_plain(element.desc)}"',
+        element.id and f"id={element.short_id}",
+        f"at {x},{y}",
+        f"{element.right - element.left}x{element.bottom - element.top}",
+        *element.states,
+    ]
+    return INDENT * element.depth * indented + " ".join(trait for trait in traits if trait)
+
+
+def _ui_text(found: list[screen_elements.Element], match: str = "") -> str:
+    shown = screen_elements.matching(found, match) if match else found
+    if shown:
+        return "\n".join(_element_line(element, not match) for element in shown)
+    if match:
+        return f"Nothing on the screen holds {match!r}."
+    return "The screen shows nothing to read: it may be off or locked, or the app draws without accessibility."
+
+
+def _answering(target: str, found: list[screen_elements.Element]) -> str:
+    if not found:
+        return f"Nothing on the screen answers to {target!r}, so nothing was touched; {UI} lists what is there."
+    lines = "\n".join(_element_line(element, False) for element in found)
+    return f"{len(found)} elements answer to {target!r}, so nothing was touched; touch one by its x and y:\n{lines}"
+
+
 async def _iphone_input(serial: str, args: dict) -> str:
     action = args.get("action")
 
@@ -383,7 +444,7 @@ def make_tools(context: dict) -> list:
     def taken(serial: str) -> None:
         users = claims.take(DEVICE, serial, session())
         if users:
-            raise InUse(in_use(users, "device", f"Look at it with {SCREENSHOT}"))
+            raise InUse(in_use(users, "device", f"Look at it with {UI} or {SCREENSHOT}"))
 
     def located(raw: str) -> Path:
         path = Path(raw).expanduser()
@@ -407,14 +468,30 @@ def make_tools(context: dict) -> list:
         command = f"logcat -d -t {count}" + (f" -e {shlex.quote(pattern)}" if pattern else "")
         return _tail(await adb.shell(_android(args), command))
 
+    async def screen(args: dict) -> list[screen_elements.Element]:
+        serial = _serial(args)
+        return await screen_elements.elements(serial if iphones.owns(serial) else _android(args))
+
+    async def read_screen(args: dict) -> str:
+        return _ui_text(await screen(args), str(args.get("match") or ""))
+
     async def inject(args: dict) -> str:
         serial = _serial(args)
         taken(serial)
+        target = str(args.get("target") or "")
+        if target and args.get("action") in (TAP, SWIPE):
+            found = screen_elements.matching(await screen(args), target)
+            if len(found) != 1:
+                return _answering(target, found)
+            x, y = found[0].centre
+            args = {**args, "x": x, "y": y}
         if iphones.owns(serial):
-            return await _iphone_input(serial, args)
-        command, done = _input_command(args)
-        output = (await adb.shell(_android(args), command)).strip()
-        return f"{done} {output}" if output else done
+            done = await _iphone_input(serial, args)
+        else:
+            command, done = _input_command(args)
+            output = (await adb.shell(_android(args), command)).strip()
+            done = f"{done} {output}" if output else done
+        return f"{done}\n\n{_ui_text(await screen(args))}" if args.get("ui") else done
 
     async def install_app(args: dict) -> str:
         serial = _serial(args)
@@ -517,6 +594,10 @@ def make_tools(context: dict) -> list:
         except FAILURES as exc:
             return reply(_failure(exc), error=True)
 
+    @DEVICE_UI
+    async def device_ui(args):
+        return await _answer(lambda: read_screen(args))
+
     @DEVICE_LOGCAT
     async def device_logcat(args):
         return await _answer(lambda: read_log(args))
@@ -533,4 +614,4 @@ def make_tools(context: dict) -> list:
     async def device_manage(args):
         return await _answer(lambda: manage(args))
 
-    return [device_list, device_screenshot, device_logcat, device_input, device_install, device_manage]
+    return [device_list, device_screenshot, device_ui, device_logcat, device_input, device_install, device_manage]

@@ -19,6 +19,11 @@ export interface SharedEntry {
   expiresAt: number | null;
 }
 
+export interface TempHolder {
+  path: string;
+  expiresAt: number;
+}
+
 export const TEMP_ROLE = "temp";
 
 export type ClashPolicy = "keep" | "replace" | "skip";
@@ -52,6 +57,9 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   role: raw.role ?? "",
   expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : null,
 });
+
+export const parseHolder = (raw: Wire | null | undefined): TempHolder | null =>
+  typeof raw?.path === "string" && typeof raw.expires_at === "number" ? { path: raw.path, expiresAt: raw.expires_at } : null;
 
 export const sharedPrefix = (profile: Profile = backend.active) => `${baseUrlOf(profile)}/shared/`;
 

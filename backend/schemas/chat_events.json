@@ -6082,6 +6082,17 @@
           ],
           "default": null
         },
+        "schema": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "sql": {
           "type": "string"
         },

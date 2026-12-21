@@ -9,6 +9,7 @@ DEVICE_INFO = "/wda/device/info"
 SCREEN = "/wda/screen"
 WINDOW_SIZE = "/window/size"
 SCREENSHOT = "/screenshot"
+SOURCE = "/source"
 LOCK = "/wda/lock"
 UNLOCK = "/wda/unlock"
 LOCKED = "/wda/locked"
@@ -129,6 +130,9 @@ class Wda:
         found = await self._get(WINDOW_SIZE)
         size = found if isinstance(found, dict) else {}
         return float(size.get("width") or 0), float(size.get("height") or 0)
+
+    async def source(self, form: str) -> object:
+        return await self._get(f"{SOURCE}?format={form}")
 
     async def screenshot(self) -> bytes:
         found = await self._get(SCREENSHOT)

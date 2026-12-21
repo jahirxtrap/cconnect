@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import pytest
 
-from core import paths
+from core import db, paths
 from services import temp
 
 
@@ -58,6 +58,23 @@ def test_a_time_is_set_only_on_an_item(shared):
     (shared / "project" / "notes" / "keep.md").write_text("kept")
     with pytest.raises(ValueError):
         temp.set_expiry(shared / "project" / "notes" / "keep.md", temp.now() + timedelta(days=1))
+
+
+def test_a_folder_inside_an_item_goes_with_it(shared, monkeypatch):
+    db.init_db()
+    item = shared / "project" / "temp" / "mockup"
+    (item / "assets").mkdir(parents=True)
+    told = []
+    monkeypatch.setattr(temp, "_followers", [lambda: told.append(True)])
+    first = temp.holder_of(item / "assets")
+    assert first["path"] == "project/temp/mockup" and first["expires_at"] > temp.now().timestamp()
+    due = temp.now().replace(microsecond=0) + timedelta(days=3)
+    temp.set_expiry(item, due)
+    held = {"path": "project/temp/mockup", "expires_at": due.timestamp()}
+    assert temp.holder_of(item) == temp.holder_of(item / "assets") == held
+    assert temp.holder_of(item.parent) is None
+    assert told == [True]
+    temp.forget(item)
 
 
 def test_a_time_already_gone_is_refused(shared):

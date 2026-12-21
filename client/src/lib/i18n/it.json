@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "Cambia quando viene eliminato",
   "EXPIRES_LABEL": "Eliminazione",
   "DELETES_WHEN": "Eliminato {1}",
+  "FOLDER_DELETES_WHEN": "Questa cartella verrà eliminata {1}",
   "EXPIRY_IN": "Tra",
   "EXPIRY_AT": "Data e ora",
   "EXPIRY_AMOUNT": "Altro intervallo",

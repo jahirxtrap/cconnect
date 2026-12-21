@@ -103,7 +103,7 @@
       ? t(CHANGE_KEYS.changed, change.name, shapeOf(change), change.wasType ?? "")
       : t(CHANGE_KEYS[change.change], change.name, shapeOf(change));
 
-  const label = $derived(joined(query.name || query.connection, query.database));
+  const label = $derived(joined(query.name || query.connection, query.database, query.schema));
   const last = $derived(statements?.at(-1) ?? null);
   const failure = $derived(!statements?.length && result?.trim() ? result : null);
   const openable = $derived(query.saved && server()?.id === backend.activeId && panes.offers("databases"));

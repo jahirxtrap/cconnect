@@ -53,6 +53,7 @@ class QueryCall(Shape):
     connection: str
     name: str
     database: Optional[str] = None
+    schema_name: Optional[str] = Field(default=None, alias="schema")
     sql: str
     writes: bool
     saved: bool

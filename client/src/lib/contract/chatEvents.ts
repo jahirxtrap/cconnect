@@ -354,6 +354,7 @@ export interface QueryCall {
   connection: string;
   name: string;
   database?: string | null;
+  schema?: string | null;
   sql: string;
   writes: boolean;
   saved: boolean;

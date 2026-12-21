@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "Alterar quando é excluído",
   "EXPIRES_LABEL": "Exclusão",
   "DELETES_WHEN": "Excluído {1}",
+  "FOLDER_DELETES_WHEN": "Esta pasta será excluída {1}",
   "EXPIRY_IN": "Em",
   "EXPIRY_AT": "Data e hora",
   "EXPIRY_AMOUNT": "Outro prazo",

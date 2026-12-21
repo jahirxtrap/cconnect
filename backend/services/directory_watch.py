@@ -19,6 +19,7 @@ class DirectoryWatchHub:
         self._answers: set[asyncio.Task] = set()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._lock = threading.Lock()
+        self._broadcasting = threading.Lock()
         self._lifecycle = threading.Lock()
         self._halted: Optional[threading.Event] = None
 
@@ -102,7 +103,15 @@ class DirectoryWatchHub:
         while not halted.wait(_POLL_SECONDS):
             self._broadcast()
 
+    def refresh(self):
+        """Builds each viewer's folder again, for a change no file announces."""
+        threading.Thread(target=self._broadcast, name=f"refresh-{self._root.name}", daemon=True).start()
+
     def _broadcast(self):
+        with self._broadcasting:
+            self._send_changes()
+
+    def _send_changes(self):
         loop = self._loop
         if loop is None:
             return

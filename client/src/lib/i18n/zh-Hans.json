@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "更改删除时间",
   "EXPIRES_LABEL": "删除",
   "DELETES_WHEN": "{1}删除",
+  "FOLDER_DELETES_WHEN": "此文件夹将在{1}删除",
   "EXPIRY_IN": "按期限",
   "EXPIRY_AT": "日期和时间",
   "EXPIRY_AMOUNT": "其他期限",

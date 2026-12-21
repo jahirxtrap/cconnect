@@ -1,11 +1,12 @@
 import { keepUnchanged } from "$lib/data/stableList";
 import { backend, type Profile } from "./backend.svelte";
-import { parseEntry, type SharedEntry } from "./sharedApi";
+import { parseEntry, parseHolder, type SharedEntry, type TempHolder } from "./sharedApi";
 import { ReconnectingSocket } from "./socket";
 
 export class SharedWatch {
   entries = $state.raw<SharedEntry[] | null>(null);
   role = $state("");
+  holder = $state.raw<TempHolder | null>(null);
 
   #socket: ReconnectingSocket;
   #path = "";
@@ -33,6 +34,7 @@ export class SharedWatch {
     this.#path = path;
     this.entries = null;
     this.role = "";
+    this.holder = null;
     this.#sendWatch();
   }
 
@@ -49,6 +51,7 @@ export class SharedWatch {
     if ((message.path ?? "") !== this.#path) return;
     const next = ((message.entries as Record<string, unknown>[]) ?? []).map(parseEntry);
     this.role = typeof message.role === "string" ? message.role : "";
+    this.holder = parseHolder(message.temp_item as Record<string, unknown> | null);
     this.entries = keepUnchanged(this.entries, next, (entry) => entry.file);
   }
 }

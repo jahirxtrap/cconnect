@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "削除日時を変更",
   "EXPIRES_LABEL": "削除",
   "DELETES_WHEN": "{1}に削除",
+  "FOLDER_DELETES_WHEN": "このフォルダーは{1}に削除されます",
   "EXPIRY_IN": "期間で指定",
   "EXPIRY_AT": "日時で指定",
   "EXPIRY_AMOUNT": "その他の期間",

@@ -75,6 +75,7 @@ NOT_EDITABLE = "not_editable"
 ROWS_CHANGED = "rows"
 INVALID = "invalid"
 WRITES = "writes"
+NO_SCHEMA = "schema"
 
 KINDS = (
     (types.Boolean, "boolean"),
@@ -235,7 +236,7 @@ def reads(statement: str, dialect: str) -> bool:
     return isinstance(tree, READ_TREES) and tree.find(*WRITE_NODES) is None
 
 
-def _effect_of(tree: Optional[exp.Expression]) -> Optional[dict]:
+def _effect_of(tree: Optional[exp.Expression], schema: Optional[str] = None) -> Optional[dict]:
     action = CHANGES.get(type(tree)) or DEFINITIONS.get(type(tree))
     if action is None:
         return None
@@ -245,13 +246,16 @@ def _effect_of(tree: Optional[exp.Expression]) -> Optional[dict]:
     target = tree.this if isinstance(tree.this, exp.Table) else tree.find(exp.Table)
     if target is None:
         return {"action": action, "object": kind, "schema": None, "name": ""}
-    return {"action": action, "object": kind, "schema": target.db or None, "name": target.name}
+    return {"action": action, "object": kind, "schema": target.db or (schema if kind in SHAPED else None), "name": target.name}
 
 
-def effects(connection_id: str, sql: str) -> list[Optional[dict]]:
+def _effects_in(sql: str, dialect: str, schema: Optional[str]) -> list[Optional[dict]]:
+    return [_effect_of(_parsed(part, dialect), schema) for part in statements(sql, dialect)]
+
+
+def effects(connection_id: str, sql: str, schema: Optional[str] = None) -> list[Optional[dict]]:
     found = databases.find(connection_id)
-    dialect = database_engines.spec_of(found)["sqlglot"] if found else ""
-    return [_effect_of(_parsed(part, dialect)) for part in statements(sql, dialect)]
+    return _effects_in(sql, database_engines.spec_of(found)["sqlglot"] if found else "", schema)
 
 
 def _interrupt(connection: Connection, fired: threading.Event) -> None:
@@ -270,9 +274,24 @@ def _restore(connection: Connection, restoring: list[str]) -> None:
         connection.invalidate()
 
 
+def _enter_schema(connection: Connection, entry: dict, schema: str, autocommit: bool) -> bool:
+    """Looks up names without a schema in this one, and says whether that outlives the transaction."""
+    switch = database_engines.spec_of(entry)["schema"]
+    if switch is None:
+        raise databases.DatabaseError(NO_SCHEMA, entry["name"])
+    if switch.get("silent") and not inspect(connection).has_schema(schema):
+        raise databases.DatabaseError(databases.MISSING, schema)
+    local = None if autocommit else switch.get("transaction")
+    connection.exec_driver_sql((local or switch["session"]).format(schema=connection.dialect.identifier_preparer.format_schema(schema)))
+    return local is None
+
+
 @contextmanager
-def _session(engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECONDS, autocommit: bool = False) -> Iterator[Connection]:
+def _session(
+    engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECONDS, autocommit: bool = False, schema: Optional[str] = None,
+) -> Iterator[Connection]:
     item = database_engines.spec_of(entry)
+    lasting = False
     try:
         opened = engine.connect()
         if autocommit:
@@ -288,6 +307,8 @@ def _session(engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECO
                     connection.exec_driver_sql(statement)
             if item["timeout"]:
                 connection.exec_driver_sql(item["timeout"].format(milliseconds=seconds * MILLIS, seconds=seconds))
+            if schema:
+                lasting = _enter_schema(connection, entry, schema, autocommit)
             timer.start()
             yield connection
             timer.cancel()
@@ -307,20 +328,22 @@ def _session(engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECO
             raise databases.DatabaseError(QUERY_FAILED, databases.detail_of(exc)) from exc
         finally:
             timer.cancel()
-            if not write:
+            if lasting:
+                connection.invalidate()
+            elif not write:
                 _restore(connection, item["read_write"])
 
 
 def _reading(scope: databases.Scope, seconds: int = QUERY_SECONDS):
     engine, entry = databases.engine_for(scope)
-    return _session(engine, entry, False, seconds)
+    return _session(engine, entry, False, seconds, schema=scope.schema)
 
 
 def _writing(scope: databases.Scope, autocommit: bool = False):
     engine, entry = databases.engine_for(scope)
     if entry["read_only"]:
         raise databases.DatabaseError(READ_ONLY)
-    return _session(engine, entry, True, autocommit=autocommit)
+    return _session(engine, entry, True, autocommit=autocommit, schema=scope.schema)
 
 
 def _databases(connection: Connection, item: dict) -> list[str]:
@@ -612,7 +635,7 @@ def query(scope: databases.Scope, sql: str, write: bool, limit: int = MAX_ROWS, 
         for index, part in enumerate(parts, 1):
             tree = None if reading else _parsed(part, dialect)
             mode = _returning(tree, item)
-            effect = _effect_of(tree)
+            effect = _effect_of(tree, scope.schema)
             before = _columns_now(scope, connection, effect, ALTERING)
             try:
                 result = connection.exec_driver_sql(_with_returning(part, mode, limit) if mode else part, execution_options=NO_PARAMETERS)

@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "Cambiar cuándo se borra",
   "EXPIRES_LABEL": "Se borra",
   "DELETES_WHEN": "Se borra {1}",
+  "FOLDER_DELETES_WHEN": "Esta carpeta se borra {1}",
   "EXPIRY_IN": "Dentro de",
   "EXPIRY_AT": "Fecha y hora",
   "EXPIRY_AMOUNT": "Otro plazo",

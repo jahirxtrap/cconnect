@@ -816,6 +816,7 @@
   "CHANGE_EXPIRY": "Изменить время удаления",
   "EXPIRES_LABEL": "Удаление",
   "DELETES_WHEN": "Удалится {1}",
+  "FOLDER_DELETES_WHEN": "Эта папка удалится {1}",
   "EXPIRY_IN": "Через",
   "EXPIRY_AT": "Дата и время",
   "EXPIRY_AMOUNT": "Другой срок",

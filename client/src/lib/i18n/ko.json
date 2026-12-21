@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "삭제 시간 변경",
   "EXPIRES_LABEL": "삭제",
   "DELETES_WHEN": "{1} 삭제",
+  "FOLDER_DELETES_WHEN": "이 폴더는 {1} 삭제됩니다",
   "EXPIRY_IN": "기간 지정",
   "EXPIRY_AT": "날짜와 시간",
   "EXPIRY_AMOUNT": "다른 기간",

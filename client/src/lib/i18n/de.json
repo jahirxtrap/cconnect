@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "Löschzeit ändern",
   "EXPIRES_LABEL": "Wird gelöscht",
   "DELETES_WHEN": "Wird {1} gelöscht",
+  "FOLDER_DELETES_WHEN": "Dieser Ordner wird {1} gelöscht",
   "EXPIRY_IN": "In",
   "EXPIRY_AT": "Datum und Uhrzeit",
   "EXPIRY_AMOUNT": "Andere Dauer",

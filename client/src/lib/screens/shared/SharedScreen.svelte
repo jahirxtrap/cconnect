@@ -10,6 +10,7 @@
   import Folder from "@lucide/svelte/icons/folder";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import FolderClock from "@lucide/svelte/icons/folder-clock";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import PackageOpen from "@lucide/svelte/icons/package-open";
@@ -40,7 +41,14 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
   import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
-  import { archiveFileUrl, sharedApi, TEMP_ROLE, type ClashPolicy, type SharedEntry } from "$lib/services/sharedApi";
+  import {
+    archiveFileUrl,
+    sharedApi,
+    TEMP_ROLE,
+    type ClashPolicy,
+    type SharedEntry,
+    type TempHolder,
+  } from "$lib/services/sharedApi";
   import {
     downloadAllShared,
     openSharedExternally,
@@ -201,7 +209,7 @@
   let uploading = $state<File[] | null>(null);
   let deleting = $state<SharedEntry[] | null>(null);
   let renaming = $state<SharedEntry | null>(null);
-  let expiring = $state<SharedEntry | null>(null);
+  let expiring = $state<TempHolder | null>(null);
   let creatingFolder = $state(false);
   let tempSettings = $state(false);
   let compressing = $state<SharedEntry[] | null>(null);
@@ -233,7 +241,8 @@
   const wide = $derived(!compact && !layout.mobile && width >= WIDE_WIDTH);
   const iconSize = $derived(wide ? MENU_ICON_SIZE : PREFERENCE_ICON_SIZE);
   const inTemp = $derived(archive === null && searchResults === null && watcher.role === TEMP_ROLE);
-  const expiryClock = new Ticker(EXPIRY_TICK_MS, () => inTemp);
+  const holder = $derived(archive === null ? watcher.holder : null);
+  const expiryClock = new Ticker(EXPIRY_TICK_MS, () => inTemp || holder !== null);
 
   const expiryOf = (entry: SharedEntry) =>
     inTemp && entry.expiresAt !== null ? entry.expiresAt * MILLIS_PER_SECOND : null;
@@ -245,9 +254,9 @@
     tempSettings = true;
   };
 
-  const saveExpiry = (entry: SharedEntry, expiresAt: number) => {
+  const saveExpiry = (path: string, expiresAt: number) => {
     expiring = null;
-    void sharedApi.setExpiry(child(entry.file), expiresAt).then(reload);
+    void sharedApi.setExpiry(path, expiresAt).then(reload);
   };
 
   const child = (name: string) => (path ? `${path}/${name}` : name);
@@ -671,7 +680,11 @@
     offer("saveAs", () => saveEntriesAs(items), files);
     offer("share", () => shareEntries(items), files);
     if (archive !== null) return actions;
-    offer("expiry", () => (expiring = one), !!one && expiryOf(one) !== null);
+    offer(
+      "expiry",
+      () => one && (expiring = { path: child(one.file), expiresAt: one.expiresAt ?? 0 }),
+      !!one && expiryOf(one) !== null,
+    );
     offer("rename", () => (renaming = one), !!one);
     offer("move", () => startTransfer("move", items));
     offer("copy", () => startTransfer("copy", items));
@@ -1402,6 +1415,20 @@
         </div>
       {:else}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
+          {#if holder}
+            {@const expires = holder.expiresAt * MILLIS_PER_SECOND}
+            <TooltipWrap label={formatZoned(expires)} class="mb-2 flex shrink-0 self-start">
+              <Pressable
+                onclick={() => (expiring = holder)}
+                class="flex min-w-0 items-center gap-2 rounded-md px-2.5 {narrow
+                  ? 'h-6'
+                  : 'h-7'} text-body-sm text-on-surface-variant"
+              >
+                <FolderClock size={14} class="shrink-0" />
+                <span class="truncate">{t("FOLDER_DELETES_WHEN", formatUntil(expires, expiryClock.now))}</span>
+              </Pressable>
+            </TooltipWrap>
+          {/if}
           <ScrollCard
             bind:scroller={list}
             frame="flex-1 rounded-panel"
@@ -1584,12 +1611,12 @@
   />
 {/if}
 
-{#if expiring && expiring.expiresAt !== null}
-  {@const entry = expiring}
+{#if expiring}
+  {@const { path: target, expiresAt: current } = expiring}
   <ExpiryDialog
-    name={entry.name}
-    expiresAt={entry.expiresAt ?? 0}
-    onConfirm={(expiresAt) => saveExpiry(entry, expiresAt)}
+    name={fileNameOf(target)}
+    expiresAt={current}
+    onConfirm={(expiresAt) => saveExpiry(target, expiresAt)}
     onDismiss={() => (expiring = null)}
   />
 {/if}

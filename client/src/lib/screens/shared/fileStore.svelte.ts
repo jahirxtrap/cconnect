@@ -1,6 +1,6 @@
 import { keepUnchanged } from "$lib/data/stableList";
 import { t } from "$lib/i18n/index.svelte";
-import { downloadUrl, sharedApi, type FileApi, type SharedEntry } from "$lib/services/sharedApi";
+import { downloadUrl, sharedApi, type FileApi, type SharedEntry, type TempHolder } from "$lib/services/sharedApi";
 import { SharedWatch } from "$lib/services/sharedWatch.svelte";
 import { sharedUploads, type UploadTarget } from "$lib/services/uploadApi";
 import type { IconSource } from "$lib/ui/icons";
@@ -8,6 +8,7 @@ import type { IconSource } from "$lib/ui/icons";
 export interface FileWatch {
   readonly entries: SharedEntry[] | null;
   readonly role: string;
+  readonly holder: TempHolder | null;
   connect(): void;
   close(): void;
   watch(path: string): void;
@@ -36,6 +37,7 @@ export interface FileStore {
 export class ListedWatch implements FileWatch {
   entries = $state.raw<SharedEntry[] | null>(null);
   readonly role = "";
+  readonly holder = null;
 
   #list: (path: string) => Promise<SharedEntry[] | null>;
   #path = "";

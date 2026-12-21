@@ -792,6 +792,7 @@
   "CHANGE_EXPIRY": "Modifier la date de suppression",
   "EXPIRES_LABEL": "Suppression",
   "DELETES_WHEN": "Supprimé {1}",
+  "FOLDER_DELETES_WHEN": "Ce dossier sera supprimé {1}",
   "EXPIRY_IN": "Dans",
   "EXPIRY_AT": "Date et heure",
   "EXPIRY_AMOUNT": "Autre délai",

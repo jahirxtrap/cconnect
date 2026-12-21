@@ -6,7 +6,7 @@ import shutil
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from loguru import logger
 from watchfiles import Change, watch
@@ -20,6 +20,8 @@ FOLDER = "temp"
 ROLE = FOLDER
 _DEBOUNCE_MS = 400
 _RETRY = timedelta(minutes=5)
+
+_followers: list[Callable[[], None]] = []
 
 
 def _base() -> Path:
@@ -105,12 +107,15 @@ def enter(item: Path, changed: bool = False) -> None:
     with Session() as session:
         row = session.get(TempItem, key)
         due = now() + lifetime()
+        renewed = row is None or (changed and not row.chosen and row.expires_at < due)
         if row is None:
             session.add(TempItem(path=key, expires_at=due, chosen=False))
-        elif changed and not row.chosen and row.expires_at < due:
+        elif renewed:
             row.expires_at = due
         session.commit()
     schedule()
+    if renewed:
+        _tell()
 
 
 def forget(item: Path) -> None:
@@ -148,6 +153,26 @@ def expiry_of(item: Path) -> Optional[datetime]:
     return row.expires_at if row is not None else None
 
 
+def holder_of(folder: Path) -> Optional[dict]:
+    """The item a folder lies in, by its Shared path, and when it goes with everything inside."""
+    item = item_of(folder)
+    if item is None:
+        return None
+    known = expiry_of(item)
+    due = known.timestamp() if known is not None else track(item.parent).get(item.name)
+    return {"path": _key(item), "expires_at": due} if due is not None else None
+
+
+def follow(told: Callable[[], None]) -> None:
+    """Calls `told` whenever an item's time changes, which no file change announces."""
+    _followers.append(told)
+
+
+def _tell() -> None:
+    for told in _followers:
+        told()
+
+
 def set_expiry(item: Path, when: datetime) -> bool:
     """Sets when an item goes; refuses anything but a temp folder's item and a past time."""
     placed = _place(item)
@@ -164,6 +189,7 @@ def set_expiry(item: Path, when: datetime) -> bool:
             row.expires_at, row.chosen = when, True
         session.commit()
     schedule()
+    _tell()
     return True
 
 
@@ -205,6 +231,8 @@ def expire() -> None:
             gone.append(row.path)
         session.query(TempItem).filter(TempItem.path.in_(gone)).delete(synchronize_session=False)
         session.commit()
+    if due:
+        _tell()
 
 
 def _next() -> Optional[datetime]:
