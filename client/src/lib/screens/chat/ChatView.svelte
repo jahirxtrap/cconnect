@@ -309,6 +309,7 @@
   const running = $derived(chat.backgroundView.length > 0);
   const blocked = $derived(
     chat.switching ||
+      chat.arriving ||
       chat.link === "disconnected" ||
       chat.link === "connecting" ||
       (chat.agent

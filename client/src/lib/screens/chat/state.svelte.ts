@@ -621,6 +621,8 @@ export class ChatState {
   #everConnected = $state(false);
   readonly reconnecting = $derived(this.connection === "connecting" && this.#everConnected);
   switching = $state(false);
+  arriving = $state(false);
+  #arrival = 0;
   #switchStarted = false;
   #settling = $state<HeldView | null>(null);
   #snapshot = $derived(this.#frozen ?? this.#settling);
@@ -3185,6 +3187,8 @@ export class ChatState {
         this.#everConnected = true;
         this.mods.rebind();
         this.#attaching = true;
+        this.#arrival += 1;
+        this.arriving = true;
         this.#arrivingMods = null;
         this.sessionId = event.sessionId ?? this.sessionId;
         this.projectKey = event.project ?? this.projectKey;
@@ -3684,19 +3688,22 @@ export class ChatState {
           void this.#indexLive();
         }
         break;
-      case "attached":
+      case "attached": {
         this.#attaching = false;
         if (this.#arrivingMods) this.mods.applyState(this.#arrivingMods);
         this.#arrivingMods = null;
+        const arrival = this.#arrival;
         void tick()
           .then(() => this.mods.whenDrawn())
           .then(() => {
+            if (arrival === this.#arrival) this.arriving = false;
             this.#thaw();
             this.#settling = null;
             this.transcriptLoading = this.#awaitingHistory();
             if (this.sessionId && !this.agent && this.#transcriptOwner !== this.sessionId) this.#recoverTranscript();
           });
         break;
+      }
       case "interrupted":
         this.#interrupting = false;
         this.#breakStream();
@@ -3781,6 +3788,7 @@ export class ChatState {
         break;
       case "closed":
         this.#attaching = false;
+        this.arriving = false;
         this.#arrivingMods = null;
         this.#thaw();
         this.#settling = null;
