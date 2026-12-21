@@ -91,6 +91,7 @@
   import type { ChatState } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
   import { drawer } from "./drawer.svelte";
+  import { leavingTab } from "./leavingTab.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import { elementLabel } from "$lib/data/pickedElements";
   import type { ReplyMark } from "$lib/data/replyTo";
@@ -310,6 +311,7 @@
   const blocked = $derived(
     chat.switching ||
       chat.arriving ||
+      leavingTab.id === viewKey ||
       chat.link === "disconnected" ||
       chat.link === "connecting" ||
       (chat.agent

@@ -3,7 +3,7 @@
   import Square from "@lucide/svelte/icons/square";
   import X from "@lucide/svelte/icons/x";
   import { Dialog } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
@@ -15,6 +15,7 @@
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import { leavingTab } from "./leavingTab.svelte";
   import { TAB_CLOSE_CLASS, TAB_GRID_CLOSE_ICON_SIZE, TAB_PILL_CLASS } from "./paneChrome";
   import type { StripTab } from "./TabStrip.svelte";
 
@@ -50,13 +51,25 @@
     open = false;
   };
 
+  const leaveThen = (work: () => void) => {
+    leavingTab.id = activeId;
+    closeThen(() => {
+      work();
+      leavingTab.id = null;
+    });
+  };
+
+  onDestroy(() => {
+    if (onceClosed) leavingTab.id = null;
+  });
+
   const runOnceClosed = () => {
     const work = onceClosed;
     onceClosed = null;
     if (work) afterPaint(work);
   };
 
-  const pick = (id: string) => closeThen(() => onSelect(id));
+  const pick = (id: string) => (id === activeId ? closeThen : leaveThen)(() => onSelect(id));
 
   const centerDrag = new ReorderDrag(() => center, (id, to) => onMove(id, to), pick);
   const rightDrag = new ReorderDrag(() => right, (id, to) => onMove(id, to), pick);
@@ -69,7 +82,7 @@
   );
 
   const closeTab = (id: string) => {
-    if (id === activeId) closeThen(() => onClose(id));
+    if (id === activeId) leaveThen(() => onClose(id));
     else onClose(id);
   };
 </script>
