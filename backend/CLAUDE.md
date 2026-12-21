@@ -3,10 +3,8 @@
 FastAPI server between the CConnect apps and Claude Code, ACP agents and the machine, on the
 user's PC, VPS or phone. It drives the CLI through `claude-agent-sdk` on the **subscription**:
 `core/sdk.ensure_subscription_auth()` drops `ANTHROPIC_API_KEY`, which would otherwise win and bill
-API credits. With `sdk_auto_update` the SDK upgrades itself once the server is up, after the first
-read of the CLI's info (`cli_info.refresh`), so a bundled CLI is never replaced while it runs; the new
-version loads at the next start, and stopping waits for the install to end (`update_settled`).
-Neither holds the port: a request that needs the CLI's info waits on that same first read.
+API credits. With `sdk_auto_update` the SDK upgrades itself once the server is up; the new version
+loads at the next start.
 
 ```
 [app] ──WS  /api/chat/ws──> chat router ──> live_sessions ──> claude_runtime ──> SDK query()
@@ -17,9 +15,7 @@ Neither holds the port: a request that needs the CLI's info waits on that same f
 
 ## Layout
 
-- `core/app.py` — the app (`core.app:app`): router auto-discovery, compression, catch-all 404.
-  `middleware/compression` answers in zstd, or in gzip to a client that does not take zstd, by
-  `Accept-Encoding`; it builds on Starlette's `IdentityResponder`, so ranges, media and streams behave alike.
+- `core/app.py` — the app (`core.app:app`): router auto-discovery, compression (zstd or gzip), catch-all 404.
 - `core/cli.py` — the `cconnect` command and the supervisor that runs uvicorn as a child.
   `run.py` is the checkout's entry. Always **one worker**: every registry lives in memory. With
   `CCONNECT_LIFELINE=1` the server stops when its stdin pipe closes, so it never outlives the
@@ -27,19 +23,14 @@ Neither holds the port: a request that needs the CLI's info waits on that same f
   The runtime record names the supervisor (`SUPERVISOR`). `--detach` over a running server stops
   it with the stop flag and waits for that supervisor to exit, whose `atexit` drops the funnel,
   before exposing again; it reports success once the recorded server itself listens on the port.
-  The supervisor stays light: it imports none of the server's modules, and `doctor`, `clients`,
-  `update` and the update step run in a process of their own (`python -m core.cli_tools`). Restart
-  and stop reach it through `core/supervisor_door.py`: `knock(flag)` leaves the flag and wakes it
-  over a local connection whose address and key live in `state/.supervisor`, so nothing polls.
-  `/system/restart` and `/system/stop` knock before they exit, since in a checkout on Linux and
-  macOS uvicorn's reloader outlives its worker.
+  The supervisor imports none of the server's modules: what needs them runs in a process of its own
+  (`python -m core.cli_tools`). Restart and stop reach it through `core/supervisor_door.py`, never
+  by polling.
   On Windows the supervisor updates the install itself and starts the server again where it runs
   (terminal, `--detach` or the desktop app): the route and `cconnect update` leave `UPGRADE_FLAG`
-  with its pid and restart the server, and the supervisor runs `repo.upgrade_in_place` in a
-  `core.cli_tools` process. That is
-  `uv tool upgrade`, which follows the receipt and so never rebuilds an environment in use (a
-  `--with` set that differs from the receipt does, and fails), then puts back the database drivers
-  it pruned; its only failure is copying the launcher in use, which needs no update. The desktop
+  with its pid and restart the server, and the supervisor runs `repo.upgrade_in_place`:
+  `uv tool upgrade`, which follows the receipt and so never rebuilds an environment in use, then puts
+  back the database drivers it pruned. The desktop
   app updates its own server by stopping it and running the command `cconnect update --plan`
   prints, with `--force` so uv never removes an environment whose launcher it could not delete.
   A lifeline server cancels its watcher's pipe read
@@ -67,19 +58,11 @@ Neither holds the port: a request that needs the CLI's info waits on that same f
 - `services/accounts` / `cli_login` — an account is only its credentials: the CLI runs on the
   primary config with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the account folder. Sign-in and the
   models, plan and fast mode CConnect offers use `identity_env` (the account folder as the whole
-  config). Every CLI a Claude account starts is told the id that lineup resolves its choice to
-  (`claude_runtime._cli_model`, `cli_info.exact_model`), since the primary config resolves an alias
-  as whichever account wrote it last; in plan mode the alias goes as chosen, as the CLI may plan with
-  another model. Account sign-in goes through the CLI's control requests (`claude_authenticate`), never
+  config). Account sign-in goes through the CLI's control requests (`claude_authenticate`), never
   a pseudo-terminal. `login_expiry` caches per `.credentials.json`.
-- `services/mcp_remote` — a remote MCP server's sign-in is CConnect's, one for every account: the
-  client it registered and the tokens live in `mcp_sign_ins`, and one `OAuthClientProvider` per URL
-  refreshes them for every CLI. The SDK loads stored tokens without their expiry, so the store keeps
-  the epoch second and hands back `expires_in` rounded down. A sign-in runs on its own provider
-  that sees no tokens, so cancelling or failing keeps the held one; it comes back to
-  `/api/mcp/sign-in/callback` (a browser on the server's machine) or as a pasted URL, matched by
-  `state`. A server answering 401 later clears the sign-in. `claude_assets.remote_mcp` is the one
-  reading of a remote server's kind, URL and headers.
+- `services/mcp_remote` — a remote MCP server's sign-in is CConnect's, one for every account, kept in
+  `mcp_sign_ins`. `claude_assets.remote_mcp` is the one reading of a remote server's kind, URL and
+  headers.
 - `services/plugin_secrets` — the CLI keeps a plugin's sensitive options in the secure storage,
   so each account would hold its own. `reconcile` (before a chat's CLI starts) gives every account
   what another holds, through each account's `claude plugin configure`; a fingerprint per storage
@@ -89,23 +72,11 @@ Neither holds the port: a request that needs the CLI's info waits on that same f
   cannot read. Account logins stay per account; claude.ai connectors too.
 - Every conversation CLI gets its environment from `claude_runtime._cli_env`; a provider model
   without a known window gets `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`.
-- A provider account's starting context is one of `providers.CONTEXT_SCOPES`, which decides what
-  its CLI loads: the preset prompt, project files and memory, MCP servers (`servers`), CConnect's
-  own tools (`cconnect`, with their guides), the built-in tools (`tools`), tool search and which
-  tools are denied. Reduced keeps the file tools and Bash, every MCP server deferred and CConnect's
-  tools without their guides, all deferred but `share_files` and `history` (`_LEAN_TOOLS`).
-  Standard and Reduced deny `ORCHESTRATION_TOOLS`, which only Complete keeps.
-- `services/provider_media` lists the models of a provider account that make images, videos and
-  audio, each kind from the first listing that declares any, with the options each one lists, and
-  makes them: images through `images` or `images/generations`, videos only through the standard
-  asynchronous `videos` API (submit, poll the job on the same server, download its `content`),
-  speech and music through `audio/speech`. A video or speech catalog (`videos/models`,
-  `audio/speech/models`) declares each model's parameters; CConnect offers only the ones it knows
-  how to choose (`_CHOICES`), so nothing else reaches the provider. The cost shown is the one the
-  provider reports (`usage.cost`); list prices are read only for images, the one shape they share.
-  `services/media_chats` runs a media chat's turn: the choice goes in the transcript as a
-  `cconnect-media-chat` entry, what it made as a `cconnectMedia` row, and the files land in the
-  project's `generations/images`, `videos` or `audio`.
+- A provider account's starting context (`providers.CONTEXT_SCOPES`) decides what its CLI loads:
+  prompt, project files, memory, MCP servers and tools.
+- `services/provider_media` lists and runs the image, video and audio models of a provider account,
+  through the standard endpoints only. `services/media_chats` runs a media chat's turn and writes it
+  in the transcript (`cconnect-media-chat`, `cconnectMedia`).
 - `mcps/` — the in-process MCP server Claude sees as `cconnect`.
 
 ## Auth
@@ -113,9 +84,9 @@ Neither holds the port: a request that needs the CLI's info waits on that same f
 - `PUBLIC_ACCESS_TOKEN` applies only with `CCONNECT_AUTH_ACTIVE=1`. `PublicAuthMiddleware` gates
   every `/api/*` except `/api/health` and the loopback routes that carry their own token
   (`/api/agents/browse`, `/api/mcp/agent/<token>`, `/api/mcp/lazy/<token>`, `/api/pages/<id>/…`,
-  since an iframe cannot send headers, and `/api/terminal/hook/<token>`), plus
-  `/api/mcp/sign-in/callback`, which only completes a sign-in already waiting for its `state`. WS
-  handshakes check it in `accept_authorized` before accepting.
+  since an iframe cannot send headers, and `/api/terminal/hook/<token>`) and
+  `/api/mcp/sign-in/callback`, matched by its `state`. WS handshakes check it in `accept_authorized`
+  before accepting.
 - A terminal chat's hook routes take what changes the chat (account, YOLO, the toolbar it reports,
   the quick chat) only from the CLI's own connection (`Terminal.owns_connection`), never from a
   process it started, which inherits the token.
@@ -149,32 +120,15 @@ events to replay the tail is cut at `turn_start` so a turn never arrives twice. 
 stream to disk, so `PUT` is outside `MAX_BODY_SIZE`.
 
 Each project's `temp` folder (`services/temp`) deletes its items when their time comes; a folder
-inside it is one item, deleted whole, so nothing inside has a time of its own. The `/shared/ws`
-snapshot carries `temp_item`, the item a listed folder lies in, and a time that changes with no
-file changing (`set_expiry`, a renewal, a sweep) reaches the viewers through `temp.follow` and
-`DirectoryWatchHub.refresh`.
+inside it is one item, deleted whole.
 
-`/remote-file` (`services/remote_files`, capability `remote_files`) reads a file on the web for a
-web page that may not read it itself (CORS). Every hop, redirects included, is fetched from an
-address its name resolves to only if all of them are public (`is_global`), pinned with `Host` and
-`sni_hostname`; anything else answers a 307 to the URL, so the browser fetches it from its own
-network and the server never reaches its own machine, LAN or tailnet. The answer is served as an
-attachment under `Content-Security-Policy: sandbox`.
+`/remote-file` (`services/remote_files`) reads a web file for a page that CORS stops. It fetches
+only from public addresses (`is_global`), redirects included, and answers anything else with a 307,
+so the server never reaches its own machine, LAN or tailnet.
 
-The browser never saves a file on the server: Chromium's downloads are denied
-(`Browser.setDownloadBehavior`), loaded again with the page's cookies
-(`Network.loadNetworkResource`) and streamed once through `/browser/download/<token>`, announced
-only to the socket that last drove the page (`drove`), so two viewers never both download.
-A `blob:` is read in the frame that made it (`page_blobs.js` keeps its `Blob`, else a fetch in an
-isolated world) through `IO.resolveBlob`: each frame's main context is tracked (`_contexts`), and
-cross-site frames, which run in their own target, are auto-attached and get the same script
-(`_attach_frame`; `Page.enable` first, or the script never runs). A `data:` is decoded. A POST
-navigation is never asked for again: `Fetch` pauses every document response, and one that is a
-file (`_saved_as_file`) is taken as a stream and failed once read, so the page stays. The pauses
-and the frames waiting to start have their own queue (`_Cdp.waiting`), since an ordered handler
-waiting on that page would never answer them. A token
-nobody claims within a minute is released. `/browser/fetch` streams a link or image the same
-way. Both answer under `CONTAINED_HEADERS`.
+The browser never saves a file on the server: its downloads are streamed once through
+`/browser/download/<token>` to the socket that last drove the page. A POST navigation is never
+asked for again.
 
 A plugin's icon (`icon` in its `plugin.json`, inside the plugin) and an MCP server's (`icons` in
 the `serverInfo` its stored catalog holds, else its plugin's) reach the apps only through
@@ -195,11 +149,7 @@ also serializes the other plugin and marketplace actions, which write the same f
 runs with `--json`, and one the CLI reports as `up_to_date` reloads no chat. Each plugin's
 state (`queued`, `updating`, `failed` with the CLI's message) travels in `/claude/plugins` and as
 `plugin_updates` on the list socket, with `finished` naming the ones just done and whether a reload
-was held. Update all (`/claude/plugins/update-all`, and `extension_manage` updating plugins without names,
-which waits for the batch) queues every installed plugin but the local ones as one batch, since
-`claude plugin update` refreshes its own marketplace first: the chats reload once, when the batch
-ends and only if one changed, and one `finished` names them all with `ok` and `changed`. The
-marketplaces' Update all (`/claude/marketplaces/update-all`) refreshes every catalog in one command.
+was held. Update all is one batch: the chats reload once, when it ends and only if a plugin changed.
 
 ## Chat socket (`/api/chat/ws`)
 
@@ -220,15 +170,10 @@ marketplaces' Update all (`/claude/marketplaces/update-all`) refreshes every cat
   like shared files, always arrive whole whatever `show_tool_use` says.
 - The CLI runs the calls of one message in turns. The `PreToolUse` hook fires when a call's turn
   comes: a `tool_use` / `agent` still behind another carries `waiting`, and `tool_started` ends the
-  wait. Its `ms` runs from that start, or from the moment the person allows the call, to its result
-  (`tool_calls.finish`), as `sessions._tool_durations` derives it from the transcript's timestamps.
-  No `PostToolUse` hook is registered for it: one delays every call.
-- A Code Mode script runs detached: `REPL` answers `(dispatched #N)` and its calls reach the SDK only
-  when it ends, without the `ranByToolUseId` the transcript gives them. `_Programs` opens each
-  script as `program-<REPL id>` (the same id on resume) when the transcript writes the call, keeps it
-  running until that eval's `repl-eval` (`settled`, `late`, `lost`) and holds its calls until the
-  transcript names their script (`sessions.scripts_written`). A step it waits on (`task_started` with
-  `is_backgrounded: false`) is no background task unless it moves there or outlives the turn.
+  wait. Its `ms` runs from that start to its result. Never register a `PostToolUse` hook for it: one
+  delays every call.
+- A Code Mode script runs detached and its calls reach the SDK only when it ends: `_Programs` keeps
+  it running until its `repl-eval` and takes from the transcript which calls are its own.
 - An `api_error` takes its `severity` and its `resume` (`continue` or `retry`) from the CLI's error
   category, in `services/api_errors` alone, live and on resume. The app offers that action, and
   Continue after `interrupted`, only on the last row of an idle chat.
@@ -280,29 +225,20 @@ written twice, so `LiveSession.shown_notices` keeps what the tail already sent a
 `_flush_users` skips it; a byte offset is not enough. `_flush_users` also runs when the CLI writes
 the transcript, so a message shows the moment the CLI takes it.
 
-Each queued message goes out with `requeue_if_interrupted_within_ms`: a Stop that crosses with the
-turn taking it in makes the CLI put it back in its queue under the same uuid, so Stop
-never swallows a message the model has not started answering. The CLI's `started` for a queued
-message sends `taken` (its bubble, before the transcript holds the row) and drops it from the queue
-snapshot; a second `queued` for it is a put-back and sends `requeued`, which takes the bubble away.
+Stop never swallows a message the model has not started answering: the CLI puts it back in its queue
+(`requeue_if_interrupted_within_ms`). `taken` shows a queued message's bubble and `requeued` takes it
+away.
 
-With `quick_reply` on, queued messages carry `quick_reply: true` and the CLI's `system/quick_reply`
-is kept on the queue item (`LiveSession.quick_replies`). The CLI gives none while a mod screens
-prompts (`prompts_screened_v1` in `system/init`) or on a provider account (it declares the same
-capabilities there, so the account decides), and then messages stay in the queue's chips.
+With `quick_reply` on, the CLI's answer to a queued message is kept on its queue item. The CLI gives
+none while a mod screens prompts or on a provider account.
 
 The turn's own prompt is handed over with a `uuid` like the drained ones, and the CLI replays it
-(`replay-user-messages`) before that prompt's `result`, slash commands included. A `result`
-that arrives before the replay belongs to a turn the CLI ran first on its own (a new CLI's
-"didn't finish before the previous session ended" notice), so the turn goes on; ending there
-left the prompt to arrive as a `tail` and the sender saw it twice.
+(`replay-user-messages`) before that prompt's `result`, slash commands included. A `result` that
+arrives before the replay belongs to a turn the CLI ran first on its own, so the turn goes on.
 
 A `!` command is a prompt holding only `<bash-input>…</bash-input>` (`shell_commands.pending_command`),
-refused at the socket without the key. It goes through the same queue and runs when its turn
-starts (`LiveSession.run_shell`, events `shell_output` / `shell_exit`), and the CLI gets the
-composed prompt. `drain` never hands one over mid-turn: it puts it back at the head and lets the
-turn end once the CLI is settled, so what follows keeps its order. The shell folder a `cd` leaves
-lives in the `LiveSession`.
+refused at the socket without the key. It goes through the same queue and runs when its turn starts
+(`LiveSession.run_shell`), never mid-turn.
 
 ## Persistent sessions and mods
 
@@ -348,9 +284,8 @@ lives in the `LiveSession`.
 
 Each stdio MCP server of user, local or plugin scope reaches a chat's CLI as
 `{"type": "http", "url": ".../api/mcp/lazy/<token>"}` under its own name, and so does a remote one
-CConnect holds a sign-in for (`mcp_remote.held_urls`), reached with that sign-in, so the CLI of any
-account needs none. Project servers, the disabled ones, remote ones without CConnect's sign-in and
-any config with an unresolved `${…}` stay with the CLI. A plugin's
+CConnect holds a sign-in for. Project servers, the disabled ones, the other remote ones and any
+config with an unresolved `${…}` stay with the CLI. A plugin's
 `${user_config.*}` is filled the way the CLI fills it (`claude_assets.option_values`): its
 `pluginConfigs` options in `settings.json`, its `pluginSecrets` in the secure storage's
 `.credentials.json` (on macOS they live in the keychain, so those servers stay with the CLI), the
@@ -373,13 +308,8 @@ manifest's default, and an empty string for an optional field.
   `get_capabilities`. `stdio_client` needs the whole environment passed.
 - A persistent CLI's servers close with it, a one-shot's at the end of the turn, and
   `release_idle` stops unused ones when memory runs short.
-- A CLI that reads no user settings (the Reduced scope) is also handed the other servers of user,
-  local or plugin scope by their config, a plugin's `${CLAUDE_PLUGIN_ROOT}` and `${user_config.*}`
-  already filled. Every server a CLI gets goes in a private file under `state/mcp-configs`, passed
-  with `--mcp-config` and deleted with the CLI, never in its arguments, which every user can
-  read. When those servers change (a plugin turned on or off, a remote sign-in held or dropped),
-  `LazyServers.outdated` marks the persistent CLI to restart on its next turn. A sign-in's
-  `/login/wait` reads the server's catalog (`mcp_lazy.prepare`), so the restart serves it.
+- A CLI's servers go in a private file (`state/mcp-configs`, `--mcp-config`), never in its arguments,
+  which every user can read. A CLI that reads no user settings is handed all of them there.
 
 ## Database (`data/config/cconnect.db`)
 
@@ -420,9 +350,8 @@ a visibility setting. `LiveSession.turn_start` is a place in the transcript, not
   rest are **deferred behind tool search**. `eager` loads a tool up front (`_meta`
   `anthropic/alwaysLoad`, through mcp 2's handler API). `guide` puts the first paragraph of the
   description in the system prompt (`TOOLS.md`), which is what makes Claude reach for it.
-- Every tool can be turned off in Settings → Tools (`mcp_disabled`) except one marked
-  `configurable=False`: the `guide` tool only explains formats of features that have their own
-  switch and shows up with them, so it is never listed and `mcp_disabled` ignores it.
+- Every tool can be turned off in Settings → Tools (`mcp_disabled`) unless it is marked
+  `configurable=False`.
 - `ask_component` lives in `mcps/components.py`: every value is a string, an
   `id` means the element carries a value, labels travel as keys, `show_if` also drops the value,
   validation is client-side. `mcps/media.py` is the one table of what renders inline.
@@ -452,11 +381,8 @@ Connections are `file`, `server` or `url` (`custom`, which borrows its backend's
   failing closed: only SELECT, set operations, DESCRIBE, SHOW, EXPLAIN of a read and a PRAGMA
   without `=` read; anything else writes and takes the key. A read runs in a transaction that is
   rolled back, after the engine's read-only preludes.
-- A `schema` in the scope (`db_query`, `db_execute`, the console, a query export) looks names
-  without one up there and only for that call, through the engine's `schema` in `engines.json`:
-  `transaction` (PostgreSQL's `SET LOCAL`) inside a transaction, else `session`, after which the
-  connection is invalidated so the pool never hands the schema on; `silent` engines check it exists
-  first. An engine without `schema` refuses with `NO_SCHEMA`.
+- A `schema` in the scope holds for that call only, through the engine's `schema` in `engines.json`:
+  the pool never hands it on. An engine without one refuses with `NO_SCHEMA`.
 - Each statement answers on its own (`results`, with `kind` and `effect`). Writes return the rows
   touched where `returning` allows (`clause` or `cte`). A CREATE or ALTER is reflected on its own
   connection right after it runs; an ALTER also carries `changes`. A statement no transaction
@@ -513,25 +439,16 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 - Every route and tool takes the key (`devices` in `KEYED_CAPABILITIES`); the panel's socket and
   each screen socket read it from their opening message. A turn with the capability also gets the
   folder of that adb first on its CLI's PATH (`claude_runtime._adb_env`), so Bash runs the same
-  adb the panel uses, and `ADB_SERVER_SOCKET` aimed at a door of its own (`services/adb_relay`,
-  opened and closed with that CLI). The door reads the device each connection names (by serial,
-  `host-serial:` or the transport id adb's server answers) and claims it for the chat, with the
-  same refusal the device tools give, then relays the bytes to adb's server. An APK to install is an absolute path on the machine (the panel's picker,
-  the tool) or a path inside Shared or a project.
+  adb the panel uses, through a relay that claims the device for the chat as the device tools do
+  (`services/adb_relay`). An APK to install is an absolute path on the machine or a path inside
+  Shared or a project.
 
 - `services/emulator_catalog` creates emulators from Google's repository or from an image file, in
   the SDK's own layout so Android Studio recognizes them, and writes only inside the SDK folder.
-- An Android device's shared storage (`/sdcard`) is `services/device_storage`, behind the key on
-  `/devices/{serial}/storage…`: adb's sync protocol for listing, reading and writing (`LIS2`, `STA2`,
-  `RECV`, `SEND` on the socket, streamed with no copy on the server), `exec:` for the rest and `dd`
-  for a byte range. Moves and copies follow `services/file_tree`, the one rule Shared also follows
-  (folders merge, files clash, `keep` numbers the copy). Save to Shared answers one line per percent
-  (`lines_response`) and lands through `shared.arriving`, a hidden `.part` like any upload, so a
-  cancelled request leaves nothing.
-- `services/screen_elements` reads what a screen holds: `uiautomator dump /dev/tty` through
-  `exec-out` on Android (no file left, it waits for the screen to settle), WDA's `/source` on an
-  iPhone, both in pixels of the screenshot. `device_ui` prints it one element per line and
-  `device_input`'s `target` touches an element's centre, refusing when several answer.
+- An Android device's files (`services/device_storage`) are streamed over adb with no copy on the
+  server. Moves and copies follow `services/file_tree`, the one rule Shared also follows.
+- `services/screen_elements` reads what a screen holds, in pixels of its screenshot, for `device_ui`
+  and `device_input`'s `target`.
 
 ## Connections
 
@@ -540,9 +457,8 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 `tailscale` CLI, and the open tunnels.
 
 - `services/ssh` connects with asyncssh, pins the host's key the first time and answers `host_key`
-  when it changes. A host's system comes from its banner when it names Windows, else from a POSIX
-  probe; a probe that closes the connection is not run again on that host until it is saved again or
-  the server restarts. A host that goes through a VPN dials that VPN's loopback SOCKS5 proxy.
+  when it changes. A host's system comes from its banner, else from a POSIX probe. A host
+  that goes through a VPN dials that VPN's loopback SOCKS5 proxy.
 - A VPN is a wireproxy process, pinned by SHA-256 in `core/connections/tools.json`: the system's
   routes never change, and the system's own VPNs are only read.
 - Claude reaches only what the person allows: `mcps/connections._guarded` refuses a host that

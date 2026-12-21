@@ -82,11 +82,8 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - Which blocks are open is a `BlockExpansion` owned by the chat state (or the quick chat), never a
   prop the list writes into. A head opens and closes through `toggleBlock(id, expansion)`, and
   anything that grows goes through `grow`, which keeps the end pinned when it was there.
-- `MessageList` mounts all its rows in the frame that shows the chat, never a few at a time nor
-  after a first paint: the previous chat stays on screen until the next one is ready, with no
-  empty frame between them, and the scrollbar never shrinks while rows arrive.
-- A chat's refresh before its socket opens reuses the capabilities and settings `serverSettings`
-  remembers for that server and account (`knownFor`); `ready` fetches them fresh, both at once.
+- `MessageList` mounts all its rows in the frame that shows the chat, never a few at a time; the
+  previous chat stays on screen until then.
 - History pages in on scroll but never across a compaction: past it only **Earlier messages**
   loads (`loadEarlier`), and those messages carry `beforeCompaction`, which drops Fork.
 - `#transcriptOwner` names the session whose transcript `messages` holds. A chat whose history
@@ -98,9 +95,8 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
   other devices send. A long press on Send (`contextmenu`) lists the same history, and the `!`
   menu (`shellHistory`) takes its commands from it. Send is `aria-disabled`, never `disabled`: a
   disabled button gets no `contextmenu`.
-- A `!` command is sent with `chat.send` as a bare `<bash-input>` (`shellInput`). A user row
-  without `<bash-stdout>` is still running (`shellRunOf` gives `code: null`); `shell_output` fills
-  that row's `shell` and `shell_exit` swaps in the prompt the CLI got.
+- A `!` command is sent with `chat.send` as a bare `<bash-input>` (`shellInput`); its row without
+  `<bash-stdout>` is still running.
 
 ## Windows (`platform/appWindow.ts`)
 
@@ -139,8 +135,6 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   run succeeds.
 - Tree rows hand a `TreeMenuTarget` to `DatabasesView.treeMenu`. **Query in console** quotes with
   `sqlIdentifier` and the engine's `quote`; every export ends in `deliverExport`.
-- A console carries a schema when it opens from a query that named one: its draft is kept per schema
-  and every run sends it.
 - `db_query` / `db_execute` rows draw with `QueryBlock` under the `ToolUse` mod site, in the
   `action` tone (Claude Code's own work stays `process`), each part held to `CAPPED_HEIGHT`. Its
   chips and **Open SQL console** need a saved connection (`query.saved`).
@@ -158,11 +152,8 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   `/devices/<serial>/screen` through `services/deviceScreenSocket.ts`; touches go out in the
   video's pixels, so the canvas scales them from its own box. The keys row is `ui/SoftKeys` with
   `deviceKeys.ts`, the same component the terminal uses.
-- **Files**, in an Android device's menu, is `DeviceFiles`: `screens/shared/SharedScreen` with a
-  `FileStore` (`fileStore.svelte.ts`) whose `ListedWatch` lists each folder once and again only on
-  Refresh or after an action of its own. `store.shared` turns off what only Shared has (archives,
-  temp, links, Mention, Compress, dragging to the chat). Save to Shared and Attach go through
-  Transfers one file at a time, with the server's progress, and the finished row opens the copy.
+- An Android device's files are `SharedScreen` with another `FileStore` (`fileStore.svelte.ts`):
+  `store.shared` turns off only what a device cannot do.
 - The pair dialog's QR is `ui/QrCode` with the `WIFI:T:ADB;…` text the server makes. A pairing
   (QR or code) moves the dialog to the Address tab with the phone's IP, since adb only connects
   by itself where mDNS works; the dialog closes once a device with that address is listed.
@@ -186,8 +177,7 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 - Every `Text` is `min-w-0`, as Yoga lays out an Ink row.
 - The band asks for fewer columns instead of wrapping; `needs` stops it oscillating.
 - A site's padding is derived, not measured in an effect.
-- `ModInline` sets the grid's CSS variables only while a mod draws there: on every row they
-  restyled the chat right after it mounted and forced a second layout.
+- `ModInline` sets the grid's CSS variables only while a mod draws there.
 - One render in flight per site; a change while pending redraws when the reply lands.
 - `ready` calls `rebind()`, not `reset()`. The snapshot that arrives while attaching applies at
   `attached`, and the conversation publishes once its renders are answered (`whenDrawn`).
@@ -248,20 +238,9 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   page hides while something covers it.
 - **Server** (`services/browserSocket.ts`): the backend's Chromium, running only while `watch`ed.
 - Home is a blank page on both sides (`blankPage(url)`, the server's `home` message).
-- A right click or a long press on a link or image opens the app's menu on both sides
-  (`browserHold.ts`, `ui/FileActionsPopup`: a menu at the pointer, a dialog on touch); the page
-  reports it through `backend/core/scripts/page_hold.js`. Save, Save as and the downloads a page
-  starts all go to Transfers, named by `downloadName` (`data/paths.ts`): this device fetches them
-  with the page's cookies (`browser_download` in `browser.rs`, the download bridge on Android),
-  the server streams them from its Chromium (`/browser/download/<token>`, `/browser/fetch`).
-- `backend/core/scripts/page_blobs.js` keeps each `Blob` a page turns into a URL until 30 s after
-  it is revoked, so a `blob:` download is read without `fetch`, which the page's CSP may block:
-  Android hands it over the `cconnectBlob` message channel (`browser_blob`, `Downloads.receive`).
-  The frame that holds it offers it on that channel when its link is clicked (`page.js`), checked
-  against the blob's origin, so a blob from an iframe comes from its own frame.
-  A `data:` URL is decoded in the app (`dataUrlBlob`), never fetched: the app's CSP refuses it. A
-  POST that answers with a file (`posted` from `page.js`) is left to the desktop engine, and on
-  Android it shows as failed instead of being asked for again.
+- Every download a page starts, and Save on a link or image, goes to Transfers with the page's
+  cookies. A POST is never asked for again, and a `data:` URL is decoded in the app, never fetched:
+  its CSP refuses it.
 - The ad blocker (`shield.rs`) answers per request on Windows and Android and compiles to
   content-blocking rules on macOS and Linux; local and tailnet hosts are never blocked. A proxy
   change needs `browser_restart` (WebView2 takes it only at launch).
@@ -270,11 +249,7 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 
 - `fetchFile` is the one way to read a served file (`sharedProfileOf`, `fileHeaders`,
   `cache: "no-cache"`). `fileHeaders` gives credentials only to a URL its environment serves
-  (`servedBy`); `sharedProfileOf` falls back to the active environment for any URL.
-- A web URL no environment serves goes through `serveFile` without credentials or version: the
-  apps open it with `media_open` (no CORS in Rust), the web through the active server's
-  `/remote-file` (capability `remote_files`, awaited with `settledCapabilitiesFor`); `blob:` and
-  `data:` stay as they are.
+  (`servedBy`); any other web URL goes through `serveFile` without them.
 - Video, audio, large images and PDFs go through `serveFile`: in the apps a loopback server
   (`media.rs`) forwards range requests, one port per file because Chromium allows six connections
   per origin, and one upstream connection per request so a request nobody reads never holds back
@@ -295,9 +270,7 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   previous screen past entries some other frame left.
 - A file linked before it exists waits on its shared folder (`services/sharedArrival.svelte.ts`).
   A loaded image follows its file (`followSharedFile`) and swaps in off screen.
-- Media blocks share `.media-frame` and their sizes (`ui/mediaFrame.ts`), centred at 4:3 and never wider
-  than the column: `pictureFrame` for images and videos, the larger `documentFrame` for pages and PDFs,
-  whose width audio takes too. Each has its compact size, for forms and tool results.
+- Media blocks share `.media-frame` (`ui/mediaFrame.ts`).
 
 ## Media player (`ui/MediaPlayer.svelte`)
 
@@ -341,16 +314,9 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   for the cover only when that file info says there is one.
 - **Information**, first in the preview's menu (`FileInfoDialog`, rows in `fileInfoSections.ts`), reads `/shared-info` or
   `/projects/<key>/info` when the server offers `file_info`.
-- The system's media controls go through `platform/nowPlaying.ts`: the player that started playing last owns them
-  (`report`, `release` with a short grace), and their actions come back to its controls. Android shows a Media3
-  notification (`Media.kt`, `window.AndroidMedia`); everywhere else it is `navigator.mediaSession`, which WebView2 and
-  WebKitGTK already publish to the system, so the desktop has no native code (a native session in Windows showed a
-  second entry). Windows names that entry "Unknown app", after `msedgewebview2.exe`; the app cannot set it.
-- Tapping the Android notification calls the owner's `reveal`, which the player's container gives it
-  (`provideMediaSource`): a chat shows itself through `notifier.activate`, a pane uncovers the chat screen
-  (`uncoverChatScreen`), a preview overlay is already on top, and a browser tab comes back through `browser-reveal`.
-- A browser tab reports its media through `page.js` only on Android (`reportsMedia`), which keeps a playing tab
-  visible so it is not paused; on the desktop the engine publishes it itself.
+- The system's media controls go through `platform/nowPlaying.ts`: the player that started last owns
+  them. Android shows a Media3 notification (`Media.kt`); elsewhere `navigator.mediaSession` is
+  enough, and native code would show a second entry.
 
 ## Install links (`data/installRequest.ts`, `screens/install/`)
 
@@ -380,35 +346,22 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   small pieces that change size, both with `PANEL_EASING`.
 - A dialog that switches or filters its content (catalogs, pickers) is `CompactDialog fullHeight` and
   keeps the previous list while the next one loads; `CenteredProgress` only on its first load.
-- Every modal `Dialog.Content` has a `Dialog.Overlay` and `preventBodyPointerEvents={false}`: bits-ui
-  otherwise sets the inherited `pointer-events` on the body, restyling the whole page on each open
-  and close. A panel whose choice mounts something heavy closes first and does it in
-  `onOpenChangeComplete` with `afterPaint` (`TabSwitcher`).
+- Every modal `Dialog.Content` has a `Dialog.Overlay` and `preventBodyPointerEvents={false}`, or
+  bits-ui restyles the whole page on each open and close.
 - Plugin updates run on the server: `data/pluginUpdates.svelte.ts` keeps each environment's
   `plugin_updates` map from the list socket (and from `/claude/plugins` on load). A card shows the
   plugin's state in place of its on/off label, the detail disables its actions meanwhile, and
   `finished` reloads the list. `latest` draws the update tag and the accent line in the detail.
-  Update all sits left of the add button on plugins and marketplaces, on every layout.
 - `ZoomPane`: zoom anchors at the pointer, panning is unclamped, `<img draggable="false">`, and
   `touch-action: none` only while zoomed.
 - Every history write goes through `app/historyLedger.ts` (`navigation.push` / `replace`,
   `dismissStack`), never `history` directly.
 - An element that drags sideways by itself declares `OWN_SWIPE` (`ui/swipe.ts`), and every
   hand-made swipe leaves it alone.
-- Inside a `temp` item the Shared screen shows when that item goes (`watcher.holder`), and the line
-  opens the same `ExpiryDialog` for it.
-- «Waiting» (`WaitingBlock`) lists the Code Mode scripts still running, each one leading to its row,
-  before the background tasks.
 - `MarkdownText` decorates and handles only the links it owns (`linkOwner`, `ui/linkOwner.ts`); a
   component whose DOM brings its own links, like pdf.js's annotation layer, declares `OWN_LINKS`.
-  Its icons are clones of one set of templates per window (`ui/markdownIcons.ts`), never mounted
-  per message.
-- Icons repeated on every row (reply actions, copy, block heads) render through `ui/CachedIcon`:
-  lucide draws each icon once per set of props and the rest reuse its markup. Only lucide output
-  (`svg.lucide-icon`) without function props is reused; anything else renders as it is.
-- `TooltipIconButton` and `TooltipWrap` are plain elements that point the window's one tooltip
-  (`ui/windowTips.svelte.ts`, `WindowTip` mounted on first use) at themselves on hover or a long
-  press. It closes when that element scrolls, hides, turns disabled or leaves the page.
+- Never mount an icon or a tooltip per row: icons go through `ui/CachedIcon` (Markdown's through
+  `ui/markdownIcons.ts`) and every tooltip is the window's one (`ui/windowTips.svelte.ts`).
 - `hasFiles(event)` gates every drag handler, or dragging text raises the file overlay.
 - Every QR the app draws is `ui/QrCode` (`uqr`), and `ui/QrDialog` shows one or several. The
   environment code is written and read in `data/qrPayload.ts`, the same JSON the server command
