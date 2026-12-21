@@ -104,14 +104,17 @@ def _reportable_errors(errors: Any) -> list[str]:
 
 def _model_to_run(info: dict[str, Any], model: Optional[str], account: Optional[str]) -> str:
     """The wanted model, or the account's default when it names none or one the account does not offer."""
-    if not model:
-        return cli_info.DEFAULT_MODEL
+    from services import accounts
+
+    fallback = accounts.model_for(account, cli_info.DEFAULT_MODEL)
+    if not model or model == cli_info.DEFAULT_MODEL:
+        return fallback
     base = cli_info.MODEL_VARIANT.sub("", model)
     offered = any(
         cli_info.known_model(info, name) or cli_info.provider_model(name, account)
         for name in dict.fromkeys((model, base))
     )
-    return model if offered else cli_info.DEFAULT_MODEL
+    return model if offered else fallback
 
 
 def _clean_error_text(text: str | None) -> str:
@@ -1007,8 +1010,6 @@ async def terminal_launch(
     capabilities: list[str],
 ) -> tuple[list[str], dict[str, str], dict[str, Any], Optional[str]]:
     """The flags, environment and settings of a chat's CLI run in a terminal, and the effort it runs at."""
-    from services import accounts
-
     info = await cli_info.server_info(account=account)
     model = _model_to_run(info, model, account)
     effort_level, ultracode = cli_info.effort_settings(info, model, effort, ultracode, account)

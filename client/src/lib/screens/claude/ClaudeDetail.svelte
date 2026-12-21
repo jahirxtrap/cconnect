@@ -468,6 +468,10 @@
     untrack(() => {
       if (kind === "plugins") void reload();
       if (finished.held) reloadHeld = true;
+      const batch = updatingAll;
+      if (!batch || !finished.last.every((item) => batch.has(item.plugin))) return;
+      updatingAll = null;
+      if (finished.last.every((item) => item.ok && !item.changed)) floatNotice.tell(t("PLUGINS_UP_TO_DATE"));
     });
   });
 
@@ -502,13 +506,26 @@
     updatingMarkets = false;
   };
 
-  const updateAll = async () => {
+  let updatingAll: Set<string> | null = null;
+
+  const updateAllPlugins = async () => {
     if (updatingMarkets) return;
     updatingMarkets = true;
     const result = await claudeApi.updateAllPlugins();
     if (result.updates && backend.active) pluginUpdates.adopt(backend.active, result.updates);
     if (!result.ok) actionError = result.message || t("CONNECTION_ERROR");
     else if (!result.plugins.length) floatNotice.tell(t("PLUGINS_UP_TO_DATE"));
+    else updatingAll = new Set(result.plugins);
+    await reload();
+    updatingMarkets = false;
+  };
+
+  const updateAllMarkets = async () => {
+    if (updatingMarkets) return;
+    updatingMarkets = true;
+    const result = await claudeApi.updateAllMarketplaces();
+    if (!result.ok) actionError = result.message || t("CONNECTION_ERROR");
+    else floatNotice.tell(t("MARKETPLACES_UP_TO_DATE"));
     await reload();
     updatingMarkets = false;
   };
@@ -1003,7 +1020,12 @@
       {@render searchAction()}
     {/if}
     {#if kind === "plugins" || kind === "marketplaces"}
-      <TooltipIconButton label={t("UPDATE_ALL")} needsServer enabled={!updatingMarkets} onclick={() => void updateAll()}>
+      <TooltipIconButton
+        label={t("UPDATE_ALL")}
+        needsServer
+        enabled={!updatingMarkets}
+        onclick={() => void (kind === "plugins" ? updateAllPlugins() : updateAllMarkets())}
+      >
         <CircleFadingArrowUp />
       </TooltipIconButton>
     {/if}

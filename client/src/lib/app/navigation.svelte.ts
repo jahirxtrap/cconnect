@@ -74,8 +74,11 @@ class Navigation {
 
   readonly chatCovered = $derived(this.route !== "/" || this.previewOverlay);
 
+  #underneath: PreviewRequest[] = [];
+
   endPreview() {
     this.preview = null;
+    this.#underneath = [];
     this.previewPane = false;
     this.returning = true;
     requestAnimationFrame(() => (this.returning = false));
@@ -134,7 +137,9 @@ class Navigation {
         if (rewound) return;
         if (dismissTop()) return;
         if (this.previewOverlay) {
-          this.endPreview();
+          const previous = this.#underneath.pop();
+          if (previous) this.preview = previous;
+          else this.endPreview();
           return;
         }
         if (this.#dismiss(leaving)) {
@@ -223,10 +228,15 @@ class Navigation {
   }
 
   openPreview(request: PreviewRequest) {
-    const stacked = this.previewOverlay;
+    const shown = this.previewOverlay ? this.preview : null;
+    if (shown?.url === request.url) {
+      this.preview = request;
+      return;
+    }
+    this.#underneath = shown ? [...this.#underneath, shown] : [];
     this.preview = request;
     this.previewPane = false;
-    if (!stacked) this.push({ overlay: "preview" }, window.location.href);
+    this.push({ overlay: "preview" }, window.location.href);
   }
 
   closePreview() {

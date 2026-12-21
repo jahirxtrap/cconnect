@@ -186,7 +186,7 @@
     joined("WireGuard", vpn.address, t(vpn.connected ? "VPN_CONNECTED" : "VPN_DISCONNECTED"));
 
   const keySubtitle = (key: ServerSshKey) =>
-    joined(key.algorithm.replace(SSH_PREFIX, "").toUpperCase(), key.hosts.length ? t("IN_USE_BY", formatList(key.hosts)) : t("SSH_KEY_UNUSED"));
+    joined(key.algorithm.replace(SSH_PREFIX, "").toUpperCase(), key.hosts.length ? t("IN_USE_BY", formatList(key.hosts.map((host) => t("QUOTED_NAME", host)))) : t("SSH_KEY_UNUSED"));
 
   const tunnelSubtitle = (tunnel: Tunnel) =>
     joined(

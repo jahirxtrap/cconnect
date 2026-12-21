@@ -80,7 +80,6 @@ export const closeFilePreview = () => {
 export const expandFilePreview = () => {
   const request = navigation.preview;
   if (!request || !navigation.previewPane) return;
-  navigation.previewPane = false;
   panes.closePreview();
   navigation.openPreview(request);
 };

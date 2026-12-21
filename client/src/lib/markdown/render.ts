@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import cjkFriendly from "markdown-it-cjk-friendly";
+import { extensionOf } from "$lib/data/previewKind";
 import { CCONNECT_LANG, parseCconnectBlock, type CconnectBlock } from "./cconnectBlock";
 import { githubHtml } from "./githubHtml";
 
@@ -183,8 +184,18 @@ export const webLinks = (text: string) => md.linkify.match(text) ?? [];
 
 const WIKI_LINK_RE = /\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g;
 
+const WIKI_NOTE = ".md";
+
+const wikiTarget = (target: string): string => {
+  const [path, ...anchor] = target.split("#");
+  return `${extensionOf(path) ? path : `${path}${WIKI_NOTE}`}${anchor.map((part) => `#${part}`).join("")}`;
+};
+
 export const wikiLinks = (markdown: string): string =>
-  markdown.replace(WIKI_LINK_RE, (_match, target: string, label?: string) => `[${(label ?? target).trim()}](${target.trim()})`);
+  markdown.replace(
+    WIKI_LINK_RE,
+    (_match, target: string, label?: string) => `[${(label ?? target).trim()}](${wikiTarget(target.trim())})`,
+  );
 
 const spokenInline = (token: Token): string => {
   let href: string | null = null;

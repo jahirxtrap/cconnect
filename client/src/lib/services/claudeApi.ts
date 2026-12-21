@@ -250,7 +250,9 @@ export interface PluginUpdate {
 
 export interface PluginFinished {
   plugin: string;
+  ok: boolean;
   held: boolean;
+  changed: boolean;
 }
 
 const UPDATE_STATUSES: PluginUpdateStatus[] = ["queued", "updating", "failed"];
@@ -269,7 +271,14 @@ export const parsePluginUpdates = (raw: unknown): Record<string, PluginUpdate> =
 
 export const parsePluginFinished = (raw: unknown): PluginFinished[] =>
   Array.isArray(raw)
-    ? raw.filter((item) => typeof item?.plugin === "string").map((item) => ({ plugin: item.plugin, held: item.held === true }))
+    ? raw
+        .filter((item) => typeof item?.plugin === "string")
+        .map((item) => ({
+          plugin: item.plugin,
+          ok: item.ok !== false,
+          held: item.held === true,
+          changed: item.changed !== false,
+        }))
     : [];
 
 const toAction = (data: Wire | null): ActionResult => ({
@@ -572,6 +581,10 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
   async reloadPlugins(force: boolean): Promise<number | null> {
     const data = await client.post<Wire>("/claude/plugins/reload", { force });
     return data ? heldOf(data) : null;
+  },
+
+  async updateAllMarketplaces(): Promise<ActionResult> {
+    return toAction(await client.post<Wire>("/claude/marketplaces/update-all", {}));
   },
 
   async marketplaceAction(action: string, target: string): Promise<ActionResult> {

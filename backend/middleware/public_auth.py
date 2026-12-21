@@ -10,13 +10,8 @@ from core.responses import api_response
 from services import agent_mcp, chat_terminal, mcp_lazy, mcp_remote, pages, provider_bridge
 
 _OPEN_PATHS = frozenset({"/api/health", "/api/agents/browse", mcp_remote.CALLBACK_PATH})
-_OPEN_PREFIXES = (
-    f"{agent_mcp.PATH}/",
-    f"{mcp_lazy.PATH}/",
-    f"{provider_bridge.PATH}/",
-    f"{pages.PATH}/",
-    f"{chat_terminal.HOOK_PATH}/",
-)
+TOKEN_PATHS = (agent_mcp.PATH, mcp_lazy.PATH, provider_bridge.PATH, pages.PATH, chat_terminal.HOOK_PATH)
+_OPEN_PREFIXES = tuple(f"{path}/" for path in TOKEN_PATHS)
 
 
 def _provided_token(authorization: str, query_token: str) -> str:

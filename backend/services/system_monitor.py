@@ -40,11 +40,18 @@ _SECRET_PARAMS = (
 _SECRET_QUERY = re.compile(rf"([?&](?:{'|'.join(_SECRET_PARAMS)})=)[^&\s\"'#]+", re.IGNORECASE)
 _SECRET_SCHEME = re.compile(r"\b(Bearer|Basic)\s+[\w.~+/=-]+", re.IGNORECASE)
 _URL_LOGIN = re.compile(r"(\b[a-z][\w+.-]*://)[^/\s:@]+:[^/\s@]+@", re.IGNORECASE)
+_token_paths: re.Pattern[str] | None = None
+
+
+def _token_pattern(token_paths: tuple[str, ...]) -> re.Pattern[str]:
+    return re.compile(rf"((?:{'|'.join(map(re.escape, token_paths))})/)[^/?#\s\"']+")
 
 
 def _redacted(text: str) -> str:
     text = _SECRET_QUERY.sub(rf"\g<1>{_HIDDEN}", text)
     text = _SECRET_SCHEME.sub(rf"\g<1> {_HIDDEN}", text)
+    if _token_paths:
+        text = _token_paths.sub(rf"\g<1>{_HIDDEN}", text)
     return _URL_LOGIN.sub(rf"\g<1>{_HIDDEN}@", text)
 
 
@@ -105,11 +112,12 @@ class _InterceptHandler(logging.Handler):
         logger.opt(depth=6, exception=record.exc_info).log(level, message)
 
 
-def setup_log_capture() -> None:
-    global _capture_installed
+def setup_log_capture(token_paths: tuple[str, ...]) -> None:
+    global _capture_installed, _token_paths
     if _capture_installed:
         return
     _capture_installed = True
+    _token_paths = _token_pattern(token_paths)
     logger.remove()
     if sys.stderr:
         logger.add(sys.stderr, diagnose=False)

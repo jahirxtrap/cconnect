@@ -4,9 +4,10 @@ import type { PluginFinished, PluginUpdate } from "$lib/services/claudeApi";
 export interface PluginsFinished {
   count: number;
   held: boolean;
+  last: PluginFinished[];
 }
 
-const NONE: PluginsFinished = { count: 0, held: false };
+const NONE: PluginsFinished = { count: 0, held: false, last: [] };
 
 class PluginUpdates {
   #byProfile = $state<Record<string, Record<string, PluginUpdate>>>({});
@@ -34,7 +35,7 @@ class PluginUpdates {
     this.#byProfile[key] = updates;
     if (finished.length) {
       const before = this.#finished[key] ?? NONE;
-      this.#finished[key] = { count: before.count + 1, held: finished.some((item) => item.held) };
+      this.#finished[key] = { count: before.count + 1, held: finished.some((item) => item.held), last: finished };
     }
   }
 }

@@ -140,7 +140,7 @@
 
   const openBubbleMenu = (event: MouseEvent) => {
     const at = menuPointOf(event);
-    if (!at || !quoted?.reply || !message.uuid || !document.getSelection()?.isCollapsed) return;
+    if (event.defaultPrevented || !at || !quoted?.reply || !message.uuid || !document.getSelection()?.isCollapsed) return;
     event.preventDefault();
     bubbleSpeech = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-speech]")?.dataset.speech ?? MENU_SPEECH;
     bubbleMenu = at;

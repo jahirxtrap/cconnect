@@ -187,9 +187,10 @@ runs with `--json`, and one the CLI reports as `up_to_date` reloads no chat. Eac
 state (`queued`, `updating`, `failed` with the CLI's message) travels in `/claude/plugins` and as
 `plugin_updates` on the list socket, with `finished` naming the ones just done and whether a reload
 was held. Update all (`/claude/plugins/update-all`, and `extension_manage` updating plugins without names,
-which waits for the batch) refreshes every marketplace and queues each
-plugin with a newer version as one batch: the chats reload once, when the batch ends, and one
-`finished` names them all.
+which waits for the batch) queues every installed plugin but the local ones as one batch, since
+`claude plugin update` refreshes its own marketplace first: the chats reload once, when the batch
+ends and only if one changed, and one `finished` names them all with `ok` and `changed`. The
+marketplaces' Update all (`/claude/marketplaces/update-all`) refreshes every catalog in one command.
 
 ## Chat socket (`/api/chat/ws`)
 

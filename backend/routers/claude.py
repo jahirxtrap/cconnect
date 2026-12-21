@@ -200,6 +200,11 @@ async def update_all_plugins():
     return api_response(data=await plugin_updates.updates.update_all())
 
 
+@router.post("/claude/marketplaces/update-all")
+async def update_all_marketplaces():
+    return api_response(data=await plugin_updates.updates.refresh_marketplaces())
+
+
 @router.post("/claude/plugins/reload")
 async def reload_plugins(body: PluginReloadBody):
     return api_response(data=await claude_manage.reload_plugins(body.force))

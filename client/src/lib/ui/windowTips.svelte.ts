@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import { TOUCH_TIP_MS } from "./motion";
+import { visibleBox } from "./visibleBox";
 import WindowTip from "./WindowTip.svelte";
 
 export interface TipAnchor {
@@ -24,7 +25,7 @@ export interface PressTip {
 const HALF = 2;
 
 const anchorOf = (node: HTMLElement): TipAnchor => {
-  const box = node.getBoundingClientRect();
+  const box = visibleBox(node);
   return { x: box.left + box.width / HALF, top: box.top, bottom: box.bottom };
 };
 

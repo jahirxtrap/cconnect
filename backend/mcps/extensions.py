@@ -45,9 +45,9 @@ EXTENSION_MANAGE = Definition(
     "queue, so the Claude screen follows it and the running chats reload.\n\n"
     "plugin takes install, uninstall, enable, disable and update; marketplace add, remove "
     "and update; mcp add, remove, enable and disable; skill install. Most take one name or several. plugin update "
-    "without names is the Claude screen's Update all: it refreshes every marketplace, updates each plugin with a "
-    "newer version and reloads the chats once at the end; marketplace update without names refreshes every "
-    "marketplace. Plugin updates run one after another in the "
+    "without names is the Claude screen's Update all: it updates every installed plugin, each fetching its "
+    "marketplace's latest version, and reloads the chats once at the end if any changed; marketplace update without "
+    "names refreshes every marketplace's catalog. Plugin updates run one after another in the "
     "server's queue, which the Claude screen shows as it goes. Running chats reload their plugins and skills once "
     "their turn ends; an MCP server reaches a chat when its Claude Code process starts again.",
     {
@@ -132,10 +132,10 @@ async def _plugins(action: str, names: list[str], source: str) -> dict:
         return _report({source: await claude_manage.add_local_plugin(source)})
     if action == UPDATE and not names:
         done = await plugin_updates.updates.update_all(wait=True)
-        if done["ok"] and not done["results"]:
+        moved = {name: result for name, result in done["results"].items() if not result.get("ok") or result.get("changed", True)}
+        if not moved:
             return reply("Every plugin is up to date.")
-        refresh = {} if done["ok"] else {"marketplaces": {"ok": False, "message": done["message"]}}
-        return _report({**refresh, **done["results"]}, "already up to date", done["held"])
+        return _report(moved, "already up to date", done["held"])
     if action == UPDATE:
         return _report(await plugin_updates.updates.run(names), "already up to date")
     if not names:
@@ -147,7 +147,7 @@ async def _marketplaces(action: str, names: list[str], source: str) -> dict:
     if action == ADD:
         return _report({source: await plugin_updates.updates.marketplace(action, source)}) if source else _missing("source")
     if action == UPDATE and not names:
-        names = [entry["name"] for entry in claude_assets.list_marketplaces()]
+        return _report({"marketplaces": await plugin_updates.updates.refresh_marketplaces()})
     if not names:
         return _missing("names")
     return _report({name: await plugin_updates.updates.marketplace(action, name) for name in names})

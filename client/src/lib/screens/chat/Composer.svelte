@@ -720,7 +720,7 @@
               {#if mods?.state.surface}
                 {@const drawn = !!mods.tree("CommandRow", commandSite(command))}
                 <span class="flex w-full min-w-0 items-center gap-1.5 text-body-md {command.argumentHint ? 'text-on-surface-variant' : ''}">
-                  <ModInline {mods} component="CommandRow" instanceId={commandSite(command)} props={COMMAND_ROW_PROPS} engine={commandName} eager class="min-w-0 shrink" />
+                  <ModInline {mods} component="CommandRow" instanceId={commandSite(command)} props={COMMAND_ROW_PROPS} engine={commandName} eager class="max-w-full shrink-0" />
                   <span class="min-w-0 truncate"
                     >{#if !labelSpells(command)}<span class="text-on-surface-variant">/{command.name}</span>{/if}{#if alias}<span
                         class="text-on-surface-variant">&nbsp;({alias})</span

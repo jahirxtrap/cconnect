@@ -1,7 +1,7 @@
 import asyncio
 import threading
 
-from services import claude_manage, plugin_updates
+from services import claude_assets, claude_manage, plugin_updates
 
 
 async def _until(check, seconds: float = 5) -> None:
@@ -55,3 +55,60 @@ async def test_only_updating_a_marketplace_marks_it(monkeypatch):
     announced.clear()
     await updates.marketplace("remove", "official")
     assert announced == []
+
+
+def _installed(monkeypatch) -> None:
+    def refreshed() -> dict:
+        raise AssertionError("update all must not refresh the marketplaces")
+
+    plugins = [{"id": "a"}, {"id": "b", "latest": "2"}, {"id": "c"}, {"id": "own", "local": True}]
+    monkeypatch.setattr(claude_assets, "list_plugins", lambda: plugins)
+    monkeypatch.setattr(claude_assets, "plugin_id", lambda plugin: plugin["id"])
+    monkeypatch.setattr(claude_manage, "update_marketplaces", refreshed)
+
+
+async def test_update_all_queues_every_installed_plugin_but_local_ones(monkeypatch):
+    updates = plugin_updates.Updates()
+    monkeypatch.setattr(updates, "_announce", lambda finished=None: None)
+    _installed(monkeypatch)
+    queued: list[str] = []
+    monkeypatch.setattr(updates, "enqueue", queued.append)
+    summary = await updates.update_all()
+    assert queued == ["a", "b", "c"]
+    assert summary["plugins"] == ["a", "b", "c"]
+
+
+async def test_a_batch_ends_once_saying_which_plugins_changed(monkeypatch):
+    updates = plugin_updates.Updates()
+    finished: list[list[dict]] = []
+    monkeypatch.setattr(updates, "_announce", lambda done=None: done and finished.append(done))
+    _installed(monkeypatch)
+    monkeypatch.setattr(claude_manage, "plugin_action", lambda action, plugin: {"ok": plugin != "c", "changed": plugin == "a"})
+    reloads: list[bool] = []
+
+    async def reload(force: bool) -> dict:
+        reloads.append(force)
+        return {"held": 0}
+
+    monkeypatch.setattr(claude_manage, "reload_plugins", reload)
+    done = await updates.update_all(wait=True)
+    assert finished == [[
+        {"plugin": "a", "ok": True, "held": False, "changed": True},
+        {"plugin": "b", "ok": True, "held": False, "changed": False},
+        {"plugin": "c", "ok": False, "held": False, "changed": False},
+    ]]
+    assert reloads == [False]
+    assert set(done["results"]) == {"a", "b", "c"}
+
+
+async def test_refreshing_marketplaces_marks_each_one_until_it_ends(monkeypatch):
+    updates = plugin_updates.Updates()
+    monkeypatch.setattr(updates, "_announce", lambda finished=None: None)
+    release = threading.Event()
+    monkeypatch.setattr(claude_assets, "list_marketplaces", lambda: [{"name": "x"}, {"name": "y"}])
+    monkeypatch.setattr(claude_manage, "update_marketplaces", lambda: release.wait(5) and {"ok": True})
+    running = asyncio.create_task(updates.refresh_marketplaces())
+    await _until(lambda: _status(updates) == {"x": "updating", "y": "updating"})
+    release.set()
+    assert await running == {"ok": True}
+    assert updates.markets() == {}

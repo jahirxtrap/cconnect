@@ -23,6 +23,7 @@
 
   interface Props {
     text: string;
+    heading?: string;
     value?: string;
     icon?: IconSource;
     enabled?: boolean;
@@ -31,7 +32,7 @@
     children: Snippet;
   }
 
-  const { text, value, icon: IconComponent, enabled = true, leading, footer, children }: Props = $props();
+  const { text, heading, value, icon: IconComponent, enabled = true, leading, footer, children }: Props = $props();
 
   const drill = isTouch ? menuDrill() : undefined;
   const head = drill ? undefined : provideMenuHead();
@@ -56,7 +57,7 @@
 {:else if drill}
   <DropdownMenu.Item
     closeOnSelect={false}
-    onSelect={() => drill.open(text, children, footer, () => value)}
+    onSelect={() => drill.open(heading ?? text, children, footer, () => value)}
     onfocusin={returnFocus}
     class={MENU_ITEM_CLASS}
   >

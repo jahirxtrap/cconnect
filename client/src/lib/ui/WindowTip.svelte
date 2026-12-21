@@ -4,6 +4,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { TOOLTIP_CLASS } from "./menuSurface";
   import TouchTip from "./TouchTip.svelte";
+  import { visibleBox } from "./visibleBox";
   import type { WindowTips } from "./windowTips.svelte";
 
   const { tips }: { tips: WindowTips } = $props();
@@ -48,7 +49,7 @@
         {@const hint = pointer.hint()}
         <Tooltip.Portal>
           <Tooltip.Content
-            customAnchor={pointer.node}
+            customAnchor={{ getBoundingClientRect: () => visibleBox(pointer.node) }}
             sideOffset={4}
             collisionPadding={layout.menuPadding}
             class="z-75 flex items-center gap-1.5 {TOOLTIP_CLASS}"

@@ -20,7 +20,7 @@ from core.sdk import ensure_sdk_installed, ensure_subscription_auth, update_sett
 from services import agent_mcp, mcp_lazy, provider_bridge, settings_store, system_monitor
 from middleware.compression import register_compression_middleware
 from middleware.error_handler import register_error_handlers
-from middleware.public_auth import register_public_auth_middleware
+from middleware.public_auth import TOKEN_PATHS, register_public_auth_middleware
 from middleware.security import register_security_middleware
 import routers as routers_pkg
 
@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
         f"PORT={PORT}\nPID={os.getpid()}\nSUPERVISOR={os.environ.get(SUPERVISOR_VAR, '')}\nINSTALL={detached.INSTALL}\n",
         encoding="utf-8",
     )
-    system_monitor.setup_log_capture()
+    system_monitor.setup_log_capture(TOKEN_PATHS)
     ensure_subscription_auth()
     from services import cli_info
     ensure_sdk_installed(after=cli_info.refresh())

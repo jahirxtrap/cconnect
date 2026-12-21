@@ -260,7 +260,7 @@
             {@render effortItems()}
           {/if}
         {:else if effortLevels.length}
-          <MenuSub text={modelLabel} icon={Sparkles}>
+          <MenuSub text={modelLabel} heading={t("MODEL")} icon={Sparkles}>
             <MenuOptions options={modelOptions} selected={modelSelected} onSelect={onModel} />
           </MenuSub>
           {@render effortItems()}

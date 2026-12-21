@@ -12,6 +12,11 @@ UPDATE = claude_manage.UPDATE
 _PENDING = (QUEUED, UPDATING)
 
 
+def _finished(plugin: str, result: dict, held: bool) -> dict:
+    done = bool(result.get("ok"))
+    return {"plugin": plugin, "ok": done, "held": held and done, "changed": done and bool(result.get("changed", True))}
+
+
 class Updates:
     def __init__(self) -> None:
         self._states: dict[str, dict] = {}
@@ -19,7 +24,7 @@ class Updates:
         self._outcomes: dict[str, list[asyncio.Future]] = {}
         self._worker: asyncio.Task | None = None
         self._batch: set[str] = set()
-        self._batched: list[str] = []
+        self._batched: list[tuple[str, dict]] = []
         self._batch_changed = False
         self._closings: list[asyncio.Future] = []
         self._refreshes: dict[object, tuple[list[str], str]] = {}
@@ -82,25 +87,27 @@ class Updates:
         return {plugin: await outcome for plugin, outcome in waits.items()}
 
     async def update_all(self, wait: bool = False) -> dict:
-        """Refresh every marketplace, then update each plugin with a newer version; chats reload once."""
-        names = [market["name"] for market in claude_assets.list_marketplaces()]
-        refreshed = await self._refresh(names, claude_manage.update_marketplaces)
-        plugins = await asyncio.to_thread(claude_assets.list_plugins)
-        offered = [claude_assets.plugin_id(plugin) for plugin in plugins if plugin.get("latest")]
-        fresh = [plugin for plugin in offered if self._states.get(plugin, {}).get("status") not in _PENDING]
-        waits = self._awaited(offered) if wait else {}
+        """Update every installed plugin as its own update would, in one batch; chats reload once."""
+        installed = await asyncio.to_thread(claude_assets.list_plugins)
+        plugins = [claude_assets.plugin_id(plugin) for plugin in installed if not plugin.get("local")]
+        fresh = [plugin for plugin in plugins if self._states.get(plugin, {}).get("status") not in _PENDING]
+        waits = self._awaited(plugins) if wait else {}
         closing = asyncio.get_running_loop().create_future() if wait and fresh else None
         if closing is not None:
             self._closings.append(closing)
         self._batch.update(fresh)
         for plugin in fresh:
             self.enqueue(plugin)
-        summary = {"ok": bool(refreshed.get("ok")), "message": refreshed.get("message") or "", "plugins": offered, "updates": self.snapshot()}
+        summary = {"ok": True, "message": "", "plugins": fresh, "updates": self.snapshot()}
         if not wait:
             return summary
         results = {plugin: await outcome for plugin, outcome in waits.items()}
         held = await closing if closing is not None else 0
         return {**summary, "results": results, "held": held > 0}
+
+    async def refresh_marketplaces(self) -> dict:
+        names = [market["name"] for market in claude_assets.list_marketplaces()]
+        return await self._refresh(names, claude_manage.update_marketplaces)
 
     def forget(self, plugin: str) -> None:
         if self._states.get(plugin, {}).get("status") == FAILED:
@@ -121,7 +128,7 @@ class Updates:
 
     async def _close_batch(self) -> None:
         held = (await claude_manage.reload_plugins(False))["held"] if self._batch_changed else 0
-        finished = [{"plugin": plugin, "held": held > 0} for plugin in self._batched]
+        finished = [_finished(plugin, result, held > 0) for plugin, result in self._batched]
         self._batched = []
         self._batch_changed = False
         self._announce(finished)
@@ -148,11 +155,10 @@ class Updates:
             else:
                 self._states[plugin] = {"status": FAILED, "message": result.get("message") or ""}
             if not batched:
-                self._announce([{"plugin": plugin, "held": bool(result.get("held"))}] if result.get("ok") else None)
+                self._announce([_finished(plugin, result, bool(result.get("held")))] if result.get("ok") else None)
                 continue
             self._batch.discard(plugin)
-            if result.get("ok"):
-                self._batched.append(plugin)
+            self._batched.append((plugin, result))
             if self._batch:
                 self._announce()
             else:
