@@ -643,6 +643,7 @@ _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
 _TURN_EVENTS = frozenset({"tool_use", "agent"})
 _LOCAL_AGENT = "local_agent"
 _TASK_UPDATES = frozenset({"task_progress", "task_notification"})
+_TASK_ENDS = frozenset({"completed", "failed", "stopped", "killed"})
 _AGENT_TOOLS = ("Agent", "Task")
 
 
@@ -673,32 +674,33 @@ def polls_program(content: Any) -> bool:
     )
 
 
+def program_id(call_id: str) -> str:
+    """The chat's id for the script a Code Mode call runs, the same live and on resume."""
+    return f"{visibility.PROGRAM_PREFIX}{call_id}"
+
+
+def _call_of(event: dict) -> Optional[str]:
+    return event.get("tool_use_id") if event.get("type") == "tool_result" else event.get("id")
+
+
 class _Programs:
-    """The Code Mode script the CLI runs out of sight, shown as one row holding the calls it makes."""
+    """The Code Mode scripts the CLI runs out of sight, each a row from its call until its run settles."""
 
     def __init__(self):
-        self.current: Optional[str] = None
-        self._started = 0.0
-        self._last: Optional[float] = None
+        self._open: dict[str, float] = {}
+        self._closed: set[str] = set()
+        self._evals: dict[int, str] = {}
+        self._owners: dict[str, str] = {}
+        self._held: list[dict] = []
+        self._steps: dict[str, dict] = {}
         self._tools_streamed = False
-        self._parents: dict[str, str] = {}
         self._message: Optional[str] = None
         self._waiting: Optional[str] = None
-        self._opened: dict[str, str] = {}
-        self._said: dict[str, str] = {}
 
-    def describe(self, message_id: str, description: str) -> list[dict]:
-        program = self._opened.get(message_id)
-        if program is not None:
-            return [{"type": "program", "id": program, "name": PROGRAM_NAME, "description": description}] if description else []
-        self._said[message_id] = description
-        return self.open() if message_id == self._waiting else []
-
-    def message_started(self, message_id: Optional[str]) -> list[dict]:
+    def message_started(self, message_id: Optional[str]) -> None:
         self._tools_streamed = False
         self._message = message_id
         self._waiting = None
-        return self.close()
 
     def tool_streamed(self) -> None:
         self._tools_streamed = True
@@ -707,49 +709,98 @@ class _Programs:
         """Whether the model's last message, or one no stream announced, stopped for hidden tools."""
         return self._message is None or self._waiting == message_id
 
-    def stopped_for_tools(self) -> list[dict]:
-        if self._tools_streamed:
-            return []
-        self._waiting = self._message
-        return self.open() if self._message in self._said else []
+    def stopped_for_tools(self) -> None:
+        if not self._tools_streamed:
+            self._waiting = self._message
 
-    def open(self) -> list[dict]:
-        if self.current is not None:
-            return []
-        self.current = f"{visibility.PROGRAM_PREFIX}{uuid.uuid4().hex}"
-        self._started = time.monotonic()
-        self._last = None
-        self._waiting = None
-        said = None
-        if self._message:
-            self._opened[self._message] = self.current
-            said = self._said.pop(self._message, None)
-        return [{"type": "program", "id": self.current, "name": PROGRAM_NAME, **({"description": said} if said else {})}]
+    def written(self, facts: list[dict]) -> list[dict]:
+        """Events for what the transcript said about scripts, each settled script closed after its calls."""
+        from services import sessions
 
-    def nest(self, events: list[dict]) -> list[dict]:
-        if self.current is None:
-            return events
+        events: list[dict] = []
+        closing: list[dict] = []
+        for fact in facts:
+            kind = fact["kind"]
+            if kind == sessions.SCRIPT_CALL:
+                events.extend(self._called(program_id(fact["call"]), fact["description"]))
+            elif kind == sessions.SCRIPT_ANSWER and program_id(fact["call"]) in self._open:
+                if fact["eval"] is None:
+                    closing.extend(self._close(program_id(fact["call"])))
+                else:
+                    self._evals[fact["eval"]] = program_id(fact["call"])
+            elif kind == sessions.SCRIPT_SETTLED and fact["eval"] in self._evals:
+                closing.extend(self._close(self._evals.pop(fact["eval"]), fact["ms"]))
+            elif kind == sessions.SCRIPT_RAN:
+                self._owners[fact["call"]] = program_id(fact["script"])
+        return [*events, *self._released(), *closing]
+
+    def _called(self, program: str, description: str) -> list[dict]:
+        if program in self._closed or (program in self._open and not description):
+            return []
+        self._open.setdefault(program, time.monotonic())
+        return [{"type": "program", "id": program, "name": PROGRAM_NAME, **({"description": description} if description else {})}]
+
+    def _close(self, program: str, ms: Optional[int] = None) -> list[dict]:
+        started = self._open.pop(program, None)
+        if started is None:
+            return []
+        self._closed.add(program)
+        return [{"type": "tool_result", "tool_use_id": program, "ms": int((time.monotonic() - started) * 1000) if ms is None else ms}]
+
+    def place(self, events: list[dict]) -> list[dict]:
+        """A script's calls under their script, held while the transcript has not named it yet."""
+        shown = []
         for event in events:
-            if event.get("type") in _NESTED_EVENTS:
-                event["parent"] = self.current
-                if event.get("id"):
-                    self._parents[event["id"]] = self.current
-        return events
+            call = _call_of(event)
+            if event.get("type") not in _NESTED_EVENTS:
+                shown.append(event)
+            elif self._held or call not in self._owners:
+                self._held.append(event)
+            else:
+                shown.append({**event, "parent": self._owners[call]})
+        return shown
 
-    def parent_of(self, tool_use_id: Any, finished: bool = False) -> Optional[str]:
-        parent = self._parents.get(tool_use_id) if isinstance(tool_use_id, str) else None
-        if parent is not None and finished and parent == self.current:
-            self._last = time.monotonic()
-        return parent
-
-    def close(self) -> list[dict]:
-        if self.current is None:
+    def place_result(self, event: dict) -> list[dict]:
+        call = _call_of(event)
+        if any(_call_of(held) == call for held in self._held):
+            self._held.append(event)
             return []
-        event: dict = {"type": "tool_result", "tool_use_id": self.current}
-        if self._last is not None:
-            event["ms"] = int((self._last - self._started) * 1000)
-        self.current = None
-        return [event]
+        return [{**event, "parent": self._owners[call]}] if call in self._owners else [event]
+
+    def _released(self) -> list[dict]:
+        released = []
+        while self._held and _call_of(self._held[0]) in self._owners:
+            event = self._held.pop(0)
+            released.append({**event, "parent": self._owners[_call_of(event)]})
+        return released
+
+    def parent_of(self, tool_use_id: Any) -> Optional[str]:
+        return self._owners.get(tool_use_id) if isinstance(tool_use_id, str) else None
+
+    def step(self, subtype: Optional[str], data: Any) -> Optional[list[dict]]:
+        """Events for a task the CLI runs inside a script and waits on; None for any other task."""
+        if not isinstance(data, dict):
+            return None
+        task, call = data.get("task_id"), data.get("tool_use_id")
+        if subtype == "task_started" and data.get("is_backgrounded") is False and self._open and call and "tool" not in (tool_calls.recall(call) or {}):
+            self._steps[task] = data
+            return []
+        if task not in self._steps:
+            return None
+        patch = data.get("patch") if subtype == "task_updated" and isinstance(data.get("patch"), dict) else {}
+        if patch.get("is_backgrounded") is True:
+            return _system_events("task_started", {**self._steps.pop(task), "is_backgrounded": True})
+        if subtype == "task_notification" or patch.get("status") in _TASK_ENDS:
+            self._steps.pop(task)
+        return []
+
+    def finish(self) -> list[dict]:
+        """At the end of the turn: the calls still held, the steps that keep running, and every script closed."""
+        held, self._held = self._held, []
+        steps = [event for data in self._steps.values() for event in _system_events("task_started", {**data, "is_backgrounded": True})]
+        self._steps.clear()
+        shown = [{**event, "parent": self._owners[_call_of(event)]} if _call_of(event) in self._owners else event for event in held]
+        return [*shown, *steps, *(event for program in list(self._open) for event in self._close(program))]
 
 
 class _SubagentTails:
@@ -1573,10 +1624,7 @@ async def run_prompt(
                 block = content[index] if isinstance(content, list) and index < len(content) else None
                 media = tool_calls.result_media(message_uuid, index, block.get("content") if isinstance(block, dict) else None)
                 if media:
-                    event = {"type": "tool_result", "tool_use_id": tuid, "media": media}
-                    if parent := programs.parent_of(tuid):
-                        event["parent"] = parent
-                    events.append(event)
+                    events.extend(programs.place_result({"type": "tool_result", "tool_use_id": tuid, "media": media}))
         return events
 
     emitting: set[asyncio.Task] = set()
@@ -1591,17 +1639,16 @@ async def run_prompt(
         from services import sessions as _m
         found, script_offsets[sid] = _m.scripts_written(_m.project_key_for(cwd), sid, script_offsets.get(sid, 0))
         events: list[dict] = []
-        for call_id, message_id, description in found:
-            if call_id in scripts_seen:
-                continue
-            scripts_seen.add(call_id)
-            if description is None:
-                if (waiting.get("message") is None or waiting.get("taken")) and programs.stopped_on(message_id):
-                    waiting.update(message=message_id, taken=None)
+        scripted: list[dict] = []
+        for fact in found:
+            if fact["kind"] != _m.SCRIPT_CALL or fact["description"] is not None:
+                scripted.append(fact)
+            elif fact["call"] not in scripts_seen:
+                scripts_seen.add(fact["call"])
+                if (waiting.get("message") is None or waiting.get("taken")) and programs.stopped_on(fact["message"]):
+                    waiting.update(message=fact["message"], taken=None)
                     events.append({"type": "status", "kind": PROGRAM_WAITING})
-            else:
-                events.extend(programs.describe(message_id, description))
-        return events
+        return [*events, *programs.written(scripted)]
 
     def _written_rows(sid: str | None) -> list[dict]:
         if not sid or not cwd:
@@ -1613,7 +1660,7 @@ async def run_prompt(
     def _transcript_written(written: set[str]) -> None:
         if current_sid not in written:
             return
-        events = [*_written_media(current_sid), *_written_scripts(current_sid)] if virtual_results else []
+        events = [*_written_scripts(current_sid), *_written_media(current_sid)] if virtual_results else []
         events.extend(_written_rows(current_sid))
         if any(chip.get("started") for chip in chips):
             events.extend(_flush_users(current_sid))
@@ -1785,16 +1832,14 @@ async def run_prompt(
             if isinstance(message, StreamEvent):
                 raw = message.event
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
-                    for ev in programs.message_started((raw.get("message") or {}).get("id")):
-                        yield ev
+                    programs.message_started((raw.get("message") or {}).get("id"))
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
                     if total and total != context_tokens:
                         context_tokens = total
                         yield {"type": "context", "context_tokens": total}
                     if (raw.get("delta") or {}).get("stop_reason") == "tool_use":
-                        for ev in programs.stopped_for_tools():
-                            yield ev
+                        programs.stopped_for_tools()
                 idx = raw.get("index") if isinstance(raw, dict) else None
                 if isinstance(raw, dict) and raw.get("type") == "content_block_start":
                     if isinstance(idx, int):
@@ -1866,12 +1911,9 @@ async def run_prompt(
                                 if message.uuid:
                                     message_tools.setdefault(message.uuid, []).append(_bid)
                     scripted = not parent and program_call(message)
-                    if not parent:
-                        for ev in programs.open() if scripted else programs.close():
-                            yield ev
                     streamed = partial and (not parent or parent in streamed_agents)
                     events = _blocks_to_events(message.content, skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
-                    for event in programs.nest(events) if scripted else events:
+                    for event in programs.place(events) if scripted else events:
                         if turn_emit is not None and not scripted and _waits_its_turn(event, parent, tool_asked):
                             tool_calls.remember(event["id"], waiting=True)
                             event["waiting"] = True
@@ -1934,9 +1976,8 @@ async def run_prompt(
                         media_awaited.setdefault(message.uuid, []).append((index, tuid))
                     if parent:
                         ev["parent"] = parent
-                    elif program := programs.parent_of(tuid, finished=True):
-                        ev["parent"] = program
-                    yield ev
+                    for placed in [ev] if parent else programs.place_result(ev):
+                        yield placed
                 for event in _task_events_from_result(getattr(message, "tool_use_result", None)):
                     if parent:
                         event["parent"] = parent
@@ -1993,7 +2034,8 @@ async def run_prompt(
                 else:
                     owner = hook_owners.owner(data) if subtype == "hook_response" else None
                     ahead = _ahead_of_prompt()
-                    for event in _system_events(subtype, data):
+                    stepped = programs.step(subtype, data)
+                    for event in _system_events(subtype, data) if stepped is None else stepped:
                         if owner:
                             event["parent"] = owner
                         elif ahead:
@@ -2004,7 +2046,7 @@ async def run_prompt(
                 if limits is not None:
                     yield limits
             elif isinstance(message, ResultMessage):
-                for ev in programs.close():
+                for ev in [*(_written_scripts(current_sid) if virtual_results else []), *programs.finish()]:
                     yield ev
                 if getattr(message, "duration_api_ms", 0):
                     limit = await _compact_limit(resident, transport, account)

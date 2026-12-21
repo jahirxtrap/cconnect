@@ -156,6 +156,10 @@
 
   provideLiveCalls(() => ({ calls, backgroundIds }));
 
+  const runningScripts = $derived(
+    visible.filter((item) => item.role === "program" && item.toolUseId !== null && calls.running.includes(item.toolUseId)),
+  );
+
   const status = $derived(
     compacting ? "compacting" : streamStatus === "retrying" ? streamStatus : null,
   );
@@ -632,7 +636,9 @@
         style="padding-top: {rowGap(before, WAITING, gapAbove(before, WAITING), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
       >
         <WaitingBlock
+          scripts={runningScripts}
           tasks={backgroundTasks}
+          onScript={(script) => void showBlock(script.id, script.toolUseId)}
           onSeek={onSeekTask}
           expanded={expansion.isOpen(WAITING)}
           onToggle={() => void scroller?.grow(() => expansion.set(WAITING, !expansion.isOpen(WAITING)))}

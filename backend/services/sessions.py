@@ -430,66 +430,83 @@ def subagent_entries(project_key: str, session_id: str, agent_id: str, offset: i
     return entries, offset
 
 
-def contents_written(project_key: str, session_id: str, uuids: set[str], offset: int) -> tuple[dict[str, Any], int]:
-    """The content of each of `uuids` in the complete lines past `offset`, and where those lines end."""
-    found: dict[str, Any] = {}
+def _written_past(project_key: str, session_id: str, offset: int, read: Callable[[bytes], Iterable[Any]]) -> tuple[list[Any], int]:
+    """What `read` finds in each complete line past `offset`, rereading a shrunk file, and where they end."""
+    found: list[Any] = []
     try:
         file = _session_file(project_key, session_id)
         if offset > file.stat().st_size:
             offset = 0
         for raw, offset in _complete_lines(file, offset):
-            if not any(uuid.encode() in raw for uuid in uuids):
-                continue
-            entry = _parse(raw)
-            if isinstance(entry, dict) and entry.get("uuid") in uuids:
-                found[entry["uuid"]] = _host_content(entry)
+            found.extend(read(raw))
     except (ValueError, OSError):
         return found, offset
     return found, offset
 
 
-def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[tuple[str, str, str | None]], int]:
-    """Code Mode calls past `offset` with message and description (None for Poll), and the new offset."""
+def contents_written(project_key: str, session_id: str, uuids: set[str], offset: int) -> tuple[dict[str, Any], int]:
+    """The content of each of `uuids` in the complete lines past `offset`, and where those lines end."""
+
+    def read(raw: bytes) -> list[tuple[str, Any]]:
+        entry = _parse(raw) if any(uuid.encode() in raw for uuid in uuids) else None
+        return [(entry["uuid"], _host_content(entry))] if isinstance(entry, dict) and entry.get("uuid") in uuids else []
+
+    found, offset = _written_past(project_key, session_id, offset, read)
+    return dict(found), offset
+
+
+def _script_facts(entry: dict, watched: frozenset[str], poll: str) -> list[dict]:
+    if entry.get("type") == "queue-operation":
+        event = _SCRIPT_SETTLED_RE.match(entry.get("content") or "") if entry.get("operation") == "enqueue" else None
+        attributes = dict(_ATTRIBUTE_RE.findall(event.group(0))) if event else {}
+        if not attributes.get("eval", "").isdigit():
+            return []
+        ms = attributes.get("ms", "")
+        return [{"kind": SCRIPT_SETTLED, "eval": int(attributes["eval"]), "ms": int(ms) if ms.isdigit() else None}]
+    message = entry.get("message") or {}
+    content = message.get("content")
+    blocks = [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
+    if entry.get("isVirtual"):
+        script = entry.get("ranByToolUseId")
+        return [
+            {"kind": SCRIPT_RAN, "call": block["id"], "script": script}
+            for block in blocks
+            if script and block.get("type") == "tool_use" and block.get("id")
+        ]
+    facts = []
+    for block in blocks:
+        if block.get("type") == "tool_use" and block.get("name") in watched and block.get("id") and message.get("id"):
+            description = (block.get("input") or {}).get("description")
+            said = description.strip() if isinstance(description, str) else ""
+            facts.append({"kind": SCRIPT_CALL, "call": block["id"], "message": message["id"], "description": None if block["name"] == poll else said})
+        elif block.get("type") == "tool_result" and block.get("tool_use_id"):
+            dispatched = _DISPATCHED_RE.fullmatch(_text_from_content(block.get("content")).strip())
+            facts.append({"kind": SCRIPT_ANSWER, "call": block["tool_use_id"], "eval": int(dispatched.group(1)) if dispatched else None})
+    return facts
+
+
+def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
+    """What the lines past `offset` say about Code Mode scripts, in order, and the offset they end at."""
     from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
 
     watched = PROGRAM_TOOLS | {PROGRAM_POLL}
-    found: list[tuple[str, str, str | None]] = []
-    try:
-        file = _session_file(project_key, session_id)
-        if offset > file.stat().st_size:
-            offset = 0
-        for raw, offset in _complete_lines(file, offset):
-            if not any(f'"{name}"'.encode() in raw for name in watched):
-                continue
-            message = (_parse(raw) or {}).get("message") or {}
-            content = message.get("content")
-            for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") in watched:
-                    description = (block.get("input") or {}).get("description")
-                    if block.get("id") and message.get("id"):
-                        said = description.strip() if isinstance(description, str) else ""
-                        found.append((block["id"], message["id"], None if block["name"] == PROGRAM_POLL else said))
-    except (ValueError, OSError):
-        return found, offset
-    return found, offset
+    marks = (b"repl-eval", b'"ranByToolUseId"', b'"tool_result"', *(f'"{name}"'.encode() for name in watched))
+
+    def read(raw: bytes) -> list[dict]:
+        return _script_facts(_parse(raw) or {}, watched, PROGRAM_POLL) if any(mark in raw for mark in marks) else []
+
+    return _written_past(project_key, session_id, offset, read)
 
 
 def mod_rows_written(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
     """The rows mods added to the transcript past `offset`, as the chat shows them, and the new offset."""
-    found: list[dict] = []
-    try:
-        file = _session_file(project_key, session_id)
-        if offset > file.stat().st_size:
-            offset = 0
-        for raw, offset in _complete_lines(file, offset):
-            if b'"pluginRow"' not in raw:
-                continue
-            entry = _parse(raw) or {}
-            if entry.get("type") == "system" and entry.get("subtype") == "informational" and (row := mods.kept_notice(entry)):
-                found.append(row)
-    except (ValueError, OSError):
-        return found, offset
-    return found, offset
+
+    def read(raw: bytes) -> list[dict]:
+        entry = (_parse(raw) or {}) if b'"pluginRow"' in raw else {}
+        row = mods.kept_notice(entry) if entry.get("type") == "system" and entry.get("subtype") == "informational" else None
+        return [row] if row else []
+
+    return _written_past(project_key, session_id, offset, read)
 
 
 def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
@@ -1873,6 +1890,13 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
 
 _NOTIFICATION_BLOCK_RE = re.compile(r"<task-notification>(.*?)</task-notification>", re.DOTALL)
 _CLI_EVENT_RE = re.compile(r"\s*<event\s[^>]*\bkind=")
+_SCRIPT_SETTLED_RE = re.compile(r'\s*<event\s[^>]*\bkind="repl-eval"[^>]*>')
+_ATTRIBUTE_RE = re.compile(r'(\w+)="([^"]*)"')
+_DISPATCHED_RE = re.compile(r"\(dispatched #(\d+)\)")
+SCRIPT_CALL = "call"
+SCRIPT_ANSWER = "answer"
+SCRIPT_SETTLED = "settled"
+SCRIPT_RAN = "ran"
 _SESSION_MESSAGE_RE = re.compile(r"<cross-session-message\b([^>]*)>(.*?)</cross-session-message>", re.DOTALL)
 _AGENT_MESSAGE_RE = re.compile(r"<agent-message\b([^>]*)>(.*?)</agent-message>", re.DOTALL)
 _PLUGIN_MESSAGE_RE = re.compile(
@@ -2284,7 +2308,7 @@ def _normalize(
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
     from services import media_chats
-    from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, polls_program
+    from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, polls_program, program_id
 
     tool_result_by_id: dict[str, object] = {}
     tool_media: dict[str, list[dict]] = {}
@@ -2480,7 +2504,7 @@ def _normalize(
                 bid = block.get("id")
                 if bid in host_hidden or name in PROGRAM_TOOLS or name == PROGRAM_POLL:
                     if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
-                        program = {"type": "program", "id": bid, "name": PROGRAM_NAME, "ts": messages.cur_ts, "description": inp.get("description") if isinstance(inp, dict) else None}
+                        program = {"type": "program", "id": program_id(bid), "name": PROGRAM_NAME, "ts": messages.cur_ts, "description": inp.get("description") if isinstance(inp, dict) else None}
                         programs[bid] = program
                         messages.append(program)
                     continue
