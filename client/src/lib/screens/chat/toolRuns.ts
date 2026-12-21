@@ -1,4 +1,4 @@
-import type { ChatMessage, WorkingStep } from "$lib/data/chatModels";
+import type { ChatMessage, LiveCalls, WorkingStep } from "$lib/data/chatModels";
 import { formatDuration, joined } from "$lib/data/format";
 import { BACKGROUND_ACTIVITY } from "$lib/data/models";
 import { SHELL_TOOLS, toolHeadline } from "$lib/data/toolInput";
@@ -172,26 +172,37 @@ export const workingLabel = (step: WorkingStep | null): string | null => {
 
 export type RowRunning = (row: ChatMessage, last: boolean) => Running;
 
-export const runningOf = (ids: string[], pendingIds: string[], backgroundIds: string[]): Running => {
-  if (ids.some((id) => pendingIds.includes(id))) return true;
-  return ids.some((id) => backgroundIds.includes(id)) && BACKGROUND_ACTIVITY;
+const RUNNING_ORDER: Running[] = [true, BACKGROUND_ACTIVITY, WAITING_TURN];
+
+const strongest = (states: Running[]): Running => RUNNING_ORDER.find((state) => states.includes(state)) ?? false;
+
+export const runningOf = (id: string | null, calls: LiveCalls, backgroundIds: string[]): Running => {
+  if (!id) return false;
+  if (calls.running.includes(id)) return true;
+  if (backgroundIds.includes(id)) return BACKGROUND_ACTIVITY;
+  return calls.waiting.includes(id) && WAITING_TURN;
 };
 
-export const runningIn = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): Running => {
-  const calls = rows.flatMap((row) => [row, ...row.children]);
-  const idsOf = (waiting: boolean) => calls.flatMap((row) => (row.toolUseId && row.waiting === waiting ? [row.toolUseId] : []));
-  return runningOf(idsOf(false), pendingIds, backgroundIds) || (runningOf(idsOf(true), pendingIds, []) && WAITING_TURN);
-};
+const rowState = (row: ChatMessage, calls: LiveCalls, backgroundIds: string[]): Running =>
+  runningOf(row.toolUseId, calls, backgroundIds) || strongest(row.children.map((child) => runningOf(child.toolUseId, calls, backgroundIds)));
 
-export const startedRows = (rows: ChatMessage[], pendingIds: string[], backgroundIds: string[]): ChatMessage[] =>
-  rows.filter((row) => ![false, WAITING_TURN].includes(runningIn([row], pendingIds, backgroundIds)));
+export const runningIn = (rows: ChatMessage[], calls: LiveCalls, backgroundIds: string[]): Running =>
+  strongest(rows.map((row) => rowState(row, calls, backgroundIds)));
+
+export const startedRows = (rows: ChatMessage[], calls: LiveCalls, backgroundIds: string[]): ChatMessage[] =>
+  rows.filter((row) => ![false, WAITING_TURN].includes(runningIn([row], calls, backgroundIds)));
 
 export const thought = (row: ChatMessage): boolean => row.role === "thinking" && row.durationMs !== null;
 
 export const rowRunning =
-  (pendingIds: string[], backgroundIds: string[], active: boolean): RowRunning =>
-  (row, last) =>
-    row.toolUseId ? runningIn([row], pendingIds, backgroundIds) : active && last && row.role === "thinking" && !thought(row);
+  (calls: LiveCalls, backgroundIds: string[], active: Running): RowRunning =>
+  (row, last) => {
+    if (row.toolUseId) {
+      const state = runningIn([row], calls, backgroundIds);
+      return state === true && active === BACKGROUND_ACTIVITY ? active : state;
+    }
+    return last && row.role === "thinking" && !thought(row) ? active : false;
+  };
 
 export const runSummary = (run: ToolRun, timed: boolean): string =>
   run.kind === "agents" ? plural("AGENTS_COUNT", run.calls.length) : callSummary(run.rows, timed);

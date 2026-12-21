@@ -1,6 +1,6 @@
 <script lang="ts">
   import CirclePlay from "@lucide/svelte/icons/circle-play";
-  import type { BackgroundTask } from "$lib/data/chatModels";
+  import type { BackgroundTask, LiveCalls } from "$lib/data/chatModels";
   import { t } from "$lib/i18n/index.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
@@ -14,12 +14,12 @@
 
   interface Props {
     tasks: BackgroundTask[];
-    pendingIds: string[];
+    calls: LiveCalls;
     onSeek: (task: BackgroundTask) => void;
     onStop: (id: string) => void;
   }
 
-  const { tasks, pendingIds, onSeek, onStop }: Props = $props();
+  const { tasks, calls, onSeek, onStop }: Props = $props();
 
   const ids = $derived(tasks.map((task) => task.id));
 </script>
@@ -31,7 +31,7 @@
     {/snippet}
     {#each tasks as task (task.id)}
       {#snippet running()}
-        <StatusDot box={MENU_ICON_SIZE} loading spinnerClass={runningTone(runningOf([task.id], pendingIds, ids))} />
+        <StatusDot box={MENU_ICON_SIZE} loading spinnerClass={runningTone(runningOf(task.id, calls, ids))} />
       {/snippet}
       {#snippet stop()}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

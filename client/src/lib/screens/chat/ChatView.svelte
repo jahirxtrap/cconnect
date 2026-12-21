@@ -615,7 +615,7 @@
       {/if}
       <BackgroundTasks
         tasks={chat.backgroundView}
-        pendingIds={chat.pendingView}
+        calls={chat.callsView}
         onSeek={(task) => void seekTask(task)}
         onStop={(id) => chat.stopTask(id)}
       />
@@ -671,7 +671,7 @@
           title={chat.listed?.title ?? t("APP_NAME")}
           column={!settings.chatFullWidth}
           messages={chat.listView}
-          pendingToolIds={chat.pendingView}
+          calls={chat.callsView}
           backgroundTasks={chat.backgroundView}
           onSeekTask={(task) => void seekTask(task)}
           streaming={chat.streamingView}

@@ -265,17 +265,6 @@
             }
           ],
           "default": null
-        },
-        "waiting": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         }
       },
       "required": [
@@ -1506,6 +1495,101 @@
         "type"
       ],
       "title": "Cache",
+      "type": "object"
+    },
+    "Calls": {
+      "additionalProperties": false,
+      "description": "The calls the chat runs now and the ones held until their turn comes, whole each time.",
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "calls",
+          "type": "string"
+        },
+        "running": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "waiting": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "running",
+        "waiting"
+      ],
+      "title": "Calls",
       "type": "object"
     },
     "Command": {
@@ -9937,90 +10021,6 @@
       "title": "ToolResult",
       "type": "object"
     },
-    "ToolStarted": {
-      "additionalProperties": false,
-      "properties": {
-        "seq": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "ts": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "channel": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "parent": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "before": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "replay": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "type": {
-          "const": "tool_started",
-          "type": "string"
-        },
-        "id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "id"
-      ],
-      "title": "ToolStarted",
-      "type": "object"
-    },
     "ToolUse": {
       "additionalProperties": false,
       "properties": {
@@ -10196,17 +10196,6 @@
                 "$ref": "#/$defs/QueryStatement"
               },
               "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "waiting": {
-          "anyOf": [
-            {
-              "type": "boolean"
             },
             {
               "type": "null"
@@ -10511,6 +10500,7 @@
       "assistant_text": "#/$defs/AssistantText",
       "attached": "#/$defs/Attached",
       "cache": "#/$defs/Cache",
+      "calls": "#/$defs/Calls",
       "command": "#/$defs/Command",
       "commands": "#/$defs/Commands",
       "compact": "#/$defs/Compact",
@@ -10578,7 +10568,6 @@
       "thinking_tokens": "#/$defs/ThinkingTokens",
       "todos": "#/$defs/Todos",
       "tool_result": "#/$defs/ToolResult",
-      "tool_started": "#/$defs/ToolStarted",
       "tool_use": "#/$defs/ToolUse",
       "usage": "#/$defs/Usage",
       "working": "#/$defs/Working"
@@ -10629,7 +10618,7 @@
       "$ref": "#/$defs/ToolUse"
     },
     {
-      "$ref": "#/$defs/ToolStarted"
+      "$ref": "#/$defs/Calls"
     },
     {
       "$ref": "#/$defs/ToolResult"

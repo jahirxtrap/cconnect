@@ -8,6 +8,7 @@
     type BackgroundTask,
     type ChatMessage,
     type InteractionData,
+    type LiveCalls,
     type Resume,
   } from "$lib/data/chatModels";
   import { settings } from "$lib/data/settings.svelte";
@@ -38,8 +39,9 @@
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import WaitingBlock from "./blocks/WaitingBlock.svelte";
   import type { Running } from "./activityLook";
-  import { foldedRuns, rowRunning, runningIn, runSummary, stepRuns, thought, type ToolRun } from "./toolRuns";
+  import { foldedRuns, runningIn, runningOf, runSummary, stepRuns, thought, type ToolRun } from "./toolRuns";
   import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
+  import { provideLiveCalls } from "./blocks/liveCalls";
   import { provideTimings } from "./blocks/timings";
 
   const PLACED_START = "";
@@ -58,7 +60,7 @@
 
   interface Props {
     messages: ChatMessage[];
-    pendingToolIds: string[];
+    calls: LiveCalls;
     backgroundTasks: BackgroundTask[];
     onSeekTask: (task: BackgroundTask) => void;
     streaming: boolean;
@@ -100,7 +102,7 @@
   let {
     column = false,
     messages,
-    pendingToolIds,
+    calls,
     backgroundTasks,
     onSeekTask,
     streaming,
@@ -151,6 +153,8 @@
   const visible = $derived(messages.filter((item) => modeFor(item.role) !== "off"));
 
   const backgroundIds = $derived(backgroundTasks.map((task) => task.id));
+
+  provideLiveCalls(() => ({ calls, backgroundIds }));
 
   const status = $derived(
     compacting ? "compacting" : streamStatus === "retrying" ? streamStatus : null,
@@ -279,7 +283,7 @@
   const runningAt = (item: ChatMessage, index: number): Running =>
     item.role === "thinking" || item.role === "working" || item.role === "assistant"
       ? index === visible.length - 1 && streaming && tail === null && !thought(item)
-      : runningIn([item], pendingToolIds, backgroundIds);
+      : runningIn([item], calls, backgroundIds);
 
   let openGroups = $state<Record<string, boolean>>({});
 
@@ -306,7 +310,7 @@
 
   const runActive = (run: ToolRun) => run.id === activeRun;
 
-  const runRunning = (run: ToolRun): Running => runActive(run) || runningIn(run.rows, pendingToolIds, backgroundIds);
+  const runRunning = (run: ToolRun): Running => runActive(run) || runningIn(run.rows, calls, backgroundIds);
 
   const runOpen = (run: ToolRun) => expansion.isOpen(run.id, run.members.some((id) => expansion.isOpen(id)));
 
@@ -315,7 +319,7 @@
       tool_use_id: call.toolUseId ?? String(call.id),
       tool: call.toolName ?? "",
       input: call.text,
-      isRunning: !!call.toolUseId && (pendingToolIds.includes(call.toolUseId) || backgroundIds.includes(call.toolUseId)),
+      isRunning: runningOf(call.toolUseId, calls, backgroundIds) !== false,
       isErrored: call.toolFailed,
       isInterrupted: false,
       ...(call.result === null || call.result === undefined ? {} : { output: call.result }),
@@ -514,7 +518,6 @@
     prevRole={visible[index - 1]?.role ?? null}
     nextRole={roleAfter(index)}
     running={runningAt(item, index)}
-    runningRow={item.role === "program" ? rowRunning(pendingToolIds, backgroundIds, runningAt(item, index) === true) : null}
     gluedTop={separated}
     spaced={spacedAt(index)}
     labelMode={modeFor(item.role) === "label"}
@@ -546,8 +549,6 @@
       {run}
       running={runRunning(run)}
       active={runActive(run)}
-      pendingIds={pendingToolIds}
-      {backgroundIds}
       expanded={runOpen(run)}
       onToggle={() => scroller?.toggleBlock(run.anchor, expansion, run.id, runOpen(run))}
       onRowToggle={() => expansion.hold(run.id, true)}

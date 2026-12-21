@@ -13,7 +13,7 @@ export type ChatEvent =
   | Thinking
   | Working
   | ToolUse
-  | ToolStarted
+  | Calls
   | ToolResult
   | FileChange
   | Shared
@@ -345,7 +345,6 @@ export interface ToolUse {
   ms?: number | null;
   query?: QueryCall | null;
   statements?: QueryStatement[] | null;
-  waiting?: boolean | null;
 }
 export interface ResultMedia {
   ref: string;
@@ -391,15 +390,19 @@ export interface QueryEffect {
   schema?: string | null;
   name: string;
 }
-export interface ToolStarted {
+/**
+ * The calls the chat runs now and the ones held until their turn comes, whole each time.
+ */
+export interface Calls {
   seq?: number | null;
   ts?: number | null;
   channel?: string | null;
   parent?: string | null;
   before?: string | null;
   replay?: boolean | null;
-  type: "tool_started";
-  id: string;
+  type: "calls";
+  running: string[];
+  waiting: string[];
 }
 export interface ToolResult {
   seq?: number | null;
@@ -643,7 +646,6 @@ export interface Agent {
   effort?: string | null;
   agent?: string | null;
   account?: AgentAccount | null;
-  waiting?: boolean | null;
 }
 export interface AgentAccount {
   provider: boolean;

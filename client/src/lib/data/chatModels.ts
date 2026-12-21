@@ -352,7 +352,6 @@ export interface ChatMessage {
   durationMs: number | null;
   toolFailed: boolean;
   toolBlockedBy: string | null;
-  waiting: boolean;
   sourceIndex: number;
   labelOnly: boolean;
   rawOutput: boolean;
@@ -382,6 +381,13 @@ export interface TodoItem {
   status: string;
   activeForm: string;
 }
+
+export interface LiveCalls {
+  running: string[];
+  waiting: string[];
+}
+
+export const NO_CALLS: LiveCalls = { running: [], waiting: [] };
 
 export interface BackgroundTask {
   id: string;
@@ -624,7 +630,6 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   durationMs: null,
   toolFailed: false,
   toolBlockedBy: null,
-  waiting: false,
   sourceIndex: -1,
   labelOnly: false,
   rawOutput: false,

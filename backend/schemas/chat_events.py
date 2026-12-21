@@ -271,12 +271,13 @@ class ToolUse(Event):
     ms: Optional[int] = None
     query: Optional[QueryCall] = None
     statements: Optional[list[QueryStatement]] = None
-    waiting: Optional[bool] = None
 
 
-class ToolStarted(Event):
-    type: Literal["tool_started"]
-    id: str
+class Calls(Event):
+    """The calls the chat runs now and the ones held until their turn comes, whole each time."""
+    type: Literal["calls"]
+    running: list[str]
+    waiting: list[str]
 
 
 class ToolResult(Event):
@@ -435,7 +436,6 @@ class Agent(Event):
     effort: Optional[str] = None
     agent: Optional[str] = None
     account: Optional[AgentAccount] = None
-    waiting: Optional[bool] = None
 
 
 class Program(Event):
@@ -819,7 +819,7 @@ class Pong(Event):
 ChatEvent = Annotated[
     Union[
         Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
-        AssistantText, Media, Thinking, Working, ToolUse, ToolStarted, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
+        AssistantText, Media, Thinking, Working, ToolUse, Calls, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,

@@ -22,6 +22,7 @@ import {
   type InteractionMod,
   type InteractionOption,
   type InteractionRequest,
+  type LiveCalls,
   type NotebookCell,
   type QueryCall,
   type QueryStatement,
@@ -119,9 +120,8 @@ export type ServerEvent =
       ms: number | null;
       query: QueryCall | null;
       statements: QueryStatement[] | null;
-      waiting: boolean;
     }
-  | { type: "tool_started"; id: string }
+  | { type: "calls"; calls: LiveCalls }
   | {
       type: "tool_result";
       toolUseId: string | null;
@@ -168,7 +168,6 @@ export type ServerEvent =
       id: string | null;
       subagentType: string | null;
       description: string | null;
-      waiting: boolean;
     } & AgentRun)
   | { type: "program"; id: string; name: string; description: string | null }
   | {
@@ -904,10 +903,9 @@ export class ChatSocket {
           ms: event.ms ?? null,
           query: queryOf(wire),
           statements: statementsOf(wire),
-          waiting: event.waiting === true,
         };
-      case "tool_started":
-        return { type: "tool_started", id: event.id };
+      case "calls":
+        return { type: "calls", calls: { running: event.running, waiting: event.waiting } };
       case "tool_result":
         return {
           type: "tool_result",
@@ -1145,7 +1143,7 @@ export class ChatSocket {
       case "shell_exit":
         return { type: "shell_exit", prompt: event.prompt };
       case "agent":
-        return { type: "agent", id: event.id ?? null, ...agentFieldsOf(wire), waiting: event.waiting === true };
+        return { type: "agent", id: event.id ?? null, ...agentFieldsOf(wire) };
       case "program":
         return { type: "program", id: event.id, name: event.name, description: event.description ?? null };
       case "task_running":

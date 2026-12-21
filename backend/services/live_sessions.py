@@ -30,6 +30,7 @@ from services import (
     visibility,
 )
 from services.event_rows import notice_hidden
+from services.live_calls import LiveCalls
 
 OUTBOX_MAX = 5000
 
@@ -120,6 +121,7 @@ class LiveSession:
         self._crons = 0
         self._unplugged = set()
         self._runs = {}
+        self._calls = LiveCalls()
         self._announced = object()
         self._published_id = None
         self._prompt_id = None
@@ -250,6 +252,7 @@ class LiveSession:
             self._sinks[sink] = prefs
             self.used_at = time.monotonic()
             floor = max(last_seq, self._committed_seq) if since_committed else last_seq
+            await self._send_one(sink, self._calls_event())
             replayed = set()
             for stamped in list(self._outbox):
                 if stamped["seq"] > floor and not (since_committed and self._in_transcript(stamped)):
@@ -625,6 +628,11 @@ class LiveSession:
         if kind in mods.LIVE_EVENTS:
             await self._send({**event, "channel": self.channel})
             return None
+        if kind == "tool_started":
+            async with self._lock:
+                if self._calls.started(event["id"]):
+                    await self._send(self._calls_event())
+            return None
         if kind == "rate_limit":
             usage.remember_windows(accounts.resolve(self.state.account), event.get("windows") or [])
         async with self._lock:
@@ -633,6 +641,7 @@ class LiveSession:
                 return None
             self._seq += 1
             stamped = {**event, "seq": self._seq, "ts": event.get("ts") or int(time.time() * 1000), "channel": self.channel}
+            waiting = stamped.pop("waiting", False)
             if kind == "todos":
                 todos_store.remember(self.state.session_id, event.get("items") or [])
             if kind != "command":
@@ -643,9 +652,14 @@ class LiveSession:
                 self.turn_split = kind == "interrupted" and self.running
             elif not self.running:
                 self._committed_seq = self._seq
+            if self._calls.follow(event, waiting, self._background):
+                await self._send(self._calls_event())
             await self._send(stamped)
         self._track(event)
         return stamped
+
+    def _calls_event(self):
+        return {**self._calls.event(), "channel": self.channel}
 
     def _mods_snapshot(self):
         return {**self._mods.snapshot(), "channel": self.channel}

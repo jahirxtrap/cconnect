@@ -15,6 +15,7 @@ import {
   isPending,
   message as newMessage,
   OPTION_LABEL_KEYS,
+  NO_CALLS,
   sameMedia,
   VALUE_SEPARATOR,
   WAITING_STATUS,
@@ -30,6 +31,7 @@ import {
   type InteractionData,
   type InteractionOption,
   type InteractionRequest,
+  type LiveCalls,
   type QueuedMessage,
   type ResultMedia,
   type Role,
@@ -115,7 +117,6 @@ const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   result: event.result,
   query: event.query,
   statements: event.statements,
-  waiting: event.waiting,
 });
 
 const fileChangeFields = (event: EventOf<"file_change">): Partial<ChatMessage> => ({
@@ -163,7 +164,7 @@ interface HeldView {
   mediaBytes: number | null;
   backgroundTasks: BackgroundTask[];
   todos: TodoItem[];
-  pendingToolIds: string[];
+  calls: LiveCalls;
   streaming: boolean;
   busy: boolean;
   compacting: boolean;
@@ -350,7 +351,7 @@ export class ChatState {
   compactNoticeAnswered = $state(true);
   requestBytes = $state<number | null>(null);
   mediaBytes = $state<number | null>(null);
-  pendingToolIds = $state<string[]>([]);
+  calls = $state<LiveCalls>(NO_CALLS);
   backgroundTasks = $state<BackgroundTask[]>([]);
   readonly backgroundToolIds = $derived(this.backgroundTasks.map((task) => task.id));
 
@@ -629,7 +630,7 @@ export class ChatState {
   readonly queueView = $derived(this.#snapshot?.queue ?? this.queue);
   readonly backgroundView = $derived(this.#snapshot?.backgroundTasks ?? this.backgroundTasks);
   readonly todosView = $derived(this.#snapshot?.todos ?? this.todos);
-  readonly pendingView = $derived(this.#snapshot?.pendingToolIds ?? this.pendingToolIds);
+  readonly callsView = $derived(this.#snapshot?.calls ?? this.calls);
   readonly contextView = $derived(this.#snapshot ? this.#snapshot.contextTokens : this.contextTokens);
   readonly cacheView = $derived(this.#snapshot ? this.#snapshot.promptCache : this.promptCache);
   readonly requestView = $derived(this.#snapshot ? this.#snapshot.requestBytes : this.requestBytes);
@@ -959,7 +960,7 @@ export class ChatState {
       (item) =>
         item.role === "program" &&
         item.toolUseId !== null &&
-        this.pendingToolIds.includes(item.toolUseId) &&
+        this.calls.running.includes(item.toolUseId) &&
         (item.timestamp ?? at) <= at,
     );
   }
@@ -1563,7 +1564,7 @@ export class ChatState {
       mediaBytes: this.mediaBytes,
       backgroundTasks: this.backgroundTasks,
       todos: this.todos,
-      pendingToolIds: this.pendingToolIds,
+      calls: this.calls,
       streaming: this.streaming,
       busy: this.busy,
       compacting: this.#compactingNow(),
@@ -2571,7 +2572,7 @@ export class ChatState {
     this.promptCache = null;
     this.requestBytes = null;
     this.mediaBytes = null;
-    this.pendingToolIds = [];
+    this.calls = NO_CALLS;
     this.backgroundTasks = [];
     this.#setPaging(null, false, null, null);
     this.transcriptLoading = false;
@@ -2621,7 +2622,6 @@ export class ChatState {
     this.queue = [];
     this.#setPaging(page.items.length ? page.startIndex : null, !page.hasMore, page.earlier, null);
     this.transcriptPaging = false;
-    this.pendingToolIds = [];
     this.backgroundTasks = [];
     this.contextTokens = page.contextTokens;
     this.promptCache = page.cache;
@@ -2694,7 +2694,6 @@ export class ChatState {
     this.#setPaging(page.items.length ? page.startIndex : null, !page.hasMore, page.earlier, null);
     this.transcriptLoading = false;
     this.transcriptPaging = false;
-    if (!keepLive) this.pendingToolIds = [];
     this.#earlierPrompts = page.earlierPrompts;
   }
 
@@ -2859,7 +2858,6 @@ export class ChatState {
                     statements: event.statements ?? kid.statements,
                     toolFailed: event.failed || kid.toolFailed,
                     toolBlockedBy: event.blockedBy ?? kid.toolBlockedBy,
-                    waiting: false,
                   }
                 : kid,
             )
@@ -2874,11 +2872,6 @@ export class ChatState {
       if (PARENT_ROLES.includes(item.role) && item.toolUseId === parent) {
         item.children = this.#childrenAfter(item.children, event);
       }
-    }
-
-    if (event.type === "tool_result" && event.toolUseId) {
-      const toolUseId = event.toolUseId;
-      this.pendingToolIds = this.pendingToolIds.filter((id) => id !== toolUseId);
     }
   }
 
@@ -3136,7 +3129,6 @@ export class ChatState {
     this.streaming = false;
     this.compacting = false;
     this.streamStatus = null;
-    this.pendingToolIds = [];
     this.#breakStream();
     this.#thinkingTokens = null;
     this.#thinkingMs = null;
@@ -3360,10 +3352,8 @@ export class ChatState {
             toolName: event.subagentType,
             toolUseId: event.id,
             agentRun: { model: event.model, effort: event.effort, agent: event.agent, account: event.account },
-            waiting: event.waiting,
           }),
         );
-        if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "program":
         if (this.messages.some((item) => item.role === "program" && item.toolUseId === event.id)) {
@@ -3374,7 +3364,6 @@ export class ChatState {
         }
         this.#breakStream();
         this.#append(this.#fromEvent("program", { toolName: event.name, toolUseId: event.id, text: event.description ?? "" }));
-        this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
       case "task_running":
         if (event.id && event.task) this.taskTools.set(event.task, event.id);
@@ -3400,7 +3389,6 @@ export class ChatState {
       case "agent_result": {
         const agentId = event.id;
         if (agentId) {
-          this.pendingToolIds = this.pendingToolIds.filter((id) => id !== agentId);
           if (event.status !== AGENT_LAUNCHED) {
             this.backgroundTasks = this.backgroundTasks.filter((task) => task.id !== agentId);
           }
@@ -3445,19 +3433,13 @@ export class ChatState {
       case "tool_use":
         this.#breakStream();
         this.#append(this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms }));
-        if (event.id) this.pendingToolIds = [...this.pendingToolIds, event.id];
         break;
-      case "tool_started": {
-        const started = (item: ChatMessage): ChatMessage => (item.toolUseId === event.id ? { ...item, waiting: false } : item);
-        this.messages = this.messages.map((item) =>
-          item.children.some((kid) => kid.toolUseId === event.id) ? { ...item, children: item.children.map(started) } : started(item),
-        );
+      case "calls":
+        this.calls = event.calls;
         break;
-      }
       case "tool_result":
         if (event.toolUseId) {
           const toolUseId = event.toolUseId;
-          this.pendingToolIds = this.pendingToolIds.filter((id) => id !== toolUseId);
           if (event.content !== null || event.media !== null || event.ms !== null || event.failed) {
             this.messages = this.messages.map((item) =>
               item.toolUseId === toolUseId
@@ -3469,7 +3451,6 @@ export class ChatState {
                     durationMs: event.ms ?? item.durationMs,
                     toolFailed: event.failed || item.toolFailed,
                     toolBlockedBy: event.blockedBy ?? item.toolBlockedBy,
-                    waiting: false,
                   }
                 : item,
             );
@@ -3714,7 +3695,6 @@ export class ChatState {
         this.#append(this.#fromEvent("interrupted"));
         this.streaming = false;
         this.compacting = false;
-        this.pendingToolIds = [];
         this.streamStatus = null;
         break;
       case "error": {
@@ -3797,7 +3777,7 @@ export class ChatState {
         this.#breakStream();
         this.#sideAssistantId = null;
         this.connection = "disconnected";
-        if (this.streaming || this.pendingToolIds.length) this.#cutChannel ??= this.#socket.channel;
+        if (this.streaming || this.calls.running.length || this.calls.waiting.length) this.#cutChannel ??= this.#socket.channel;
         this.streaming = false;
         this.#flushHeld();
         this.#sides = Object.fromEntries(

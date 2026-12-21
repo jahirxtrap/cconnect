@@ -42,7 +42,7 @@
   import AgentBlock from "./AgentBlock.svelte";
   import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
   import type { Running } from "../activityLook";
-  import { callSummary, workingLabel, type RowRunning } from "../toolRuns";
+  import { callSummary, workingLabel } from "../toolRuns";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
   import Collapsible from "./Collapsible.svelte";
@@ -73,7 +73,6 @@
     prevRole: Role | null;
     nextRole: GapRole | null;
     running: Running;
-    runningRow?: RowRunning | null;
     gluedTop?: boolean;
     spaced?: boolean;
     nested?: boolean;
@@ -101,7 +100,6 @@
     prevRole,
     nextRole,
     running,
-    runningRow = null,
     gluedTop = false,
     spaced = false,
     nested = false,
@@ -172,7 +170,7 @@
     {onToggle}
     tone="quiet"
   >
-    <NestedRows rows={message.children} {running} {onSharedLink} {onSharedMenu} />
+    <NestedRows rows={message.children} active={running} {onSharedLink} {onSharedMenu} />
   </Collapsible>
 {/snippet}
 
@@ -549,7 +547,7 @@
       {@render agentRow(props)}
     {/if}
   {:else if message.role === "program"}
-    <ProgramBlock {message} {running} {runningRow} {nested} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
+    <ProgramBlock {message} {running} {nested} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
   {:else if message.role === "agent_report"}
     <Collapsible
       label={message.toolName || t("AGENT_REPORT")}

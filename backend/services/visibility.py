@@ -60,7 +60,7 @@ def _applied(prefs: dict) -> dict:
 
 
 def new_carry() -> dict:
-    return {"working": None, "thinking": False, "edits": set(), "activity": {}, "waiting": {}}
+    return {"working": None, "thinking": False, "edits": set(), "activity": {}, "held": set(), "steps": {}}
 
 
 def _step(tool: Any, given: Any) -> dict:
@@ -129,9 +129,8 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         carry["edits"].discard(event["tool_use_id"])
         return event
 
-    if kind == "tool_started":
-        step = carry["waiting"].pop(event.get("id"), None)
-        return event if step is None else _working({**event, **step, "type": "working"}, prefs, carry)
+    if kind == "calls":
+        return [event, *_begun(event, prefs, carry)]
 
     simple = prefs.get("simple")
     if kind == "working":
@@ -187,19 +186,29 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         _reset(carry)
         return {**event, "summary": ""}
 
-    if kind in ("done", "interrupted"):
-        carry["waiting"].clear()
     if kind in _CLOSERS:
         _reset(carry)
     return event
+
+
+def _begun(event: dict, prefs: dict, carry: dict) -> list[dict]:
+    """The working markers of the held calls whose turn came."""
+    carry["held"] = set(event["waiting"])
+    freed = {call: step for call, step in carry["steps"].items() if call not in carry["held"]}
+    markers = []
+    for call, step in freed.items():
+        del carry["steps"][call]
+        if call in event["running"]:
+            markers.append(_working({**_stamps(event), **step, "type": "working"}, prefs, carry))
+    return [marker for marker in markers if marker]
 
 
 def _working(event: dict, prefs: dict, carry: dict, numbered: bool = True) -> dict | None:
     if not prefs.get("simple"):
         return None
     now = activity(event)
-    if event.get("waiting"):
-        carry["waiting"][event.get("id")], now = now or {}, None
+    if event.get("id") in carry["held"]:
+        carry["steps"][event["id"]], now = now or {}, None
     stamps = {key: value for key, value in _stamps(event).items() if key != "parent" and (numbered or key != "seq")}
     if carry["working"]:
         if now is None or now == carry["activity"]:

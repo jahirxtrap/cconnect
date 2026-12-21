@@ -87,5 +87,5 @@
   {expanded}
   {onToggle}
 >
-  <NestedRows rows={message.children} {running} {onSharedLink} {onSharedMenu} />
+  <NestedRows rows={message.children} active={running} {onSharedLink} {onSharedMenu} />
 </Collapsible>
