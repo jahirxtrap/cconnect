@@ -1726,7 +1726,7 @@ async def run_prompt(
     cache_ttl: Optional[int] = None
     cache_window: Optional[dict] = None
     first_chunk_pending: set[tuple[Optional[str], int]] = set()
-    streamed: dict[tuple[Optional[str], int], SettledText] = {}
+    settling: dict[tuple[Optional[str], int], SettledText] = {}
     streamed_agents: set[str] = set()
     thinking_began: dict[tuple[Optional[str], int], float] = {}
     compacting_shown = False
@@ -1811,7 +1811,7 @@ async def run_prompt(
                         for ev in _flush_users(current_sid):
                             yield ev
                 if isinstance(raw, dict) and raw.get("type") == "content_block_stop" and isinstance(idx, int):
-                    stream = streamed.pop((parent, idx), None)
+                    stream = settling.pop((parent, idx), None)
                     held = stream.rest() if stream else ""
                     if held:
                         tail = {"type": "assistant_text", "text": held}
@@ -1829,7 +1829,7 @@ async def run_prompt(
                         event["text"] = event["text"].lstrip()
                         first_chunk_pending.discard((parent, idx))
                     if event.get("type") == "assistant_text" and isinstance(idx, int):
-                        event["text"] = streamed.setdefault((parent, idx), SettledText()).feed(event.get("text", ""))
+                        event["text"] = settling.setdefault((parent, idx), SettledText()).feed(event.get("text", ""))
                         if not event["text"]:
                             continue
                     if parent:
