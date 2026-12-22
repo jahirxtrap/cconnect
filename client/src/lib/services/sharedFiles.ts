@@ -45,7 +45,7 @@ export const fetchShared = (url: string): Promise<Blob | null> => fetchTracked(u
 
 const TEXT_TYPE = "text/markdown";
 
-const headersJson = (url: string) => JSON.stringify(fileHeaders(url, backend.sharedProfileOf(url)));
+const headersJson = (url: string) => JSON.stringify(fileHeaders(url, backend.profileOf(url)));
 
 const writeBlob = async (path: string, blob: Blob, options?: WriteFileOptions) => {
   const { writeFile } = await import("@tauri-apps/plugin-fs");

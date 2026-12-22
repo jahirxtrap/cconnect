@@ -210,7 +210,7 @@
       </SideNav>
       <div class="flex min-w-0 flex-1 flex-col">
         {#if detail}
-          {#key detail}
+          {#key `${backend.activeId}|${detail}`}
             <ClaudeDetail kind={detail} embedded {query} onClose={leave} />
           {/key}
         {:else}
@@ -219,7 +219,9 @@
       </div>
     </div>
   {:else if detail}
-    <ClaudeDetail kind={detail} onClose={leave} />
+    {#key backend.activeId}
+      <ClaudeDetail kind={detail} onClose={leave} />
+    {/key}
   {:else}
     <AppTopBar title={t("CLAUDE")} server>
       {#snippet navigationIcon()}

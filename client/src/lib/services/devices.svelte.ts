@@ -12,7 +12,6 @@ class Devices {
   #states = $state<Record<string, DevicesState>>({});
   #refused = $state<Record<string, boolean>>({});
   #failed = $state<Record<string, boolean>>({});
-  #opened = $state<Record<string, string | null>>({});
 
   stateOf(profile: Profile): DevicesState | null {
     if (!profile) return null;
@@ -23,14 +22,6 @@ class Devices {
 
   failed(profile: Profile): boolean {
     return profile ? this.#failed[profile.id] === true : false;
-  }
-
-  openedOf(profile: Profile): string | null {
-    return profile ? (this.#opened[profile.id] ?? null) : null;
-  }
-
-  open(profile: Profile, serial: string | null) {
-    if (profile) this.#opened = { ...this.#opened, [profile.id]: serial };
   }
 
   adopt(profile: Profile, state: DevicesState, key = securityKeys.keyFor(profile)) {

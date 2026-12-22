@@ -60,3 +60,15 @@ export const openDatabaseObject = (target: DatabaseObjectRef) => {
   closeProjectFile();
   Object.assign(openedObject, target, { full: false });
 };
+
+const leftObjects = new Map<string, DatabaseObjectRef>();
+
+/** Leaves the object shown with the environment it belongs to and brings back the one left in another. */
+export const changeDatabaseObject = (from: string | null, to: string | null) => {
+  const { connection, database, schema, name, kind } = openedObject;
+  if (from && connection) leftObjects.set(from, { connection, database, schema, name, kind });
+  else if (from) leftObjects.delete(from);
+  const left = to ? leftObjects.get(to) : undefined;
+  if (left && opened.path === null) openDatabaseObject(left);
+  else closeDatabaseObject();
+};

@@ -22,17 +22,24 @@ export interface FileOutage {
   detail: string;
 }
 
+export interface FilePlace {
+  path: string;
+}
+
 export interface FileStore {
   readonly id: string;
   readonly title: string;
   readonly watch: FileWatch;
+  readonly place?: FilePlace;
   readonly api: FileApi;
   readonly uploads: UploadTarget;
   readonly shared: boolean;
   readonly root?: string;
   readonly lobby?: Snippet<[open: (path: string) => void]>;
+  readonly lobbyOptions?: Snippet;
   urlOf(path: string): string;
   nameOf?(path: string): string | undefined;
+  lost?(path: string): boolean;
   toShared?: (path: string) => Promise<string | null>;
   outage?: () => FileOutage | null;
   onBack?: () => void;
@@ -44,14 +51,14 @@ export class ListedWatch implements FileWatch {
   readonly holder = null;
 
   #list: (path: string) => Promise<SharedEntry[] | null>;
-  #refreshed: () => void;
+  #lobby: () => Promise<void>;
   #path = "";
   #asked = 0;
   #listed = new Map<string, SharedEntry[]>();
 
-  constructor(list: (path: string) => Promise<SharedEntry[] | null>, refreshed: () => void) {
+  constructor(list: (path: string) => Promise<SharedEntry[] | null>, lobby: () => Promise<void>) {
     this.#list = list;
-    this.#refreshed = refreshed;
+    this.#lobby = lobby;
   }
 
   connect() {}
@@ -60,23 +67,29 @@ export class ListedWatch implements FileWatch {
 
   watch(path: string) {
     this.#path = path;
-    const known = this.#listed.get(path);
+    const known = path ? this.#listed.get(path) : [];
     this.entries = known ?? null;
-    if (!known) void this.#load();
+    if (!path) void this.#lobby();
+    else if (!known) void this.#load();
   }
 
   refresh() {
     this.#listed.clear();
-    this.#refreshed();
-    void this.#load();
+    void this.#lobby();
+    if (this.#path) void this.#load();
   }
 
   async #load() {
     const asked = ++this.#asked;
     const path = this.#path;
     const found = await this.#list(path);
-    if (asked !== this.#asked) return;
-    if (found) this.#listed.set(path, found);
+    if (found) {
+      this.#listed.set(path, found);
+    } else {
+      this.#listed.clear();
+      await this.#lobby();
+    }
+    if (asked !== this.#asked || path !== this.#path) return;
     this.entries = keepUnchanged(this.entries, found ?? [], (entry) => entry.file);
   }
 }

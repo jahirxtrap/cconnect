@@ -34,7 +34,7 @@
 
   export const CLAUDE_MEMORY = "claude";
 
-  const memoryOf = (kind: ClaudeKind) => `${CLAUDE_MEMORY}:${kind}`;
+  const memoryOf = (kind: ClaudeKind, profile: Profile) => `${CLAUDE_MEMORY}:${kind}|${profile?.id ?? ""}`;
 
   export const CLAUDE_TITLES: Record<ClaudeKind, string> = {
     plugins: "PLUGINS",
@@ -131,13 +131,14 @@
   import { untrack } from "svelte";
   import { pluginUpdates } from "$lib/data/pluginUpdates.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { backend } from "$lib/services/backend.svelte";
+  import { pinnedProfile, profileKey, type Profile } from "$lib/services/backend.svelte";
+  import { createHttp } from "$lib/services/http";
   import { isTouch, openExternal } from "$lib/platform";
   import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SignInDialog from "./SignInDialog.svelte";
   import {
-    claudeApi,
+    createClaudeApi,
     CUSTOM_KINDS,
     CUSTOM_SCOPES,
     pluginKey,
@@ -147,20 +148,16 @@
     type ConnectorHandoff,
     type Customization,
     type CustomizationDraft,
-    type Customizations,
     type CustomKind,
     type CustomScope,
-    type Extensions,
     type Hook,
     type Marketplace,
     type McpServer,
-    type Memories,
     type Plugin,
     type PluginChange,
     type PluginNeed,
     type PluginReview,
     type PluginUpdate,
-    type ServiceStatus,
     type Skill,
   } from "$lib/services/claudeApi";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
@@ -188,6 +185,7 @@
   import SelectChip from "$lib/ui/SelectChip.svelte";
   import ServedIconTile from "$lib/ui/ServedIconTile.svelte";
   import ClaudeCard, { TAG_CLASS, type CardProgress } from "./ClaudeCard.svelte";
+  import { recallClaude, rememberClaude, type ClaudeListing } from "./claudeMemory";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import SearchBar from "$lib/ui/SearchBar.svelte";
@@ -232,13 +230,18 @@
 
   const chat = $derived(tabs.state);
 
-  let extensions = $state<Extensions | null>(null);
-  let skills = $state<Skill[] | null>(null);
-  let mcpServers = $state<McpServer[] | null>(null);
-  let hooks = $state<Hook[] | null>(null);
-  let memories = $state<Memories | null>(null);
-  let customs = $state<Customizations | null>(null);
-  let service = $state<ServiceStatus | null>(null);
+  const own = pinnedProfile();
+  const profile = $derived(own());
+  const claudeApi = createClaudeApi(createHttp(own), own);
+
+  let listing = $state.raw<ClaudeListing>({});
+  const extensions = $derived(listing.extensions ?? null);
+  const skills = $derived(listing.skills ?? null);
+  const mcpServers = $derived(listing.mcpServers ?? null);
+  const hooks = $derived(listing.hooks ?? null);
+  const memories = $derived(listing.memories ?? null);
+  const customs = $derived(listing.customs ?? null);
+  const service = $derived(listing.service ?? null);
   let loaded = $state(false);
   let refreshing = $state(false);
   let busy = $state(false);
@@ -299,6 +302,7 @@
 
   const PANEL_KINDS: ClaudeKind[] = ["plugins", "skills", "mcp", "hooks", "marketplaces", ...CUSTOM_KINDS];
   const FILTER_KINDS: ClaudeKind[] = ["plugins", "mcp", "hooks", ...CUSTOM_KINDS];
+  const FOLDER_KINDS: ClaudeKind[] = ["skills", "mcp", "hooks"];
 
   const customKind = $derived(
     (CUSTOM_KINDS as readonly string[]).includes(kind) ? (kind as CustomKind) : null,
@@ -364,20 +368,38 @@
 
   const title = $derived(t(CLAUDE_TITLES[kind]));
 
+  const listedFor = $derived(
+    kind === "memories"
+      ? (activeProject ?? "")
+      : customKind
+        ? projectPath
+        : FOLDER_KINDS.includes(kind)
+          ? chat.workingPath
+          : "",
+  );
+
+  const slot = $derived([profile?.id, profileKey(profile), kind, listedFor].join("|"));
+
+  const fetchListing = async (): Promise<ClaudeListing> => {
+    if (kind === "plugins" || kind === "marketplaces") return { extensions: await claudeApi.extensions() };
+    if (kind === "skills") return { skills: await claudeApi.skills(chat.workingPath, refreshing) };
+    if (kind === "mcp") return { mcpServers: await claudeApi.mcp(chat.workingPath) };
+    if (kind === "hooks") return { hooks: await claudeApi.hooks(chat.workingPath) };
+    if (kind === "memories") return { memories: await claudeApi.memories(activeProject) };
+    if (customKind) return { customs: await claudeApi.customizations(projectPath) };
+    return { service: await claudeApi.status() };
+  };
+
   const load = async () => {
-    if (kind === "plugins" || kind === "marketplaces") {
-      extensions = await claudeApi.extensions();
-      if (extensions && backend.active) {
-        pluginUpdates.adopt(backend.active, extensions.updates);
-        pluginUpdates.adoptMarkets(backend.active, extensions.marketplaceUpdates);
-      }
+    const asked = slot;
+    const found = await fetchListing();
+    if (found.extensions && profile) {
+      pluginUpdates.adopt(profile, found.extensions.updates);
+      pluginUpdates.adoptMarkets(profile, found.extensions.marketplaceUpdates);
     }
-    else if (kind === "skills") skills = await claudeApi.skills(chat.workingPath, refreshing);
-    else if (kind === "mcp") mcpServers = await claudeApi.mcp(chat.workingPath);
-    else if (kind === "hooks") hooks = await claudeApi.hooks(chat.workingPath);
-    else if (kind === "memories") memories = await claudeApi.memories(activeProject);
-    else if (kind === "status") service = await claudeApi.status();
-    else if (customKind) customs = await claudeApi.customizations(projectPath);
+    if (Object.values(found).every((value) => value !== null)) rememberClaude(asked, found);
+    if (asked !== slot) return;
+    listing = found;
     loaded = true;
   };
 
@@ -436,9 +458,9 @@
     marketMenu = marketMenu ? (extensions?.marketplaces.find((item) => item.name === marketMenu?.name) ?? null) : null;
   };
 
-  const updates = $derived(pluginUpdates.of(backend.active));
-  const marketUpdates = $derived(pluginUpdates.marketsOf(backend.active));
-  const finished = $derived(pluginUpdates.finishedOf(backend.active));
+  const updates = $derived(pluginUpdates.of(profile));
+  const marketUpdates = $derived(pluginUpdates.marketsOf(profile));
+  const finished = $derived(pluginUpdates.finishedOf(profile));
 
   const updateOf = (plugin: Plugin) => updates[pluginKey(plugin)] ?? null;
 
@@ -460,14 +482,18 @@
   const queueUpdate = async (plugin: Plugin) => {
     const result = await claudeApi.pluginAction("update", pluginKey(plugin));
     if (!result.ok) actionError = result.message || t("CONNECTION_ERROR");
-    else if (result.updates && backend.active) pluginUpdates.adopt(backend.active, result.updates);
+    else if (result.updates && profile) pluginUpdates.adopt(profile, result.updates);
   };
 
+  let followed = untrack(() => finished.count);
+
   $effect(() => {
-    if (!finished.count) return;
+    const { count } = finished;
     untrack(() => {
+      if (pluginUpdates.takeHeld(profile)) reloadHeld = true;
+      if (count === followed) return;
+      followed = count;
       if (kind === "plugins") void reload();
-      if (finished.held) reloadHeld = true;
       const batch = updatingAll;
       if (!batch || !finished.last.every((item) => batch.has(item.plugin))) return;
       updatingAll = null;
@@ -512,7 +538,7 @@
     if (updatingMarkets) return;
     updatingMarkets = true;
     const result = await claudeApi.updateAllPlugins();
-    if (result.updates && backend.active) pluginUpdates.adopt(backend.active, result.updates);
+    if (result.updates && profile) pluginUpdates.adopt(profile, result.updates);
     if (!result.ok) actionError = result.message || t("CONNECTION_ERROR");
     else if (!result.plugins.length) floatNotice.tell(t("PLUGINS_UP_TO_DATE"));
     else updatingAll = new Set(result.plugins);
@@ -907,8 +933,12 @@
   });
 
   $effect(() => {
-    void kind;
-    void load();
+    const saved = recallClaude(slot);
+    untrack(() => {
+      listing = saved ?? {};
+      loaded = saved !== undefined;
+      void load();
+    });
   });
 
   useRefreshTick(() => {
@@ -1131,7 +1161,7 @@
     />
   {:else if kind !== "status"}
     <div bind:clientHeight={viewHeight} class="flex min-h-0 flex-1 flex-col">
-    <PullToRefresh {refreshing} onRefresh={null} memory={memoryOf(kind)}>
+    <PullToRefresh {refreshing} onRefresh={null} memory={memoryOf(kind, profile)}>
       <div class="px-(--page-inset) pb-(--page-inset)">
       <div bind:clientWidth={areaWidth} class="flex items-start gap-(--page-inset)">
         <div class="min-w-0 flex-1">
@@ -1279,7 +1309,7 @@
     </PullToRefresh>
     </div>
   {:else}
-    <PullToRefresh {refreshing} onRefresh={() => void refresh()} memory={memoryOf(kind)}>
+    <PullToRefresh {refreshing} onRefresh={() => void refresh()} memory={memoryOf(kind, profile)}>
     <div class="flex min-h-full flex-col px-(--page-inset) pb-(--page-inset)">
       {#if !service || service.error !== null}
         <EmptyState icon={CLAUDE_ICONS.status} text={t("STATUS_UNKNOWN")} class="flex-1" />

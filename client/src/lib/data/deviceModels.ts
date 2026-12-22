@@ -334,6 +334,7 @@ const REASON_KEYS: Record<string, string> = {
   adb: "DEVICE_REASON_ADB",
   "go-ios": "DEVICE_REASON_GO_IOS",
   wda: "DEVICE_REASON_WDA",
+  blocked: "STORAGE_USB_REFUSED",
   unpaired: "DEVICE_REASON_UNPAIRED",
   signing: "DEVICE_REASON_SIGNING",
   catalog: "DEVICE_REASON_CATALOG",

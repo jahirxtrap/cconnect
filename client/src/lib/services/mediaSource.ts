@@ -20,7 +20,7 @@ export interface SourceOptions {
 type Sourced = HTMLImageElement | HTMLMediaElement | HTMLIFrameElement | HTMLEmbedElement;
 
 export const fetchFile = (url: string, init: RequestInit = {}, extra: Record<string, string> = {}) =>
-  fetch(url, { ...init, cache: "no-cache", headers: { ...fileHeaders(url, backend.sharedProfileOf(url)), ...extra } }).catch(
+  fetch(url, { ...init, cache: "no-cache", headers: { ...fileHeaders(url, backend.profileOf(url)), ...extra } }).catch(
     (error: unknown) => {
       throw error instanceof TypeError ? new UnreachableFile(url) : error;
     },
@@ -144,7 +144,7 @@ const serveRemote = async (url: string): Promise<ServedFile> => {
 };
 
 export const serveFile = async (url: string, fresh = true): Promise<ServedFile> => {
-  const profile = backend.sharedProfileOf(url);
+  const profile = backend.profileOf(url);
   if (!servedBy(url, profile)) return serveRemote(url);
   if (!isTauri && unsentHeaders(url, profile).length) return blobbed(url);
   const { version, freshness } = await versionOf(url, fresh);

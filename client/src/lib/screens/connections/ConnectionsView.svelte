@@ -40,7 +40,7 @@
   import { copyText } from "$lib/platform/clipboard";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import EnvironmentDialog from "$lib/screens/settings/EnvironmentDialog.svelte";
-  import { backend, blankEnvironment, type EnvironmentProfile } from "$lib/services/backend.svelte";
+  import { backend, blankEnvironment, pinnedProfile, type EnvironmentProfile } from "$lib/services/backend.svelte";
   import { connections } from "$lib/services/connections.svelte";
   import { createConnectionsApi, type ConnectionOutcome } from "$lib/services/connectionsApi";
   import { serverPorts, type DevicePort } from "$lib/services/serverPorts.svelte";
@@ -70,7 +70,9 @@
   const ADD_MENU = "add";
   const SSH_PREFIX = "ssh-";
 
-  const api = createConnectionsApi(() => backend.active);
+  const own = pinnedProfile();
+  const profile = $derived(own());
+  const api = createConnectionsApi(own);
   const gate = new KeyGate();
 
   let menuId = $state<string | null>(null);
@@ -89,7 +91,6 @@
   let deletingKey = $state<ServerSshKey | null>(null);
   let addingEnvironment = $state<EnvironmentProfile | null>(null);
 
-  const profile = $derived(backend.active);
   const snapshot = $derived(connections.stateOf(profile));
   const listed = $derived(snapshot !== null);
   const locked = $derived(securityKeys.unlocked(profile) === false);
@@ -136,7 +137,7 @@
   const run = async (action: (key: string) => Promise<ConnectionOutcome<ConnectionsState>>) => {
     menuId = null;
     failed = null;
-    const result = await gate.run(action);
+    const result = await gate.run(action, profile);
     if (result.ok) connections.adopt(profile, result.value);
     else if (!keyRefused(result)) failed = { text: connectionFailureText(result.failure), on: snapshot };
   };
@@ -151,7 +152,7 @@
       rejected = true;
       return;
     }
-    securityKeys.set(key);
+    securityKeys.setFor(profile, key);
     unlocking = false;
     rejected = false;
   };
@@ -418,7 +419,7 @@
     {:else if empty}
       <EmptyState icon={Waypoints} text={t("CONNECTIONS_NONE")} detail={t("CONNECTIONS_NONE_DETAIL")} class="min-h-0 flex-1" />
     {:else}
-      <ScrollCard frame={LIST_FRAME} memory={`connections|${backend.activeId ?? ""}`}>
+      <ScrollCard frame={LIST_FRAME} memory={`connections|${profile?.id ?? ""}`}>
         <div class="flex flex-col p-1">
           {#if machines?.length}
             {@render tailnetSection(machines)}

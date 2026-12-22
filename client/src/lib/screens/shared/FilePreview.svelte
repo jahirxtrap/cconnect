@@ -18,9 +18,10 @@
   import { deviceFileOf } from "$lib/services/deviceFileUrl";
   import { createDeviceStorageApi } from "$lib/services/deviceStorageApi";
   import { fileInfoAvailable } from "$lib/services/fileInfo";
+  import { createHttp } from "$lib/services/http";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { fetchFile, imageSrc, reloadFrame, servedSrc } from "$lib/services/mediaSource";
-  import { relativeFromUrl, sharedApi, videoStillOf, type FileApi } from "$lib/services/sharedApi";
+  import { createSharedApi, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
   import DatabaseFile from "$lib/screens/databases/DatabaseFile.svelte";
@@ -225,12 +226,15 @@
   const binary = $derived(shown !== null && shown.body.includes(NUL));
   const prose = $derived(shown !== null && previewKindOf(shown.name) === "markdown" && formatted);
   const lined = $derived(readsAsText(kind) && !failed && shown !== null && !binary && !prose);
-  const relative = $derived(relativeFromUrl(url));
+  const owner = $derived(backend.profileOf(url));
+  const shared = createSharedApi(createHttp(() => owner));
+  const chatReads = $derived(owner?.id === panes.focusedChat.environment?.id);
+  const relative = $derived(relativeFromUrl(url, owner));
   const databaseSource = $derived(databaseFile ?? (relative === null ? null : { project: null, path: relative }));
 
   const onDevice = $derived.by(() => {
-    const found = deviceFileOf(url);
-    return found && { path: found.path, api: createDeviceStorageApi(backend.active, found.serial) };
+    const found = deviceFileOf(url, owner);
+    return found && { path: found.path, api: createDeviceStorageApi(owner, found.serial) };
   });
 
   const saveToShared = $derived.by(() => {
@@ -241,12 +245,12 @@
   const attach = $derived.by(() => {
     const path = relative;
     const save = saveToShared;
-    if ((!path && !save) || !panes.focusedChat.takesAttachments) return null;
+    if ((!path && !save) || !chatReads || !panes.focusedChat.takesAttachments) return null;
     return async () => {
       const target = panes.focusedTab;
       if (!target) return;
-      const shared = save ? await save() : path;
-      if (shared) tabs.stateFor(target).addSharedAttachments([{ path: shared, name: save ? fileNameOf(shared) : filename }]);
+      const attached = save ? await save() : path;
+      if (attached) tabs.stateFor(target).addSharedAttachments([{ path: attached, name: save ? fileNameOf(attached) : filename }]);
     };
   });
 
@@ -254,14 +258,14 @@
     if (onCopyPath) return onCopyPath;
     const copyFrom = (api: FileApi, path: string) => () =>
       void api.absolutePaths([path]).then((paths) => paths && copyText(paths[0]));
-    if (relative !== null) return copyFrom(sharedApi, relative);
+    if (relative !== null) return copyFrom(shared, relative);
     return onDevice && copyFrom(onDevice.api, onDevice.path);
   });
 
   const mention = $derived(
-    relative === null || panes.focusedChat.media
+    relative === null || !chatReads || panes.focusedChat.media
       ? null
-      : () => void sharedApi.absolutePaths([relative]).then((paths) => paths && mentionInChat(paths[0])),
+      : () => void shared.absolutePaths([relative]).then((paths) => paths && mentionInChat(paths[0])),
   );
 
   const imageMenu = (event: MouseEvent) => {
@@ -337,7 +341,8 @@
   $effect(() => {
     const path = relative;
     if (!path) return;
-    const watch = new SharedWatch();
+    const server = owner;
+    const watch = new SharedWatch(() => server);
     const folder = parentPath(path);
     const name = fileNameOf(path);
     let signature: string | null = null;

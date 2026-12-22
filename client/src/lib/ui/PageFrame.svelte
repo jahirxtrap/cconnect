@@ -46,7 +46,7 @@
   let menuOffered = false;
   let externalLink = $state<string | null>(null);
 
-  const offline = $derived(backend.sharedProfileOf(url)?.id === backend.active?.id && serverStatus.unavailable);
+  const offline = $derived(backend.profileOf(url)?.id === backend.active?.id && serverStatus.unavailable);
 
   const reopen = () => {
     missing = false;

@@ -55,12 +55,13 @@ def test_the_text_claude_reads_is_one_line_per_element():
 
 def test_an_iphone_source_is_read_in_pixels():
     source = {
-        "type": "XCUIElementTypeApplication",
+        "type": "Application",
         "rect": {"x": 0, "y": 0, "width": 390, "height": 844},
         "children": [
-            {"type": "XCUIElementTypeButton", "label": "Done", "name": "done", "isEnabled": "1", "rect": {"x": 10, "y": 20, "width": 50, "height": 30}},
-            {"type": "XCUIElementTypeTextField", "label": "Name", "value": "Ana", "rect": {"x": 0, "y": 100, "width": 200, "height": 40}, "isEnabled": "0"},
-            {"type": "XCUIElementTypeOther", "rect": {"x": 0, "y": 0, "width": 390, "height": 844}},
+            {"type": "Button", "label": "Done", "name": "done", "isEnabled": "1", "rect": {"x": 10, "y": 20, "width": 50, "height": 30}},
+            {"type": "TextField", "label": "Name", "value": "Ana", "rect": {"x": 0, "y": 100, "width": 200, "height": 40}, "isEnabled": "0"},
+            {"type": "Other", "rect": {"x": 0, "y": 0, "width": 390, "height": 844}},
+            {"type": "StaticText", "label": "Gone", "value": "Gone", "rect": {"x": 0, "y": 900, "width": 50, "height": 20}, "isVisible": "0"},
         ],
     }
     found = screen_elements._iphone(source, 3.0)
@@ -70,3 +71,15 @@ def test_an_iphone_source_is_read_in_pixels():
     ]
     assert found[0].centre == (105, 105)
     assert found[1].states == ("disabled",)
+
+
+@pytest.mark.parametrize(("fields", "line"), [
+    ({"type": "Switch", "value": "1", "traits": "Button, Toggle"}, 'Switch "Wi-Fi" at 50,25 100x50 checked'),
+    ({"type": "Switch", "value": "0", "traits": "Button, Toggle"}, 'Switch "Wi-Fi" at 50,25 100x50'),
+    ({"type": "Button", "value": "1", "traits": "Button, Selected"}, 'Button "Wi-Fi" at 50,25 100x50 selected'),
+    ({"type": "Cell", "value": "Home", "traits": "Selected"}, 'Cell "Home" desc="Wi-Fi" at 50,25 100x50 selected'),
+    ({"type": "SearchField", "value": "Wi-Fi", "isFocused": "1"}, 'SearchField "Wi-Fi" at 50,25 100x50 focused'),
+])
+def test_an_iphone_says_what_is_on_as_a_state(fields, line):
+    node = {"label": "Wi-Fi", "name": "Wi-Fi", "rect": {"x": 0, "y": 0, "width": 100, "height": 50}, "isEnabled": "1", "isVisible": "1", **fields}
+    assert tools._ui_text(screen_elements._iphone(node, 1.0)) == line

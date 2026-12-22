@@ -51,10 +51,9 @@
   import { transfers } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
-  import { backend } from "$lib/services/backend.svelte";
+  import { pinnedProfile } from "$lib/services/backend.svelte";
   import { devices } from "$lib/services/devices.svelte";
   import { createDevicesApi, type DeviceOutcome } from "$lib/services/devicesApi";
-  import type { TerminalInfo } from "$lib/services/terminalApi";
   import { downloadUrl } from "$lib/services/sharedApi";
   import { downloadShared } from "$lib/services/sharedFiles";
   import { sharedUploads, UPLOAD_DIR } from "$lib/services/uploadApi";
@@ -81,6 +80,7 @@
   import DeviceFiles from "./DeviceFiles.svelte";
   import DeviceLogcat from "./DeviceLogcat.svelte";
   import DeviceScreen from "./DeviceScreen.svelte";
+  import { DeviceBrowsing, deviceViews } from "./deviceViews.svelte";
   import EmulatorCatalogDialog from "./EmulatorCatalogDialog.svelte";
   import PairDialog from "./PairDialog.svelte";
   import SigningDialog from "./SigningDialog.svelte";
@@ -116,7 +116,9 @@
     name: string;
   }
 
-  const api = createDevicesApi(() => backend.active);
+  const own = pinnedProfile();
+  const profile = $derived(own());
+  const api = createDevicesApi(own);
   const gate = new KeyGate();
 
   let pairing = $state(false);
@@ -133,16 +135,13 @@
   let rejected = $state(false);
   let packageTarget = $state<DeviceInfo | null>(null);
   let browsing = $state(false);
-  let log = $state<{ device: DeviceInfo; session: TerminalInfo } | null>(null);
-  let files = $state<DeviceInfo | null>(null);
 
-  const profile = $derived(backend.active);
   const snapshot = $derived(devices.stateOf(profile));
   const listed = $derived(snapshot !== null);
   const locked = $derived(securityKeys.unlocked(profile) === false);
-  const opened = $derived(devices.openedOf(profile));
+  const view = $derived(deviceViews.of(profile));
   const openedDevice = $derived(
-    snapshot?.devices.find((device) => device.serial === opened && device.state === DEVICE_READY) ?? null,
+    snapshot?.devices.find((device) => device.serial === view.screen && device.state === DEVICE_READY) ?? null,
   );
   const tools = $derived(snapshot?.tools ?? null);
   const ready = $derived(tools !== null && tools.adb && tools.scrcpy);
@@ -163,21 +162,21 @@
   });
 
   $effect(() => {
-    if (opened && snapshot && !openedDevice) untrack(() => devices.open(profile, null));
+    if (view.screen && snapshot && !openedDevice) untrack(() => deviceViews.show(profile, { screen: null }));
   });
 
-  $effect(() =>
-    openedDevice
-      ? navigation.intercept(() => {
-          devices.open(profile, null);
-          return true;
-        })
-      : undefined,
-  );
+  $effect(() => {
+    const top = view.log ? { log: null } : openedDevice ? { screen: null } : null;
+    if (!top) return;
+    return navigation.intercept(() => {
+      deviceViews.show(profile, top);
+      return true;
+    });
+  });
 
   const run = async <T,>(action: (key: string) => Promise<DeviceOutcome<T>>): Promise<T | null> => {
     failed = null;
-    const result = await gate.run(action);
+    const result = await gate.run(action, profile);
     if (result.ok) return result.value;
     if (!keyRefused(result)) failed = { text: deviceFailureText(result.failure), on: snapshot };
     return null;
@@ -200,7 +199,7 @@
       rejected = true;
       return;
     }
-    securityKeys.set(key);
+    securityKeys.setFor(profile, key);
     unlocking = false;
     rejected = false;
   };
@@ -238,10 +237,9 @@
     if (path) await downloadShared(downloadUrl(path, profile), fileNameOf(path));
   };
 
-  const logcat = async (device: DeviceInfo) => {
+  const openLog = (device: DeviceInfo) => {
     menuId = null;
-    const session = await run((key) => api.logcat(device.serial, key));
-    if (session) log = { device, session };
+    deviceViews.show(profile, { log: device });
   };
 
   const pickPackage = (device: DeviceInfo) => {
@@ -297,7 +295,7 @@
 
   const openFiles = (device: DeviceInfo) => {
     menuId = null;
-    files = device;
+    deviceViews.show(profile, { files: new DeviceBrowsing(profile, device) });
   };
 
   const rename = (target: Renaming, name: string) => {
@@ -445,7 +443,7 @@
     {/if}
     {#if byCable(device)}
       <MenuItem icon={PackagePlus} text={deviceInstallText(device.platform)} enabled={!busy} onclick={() => pickPackage(device)} />
-      <MenuItem icon={ScrollText} text={deviceLogText(device.platform)} onclick={() => void logcat(device)} />
+      <MenuItem icon={ScrollText} text={deviceLogText(device.platform)} onclick={() => openLog(device)} />
     {/if}
     {#if device.platform === "ios" && device.kind === "usb"}
       <MenuItem
@@ -491,20 +489,20 @@
   {#if busy || tools?.installing}
     <LinearProgress class="absolute inset-x-0 top-0 z-30" />
   {/if}
-  {#if log}
-    <DeviceLogcat device={log.device} session={log.session} onBack={() => (log = null)} />
-  {:else if files}
-    <DeviceFiles device={files} onBack={() => (files = null)} />
+  {#if view.log}
+    <DeviceLogcat device={view.log} onBack={() => deviceViews.show(profile, { log: null })} />
+  {:else if view.files}
+    <DeviceFiles browsing={view.files} onBack={() => deviceViews.show(profile, { files: null })} />
   {:else if openedDevice}
     {@const device = openedDevice}
     <DeviceScreen
       {device}
       {busy}
-      onBack={() => devices.open(profile, null)}
+      onBack={() => deviceViews.show(profile, { screen: null })}
       onScreenshot={() => void screenshot(device)}
       onFiles={browsable(device) ? () => openFiles(device) : null}
       onInstall={byCable(device) ? () => pickPackage(device) : null}
-      onLogcat={byCable(device) ? () => void logcat(device) : null}
+      onLogcat={byCable(device) ? () => openLog(device) : null}
       onDisconnect={device.kind === "usb" ? null : () => void disconnect(device)}
     />
   {:else}
@@ -533,7 +531,7 @@
           class="min-h-0 flex-1"
         />
       {:else}
-        <ScrollCard frame={LIST_FRAME} memory={`devices|${backend.activeId ?? ""}`}>
+        <ScrollCard frame={LIST_FRAME} memory={`devices|${profile?.id ?? ""}`}>
           <div class="flex flex-col p-1">
             {#if connected.length}
               <SectionHeader label={t("DEVICES_CONNECTED")} />
@@ -547,7 +545,7 @@
                   title={device.name || t("DEVICE_IPHONE")}
                   subtitle={subtitleOf(device)}
                   dim={!usable && !missingControl && !missingTools}
-                  onclick={usable ? () => devices.open(profile, device.serial) : undefined}
+                  onclick={usable ? () => deviceViews.show(profile, { screen: device.serial }) : undefined}
                 >
                   {#snippet trailing()}
                     {#if usable}

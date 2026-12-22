@@ -78,7 +78,7 @@ const open = ({ key, folder, profile }: Spot): Folder => {
 };
 
 const locate = (url: string): Spot | null => {
-  const profile = backend.sharedProfileOf(url);
+  const profile = backend.profileOf(url);
   const path = relativeFromUrl(url, profile);
   if (!path) return null;
   const folder = parentPath(path);

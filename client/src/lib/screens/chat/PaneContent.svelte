@@ -36,6 +36,7 @@
   import TerminalView from "./TerminalView.svelte";
   import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
+  import { backend } from "$lib/services/backend.svelte";
   import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
   import type { PaneDrag } from "./paneDrag";
   import { panes } from "./panes.svelte";
@@ -172,9 +173,13 @@
       {:else if view === "databases"}
         <DatabasesView elsewhere={centerView} />
       {:else if view === "devices"}
-        <DevicesView />
+        {#key backend.activeId}
+          <DevicesView />
+        {/key}
       {:else if view === "connections"}
-        <ConnectionsView />
+        {#key backend.activeId}
+          <ConnectionsView />
+        {/key}
       {:else if view === "agents"}
         <AgentsView
           {focused}
@@ -185,7 +190,9 @@
         />
       {:else if view === "claude"}
         {#if panes.claudeDetail}
-          <ClaudeDetail kind={panes.claudeDetail} onClose={() => (panes.claudeDetail = null)} />
+          {#key backend.activeId}
+            <ClaudeDetail kind={panes.claudeDetail} onClose={() => (panes.claudeDetail = null)} />
+          {/key}
         {:else}
           <PaneHeader title={t("CLAUDE")} actions={claudeActions} />
           <PullToRefresh

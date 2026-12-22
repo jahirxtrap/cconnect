@@ -247,7 +247,7 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
 
 ## Server files (`services/mediaSource.ts`, `services/pageSource.ts`)
 
-- `fetchFile` is the one way to read a served file (`sharedProfileOf`, `fileHeaders`,
+- `fetchFile` is the one way to read a served file (`profileOf`, `fileHeaders`,
   `cache: "no-cache"`). `fileHeaders` gives credentials only to a URL its environment serves
   (`servedBy`); any other web URL goes through `serveFile` without them.
 - Video, audio, large images and PDFs go through `serveFile`: in the apps a loopback server

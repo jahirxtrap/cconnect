@@ -9,7 +9,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { untrack } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
-  import { closeDatabaseObject, openDatabaseObject, openedObject } from "$lib/app/viewer.svelte";
+  import { changeDatabaseObject, closeDatabaseObject, openDatabaseObject, openedObject } from "$lib/app/viewer.svelte";
   import {
     databaseFailureText,
     EXPORT_FORMATS,
@@ -82,11 +82,13 @@
 
   let environment = untrack(() => backend.activeId);
 
-  $effect(() => {
+  $effect.pre(() => {
     const next = backend.activeId;
-    if (next === environment) return;
+    const left = environment;
+    if (next === left) return;
     environment = next;
-    untrack(closeDatabaseObject);
+    failed = null;
+    untrack(() => changeDatabaseObject(left, next));
   });
 
   $effect(() => {
@@ -114,12 +116,13 @@
   const EXPORT_LABELS: Record<ExportFormat, string> = { csv: "DATABASE_EXPORT_CSV", sql: "DATABASE_EXPORT_SQL" };
 
   const deliver = async (found: Promise<Awaited<ReturnType<typeof api.exportDump>>>) => {
+    const server = profile;
     menuId = null;
     failed = null;
     exporting = true;
-    const problem = await deliverExport(await found);
+    const problem = await deliverExport(await found, server);
     exporting = false;
-    if (problem) failed = databaseFailureText(problem.failure);
+    if (problem && server === profile) failed = databaseFailureText(problem.failure);
   };
 
   const exportDump = (scope: DatabaseScope, schema: string | null) => deliver(api.exportDump(scope, schema));
@@ -137,17 +140,18 @@
   };
 
   const remove = async (connection: DatabaseConnection) => {
+    const server = profile;
     removing = null;
     failed = null;
-    const result = await gate.run((key) => api.remove(connection.id, key));
+    const result = await gate.run((key) => createDatabasesApi(() => server).remove(connection.id, key), server);
     if (!result.ok) {
-      if (!keyRefused(result)) failed = databaseFailureText(result.failure);
+      if (!keyRefused(result) && server === profile) failed = databaseFailureText(result.failure);
       return;
     }
     if (openedObject.connection === connection.id) closeDatabaseObject();
-    await databases.refresh(profile);
-    databases.setExpanded(profile, false, connection.id);
-    databases.forget(profile, connection.id);
+    await databases.refresh(server);
+    databases.setExpanded(server, false, connection.id);
+    databases.forget(server, connection.id);
   };
 
   const askKey = () => {
@@ -158,11 +162,12 @@
   const unlocked = (action: () => void) => () => (locked ? askKey() : action());
 
   const unlock = async (key: string) => {
-    if (!(await databases.refresh(profile, key))) {
+    const server = profile;
+    if (!(await databases.refresh(server, key))) {
       rejected = true;
       return;
     }
-    securityKeys.set(key);
+    securityKeys.setFor(server, key);
     unlocking = false;
     rejected = false;
   };

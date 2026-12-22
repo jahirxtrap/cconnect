@@ -1,9 +1,10 @@
+import { toDeviceFailure, type DeviceFailure } from "$lib/data/deviceModels";
 import { fileNameOf } from "$lib/data/paths";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { transfers, type TransferRun } from "$lib/data/transfers.svelte";
 import { authHeadersOf, lockedProjectOf, type Profile } from "./backend.svelte";
 import { deviceFileUrl, deviceStorageRoot } from "./deviceFileUrl";
-import { createHttp } from "./http";
+import { createHttp, outcomeOf, type Outcome } from "./http";
 import { downloadUrl, fileApiAt, parseEntry, type SharedEntry } from "./sharedApi";
 import type { UploadTarget } from "./uploadApi";
 
@@ -14,6 +15,7 @@ export type StorageKind = "internal" | "card" | "usb";
 export interface StorageUnit {
   id: string;
   kind: StorageKind;
+  access: "open" | "granted" | "blocked";
   label: string;
   used: number;
   total: number;
@@ -34,6 +36,11 @@ export const createDeviceStorageApi = (profile: Profile, serial: string) => {
     ...fileApiAt(client, root),
 
     units: () => client.get<StorageUnit[]>(`${root}-units`),
+
+    async allowUsb(allowed: boolean): Promise<Outcome<StorageUnit[], DeviceFailure>> {
+      const result = await client.call<StorageUnit[]>("POST", `${root}-usb`, undefined, { allowed });
+      return outcomeOf(result, (found) => found, toDeviceFailure);
+    },
 
     async list(path: string): Promise<SharedEntry[] | null> {
       const data = await client.get<Wire[]>(root, { path });

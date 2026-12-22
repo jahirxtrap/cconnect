@@ -228,8 +228,10 @@ class Backend {
     return scheme ? text.split(scheme).join(sharedRootOf(profile)) : text;
   }
 
-  sharedProfileOf(url: string): Profile {
-    return this.environments.find((profile) => url.startsWith(`${sharedRootOf(profile)}/`)) ?? this.active;
+  /** The environment that serves a URL, the active one when several do or none does. */
+  profileOf(url: string): Profile {
+    if (servedBy(url, this.active)) return this.active;
+    return this.environments.find((profile) => servedBy(url, profile)) ?? this.active;
   }
 
   readonly active = $derived(
@@ -272,6 +274,12 @@ class Backend {
 }
 
 export const backend = new Backend();
+
+/** The environment active when called, with its later edits, whichever is active afterwards. */
+export const pinnedProfile = (): (() => Profile) => {
+  const id = untrack(() => backend.active?.id);
+  return () => backend.environments.find((profile) => profile.id === id) ?? null;
+};
 
 export const environmentOptions = () =>
   backend.environments.map((profile) => ({ value: profile.id, label: profile.name, subtitle: address(profile) }));

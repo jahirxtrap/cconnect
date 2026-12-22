@@ -43,6 +43,7 @@ _KEPT_MODES = frozenset({47, 1047, 1049, 1000, 1002, 1003, 1004, 1006, 1015, 200
 _MODE_CARRY = 32
 _TITLE_CARRY = 512
 SIZE_EVENT = "size"
+_FIRST_VIEWER_SECONDS = 30
 
 _terminals: dict[str, "Terminal"] = {}
 
@@ -147,6 +148,7 @@ class Terminal:
         self.chat: Optional[str] = None
         self.agent: Optional[str] = None
         self.channel: Optional[str] = None
+        self.watched_only = False
         self.shell = argv[0]
         self.cols = cols
         self.rows = rows
@@ -409,6 +411,19 @@ def listed(term: Terminal) -> dict:
     return meta(term)
 
 
+async def _close_unwatched(term: Terminal) -> None:
+    await asyncio.sleep(_FIRST_VIEWER_SECONDS)
+    await term.unwatched.wait()
+    close(term.id)
+
+
+def watched(term: Terminal) -> dict:
+    """A terminal that belongs to the view that opened it: no panel lists it and it closes unseen."""
+    term.watched_only = True
+    asyncio.create_task(_close_unwatched(term))
+    return listed(term)
+
+
 def create(cwd: Optional[list[str]] = None, title: Optional[str] = None, cols: int = 0, rows: int = 0) -> dict:
     return listed(spawn(cwd, title, cols, rows))
 
@@ -418,7 +433,7 @@ def get(session_id: str) -> Optional[Terminal]:
 
 
 def listing() -> list[dict]:
-    shells = (term for term in _terminals.values() if term.channel is None)
+    shells = (term for term in _terminals.values() if term.channel is None and not term.watched_only)
     return [meta(term) for term in sorted(shells, key=lambda item: item.created_at)]
 
 

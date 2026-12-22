@@ -80,6 +80,10 @@ class ShareRequest(BaseModel):
     shared: bool
 
 
+class UsbStorageRequest(BaseModel):
+    allowed: bool
+
+
 class SharedSaveRequest(BaseModel):
     path: str
     project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
@@ -189,8 +193,8 @@ async def _logcat(serial: str) -> dict:
     found = hub.ready_device(serial)
     if iphones.owns(serial):
         argv, env = iphones.syslog_command(serial)
-        return terminal.listed(terminal.spawn(None, f"{SYSLOG} {found['name']}", argv=argv, env=env))
-    return terminal.listed(terminal.spawn(None, f"{LOGCAT} {found['name']}", argv=[adb.executable(), "-s", serial, LOGCAT]))
+        return terminal.watched(terminal.spawn(None, f"{SYSLOG} {found['name']}", argv=argv, env=env))
+    return terminal.watched(terminal.spawn(None, f"{LOGCAT} {found['name']}", argv=[adb.executable(), "-s", serial, LOGCAT]))
 
 
 async def _share(serial: str, shared_on: bool) -> dict:
@@ -388,6 +392,11 @@ async def list_storage(serial: str, path: str = "", x_security_key: str = Header
 @router.get("/devices/{serial}/storage-units")
 async def storage_units(serial: str, x_security_key: str = Header("")):
     return await _storage(x_security_key, serial, lambda: device_storage.units(serial))
+
+
+@router.post("/devices/{serial}/storage-usb")
+async def allow_usb_storage(serial: str, body: UsbStorageRequest, x_security_key: str = Header("")):
+    return await _storage(x_security_key, serial, lambda: device_storage.allow_usb(serial, body.allowed))
 
 
 @router.get("/devices/{serial}/storage-info")

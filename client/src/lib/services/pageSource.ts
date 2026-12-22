@@ -29,7 +29,7 @@ const pageHtml = async (url: string, options: PageOptions) => {
 };
 
 const servedPage = async (url: string, name: string, html: string): Promise<Page | null> => {
-  const profile = backend.sharedProfileOf(url);
+  const profile = backend.profileOf(url);
   const shared = relativeFromUrl(url, profile);
   const source = shared === null ? projectFileOf(url, profile) : { path: shared, shared: true };
   if (!source) return null;
@@ -50,8 +50,9 @@ const servedPage = async (url: string, name: string, html: string): Promise<Page
 const previewPage = async (url: string, name: string, html: string): Promise<Page> => {
   const id = crypto.randomUUID();
   const entry = encodeURIComponent(name);
-  const assets = projectFolderUrl(url) ?? sharedFolderUrl(url) ?? "";
-  await invoke("preview_open", { id, entry, html, assets, headers: fileHeaders(url, backend.sharedProfileOf(url)) });
+  const profile = backend.profileOf(url);
+  const assets = projectFolderUrl(url, profile) ?? sharedFolderUrl(url, profile) ?? "";
+  await invoke("preview_open", { id, entry, html, assets, headers: fileHeaders(url, profile) });
   return {
     src: `${convertFileSrc("", SCHEME)}${id}/${entry}`,
     sandbox: OWN_ORIGIN,

@@ -13,6 +13,7 @@ class PluginUpdates {
   #byProfile = $state<Record<string, Record<string, PluginUpdate>>>({});
   #markets = $state<Record<string, Record<string, PluginUpdate>>>({});
   #finished = $state<Record<string, PluginsFinished>>({});
+  #told = new Map<string, number>();
 
   of(profile: Profile | null): Record<string, PluginUpdate> {
     return profile ? (this.#byProfile[profileKey(profile)] ?? {}) : {};
@@ -28,6 +29,15 @@ class PluginUpdates {
 
   finishedOf(profile: Profile | null): PluginsFinished {
     return profile ? (this.#finished[profileKey(profile)] ?? NONE) : NONE;
+  }
+
+  /** Whether the last updates held a reload that nobody was told about yet; asking counts as telling. */
+  takeHeld(profile: Profile | null): boolean {
+    const { count, held } = this.finishedOf(profile);
+    const key = profileKey(profile);
+    if (!held || this.#told.get(key) === count) return false;
+    this.#told.set(key, count);
+    return true;
   }
 
   adopt(profile: Profile, updates: Record<string, PluginUpdate>, finished: PluginFinished[] = []) {

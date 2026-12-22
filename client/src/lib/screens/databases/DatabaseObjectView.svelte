@@ -185,38 +185,39 @@
     void load();
   };
 
-  const download = async (found: DatabaseOutcome<string>) => {
+  const download = async (exported: Promise<DatabaseOutcome<string>>) => {
+    const server = profile;
+    exporting = true;
+    const found = await exported;
     exporting = false;
-    const problem = await deliverExport(found);
-    if (problem) report(problem.failure);
+    const problem = await deliverExport(found, server);
+    if (problem && server === profile) report(problem.failure);
   };
 
-  const exportTable = async (format: ExportFormat) => {
+  const exportTable = (format: ExportFormat) => {
     exportMenu = false;
-    exporting = true;
-    await download(await api.exportTable(scope, query, format));
+    return download(api.exportTable(scope, query, format));
   };
 
-  const exportQuery = async () => {
-    exporting = true;
-    await download(await api.exportQuery(scope, schema, draft.ran));
-  };
+  const exportQuery = () => download(api.exportQuery(scope, schema, draft.ran));
 
   const setSql = (value: string) => databases.saveDraft(profile, scope, schema, { sql: value });
 
   const execute = async () => {
     const text = sql.trim();
     if (!text || running) return;
+    const asked = { server: profile, scope, schema };
+    const here = () => asked.server === profile && asked.scope === scope && asked.schema === schema;
     running = true;
-    const querying = gate.run((key) => api.query(scope, schema, text, key));
+    const querying = gate.run((key) => api.query(asked.scope, asked.schema, text, key), asked.server);
     const held = holdRefresh(querying);
     const found = await querying;
     if (!found.ok) {
-      if (!keyRefused(found)) report(found.failure);
+      if (!keyRefused(found) && here()) report(found.failure);
     } else {
-      failure = null;
-      databases.saveDraft(profile, scope, schema, { result: found.value, ran: text });
-      if (found.value.wrote) databases.forget(profile, connection);
+      if (here()) failure = null;
+      databases.saveDraft(asked.server, asked.scope, asked.schema, { result: found.value, ran: text });
+      if (found.value.wrote) databases.forget(asked.server, asked.scope.connection);
     }
     await held;
     running = false;

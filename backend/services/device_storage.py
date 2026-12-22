@@ -20,6 +20,9 @@ from services.files import StoredStat
 INTERNAL = "internal"
 CARD = "card"
 USB = "usb"
+OPEN = "open"
+GRANTED = "granted"
+BLOCKED = "blocked"
 FAILED = "storage"
 SEARCH_LIMIT = 200
 CHUNK = 64 * 1024
@@ -46,13 +49,18 @@ _VOLUMES_ROOT = "/storage"
 _UNIT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
 _RESERVED_UNITS = ("emulated", "self")
 _KIND_ORDER = (INTERNAL, CARD, USB)
-_DISK = re.compile(r"DiskInfo\{([^}]+)\}:\s+flags=(\S*)")
+_HIDDEN_ROOT = "/mnt/media_rw"
+_ADOPTABLE_PROPERTY = "persist.sys.adoptable"
+_FORCED = "force_on"
+_REMOUNT_TRIES = 60
+_REMOUNT_TIMEOUT = 60.0
+_DISK = re.compile(r"DiskInfo\{([^}]+)\}:\s+flags=(\S*) size=(\d+)")
 _VOLUME = re.compile(
     r"VolumeInfo\{[^}]+\}:\s+type=PUBLIC diskId=(\S+)[^\n]*? state=MOUNTED\S*\s+fsType=\S+ fsUuid=\S+ fsLabel=([^\n]*)\n\s+path=(\S+)"
 )
 _ROOM = re.compile(r"^(\d+)\|(\d+)\|(\d+)\|(\S+)$", re.MULTILINE)
 _UNITS_COMMAND = (
-    "dumpsys mount | sed -n '/^Disks:/,/^Records:/p'; "
+    f"echo {_ADOPTABLE_PROPERTY}=$(getprop {_ADOPTABLE_PROPERTY}); dumpsys mount | sed -n '/^Disks:/,/^Records:/p'; "
     f"stat -f -c '%S|%a|%b|%n' {_INTERNAL_ROOT} {_VOLUMES_ROOT}/* 2>/dev/null; true"
 )
 
@@ -271,18 +279,25 @@ async def _phone(serial: str, sync: _Sync) -> _Phone:
 
 
 def _units_in(report: str) -> list[dict]:
-    flags = {disk: set(kinds.split("|")) for disk, kinds in _DISK.findall(report)}
+    disks = {disk: (kinds.split("|"), int(size)) for disk, kinds, size in _DISK.findall(report)}
     room = {path: (int(block) * int(free), int(block) * int(total)) for block, free, total, path in _ROOM.findall(report)}
-    found = [(INTERNAL, INTERNAL, "", _INTERNAL_ROOT)]
+    forced = f"{_ADOPTABLE_PROPERTY}={_FORCED}" in report
+    found = [(INTERNAL, INTERNAL, "", _INTERNAL_ROOT, OPEN)]
     for disk, label, path in _VOLUME.findall(report):
-        unit = posixpath.basename(path)
-        if path == _unit_root(unit) and _UNIT_ID.fullmatch(unit):
-            kind = USB if "USB" in flags.get(disk, ()) else CARD
-            found.append((kind, unit, "" if label.strip() == "null" else label.strip(), path))
+        folder, unit = posixpath.split(path)
+        kinds, size = disks.get(disk, ([], 0))
+        kind = USB if "USB" in kinds else CARD
+        blocked = folder == _HIDDEN_ROOT and kind == USB
+        if not _UNIT_ID.fullmatch(unit) or not (blocked or path == _unit_root(unit)):
+            continue
+        if blocked:
+            room[path] = (size, size)
+        access = BLOCKED if blocked else GRANTED if forced and kind == USB else OPEN
+        found.append((kind, unit, "" if label.strip() == "null" else label.strip(), path, access))
     units = []
-    for kind, unit, label, path in sorted(found, key=lambda item: _KIND_ORDER.index(item[0])):
+    for kind, unit, label, path, access in sorted(found, key=lambda item: _KIND_ORDER.index(item[0])):
         free, total = room.get(path, (0, 0))
-        units.append({"id": unit, "kind": kind, "label": label, "used": total - free, "total": total})
+        units.append({"id": unit, "kind": kind, "label": label, "used": total - free, "total": total, "access": access})
     return units
 
 
@@ -291,10 +306,37 @@ async def units(serial: str) -> list[dict]:
     return _units_in(await _shell(serial, _UNITS_COMMAND))
 
 
+def _usb_command(drives: list[str], allowed: bool) -> str:
+    """Changes how Android mounts USB drives, which restarts the storage, and waits for them to be back."""
+    back = [f"ls {_INTERNAL_ROOT}/ >/dev/null 2>&1"]
+    for drive in drives:
+        back += [f"{'' if allowed else '! '}[ -d {_unit_root(drive)} ]", f"sm list-volumes public | grep -q ' mounted {drive}$'"]
+    return (
+        f"sm set-force-adoptable {'on' if allowed else 'default'} && "
+        f"{{ n=0; until {' && '.join(back)}; do n=$((n+1)); [ $n -lt {_REMOUNT_TRIES} ] || break; sleep 0.5; done; }}"
+    )
+
+
+async def allow_usb(serial: str, allowed: bool) -> list[dict]:
+    """Lets adb read the USB drives of a device whose Android keeps them to itself, or no longer."""
+    drives = [unit["id"] for unit in await units(serial) if unit["kind"] == USB]
+    try:
+        await _shell(serial, _usb_command(drives, allowed), _REMOUNT_TIMEOUT)
+    except DeviceError as exc:
+        raise DeviceError(BLOCKED, exc.detail) from exc
+    found = await units(serial)
+    if allowed and any(unit["access"] == BLOCKED for unit in found):
+        raise DeviceError(BLOCKED)
+    return found
+
+
 async def listing(serial: str, relative: str) -> list[dict]:
     v2 = await _supports(serial, _LIST_V2)
+    path = located(relative)
     async with await _Sync.open(serial) as sync:
-        rows = await sync.listing(located(relative), v2)
+        rows = await sync.listing(path, v2)
+        if not rows and await sync.stat(path, await _supports(serial, _STAT_V2)) is None:
+            raise DeviceError(MISSING, relative)
     return file_tree.ordered(
         [
             files.listed(name, _is_dir(mode), size, mtime)

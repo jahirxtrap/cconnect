@@ -105,7 +105,7 @@
   import ExpiryDialog from "./ExpiryDialog.svelte";
   import { sharedStore, type FileStore } from "./fileStore.svelte";
   import SharedDialog from "$lib/screens/settings/SharedDialog.svelte";
-  import { recallShared, rememberShared } from "./sharedMemory";
+  import { recallPlace, recallShared, rememberPlace, rememberShared } from "./sharedMemory";
   import { readSharedLocation, syncSharedLocation } from "./sharedUrl";
   import ToolbarAction from "./ToolbarAction.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
@@ -192,7 +192,7 @@
 
   const home = $derived(projectOf());
 
-  let path = $state(initial?.path || projectOf());
+  let path = $state(initial?.path || store.place?.path || projectOf());
   let archive = $state<string | null>(initial?.archive ?? null);
   let archiveDir = $state(initial?.archiveDir ?? "");
   let entries = $state.raw<SharedEntry[]>([]);
@@ -287,17 +287,27 @@
     });
   });
 
-  let followed = projectOf();
+  $effect(() => {
+    if (store.lost?.(path)) untrack(() => (path = ceiling));
+  });
+
+  const placeOf = (environment: string | undefined, project: string) => `${store.id}|${environment ?? ""}|${project}`;
+
+  let followed = { environment: backend.active?.id, home: projectOf() };
 
   $effect(() => {
-    const next = home;
-    if (next === followed) return;
+    const next = { environment: backend.active?.id, home };
+    const left = followed;
+    const moved = next.environment !== left.environment;
+    if (!moved && next.home === left.home) return;
     followed = next;
-    if (ceiling) return;
+    if (ceiling && !moved) return;
     untrack(() => {
-      path = next;
-      archive = null;
-      archiveDir = "";
+      if (compact) rememberPlace(placeOf(left.environment, left.home), { path, archive, archiveDir });
+      const saved = compact ? recallPlace(placeOf(next.environment, next.home)) : undefined;
+      path = saved?.path ?? (ceiling || next.home);
+      archive = saved?.archive ?? null;
+      archiveDir = saved?.archiveDir ?? "";
       searching = false;
       searchQuery = "";
       exitSelection();
@@ -1015,6 +1025,9 @@
     if (!compact) syncSharedLocation({ path, archive, archiveDir });
   });
 
+  $effect(() => {
+    if (store.place) store.place.path = path;
+  });
 
   $effect(() => {
     void backend.activeId;
@@ -1122,6 +1135,8 @@
     {/snippet}
     {#if !lobby}
       {@render listOptions()}
+    {:else if store.lobbyOptions}
+      {@render store.lobbyOptions()}
     {/if}
     {#if inTemp}
       <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />

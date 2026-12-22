@@ -53,16 +53,16 @@ export const sharedPrefix = (profile: Profile = backend.active) => `${baseUrlOf(
 export const downloadUrl = (path: string, profile: Profile = backend.active) =>
   `${sharedPrefix(profile)}${encodePath(path)}`;
 
-export const relativeFromUrl = (url: string, profile: Profile = backend.sharedProfileOf(url)): string | null => {
+export const relativeFromUrl = (url: string, profile: Profile = backend.profileOf(url)): string | null => {
   const prefix = sharedPrefix(profile);
   if (!url.startsWith(prefix)) return null;
   return decodePath(url.slice(prefix.length).split("?")[0]);
 };
 
 export const servedProfileOf = (url: string): Profile => {
-  const profile = backend.sharedProfileOf(url);
-  if (relativeFromUrl(url, profile) !== null) return profile;
-  return projectFileOf(url) || deviceFileOf(url) ? backend.active : null;
+  const profile = backend.profileOf(url);
+  const served = relativeFromUrl(url, profile) !== null || projectFileOf(url, profile) || deviceFileOf(url, profile);
+  return served ? profile : null;
 };
 
 const servedCapabilitiesOf = (url: string): Capabilities | null | undefined => {
@@ -97,7 +97,7 @@ export const fittedImageOf = (url: string, pixels: number): string | undefined =
   return limit ? fittedImage(url, Math.min(pixels, limit)) : url;
 };
 
-export const sharedFolderUrl = (url: string, profile: Profile = backend.sharedProfileOf(url)): string | null => {
+export const sharedFolderUrl = (url: string, profile: Profile = backend.profileOf(url)): string | null => {
   const route = url.split("?")[0];
   return route.startsWith(sharedPrefix(profile)) ? route.slice(0, route.lastIndexOf("/") + 1) : null;
 };
