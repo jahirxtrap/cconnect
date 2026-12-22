@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from datetime import datetime, timezone
+from typing import Any, Optional
 
 import httpx2
 
@@ -33,6 +34,8 @@ _SPEND_KEY = "spend"
 _WEEK_KEY = "week"
 _WINDOW_IDS = {"session": "session", "weekly_all": _WEEK_KEY}
 _LABELS = {"session": "Current session", _WEEK_KEY: "This week", _SPEND_KEY: "Extra usage"}
+_RATE_WINDOWS = {"five_hour": "session", "seven_day": _WEEK_KEY}
+_RATE_SEVERITIES = {"allowed_warning": "warning", "rejected": "critical"}
 
 _live_windows: dict[str, list[dict]] = {}
 
@@ -42,8 +45,26 @@ def remember_windows(account: str, windows: list[dict]) -> None:
 
 
 def live_windows(account: str) -> list[dict]:
-    now = time.time()
-    return [window for window in _live_windows.get(account, []) if not window.get("resets_at") or window["resets_at"] > now]
+    """The last windows the CLI reported; the app zeroes the ones past their reset."""
+    return _live_windows.get(account, [])
+
+
+def limits_event(info: Any) -> Optional[dict]:
+    """The plan windows the CLI reports whenever they change, None when it names none."""
+    unified = (getattr(info, "raw", None) or {}).get("unifiedWindows")
+    limited = _RATE_WINDOWS.get(getattr(info, "rate_limit_type", None) or "")
+    windows = []
+    for key, window_id in _RATE_WINDOWS.items():
+        entry = unified.get(key) if isinstance(unified, dict) else None
+        if not isinstance(entry, dict) or not isinstance(entry.get("utilization"), (int, float)):
+            continue
+        windows.append({
+            "id": window_id,
+            "percent": entry["utilization"] * 100,
+            "resets_at": entry.get("resetsAt"),
+            "severity": _RATE_SEVERITIES.get(getattr(info, "status", None), "normal") if window_id == limited else "normal",
+        })
+    return {"type": "rate_limit", "windows": windows} if windows else None
 
 
 def _oauth(field: str, account: str | None = None) -> object:

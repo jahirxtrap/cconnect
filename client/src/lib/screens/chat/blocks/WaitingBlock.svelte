@@ -25,7 +25,10 @@
 <Collapsible
   label={t("STATUS_WAITING")}
   icon={WaitingIcon}
-  preview={joined(...scripts.map(scriptLabel), tasks.length > 0 && plural("BACKGROUND_TASKS_COUNT", tasks.length)) || null}
+  preview={joined(
+    scripts.length > 0 && plural("SCRIPTS_COUNT", scripts.length),
+    tasks.length > 0 && plural("TASKS_COUNT", tasks.length),
+  ) || null}
   previewOpen
   labelOnly={!scripts.length && !tasks.length}
   running={BACKGROUND_ACTIVITY}

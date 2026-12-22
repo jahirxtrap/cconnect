@@ -9,7 +9,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 import psutil
 from loguru import logger
 
-from services import cli_info, control_requests, elicitation, mods, settings_store
+from services import cli_info, control_requests, elicitation, mods, settings_store, usage
 
 CLOSE_TIMEOUT = 20.0
 OWN_TURN_TIMEOUT = 300.0
@@ -219,7 +219,7 @@ class PersistentSession:
                 await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
 
     async def _pump(self, client: Any, inbox: asyncio.Queue, stop: asyncio.Event) -> None:
-        from claude_agent_sdk import SystemMessage
+        from claude_agent_sdk import RateLimitEvent, SystemMessage
 
         try:
             async for message in control_requests.messages(client):
@@ -229,6 +229,11 @@ class PersistentSession:
                         await self._notify(event)
                         if event["type"] == "mod_panes" and not self.surface and (self._reattach is None or self._reattach.done()):
                             self._reattach = asyncio.create_task(self.attach_surface())
+                    continue
+                if isinstance(message, RateLimitEvent):
+                    limits = usage.limits_event(message.rate_limit_info)
+                    if limits is not None:
+                        await self._notify(limits)
                     continue
                 kind = type(message).__name__
                 aside = bool(getattr(message, "parent_tool_use_id", None))

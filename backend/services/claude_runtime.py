@@ -26,6 +26,7 @@ from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 from services.sessions import SYNTHETIC_MODEL
 from services.thinking import Thoughts, reported_tokens
+from services.usage import limits_event
 
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _OUTBOUND_TOOLS = frozenset({"SendMessage"})
@@ -68,30 +69,6 @@ def _refusal_fallback(data: dict, message_tools: dict[str, list[str]]) -> list[d
         events.append({"type": "model_fallback", "model": fallback})
     text = str(data.get("content") or "").strip()
     return [*events, {"type": "notice", "text": text, "level": "warning"}] if text else events
-
-
-_RATE_WINDOWS = {"five_hour": "session", "seven_day": "week"}
-_RATE_SEVERITIES = {"allowed_warning": "warning", "rejected": "critical"}
-
-
-def _rate_limit_event(info: Any) -> Optional[dict]:
-    raw = getattr(info, "raw", None) or {}
-    unified = raw.get("unifiedWindows") if isinstance(raw.get("unifiedWindows"), dict) else {}
-    limited = _RATE_WINDOWS.get(getattr(info, "rate_limit_type", None) or "")
-    windows = []
-    for key, wid in _RATE_WINDOWS.items():
-        entry = unified.get(key)
-        if not isinstance(entry, dict) or not isinstance(entry.get("utilization"), (int, float)):
-            continue
-        windows.append({
-            "id": wid,
-            "percent": entry["utilization"] * 100,
-            "resets_at": entry.get("resetsAt"),
-            "severity": _RATE_SEVERITIES.get(getattr(info, "status", None), "normal") if wid == limited else "normal",
-        })
-    return {"type": "rate_limit", "windows": windows} if windows else None
-
-
 
 
 def _reportable_errors(errors: Any) -> list[str]:
@@ -2106,7 +2083,7 @@ async def run_prompt(
                             event["before"] = ahead
                         yield event
             elif isinstance(message, RateLimitEvent):
-                limits = _rate_limit_event(message.rate_limit_info)
+                limits = limits_event(message.rate_limit_info)
                 if limits is not None:
                     yield limits
             elif isinstance(message, ResultMessage):
