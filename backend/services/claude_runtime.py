@@ -293,6 +293,8 @@ def _display_tool_name(name: str) -> str:
     name = (name or "").strip()
     if not name:
         return "Tool"
+    if name in PROGRAM_TOOLS:
+        return PROGRAM_NAME
     if name.startswith(_MCP_PREFIX):
         server, sep, tool = name[len(_MCP_PREFIX):].partition("__")
         if sep and tool:
@@ -688,13 +690,6 @@ def _block_shape(block: Any) -> dict:
     return {"type": "thinking" if kind == "ThinkingBlock" else kind}
 
 
-def polls_program(content: Any) -> bool:
-    """An assistant message waiting on what a Code Mode script dispatched."""
-    return isinstance(content, list) and any(
-        isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == PROGRAM_POLL for block in content
-    )
-
-
 def program_id(call_id: str) -> str:
     """The chat's id for the script a Code Mode call runs, the same live and on resume."""
     return f"{visibility.PROGRAM_PREFIX}{call_id}"
@@ -711,7 +706,9 @@ class _Programs:
         self._open: dict[str, float] = {}
         self._closed: set[str] = set()
         self._evals: dict[int, str] = {}
-        self._owners: dict[str, str] = {}
+        self._settled: dict[int, Optional[int]] = {}
+        self._latest: Optional[str] = None
+        self._owners: dict[str, Optional[str]] = {}
         self._held: list[dict] = []
         self._steps: dict[str, dict] = {}
         self._tools_streamed = False
@@ -745,17 +742,21 @@ class _Programs:
             if kind == sessions.SCRIPT_CALL:
                 events.extend(self._called(program_id(fact["call"]), fact["description"]))
             elif kind == sessions.SCRIPT_ANSWER and program_id(fact["call"]) in self._open:
-                if fact["eval"] is None:
-                    closing.extend(self._close(program_id(fact["call"])))
+                if fact["eval"] is None or fact["eval"] in self._settled:
+                    closing.extend(self._close(program_id(fact["call"]), self._settled.pop(fact["eval"], None)))
                 else:
                     self._evals[fact["eval"]] = program_id(fact["call"])
             elif kind == sessions.SCRIPT_SETTLED and fact["eval"] in self._evals:
                 closing.extend(self._close(self._evals.pop(fact["eval"]), fact["ms"]))
+            elif kind == sessions.SCRIPT_SETTLED:
+                self._settled[fact["eval"]] = fact["ms"]
             elif kind == sessions.SCRIPT_RAN:
-                self._owners[fact["call"]] = program_id(fact["script"])
+                self._latest = program_id(fact["script"]) if fact["script"] else self._latest
+                self._owners[fact["call"]] = self._latest
         return [*events, *self._released(), *closing]
 
     def _called(self, program: str, description: str) -> list[dict]:
+        self._latest = program
         if program in self._closed or (program in self._open and not description):
             return []
         self._open.setdefault(program, time.monotonic())
@@ -778,21 +779,25 @@ class _Programs:
             elif self._held or call not in self._owners:
                 self._held.append(event)
             else:
-                shown.append({**event, "parent": self._owners[call]})
+                shown.append(self._placed(event))
         return shown
+
+    def _placed(self, event: dict) -> dict:
+        """The event under the script its call belongs to, or as it came when it has none."""
+        owner = self._owners.get(_call_of(event))
+        return {**event, "parent": owner} if owner else event
 
     def place_result(self, event: dict) -> list[dict]:
         call = _call_of(event)
         if any(_call_of(held) == call for held in self._held):
             self._held.append(event)
             return []
-        return [{**event, "parent": self._owners[call]}] if call in self._owners else [event]
+        return [self._placed(event)]
 
     def _released(self) -> list[dict]:
         released = []
         while self._held and _call_of(self._held[0]) in self._owners:
-            event = self._held.pop(0)
-            released.append({**event, "parent": self._owners[_call_of(event)]})
+            released.append(self._placed(self._held.pop(0)))
         return released
 
     def parent_of(self, tool_use_id: Any) -> Optional[str]:
@@ -820,8 +825,7 @@ class _Programs:
         held, self._held = self._held, []
         steps = [event for data in self._steps.values() for event in _system_events("task_started", {**data, "is_backgrounded": True})]
         self._steps.clear()
-        shown = [{**event, "parent": self._owners[_call_of(event)]} if _call_of(event) in self._owners else event for event in held]
-        return [*shown, *steps, *(event for program in list(self._open) for event in self._close(program))]
+        return [*map(self._placed, held), *steps, *(event for program in list(self._open) for event in self._close(program))]
 
 
 class _SubagentTails:

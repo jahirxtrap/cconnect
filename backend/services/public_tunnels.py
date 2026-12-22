@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+import httpx2
 import psutil
 from zeroconf import DNSIncoming, DNSOutgoing, DNSQuestion
 
@@ -33,8 +34,10 @@ START_FAILED = "tunnel"
 
 TOOL = PinnedTool(CLOUDFLARED, paths.CONNECTION_TOOLS_FILE, paths.CONNECTION_TOOLS_DIR)
 
+_SETTINGS_FILE = paths.CONNECTION_TOOLS_DIR / f"{CLOUDFLARED}.yml"
+_SETTINGS = "loglevel: info\n"
 _SETTINGS_PREFIX = "TUNNEL_"
-_ADDRESS = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
+_ANNOUNCED = re.compile(r"^\|\s+(https://\S+)\s+\|$")
 _CONNECTED = "Registered tunnel connection"
 _DROPPED = "Retrying connection"
 _LIMIT_STATUS = re.compile(r"\b429\b")
@@ -44,9 +47,11 @@ _PROBE_SECONDS = 3
 _EYEBALLS_SECONDS = 0.25
 _FIRST_PAUSE = 1
 _LAST_PAUSE = 60
+_ADDRESS_SECONDS = 45
 _READY_SECONDS = 45
 
-_NAME_SERVER = "kevin.ns.cloudflare.com"
+_DNS_QUERY = "https://cloudflare-dns.com/dns-query"
+_DNS_JSON = {"Accept": "application/dns-json"}
 _DNS_PORT = 53
 _DNS_ADDRESS = 1
 _DNS_INTERNET = 1
@@ -128,14 +133,22 @@ async def _origin(port: int) -> str:
     return f"{scheme}://{LOCALHOST}:{port}"
 
 
-def _named(name: str) -> bool:
-    """Whether Cloudflare's own name server knows the name, asked with no resolver in between."""
+async def _name_server(name: str) -> str:
+    """The name server in charge of the zone a name belongs to."""
+    async with httpx2.AsyncClient(timeout=_PROBE_SECONDS) as client:
+        answer = await client.get(_DNS_QUERY, params={"name": name.split(".", 1)[1], "type": "NS"}, headers=_DNS_JSON)
+    found = answer.raise_for_status().json()
+    return (found.get("Answer") or found["Authority"])[0]["data"].split()[0].rstrip(".")
+
+
+def _named(name: str, server: str) -> bool:
+    """Whether a name server knows the name, asked with no resolver in between."""
     query = DNSOutgoing(0, multicast=False)
     query.add_question(DNSQuestion(f"{name}.", _DNS_ADDRESS, _DNS_INTERNET))
-    family, kind, protocol, _, server = socket.getaddrinfo(_NAME_SERVER, _DNS_PORT, type=socket.SOCK_DGRAM)[0]
+    family, kind, protocol, _, address = socket.getaddrinfo(server, _DNS_PORT, type=socket.SOCK_DGRAM)[0]
     with socket.socket(family, kind, protocol) as probe:
         probe.settimeout(_PROBE_SECONDS)
-        probe.connect(server)
+        probe.connect(address)
         probe.send(query.packets()[0])
         return DNSIncoming(probe.recv(_DNS_BYTES)).num_answers > 0
 
@@ -143,11 +156,13 @@ def _named(name: str) -> bool:
 async def _published(tunnel: _Tunnel) -> None:
     """Shows the tunnel's address once its name exists for everyone."""
     name = tunnel.address.removeprefix("https://")
+    server = ""
     with suppress(TimeoutError):
         async with asyncio.timeout(_NAME_SECONDS):
             while True:
-                with suppress(OSError):
-                    if await asyncio.to_thread(_named, name):
+                with suppress(OSError, httpx2.HTTPError, ValueError, LookupError):
+                    server = server or await _name_server(name)
+                    if await asyncio.to_thread(_named, name, server):
                         break
                 await asyncio.sleep(_NAME_STEP)
     tunnel.reachable = True
@@ -158,7 +173,7 @@ async def _published(tunnel: _Tunnel) -> None:
 
 def _command(executable: Path, origin: str, port: int) -> list[str]:
     return [
-        str(executable), "tunnel", "--config", os.devnull, "--no-autoupdate", "--output", "json",
+        str(executable), "tunnel", "--config", str(_SETTINGS_FILE), "--no-autoupdate", "--output", "json",
         "--url", origin, "--http-host-header", f"{LOCALHOST}:{port}", "--no-tls-verify",
     ]
 
@@ -179,8 +194,11 @@ def _line(raw: bytes) -> dict:
 async def _run(tunnel: _Tunnel, executable: Path, origin: str) -> bool:
     """One cloudflared from its start to its end; answers whether it ever connected."""
     connected = False
+    trouble = ""
     publishing: Optional[asyncio.Task] = None
     try:
+        paths.CONNECTION_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+        _SETTINGS_FILE.write_text(_SETTINGS, encoding="utf-8")
         process = await asyncio.create_subprocess_exec(
             *_command(executable, origin, tunnel.port),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -192,24 +210,28 @@ async def _run(tunnel: _Tunnel, executable: Path, origin: str) -> bool:
     process_job.tie(process.pid)
     tunnel.pid = process.pid
     try:
-        async for raw in process.stderr:
-            entry = _line(raw)
-            message = str(entry.get("message") or "")
-            if message and entry.get("level") in _ERROR_LEVELS:
-                tunnel.detail = str(entry.get("error") or message)
-            if not tunnel.address:
-                found = _ADDRESS.search(message)
-                if found:
-                    tunnel.address = found.group(0)
-                    tunnel.settled.set()
-            elif message.startswith(_CONNECTED):
-                connected = True
-                publishing = asyncio.create_task(_published(tunnel))
-            elif message.startswith(_DROPPED):
-                if publishing is not None:
-                    publishing.cancel()
-                tunnel.reachable = False
-                _announce()
+        with suppress(TimeoutError):
+            async with asyncio.timeout(_ADDRESS_SECONDS) as unnamed:
+                async for raw in process.stderr:
+                    entry = _line(raw)
+                    message = str(entry.get("message") or "")
+                    if message and entry.get("level") in _ERROR_LEVELS:
+                        trouble = str(entry.get("error") or message)
+                    if not tunnel.address:
+                        announced = _ANNOUNCED.match(message)
+                        if announced:
+                            unnamed.reschedule(None)
+                            tunnel.address = announced.group(1)
+                            tunnel.settled.set()
+                    elif message.startswith(_CONNECTED):
+                        connected = True
+                        publishing = asyncio.create_task(_published(tunnel))
+                    elif message.startswith(_DROPPED):
+                        if publishing is not None:
+                            publishing.cancel()
+                        tunnel.reachable = False
+                        tunnel.detail = trouble
+                        _announce()
     finally:
         if publishing is not None:
             publishing.cancel()
@@ -219,6 +241,7 @@ async def _run(tunnel: _Tunnel, executable: Path, origin: str) -> bool:
         tunnel.pid = None
         tunnel.address = ""
         tunnel.reachable = False
+        tunnel.detail = trouble
     return connected
 
 

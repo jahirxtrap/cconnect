@@ -1,6 +1,7 @@
 import json
 
-from services import claude_runtime, sessions, tool_calls
+from core import db
+from services import claude_runtime, sessions, tool_calls, visibility
 
 REPL_LONG = "toolu_long"
 REPL_SHORT = "toolu_short"
@@ -36,6 +37,16 @@ def test_a_script_runs_until_its_eval_settles_however_many_messages_pass():
     assert programs.finish() == []
 
 
+def test_a_script_that_settles_before_its_answer_is_written_ends_all_the_same():
+    programs = claude_runtime._Programs()
+    programs.written([_call(REPL_LONG), _fact(sessions.SCRIPT_ANSWER, call=REPL_LONG, eval=1)])
+    assert programs.written([_fact(sessions.SCRIPT_SETTLED, eval=2, ms=21)]) == []
+    shown = programs.written([_call(REPL_SHORT, "Quick look"), _fact(sessions.SCRIPT_ANSWER, call=REPL_SHORT, eval=2)])
+    assert [event["type"] for event in shown] == ["program", "tool_result"]
+    assert shown[1] == {"type": "tool_result", "tool_use_id": SHORT, "ms": 21}
+    assert [event["tool_use_id"] for event in programs.finish()] == [LONG]
+
+
 def test_a_call_that_never_dispatched_ends_its_script_at_once():
     programs = claude_runtime._Programs()
     programs.written([_call(REPL_LONG)])
@@ -62,6 +73,24 @@ def test_calls_wait_for_the_transcript_to_name_their_script_and_keep_their_order
     assert shown[-1]["tool_use_id"] == LONG
     assert programs.place_result(_result("toolu_cc_b")) == [{**_result("toolu_cc_b"), "parent": LONG}]
     assert programs.parent_of("toolu_cc_a") == LONG
+
+
+def test_a_call_the_transcript_names_no_script_for_joins_the_latest_and_holds_nothing_back():
+    programs = claude_runtime._Programs()
+    programs.written([_call(REPL_LONG), _call(REPL_SHORT)])
+    assert programs.place([_use("toolu_cc_a"), _use("toolu_cc_lookup"), _use("toolu_cc_b")]) == []
+    shown = programs.written([
+        _fact(sessions.SCRIPT_RAN, call="toolu_cc_a", script=REPL_LONG),
+        _fact(sessions.SCRIPT_RAN, call="toolu_cc_lookup", script=None),
+        _fact(sessions.SCRIPT_RAN, call="toolu_cc_b", script=REPL_SHORT),
+    ])
+    assert [(event["id"], event["parent"]) for event in shown] == [("toolu_cc_a", LONG), ("toolu_cc_lookup", LONG), ("toolu_cc_b", SHORT)]
+
+
+def test_a_call_with_no_script_at_all_shows_as_it_came():
+    programs = claude_runtime._Programs()
+    programs.place([_use("toolu_cc_lookup")])
+    assert programs.written([_fact(sessions.SCRIPT_RAN, call="toolu_cc_lookup", script=None)]) == [_use("toolu_cc_lookup")]
 
 
 def test_a_script_holds_its_calls_and_edits_and_the_rest_shows_beside_it():
@@ -135,6 +164,7 @@ def test_the_transcript_tells_calls_answers_runs_and_settled_evals(tmp_path, mon
         {"type": "queue-operation", "operation": "enqueue", "content": '<event kind="repl-eval" at="2026-12-21T02:12:02.940Z" eval="4" status="lost">'},
         {"type": "assistant", "isVirtual": True, "ranByToolUseId": REPL_LONG, "message": {"model": "<synthetic>", "content": [{"type": "tool_use", "id": "toolu_cc_a", "name": "Bash", "input": {}}]}},
         {"type": "user", "isVirtual": True, "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_cc_a", "content": ""}]}},
+        {"type": "assistant", "isVirtual": True, "hostHiddenToolUseIds": ["repl_b"], "message": {"model": "<synthetic>", "content": [{"type": "tool_use", "id": "repl_b", "name": "describeTool", "input": {}}]}},
     ]
     file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
     monkeypatch.setattr(sessions, "_session_file", lambda project_key, session_id: file)
@@ -147,5 +177,40 @@ def test_the_transcript_tells_calls_answers_runs_and_settled_evals(tmp_path, mon
         _fact(sessions.SCRIPT_SETTLED, eval=3, ms=51151),
         _fact(sessions.SCRIPT_SETTLED, eval=4, ms=None),
         _fact(sessions.SCRIPT_RAN, call="toolu_cc_a", script=REPL_LONG),
+        _fact(sessions.SCRIPT_RAN, call="repl_b", script=None),
     ]
     assert sessions.scripts_written("project", "session", offset) == ([], offset)
+
+
+def test_a_reopened_chat_shows_every_call_of_a_script_that_ran_beside_another(tmp_path, monkeypatch):
+    def entry(uuid, parent, role, content, **fields):
+        return {"type": role, "uuid": uuid, "parentUuid": parent, "message": {"role": role, "id": fields.pop("message", None), "content": content}, **fields}
+
+    def ran(uuid, parent, call, name, script=REPL_SHORT):
+        return entry(uuid, parent, "assistant", [{"type": "tool_use", "id": call, "name": name, "input": {}}], isVirtual=True, **({"ranByToolUseId": script} if script else {}))
+
+    def answer(uuid, parent, call, content="", **fields):
+        return entry(uuid, parent, "user", [{"type": "tool_result", "tool_use_id": call, "content": content, **fields.pop("flags", {})}], **fields)
+
+    lines = [
+        entry("u1", None, "user", "Go"),
+        entry("a1", "u1", "assistant", [{"type": "tool_use", "id": REPL_SHORT, "name": "REPL", "input": {"code": "x"}}], message="m1"),
+        entry("a2", "a1", "assistant", [{"type": "tool_use", "id": "toolu_poll", "name": "Poll", "input": {}}], message="m1"),
+        answer("r1", "a1", REPL_SHORT, "(dispatched #1)"),
+        ran("v1", "r1", "toolu_cc_a", "Bash"),
+        answer("v2", "v1", "toolu_cc_a", "one", isVirtual=True),
+        ran("v3", "v2", "repl_lookup", "describeTool", None),
+        answer("v4", "v3", "repl_lookup", isVirtual=True),
+        ran("v5", "v4", "repl_failed", "REPL", None),
+        answer("v6", "v5", "repl_failed", "Error: gone", isVirtual=True, flags={"is_error": True}),
+        answer("r2", "a2", "toolu_poll"),
+        entry("a3", "r2", "assistant", [{"type": "text", "text": "Done"}], message="m2"),
+    ]
+    db.init_db()
+    file = tmp_path / "session.jsonl"
+    file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    monkeypatch.setattr(sessions, "_session_file", lambda *_: file)
+    rows = sessions.get_session_messages("project", "session", visibility.EVERYTHING)
+    assert [row["name"] for row in rows if row["type"] == "program"] == ["Script"]
+    assert [(row["name"], row["parent"]) for row in rows if row["type"] == "tool_use"] == [("Bash", SHORT), ("describeTool", SHORT), ("Script", SHORT)]
+    assert next(row for row in rows if row.get("id") == "repl_failed")["result"] == "Error: gone"

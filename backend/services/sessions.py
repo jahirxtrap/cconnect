@@ -468,7 +468,7 @@ def _script_facts(entry: dict, watched: frozenset[str], poll: str) -> list[dict]
         return [
             {"kind": SCRIPT_RAN, "call": block["id"], "script": script}
             for block in blocks
-            if script and block.get("type") == "tool_use" and block.get("id")
+            if block.get("type") == "tool_use" and block.get("id")
         ]
     facts = []
     for block in blocks:
@@ -487,7 +487,7 @@ def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[lis
     from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
 
     watched = PROGRAM_TOOLS | {PROGRAM_POLL}
-    marks = (b"repl-eval", b'"ranByToolUseId"', b'"tool_result"', *(f'"{name}"'.encode() for name in watched))
+    marks = (b"repl-eval", b'"isVirtual"', b'"tool_result"', *(f'"{name}"'.encode() for name in watched))
 
     def read(raw: bytes) -> list[dict]:
         return _script_facts(_parse(raw) or {}, watched, PROGRAM_POLL) if any(mark in raw for mark in marks) else []
@@ -1632,6 +1632,9 @@ def _active_entries(entries: list[dict], anchor: Optional[str]) -> list[dict]:
         cur = by_uuid.get(parent) if parent else None
     replies = {_reply_id(e) for e in by_uuid.values() if e.get("uuid") in active} - {None}
     active |= {u for u, e in by_uuid.items() if _reply_id(e) in replies}
+    for u, e in by_uuid.items():
+        if (e.get("isVirtual") or _carries_only_tool_results(e)) and (e.get("parentUuid") or e.get("logicalParentUuid")) in active:
+            active.add(u)
     return [
         e for e in entries
         if not e.get("uuid")
@@ -1639,10 +1642,6 @@ def _active_entries(entries: list[dict], anchor: Optional[str]) -> list[dict]:
         or e.get("isSidechain")
         or _is_compact_marker(e)
         or e.get("uuid") in active
-        or (
-            _carries_only_tool_results(e)
-            and (e.get("parentUuid") or e.get("logicalParentUuid")) in active
-        )
     ]
 
 
@@ -2345,7 +2344,7 @@ def _normalize(
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
     from services import media_chats
-    from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, polls_program, program_id
+    from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, program_id
 
     tool_result_by_id: dict[str, object] = {}
     tool_media: dict[str, list[dict]] = {}
@@ -2482,8 +2481,6 @@ def _normalize(
                 messages.cur_parent = program["id"]
                 if vis.get("timings") and messages.cur_ts is not None and program["ts"] is not None:
                     program["ms"] = messages.cur_ts - program["ts"]
-        elif message.get("role") == "assistant" and not polls_program(message.get("content")):
-            program = None
         made = media_chats.shown(entry)
         if made is not None:
             messages.append(made)
@@ -2541,7 +2538,7 @@ def _normalize(
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
-                if bid in host_hidden or name in PROGRAM_TOOLS or name == PROGRAM_POLL:
+                if bid in host_hidden or (not entry.get("isVirtual") and (name in PROGRAM_TOOLS or name == PROGRAM_POLL)):
                     if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
                         program = {"type": "program", "id": program_id(bid), "name": PROGRAM_NAME, "ts": messages.cur_ts, "description": inp.get("description") if isinstance(inp, dict) else None}
                         programs[bid] = program

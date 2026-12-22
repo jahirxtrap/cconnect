@@ -46,7 +46,11 @@ async def runs(monkeypatch):
     monkeypatch.setattr(public_tunnels, "_tunnels", {})
     monkeypatch.setattr(public_tunnels, "_command", command)
     monkeypatch.setattr(public_tunnels, "_own_ports", set)
-    monkeypatch.setattr(public_tunnels, "_named", lambda name: True)
+    async def name_server(name: str) -> str:
+        return "ns.example"
+
+    monkeypatch.setattr(public_tunnels, "_name_server", name_server)
+    monkeypatch.setattr(public_tunnels, "_named", lambda name, server: True)
     monkeypatch.setattr(public_tunnels, "_FIRST_PAUSE", 0.01)
     monkeypatch.setattr(public_tunnels.TOOL, "path", lambda: Path(sys.executable))
     yield pending, started
@@ -59,13 +63,32 @@ async def until(condition) -> None:
             await asyncio.sleep(0.02)
 
 
-async def test_open_tunnel_answers_its_address(port, runs):
+@pytest.mark.parametrize("address", [ADDRESS, "https://some-plain-words-here.z1.trycloudflare.com"])
+async def test_open_tunnel_answers_its_address(port, runs, address):
     pending, started = runs
-    pending.append(script(BANNER, CONNECTED, STAY))
+    pending.append(script({"level": "info", "message": f"|  {address}      |"}, CONNECTED, STAY))
     made = await public_tunnels.open_tunnel(port, "user")
     ready = await public_tunnels.ready_tunnel(made["id"])
-    assert ready["url"] == ADDRESS
+    assert ready["url"] == address
     assert started == [f"http://localhost:{port}"]
+
+
+async def test_no_address_in_time_is_a_failure(port, runs, monkeypatch):
+    pending, _ = runs
+    monkeypatch.setattr(public_tunnels, "_ADDRESS_SECONDS", 1)
+    pending.append(script({"level": "info", "message": "Requesting new quick Tunnel"}, STAY))
+    with pytest.raises(TunnelError) as failed:
+        await public_tunnels.open_tunnel(port, "user")
+    assert failed.value.reason == public_tunnels.START_FAILED
+    assert public_tunnels.listed() == []
+
+
+async def test_a_harmless_error_is_not_shown_while_it_connects(port, runs):
+    pending, _ = runs
+    harmless = {"level": "error", "message": "Configuration file was empty"}
+    pending.append(script(harmless, BANNER, STAY))
+    made = await public_tunnels.open_tunnel(port, "user")
+    assert (made["url"], made["detail"]) == (None, "")
 
 
 async def test_the_same_port_keeps_one_tunnel(port, runs):
@@ -80,7 +103,7 @@ async def test_the_address_waits_for_its_name(port, runs, monkeypatch):
     pending, _ = runs
     known: list[bool] = []
     monkeypatch.setattr(public_tunnels, "_NAME_STEP", 0.01)
-    monkeypatch.setattr(public_tunnels, "_named", lambda name: bool(known))
+    monkeypatch.setattr(public_tunnels, "_named", lambda name, server: bool(known))
     pending.append(script(BANNER, CONNECTED, STAY))
     await public_tunnels.open_tunnel(port, "user")
     await asyncio.sleep(0.3)
