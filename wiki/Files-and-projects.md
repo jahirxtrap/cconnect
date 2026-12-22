@@ -147,10 +147,7 @@ Tapping a connected device shows its screen live: touch and drag, type with the
 keyboard, scroll with the wheel, and the row under the picture gives Back, Home,
 Recents, Power and the volume keys. The menu rotates the device, installs an APK
 from the server's files or from this device, opens its logcat, turns the screen
-off and on, and disconnects a Wi‑Fi device or shuts an emulator down; **Files**
-opens an Android's storage in the same file manager as the shared folder, to
-preview, upload, save, move, copy, rename and delete, and **Save to Shared** copies
-a file into the `devices` folder with its progress under Transfers; the camera
+off and on, and disconnects a Wi‑Fi device or shuts an emulator down; the camera
 takes a screenshot, saved in the `devices` folder of the locked project, or of the
 shared folder when none is locked. Emulators start from their row, and their menu duplicates
 one: a temporary copy is deleted when it shuts down, the other keeps its changes
@@ -158,6 +155,15 @@ until you delete it. **Create emulator**, in the **+** menu, makes a new one fro
 an Android version the server already has, from Google's catalog, which it
 downloads, or from an image file of yours. A device a chat is working with shows **In use** and that
 chat's name, also when Claude drives it with adb from a command.
+
+**Files**, in the menu of an Android, opens its storage in the same file manager as
+the shared folder, to preview, upload, save, move, copy, rename and delete, and
+**Save to Shared** copies a file into the `devices` folder with its progress under
+Transfers. With an SD card or a USB drive in the phone it opens on the list of
+units, with the room each has left, and files move and copy from one to another.
+Some phones keep USB drives to themselves: the drive then shows **Allow**, which
+changes that Android setting — the phone's storage disconnects for a few seconds,
+so an app using it may close — and **Allow USB drives**, under ⋮, puts it back.
 
 An **iPhone** plugged into the server appears in the same list. The first time,
 unlock it and tap **Trust**, and turn on Developer Mode under Settings → Privacy

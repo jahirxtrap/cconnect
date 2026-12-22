@@ -162,8 +162,8 @@ with the tailnet mode or a public one.
   their own, or started from the machine's Android SDK, where the app also creates emulators from
   Google's system images. Tapping one mirrors its screen live through
   scrcpy, with touch, keyboard, the navigation keys, rotation, screenshots, APK installs and logcat,
-  and its files open in the same file manager as Shared: preview, upload, save, move, copy, rename
-  and delete, or save one to Shared to use it in a chat.
+  and its files, on the phone, an SD card or a USB drive, open in the same file manager as Shared:
+  preview, upload, save, move, copy, rename and delete, or save one to Shared to use it in a chat.
   The server uses the adb it has, or downloads adb and scrcpy's server with one tap; nothing else is
   bundled.
 - **iPhone.** The iPhones plugged into the server, with their screen live, touch and buttons,

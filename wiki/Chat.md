@@ -7,7 +7,9 @@ Claude Code, and Claude reads the command and its output and answers; it runs
 in the folder Claude's own shell is in, and the menu offers the chat's earlier
 commands. It takes the security key, like the
 terminal. The context ring in the composer bar shows how full the context is,
-your session and weekly limits, and how long the cache has left. A **quick
+your session and weekly limits, how long the cache has left and, under **Media**,
+the pictures and documents that travel with each message: once it is full, Claude
+Code leaves the oldest ones out. A **quick
 chat** button opens a pane under the chat for a throwaway question — handy to
 ask something while a long task keeps running, without derailing it. While the
 chat's Claude process is running, that Claude answers from the whole
@@ -92,7 +94,9 @@ A file the app saves for you — a capture, a note, a drawing, a screenshot, an
 export, a backup — is named after what it holds and when it was made, like
 `Umbral_de_compactado-20261206-112805.png`. What you save, share or open shows
 up in the transfers panel, and a tap there opens the file; on the desktop
-**Show in folder** reveals a download where it was saved.
+**Show in folder** reveals a download where it was saved. Several files are all
+listed from the start and go three at a time, and one whose name is taken gets a
+number instead of replacing the file that was there.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
 select — with the voices the system ships. **Read aloud** in the Device settings
