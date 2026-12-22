@@ -5,9 +5,9 @@ on:
     branches:
       - master
     paths:
-      - 'client/src-tauri/**'
-      - 'client/.cargo/**'
-      - 'client/package-lock.json'
+      - 'client/src-tauri/Cargo.toml'
+      - 'client/src-tauri/Cargo.lock'
+      - 'client/src-tauri/gen/android/**/*gradle*'
       - '.github/workflows/build.yml'
   workflow_dispatch:
   workflow_call:
@@ -34,27 +34,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Look up the Rust cache
+        id: rust
+        if: github.event_name == 'push' && !inputs.publish
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          shared-key: desktop
+          lookup-only: true
+          save-if: false
+
       - uses: actions/setup-node@v7
+        if: steps.rust.outputs.cache-hit != 'true'
         with:
           node-version: '26'
           cache: npm
           cache-dependency-path: client/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
-
       - uses: Swatinem/rust-cache@v2
+        if: steps.rust.outputs.cache-hit != 'true'
         with:
           workspaces: client/src-tauri
           shared-key: desktop
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.rust.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Build installers
+        if: steps.rust.outputs.cache-hit != 'true'
         env:
           GOOGLE_CLIENT_ID_DESKTOP: ${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
           GOOGLE_CLIENT_SECRET_DESKTOP: ${{ secrets.GOOGLE_CLIENT_SECRET_DESKTOP }}
@@ -115,36 +128,56 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '26'
-          cache: npm
-          cache-dependency-path: client/package-lock.json
-
       - uses: actions/setup-java@v6
+        id: gradle
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
 
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-
-      - name: Install Android NDK
-        run: sdkmanager --install "ndk;30.0.16248370"
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
 
+      - name: Look up the Rust cache
+        id: rust
+        if: github.event_name == 'push' && !inputs.publish
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          shared-key: android
+          lookup-only: true
+          save-if: false
+
+      - name: Compare both caches
+        id: caches
+        run: echo "hit=${{ steps.rust.outputs.cache-hit == 'true' && steps.gradle.outputs.cache-hit == 'true' }}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        if: steps.caches.outputs.hit != 'true'
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: android-actions/setup-android@v4
+        if: steps.caches.outputs.hit != 'true'
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK
+        if: steps.caches.outputs.hit != 'true'
+        run: sdkmanager --install "ndk;30.0.16248370"
+
       - uses: Swatinem/rust-cache@v2
+        if: steps.caches.outputs.hit != 'true'
         with:
           workspaces: client/src-tauri
           shared-key: android
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Retry Gradle downloads that hit a rate limit
+        if: steps.caches.outputs.hit != 'true'
         run: |
           mkdir -p ~/.gradle
           printf '%s\n' \
@@ -153,6 +186,7 @@ jobs:
             >> ~/.gradle/gradle.properties
 
       - name: Build APK
+        if: steps.caches.outputs.hit != 'true'
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
           GOOGLE_CLIENT_ID_DESKTOP: ${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
