@@ -243,6 +243,7 @@
   const customs = $derived(listing.customs ?? null);
   const service = $derived(listing.service ?? null);
   let loaded = $state(false);
+  let shownFolder: string | null = null;
   let refreshing = $state(false);
   let busy = $state(false);
   let dialogBusy = $state<string | null>(null);
@@ -934,9 +935,13 @@
 
   $effect(() => {
     const saved = recallClaude(slot);
+    const folder = listedFor;
     untrack(() => {
-      listing = saved ?? {};
-      loaded = saved !== undefined;
+      if (saved || shownFolder !== "") {
+        listing = saved ?? {};
+        loaded = saved !== undefined;
+      }
+      shownFolder = folder;
       void load();
     });
   });

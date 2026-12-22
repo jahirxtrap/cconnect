@@ -6,17 +6,19 @@
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import { sessionLink } from "$lib/screens/terminal/sessionLink";
   import type TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
+  import type { Profile } from "$lib/services/backend.svelte";
   import { createDevicesApi } from "$lib/services/devicesApi";
   import { SURFACE_FRAME_CLASS } from "$lib/ui/surfaceFrame";
 
   interface Props {
     device: DeviceInfo;
+    profile: Profile;
     onBack: () => void;
   }
 
-  const { device, onBack }: Props = $props();
+  const { device, profile, onBack }: Props = $props();
 
-  const { serial } = untrack(() => device);
+  const opened = untrack(() => ({ serial: device.serial, profile }));
 
   let pane = $state<ReturnType<typeof TerminalSurface> | null>(null);
   let Surface = $state<typeof TerminalSurface | null>(null);
@@ -30,9 +32,10 @@
 
   const connect: TerminalConnector = (hooks, cols, rows) =>
     sessionLink(
-      async (profile, key) => {
-        const opened = await createDevicesApi(() => profile).logcat(serial, key);
-        return opened.ok ? opened.value : { failure: deviceFailureText(opened.failure) };
+      opened.profile,
+      async (key) => {
+        const session = await createDevicesApi(() => opened.profile).logcat(opened.serial, key);
+        return session.ok ? session.value : { failure: deviceFailureText(session.failure) };
       },
       hooks,
       cols,

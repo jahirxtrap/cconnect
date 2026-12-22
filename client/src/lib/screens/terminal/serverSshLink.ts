@@ -1,6 +1,7 @@
 import { connectionFailureText, type ServerSshHost } from "$lib/data/connectionModels";
 import type { TerminalHooks, TerminalLink } from "$lib/data/terminalLink";
 import { t } from "$lib/i18n/index.svelte";
+import type { Profile } from "$lib/services/backend.svelte";
 import { connections } from "$lib/services/connections.svelte";
 import { sessionLink } from "./sessionLink";
 
@@ -9,7 +10,13 @@ const ESCAPE = "\x1b";
 const WARNING = "\x1b[33m";
 const RESET = "\x1b[0m";
 
-export const serverSshLink = (host: ServerSshHost, hooks: TerminalHooks, cols: number, rows: number): TerminalLink => {
+export const serverSshLink = (
+  profile: Profile,
+  host: ServerSshHost,
+  hooks: TerminalHooks,
+  cols: number,
+  rows: number,
+): TerminalLink => {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let disposed = false;
@@ -26,7 +33,8 @@ export const serverSshLink = (host: ServerSshHost, hooks: TerminalHooks, cols: n
     });
 
   const link = sessionLink(
-    async (profile, _key, size) => {
+    profile,
+    async (_key, size) => {
       const opened = await connections.openTerminal(
         profile,
         host,

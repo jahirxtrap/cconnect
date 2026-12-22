@@ -78,7 +78,6 @@
   import type { IconSource } from "$lib/ui/icons";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import DeviceFiles from "./DeviceFiles.svelte";
-  import DeviceLogcat from "./DeviceLogcat.svelte";
   import DeviceScreen from "./DeviceScreen.svelte";
   import { DeviceBrowsing, deviceViews } from "./deviceViews.svelte";
   import EmulatorCatalogDialog from "./EmulatorCatalogDialog.svelte";
@@ -489,11 +488,9 @@
   {#if busy || tools?.installing}
     <LinearProgress class="absolute inset-x-0 top-0 z-30" />
   {/if}
-  {#if view.log}
-    <DeviceLogcat device={view.log} onBack={() => deviceViews.show(profile, { log: null })} />
-  {:else if view.files}
+  {#if view.files && !view.log}
     <DeviceFiles browsing={view.files} onBack={() => deviceViews.show(profile, { files: null })} />
-  {:else if openedDevice}
+  {:else if openedDevice && !view.log}
     {@const device = openedDevice}
     <DeviceScreen
       {device}
@@ -505,7 +502,7 @@
       onLogcat={byCable(device) ? () => openLog(device) : null}
       onDisconnect={device.kind === "usb" ? null : () => void disconnect(device)}
     />
-  {:else}
+  {:else if !view.log}
     <PaneHeader title={t("DEVICES")} actions={headerActions} />
     <div class="flex min-h-0 flex-1 flex-col gap-2 px-(--page-inset) pb-(--page-inset)">
       {#if serverStatus.unavailable}

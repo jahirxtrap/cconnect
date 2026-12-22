@@ -9,19 +9,21 @@
   import { serverSshLink } from "$lib/screens/terminal/serverSshLink";
   import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
   import type TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
+  import type { Profile } from "$lib/services/backend.svelte";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   interface Props {
     host: ServerSshHost;
+    profile: Profile;
     onBack: () => void;
   }
 
-  const { host, onBack }: Props = $props();
+  const { host, profile, onBack }: Props = $props();
 
-  const opened = untrack(() => host);
-  const connect: TerminalConnector = (hooks, cols, rows) => serverSshLink(opened, hooks, cols, rows);
+  const opened = untrack(() => ({ host, profile }));
+  const connect: TerminalConnector = (hooks, cols, rows) => serverSshLink(opened.profile, opened.host, hooks, cols, rows);
 
   let pane = $state<ReturnType<typeof TerminalSurface> | null>(null);
   let Surface = $state<typeof TerminalSurface | null>(null);

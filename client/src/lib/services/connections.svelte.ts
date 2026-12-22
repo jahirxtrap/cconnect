@@ -24,6 +24,11 @@ class Connections {
     return profile ? (this.#opened[profile.id] ?? null) : null;
   }
 
+  openedHostOf(profile: Profile): ServerSshHost | null {
+    const opened = this.openedOf(profile);
+    return this.stateOf(profile)?.hosts.find((host) => host.id === opened) ?? null;
+  }
+
   open(profile: Profile, hostId: string | null) {
     if (profile) this.#opened = { ...this.#opened, [profile.id]: hostId };
   }

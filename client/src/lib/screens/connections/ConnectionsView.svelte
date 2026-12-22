@@ -60,7 +60,6 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import HostDialog from "./HostDialog.svelte";
-  import HostTerminal from "./HostTerminal.svelte";
   import KeyCreateDialog from "./KeyCreateDialog.svelte";
   import KeyImportDialog from "./KeyImportDialog.svelte";
   import PortDialog from "./PortDialog.svelte";
@@ -107,7 +106,7 @@
   const empty = $derived(!tailnetShown && !vpnShown && !hosts.length && !keys.length && !tunnelCount);
   const failure = $derived(failed && failed.on === snapshot ? failed.text : null);
   const opened = $derived(connections.openedOf(profile));
-  const openedHost = $derived(hosts.find((host) => host.id === opened) ?? null);
+  const openedHost = $derived(connections.openedHostOf(profile));
 
   $effect(() => {
     if (!snapshot && !unavailable) void connections.refresh(profile);
@@ -401,11 +400,7 @@
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
-  {#if openedHost}
-    {#key openedHost.id}
-      <HostTerminal host={openedHost} onBack={() => connections.open(profile, null)} />
-    {/key}
-  {:else}
+  {#if !openedHost}
   <PaneHeader title={t("CONNECTIONS")} actions={headerActions} />
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-(--page-inset) pb-(--page-inset)">
     {#if unavailable}

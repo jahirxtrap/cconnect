@@ -12,7 +12,10 @@
   import AgentsView from "$lib/screens/agents/AgentsView.svelte";
   import DatabasesView from "$lib/screens/databases/DatabasesView.svelte";
   import ConnectionsView from "$lib/screens/connections/ConnectionsView.svelte";
+  import HostTerminal from "$lib/screens/connections/HostTerminal.svelte";
+  import DeviceLogcat from "$lib/screens/devices/DeviceLogcat.svelte";
   import DevicesView from "$lib/screens/devices/DevicesView.svelte";
+  import { deviceViews } from "$lib/screens/devices/deviceViews.svelte";
   import ModsView from "$lib/screens/mods/ModsView.svelte";
   import MonitorActions from "$lib/screens/monitor/MonitorActions.svelte";
   import MonitorContent from "$lib/screens/monitor/MonitorContent.svelte";
@@ -37,6 +40,8 @@
   import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
   import { backend } from "$lib/services/backend.svelte";
+  import { connections } from "$lib/services/connections.svelte";
+  import EnvironmentLayers from "$lib/ui/EnvironmentLayers.svelte";
   import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
   import type { PaneDrag } from "./paneDrag";
   import { panes } from "./panes.svelte";
@@ -176,10 +181,22 @@
         {#key backend.activeId}
           <DevicesView />
         {/key}
+        <EnvironmentLayers openIn={(profile) => deviceViews.of(profile).log}>
+          {#snippet children(device, profile)}
+            <DeviceLogcat {device} {profile} onBack={() => deviceViews.show(profile, { log: null })} />
+          {/snippet}
+        </EnvironmentLayers>
       {:else if view === "connections"}
         {#key backend.activeId}
           <ConnectionsView />
         {/key}
+        <EnvironmentLayers openIn={(profile) => connections.openedHostOf(profile)}>
+          {#snippet children(host, profile)}
+            {#key host.id}
+              <HostTerminal {host} {profile} onBack={() => connections.open(profile, null)} />
+            {/key}
+          {/snippet}
+        </EnvironmentLayers>
       {:else if view === "agents"}
         <AgentsView
           {focused}
