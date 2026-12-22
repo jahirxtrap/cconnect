@@ -74,7 +74,6 @@
           keyId: byKey ? keyId : null,
           vpnId: vpnId || null,
           claude,
-          trust: false,
         },
         key,
       ),

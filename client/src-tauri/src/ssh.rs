@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine;
@@ -101,6 +101,7 @@ struct Client {
     known_hosts: PathBuf,
     host: String,
     port: u16,
+    trusted: Option<String>,
     changed: Arc<std::sync::Mutex<Option<String>>>,
     banner: Arc<std::sync::Mutex<String>>,
 }
@@ -124,11 +125,16 @@ impl Handler for Client {
         if recorded.iter().any(|(_, known)| *known == key) {
             return Ok(true);
         }
-        if recorded.is_empty() {
+        let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+        let accepted = self.trusted.as_ref() == Some(&fingerprint);
+        if accepted {
+            forget_host(&self.known_hosts, &self.host, self.port)?;
+        }
+        if accepted || recorded.is_empty() {
             let _ = learn_known_hosts_path(&self.host, self.port, &key, &self.known_hosts);
             return Ok(true);
         }
-        *self.changed.lock().unwrap() = Some(key.fingerprint(HashAlg::Sha256).to_string());
+        *self.changed.lock().unwrap() = Some(fingerprint);
         Ok(false)
     }
 }
@@ -148,13 +154,9 @@ fn host_entry(host: &str, port: u16) -> String {
     }
 }
 
-#[tauri::command]
-pub fn ssh_forget_host(app: AppHandle, host: String, port: u16) -> Result<(), String> {
-    let path = known_hosts_file(&app)?;
-    let Ok(listed) = std::fs::read_to_string(&path) else {
-        return Ok(());
-    };
-    let entry = host_entry(&host, port);
+fn forget_host(known_hosts: &Path, host: &str, port: u16) -> std::io::Result<()> {
+    let listed = std::fs::read_to_string(known_hosts)?;
+    let entry = host_entry(host, port);
     let kept: String = listed
         .lines()
         .filter(|line| {
@@ -165,7 +167,7 @@ pub fn ssh_forget_host(app: AppHandle, host: String, port: u16) -> Result<(), St
         })
         .map(|line| format!("{line}\n"))
         .collect();
-    std::fs::write(&path, kept).map_err(|error| error.to_string())
+    std::fs::write(known_hosts, kept)
 }
 
 fn data_event(id: &str) -> String {
@@ -176,7 +178,7 @@ fn closed_event(id: &str) -> String {
     format!("ssh://closed/{id}")
 }
 
-async fn open(app: &AppHandle, profile: &SshProfile) -> Result<(Handle<Client>, String), String> {
+async fn open(app: &AppHandle, profile: &SshProfile, trusted: Option<&str>) -> Result<(Handle<Client>, String), String> {
     let config = Arc::new(Config {
         keepalive_interval: Some(std::time::Duration::from_secs(KEEPALIVE_SECS)),
         ..Config::default()
@@ -187,6 +189,7 @@ async fn open(app: &AppHandle, profile: &SshProfile) -> Result<(Handle<Client>, 
         known_hosts: known_hosts_file(app)?,
         host: profile.host.clone(),
         port: profile.port,
+        trusted: trusted.map(str::to_owned),
         changed: changed.clone(),
         banner: banner.clone(),
     };
@@ -214,16 +217,17 @@ pub async fn ssh_connect(
     state: State<'_, SshState>,
     id: String,
     profile: SshProfile,
+    trusted: Option<String>,
     cols: u32,
     rows: u32,
 ) -> Result<Option<String>, String> {
-    let (mut handle, banner) = open(&app, &profile).await?;
+    let (mut handle, banner) = open(&app, &profile, trusted.as_deref()).await?;
     let detected_os = match os_of_banner(&banner) {
         Some(named) => Some(named),
         None => probe_os(&handle).await,
     };
     if handle.is_closed() {
-        handle = open(&app, &profile).await?.0;
+        handle = open(&app, &profile, trusted.as_deref()).await?.0;
     }
 
     let mut channel = handle

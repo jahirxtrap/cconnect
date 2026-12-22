@@ -60,17 +60,18 @@ export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number,
     );
     unlisten.push(await listen(`ssh://closed/${id}`, () => hooks.onStatus("closed")));
 
-    const connect = () =>
+    const connect = (trusted: string | null) =>
       invoke<string | null>("ssh_connect", {
         id,
         profile: { host: profile.host, port: profile.port, user: profile.user, password: profile.password },
+        trusted,
         cols,
         rows,
       });
 
     let detected: string | null;
     try {
-      detected = await connect();
+      detected = await connect(null);
     } catch (error) {
       const fingerprint = changedKey(error);
       if (fingerprint === null || !(await trustNewKey(fingerprint)) || disposed) {
@@ -78,8 +79,7 @@ export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number,
         return;
       }
       try {
-        await invoke("ssh_forget_host", { host: profile.host, port: profile.port });
-        detected = await connect();
+        detected = await connect(fingerprint);
       } catch {
         hooks.onStatus("failed");
         return;

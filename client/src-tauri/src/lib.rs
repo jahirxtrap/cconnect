@@ -321,7 +321,6 @@ pub fn run() {
             ssh::ssh_send,
             ssh::ssh_resize,
             ssh::ssh_close,
-            ssh::ssh_forget_host,
             local_server::local_server_status,
             local_server::local_server_start,
             local_server::local_server_stop,

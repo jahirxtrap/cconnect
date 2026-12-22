@@ -41,10 +41,11 @@ _LINUX = "linux"
 
 
 class SshError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
+    def __init__(self, reason: str, detail: str = "", offered: str = ""):
         super().__init__(detail or reason)
         self.reason = reason
         self.detail = detail
+        self.offered = offered
 
 
 def _pattern(host: str, port: int) -> str:
@@ -75,12 +76,17 @@ async def _socket(target: dict, proxy_port: Optional[int]) -> Optional[socket.so
         raise SshError(PROXY_FAILED, str(exc)) from exc
 
 
-async def _presented(target: dict, proxy_port: Optional[int]) -> str:
+def _line(key: asyncssh.SSHKey) -> str:
+    return key.export_public_key().decode().strip()
+
+
+async def _key_changed(target: dict, proxy_port: Optional[int]) -> SshError:
+    """What says a host changed its key, with the fingerprint and the key it presents now."""
     try:
         found = await asyncssh.get_server_host_key(target["host"], target["port"], sock=await _socket(target, proxy_port), config=None)
     except (OSError, asyncssh.Error, SshError):
-        return ""
-    return found.get_fingerprint() if found is not None else ""
+        found = None
+    return SshError(HOST_KEY_CHANGED, found.get_fingerprint(), _line(found)) if found is not None else SshError(HOST_KEY_CHANGED)
 
 
 async def connect(
@@ -93,7 +99,7 @@ async def connect(
     try:
         connection = await asyncssh.connect(target["host"], target["port"], sock=await _socket(target, proxy_port), **_options(target, key))
     except asyncssh.HostKeyNotVerifiable as exc:
-        raise SshError(HOST_KEY_CHANGED, await _presented(target, proxy_port)) from exc
+        raise await _key_changed(target, proxy_port) from exc
     except asyncssh.PermissionDenied as exc:
         raise SshError(AUTH_FAILED, str(exc)) from exc
     except (OSError, asyncssh.Error) as exc:
@@ -101,7 +107,7 @@ async def connect(
     if not target.get("host_key"):
         presented = connection.get_server_host_key()
         if presented is not None:
-            trusted(presented.export_public_key().decode().strip())
+            trusted(_line(presented))
     return connection
 
 

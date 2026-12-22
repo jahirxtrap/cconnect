@@ -77,8 +77,9 @@ class Connections {
     const api = createConnectionsApi(() => profile);
     const answer = await ask(api, key);
     if (answer.ok || answer.failure?.reason !== HOST_KEY_CHANGED) return answer;
-    if (!(await trusted(answer.failure.detail))) return null;
-    const saved = await api.saveHost({ ...host, password: null, trust: true }, key);
+    const fingerprint = answer.failure.detail;
+    if (!(await trusted(fingerprint))) return null;
+    const saved = await api.saveHost({ ...host, password: null, trust: fingerprint }, key);
     if (saved.ok) this.adopt(profile, saved.value, key);
     return ask(api, key);
   }

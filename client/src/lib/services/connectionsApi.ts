@@ -25,7 +25,7 @@ export interface HostFields {
   keyId: string | null;
   vpnId: string | null;
   claude: boolean;
-  trust: boolean;
+  trust?: string;
 }
 
 export interface VpnFields {

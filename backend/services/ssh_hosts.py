@@ -80,6 +80,12 @@ def _port(value: Any) -> int:
     return number
 
 
+def _accepted(host_id: str, trust: bool | str | None) -> Optional[str]:
+    """The key a host offered last, when that is the one the person accepts."""
+    fingerprint, key = _offered.get(host_id, ("", ""))
+    return key or None if trust is True or (trust and trust == fingerprint) else None
+
+
 def save(fields: dict) -> dict:
     """Adds a host or changes one: a password replaces its key and a key its password."""
     host, user = _text(fields.get("host")), _text(fields.get("user"))
@@ -104,8 +110,9 @@ def save(fields: dict) -> dict:
         if not row.key_id and not row.password:
             raise SshError(INVALID, PASSWORD)
         row.claude = fields.get(CLAUDE) is not False
-        if moved or fields.get("trust") is True:
-            row.host_key, row.os = None, None
+        accepted = _accepted(host_id, fields.get("trust"))
+        if moved or accepted:
+            row.host_key, row.os = None if moved else accepted, None
         row.updated_at = datetime.now(timezone.utc)
         session.commit()
         entry = _entry(row)
@@ -140,10 +147,12 @@ def _remember(host_id: str, field: str, value: str) -> None:
 _pool: dict[str, tuple[asyncssh.SSHClientConnection, asyncio.AbstractEventLoop]] = {}
 _locks: dict[str, asyncio.Lock] = {}
 _probe_closed: set[str] = set()
+_offered: dict[str, tuple[str, str]] = {}
 
 
 def _forget_connection(host_id: str) -> None:
     _probe_closed.discard(host_id)
+    _offered.pop(host_id, None)
     held = _pool.pop(host_id, None)
     if held is not None:
         connection, loop = held
@@ -179,7 +188,12 @@ async def connection(host_id: str, for_claude: bool) -> asyncssh.SSHClientConnec
             _remember(host_id, "host_key", presented)
 
         async def opening() -> asyncssh.SSHClientConnection:
-            return await ssh.connect(target, key, await _proxy(target["vpn_id"]), trusted)
+            try:
+                return await ssh.connect(target, key, await _proxy(target["vpn_id"]), trusted)
+            except SshError as exc:
+                if exc.offered:
+                    _offered[host_id] = (exc.detail, exc.offered)
+                raise
 
         opened = await opening()
         if target["os"] is None and host_id not in _probe_closed:

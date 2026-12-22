@@ -52,7 +52,7 @@ class HostRequest(BaseModel):
     key_id: Optional[str] = Field(default=None, max_length=120)
     vpn_id: Optional[str] = Field(default=None, max_length=120)
     claude: bool = True
-    trust: bool = False
+    trust: bool | str = False
 
 
 class TerminalRequest(BaseModel):
