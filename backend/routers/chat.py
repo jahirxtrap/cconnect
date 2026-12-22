@@ -216,12 +216,10 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
         def sized(event: dict) -> dict:
             if event.get("type") != "context" or not (state.cwd and state.session_id):
                 return event
-            weight = sessions_service.request_weight(
+            media = sessions_service.carried_media(
                 sessions_service.project_key_for(state.cwd), state.session_id
             )
-            if weight:
-                event["request_bytes"], event["media_bytes"] = weight
-            return event
+            return event if media is None else {**event, "media_bytes": media}
 
         async def gen():
             pending: dict = {"compact": False, "instructions": ""}

@@ -249,6 +249,7 @@ class AssistantText(Event):
 class Thinking(Event):
     type: Literal["thinking"]
     text: Optional[str] = None
+    more: Optional[bool] = None
     label: Optional[bool] = None
 
 
@@ -476,6 +477,7 @@ class AgentResult(Event):
 class ThinkingTokens(Event):
     type: Literal["thinking_tokens"]
     tokens: int
+    final: Optional[bool] = None
 
 
 class ThinkingTime(Event):
@@ -648,7 +650,6 @@ class Context(Event):
     type: Literal["context"]
     context_tokens: Optional[int] = None
     context_window: Optional[int] = None
-    request_bytes: Optional[int] = None
     media_bytes: Optional[int] = None
 
 

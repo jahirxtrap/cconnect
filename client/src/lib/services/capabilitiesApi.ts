@@ -79,7 +79,7 @@ export interface Capabilities extends VersionInfo {
   models: ModelOption[];
   mediaModels: Record<MediaKind, MediaModelOption[]>;
   subagentEfforts: string[];
-  requestLimit: number | null;
+  mediaLimit: number | null;
   packSchema: number | null;
   git: boolean;
   videoStills: boolean;
@@ -149,7 +149,7 @@ interface CapabilitiesWire extends VersionWire {
   models?: ModelWire[];
   media_models?: Partial<Record<MediaKind, MediaModelOption[]>>;
   subagent_efforts?: string[];
-  request_limit?: number;
+  media_limit?: number;
   pack_schema?: number;
   git?: boolean;
   video_stills?: boolean;
@@ -279,7 +279,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
         })),
       mediaModels: Object.fromEntries(MEDIA_KINDS.map((kind) => [kind, data.media_models?.[kind] ?? []])) as Record<MediaKind, MediaModelOption[]>,
       subagentEfforts: data.subagent_efforts ?? [],
-      requestLimit: data.request_limit ?? null,
+      mediaLimit: data.media_limit ?? null,
       packSchema: data.pack_schema ?? null,
       git: data.git !== false,
       videoStills: data.video_stills === true,

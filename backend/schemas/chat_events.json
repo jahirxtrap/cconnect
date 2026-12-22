@@ -2549,17 +2549,6 @@
           ],
           "default": null
         },
-        "request_bytes": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "media_bytes": {
           "anyOf": [
             {
@@ -9568,6 +9557,17 @@
           ],
           "default": null
         },
+        "more": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "label": {
           "anyOf": [
             {
@@ -9745,6 +9745,17 @@
         },
         "tokens": {
           "type": "integer"
+        },
+        "final": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

@@ -27,14 +27,13 @@
     tokens: number;
     limit: number;
     bytes: number | null;
-    totalBytes: number | null;
     byteLimit: number | null;
     cache: PromptCache | null;
     limits: LimitWindow[];
     cost?: AgentCost | null;
   }
 
-  const { tokens, limit, bytes, totalBytes, byteLimit, cache, limits, cost = null }: Props = $props();
+  const { tokens, limit, bytes, byteLimit, cache, limits, cost = null }: Props = $props();
 
   const SIZE = 20;
   const STROKE = 2.5;
@@ -88,11 +87,6 @@
   };
 
   const progress = $derived(usageRatio(tokens, limit));
-  const strain = $derived(
-    totalBytes !== null && byteLimit !== null
-      ? Math.max(progress, usageRatio(totalBytes, byteLimit))
-      : progress,
-  );
 </script>
 
 {#snippet figure(label: string, value: string)}
@@ -160,7 +154,7 @@
     size={SIZE}
     stroke={STROKE}
     trackClass="text-outline-variant"
-    class={strain >= ALERT_RATIO ? "text-red" : "text-accent"}
+    class={progress >= ALERT_RATIO ? "text-red" : "text-accent"}
   />
 {/snippet}
 

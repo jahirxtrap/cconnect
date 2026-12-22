@@ -135,7 +135,6 @@
     {limit}
     cache={null}
     bytes={null}
-    totalBytes={null}
     byteLimit={null}
     limits={[]}
     cost={agent?.usage?.cost ?? null}

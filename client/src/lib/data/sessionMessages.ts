@@ -219,7 +219,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
   };
 };
 
-const VISIBLE_ROLES: Role[] = ["tool", "program", "file_change", "media", "working", "interrupted"];
+const VISIBLE_ROLES: Role[] = ["thinking", "tool", "program", "file_change", "media", "working", "interrupted"];
 
 export const isVisible = (item: SessionMessage): boolean =>
   !!item.text.trim() ||

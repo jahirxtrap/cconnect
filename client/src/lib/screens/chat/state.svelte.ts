@@ -108,6 +108,14 @@ const requestedInteraction = (event: InteractionRequest): InteractionData => ({
   values: componentDefaults(event.blocks),
 });
 
+const thoughtFields = (event: EventOf<"thinking">): Partial<ChatMessage> => ({
+  text: event.text,
+  labelOnly: event.labelOnly,
+});
+
+const grownThought = (row: ChatMessage, event: EventOf<"thinking">): Partial<ChatMessage> | null =>
+  event.more || row.durationMs === null ? { text: row.text + event.text } : null;
+
 const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   text: event.input ?? "",
   toolName: event.name,
@@ -160,7 +168,6 @@ interface HeldView {
   queue: QueuedMessage[];
   contextTokens: number | null;
   promptCache: PromptCache | null;
-  requestBytes: number | null;
   mediaBytes: number | null;
   backgroundTasks: BackgroundTask[];
   todos: TodoItem[];
@@ -349,7 +356,6 @@ export class ChatState {
   readonly taskTools = new Map<string, string>();
   compactWindow = $state<number | null>(null);
   compactNoticeAnswered = $state(true);
-  requestBytes = $state<number | null>(null);
   mediaBytes = $state<number | null>(null);
   calls = $state<LiveCalls>(NO_CALLS);
   backgroundTasks = $state<BackgroundTask[]>([]);
@@ -633,7 +639,6 @@ export class ChatState {
   readonly callsView = $derived(this.#snapshot?.calls ?? this.calls);
   readonly contextView = $derived(this.#snapshot ? this.#snapshot.contextTokens : this.contextTokens);
   readonly cacheView = $derived(this.#snapshot ? this.#snapshot.promptCache : this.promptCache);
-  readonly requestView = $derived(this.#snapshot ? this.#snapshot.requestBytes : this.requestBytes);
   readonly mediaView = $derived(this.#snapshot ? this.#snapshot.mediaBytes : this.mediaBytes);
   readonly streamingView = $derived(this.#snapshot ? this.#snapshot.streaming : this.streaming);
   readonly busyView = $derived(this.#snapshot ? this.#snapshot.busy : this.busy);
@@ -686,8 +691,6 @@ export class ChatState {
   #eventBefore: string | null = null;
   #held: ChatMessage[] = [];
   #thinkingId: number | null = null;
-  #thinkingTokens: number | null = null;
-  #thinkingMs: number | null = null;
   #outgoing = 0;
   #outgoingTag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   #attachmentId = 0;
@@ -1560,7 +1563,6 @@ export class ChatState {
       queue: this.queue,
       contextTokens: this.contextTokens,
       promptCache: this.promptCache,
-      requestBytes: this.requestBytes,
       mediaBytes: this.mediaBytes,
       backgroundTasks: this.backgroundTasks,
       todos: this.todos,
@@ -2253,7 +2255,6 @@ export class ChatState {
     this.#setPaging(page && page.items.length ? page.startIndex : null, !page?.hasMore, page?.earlier ?? null, null);
     this.contextTokens = page?.contextTokens ?? null;
     this.promptCache = page?.cache ?? null;
-    this.requestBytes = page?.requestBytes ?? null;
     this.mediaBytes = page?.mediaBytes ?? null;
     this.transcriptLoading = false;
   }
@@ -2570,7 +2571,6 @@ export class ChatState {
     this.contextTokens = null;
     this.contextWindow = null;
     this.promptCache = null;
-    this.requestBytes = null;
     this.mediaBytes = null;
     this.calls = NO_CALLS;
     this.backgroundTasks = [];
@@ -2625,7 +2625,6 @@ export class ChatState {
     this.backgroundTasks = [];
     this.contextTokens = page.contextTokens;
     this.promptCache = page.cache;
-    this.requestBytes = page.requestBytes;
     this.mediaBytes = page.mediaBytes;
     this.#earlierPrompts = page.earlierPrompts;
     return true;
@@ -2825,16 +2824,15 @@ export class ChatState {
     const last = children.at(-1);
     switch (event.type) {
       case "assistant_text":
-      case "thinking": {
-        const role = event.type === "thinking" ? "thinking" : "assistant";
-        if (event.type === "thinking" && event.labelOnly) {
-          return [...children, this.#fromEvent("thinking", { labelOnly: true })];
-        }
         if (!event.text) return children;
-        if (last?.role === role && !last.labelOnly) {
-          return [...children.slice(0, -1), { ...last, text: last.text + event.text, timestamp: this.#eventAt }];
-        }
-        return [...children, this.#fromEvent(role, { text: event.text })];
+        return last?.role === "assistant"
+          ? [...children.slice(0, -1), { ...last, text: last.text + event.text, timestamp: this.#eventAt }]
+          : [...children, this.#fromEvent("assistant", { text: event.text })];
+      case "thinking": {
+        const grown = last?.role === "thinking" && !last.labelOnly ? grownThought(last, event) : null;
+        return last && grown
+          ? [...children.slice(0, -1), { ...last, ...grown, timestamp: this.#eventAt }]
+          : [...children, this.#fromEvent("thinking", thoughtFields(event))];
       }
       case "thinking_time":
         return last?.role === "thinking"
@@ -3075,6 +3073,21 @@ export class ChatState {
     return message.id;
   }
 
+  #lastThought(): ChatMessage | undefined {
+    const last = this.messages.findLast((item) => item.role === "thinking" || item.role === "user");
+    return last?.role === "thinking" ? last : undefined;
+  }
+
+  #openThought(): ChatMessage | undefined {
+    const last = this.#lastThought();
+    return last?.durationMs === null ? last : undefined;
+  }
+
+  #growingThought(): ChatMessage | undefined {
+    const row = this.messages.findLast((item) => item.id === this.#thinkingId) ?? this.#openThought();
+    return row && (row.id === this.#thinkingId || (!row.text && !row.labelOnly)) ? row : undefined;
+  }
+
   #updateInteraction(requestId: string, transform: (data: InteractionData) => InteractionData) {
     for (const items of [this.messages, ...Object.values(this.#sides).map((side) => side.messages)]) {
       for (const item of items) {
@@ -3130,8 +3143,6 @@ export class ChatState {
     this.compacting = false;
     this.streamStatus = null;
     this.#breakStream();
-    this.#thinkingTokens = null;
-    this.#thinkingMs = null;
   }
 
   #onEvent(side: boolean, parent: string | null, event: ServerEvent, at = Date.now(), before: string | null = null) {
@@ -3236,29 +3247,20 @@ export class ChatState {
         this.#thinkingId = null;
         this.#assistantId = this.#stream(this.#assistantId, "assistant", event.text);
         break;
-      case "thinking":
-        if (event.labelOnly) {
-          this.#breakStream();
-          this.#append(
-            this.#fromEvent("thinking", { labelOnly: true, thinkingTokens: this.#thinkingTokens, durationMs: this.#thinkingMs }),
-          );
-          this.#thinkingTokens = null;
-          this.#thinkingMs = null;
-        } else if (event.text) {
-          this.#assistantId = null;
-          const fresh = this.#thinkingId === null;
-          this.#thinkingId = this.#stream(this.#thinkingId, "thinking", event.text);
-          if (fresh && (this.#thinkingTokens !== null || this.#thinkingMs !== null)) {
-            const tokens = this.#thinkingTokens;
-            const took = this.#thinkingMs;
-            this.#thinkingTokens = null;
-            this.#thinkingMs = null;
-            this.messages = this.messages.map((item) =>
-              item.id === this.#thinkingId ? { ...item, thinkingTokens: tokens, durationMs: took } : item,
-            );
-          }
+      case "thinking": {
+        this.#assistantId = null;
+        const row = event.labelOnly ? undefined : this.#growingThought();
+        const grown = row && grownThought(row, event);
+        if (row && grown) {
+          Object.assign(row, grown, { timestamp: this.#eventAt });
+          this.#thinkingId = row.id;
+        } else {
+          const thought = this.#fromEvent("thinking", thoughtFields(event));
+          this.#append(thought);
+          this.#thinkingId = event.labelOnly ? null : thought.id;
         }
         break;
+      }
       case "working": {
         this.#breakStream();
         const last = this.messages.at(-1);
@@ -3409,21 +3411,13 @@ export class ChatState {
         break;
       }
       case "thinking_tokens": {
-        this.#thinkingTokens = event.tokens;
-        const last = this.messages.at(-1);
-        if (last?.role === "thinking" && last.id === this.#thinkingId) {
-          this.messages = [...this.messages.slice(0, -1), { ...last, thinkingTokens: event.tokens }];
-          this.#thinkingTokens = null;
-        }
+        const thought = event.final ? this.#lastThought() : this.#openThought();
+        if (thought) thought.thinkingTokens = event.tokens;
         break;
       }
       case "thinking_time": {
-        const last = this.messages.at(-1);
-        if (last?.role === "thinking") {
-          this.messages = [...this.messages.slice(0, -1), { ...last, durationMs: (last.durationMs ?? 0) + event.ms }];
-        } else {
-          this.#thinkingMs = (this.#thinkingMs ?? 0) + event.ms;
-        }
+        const thought = this.#openThought() ?? this.messages.at(-1);
+        if (thought?.role === "thinking") thought.durationMs = (thought.durationMs ?? 0) + event.ms;
         break;
       }
       case "hook":
@@ -3600,7 +3594,6 @@ export class ChatState {
       case "context":
         this.contextTokens = event.contextTokens;
         this.contextWindow = event.contextWindow;
-        this.requestBytes = event.requestBytes;
         this.mediaBytes = event.mediaBytes;
         break;
       case "compact_limit":

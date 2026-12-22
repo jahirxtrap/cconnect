@@ -46,7 +46,7 @@ DEFAULT_EFFORT = os.environ.get("DEFAULT_EFFORT", "xhigh")
 
 DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "default")
 
-REQUEST_LIMIT_BYTES = 32 * 1024 * 1024
+MEDIA_LIMIT_BYTES = 24 * 1024 * 1024
 
 BYPASS_MODE = "bypassPermissions"
 YOLO_MODE = "yolo"

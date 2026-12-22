@@ -22,7 +22,6 @@ export interface MessagesPage {
   project: string | null;
   contextTokens: number | null;
   cache: PromptCache | null;
-  requestBytes: number | null;
   mediaBytes: number | null;
   earlierPrompts: string[];
 }
@@ -89,7 +88,6 @@ export const createSessionsApi = (http: HttpClient) => ({
       project?: string | null;
       context_tokens?: number;
       cache?: unknown;
-      request_bytes?: number;
       media_bytes?: number;
       earlier_prompts?: string[];
     }>(`/sessions/${sessionId}/messages`, {
@@ -117,7 +115,6 @@ export const createSessionsApi = (http: HttpClient) => ({
       project: data.project ?? null,
       contextTokens: data.context_tokens ?? null,
       cache: promptCacheOf(data.cache),
-      requestBytes: data.request_bytes ?? null,
       mediaBytes: data.media_bytes ?? null,
       earlierPrompts: Array.isArray(data.earlier_prompts) ? data.earlier_prompts : [],
     };

@@ -425,7 +425,6 @@ def get_session_messages(
     if cut is not None:
         items = items[:sessions_service.committed_index(items, prefs, *cut)]
     rows, start = page(items, before_index, limit)
-    weight = sessions_service.request_weight(project, session_id, trashed) or (None, None)
     tail = sessions_service.tail_entries(project, session_id, trashed)
     return api_response(data={
         "items": rows,
@@ -436,8 +435,7 @@ def get_session_messages(
         "project": project,
         "context_tokens": sessions_service.context_tokens_in(tail),
         "cache": prompt_cache.from_entries(tail),
-        "request_bytes": weight[0],
-        "media_bytes": weight[1],
+        "media_bytes": sessions_service.carried_media(project, session_id, trashed),
         "prompts": None if before_index is not None or until else sessions_service.user_prompts(items),
         "earlier_prompts": sessions_service.user_prompts(items[:start]),
     })

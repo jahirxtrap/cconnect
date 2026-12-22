@@ -887,7 +887,6 @@
       cache={resident ? chat.cacheView : null}
       autoCompact={chat.autoCompact}
       compactWindow={chat.compactWindow}
-      requestBytes={chat.requestView}
       mediaBytes={chat.mediaView}
       {limits}
       media={chat.media}

@@ -8,8 +8,8 @@ from core import cli_manager
 from core.config import (
     SERVER_VERSION,
     COLORS,
+    MEDIA_LIMIT_BYTES,
     PERMISSION_LABELS,
-    REQUEST_LIMIT_BYTES,
     SHARED_SCHEME,
     SUPPORTED_APP,
     SUPPORTED_CLI,
@@ -43,7 +43,7 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
             for kind, found in cli_info.media_models(account).items()
         },
         "subagent_efforts": cli_info.subagent_efforts(info),
-        "request_limit": REQUEST_LIMIT_BYTES,
+        "media_limit": MEDIA_LIMIT_BYTES,
         "shared_scheme": SHARED_SCHEME,
         "pack_schema": PACK_SCHEMA["schema"],
         "git": git.available(),

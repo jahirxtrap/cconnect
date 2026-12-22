@@ -1,5 +1,6 @@
 import claude_agent_sdk
-from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock
+import pytest
+from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ThinkingBlock
 
 from core import cli_manager
 from services import accounts, adb_relay, claude_runtime, cli_info, cli_settings, plugin_secrets, settings_store
@@ -50,9 +51,37 @@ def _settings(*args, **kwargs):
     return None
 
 
-async def test_text_streams_past_each_reply_and_keeps_agents_apart(monkeypatch, tmp_path):
+def _raw(kind: str, **fields) -> StreamEvent:
+    return StreamEvent("event", "session", {"type": kind, **fields}, None)
+
+
+def _thinks(index: int, text: str) -> list[StreamEvent]:
+    return [
+        _raw("content_block_start", index=index, content_block={"type": "thinking", "thinking": ""}),
+        *(_raw("content_block_delta", index=index, delta={"type": "thinking_delta", "thinking": part}) for part in ("", text)),
+        _edge("content_block_stop", index),
+    ]
+
+
+THOUGHT = [
+    _raw("message_start", message={"id": "one"}),
+    *_thinks(0, "Checking the totals."),
+    AssistantMessage([ThinkingBlock("Checking the totals.", "")], "model", message_id="one"),
+    *_thinks(1, "I fix the formula."),
+    AssistantMessage([ThinkingBlock("I fix the formula.", "")], "model", message_id="one"),
+    _raw("message_delta", delta={"stop_reason": "end_turn"}, usage={"output_tokens_details": {"thinking_tokens": 69}}),
+    _raw("message_start", message={"id": "two"}),
+    *_thinks(0, "Another thought."),
+    ResultMessage("success", 1, 1, False, 1, "session"),
+]
+
+
+@pytest.fixture
+def ask(monkeypatch, tmp_path):
+    turn = []
+
     async def query(**kwargs):
-        for message in TURN:
+        for message in turn:
             yield message
 
     monkeypatch.setattr(claude_agent_sdk, "query", query)
@@ -72,11 +101,32 @@ async def test_text_streams_past_each_reply_and_keeps_agents_apart(monkeypatch, 
     monkeypatch.setattr(claude_runtime, "compact_settings", lambda *args: {})
     monkeypatch.setattr(claude_runtime, "_shared_dir", lambda cwd: tmp_path)
 
-    events = [event async for event in claude_runtime.run_prompt("hi", str(tmp_path), partial=True)]
+    async def asked(messages: list) -> list[dict]:
+        turn[:] = messages
+        events = [event async for event in claude_runtime.run_prompt("hi", str(tmp_path), partial=True)]
+        assert [event for event in events if event["type"] == "error"] == []
+        return events
 
+    return asked
+
+
+async def test_thinking_starts_with_its_block_and_says_when_it_goes_on(ask):
+    told = [
+        {key: value for key, value in event.items() if key != "type"}
+        for event in await ask(THOUGHT)
+        if event["type"] in ("thinking", "thinking_tokens")
+    ]
+    assert told == [
+        {"text": ""}, {"text": ""}, {"text": "Checking the totals."},
+        {"text": "", "more": True}, {"text": "", "more": True}, {"text": "I fix the formula.", "more": True},
+        {"tokens": 69, "final": True},
+        {"text": ""}, {"text": ""}, {"text": "Another thought."},
+    ]
+
+
+async def test_text_streams_past_each_reply_and_keeps_agents_apart(ask):
     texts: dict[str | None, str] = {}
-    for event in events:
+    for event in await ask(TURN):
         if event["type"] == "assistant_text":
             texts[event.get("parent")] = texts.get(event.get("parent"), "") + event["text"]
-    assert [event for event in events if event["type"] == "error"] == []
-    assert texts == {None: "First ```py\nx = 1\n```\nSecond reply", "agent": "Agent [a] says"}
+    assert texts =={None: "First ```py\nx = 1\n```\nSecond reply", "agent": "Agent [a] says"}

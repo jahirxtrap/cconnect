@@ -107,7 +107,7 @@ export type ServerEvent =
   | { type: "stop"; reason: string | null; severity: string | null }
   | { type: "terminal_opened"; session: TerminalInfo }
   | { type: "assistant_text"; text: string }
-  | { type: "thinking"; text: string; labelOnly: boolean }
+  | { type: "thinking"; text: string; more: boolean; labelOnly: boolean }
   | { type: "working"; id: string | null; tool: string | null; input: string; thinking: boolean }
   | {
       type: "tool_use";
@@ -188,7 +188,7 @@ export type ServerEvent =
       tokens: number | null;
       toolUses: number | null;
     }
-  | { type: "thinking_tokens"; tokens: number }
+  | { type: "thinking_tokens"; tokens: number; final: boolean }
   | { type: "thinking_time"; ms: number }
   | { type: "hook"; event: string | null; matcher: string | null; text: string; level: string | null; raw: boolean }
   | { type: "notification"; summary: string; status: string | null }
@@ -216,7 +216,6 @@ export type ServerEvent =
       type: "context";
       contextTokens: number | null;
       contextWindow: number | null;
-      requestBytes: number | null;
       mediaBytes: number | null;
     }
   | { type: "compact_limit"; model: string; compactAt: number | null; contextWindow: number | null }
@@ -882,7 +881,7 @@ export class ChatSocket {
       case "assistant_text":
         return { type: "assistant_text", text: event.text ?? "" };
       case "thinking":
-        return { type: "thinking", text: event.text ?? "", labelOnly: event.label === true };
+        return { type: "thinking", text: event.text ?? "", more: event.more === true, labelOnly: event.label === true };
       case "working":
         return {
           type: "working",
@@ -1174,7 +1173,7 @@ export class ChatSocket {
           toolUses: event.tool_uses ?? null,
         };
       case "thinking_tokens":
-        return { type: "thinking_tokens", tokens: event.tokens ?? 0 };
+        return { type: "thinking_tokens", tokens: event.tokens ?? 0, final: event.final === true };
       case "thinking_time":
         return { type: "thinking_time", ms: event.ms };
       case "hook":
@@ -1207,7 +1206,6 @@ export class ChatSocket {
           type: "context",
           contextTokens: event.context_tokens ?? null,
           contextWindow: event.context_window ?? null,
-          requestBytes: event.request_bytes ?? null,
           mediaBytes: event.media_bytes ?? null,
         };
       case "compact_limit":

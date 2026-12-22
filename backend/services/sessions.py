@@ -18,11 +18,12 @@ from typing import IO, Any, Callable, Iterable, Optional
 import orjson
 
 from core import paths
-from core.config import CLAUDE_PROJECTS_DIR
+from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
 from services import claude_assets, delegate_runs, delegates, hook_events, mods, prompt_cache, rewind, tool_calls, visibility
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
+from services.thinking import Thoughts, reported_tokens
 
 SYNTHETIC_MODEL = "<synthetic>"
 
@@ -57,7 +58,7 @@ _WORKING_CLOSERS = frozenset({"text", "interaction", "notification", "summary", 
 _SUBAGENT_TYPES = {*_TRAVELLING_TYPES, "attachment"}
 _MEDIA_TYPES = {"image", "document"}
 _TASK_TOOLS = (b"TaskCreate", b"TaskUpdate")
-_request_totals: dict[str, tuple[int, int, int]] = {}
+_media_totals: dict[str, tuple[int, int]] = {}
 _task_scans: dict[str, tuple[int, dict, dict, bool]] = {}
 _task_lock = threading.Lock()
 _NORMALIZED_KEPT = 8
@@ -361,20 +362,16 @@ def _block_media_bytes(block: Any) -> int:
     return 0
 
 
-def _entry_weight(entry: dict) -> tuple[int, int]:
+def _entry_media_bytes(entry: dict) -> int:
     if entry.get("type") not in _TRAVELLING_TYPES or entry.get("isSidechain"):
-        return 0, 0
+        return 0
     message = entry.get("message")
     content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, str):
-        return len(content), 0
-    if isinstance(content, list):
-        return len(orjson.dumps(content)), sum(_block_media_bytes(block) for block in content)
-    return 0, 0
+    return sum(_block_media_bytes(block) for block in content) if isinstance(content, list) else 0
 
 
-def request_weight(project_key: str, session_id: str, trashed: bool = False) -> Optional[tuple[int, int]]:
-    """Bytes the next request carries, total and the media part of it."""
+def carried_media(project_key: str, session_id: str, trashed: bool = False) -> Optional[int]:
+    """Bytes of media the next request carries: past its limit the CLI leaves the oldest out."""
     try:
         file = _session_file(project_key, session_id, trashed)
     except ValueError:
@@ -383,25 +380,20 @@ def request_weight(project_key: str, session_id: str, trashed: bool = False) -> 
         return None
     key = str(file)
     try:
-        cached = _request_totals.get(key)
+        cached = _media_totals.get(key)
         if cached is None or cached[0] > file.stat().st_size:
-            cached = (_last_compact_offset(file), 0, 0)
-        offset, total, media = cached
+            cached = (_last_compact_offset(file), 0)
+        offset, media = cached
         for raw, end in _complete_lines(file, offset):
             offset = end
             entry = _parse(raw)
             if not isinstance(entry, dict):
                 continue
-            if _is_boundary(entry):
-                total, media = 0, 0
-                continue
-            weight, media_weight = _entry_weight(entry)
-            total += weight
-            media += media_weight
+            media = 0 if _is_boundary(entry) else media + _entry_media_bytes(entry)
     except OSError:
         return None
-    _request_totals[key] = (offset, total, media)
-    return total, media
+    _media_totals[key] = (offset, media)
+    return min(media, MEDIA_LIMIT_BYTES)
 
 
 def session_size(project_key: str, session_id: str) -> int:
@@ -1773,28 +1765,33 @@ class _StampedList(list):
             self.append(item)
 
 
-def _thinking_tokens(message: dict) -> Optional[int]:
-    """The final thinking count the API reported, more exact than the live estimate."""
-    details = ((message.get("usage") or {}).get("output_tokens_details") or {})
-    tokens = details.get("thinking_tokens")
-    return tokens if isinstance(tokens, int) and tokens > 0 else None
-
-
 def _thinking_item(block: dict, entry: dict, vis: dict) -> Optional[dict]:
+    took = entry.get("thinkingDurationMs")
     if vis["thinking"] == "label":
         item: dict = {"type": "thinking", "label": True}
     else:
         text = (block.get("thinking") or block.get("text", "")).strip()
-        if not text:
+        if not text and not isinstance(took, int):
             return None
         item = {"type": "thinking", "text": text}
-    tokens = _thinking_tokens(entry.get("message") or {}) if vis.get("tokens") else None
+    tokens = reported_tokens((entry.get("message") or {}).get("usage")) if vis.get("tokens") else None
     if tokens:
         item["tokens"] = tokens
-    took = entry.get("thinkingDurationMs")
     if isinstance(took, int):
         item["ms"] = took
     return item
+
+
+def _thinking_joined(rows: list[dict], goes_on: bool, item: dict) -> bool:
+    """Put a thinking that goes on with the one before it in its row; False when there is none."""
+    if not goes_on or not rows or rows[-1].get("type") != "thinking":
+        return False
+    last = rows[-1]
+    if "text" in item:
+        last["text"] = "\n\n".join(filter(None, (last["text"], item["text"])))
+    if "ms" in item:
+        last["ms"] = last.get("ms", 0) + item["ms"]
+    return True
 
 
 def _agent_result(tur: dict, vis: dict) -> dict:
@@ -1838,6 +1835,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                         sub_results[tuid] = block.get("content")
                         sub_errors[tuid] = _errored(block)
     out: list[dict] = []
+    thoughts = Thoughts()
     for _, _, entry in located:
         if entry.get("type") == "attachment":
             hook = hook_events.shown(hook_events.from_attachment(entry.get("attachment") or {}), vis["hooks"])
@@ -1853,6 +1851,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
         for block in content:
             if not isinstance(block, dict):
                 continue
+            goes_on = thoughts.goes_on(message.get("id"), block.get("type"))
             if block.get("type") == "text":
                 text = (block.get("text") or "").strip()
                 if text:
@@ -1860,7 +1859,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                 continue
             if block.get("type") == "thinking":
                 item = _thinking_item(block, entry, vis) if vis["thinking"] != "off" else None
-                if item:
+                if item and not _thinking_joined(out, goes_on, item):
                     out.append({**item, "parent": parent_id})
                 continue
             if block.get("type") != "tool_use":
@@ -2360,6 +2359,7 @@ def _normalize(
     earlier = _earlier_of(entries[last_boundary] if last_boundary >= 0 else None)
     vis = visibility.resolve(prefs)
     messages = _StampedList()
+    thoughts = Thoughts()
     reported: set[str] = set()
 
     def _once(items: list[dict]) -> list[dict]:
@@ -2493,6 +2493,7 @@ def _normalize(
             if not isinstance(block, dict):
                 continue
             btype = block.get("type")
+            goes_on = thoughts.goes_on(message.get("id"), btype)
             if btype == "text":
                 text = block.get("text", "").strip()
                 text, notifs = _split_notifications(text)
@@ -2507,7 +2508,7 @@ def _normalize(
                 if vis["thinking"] == "off":
                     continue
                 item = _thinking_item(block, entry, vis)
-                if item:
+                if item and not _thinking_joined(messages, goes_on, item):
                     messages.append(item)
             elif btype == "tool_use":
                 import mcps

@@ -25,6 +25,7 @@ from services import adb_relay, claude_assets, cli_info, cli_settings, control_r
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 from services.sessions import SYNTHETIC_MODEL
+from services.thinking import Thoughts, reported_tokens
 
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _MCP_PREFIX = "mcp__"
@@ -370,7 +371,11 @@ class SettledText:
 
 def _stream_event_to_events(event: Any) -> list[dict]:
     """Map a raw Anthropic streaming event into incremental delta events."""
-    if not isinstance(event, dict) or event.get("type") != "content_block_delta":
+    if not isinstance(event, dict):
+        return []
+    if event.get("type") == "content_block_start" and (event.get("content_block") or {}).get("type") == "thinking":
+        return [{"type": "thinking", "text": ""}]
+    if event.get("type") != "content_block_delta":
         return []
     delta = event.get("delta") or {}
     dtype = delta.get("type")
@@ -568,15 +573,18 @@ def _file_change_event(block: Any, raw_input: Any) -> dict | None:
     }
 
 
-def _blocks_to_events(content: Any, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None) -> list[dict]:
+def _blocks_to_events(
+    message: Any, thoughts: Thoughts, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None,
+) -> list[dict]:
     """Convert message blocks to events. When ``skip_streamed`` is set,
     text and thinking are omitted because they already arrived as deltas.
     ``hidden_tool_ids`` collects tool_use ids that should be suppressed
     (used to hide AskUserQuestion's tool_use AND its matching tool_result)."""
     events: list[dict] = []
     hidden = hidden_tool_ids if hidden_tool_ids is not None else set()
-    for block in content or []:
+    for block in message.content or []:
         kind = type(block).__name__
+        goes_on = thoughts.goes_on(message.message_id, _block_shape(block)["type"])
         if kind == "TextBlock":
             if skip_streamed:
                 continue
@@ -584,7 +592,9 @@ def _blocks_to_events(content: Any, skip_streamed: bool = False, hidden_tool_ids
         elif kind == "ThinkingBlock":
             if skip_streamed:
                 continue
-            events.append({"type": "thinking", "text": (getattr(block, "thinking", "") or getattr(block, "text", "")).strip()})
+            text = (getattr(block, "thinking", "") or getattr(block, "text", "")).strip()
+            if text:
+                events.append({"type": "thinking", "text": f"\n\n{text}", "more": True} if goes_on else {"type": "thinking", "text": text})
         elif kind == "ToolUseBlock":
             name = (getattr(block, "name", None) or "").strip()
             raw_input = getattr(block, "input", None)
@@ -1794,6 +1804,9 @@ async def run_prompt(
     settling: dict[tuple[Optional[str], int], SettledText] = {}
     streamed_agents: set[str] = set()
     thinking_began: dict[tuple[Optional[str], int], float] = {}
+    thoughts = Thoughts()
+    streaming_ids: dict[Optional[str], Optional[str]] = {}
+    going_on: dict[tuple[Optional[str], int], bool] = {}
     compacting_shown = False
 
     retrying = False
@@ -1848,20 +1861,27 @@ async def run_prompt(
             hook_owners.observe(message)
             if isinstance(message, StreamEvent):
                 raw = message.event
-                if not parent and isinstance(raw, dict) and raw.get("type") == "message_start":
-                    programs.message_started((raw.get("message") or {}).get("id"))
+                if isinstance(raw, dict) and raw.get("type") == "message_start":
+                    streaming_ids[parent] = (raw.get("message") or {}).get("id")
+                    if not parent:
+                        programs.message_started(streaming_ids[parent])
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
                     if total and total != context_tokens:
                         context_tokens = total
                         yield {"type": "context", "context_tokens": total}
+                    thought = reported_tokens(raw.get("usage"))
+                    if thought:
+                        yield {"type": "thinking_tokens", "tokens": thought, "final": True}
                     if (raw.get("delta") or {}).get("stop_reason") == "tool_use":
                         programs.stopped_for_tools()
                 idx = raw.get("index") if isinstance(raw, dict) else None
                 if isinstance(raw, dict) and raw.get("type") == "content_block_start":
                     if isinstance(idx, int):
                         first_chunk_pending.add((parent, idx))
-                        if (raw.get("content_block") or {}).get("type") in _THINKING_BLOCKS:
+                        kind = (raw.get("content_block") or {}).get("type")
+                        going_on[(parent, idx)] = thoughts.goes_on(streaming_ids.get(parent), kind)
+                        if kind in _THINKING_BLOCKS:
                             thinking_began[(parent, idx)] = time.monotonic()
                     if not parent:
                         block = raw.get("content_block") or {}
@@ -1895,6 +1915,8 @@ async def run_prompt(
                         event["text"] = settling.setdefault((parent, idx), SettledText()).feed(event.get("text", ""))
                         if not event["text"]:
                             continue
+                    if event.get("type") == "thinking" and going_on.get((parent, idx)):
+                        event["more"] = True
                     if parent:
                         event["parent"] = parent
                         streamed_agents.add(parent)
@@ -1929,7 +1951,7 @@ async def run_prompt(
                                     message_tools.setdefault(message.uuid, []).append(_bid)
                     scripted = not parent and program_call(message)
                     streamed = partial and (not parent or parent in streamed_agents)
-                    events = _blocks_to_events(message.content, skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
+                    events = _blocks_to_events(message, thoughts, skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
                     for event in programs.place(events) if scripted else events:
                         if turn_emit is not None and not scripted and _waits_its_turn(event, parent, tool_asked):
                             tool_calls.remember(event["id"], waiting=True)

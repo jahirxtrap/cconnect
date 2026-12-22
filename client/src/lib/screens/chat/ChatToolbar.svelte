@@ -75,7 +75,6 @@
     cache: PromptCache | null;
     autoCompact: boolean;
     compactWindow: number | null;
-    requestBytes: number | null;
     mediaBytes: number | null;
     limits: LimitWindow[];
     quickChatActive: boolean;
@@ -114,7 +113,6 @@
     cache,
     autoCompact,
     compactWindow,
-    requestBytes,
     mediaBytes,
     limits,
     quickChatActive,
@@ -335,8 +333,7 @@
     limit={contextWindow}
     {cache}
     bytes={mediaBytes}
-    totalBytes={requestBytes}
-    byteLimit={capabilities?.requestLimit ?? null}
+    byteLimit={capabilities?.mediaLimit ?? null}
     {limits}
   />
 {/if}

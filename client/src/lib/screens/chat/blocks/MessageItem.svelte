@@ -423,7 +423,7 @@
         timings() && message.durationMs !== null && formatDuration(message.durationMs),
         message.thinkingTokens !== null && plural("TOKENS_COUNT", message.thinkingTokens, formatTokens(message.thinkingTokens)),
       ) || null}
-      labelOnly={message.labelOnly || labelMode}
+      labelOnly={message.labelOnly || labelMode || !message.text}
       {running}
       {expanded}
       {onToggle}

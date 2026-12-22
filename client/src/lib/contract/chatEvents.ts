@@ -312,6 +312,7 @@ export interface Thinking {
   replay?: boolean | null;
   type: "thinking";
   text?: string | null;
+  more?: boolean | null;
   label?: boolean | null;
 }
 export interface Working {
@@ -714,6 +715,7 @@ export interface ThinkingTokens {
   replay?: boolean | null;
   type: "thinking_tokens";
   tokens: number;
+  final?: boolean | null;
 }
 export interface ThinkingTime {
   seq?: number | null;
@@ -1037,7 +1039,6 @@ export interface Context {
   type: "context";
   context_tokens?: number | null;
   context_window?: number | null;
-  request_bytes?: number | null;
   media_bytes?: number | null;
 }
 export interface CompactLimit {

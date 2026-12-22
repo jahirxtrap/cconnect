@@ -21,6 +21,7 @@ from services.claude_runtime import (
     compact_settings,
 )
 from services.delegates import MODEL_TOKEN, TASK_TOKEN
+from services.thinking import Thoughts
 
 Report = Callable[[dict], Awaitable[None]]
 Ask = Callable[[dict], Awaitable[dict]]
@@ -96,9 +97,10 @@ async def _stream(options: Any, task: str, report: Report) -> str:
     from claude_agent_sdk import AssistantMessage, ResultMessage, UserMessage, query
 
     final = ""
+    thoughts = Thoughts()
     async for message in query(prompt=task, options=options):
         if isinstance(message, AssistantMessage):
-            for event in _blocks_to_events(message.content):
+            for event in _blocks_to_events(message, thoughts):
                 await report(event)
         elif isinstance(message, UserMessage):
             for block in getattr(message, "content", None) or []:
