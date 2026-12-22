@@ -39,6 +39,7 @@ export interface SessionInfo {
   activitySince: number | null;
   awaiting: string | null;
   resident: boolean;
+  kept: boolean;
   terminal: boolean;
   rewind: string | null;
 }
@@ -55,6 +56,7 @@ export const sessionInfo = (
   activitySince: null,
   awaiting: null,
   resident: false,
+  kept: false,
   terminal: false,
   rewind: null,
   ...known,
@@ -84,6 +86,7 @@ export const parseSession = (raw: Wire): SessionInfo => ({
   activitySince: secondsToMillis(number(raw, "activity_since")),
   awaiting: text(raw, "awaiting"),
   resident: flag(raw, "resident"),
+  kept: flag(raw, "kept"),
   terminal: flag(raw, "terminal"),
   rewind: text(raw, "rewind"),
 });
@@ -133,7 +136,10 @@ export const canFork = (activity: string | null): boolean =>
 export const isIdleResident = (activity: string | null): boolean =>
   activity === PERSISTENT_ACTIVITY || activity === BACKGROUND_ACTIVITY;
 
-export const isPersistentSession = (activity: string | null, resident: boolean): boolean =>
+export const closingLosesWork = (activity: string | null, kept: boolean): boolean =>
+  kept || isBusyActivity(activity) || activity === BACKGROUND_ACTIVITY;
+
+export const isPersistentSession =(activity: string | null, resident: boolean): boolean =>
   resident || activity === PERSISTENT_ACTIVITY;
 
 export const projectFilePath = (base: string | null, relative: string): string => {

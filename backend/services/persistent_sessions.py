@@ -81,7 +81,7 @@ class PersistentSession:
         self.turn = None
 
     async def report_crons(self, input_data, tool_use_id, context) -> dict:
-        await self._notify({"type": "session_crons", "count": len((input_data or {}).get("session_crons") or [])})
+        await self._notify({"type": "session_crons", "crons": (input_data or {}).get("session_crons") or []})
         return {}
 
     async def emit(self, event: dict) -> None:

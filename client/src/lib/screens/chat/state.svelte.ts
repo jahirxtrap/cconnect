@@ -35,6 +35,7 @@ import {
   type QueuedMessage,
   type ResultMedia,
   type Role,
+  type ScheduledPrompt,
   type TodoItem,
   type BackgroundTask,
 } from "$lib/data/chatModels";
@@ -173,6 +174,7 @@ interface HeldView {
   backgroundTasks: BackgroundTask[];
   todos: TodoItem[];
   calls: LiveCalls;
+  scheduled: ScheduledPrompt[];
   streaming: boolean;
   busy: boolean;
   compacting: boolean;
@@ -291,12 +293,8 @@ export interface ForkOutcome {
 
 const NOT_FOUND = 404;
 
-export interface ListedEntry {
-  activity: string | null;
-  activitySince: number | null;
-  awaiting: string | null;
-  resident: boolean;
-  terminal: boolean;
+export interface ListedEntry
+  extends Pick<SessionInfo, "activity" | "activitySince" | "awaiting" | "resident" | "kept" | "terminal"> {
   label: string;
 }
 
@@ -360,6 +358,7 @@ export class ChatState {
   compactNoticeAnswered = $state(true);
   mediaBytes = $state<number | null>(null);
   calls = $state<LiveCalls>(NO_CALLS);
+  scheduled = $state<ScheduledPrompt[]>([]);
   backgroundTasks = $state<BackgroundTask[]>([]);
   readonly backgroundToolIds = $derived(this.backgroundTasks.map((task) => task.id));
 
@@ -532,6 +531,7 @@ export class ChatState {
             activitySince: listed.activitySince,
             awaiting: listed.awaiting,
             resident: listed.resident,
+            kept: listed.kept,
             terminal: listed.terminal,
             label: sessionLabel(listed),
           }
@@ -542,7 +542,7 @@ export class ChatState {
       ? agentSessionsFor(profile, this.agent, this.historyFolder).sessions?.find((item) => item.sessionId === this.sessionId)
       : null;
     return found
-      ? { activity: found.activity, activitySince: null, awaiting: null, resident: false, terminal: found.terminal, label: sessionTitle(found) }
+      ? { activity: found.activity, activitySince: null, awaiting: null, resident: false, kept: false, terminal: found.terminal,label: sessionTitle(found) }
       : null;
   });
   readonly inTerminal = $derived(this.listedEntry?.terminal ?? false);
@@ -639,6 +639,7 @@ export class ChatState {
   readonly backgroundView = $derived(this.#snapshot?.backgroundTasks ?? this.backgroundTasks);
   readonly todosView = $derived(this.#snapshot?.todos ?? this.todos);
   readonly callsView = $derived(this.#snapshot?.calls ?? this.calls);
+  readonly scheduledView = $derived(this.#snapshot?.scheduled ?? this.scheduled);
   readonly contextView = $derived(this.#snapshot ? this.#snapshot.contextTokens : this.contextTokens);
   readonly cacheView = $derived(this.#snapshot ? this.#snapshot.promptCache : this.promptCache);
   readonly mediaView = $derived(this.#snapshot ? this.#snapshot.mediaBytes : this.mediaBytes);
@@ -1274,6 +1275,11 @@ export class ChatState {
   stopTask(id: string) {
     this.#socket.sendStopTask(id);
   }
+
+  async cancelScheduled(id: string) {
+    if (this.sessionId && !(await this.#sessions.cancelScheduled(this.sessionId, id))) floatNotice.tell(t("ACTION_FAILED"));
+  }
+
   get #sideKey(): string {
     return this.sessionId ?? "";
   }
@@ -1584,6 +1590,7 @@ export class ChatState {
       backgroundTasks: this.backgroundTasks,
       todos: this.todos,
       calls: this.calls,
+      scheduled: this.scheduled,
       streaming: this.streaming,
       busy: this.busy,
       compacting: this.#compactingNow(),
@@ -1856,7 +1863,7 @@ export class ChatState {
     const sessionId = result.data?.session_id;
     if (!result.ok || !sessionId) return { session: null, status: result.status };
     return {
-      session: { ...session, sessionId, title, lastActive: Date.now() / MILLIS_PER_SECOND, activity: null, resident: false, rewind: null },
+      session: { ...session, sessionId, title, lastActive: Date.now() / MILLIS_PER_SECOND, activity: null, resident: false, kept: false, rewind: null },
       status: result.status,
     };
   }
@@ -2590,6 +2597,7 @@ export class ChatState {
     this.promptCache = null;
     this.mediaBytes = null;
     this.calls = NO_CALLS;
+    this.scheduled = [];
     this.backgroundTasks = [];
     this.#setPaging(null, false, null, null);
     this.transcriptLoading = false;
@@ -3444,6 +3452,9 @@ export class ChatState {
         break;
       case "calls":
         this.calls = event.calls;
+        break;
+      case "scheduled":
+        this.scheduled = event.items;
         break;
       case "tool_result":
         if (event.toolUseId) {

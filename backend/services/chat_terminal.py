@@ -40,6 +40,7 @@ from services import (
     mcp_lazy,
     persistent_sessions,
     providers,
+    scheduled_prompts,
     sessions,
     settings_store,
     shared,
@@ -91,6 +92,7 @@ KEPT = (
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
 )
 PERMISSION_HOOK = "PermissionRequest"
+REST_HOOK = "Stop"
 GUARD_EVENT = "PreToolUse"
 _HOOKED: dict[str, Optional[str]] = {
     "UserPromptSubmit": None,
@@ -98,7 +100,7 @@ _HOOKED: dict[str, Optional[str]] = {
     "PostToolUseFailure": None,
     "PreToolUse": "AskUserQuestion",
     PERMISSION_HOOK: None,
-    "Stop": None,
+    REST_HOOK: None,
     "StopFailure": None,
     MODEL_HOOK: None,
 }
@@ -108,12 +110,12 @@ _STATES: dict[str, tuple[str, Optional[str]]] = {
     "PostToolUseFailure": (WORKING, None),
     "PreToolUse": (WAITING, "question"),
     PERMISSION_HOOK: (WAITING, "permission"),
-    "Stop": (IDLE, None),
+    REST_HOOK: (IDLE, None),
     "StopFailure": (IDLE, None),
 }
 
 
-Publish = Callable[[str, Optional[str], Optional[str]], None]
+Publish = Callable[[str, Optional[str], Optional[str], bool], None]
 
 
 class _Chat:
@@ -134,6 +136,7 @@ class _Chat:
         self.held: Optional[terminal.Terminal] = None
         self.activity: Optional[str] = None
         self.awaiting: Optional[str] = None
+        self.kept = False
         self.idle_at = time.monotonic()
         self.changed = asyncio.Event()
         self._busy_title = False
@@ -164,14 +167,15 @@ class _Chat:
             self.tuning.update(changed)
             self.held.announce({"type": "generation", **changed})
 
-    def move(self, activity: str, awaiting: Optional[str]) -> None:
-        if (activity, awaiting) == (self.activity, self.awaiting):
+    def move(self, activity: str, awaiting: Optional[str], kept: Optional[bool] = None) -> None:
+        kept = self.kept if kept is None else kept
+        if (activity, awaiting, kept) == (self.activity, self.awaiting, self.kept):
             return
         if activity == IDLE and self.activity != IDLE:
             self.idle_at = time.monotonic()
-        self.activity, self.awaiting = activity, awaiting
+        self.activity, self.awaiting, self.kept = activity, awaiting, kept
         if self.session_id:
-            self.publish(self.session_id, activity, awaiting)
+            self.publish(self.session_id, activity, awaiting, kept)
         self.changed.set()
 
     def adopt(self, session_id: str) -> None:
@@ -181,7 +185,7 @@ class _Chat:
         if self.held is not None:
             self.held.chat = session_id
             self.held.announce({"type": "session", "session": session_id})
-        self.publish(session_id, self.activity, self.awaiting)
+        self.publish(session_id, self.activity, self.awaiting, self.kept)
         self.refresh()
 
     def retitled(self, title: str) -> None:
@@ -194,8 +198,8 @@ class _Chat:
 _chats: set[_Chat] = set()
 
 
-def _listed(session_id: str, activity: Optional[str], awaiting: Optional[str]) -> None:
-    chat_list.hub.set_activity(session_id, activity, activity is not None, awaiting)
+def _listed(session_id: str, activity: Optional[str], awaiting: Optional[str], kept: bool) -> None:
+    chat_list.hub.set_activity(session_id, activity, activity is not None, awaiting, kept)
 
 
 def _hooks(url: str, yolo: bool) -> dict:
@@ -213,15 +217,21 @@ def _by_token(token: str) -> Optional[_Chat]:
     return next((chat for chat in list(_chats) if secrets.compare_digest(chat.token, token)), None)
 
 
+def _left_waiting(chat: _Chat, body: dict) -> bool:
+    """Whether a chat's turn ended with work in the background or prompts scheduled for later."""
+    scheduled = scheduled_prompts.remember(chat.session_id, scheduled_prompts.shown(body.get("session_crons") or []))
+    return bool(scheduled or body.get("background_tasks"))
+
+
 def hook_event(token: str, body: dict, client: tuple[str, int]) -> bool:
     """Moves a chat to what its CLI's hooks or its agent bridge report."""
     chat = _by_token(token)
     if chat is None:
         return False
     if "hook_event_name" in body:
-        state = _STATES.get(str(body.get("hook_event_name") or ""))
-        if state is not None:
-            chat.move(*state)
+        event = str(body.get("hook_event_name") or "")
+        if event in _STATES:
+            chat.move(*_STATES[event], _left_waiting(chat, body) if event == REST_HOOK else None)
         chat.tuned(body, client)
         return True
     session = body.get("session")
@@ -347,10 +357,10 @@ def _chat_of(session_id: Optional[str], agent: Optional[str]) -> Optional[_Chat]
     return next((chat for chat in list(_chats) if session_id and chat.session_id == session_id and chat.agent == agent), None)
 
 
-def state_of(session_id: Optional[str], agent: Optional[str] = None) -> Optional[tuple[Optional[str], Optional[str]]]:
-    """The activity and what it awaits of a chat open in a terminal, or None for any other chat."""
+def state_of(session_id: Optional[str], agent: Optional[str] = None) -> Optional[tuple[Optional[str], Optional[str], bool]]:
+    """The activity, awaited answer and `kept` of a chat open in a terminal, None for any other chat."""
     chat = _chat_of(session_id, agent)
-    return (chat.activity, chat.awaiting) if chat is not None else None
+    return (chat.activity, chat.awaiting, chat.kept) if chat is not None else None
 
 
 def holds(session_id: Optional[str], agent: Optional[str] = None) -> bool:
@@ -410,10 +420,10 @@ def held_on(channel: Optional[str]) -> Optional[terminal.Terminal]:
 
 
 async def _close_unwatched(held: terminal.Terminal, chat: _Chat) -> None:
-    """Closes the chat's CLI once it rests unseen and silent for the session grace."""
+    """Closes the chat's CLI once it rests unseen, silent and with nothing waiting for the session grace."""
     while held.alive:
         await held.unwatched.wait()
-        if chat.activity != IDLE:
+        if chat.activity != IDLE or chat.kept:
             chat.changed.clear()
             await chat.changed.wait()
             continue
@@ -437,7 +447,7 @@ async def _release(
     chat.changed.set()
     _chats.discard(chat)
     if chat.session_id and _chat_of(chat.session_id, chat.agent) is None:
-        chat.publish(chat.session_id, None, None)
+        chat.publish(chat.session_id, None, None, False)
         chat.refresh()
         _reopen_in_app(chat.session_id, chat.agent)
     await _discard(mcp, lazy, folder, relay)
@@ -562,6 +572,7 @@ async def open_chat(
     chat = _Chat(session_id, None, _listed)
     chat.account = resolved
     chat.yolo = permission_mode == YOLO_MODE
+    chat.kept = bool(scheduled_prompts.resumed(session))
     chat.tuning = {"model": model or cli_info.DEFAULT_MODEL, "effort": effort_level, "permission_mode": permission_mode}
     settings["tui"] = SCREENS.get(screen, SCREENS[FULLSCREEN])
     hooks = settings.setdefault("hooks", {})
@@ -650,7 +661,7 @@ async def open_agent(
     chat = _Chat(
         session,
         agent_id,
-        lambda session_id, activity, _awaiting: agent_sessions.watch.activity(agent_id, cwd, session_id, activity),
+        lambda session_id, activity, _awaiting, _kept: agent_sessions.watch.activity(agent_id, cwd, session_id, activity),
         lambda: agent_sessions.watch.changed(agent_id, cwd),
     )
     instructions = claude_runtime.system_append(cwd, capabilities, providers.AGENT_TERMINAL_SCOPE)

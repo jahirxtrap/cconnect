@@ -1476,6 +1476,7 @@ async def run_prompt(
     }
     if resident is not None:
         hooks_map["Stop"] = [HookMatcher(matcher=None, hooks=[resident.report_crons])]
+        options_kwargs["plugins"] = [{"type": "local", "path": str(paths.CHAT_MOD_DIR)}]
     if turn_emit is not None:
         hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_start_report(turn_emit)]))
         hooks_map["PostToolUse"] = [HookMatcher(matcher=control_requests.SHELL_TOOLS, hooks=[_shell_moved])]

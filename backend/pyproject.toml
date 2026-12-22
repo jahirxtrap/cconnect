@@ -73,7 +73,7 @@ version = { attr = "core.release.VERSION" }
 include = ["core*", "routers*", "schemas*", "middleware*", "services*", "mcps*"]
 
 [tool.setuptools.package-data]
-core = ["prompts/*.md", "scripts/*.js", "scripts/*.py", "capture/*", "packs/**/*.json", "terminal_mod/.claude-plugin/*.json", "terminal_mod/hooks/*","databases/*.json", "devices/*.json", "connections/*.json", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+core = ["prompts/*.md", "scripts/*.js", "scripts/*.py", "capture/*", "packs/**/*.json", "chat_mod/.claude-plugin/*.json", "chat_mod/hooks/*", "terminal_mod/.claude-plugin/*.json", "terminal_mod/hooks/*", "databases/*.json", "devices/*.json", "connections/*.json", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

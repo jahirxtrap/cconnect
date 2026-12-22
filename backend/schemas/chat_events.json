@@ -7688,6 +7688,94 @@
       "title": "Retract",
       "type": "object"
     },
+    "Scheduled": {
+      "additionalProperties": false,
+      "description": "The prompts the chat's CLI keeps for later, whole each time.",
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "scheduled",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ScheduledPrompt"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "title": "Scheduled",
+      "type": "object"
+    },
     "ScheduledMessage": {
       "additionalProperties": false,
       "properties": {
@@ -7770,6 +7858,42 @@
         "text"
       ],
       "title": "ScheduledMessage",
+      "type": "object"
+    },
+    "ScheduledPrompt": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "repeats": {
+          "type": "boolean"
+        },
+        "paced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "repeats",
+        "paced"
+      ],
+      "title": "ScheduledPrompt",
       "type": "object"
     },
     "SessionInfo": {
@@ -10586,6 +10710,7 @@
       "requeued": "#/$defs/Requeued",
       "result": "#/$defs/Result",
       "retract": "#/$defs/Retract",
+      "scheduled": "#/$defs/Scheduled",
       "scheduled_message": "#/$defs/ScheduledMessage",
       "session_info": "#/$defs/SessionInfo",
       "session_message": "#/$defs/SessionMessage",
@@ -10657,6 +10782,9 @@
     },
     {
       "$ref": "#/$defs/Calls"
+    },
+    {
+      "$ref": "#/$defs/Scheduled"
     },
     {
       "$ref": "#/$defs/ToolResult"

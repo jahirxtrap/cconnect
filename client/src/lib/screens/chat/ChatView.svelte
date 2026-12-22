@@ -16,7 +16,7 @@
   import { generatedSections, KIND_PROMPTS } from "$lib/data/mediaModels";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
-  import { FORKING_ACTIVITY, isIdleResident, projectNameOf, sessionIdPreview } from "$lib/data/models";
+  import { closingLosesWork, FORKING_ACTIVITY, isIdleResident,projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
   import { SHELL_MARK } from "$lib/data/shellPrompt";
   import { userContent } from "$lib/data/userContent";
@@ -77,6 +77,7 @@
   import { lookCssOf, windowBackdrop } from "./backdrop.svelte";
   import ChatToolbar from "./ChatToolbar.svelte";
   import ChatWelcome from "./ChatWelcome.svelte";
+  import CloseResidentDialog from "./CloseResidentDialog.svelte";
   import Composer from "./Composer.svelte";
   import MessageList from "./MessageList.svelte";
   import RewindDialog, { skippedText } from "./RewindDialog.svelte";
@@ -613,17 +614,20 @@
       {#if isIdleResident(shownActivity)}
         <TooltipIconButton
           label={t("PERSISTENT_CLOSE")}
-          onclick={() => (running && !chat.inTerminal ? (closingResident = true) : chat.closeResident())}
+          onclick={() =>
+            closingLosesWork(shownActivity, chat.listedEntry?.kept ?? false) ? (closingResident = true) : chat.closeResident()}
         >
           <Power />
         </TooltipIconButton>
       {/if}
       <BackgroundTasks
         tasks={chat.backgroundView}
+        scheduled={chat.scheduledView}
         calls={chat.callsView}
         mods={chat.mods}
         onSeek={(task) => void seekTask(task)}
         onStop={(id) => chat.stopTask(id)}
+        onCancel={(id) => void chat.cancelScheduled(id)}
       />
       <TaskIndicator todos={chat.todosView} />
       {#if chatsWindow}
@@ -1172,17 +1176,7 @@
 {/if}
 
 {#if closingResident}
-  <ConfirmDialog
-    title={t("CLOSE")}
-    text={t("PERSISTENT_CLOSE_CONFIRM")}
-    confirmLabel={t("CLOSE")}
-    danger
-    onConfirm={() => {
-      chat.closeResident();
-      closingResident = false;
-    }}
-    onDismiss={() => (closingResident = false)}
-  />
+  <CloseResidentDialog onConfirm={() => chat.closeResident()} onDismiss={() => (closingResident = false)} />
 {/if}
 
 {#if purgeViewOpen && chat.viewOnly}

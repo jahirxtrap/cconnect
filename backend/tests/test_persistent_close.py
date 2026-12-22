@@ -114,7 +114,7 @@ async def test_keep_calls_a_close_off(chats):
 
 
 async def test_it_says_which_scheduled_tasks_end_with_it(chats):
-    await chats["mine"]._emit({"type": "session_crons", "count": 2})
+    await chats["mine"]._emit({"type": "session_crons", "crons": [{"id": "a", "prompt": "A"}, {"id": "b", "prompt": "B"}]})
     assert "2 scheduled tasks" in await _call(action="list")
     assert "closes now; its 2 scheduled tasks end with it" in await _call(action="close")
 

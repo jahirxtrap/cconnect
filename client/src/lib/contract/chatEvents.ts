@@ -14,6 +14,7 @@ export type ChatEvent =
   | Working
   | ToolUse
   | Calls
+  | Scheduled
   | ToolResult
   | FileChange
   | Shared
@@ -405,6 +406,26 @@ export interface Calls {
   type: "calls";
   running: string[];
   waiting: string[];
+}
+/**
+ * The prompts the chat's CLI keeps for later, whole each time.
+ */
+export interface Scheduled {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  before?: string | null;
+  replay?: boolean | null;
+  type: "scheduled";
+  items: ScheduledPrompt[];
+}
+export interface ScheduledPrompt {
+  id: string;
+  text: string;
+  at?: number | null;
+  repeats: boolean;
+  paced: boolean;
 }
 export interface ToolResult {
   seq?: number | null;

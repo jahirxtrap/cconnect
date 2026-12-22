@@ -1,4 +1,4 @@
-import { isBusyActivity, sessionLabel, type SessionInfo } from "$lib/data/models";
+import { closingLosesWork, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
 import type { ChatState } from "./state.svelte";
@@ -24,7 +24,7 @@ export class ChatListEdits {
   }
 
   closeResident(session: SessionInfo) {
-    if (isBusyActivity(session.activity)) {
+    if (closingLosesWork(session.activity, session.kept)) {
       this.closingResident = session;
       return;
     }

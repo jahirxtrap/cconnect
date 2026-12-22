@@ -53,6 +53,8 @@ _ACTIONS: dict[str, tuple[str, tuple[str, ...], dict[str, str]]] = {
     "prompt_autocomplete": ("ui_prompt_autocomplete", ("text", "cursor"), {"surface": SURFACE, "client_id": CLIENT_ID}),
 }
 _FRAMED = frozenset({"Pane", "AbovePrompt"})
+_UNSCHEDULE = "cconnect-unschedule"
+_GONE = "gone"
 _HOT_RELOAD_SOURCE = "mod_hot_reload"
 _HOT_RELOAD_CHOICES = {"explain": "How does this work?", "enable": "Turn them on", "decline": "Not now"}
 _HOT_RELOAD_SHOWN = ("enable", "decline", "explain")
@@ -432,6 +434,16 @@ async def render(client: Any, component: str, instance_id: str, own: dict, site:
 async def render_in_chat(client: Any, component: str, instance_id: str, props: dict) -> dict:
     """A site the chat draws outside any pane, at the viewport the surface attached with."""
     return await render(client, component, instance_id, props, {"columns": _ATTACH_COLUMNS, "rows": _ATTACH_ROWS})
+
+
+async def unschedule(client: Any, prompt_id: str) -> bool:
+    """Cancel a prompt the CLI keeps scheduled, through CConnect's own mod; whether it is gone."""
+    site = {
+        "title": prompt_id, "focused": False, "working": False, "offset": 0, "placement": DOCK,
+        "columns": _ATTACH_COLUMNS, "rows": _ATTACH_ROWS,
+    }
+    answer = await render(client, "Pane", _UNSCHEDULE, {}, site)
+    return (answer["tree"] or {}).get("children") == [_GONE]
 
 
 def drawn_questions(drawn: Optional[dict], questions: list[dict]) -> list[dict]:

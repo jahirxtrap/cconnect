@@ -282,6 +282,20 @@ class Calls(Event):
     waiting: list[str]
 
 
+class ScheduledPrompt(Shape):
+    id: str
+    text: str
+    at: Optional[int] = None
+    repeats: bool
+    paced: bool
+
+
+class Scheduled(Event):
+    """The prompts the chat's CLI keeps for later, whole each time."""
+    type: Literal["scheduled"]
+    items: list[ScheduledPrompt]
+
+
 class ToolResult(Event):
     type: Literal["tool_result"]
     tool_use_id: Optional[str] = None
@@ -825,7 +839,7 @@ class Pong(Event):
 ChatEvent = Annotated[
     Union[
         Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
-        AssistantText, Media, Thinking, Working, ToolUse, Calls, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
+        AssistantText, Media, Thinking, Working, ToolUse, Calls, Scheduled, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,

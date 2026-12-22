@@ -92,7 +92,7 @@ def _closing(chat) -> str:
         waits.append("once its turn ends")
     if _tasks(chat) and not closing.stops_tasks:
         waits.append(f"once its {_tasks(chat)} background tasks end")
-    lost = f"; its {chat.scheduled_tasks} scheduled tasks end with it" if chat.scheduled_tasks else ""
+    lost = f"; its {len(chat.scheduled_tasks)} scheduled tasks end with it" if chat.scheduled_tasks else ""
     return f"closes {', '.join(waits) or 'now'}{lost}"
 
 
@@ -113,7 +113,7 @@ async def _listing(own) -> str:
             f"agent {chat.agent.agent_id}" if chat.agent is not None else "",
             "idle" if chat.activity in _IDLE_STATES else chat.activity,
             f"{_tasks(chat)} background tasks" if _tasks(chat) else "",
-            f"{chat.scheduled_tasks} scheduled tasks" if chat.scheduled_tasks else "",
+            f"{len(chat.scheduled_tasks)} scheduled tasks" if chat.scheduled_tasks else "",
             f"{taken / _MEGABYTE:.0f} MB" if taken else "",
             _closing(chat) if chat.closing is not None else "",
         ]

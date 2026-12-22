@@ -6,6 +6,7 @@
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import type { ChatListEdits } from "./chatListEdits.svelte";
+  import CloseResidentDialog from "./CloseResidentDialog.svelte";
   import { startFork } from "./forkFlow";
   import MoveSessionDialog from "./MoveSessionDialog.svelte";
   import OrganizeDialog from "./OrganizeDialog.svelte";
@@ -92,17 +93,7 @@
 
 {#if edits.closingResident}
   {@const target = edits.closingResident}
-  <ConfirmDialog
-    title={t("CLOSE")}
-    text={t("PERSISTENT_CLOSE_CONFIRM")}
-    confirmLabel={t("CLOSE")}
-    danger
-    onConfirm={() => {
-      void chat.closeResidentOf(target);
-      edits.closingResident = null;
-    }}
-    onDismiss={() => (edits.closingResident = null)}
-  />
+  <CloseResidentDialog onConfirm={() => void chat.closeResidentOf(target)} onDismiss={() => (edits.closingResident = null)} />
 {/if}
 
 {#if edits.forking}

@@ -6,7 +6,7 @@
 
   interface Props {
     label: string;
-    count: string;
+    count?: string;
     trigger: Snippet;
     tip?: string;
     headerTrailing?: Snippet;
@@ -14,10 +14,11 @@
     compact?: boolean;
     peek?: boolean;
     triggerClass?: string;
+    open?: boolean;
     children: Snippet;
   }
 
-  const {
+  let {
     label,
     count,
     trigger,
@@ -27,10 +28,10 @@
     compact = false,
     peek = false,
     triggerClass,
+    open = $bindable(false),
     children,
   }: Props = $props();
 
-  let open = $state(false);
   let peeking = $state(false);
   let held = false;
 
@@ -51,6 +52,16 @@
   });
 </script>
 
+{#snippet head()}
+  <p class={LIST_HEAD_CLASS} onpointerenter={hold}>
+    <span class="min-w-0 flex-1 truncate">{label}</span>
+    <span class="flex shrink-0 items-center">
+      <span class="text-body-sm text-faint {headerTrailing ? 'px-1.5' : ''}">{count}</span>
+      {@render headerTrailing?.()}
+    </span>
+  </p>
+{/snippet}
+
 <PopupMenu
   {open}
   onOpenChange={(value) => {
@@ -61,6 +72,7 @@
   {label}
   align="center"
   passive={peeking}
+  header={count === undefined ? undefined : head}
 >
   {#snippet triggerChild(props)}
     <TooltipIconButton
@@ -71,15 +83,6 @@
     >
       {@render trigger()}
     </TooltipIconButton>
-  {/snippet}
-  {#snippet header()}
-    <p class={LIST_HEAD_CLASS} onpointerenter={hold}>
-      <span class="min-w-0 flex-1 truncate">{label}</span>
-      <span class="flex shrink-0 items-center">
-        <span class="text-body-sm text-faint {headerTrailing ? 'px-1.5' : ''}">{count}</span>
-        {@render headerTrailing?.()}
-      </span>
-    </p>
   {/snippet}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div onpointerenter={hold}>

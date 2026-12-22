@@ -93,7 +93,9 @@ export class ChatListStore {
           this.clientsLocked = false;
           this.power = null;
           this.sessions = this.sessions.map((item) =>
-            item.activity || item.resident ? { ...item, activity: null, activitySince: null, awaiting: null, resident: false } : item,
+            item.activity || item.resident
+              ? { ...item, activity: null, activitySince: null, awaiting: null, resident: false, kept: false }
+              : item,
           );
           if (!this.projects.length && !this.sessions.length) this.loading = true;
         },

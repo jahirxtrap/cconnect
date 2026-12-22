@@ -390,6 +390,14 @@ export interface LiveCalls {
 
 export const NO_CALLS: LiveCalls = { running: [], waiting: [] };
 
+export interface ScheduledPrompt {
+  id: string;
+  text: string;
+  at: number | null;
+  repeats: boolean;
+  paced: boolean;
+}
+
 export interface BackgroundTask {
   id: string;
   agentId: string | null;

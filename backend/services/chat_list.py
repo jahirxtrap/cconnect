@@ -31,8 +31,8 @@ Folder = tuple[Optional[dict], dict[str, dict], set[str]]
 
 def _session_sig(s: dict) -> tuple:
     return (s.get("title"), s.get("color"), s.get("preview"), s.get("last_active"),
-            s.get("size"), s.get("path"), s.get("project_key"), s.get("activity"), s.get("resident"), s.get("terminal"),
-            s.get("rewind"))
+            s.get("size"), s.get("path"), s.get("project_key"), s.get("activity"), s.get("resident"), s.get("kept"),
+            s.get("terminal"), s.get("rewind"))
 
 
 def _relist_agents() -> None:
@@ -80,6 +80,7 @@ class ChatListHub:
         self._paused: dict[str, float] = {}
         self._awaiting: dict[str, str] = {}
         self._resident: set[str] = set()
+        self._kept: set[str] = set()
         self._hidden: set[str] = set()
         self._listing: dict[str, Optional[str]] = {}
         self._projects: dict[str, dict] = {}
@@ -160,7 +161,9 @@ class ChatListHub:
         activity: Optional[str],
         resident: Optional[bool] = None,
         awaiting: Optional[str] = None,
+        kept: Optional[bool] = None,
     ):
+        """Store a chat's live state; `kept` means its process holds work that waits its turn."""
         if not session_id:
             return
         with self._lock:
@@ -182,10 +185,11 @@ class ChatListHub:
                 self._awaiting[session_id] = awaiting
             else:
                 self._awaiting.pop(session_id, None)
-            if resident is True:
-                self._resident.add(session_id)
-            elif resident is False:
-                self._resident.discard(session_id)
+            for marked, held in ((self._resident, resident), (self._kept, kept)):
+                if held is True:
+                    marked.add(session_id)
+                elif held is False:
+                    marked.discard(session_id)
         self.refresh_session(session_id)
         from services.connections import hub as connections
         from services.work_claims import claims
@@ -220,7 +224,7 @@ class ChatListHub:
         updated = {
             key: value
             for key, value in entry.items()
-            if key not in ("activity", "activity_since", "awaiting", "resident", "terminal", "rewind")
+            if key not in ("activity", "activity_since", "awaiting", "resident", "kept", "terminal", "rewind")
         }
         if chat_terminal.holds(session_id):
             updated["terminal"] = True
@@ -235,6 +239,8 @@ class ChatListHub:
             updated["awaiting"] = awaiting
         if session_id in self._resident:
             updated["resident"] = True
+        if session_id in self._kept:
+            updated["kept"] = True
         anchor = rewind.get_pending(session_id)
         if anchor:
             updated["rewind"] = anchor
@@ -246,7 +252,8 @@ class ChatListHub:
 
         held = chat_terminal.state_of(session_id)
         if held is not None:
-            self.set_activity(session_id, held[0], True, held[1])
+            activity, awaiting, kept = held
+            self.set_activity(session_id, activity, True, awaiting, kept)
             return
         live = registry.get_by_session(session_id)
         self.set_activity(
@@ -254,6 +261,7 @@ class ChatListHub:
             live.activity if live else None,
             live.resident_alive if live else False,
             live.awaiting if live else None,
+            bool(live.scheduled_tasks) if live else False,
         )
 
     async def resync(self):

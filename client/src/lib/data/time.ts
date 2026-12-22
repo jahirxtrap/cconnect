@@ -63,6 +63,7 @@ export const dayIndex = (millis: number): number =>
   Math.trunc((millis - new Date(millis).getTimezoneOffset() * MILLIS_PER_MINUTE) / MILLIS_PER_DAY);
 
 const RECENT_DAYS = 1;
+const WEEK_DAYS = 7;
 
 export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
@@ -103,6 +104,12 @@ export const zoneOffset = (millis: number): string => zonePart("shortOffset", mi
 
 export const formatDayTime = (millis: number): string =>
   dates("weekday", { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(millis);
+
+export const formatAhead = (millis: number): string => {
+  const days = Math.max(0, dayIndex(millis) - dayIndex(Date.now()));
+  if (days <= RECENT_DAYS) return `${capitalized(relativeTime().format(days, "day"))} ${formatClock(millis)}`;
+  return days < WEEK_DAYS ? formatDayTime(millis) : formatDateTime(millis);
+};
 
 export const parseIsoMillis = (value: string): number | null => {
   const millis = Date.parse(value);

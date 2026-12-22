@@ -28,6 +28,7 @@ import {
   type QueryStatement,
   type QueuedMessage,
   type Resume,
+  type ScheduledPrompt,
   type SharedFile,
   type TodoItem,
 } from "$lib/data/chatModels";
@@ -122,6 +123,7 @@ export type ServerEvent =
       statements: QueryStatement[] | null;
     }
   | { type: "calls"; calls: LiveCalls }
+  | { type: "scheduled"; items: ScheduledPrompt[] }
   | {
       type: "tool_result";
       toolUseId: string | null;
@@ -907,6 +909,8 @@ export class ChatSocket {
         };
       case "calls":
         return { type: "calls", calls: { running: event.running, waiting: event.waiting } };
+      case "scheduled":
+        return { type: "scheduled", items: event.items.map((item) => ({ ...item, at: item.at ?? null })) };
       case "tool_result":
         return {
           type: "tool_result",

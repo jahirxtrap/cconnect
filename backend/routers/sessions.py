@@ -217,6 +217,16 @@ async def close_resident(session_id: str):
     return api_response(message="closed")
 
 
+@router.delete("/sessions/{session_id}/scheduled/{prompt_id}")
+async def cancel_scheduled(session_id: str, prompt_id: str):
+    session = registry.get_by_session(session_id)
+    if session is None or not session.resident_alive:
+        raise HTTPException(status_code=404, detail="no persistent session")
+    if not await session.unschedule(prompt_id):
+        raise HTTPException(status_code=502, detail="Claude Code did not cancel it")
+    return api_response(message="cancelled")
+
+
 @router.post("/sessions/{session_id}/rename")
 async def rename_session(session_id: str, body: RenameBody):
     try:

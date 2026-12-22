@@ -22,6 +22,7 @@ from services import (
     mcp_lazy,
     mods,
     persistent_sessions,
+    scheduled_prompts,
     settings_store,
     shell_commands,
     todos as todos_store,
@@ -119,7 +120,7 @@ class LiveSession:
         self._health = None
         self._background = {}
         self._owned = {}
-        self._crons = 0
+        self._scheduled = []
         self._unplugged = set()
         self._runs = {}
         self._calls = LiveCalls()
@@ -216,16 +217,17 @@ class LiveSession:
 
     @property
     def scheduled_tasks(self):
-        """How many prompts its CLI keeps scheduled, which end with the process."""
-        return self._crons
+        """The prompts its running CLI keeps scheduled."""
+        return self._scheduled
 
     @property
     def tasks_alive(self):
-        return bool(self._background)
+        """Whether a restart of its CLI would lose work: a background task, or a loop that sets its own pace."""
+        return bool(self._background) or any(item["paced"] for item in self._scheduled)
 
     @property
     def keeps_process(self):
-        return self.working or self._crons > 0
+        return self.working or bool(self._scheduled)
 
     @property
     def attached(self):
@@ -265,6 +267,7 @@ class LiveSession:
             self.used_at = time.monotonic()
             floor = max(last_seq, self._committed_seq) if since_committed else last_seq
             await self._send_one(sink, self._calls_event())
+            await self._send_one(sink, self._scheduled_event())
             replayed = set()
             for stamped in list(self._outbox):
                 if stamped["seq"] > floor and not (since_committed and self._in_transcript(stamped)):
@@ -425,8 +428,8 @@ class LiveSession:
         return self._resident is not None and self._resident.connected
 
     def _resident_changed(self):
+        self._schedule(scheduled_prompts.resumed(self.state.session_id) if self.resident_alive else [])
         if not self.resident_alive:
-            self._crons = 0
             self._end_background()
             self._reassert_meta()
             self._wake_tail()
@@ -505,6 +508,7 @@ class LiveSession:
             report = {"command": SESSION_RELOAD, "resident": True}
         except Exception:
             report = {"command": SESSION_RELOAD, "resident": True, "failed": True}
+        self._schedule_cooldown()
         await self._emit({"type": "reloaded", **report})
         return report
 
@@ -559,7 +563,7 @@ class LiveSession:
         self._cancel_cooldown()
         self.cancel_close()
         self._resident = None
-        self._crons = 0
+        self._schedule([])
         self._end_background()
         await persistent_sessions.pool.drop(self.channel, reason)
         self._publish_activity(self.activity)
@@ -627,7 +631,7 @@ class LiveSession:
                 await self._emit({"type": "agent_result", "id": tool_use_id, "status": None})
             return None
         if kind == "session_crons":
-            self._crons = event.get("count") or 0
+            self._schedule(scheduled_prompts.remember(self.state.session_id, scheduled_prompts.shown(event["crons"])))
             self._schedule_cooldown()
             return None
         if kind == "shell_cwd":
@@ -689,11 +693,27 @@ class LiveSession:
             if self._calls.follow(event, waiting, self._background):
                 await self._send(self._calls_event())
             await self._send(stamped)
+        if kind == "interrupted":
+            self._schedule(scheduled_prompts.past(self._scheduled, int(time.time() * 1000)))
         self._track(event)
         return stamped
 
     def _calls_event(self):
         return {**self._calls.event(), "channel": self.channel}
+
+    def _scheduled_event(self):
+        return {"type": "scheduled", "items": self._scheduled, "channel": self.channel}
+
+    def _schedule(self, items):
+        """Keep the prompts the CLI has scheduled now, telling the list and every socket when they changed."""
+        if items == self._scheduled:
+            return
+        self._scheduled = items
+        self._publish_activity(self.activity)
+        try:
+            asyncio.get_running_loop().create_task(self._send(self._scheduled_event()))
+        except RuntimeError:
+            return
 
     def _mods_snapshot(self):
         return {**self._mods.snapshot(), "channel": self.channel}
@@ -880,11 +900,11 @@ class LiveSession:
         awaiting = self.awaiting if activity == "waiting" else None
         agent = self.agent
         if self._published_id and self._published_id != session_id:
-            hub.set_activity(self._published_id, None, False)
+            hub.set_activity(self._published_id, None, False, kept=False)
             if agent is not None:
                 agent_watch.activity(agent.agent_id, agent.cwd, self._published_id, None)
         self._published_id = session_id
-        hub.set_activity(session_id, activity, resident, awaiting)
+        hub.set_activity(session_id, activity, resident, awaiting, bool(self._scheduled))
         if agent is not None and session_id:
             agent_watch.activity(agent.agent_id, agent.cwd, session_id, activity)
         announced = (activity, resident, awaiting)
@@ -1311,6 +1331,16 @@ class LiveSession:
         client = self._resident.client if self.resident_alive else None
         return client is not None and await mods.request(client, "stop_task", task_id=task_id) is not None
 
+    async def unschedule(self, prompt_id: str) -> bool:
+        """Cancel a prompt its CLI keeps scheduled; whether it is gone."""
+        if not self.resident_alive or not await mods.unschedule(self._resident.client, prompt_id):
+            return False
+        left = [item for item in self._scheduled if item["id"] != prompt_id]
+        self._schedule(scheduled_prompts.remember(self.state.session_id, left))
+        self._schedule_cooldown()
+        self._restart_when_due()
+        return True
+
     async def _ask_cli_to_stop(self):
         worker = self._worker
         if not await self._send_stop():
@@ -1488,7 +1518,7 @@ class SessionRegistry:
             return True
         if session.working:
             return False
-        if session.resident_alive:
+        if session.resident_alive and not session.scheduled_tasks:
             await session.release_resident("chat forked")
         return True
 

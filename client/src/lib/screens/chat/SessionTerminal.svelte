@@ -10,7 +10,7 @@
   import { chatTerminals, RETRIED } from "$lib/data/chatTerminals.svelte";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { joined } from "$lib/data/format";
-  import { isBusyActivity, isIdleResident, PERSISTENT_ACTIVITY as PERSISTENT, sessionIdPreview } from "$lib/data/models";
+  import { closingLosesWork, isBusyActivity, isIdleResident, PERSISTENT_ACTIVITY as PERSISTENT, sessionIdPreview } from "$lib/data/models";
   import { NO_LINK, type TerminalConnector } from "$lib/data/terminalLink";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -31,6 +31,7 @@
   import { activityLook, type StatusLook } from "./activityLook";
   import { WorkClock } from "./workClock.svelte";
   import ChatTopActions from "./ChatTopActions.svelte";
+  import CloseResidentDialog from "./CloseResidentDialog.svelte";
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
   import type { ChatState } from "./state.svelte";
@@ -53,6 +54,7 @@
 
   const gate = new KeyGate();
   const surfaces = $state<Record<string, ReturnType<typeof TerminalSurface> | null>>({});
+  let closing = $state(false);
 
   const held = $derived(chatTerminals.of(tab.id));
   const problem = $derived(chatTerminals.problemOf(tab.id, chat.sessionId));
@@ -141,6 +143,8 @@
     });
   });
 
+  const close = () => (held ? void chatTerminals.end(tab.id) : chat.closeResident());
+
   const startOver = () => {
     chatTerminals.detach(tab.id);
     chatTerminals.retry(tab.id);
@@ -166,7 +170,7 @@
     {#if isIdleResident(activity)}
       <TooltipIconButton
         label={t("PERSISTENT_CLOSE")}
-        onclick={() => (held ? void chatTerminals.end(tab.id) : chat.closeResident())}
+        onclick={() => (closingLosesWork(activity, listed?.kept ?? false) ? (closing = true) : close())}
       >
         <Power />
       </TooltipIconButton>
@@ -230,6 +234,10 @@
       <Keyboard />
     </TooltipIconButton>
   </div>
+{/if}
+
+{#if closing}
+  <CloseResidentDialog onConfirm={close} onDismiss={() => (closing = false)} />
 {/if}
 
 {#if gate.asking}
