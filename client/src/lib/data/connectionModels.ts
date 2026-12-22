@@ -28,7 +28,8 @@ export interface SystemVpn {
   connected: boolean;
 }
 
-export interface VpnTools {
+export interface ServerTool {
+  name: string;
   supported: boolean;
   installed: boolean;
   download: number;
@@ -56,8 +57,10 @@ export interface ServerSshKey {
   hosts: string[];
 }
 
+export type TunnelKind = "public" | "ssh" | "database";
+
 export interface Tunnel {
-  kind: "ssh" | "database";
+  kind: TunnelKind;
   id: string;
   host: string;
   port: number;
@@ -66,6 +69,8 @@ export interface Tunnel {
   openedBy: string | null;
   name: string | null;
   via: string | null;
+  url: string | null;
+  detail: string;
 }
 
 export interface ConnectionsState {
@@ -73,7 +78,8 @@ export interface ConnectionsState {
   tailnet: TailnetMachine[] | null;
   vpns: ServerVpn[];
   systemVpns: SystemVpn[];
-  tools: VpnTools;
+  tools: ServerTool;
+  tunnelTools: ServerTool;
   hosts: ServerSshHost[];
   keys: ServerSshKey[];
   tunnels: Tunnel[];
@@ -87,6 +93,15 @@ export interface ConnectionFailure {
 export const DEFAULT_SSH_PORT = 22;
 
 export const TUNNEL_BY_CLAUDE = "claude";
+
+const MAX_PORT = 65535;
+
+export const portOf = (value: string): number | null => {
+  const port = Number.parseInt(value, 10);
+  return port > 0 && port <= MAX_PORT ? port : null;
+};
+
+export const toolMissing = (tool: ServerTool | undefined): boolean => !!tool && tool.supported && !tool.installed;
 
 const toMachine = (raw: Wire): TailnetMachine => {
   const served = record(raw, "cconnect");
@@ -130,8 +145,16 @@ const toKey = (raw: Wire): ServerSshKey => ({
   hosts: strings(raw, "hosts"),
 });
 
+const toTool = (raw: Wire): ServerTool => ({
+  name: text(raw, "name") ?? "",
+  supported: flag(raw, "supported"),
+  installed: flag(raw, "installed"),
+  download: number(raw, "download") ?? 0,
+  installing: flag(raw, "installing"),
+});
+
 const toTunnel = (raw: Wire): Tunnel => ({
-  kind: text(raw, "kind") === "database" ? "database" : "ssh",
+  kind: (text(raw, "kind") ?? "ssh") as TunnelKind,
   id: text(raw, "id") ?? "",
   host: text(raw, "host") ?? "",
   port: number(raw, "port") ?? 0,
@@ -140,30 +163,25 @@ const toTunnel = (raw: Wire): Tunnel => ({
   openedBy: text(raw, "opened_by"),
   name: text(raw, "name"),
   via: text(raw, "via"),
+  url: text(raw, "url"),
+  detail: text(raw, "detail") ?? "",
 });
 
-export const toConnectionsState = (raw: Wire): ConnectionsState => {
-  const tools = record(raw, "tools");
-  return {
-    scanned: flag(raw, "scanned"),
-    tailnet: Array.isArray(raw.tailnet) ? list(raw, "tailnet").map(toMachine) : null,
-    vpns: list(raw, "vpns").map(toVpn),
-    systemVpns: list(raw, "system_vpns").map((item) => ({
-      name: text(item, "name") ?? "",
-      kind: text(item, "kind") ?? "",
-      connected: flag(item, "connected"),
-    })),
-    tools: {
-      supported: flag(tools, "supported"),
-      installed: flag(tools, "installed"),
-      download: number(tools, "download") ?? 0,
-      installing: flag(tools, "installing"),
-    },
-    hosts: list(raw, "hosts").map(toHost),
-    keys: list(raw, "keys").map(toKey),
-    tunnels: list(raw, "tunnels").map(toTunnel),
-  };
-};
+export const toConnectionsState = (raw: Wire): ConnectionsState => ({
+  scanned: flag(raw, "scanned"),
+  tailnet: Array.isArray(raw.tailnet) ? list(raw, "tailnet").map(toMachine) : null,
+  vpns: list(raw, "vpns").map(toVpn),
+  systemVpns: list(raw, "system_vpns").map((item) => ({
+    name: text(item, "name") ?? "",
+    kind: text(item, "kind") ?? "",
+    connected: flag(item, "connected"),
+  })),
+  tools: toTool(record(raw, "tools")),
+  tunnelTools: toTool(record(raw, "tunnel_tools")),
+  hosts: list(raw, "hosts").map(toHost),
+  keys: list(raw, "keys").map(toKey),
+  tunnels: list(raw, "tunnels").map(toTunnel),
+});
 
 export const toConnectionFailure = (raw: unknown): ConnectionFailure | null => {
   if (!raw || typeof raw !== "object") return null;
@@ -179,12 +197,17 @@ const REASON_KEYS: Record<string, string> = {
   proxy: "CONNECTION_REASON_PROXY",
   start: "CONNECTION_REASON_START",
   tools: "VPN_TOOLS_MISSING",
+  tunnel_tools: "TUNNEL_TOOLS_MISSING",
+  tunnel: "TUNNEL_REASON_START",
+  tunnel_limit: "TUNNEL_REASON_LIMIT",
+  port: "TUNNEL_REASON_PORT",
+  own_port: "TUNNEL_REASON_OWN_PORT",
   install: "DEVICE_REASON_INSTALL",
   passphrase: "SSH_KEY_REASON_PASSPHRASE",
   not_key: "SSH_KEY_REASON_NOT_KEY",
 };
 
-const WITHOUT_DETAIL = new Set(["missing", "auth", "tools", "passphrase", "not_key"]);
+const WITHOUT_DETAIL = new Set(["missing", "auth", "tools", "tunnel_tools", "tunnel_limit", "port", "own_port", "passphrase", "not_key"]);
 
 export const HOST_KEY_CHANGED = "host_key";
 

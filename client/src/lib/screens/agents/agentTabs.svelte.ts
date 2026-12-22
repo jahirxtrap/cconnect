@@ -1,7 +1,9 @@
 import { untrack } from "svelte";
 import { restoredTabs } from "$lib/data/restoredTabs";
 import { settings } from "$lib/data/settings.svelte";
-import { holdChat, releaseChat, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
+import { can } from "$lib/platform/appWindow";
+import { holdChat, releaseChat, releaseMissing, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
+import { SharedTabs } from "$lib/screens/chat/sharedTabs.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { tabs, type PaneRole } from "$lib/screens/chat/tabs.svelte";
 import { agents } from "$lib/services/agents.svelte";
@@ -20,8 +22,9 @@ export interface AgentTab {
 }
 
 interface StoredTab {
+  id?: string;
   env?: string;
-  agent?: string;
+  agent: string;
   sid?: string;
   cwd?: string;
   title?: string;
@@ -30,91 +33,89 @@ interface StoredTab {
   pin?: boolean;
 }
 
-interface Stored {
-  tabs?: StoredTab[];
-  active?: Partial<Record<PaneRole, number>>;
-  agent?: string;
-  folders?: Record<string, string>;
-  kept?: Record<string, { session?: string; cwd?: string }>;
-}
+const HOME_PANE: PaneRole = "right";
 
 const PANES: PaneRole[] = ["center", "right"];
 
-const stored = (): Stored => {
-  try {
-    return JSON.parse(settings.agentPane || "{}") as Stored;
-  } catch {
-    return {};
-  }
-};
+const storedOf = (tab: AgentTab): StoredTab => ({
+  id: tab.id,
+  ...(tab.environmentId ? { env: tab.environmentId } : {}),
+  agent: tab.agent,
+  ...(tab.sessionId ? { sid: tab.sessionId } : {}),
+  ...(tab.cwd ? { cwd: tab.cwd } : {}),
+  ...(tab.title ? { title: tab.title } : {}),
+  ...(tab.pane === "right" ? { side: true } : {}),
+  ...(tab.panelProject === null ? {} : { pproj: tab.panelProject }),
+  ...(tab.pinned ? { pin: true } : {}),
+});
+
+const openedOf = (stored: StoredTab, id: string): AgentTab => ({
+  id,
+  pane: stored.side ? "right" : "center",
+  environmentId: stored.env ?? null,
+  agent: stored.agent,
+  sessionId: stored.sid ?? null,
+  cwd: stored.cwd ?? "",
+  title: stored.title ?? null,
+  panelProject: stored.pproj ?? null,
+  pinned: stored.pin === true,
+});
 
 const profileOf = (environmentId: string | null) => backend.find(environmentId) ?? backend.active;
 
-class AgentTabs {
-  list = $state<AgentTab[]>([]);
-  active = $state<Record<PaneRole, string | null>>({ center: null, right: null });
+const folderIn = (environmentId: string | null) => settings.agentFolders[environmentId ?? ""] ?? "";
 
-  #lastAgent: string | null = null;
-  #folders: Record<string, string> = {};
-  #counter = 0;
+const keepFolderIn = (environmentId: string | null, folder: string) => {
+  if (folderIn(environmentId) !== folder) settings.agentFolders = { ...settings.agentFolders, [environmentId ?? ""]: folder };
+};
+
+class AgentTabs {
   #held = new Map<string, HeldChat>();
+  #places: Record<PaneRole, number> = { center: 0, right: 0 };
+
+  readonly #shared = new SharedTabs<AgentTab, StoredTab>({
+    read: () => settings.agentPane,
+    write: (raw) => (settings.agentPane = raw),
+    prefix: "agent",
+    open: openedOf,
+    keep: storedOf,
+  });
+  readonly #center = $derived(this.#chosenIn("center"));
+  readonly #right = $derived(this.#chosenIn("right"));
 
   constructor() {
-    const saved = stored();
-    this.#lastAgent = saved.agent ?? null;
-    this.#folders = saved.folders ?? {};
-    if (saved.tabs) {
-      this.list = saved.tabs.flatMap((item) =>
-        item.agent
-          ? [
-              {
-                id: this.#nextId(),
-                pane: (item.side ? "right" : "center") as PaneRole,
-                environmentId: item.env ?? null,
-                agent: item.agent,
-                sessionId: item.sid ?? null,
-                cwd: item.cwd ?? "",
-                title: item.title ?? null,
-                panelProject: item.pproj ?? null,
-                pinned: item.pin === true,
-              },
-            ]
-          : [],
-      );
-    } else if (saved.kept) {
-      this.list = Object.entries(saved.kept).flatMap(([key, kept]) => {
-        const cut = key.lastIndexOf("/");
-        const agent = key.slice(cut + 1);
-        if (!agent || !kept.session) return [];
-        return [
-          {
-            id: this.#nextId(),
-            pane: "right" as PaneRole,
-            environmentId: key.slice(0, cut) || null,
-            agent,
-            sessionId: kept.session,
-            cwd: kept.cwd ?? "",
-            title: null,
-            panelProject: null,
-            pinned: false,
-          },
-        ];
-      });
-    }
     for (const tab of this.list) restoredTabs.set(tab.id, tab.sessionId);
-    for (const pane of PANES) {
-      const group = this.in(pane);
-      this.active[pane] = group[Math.min(saved.active?.[pane] ?? 0, group.length - 1)]?.id ?? null;
-    }
+  }
+
+  get list(): AgentTab[] {
+    return this.#shared.list;
+  }
+
+  set list(tabs: AgentTab[]) {
+    this.#shared.list = tabs;
   }
 
   in(pane: PaneRole): AgentTab[] {
-    return this.list.filter((tab) => tab.pane === pane);
+    return can.split ? this.list.filter((tab) => tab.pane === pane) : [...this.list];
   }
 
   activeIn(pane: PaneRole): AgentTab | null {
+    return pane === "center" ? this.#center : this.#right;
+  }
+
+  roleOf(tab: AgentTab): PaneRole {
+    return can.split ? tab.pane : "center";
+  }
+
+  #chosenIn(pane: PaneRole): AgentTab | null {
     const group = this.in(pane);
-    return group.find((tab) => tab.id === this.active[pane]) ?? group[0] ?? null;
+    const index = group.findIndex((tab) => tab.id === settings.agentActive[pane]);
+    if (index >= 0) this.#places[pane] = index;
+    return group[index < 0 ? Math.min(this.#places[pane], group.length - 1) : index] ?? null;
+  }
+
+  #choose(pane: PaneRole, id: string) {
+    if (settings.agentActive[pane] !== id) settings.agentActive = { ...settings.agentActive, [pane]: id };
   }
 
   iconOf(id: string): string | null {
@@ -123,11 +124,20 @@ class AgentTabs {
   }
 
   tabOf(chat: ChatState): AgentTab | null {
-    const id = [...this.#held].find(([, held]) => held.chat === chat)?.[0];
-    return this.list.find((tab) => tab.id === id) ?? null;
+    return this.list.find((tab) => tab.id === chat.tabId) ?? null;
+  }
+
+  #settle() {
+    for (const pane of PANES) {
+      const tab = this.activeIn(pane);
+      if (tab) this.#choose(pane, tab.id);
+    }
   }
 
   start() {
+    this.#settle();
+    this.#shared.follow((before) => this.#followStore(before));
+    if (!can.services) return;
     $effect(() => {
       const anchor = tabs.active?.environmentId ?? null;
       if (!anchor) return;
@@ -139,11 +149,28 @@ class AgentTabs {
     });
   }
 
+  #followStore(before: AgentTab[]) {
+    this.#settle();
+    releaseMissing(this.#held, this.list);
+    const known = new Map(before.map((tab) => [tab.id, tab]));
+    for (const tab of this.list) {
+      const last = known.get(tab.id);
+      const chat = this.#held.get(tab.id)?.chat;
+      if (!last || !chat) continue;
+      if (tab.sessionId !== last.sessionId) {
+        if (tab.sessionId) chat.openAgentSession(tab.sessionId, tab.cwd);
+        else chat.startAgentSession(tab.cwd);
+      } else if (tab.cwd !== last.cwd && chat.untouched) {
+        chat.startAgentSession(tab.cwd);
+      }
+    }
+  }
+
   ensure(pane: PaneRole) {
     if (this.in(pane).length) return;
     const environmentId = tabs.active?.environmentId ?? backend.activeId;
     const usable = agents.usable(profileOf(environmentId));
-    const agent = usable.find((item) => item.id === this.#lastAgent) ?? usable[0];
+    const agent = usable.find((item) => item.id === settings.agentLast) ?? usable[0];
     if (agent) this.open(pane, environmentId, agent.id);
   }
 
@@ -152,25 +179,25 @@ class AgentTabs {
     environmentId: string | null,
     agent: string,
     sessionId: string | null = null,
-    cwd = this.#folders[environmentId ?? ""] ?? "",
+    cwd = folderIn(environmentId),
     pinned = false,
   ): AgentTab {
-    const panelProject = this.activeIn(pane)?.panelProject ?? null;
+    const current = this.activeIn(pane);
     const tab: AgentTab = {
-      id: this.#nextId(),
-      pane,
+      id: crypto.randomUUID(),
+      pane: can.split ? pane : (current?.pane ?? HOME_PANE),
       environmentId,
       agent,
       sessionId,
       cwd,
       title: null,
-      panelProject,
+      panelProject: current?.panelProject ?? null,
       pinned,
     };
     this.list = [...this.list, tab];
-    this.active[pane] = tab.id;
-    this.#lastAgent = agent;
-    this.#persist();
+    this.#choose(pane, tab.id);
+    settings.agentLast = agent;
+    this.#shared.save();
     return tab;
   }
 
@@ -185,7 +212,7 @@ class AgentTabs {
   }
 
   load(tab: AgentTab, sessionId: string, cwd: string) {
-    this.select(tab.pane, tab.id);
+    this.select(this.roleOf(tab), tab.id);
     this.stateFor(tab).openAgentSession(sessionId, cwd);
   }
 
@@ -194,52 +221,48 @@ class AgentTabs {
   }
 
   select(pane: PaneRole, id: string) {
-    this.active[pane] = id;
-    this.#lastAgent = this.list.find((tab) => tab.id === id)?.agent ?? this.#lastAgent;
-    this.#persist();
+    this.#choose(pane, id);
+    settings.agentLast = this.list.find((tab) => tab.id === id)?.agent ?? settings.agentLast;
   }
 
   close(id: string) {
     const tab = this.list.find((item) => item.id === id);
     if (!tab) return;
-    const group = this.in(tab.pane);
-    const index = group.findIndex((item) => item.id === id);
+    const role = this.roleOf(tab);
     releaseChat(this.#held, id);
     this.list = this.list.filter((item) => item.id !== id);
-    if (this.active[tab.pane] === id) {
-      const rest = this.in(tab.pane);
-      this.active[tab.pane] = rest[Math.min(index, rest.length - 1)]?.id ?? null;
-    }
-    this.#persist();
+    const next = this.activeIn(role);
+    if (next) this.#choose(role, next.id);
+    this.#shared.save();
   }
 
   move(id: string, toIndex: number) {
     const tab = this.list.find((item) => item.id === id);
     if (!tab) return;
-    const group = this.in(tab.pane);
+    const group = this.in(this.roleOf(tab));
     const from = group.findIndex((item) => item.id === id);
     const to = Math.min(Math.max(toIndex, 0), group.length - 1);
     if (from < 0 || from === to) return;
     const [moved] = group.splice(from, 1);
     group.splice(to, 0, moved);
-    this.list = [...this.list.filter((item) => item.pane !== tab.pane), ...group];
-    this.#persist();
+    this.list = [...this.list.filter((item) => !group.includes(item)), ...group];
+    this.#shared.save();
   }
 
   moveToPane(id: string, pane: PaneRole) {
     const tab = this.list.find((item) => item.id === id);
     if (!tab || tab.pane === pane) return;
-    const from = tab.pane;
     this.list = [...this.list.filter((item) => item.id !== id), { ...tab, pane }];
-    this.active[pane] = id;
-    if (this.active[from] === id) this.active[from] = this.in(from)[0]?.id ?? null;
-    this.#persist();
+    this.#choose(pane, id);
+    this.#shared.save();
   }
 
   swapPanes() {
+    const { center, right } = settings.agentActive;
     this.list = this.list.map((tab) => ({ ...tab, pane: tab.pane === "center" ? "right" : "center" }));
-    this.active = { center: this.active.right, right: this.active.center };
-    this.#persist();
+    this.#places = { center: this.#places.right, right: this.#places.center };
+    settings.agentActive = { center: right, right: center };
+    this.#shared.save();
   }
 
   setEnvironment(tab: AgentTab, environmentId: string) {
@@ -253,16 +276,16 @@ class AgentTabs {
 
   #moveTo(tab: AgentTab, environmentId: string, pinned: boolean) {
     const usable = agents.usable(profileOf(environmentId));
-    const agent = usable.find((item) => item.id === tab.agent) ?? usable.find((item) => item.id === this.#lastAgent) ?? usable[0];
-    this.#replace(tab, { environmentId, agent: agent?.id ?? tab.agent, cwd: this.#folders[environmentId] ?? "", pinned });
+    const agent = usable.find((item) => item.id === tab.agent) ?? usable.find((item) => item.id === settings.agentLast) ?? usable[0];
+    this.#replace(tab, { environmentId, agent: agent?.id ?? tab.agent, cwd: folderIn(environmentId), pinned });
   }
 
   setAgent(tab: AgentTab, agent: string) {
-    this.#lastAgent = agent;
+    settings.agentLast = agent;
     if (tab.agent === agent) return;
     const chat = this.#held.get(tab.id)?.chat;
     if (chat && !chat.untouched) {
-      this.open(tab.pane, tab.environmentId, agent, null, this.folderOf(chat), tab.pinned);
+      this.open(this.roleOf(tab), tab.environmentId, agent, null, this.folderOf(chat), tab.pinned);
       return;
     }
     this.#replace(tab, { agent });
@@ -280,8 +303,7 @@ class AgentTabs {
     chat.chooseHistoryProject(projectKey);
     const folder = chat.historyPath ?? chat.defaultCwd;
     if (!folder) return;
-    this.#folders[chat.environmentId ?? ""] = folder;
-    this.#persist();
+    keepFolderIn(chat.environmentId, folder);
     if (chat.untouched) this.restart(chat, folder);
   }
 
@@ -327,16 +349,21 @@ class AgentTabs {
     );
   }
 
+  /** Puts a blank tab with an id of its own in the place of another. */
   #replace(tab: AgentTab, patch: Partial<AgentTab>) {
+    const role = this.roleOf(tab);
+    const shown = this.activeIn(role)?.id === tab.id;
+    const next = { ...tab, ...patch, id: crypto.randomUUID(), sessionId: null, title: null };
     releaseChat(this.#held, tab.id);
-    this.#update(tab.id, { ...patch, sessionId: null, title: null });
+    this.list = this.list.map((item) => (item.id === tab.id ? next : item));
+    if (shown) this.#choose(role, next.id);
+    this.#shared.save();
   }
 
   #keepFolder(id: string, environmentId: string | null, cwd: string) {
     if (!cwd) return;
-    this.#folders[environmentId ?? ""] = cwd;
+    keepFolderIn(environmentId, cwd);
     this.#update(id, { cwd });
-    this.#persist();
   }
 
   #update(id: string, patch: Partial<AgentTab>) {
@@ -345,30 +372,7 @@ class AgentTabs {
     const next = { ...current, ...patch };
     if ((Object.keys(patch) as (keyof AgentTab)[]).every((key) => current[key] === next[key])) return;
     this.list = this.list.map((tab) => (tab.id === id ? next : tab));
-    this.#persist();
-  }
-
-  #nextId() {
-    return `agent${this.#counter++}`;
-  }
-
-  #persist() {
-    const index = (pane: PaneRole) => Math.max(this.in(pane).findIndex((tab) => tab.id === this.active[pane]), 0);
-    settings.agentPane = JSON.stringify({
-      agent: this.#lastAgent,
-      folders: this.#folders,
-      active: { center: index("center"), right: index("right") },
-      tabs: this.list.map((tab) => ({
-        ...(tab.environmentId ? { env: tab.environmentId } : {}),
-        agent: tab.agent,
-        ...(tab.sessionId ? { sid: tab.sessionId } : {}),
-        ...(tab.cwd ? { cwd: tab.cwd } : {}),
-        ...(tab.title ? { title: tab.title } : {}),
-        ...(tab.pane === "right" ? { side: true } : {}),
-        ...(tab.panelProject === null ? {} : { pproj: tab.panelProject }),
-        ...(tab.pinned ? { pin: true } : {}),
-      })),
-    });
+    this.#shared.save();
   }
 }
 

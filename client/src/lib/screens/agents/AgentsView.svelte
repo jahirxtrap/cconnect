@@ -31,6 +31,7 @@
   import AgentChats from "./AgentChats.svelte";
   import AgentIcon from "./AgentIcon.svelte";
   import AgentsDialog from "./AgentsDialog.svelte";
+  import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
   import { agentTabs } from "./agentTabs.svelte";
 
@@ -60,14 +61,17 @@
   const selected = $derived(tab ? (usable.find((agent) => agent.id === tab.agent) ?? null) : null);
   const chat = $derived(tab && selected ? agentTabs.stateFor(tab) : null);
   const strip = $derived(agentTabs.in(role).map((item) => ({ id: item.id, title: item.title })));
-  const principal = $derived(layout.mobile && role === "center");
+  const principal = $derived(role === "center" && (layout.mobile || can.rail));
   const history = $derived(panes.historyShown(role));
   const iconOf = (id: string) => agents.iconOf(profile, id);
   const layers = $derived(
     agentTabs
       .in(role)
       .filter((item) => item.id === tab?.id || chatTerminals.of(item.id))
-      .map((item) => ({ id: item.id, chat: agentTabs.stateFor(item) })),
+      .flatMap((item) => {
+        const chat = agentTabs.usableState(item);
+        return chat ? [{ id: item.id, chat }] : [];
+      }),
   );
 
   $effect(() => {
@@ -154,7 +158,7 @@
 {/snippet}
 
 {#if chat && selected && tab}
-  {#if !principal && !history}
+  {#if (!principal || can.rail) && !history}
     <TabStrip
       items={strip}
       activeId={tab.id}
@@ -170,8 +174,9 @@
       dot={false}
       leading={tabLeading}
       {focused}
-      {lead}
-      {trailing}
+      sub={can.rail}
+      lead={principal ? undefined : lead}
+      trailing={can.rail ? undefined : trailing}
     />
   {/if}
   <div class="relative flex min-h-0 flex-1 flex-col">

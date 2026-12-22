@@ -65,7 +65,7 @@
   navigation.start();
   tabs.start();
   agentTabs.start();
-  panes.syncEnvironment();
+  panes.start();
   serverStatus.start();
   listenNativeContent(can.services ? takePacks : null, () => {
     navigation.navigate("/");
@@ -76,13 +76,7 @@
     notifier.start(
       (chat) => {
         uncoverChatScreen();
-        const agentTab = chat.agent ? agentTabs.tabOf(chat) : null;
-        if (agentTab) {
-          agentTabs.select(agentTab.pane, agentTab.id);
-          panes.setView(agentTab.pane, "agents");
-        } else if (chat.tabId) {
-          panes.reveal(chat.tabId);
-        }
+        panes.reveal(chat.tabId);
       },
       (session, environmentId) => {
         uncoverChatScreen();
@@ -121,10 +115,7 @@
   });
   void desktop.start();
   if (windowKind === "companion") {
-    void companion.listen((sessionId) => {
-      const tab = tabs.list.find((item) => item.sessionId === sessionId);
-      if (tab) panes.reveal(tab.id);
-    });
+    void companion.listen((chat) => panes.reveal(tabs.list.find((tab) => tab.sessionId === chat)?.id ?? chat));
     companion.serve();
     $effect(() => {
       if (!companion.serving) {

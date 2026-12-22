@@ -36,7 +36,7 @@
   <SquarePen />
 </TooltipIconButton>
 {#if can.returns && !desktop.titleBar}
-  <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain(panes.focusedTab?.id ?? null)}>
+  <TooltipIconButton label={t("OPEN_APP", t("APP_NAME"))} onclick={() => void companion.openMain(panes.contextTabId)}>
     <COMPANION_RETURN_ICON />
   </TooltipIconButton>
 {/if}

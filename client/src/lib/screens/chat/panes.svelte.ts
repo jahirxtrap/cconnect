@@ -1,11 +1,15 @@
+import { untrack } from "svelte";
 import type { SessionInfo } from "$lib/data/models";
 import { paneFocus, type Pane } from "$lib/data/paneFocus.svelte";
 import { settings } from "$lib/data/settings.svelte";
+import { isMobile } from "$lib/platform";
 import { can } from "$lib/platform/appWindow";
+import { companion } from "$lib/platform/companion.svelte";
 import { layout } from "$lib/platform/layout.svelte";
 import type { ClaudeKind } from "$lib/screens/claude/ClaudeDetail.svelte";
-import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
+import { agentTabs, type AgentTab } from "$lib/screens/agents/agentTabs.svelte";
 import { closeDatabaseObject, closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
+import { agents } from "$lib/services/agents.svelte";
 import { backend } from "$lib/services/backend.svelte";
 import { readFocusedPane, readRightLocation, tabs, type PaneRole } from "./tabs.svelte";
 
@@ -102,6 +106,14 @@ const listAt = (shown: PaneLayout, role: PaneRole): SideList | null => {
 
 const isChatView = (kind: RightKind) => kind === CHAT;
 
+const storedIn = (raw: string): StoredRight => {
+  try {
+    return JSON.parse(raw || "{}") as StoredRight;
+  } catch {
+    return {};
+  }
+};
+
 const restoredKind = (stored: string | undefined, fallback: RightKind): RightKind =>
   KINDS.includes(stored as RightKind) ? (stored as RightKind) : fallback;
 
@@ -173,6 +185,10 @@ class Panes {
     return agentTabs.usableState(tab) ? tab : null;
   });
 
+  readonly contextTabId = $derived((this.contextAgentTab ?? this.focusedTab)?.id ?? null);
+
+  readonly #mainKind = $derived<RightKind>(storedIn(settings.mainRightPane).center === AGENTS ? AGENTS : CHAT);
+
   readonly contextChat = $derived(this.contextAgentTab ? agentTabs.stateFor(this.contextAgentTab) : this.focusedChat);
 
   readonly list = $derived.by((): SideList => {
@@ -210,18 +226,14 @@ class Panes {
   readonly previewFits = $derived(this.open || this.filesRole === "center");
 
   constructor() {
-    try {
-      const stored = JSON.parse(settings.rightPane || "{}") as StoredRight;
-      this.kind = restoredKind(stored.kind, DEFAULT_TOOL);
-      this.centerKind = restoredKind(stored.center, CHAT);
-      if (this.centerKind === this.kind && !BOTH_PANES.includes(this.kind)) this.centerKind = CHAT;
-      if (this.kind !== this.centerKind) this.#tool = this.kind;
-      this.#wideOpen = stored.open === true;
-      this.open = this.#wideOpen && !layout.mobile && can.split;
-      this.rightTabId = tabs.right[stored.tab ?? 0]?.id ?? tabs.right[0]?.id ?? null;
-    } catch {
-      this.rightTabId = tabs.right[0]?.id ?? null;
-    }
+    const stored = storedIn(settings.rightPane);
+    this.kind = restoredKind(stored.kind, DEFAULT_TOOL);
+    this.centerKind = restoredKind(stored.center, CHAT);
+    if (this.centerKind === this.kind && !BOTH_PANES.includes(this.kind)) this.centerKind = CHAT;
+    if (this.kind !== this.centerKind) this.#tool = this.kind;
+    this.#wideOpen = stored.open === true;
+    this.open = this.#wideOpen && !layout.mobile && can.split;
+    this.rightTabId = tabs.right[stored.tab ?? 0]?.id ?? tabs.right[0]?.id ?? null;
     if (layout.mobile) this.#mainInCenter();
 
     this.focused = this.open ? readFocusedPane() : "center";
@@ -240,6 +252,41 @@ class Panes {
     }
     tabs.rightActiveId = this.#shownRight();
     tabs.rightFocused = this.focused === "right";
+  }
+
+  start() {
+    this.syncEnvironment();
+    if (can.services) $effect(() => this.#holdCompanionChat());
+    if (!can.follows) return;
+    $effect(() => {
+      const kind = this.#mainKind;
+      untrack(() => this.#showAlone(kind));
+      const onVisibility = () => {
+        if (document.hidden) this.#showAlone(kind);
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => document.removeEventListener("visibilitychange", onVisibility);
+    });
+  }
+
+  /** Opens here too the chat the Companion has in front, which this window tells about. */
+  #holdCompanionChat() {
+    if (!companion.shown) return;
+    const front = settings.companionFront;
+    const kind = storedIn(front.rightPane).center ?? CHAT;
+    const agent = kind === AGENTS ? agentTabs.list.find((tab) => tab.id === front.agentTab) : undefined;
+    const chat = kind === CHAT && !isMobile ? tabs.list.find((tab) => tab.id === front.tab) : undefined;
+    const profile = agent ? backend.find(agent.environmentId) : null;
+    const listed = agents.listOf(profile);
+    untrack(() => {
+      if (agent && listed) agentTabs.usableState(agent);
+      else if (agent) void agents.refresh(profile);
+      if (chat) tabs.stateFor(chat);
+    });
+  }
+
+  #showAlone(kind: RightKind) {
+    if (this.centerKind !== kind) this.setView(SOLE_PANE, kind);
   }
 
   viewAt(role: PaneRole): RightKind {
@@ -565,7 +612,16 @@ class Panes {
     this.reveal((open ?? tabs.openSessionTab(session, environmentId, this.#bring(this.target))).id);
   }
 
+  #revealAgent(tab: AgentTab) {
+    const role = agentTabs.roleOf(tab);
+    agentTabs.select(role, tab.id);
+    if (role === "center" && layout.mobile && this.overlaid) this.open = false;
+    this.#showAgents(role);
+  }
+
   reveal(id: string) {
+    const agent = agentTabs.list.find((item) => item.id === id);
+    if (agent) return this.#revealAgent(agent);
     const tab = tabs.list.find((item) => item.id === id);
     if (!tab) return;
     if (tab.pane === "right") {

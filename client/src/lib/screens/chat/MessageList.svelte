@@ -555,7 +555,7 @@
       active={runActive(run)}
       expanded={runOpen(run)}
       onToggle={() => scroller?.toggleBlock(run.anchor, expansion, run.id, runOpen(run))}
-      onRowToggle={() => expansion.hold(run.id, true)}
+      onRowToggle={() => expansion.hold(run.id, runOpen(run))}
       labelMode={(role) => modeFor(role) === "label"}
       {onSharedLink}
       {onSharedMenu}

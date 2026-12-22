@@ -64,10 +64,13 @@ const kindOf = (call: ChatMessage): CallKind | null => {
 
 const isCall = (message: ChatMessage) => message.role === "tool" || message.role === "file_change";
 
+export const standsAlone = (message: ChatMessage): boolean =>
+  isCall(message) && (message.toolStandalone || kindOf(message) === "edits");
+
 const stepKind = (message: ChatMessage): ToolRunKind | null => {
   if (message.role === "program") return "scripts";
   if (message.role === "agent") return "agents";
-  return message.role === "tool" && !message.toolStandalone && kindOf(message) !== "edits" ? "steps" : null;
+  return message.role === "tool" && !standsAlone(message) ? "steps" : null;
 };
 
 const foldedKind = (message: ChatMessage): ToolRunKind | null =>

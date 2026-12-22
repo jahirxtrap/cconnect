@@ -28,6 +28,7 @@ from services.sessions import SYNTHETIC_MODEL
 from services.thinking import Thoughts, reported_tokens
 
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
+_OUTBOUND_TOOLS = frozenset({"SendMessage"})
 _MCP_PREFIX = "mcp__"
 _SHARE_RULE = f"{_MCP_PREFIX}cconnect__{SHARE_TOOL}"
 _LEAN_TOOLS = {"exclude": (RELOAD.name,), "eager": (SHARE_TOOL, HISTORY.name)}
@@ -300,7 +301,11 @@ def _display_tool_name(name: str) -> str:
 
 
 def _tool_naming(name: str) -> dict:
-    return {"name": _display_tool_name(name), "mcp": (name or "").startswith(_MCP_PREFIX), "standalone": standalone(name or "")}
+    return {
+        "name": _display_tool_name(name),
+        "mcp": (name or "").startswith(_MCP_PREFIX),
+        "standalone": name in _OUTBOUND_TOOLS or standalone(name or ""),
+    }
 
 
 def _called(tool_use_id: Any) -> dict:
@@ -655,7 +660,6 @@ PROGRAM_TOOLS = frozenset({"REPL", "Eval"})
 PROGRAM_POLL = "Poll"
 PROGRAM_WAITING = "waiting"
 PROGRAM_NAME = "Script"
-_NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
 _TURN_EVENTS = frozenset({"tool_use", "agent"})
 _LOCAL_AGENT = "local_agent"
 _AGENT_TASKS = frozenset({_LOCAL_AGENT, "in_process_teammate"})
@@ -769,7 +773,7 @@ class _Programs:
         shown = []
         for event in events:
             call = _call_of(event)
-            if event.get("type") not in _NESTED_EVENTS:
+            if not visibility.is_call(event):
                 shown.append(event)
             elif self._held or call not in self._owners:
                 self._held.append(event)

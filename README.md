@@ -183,7 +183,7 @@ with the tailnet mode or a public one.
   your other machines.
 - **Connections.** SSH hosts the server keeps, with a password or an SSH key it makes or imports, and
   through a WireGuard VPN when they need one, the machines of your tailnet, and a port of the server opened on your
-  device. Claude runs commands on the hosts you allow.
+  device, or to the internet on an address you can share. Claude runs commands on the hosts you allow.
 - **Browser.** Pages on this device or on the server, with an ad blocker, a menu on links and
   pictures, and downloads that land on your device. Claude can open, read and capture pages on the
   server to check its own work.

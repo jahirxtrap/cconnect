@@ -327,6 +327,7 @@ export interface ChatPlace {
 }
 
 export interface ChatContext extends Omit<ChatPlace, "listProject" | "trashed"> {
+  tabId: string;
   listProject?: string | null;
   trashed?: ChatLink | null;
   color?: string | null;
@@ -336,7 +337,7 @@ export interface ChatContext extends Omit<ChatPlace, "listProject" | "trashed"> 
 
 export class ChatState {
   onOverrides: ((patch: Partial<ChatOverrides>) => void) | null = null;
-  tabId: string | null = null;
+  readonly tabId: string;
   readonly agent: string | null;
 
   connection = $state<ConnectionState>("connecting");
@@ -677,6 +678,7 @@ export class ChatState {
     (side, parent, event, at, before) => this.#onEvent(side, parent, event, at, before),
     () => this.environment,
     () => (this.agent ? this.agentName : ""),
+    () => this.tabId,
     () => notifier.activate(this),
   );
   readonly mods = new ModSurface({
@@ -722,6 +724,7 @@ export class ChatState {
   #arrivingMods: ModState | null = null;
 
   constructor(context: ChatContext) {
+    this.tabId = context.tabId;
     this.agent = context.agent ?? null;
     this.environmentId = context.environmentId;
     this.forkPending = pendingForks.of(context.sessionId);

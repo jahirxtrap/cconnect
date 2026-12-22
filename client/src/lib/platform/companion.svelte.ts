@@ -40,7 +40,7 @@ interface Viewport {
 export interface CompanionNotice {
   title: string;
   body: string | null;
-  sessionId: string | null;
+  tabId: string | null;
 }
 
 const painted = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -62,7 +62,7 @@ interface ServeHost {
 const bubble = (window as unknown as { AndroidBubble?: BubbleBridge }).AndroidBubble ?? null;
 
 interface CompanionFrame {
-  __cconnectCompanionOpen?: (sessionId: string) => void;
+  __cconnectCompanionOpen?: (chat: string) => void;
 }
 
 interface ReturnHost {
@@ -81,7 +81,7 @@ class Companion {
   collapsed = $state<Viewport | null>(this.docked ? openSize() : null);
   unread = $state.raw<CompanionNotice | null>(null);
 
-  #reveal: ((sessionId: string) => void) | null = null;
+  #reveal: ((chat: string) => void) | null = null;
   #places = true;
 
   readonly supported = can.services && (isDesktop || !!bubble?.available() || !!picture);
@@ -173,26 +173,26 @@ class Companion {
     this.unread = null;
     this.#dock(false);
     this.hideNotice();
-    if (unread?.sessionId) this.#reveal?.(unread.sessionId);
+    if (unread?.tabId) this.#reveal?.(unread.tabId);
     await painted();
     await this.#shape(false);
     this.collapsed = null;
     this.#reportFocus();
   }
 
-  open(sessionId: string): boolean {
+  open(tabId: string): boolean {
     if (!this.shown || bubble) return false;
     if (picture) {
       const frame = (picture.window as Window | null)?.document.querySelector("iframe")?.contentWindow as unknown as CompanionFrame | null;
       const open = frame?.__cconnectCompanionOpen;
-      open?.(sessionId);
+      open?.(tabId);
       return !!open;
     }
-    void this.#raise(COMPANION_WINDOW, OPEN_EVENT, sessionId);
+    void this.#raise(COMPANION_WINDOW, OPEN_EVENT, tabId);
     return true;
   }
 
-  async listen(reveal: (sessionId: string) => void) {
+  async listen(reveal: (chat: string) => void) {
     this.#reveal = reveal;
     this.#reportFocus();
     for (const change of ["focus", "blur"]) window.addEventListener(change, () => this.#reportFocus());
@@ -243,9 +243,9 @@ class Companion {
     store.set(FOCUSED_KEY, document.visibilityState === "visible" && document.hasFocus() && !this.collapsed);
   }
 
-  async #open(sessionId: string) {
+  async #open(tabId: string) {
     await this.expand();
-    this.#reveal?.(sessionId);
+    this.#reveal?.(tabId);
   }
 
   async #raise(label: string, then?: string, payload?: string) {

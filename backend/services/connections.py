@@ -3,10 +3,12 @@
 import asyncio
 from typing import Optional
 
-from services import databases, ssh_hosts, ssh_keys, tailnet, vpns
+from core.pinned_tools import PinnedTool
+from services import databases, public_tunnels, ssh_hosts, ssh_keys, tailnet, vpns
 
 SSH = "ssh"
 DATABASE = "database"
+PUBLIC = "public"
 
 
 class Hub:
@@ -16,7 +18,8 @@ class Hub:
         self._machines: Optional[list[dict]] = None
         self._system: list[dict] = []
         self._scanned = False
-        self._installing = False
+        self._installing: set[str] = set()
+        self._install_turn = asyncio.Lock()
         self._pending = False
 
     async def _scan(self) -> None:
@@ -26,8 +29,12 @@ class Hub:
         self._scanned = True
         self._publish()
 
+    def _tool(self, tool: PinnedTool) -> dict:
+        return {**tool.status(), "installing": tool.name in self._installing}
+
     def _tunnels(self) -> list[dict]:
         return [
+            *({"kind": PUBLIC, **item} for item in public_tunnels.listed()),
             *({"kind": SSH, **item} for item in ssh_hosts.forwards()),
             *({"kind": DATABASE, "id": item["connection"], **item} for item in databases.tunnels()),
         ]
@@ -39,7 +46,8 @@ class Hub:
             "tailnet": self._machines,
             "vpns": vpns.listed(),
             "system_vpns": self._system,
-            "tools": {**vpns.tools(), "installing": self._installing},
+            "tools": self._tool(vpns.TOOL),
+            "tunnel_tools": self._tool(public_tunnels.TOOL),
             "hosts": ssh_hosts.listed(),
             "keys": ssh_keys.listed(),
             "tunnels": self._tunnels(),
@@ -79,14 +87,15 @@ class Hub:
         self._pending = True
         self._loop.call_soon_threadsafe(self._publish)
 
-    async def install_tools(self) -> None:
-        self._installing = True
-        self._publish()
-        try:
-            await asyncio.to_thread(vpns.install_tools)
-        finally:
-            self._installing = False
+    async def install(self, tool: PinnedTool) -> None:
+        async with self._install_turn:
+            self._installing.add(tool.name)
             self._publish()
+            try:
+                await asyncio.to_thread(tool.install)
+            finally:
+                self._installing.discard(tool.name)
+                self._publish()
 
 
 hub = Hub()

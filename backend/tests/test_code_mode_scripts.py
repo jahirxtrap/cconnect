@@ -64,6 +64,26 @@ def test_calls_wait_for_the_transcript_to_name_their_script_and_keep_their_order
     assert programs.parent_of("toolu_cc_a") == LONG
 
 
+def test_a_script_holds_its_calls_and_edits_and_the_rest_shows_beside_it():
+    programs = claude_runtime._Programs()
+    programs.written([_call(REPL_LONG), _fact(sessions.SCRIPT_ANSWER, call=REPL_LONG, eval=1), _fact(sessions.SCRIPT_RAN, call="toolu_cc_a", script=REPL_LONG)])
+    rows = [_use("toolu_cc_a"), {"type": "file_change", "id": "toolu_cc_a"}, {"type": "agent", "id": "toolu_cc_a"}, {"type": "shared"}]
+    assert [event.get("parent") for event in programs.place(rows)] == [LONG, LONG, None, None]
+
+
+def test_a_reopened_script_holds_the_same_rows():
+    rows = sessions._StampedList()
+    rows.cur_parent = LONG
+    for kind in ("tool_use", "file_change", "tool_result", "agent", "program", "shared"):
+        rows.append({"type": kind})
+    assert [item.get("parent") for item in rows] == [LONG, LONG, LONG, None, None, None]
+
+
+def test_a_sent_message_shows_as_a_row_of_its_own():
+    assert claude_runtime._tool_naming("SendMessage")["standalone"]
+    assert not claude_runtime._tool_naming("Bash")["standalone"]
+
+
 def test_the_end_of_the_turn_shows_what_was_held_and_closes_every_script():
     programs = claude_runtime._Programs()
     programs.written([_call(REPL_LONG), _fact(sessions.SCRIPT_ANSWER, call=REPL_LONG, eval=1)])

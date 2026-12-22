@@ -1,8 +1,9 @@
 import asyncio
 from typing import Awaitable, Callable, Optional
 
+from core.pinned_tools import ToolsError
 from mcps.definition import Definition, reply
-from services import databases, ssh_hosts, ssh_keys, vpns
+from services import databases, public_tunnels, ssh_hosts, ssh_keys, vpns
 from services.connections import hub
 from services.ssh import DEFAULT_PORT, INVALID, MISSING, NOT_ALLOWED, NOT_KEY, PASSPHRASE, SshError
 
@@ -22,13 +23,18 @@ ADD_VPN = "add_vpn"
 CONNECT_VPN = "connect_vpn"
 DISCONNECT_VPN = "disconnect_vpn"
 OPEN_TUNNEL = "open_tunnel"
+OPEN_PUBLIC_TUNNEL = "open_public_tunnel"
 CLOSE_TUNNEL = "close_tunnel"
 INSTALL_TOOLS = "install_tools"
-ACTIONS = [ADD_HOST, EDIT_HOST, REMOVE_HOST, CREATE_KEY, ADD_VPN, CONNECT_VPN, DISCONNECT_VPN, OPEN_TUNNEL, CLOSE_TUNNEL, INSTALL_TOOLS]
+ACTIONS = [
+    ADD_HOST, EDIT_HOST, REMOVE_HOST, CREATE_KEY, ADD_VPN, CONNECT_VPN, DISCONNECT_VPN,
+    OPEN_TUNNEL, OPEN_PUBLIC_TUNNEL, CLOSE_TUNNEL, INSTALL_TOOLS,
+]
+TOOLS = {tool.name: tool for tool in (vpns.TOOL, public_tunnels.TOOL)}
 
 DEFAULT_TIMEOUT = 60
 MAX_TIMEOUT = 600
-FAILURES = (SshError, vpns.VpnError)
+FAILURES = (SshError, vpns.VpnError, public_tunnels.TunnelError, ToolsError)
 
 HOST = {"type": "string", "description": f"The host's id or name, from {LIST}."}
 
@@ -63,7 +69,9 @@ CONNECTION_MANAGE = Definition(
     " answers its public half, to add to the host's ~/.ssh/authorized_keys; add_vpn saves a WireGuard VPN from its configuration; connect_vpn starts one and answers"
     " its SOCKS5 proxy, which reaches that network without changing the server's own (curl --proxy socks5h://…);"
     " disconnect_vpn stops it; open_tunnel opens a port on the server's loopback that reaches a port seen from a host;"
-    " close_tunnel closes one; install_tools downloads wireproxy, which the VPNs need.",
+    " open_public_tunnel opens a web port of the server to the internet and answers its https address, which anyone who"
+    " has it can visit, so only when the user asks for that; close_tunnel closes either one; install_tools downloads"
+    " wireproxy, which the VPNs need, or cloudflared, which the public tunnels need.",
     {
         "type": "object",
         "properties": {
@@ -83,9 +91,10 @@ CONNECTION_MANAGE = Definition(
                 " ~/.ssh/id_ed25519. A key with a passphrase is imported by the user from the Connections panel.",
             },
             "target_host": {"type": "string", "description": "open_tunnel: the machine to reach as the host sees it, localhost by default."},
-            "target_port": {"type": "integer", "description": "open_tunnel: the port to reach."},
+            "target_port": {"type": "integer", "description": "open_tunnel: the port to reach; open_public_tunnel: the server's port to open."},
             "local_port": {"type": "integer", "description": "open_tunnel: the port to open on the server, any free one when left out."},
             "tunnel": {"type": "string", "description": f"close_tunnel: the tunnel's id, from {LIST}."},
+            "tool": {"type": "string", "enum": list(TOOLS), "description": "install_tools: the one to download."},
         },
         "required": ["action"],
     },
@@ -99,8 +108,15 @@ def needs_key(name: str, args: dict) -> bool:
 def _failure(exc: Exception) -> str:
     if exc.reason == NOT_ALLOWED:
         return f"The user has not let Claude use {exc.detail}; they can allow it from its menu in the Connections panel."
-    if exc.reason == vpns.TOOL_MISSING:
-        return f"The server lacks wireproxy; {MANAGE} with {INSTALL_TOOLS} downloads it."
+    lacking = {vpns.TOOL_MISSING: vpns.WIREPROXY, public_tunnels.TOOL_MISSING: public_tunnels.CLOUDFLARED}.get(exc.reason)
+    if lacking:
+        return f"The server lacks {lacking}; {MANAGE} with {INSTALL_TOOLS} downloads it."
+    if exc.reason == public_tunnels.OWN_PORT:
+        return f"CConnect itself uses port {exc.detail}, which a public tunnel never opens."
+    if exc.reason == public_tunnels.NOT_LISTENING:
+        return f"Nothing listens on port {exc.detail} of the server; start what serves it first."
+    if exc.reason == public_tunnels.LIMITED:
+        return "Cloudflare gives this network no more addresses for now; try again in some minutes."
     if exc.reason == PASSPHRASE:
         return "That key has a passphrase; the user imports it from the Connections panel, where they type it."
     if exc.reason == NOT_KEY:
@@ -147,6 +163,11 @@ def _vpn_line(item: dict) -> str:
     return f"- {item['name']} (id {item['id']}): {state}{allowed}"
 
 
+def _public_line(item: dict) -> str:
+    address = item["url"] or f"no address yet ({item['detail'] or 'connecting'})"
+    return f"- {item['id']}: {address}, opens port {item['port']} of the server to the internet"
+
+
 def _list_text() -> str:
     hosts, keys, saved = ssh_hosts.listed(), ssh_keys.listed(), vpns.listed()
     key_names = {item["id"]: item["name"] for item in keys}
@@ -156,6 +177,7 @@ def _list_text() -> str:
     lines += ["SSH keys:", *([f"- {item['name']} (id {item['id']}): {item['public_key']}" for item in keys] or ["- none"])]
     lines += ["VPNs:", *([_vpn_line(item) for item in saved] or ["- none saved"])]
     tunnels = [
+        *(_public_line(item) for item in public_tunnels.listed()),
         *(f"- {item['id']}: 127.0.0.1:{item['local']} reaches {item['host']}:{item['port']} through {host_names.get(item['host_id'], item['host_id'])}"
           for item in ssh_hosts.forwards()),
         *(f"- 127.0.0.1:{item['local']} reaches {item['host']}:{item['port']} through {item['via']}, for the database connection {item['name']}"
@@ -269,12 +291,22 @@ def make_tools(context: dict) -> list:
             found = await asyncio.to_thread(_host, str(args.get("host") or ""))
             made = await ssh_hosts.forward(found["id"], str(args.get("target_host") or ""), int(args.get("target_port") or 0), int(args.get("local_port") or 0), ssh_hosts.CLAUDE)
             return f"Opened tunnel {made['id']}: 127.0.0.1:{made['local']} on the server reaches {made['host']}:{made['port']} from {found['name']}."
+        if action == OPEN_PUBLIC_TUNNEL:
+            made = await public_tunnels.open_tunnel(int(args.get("target_port") or 0), ssh_hosts.CLAUDE)
+            ready = await public_tunnels.ready_tunnel(made["id"])
+            if ready is None:
+                return "The tunnel was closed before it had an address."
+            return f"Opened a public tunnel:\n{_public_line(ready)}"
         if action == CLOSE_TUNNEL:
-            closed = await asyncio.to_thread(ssh_hosts.close_forward, str(args.get("tunnel") or ""))
+            tunnel = str(args.get("tunnel") or "")
+            closed = await public_tunnels.close_tunnel(tunnel) or await asyncio.to_thread(ssh_hosts.close_forward, tunnel)
             return "Closed the tunnel." if closed else f"No tunnel with that id; {LIST} shows the open ones."
         if action == INSTALL_TOOLS:
-            await hub.install_tools()
-            return "Installed wireproxy on the server."
+            tool = TOOLS.get(str(args.get("tool") or ""))
+            if tool is None:
+                return f"tool is one of {', '.join(TOOLS)}."
+            await hub.install(tool)
+            return f"Installed {tool.name} on the server."
         return f"action is one of {', '.join(ACTIONS)}."
 
     @CONNECTION_LIST

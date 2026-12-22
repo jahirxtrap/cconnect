@@ -211,8 +211,8 @@ open class MainActivity : TauriActivity() {
     deliverShare()
   }
 
-  protected fun reveal(session: String) {
-    queueCall(COMPANION_HOOK, JSONObject.quote(session))
+  protected fun reveal(chat: String) {
+    queueCall(COMPANION_HOOK, JSONObject.quote(chat))
     deliverShare()
   }
 

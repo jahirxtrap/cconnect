@@ -36,7 +36,7 @@ object Bubble {
 
   @Volatile private var shared: String? = null
 
-  private data class Notice(val title: String, val body: String, val time: Long, val session: String)
+  private data class Notice(val title: String, val body: String, val time: Long, val chat: String)
 
   private val notices = LinkedHashMap<Int, Notice>()
 
@@ -74,14 +74,14 @@ object Bubble {
 
   fun takeShared(): String? = shared.also { shared = null }
 
-  fun notice(context: Context, key: Int, title: String, body: String, session: String): Boolean {
+  fun notice(context: Context, key: Int, title: String, body: String, chat: String): Boolean {
     if (!available() || !shown(context)) return false
     if (open) return true
     synchronized(notices) {
       val known = notices[key]
       if (known?.title == title && known.body == body) return true
       notices.remove(key)
-      notices[key] = Notice(title, body, System.currentTimeMillis(), session)
+      notices[key] = Notice(title, body, System.currentTimeMillis(), chat)
     }
     post(context, alert = true)
     return true
@@ -89,9 +89,9 @@ object Bubble {
 
   fun expanded(context: Context): String? {
     open = true
-    val session = synchronized(notices) { notices.values.lastOrNull { it.session.isNotEmpty() }?.session }
+    val chat = synchronized(notices) { notices.values.lastOrNull { it.chat.isNotEmpty() }?.chat }
     if (forget() && available() && shown(context)) post(context, alert = false)
-    return session
+    return chat
   }
 
   fun collapsed() {

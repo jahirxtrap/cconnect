@@ -135,6 +135,14 @@ terminal.
 - **Tunnels**: the ports open on the server for a database connection or by Claude,
   and, in the apps, the server's ports you opened on this device with **Open server
   port**, so a dev server running on the server opens in your own browser.
+- **Open tunnel to the internet**, in the same **+** menu, gives a web port of the
+  server an `https` address anyone who has it can visit, with nothing to sign up for,
+  through cloudflared, which the server downloads the first time. The tunnel comes
+  back by itself when the connection drops and closes when you stop it or the server
+  does; each one you open gets a new address. It reaches a dev server as `localhost`,
+  so Vite and the like accept it. Server-sent events arrive all at once instead of one
+  by one, a limit of Cloudflare's free tunnels. The ports CConnect uses itself are
+  refused: reaching it from outside is what [[Run modes]] are for.
 
 With the key, Claude lists them (`connection_list`), runs commands on a host
 (`ssh_run`) and adds hosts, keys, VPNs and tunnels (`connection_manage`).

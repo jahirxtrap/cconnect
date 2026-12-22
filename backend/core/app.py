@@ -61,9 +61,10 @@ async def lifespan(app: FastAPI):
     project_watch.hub.stop()
     system_watch.hub.stop()
     network.watchdog.stop()
-    from services import databases, device_screen, devices, live_sessions
+    from services import databases, device_screen, devices, live_sessions, public_tunnels
     await live_sessions.close_processes()
     await provider_bridge.close()
+    await public_tunnels.close_all()
     await device_screen.close_all()
     devices.hub.close()
     await asyncio.to_thread(databases.close_all)

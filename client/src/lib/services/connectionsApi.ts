@@ -3,6 +3,7 @@ import {
   toConnectionsState,
   type ConnectionFailure,
   type ConnectionsState,
+  type TunnelKind,
 } from "$lib/data/connectionModels";
 import { judgeKey } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
@@ -45,6 +46,12 @@ const outcome = <T>(result: HttpResult<Wire>, parse: (data: Wire) => T): Connect
 
 const segment = (id: string) => encodeURIComponent(id);
 
+const TUNNEL_ROUTES: Record<TunnelKind, string> = {
+  public: "/connections/public-tunnels",
+  ssh: "/connections/tunnels",
+  database: "/connections/database-tunnels",
+};
+
 export const createConnectionsApi = (profile: () => Profile) => {
   const keyed = (key: string) => createHttp(profile, () => securityKeys.headers(key));
   const changed = async (key: string, method: string, path: string, body?: unknown): Promise<ConnectionOutcome<ConnectionsState>> =>
@@ -61,6 +68,8 @@ export const createConnectionsApi = (profile: () => Profile) => {
     },
 
     installTools: (key: string) => changed(key, "POST", "/connections/tools/install"),
+
+    installTunnelTools: (key: string) => changed(key, "POST", "/connections/tunnel-tools/install"),
 
     async vpnConfig(path: string, key: string): Promise<ConnectionOutcome<string>> {
       return outcome(await keyed(key).call<Wire>("GET", "/connections/vpn-config", { path }), (data) =>
@@ -110,9 +119,9 @@ export const createConnectionsApi = (profile: () => Profile) => {
       return outcome(await keyed(key).call<Wire>("POST", `${host(id)}/terminal`, undefined, { cols, rows }), (data) => data as unknown as TerminalInfo);
     },
 
-    closeTunnel: (id: string, key: string) => changed(key, "DELETE", `/connections/tunnels/${segment(id)}`),
+    openPublicTunnel: (port: number, key: string) => changed(key, "POST", "/connections/public-tunnels", { port }),
 
-    closeDatabaseTunnel: (id: string, key: string) => changed(key, "DELETE", `/connections/database-tunnels/${segment(id)}`),
+    closeTunnel: (kind: TunnelKind, id: string, key: string) => changed(key, "DELETE", `${TUNNEL_ROUTES[kind]}/${segment(id)}`),
   };
 };
 

@@ -4,6 +4,7 @@
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import FileKey from "@lucide/svelte/icons/file-key";
+  import Globe from "@lucide/svelte/icons/globe";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import Network from "@lucide/svelte/icons/network";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -21,6 +22,7 @@
   import { navigation } from "$lib/app/navigation.svelte";
   import {
     connectionFailureText,
+    toolMissing,
     TUNNEL_BY_CLAUDE,
     type ConnectionsState,
     type ServerSshHost,
@@ -29,7 +31,7 @@
     type TailnetMachine,
     type Tunnel,
   } from "$lib/data/connectionModels";
-  import { formatList, formatSize, joined } from "$lib/data/format";
+  import { formatList, joined } from "$lib/data/format";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -63,11 +65,14 @@
   import KeyCreateDialog from "./KeyCreateDialog.svelte";
   import KeyImportDialog from "./KeyImportDialog.svelte";
   import PortDialog from "./PortDialog.svelte";
+  import PublicTunnelDialog from "./PublicTunnelDialog.svelte";
+  import ToolRow from "./ToolRow.svelte";
   import VpnDialog from "./VpnDialog.svelte";
 
   const LIST_FRAME = "flex-1 rounded-panel";
   const ADD_MENU = "add";
   const SSH_PREFIX = "ssh-";
+  const SECURE_PREFIX = "https://";
 
   const own = pinnedProfile();
   const profile = $derived(own());
@@ -86,6 +91,7 @@
   let creatingKey = $state(false);
   let importingKey = $state(false);
   let openingPort = $state(false);
+  let openingTunnel = $state(false);
   let deletingVpn = $state<ServerVpn | null>(null);
   let deletingKey = $state<ServerSshKey | null>(null);
   let addingEnvironment = $state<EnvironmentProfile | null>(null);
@@ -97,7 +103,7 @@
   const devicePorts = $derived(serverPorts.of(profile));
   const machines = $derived(snapshot?.tailnet ?? null);
   const tailnetShown = $derived(!!machines?.length);
-  const toolsMissing = $derived(!!snapshot && snapshot.tools.supported && !snapshot.tools.installed);
+  const toolsMissing = $derived(toolMissing(snapshot?.tools));
   const vpnShown = $derived(!!snapshot && (toolsMissing || snapshot.vpns.length > 0 || snapshot.systemVpns.length > 0));
   const hosts = $derived(snapshot?.hosts ?? []);
   const keys = $derived(snapshot?.keys ?? []);
@@ -199,11 +205,19 @@
       tunnel.kind === "database" ? tunnel.name : tunnel.openedBy === TUNNEL_BY_CLAUDE && t("TUNNEL_BY_CLAUDE"),
     );
 
+  const publicSubtitle = (tunnel: Tunnel) =>
+    joined(
+      t("SERVER_CLIENT_NETWORK_INTERNET"),
+      tunnel.url?.replace(SECURE_PREFIX, "") ?? t("CONNECTING"),
+      tunnel.openedBy === TUNNEL_BY_CLAUDE && t("TUNNEL_BY_CLAUDE"),
+    );
+
   const portSubtitle = (port: DevicePort) =>
     joined(t("BROWSER_SIDE_DEVICE"), port.local !== port.server && t("PORT_NUMBER", port.local));
 
-  const closeTunnel = (tunnel: Tunnel) =>
-    run((key) => (tunnel.kind === "ssh" ? api.closeTunnel(tunnel.id, key) : api.closeDatabaseTunnel(tunnel.id, key)));
+  const serverPort = (port: number) => `${profile?.name ?? ""}:${port}`;
+
+  const closeTunnel = (tunnel: Tunnel) => run((key) => api.closeTunnel(tunnel.kind, tunnel.id, key));
 
   const closePort = async (port: DevicePort) => {
     failed = null;
@@ -239,6 +253,9 @@
       <MenuItem icon={FileKey} text={t("IMPORT_SSH_KEY")} onclick={() => ((menuId = null), (importingKey = true))} />
       {#if isTauri}
         <MenuItem icon={ArrowLeftRight} text={t("OPEN_SERVER_PORT")} onclick={() => ((menuId = null), (openingPort = true))} />
+      {/if}
+      {#if snapshot.tunnelTools.supported}
+        <MenuItem icon={Globe} text={t("OPEN_PUBLIC_TUNNEL")} onclick={() => ((menuId = null), (openingTunnel = true))} />
       {/if}
     </PopupMenu>
   {/if}
@@ -285,19 +302,7 @@
 {#snippet vpnSection()}
   <SectionHeader label={t("VPN")} divider={tailnetShown} />
   {#if toolsMissing && snapshot}
-    <ListRow
-      icon={Shield}
-      iconClass="text-on-surface-variant"
-      title={t("VPN_TOOLS_MISSING")}
-      subtitle={t("VPN_TOOLS_DETAIL", formatSize(snapshot.tools.download))}
-      subtitleLines={2}
-    >
-      {#snippet trailing()}
-        <span class="ml-3 flex shrink-0 items-center">
-          <ActionButton small text={t("INSTALL")} enabled={!snapshot.tools.installing} onclick={() => void run((key) => api.installTools(key))} />
-        </span>
-      {/snippet}
-    </ListRow>
+    <ToolRow icon={Shield} title={t("VPN_TOOLS_MISSING")} tool={snapshot.tools} onInstall={() => void run((key) => api.installTools(key))} />
   {/if}
   {#each snapshot?.vpns ?? [] as vpn (vpn.id)}
     <ListRow title={vpn.name} subtitle={vpnSubtitle(vpn)} dim={!vpn.connected}>
@@ -378,24 +383,42 @@
   </TooltipIconButton>
 {/snippet}
 
+{#snippet openLink(url: string)}
+  <TooltipIconButton label={t("OPEN")} onclick={() => openExternal(url)}>
+    <ExternalLink />
+  </TooltipIconButton>
+{/snippet}
+
 {#snippet tunnelSection()}
   <SectionHeader label={t("TUNNELS")} divider={tailnetShown || vpnShown || hosts.length > 0 || keys.length > 0} />
   {#each devicePorts as port (port.local)}
-    <ListRow icon={ArrowLeftRight} iconClass="text-on-surface-variant" title={`${profile?.name ?? ""}:${port.server}`} subtitle={portSubtitle(port)}>
+    <ListRow icon={ArrowLeftRight} iconClass="text-on-surface-variant" title={serverPort(port.server)} subtitle={portSubtitle(port)}>
       {#snippet trailing()}
-        <TooltipIconButton label={t("OPEN")} onclick={() => openExternal(`http://localhost:${port.local}`)}>
-          <ExternalLink />
-        </TooltipIconButton>
+        {@render openLink(`http://localhost:${port.local}`)}
         {@render stop(() => void closePort(port))}
       {/snippet}
     </ListRow>
   {/each}
   {#each snapshot?.tunnels ?? [] as tunnel (`${tunnel.kind}:${tunnel.id}`)}
-    <ListRow icon={ArrowLeftRight} iconClass="text-on-surface-variant" title={`${tunnel.host}:${tunnel.port}`} subtitle={tunnelSubtitle(tunnel)}>
-      {#snippet trailing()}
-        {@render stop(() => void closeTunnel(tunnel))}
-      {/snippet}
-    </ListRow>
+    {#if tunnel.kind === "public"}
+      <ListRow icon={Globe} iconClass="text-on-surface-variant" title={serverPort(tunnel.port)} subtitle={publicSubtitle(tunnel)} dim={!tunnel.url}>
+        {#snippet trailing()}
+          {#if tunnel.url}
+            <CopyButton copy={tunnel.url} />
+            {@render openLink(tunnel.url)}
+          {:else if tunnel.detail}
+            <AlertTip label={t("TOOL_FAILED")} text={tunnel.detail} />
+          {/if}
+          {@render stop(() => void closeTunnel(tunnel))}
+        {/snippet}
+      </ListRow>
+    {:else}
+      <ListRow icon={ArrowLeftRight} iconClass="text-on-surface-variant" title={`${tunnel.host}:${tunnel.port}`} subtitle={tunnelSubtitle(tunnel)}>
+        {#snippet trailing()}
+          {@render stop(() => void closeTunnel(tunnel))}
+        {/snippet}
+      </ListRow>
+    {/if}
   {/each}
 {/snippet}
 
@@ -476,6 +499,10 @@
 
 {#if openingPort}
   <PortDialog onDismiss={() => (openingPort = false)} />
+{/if}
+
+{#if snapshot && openingTunnel}
+  <PublicTunnelDialog tool={snapshot.tunnelTools} {gate} onDismiss={() => (openingTunnel = false)} />
 {/if}
 
 {#if deletingVpn}

@@ -7,9 +7,14 @@ const COLUMN_SHIFT = Symbol("column-shift");
 type CollapseInPlace = (block: HTMLElement, collapse: () => void) => Promise<void>;
 type ColumnShift = () => number;
 
-export const provideStickyHeads = (fills: string[] | null) => setContext(STICKY_HEADS, fills);
+export interface StickyHeads {
+  fills: string[];
+  level: number;
+}
 
-export const stickyHeads = (): string[] | null => getContext<string[] | null | undefined>(STICKY_HEADS) ?? null;
+export const provideStickyHeads = (heads: StickyHeads | null) => setContext(STICKY_HEADS, heads);
+
+export const stickyHeads = (): StickyHeads | null => getContext<StickyHeads | null | undefined>(STICKY_HEADS) ?? null;
 
 export const provideCollapseInPlace = (collapse: CollapseInPlace) => setContext(COLLAPSE_IN_PLACE, collapse);
 

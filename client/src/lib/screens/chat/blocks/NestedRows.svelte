@@ -1,21 +1,31 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { ChatMessage, Role } from "$lib/data/chatModels";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { Running } from "../activityLook";
   import { rowRunning } from "../toolRuns";
+  import { provideCardFrame } from "./cards";
   import { liveCalls } from "./liveCalls";
   import MessageItem from "./MessageItem.svelte";
   import { rowExpansion } from "./rowExpansion";
+  import { provideStickyHeads, stickyHeads } from "./stickyHeads";
 
   interface Props {
     rows: ChatMessage[];
     active: Running;
+    attached?: boolean;
     labelMode?: ((role: Role) => boolean) | null;
     onSharedLink?: (url: string, filename: string) => void;
     onSharedMenu?: SharedMenuHandler | null;
   }
 
-  const { rows, active, labelMode = null, onSharedLink, onSharedMenu = null }: Props = $props();
+  const { rows, active, attached = false, labelMode = null, onSharedLink, onSharedMenu = null }: Props = $props();
+
+  if (untrack(() => attached)) {
+    const heads = stickyHeads();
+    provideCardFrame("attached");
+    provideStickyHeads(heads && { ...heads, level: heads.level - 1 });
+  }
 
   const expansion = rowExpansion();
   const live = liveCalls();

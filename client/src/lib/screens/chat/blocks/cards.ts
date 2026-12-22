@@ -2,6 +2,8 @@ import { getContext, setContext } from "svelte";
 
 const CARD_FRAME = Symbol("card-frame");
 
-export const insideCard = (): boolean => getContext<boolean | undefined>(CARD_FRAME) ?? false;
+type CardFrame = "card" | "attached";
 
-export const provideCardFrame = () => setContext(CARD_FRAME, true);
+export const cardFrame = (): CardFrame | null => getContext<CardFrame | undefined>(CARD_FRAME) ?? null;
+
+export const provideCardFrame = (frame: CardFrame) => setContext(CARD_FRAME, frame);

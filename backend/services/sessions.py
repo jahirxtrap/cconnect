@@ -68,6 +68,11 @@ _normalizing: dict[tuple, tuple[tuple, Future]] = {}
 _CONVERSATIONS_KEPT = 2
 _REPLY_RE = re.compile(r'<reply-to id="([\w-]+)"(?:/>|>[\s\S]*?</reply-to>)\s*')
 REPLY_EXCERPT = 300
+_MESSAGE_BLOCK = 1 << 24
+_LINE_BLOCK = 1 << 16
+_QUOTED_KEPT = 512
+_quoted: "OrderedDict[tuple[str, str], tuple[Optional[dict], int]]" = OrderedDict()
+_quoted_lock = threading.Lock()
 _conversations: "OrderedDict[str, tuple[int, list[dict], list[dict]]]" = OrderedDict()
 _BOUNDARY_SCANS_KEPT = 4
 _boundary_scans: "OrderedDict[str, tuple[int, list[tuple[int, dict]]]]" = OrderedDict()
@@ -251,11 +256,11 @@ def _closed_span(path: Path, until: str) -> Optional[tuple[int, int]]:
     return (marks[at - 1][0] if at else 0), marks[at][0]
 
 
-def _last_index(fh: IO[bytes], end: int, needle: bytes, block: int) -> Optional[int]:
-    """Where the last `needle` before `end` starts, read backwards."""
+def _last_index(fh: IO[bytes], end: int, needle: bytes, block: int, start: int = 0) -> Optional[int]:
+    """Where the last `needle` between `start` and `end` starts, read backwards."""
     pos, tail = end, b""
-    while pos > 0:
-        step = min(block, pos)
+    while pos > start:
+        step = min(block, pos - start)
         pos -= step
         fh.seek(pos)
         chunk = fh.read(step) + tail
@@ -1342,27 +1347,46 @@ def reply_target(text: str) -> Optional[str]:
     return found.group(1) if found else None
 
 
-def _excerpt_of(rows: list[dict], uuid: str) -> Optional[dict]:
-    return next(
-        ({"role": row["role"], "text": row["text"][:REPLY_EXCERPT], "ts": row["ts"]} for row in rows if row.get("uuid") == uuid),
-        None,
-    )
+def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> Optional[dict]:
+    """The transcript entry of one message, looked for from `end` back to `start`."""
+    needle, at = uuid.encode(), end
+    while (found := _last_index(fh, at, needle, _MESSAGE_BLOCK, start)) is not None:
+        at = _line_start(fh, found, _LINE_BLOCK)
+        fh.seek(at)
+        entry = _parse(fh.readline().strip())
+        if isinstance(entry, dict) and entry.get("uuid") == uuid:
+            return entry
+    return None
+
+
+def _excerpt_in(file: Path, uuid: str) -> Optional[dict]:
+    """What a reply quotes; found once, or once missing, only what the file gains is read again."""
+    key = (str(file), uuid)
+    with _quoted_lock:
+        excerpt, read = _quoted.pop(key, (None, 0))
+        if excerpt is None:
+            with file.open("rb") as fh:
+                size = fh.seek(0, 2)
+                entry = _find_message(fh, uuid, read if read <= size else 0, size)
+                read = _line_start(fh, size, _LINE_BLOCK)
+            row = _conversation_row(_as_typed(entry) if _typed_command(entry) is not None else entry) if entry else None
+            excerpt = {"role": row["role"], "text": row["text"][:REPLY_EXCERPT], "ts": row["ts"]} if row else None
+        _quoted[key] = (excerpt, read)
+        while len(_quoted) > _QUOTED_KEPT:
+            _quoted.popitem(last=False)
+        return excerpt
 
 
 def reply_excerpt(cwd: str, session_id: str, text: str) -> Optional[dict]:
     target = reply_target(text)
-    return _excerpt_of(conversation(cwd, session_id), target) if target else None
+    file = _transcript(cwd, session_id) if target else None
+    return _excerpt_in(file, target) if target and file else None
 
 
-def _with_replies(items: list[dict], file: Path, session_id: str) -> list[dict]:
-    replies = [
-        item for item in items
-        if item.get("type") == "text" and item.get("role") == "user" and reply_target(item.get("text") or "")
-    ]
-    if replies:
-        rows = _conversation_rows(file, session_id)
-        for item in replies:
-            item["reply"] = _excerpt_of(rows, reply_target(item["text"]))
+def _with_replies(items: list[dict], file: Path) -> list[dict]:
+    for item in items:
+        if item.get("type") == "text" and item.get("role") == "user" and (target := reply_target(item.get("text") or "")):
+            item["reply"] = _excerpt_in(file, target)
     return items
 
 
@@ -1756,7 +1780,7 @@ class _StampedList(list):
         if isinstance(item, dict):
             if self.cur_ts is not None:
                 item.setdefault("ts", self.cur_ts)
-            if self.cur_parent is not None:
+            if self.cur_parent is not None and visibility.is_call(item):
                 item.setdefault("parent", self.cur_parent)
         super().append(item)
 
@@ -2240,7 +2264,7 @@ def session_segment(
     try:
         span = closed or (_last_compact_offset(file), None)
         items, calls, earlier = _normalize(file, project_key, session_id, prefs, span, rewind.get_pending(session_id))
-        _with_replies(items, file, session_id)
+        _with_replies(items, file)
     except BaseException as error:
         _done_normalizing(key, mine)
         mine.set_exception(error)
@@ -2597,7 +2621,7 @@ def _normalize(
                     aid = agent_files.get(bid or "")
                     sub_file = _subagent_file(file.parent / session_id, aid) if aid else None
                     if vis["tool_use"] != "off":
-                        block_event = {**_agent_event(bid, inp), **tool_errors.get(bid or "", {}), "parent": None}
+                        block_event = {**_agent_event(bid, inp), **tool_errors.get(bid or "", {})}
                         done = notified.get(bid or "") or agent_results.get(bid or "")
                         if done is not None:
                             block_event["agent_result"] = _agent_result(done, vis)

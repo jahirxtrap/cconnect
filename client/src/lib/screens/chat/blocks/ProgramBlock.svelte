@@ -5,7 +5,7 @@
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
-  import { callSummary, currentStep, rowRunning } from "../toolRuns";
+  import { callSummary, currentStep, rowRunning, standsAlone } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
   import { liveCalls } from "./liveCalls";
   import NestedRows from "./NestedRows.svelte";
@@ -47,7 +47,12 @@
   const rows = $derived(
     !nested && !described && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children,
   );
+  const beside = $derived(rows.filter(standsAlone));
 </script>
+
+{#snippet attached()}
+  <NestedRows rows={beside} active={working} attached {onSharedLink} {onSharedMenu} />
+{/snippet}
 
 <Collapsible
   label={step ? message.text : (message.toolName ?? t("TOOLS"))}
@@ -55,11 +60,12 @@
   preview={step ? "" : (running && !open && (message.text || currentStep(live))) || callSummary(message.children, timings())}
   previewOpen
   stat={running ? null : slowDuration(message.durationMs)}
-  labelOnly={!message.children.length}
+  labelOnly={beside.length === rows.length}
   tone={step ? "quiet" : "process"}
   {running}
   {expanded}
   {onToggle}
+  attached={beside.length ? attached : undefined}
 >
   <NestedRows {rows} active={working} {onSharedLink} {onSharedMenu} />
 </Collapsible>

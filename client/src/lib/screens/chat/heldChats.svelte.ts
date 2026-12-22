@@ -8,14 +8,14 @@ export interface HeldChat {
 export const holdChat = (
   held: Map<string, HeldChat>,
   id: string,
-  context: ChatContext,
+  context: Omit<ChatContext, "tabId">,
   watch: (chat: ChatState) => void,
 ): ChatState => {
   const existing = held.get(id);
   if (existing) return existing.chat;
   let created!: ChatState;
   const stop = $effect.root(() => {
-    created = new ChatState(context);
+    created = new ChatState({ ...context, tabId: id });
     watch(created);
   });
   held.set(id, { chat: created, stop });

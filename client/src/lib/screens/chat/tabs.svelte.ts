@@ -6,6 +6,7 @@ import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from
 import { restoredTabs } from "$lib/data/restoredTabs";
 import { backend, type EnvironmentProfile } from "$lib/services/backend.svelte";
 import { holdChat, releaseChat, releaseMissing, type HeldChat } from "./heldChats.svelte";
+import { SharedTabs } from "./sharedTabs.svelte";
 import type { ChatLink, ChatOverrides, ChatPlace, ChatState } from "./state.svelte";
 
 export type PaneRole = "center" | "right";
@@ -33,14 +34,6 @@ interface StoredTab {
   lproj?: string;
   trash?: ChatLink;
 }
-
-const storedTabs = (raw: string): StoredTab[] => {
-  try {
-    return (JSON.parse(raw || "{}") as { tabs?: StoredTab[] }).tabs ?? [];
-  } catch {
-    return [];
-  }
-};
 
 const storedOf = (tab: Tab): StoredTab => ({
   id: tab.id,
@@ -118,14 +111,15 @@ class Tabs {
   #movedAway = false;
   #adopting = false;
   #place = 0;
-  #written = settings.tabsState;
   #states = new Map<string, HeldChat>();
-  #parsed = new Map<string, { text: string; tab: Tab }>();
-  #pending = $state.raw<Tab[] | null>(null);
 
-  readonly #stored = $derived.by(() => {
-    const raw = settings.tabsState;
-    return untrack(() => this.#parse(raw));
+  readonly #shared = new SharedTabs<Tab, StoredTab>({
+    read: () => settings.tabsState,
+    write: (raw) => (settings.tabsState = raw),
+    prefix: "tab",
+    open: (stored, id) => this.#opened(stored, id),
+    keep: storedOf,
+    blank: () => [{ ...this.#default(null), id: "tab0" }],
   });
   readonly center = $derived(this.list.filter((tab) => tab.pane === "center"));
   readonly right = $derived(this.list.filter((tab) => tab.pane === "right"));
@@ -137,11 +131,11 @@ class Tabs {
   readonly state = $derived(this.stateFor(this.active));
 
   get list(): Tab[] {
-    return this.#pending ?? this.#stored;
+    return this.#shared.list;
   }
 
   set list(tabs: Tab[]) {
-    this.#pending = tabs;
+    this.#shared.list = tabs;
   }
 
   get activeId(): string {
@@ -181,7 +175,7 @@ class Tabs {
     }
 
     this.activeId = activeId;
-    this.#save();
+    this.#shared.save();
   }
 
   start() {
@@ -243,12 +237,7 @@ class Tabs {
 
     $effect(() => onSessionForgotten((sessionId) => this.#forget(sessionId)));
 
-    $effect(() => {
-      const raw = settings.tabsState;
-      if (raw === this.#written) return;
-      this.#written = raw;
-      untrack(() => this.#followStore());
-    });
+    this.#shared.follow(() => this.#followStore());
   }
 
   #followStore() {
@@ -313,7 +302,6 @@ class Tabs {
       tab.id,
       tab,
       (chat) => {
-        chat.tabId = tab.id;
         chat.onOverrides = (patch) => this.setOverrides(tab.id, patch);
         $effect(() => {
           const { place, viewOnly: view } = chat;
@@ -415,34 +403,21 @@ class Tabs {
     return this.#blank(backend.active?.id ?? null, backend.active?.directory ?? "", "center", source);
   }
 
-  #parse(raw: string): Tab[] {
-    const parsed = new Map<string, { text: string; tab: Tab }>();
-    const tabs = storedTabs(raw).map((item, index): Tab => {
-      const id = item.id ?? `tab${index}`;
-      const text = JSON.stringify(item);
-      const known = this.#parsed.get(id);
-      const tab =
-        known?.text === text
-          ? known.tab
-          : {
-              id,
-              pane: (item.side ? "right" : "center") as PaneRole,
-              environmentId: item.env ?? null,
-              cwd: item.cwd ?? "",
-              sessionId: item.sid ?? null,
-              projectKey: item.proj ?? null,
-              title: item.title ?? null,
-              color: item.color ?? null,
-              overrides: { ...this.#environmentOverrides(item.env ?? null), ...(item.over ?? {}) },
-              panelProject: item.pproj ?? null,
-              listProject: item.lproj ?? null,
-              trashed: item.trash ?? null,
-            };
-      parsed.set(id, { text, tab });
-      return tab;
-    });
-    this.#parsed = parsed;
-    return tabs.length ? tabs : [{ ...this.#default(null), id: "tab0" }];
+  #opened(stored: StoredTab, id: string): Tab {
+    return {
+      id,
+      pane: stored.side ? "right" : "center",
+      environmentId: stored.env ?? null,
+      cwd: stored.cwd ?? "",
+      sessionId: stored.sid ?? null,
+      projectKey: stored.proj ?? null,
+      title: stored.title ?? null,
+      color: stored.color ?? null,
+      overrides: { ...this.#environmentOverrides(stored.env ?? null), ...(stored.over ?? {}) },
+      panelProject: stored.pproj ?? null,
+      listProject: stored.lproj ?? null,
+      trashed: stored.trash ?? null,
+    };
   }
 
   #add(tab: Tab): Tab {
@@ -570,15 +545,7 @@ class Tabs {
 
   #persist() {
     this.syncUrl();
-    this.#save();
-  }
-
-  #save() {
-    if (!this.#pending) return;
-    const raw = JSON.stringify({ tabs: this.#pending.map(storedOf) });
-    if (settings.tabsState === this.#written) this.#written = raw;
-    settings.tabsState = raw;
-    this.#pending = null;
+    this.#shared.save();
   }
 
   syncUrl() {

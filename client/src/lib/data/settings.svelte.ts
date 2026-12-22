@@ -1,4 +1,4 @@
-import { store, windowStore } from "$lib/platform/storage";
+import { companionStore, store, windowStore } from "$lib/platform/storage";
 import { CLIENT_DEFAULTS, CLIENT_SETTINGS, LEGACY_KEYS, PER_WINDOW_KEYS } from "./settingsRegistry";
 
 export type ChatOpenMode = "interface" | "terminal";
@@ -510,11 +510,44 @@ class Settings {
     this.#write("right_pane", value);
   }
 
+  get mainRightPane() {
+    return store.get("right_pane", "");
+  }
+
+  get companionFront() {
+    return {
+      rightPane: companionStore.get("right_pane", ""),
+      tab: companionStore.get("tabs_active", ""),
+      agentTab: companionStore.get<{ center?: string }>("agent_active", {}).center ?? "",
+    };
+  }
+
   get agentPane() {
     return this.#read<string>("agent_pane");
   }
   set agentPane(value: string) {
     this.#write("agent_pane", value);
+  }
+
+  get agentActive() {
+    return this.#read<{ center?: string; right?: string }>("agent_active");
+  }
+  set agentActive(value: { center?: string; right?: string }) {
+    this.#write("agent_active", value);
+  }
+
+  get agentLast() {
+    return this.#read<string>("agent_last");
+  }
+  set agentLast(value: string) {
+    this.#write("agent_last", value);
+  }
+
+  get agentFolders() {
+    return this.#read<Record<string, string>>("agent_folders");
+  }
+  set agentFolders(value: Record<string, string>) {
+    this.#write("agent_folders", value);
   }
 
   get sharedSortField() {

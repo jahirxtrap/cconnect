@@ -3,7 +3,7 @@
   import { gridHeight } from "$lib/ui/gridHeight";
   import type { IconSource } from "$lib/ui/icons";
   import { windowBackdrop } from "../backdrop.svelte";
-  import { insideCard, provideCardFrame } from "./cards";
+  import { cardFrame, provideCardFrame } from "./cards";
   import CollapsibleHead from "./CollapsibleHead.svelte";
   import HeadVeil from "./HeadVeil.svelte";
   import type { Running } from "../activityLook";
@@ -27,6 +27,7 @@
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
     onOpen?: (() => void) | null;
+    attached?: Snippet;
     children?: Snippet;
   }
 
@@ -47,27 +48,32 @@
     expanded = null,
     onToggle = null,
     onOpen = null,
+    attached,
     children,
   }: Props = $props();
 
   const STICKY_Z = 20;
 
-  const nested = insideCard();
-  provideCardFrame();
+  const frame = cardFrame();
+  const nested = frame !== null;
+  const joins = frame === "attached";
+  provideCardFrame("card");
 
   const fill = nested ? "bg-surface-nested" : "bg-card";
+  const innerClass = `[--page-inset:0px] ${nested ? "[--color-surface-nested:var(--c-surface-variant)]" : ""}`;
   const above = stickyHeads();
-  const fills = above ? [...above, fill] : null;
-  const level = above ? above.length : null;
-  provideStickyHeads(fills);
+  const fills = above && [...above.fills, fill];
+  const level = above && above.level;
+  provideStickyHeads(fills && level !== null ? { fills, level: level + 1 } : null);
 
   const headStyle = level === null ? undefined : `top: calc(var(--chat-head) * ${level}); z-index: ${STICKY_Z - level}`;
 
   let localExpanded = $state(false);
 
   const isExpanded = $derived(expanded ?? localExpanded);
-  const backed = $derived(level !== null && isExpanded && (level > 0 || windowBackdrop.shown));
-  const headClass = level === null ? "" : `sticky ${fill}`;
+  const pins = $derived(level !== null && !(attached && (!isExpanded || labelOnly)));
+  const backed = $derived(pins && isExpanded && (!!level || windowBackdrop.shown));
+  const headClass = $derived(pins ? `sticky ${fill}` : "");
 
   const summary = $derived(isExpanded && label && !previewOpen ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 
@@ -86,10 +92,10 @@
   };
 </script>
 
-<div bind:this={block} data-block class="mx-(--page-inset) overflow-clip rounded-panel {fill}">
+<div bind:this={block} data-block class="mx-(--page-inset) overflow-clip {joins ? '' : 'rounded-panel'} {fill}">
   <div use:gridHeight data-block-head class={headClass} style={headStyle}>
     {#if backed && fills}
-      <HeadVeil {fills} />
+      <HeadVeil {fills} rounded={!joins} />
     {/if}
     <CollapsibleHead
       {label}
@@ -105,19 +111,19 @@
       {tone}
       expanded={isExpanded}
       expandable={!onOpen}
-      rounded={backed}
+      rounded={backed && !joins}
       onclick={toggle}
     />
   </div>
   {#if isExpanded && children && !labelOnly}
     <div use:gridHeight data-block-body>
-      <div
-        class="{bodyClass} px-2.5 pb-2.5 [--page-inset:0px] {nested
-          ? '[--color-surface-nested:var(--c-surface-variant)]'
-          : ''}"
-      >
+      <div class="{bodyClass} px-2.5 pb-2.5 {innerClass}">
         {@render children()}
       </div>
+    </div>
+  {:else if attached}
+    <div class={innerClass}>
+      {@render attached()}
     </div>
   {/if}
 </div>

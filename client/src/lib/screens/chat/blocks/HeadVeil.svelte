@@ -5,9 +5,10 @@
 
   interface Props {
     fills: string[];
+    rounded?: boolean;
   }
 
-  const { fills }: Props = $props();
+  const { fills, rounded = true }: Props = $props();
 
   type Box = { left: number; top: number; width: number; height: number };
   type Span = { left: number; width: number };
@@ -100,7 +101,7 @@
       {/if}
       {#each spans as span, index (index)}
         <div
-          class="absolute inset-y-0 {fills[index]} {index === spans.length - 1 ? 'rounded-t-panel' : ''}"
+          class="absolute inset-y-0 {fills[index]} {rounded && index === spans.length - 1 ? 'rounded-t-panel' : ''}"
           style="left: {span.left}px; width: {span.width}px"
         ></div>
       {/each}

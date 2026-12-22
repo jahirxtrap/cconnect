@@ -8,16 +8,17 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from core.access import key_matches
+from core.pinned_tools import ToolsError
 from core.ports import LOOPBACK
 from core.responses import api_response
 from core.ws import keyed_opening, send_event
-from services import databases, ssh_hosts, ssh_keys, vpns
+from services import databases, public_tunnels, ssh_hosts, ssh_keys, vpns
 from services.connections import hub
 from services.ssh import MISSING, SshError
 
 router = APIRouter(tags=["Connections"])
 
-FAILURES = (SshError, vpns.VpnError)
+FAILURES = (SshError, vpns.VpnError, public_tunnels.TunnelError, ToolsError)
 MAX_PORT = 65535
 _RELAY_CHUNK = 65536
 
@@ -64,6 +65,10 @@ class TunnelRequest(BaseModel):
     local: int = Field(default=0, ge=0, le=MAX_PORT)
 
 
+class PublicTunnelRequest(BaseModel):
+    port: int = Field(ge=1, le=MAX_PORT)
+
+
 def _failed(exc: Exception) -> Response:
     return api_response(status=404 if exc.reason == MISSING else 422, data={"reason": exc.reason, "detail": exc.detail})
 
@@ -94,7 +99,12 @@ async def connections_state(x_security_key: str = Header("")):
 
 @router.post("/connections/tools/install")
 async def install_tools(x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _after(hub.install_tools()))
+    return await _keyed(x_security_key, lambda: _after(hub.install(vpns.TOOL)))
+
+
+@router.post("/connections/tunnel-tools/install")
+async def install_tunnel_tools(x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _after(hub.install(public_tunnels.TOOL)))
 
 
 @router.get("/connections/vpn-config")
@@ -173,6 +183,16 @@ async def open_tunnel(body: TunnelRequest, x_security_key: str = Header("")):
 @router.delete("/connections/tunnels/{tunnel_id}")
 async def close_tunnel(tunnel_id: str, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _changed(lambda: ssh_hosts.close_forward(tunnel_id)))
+
+
+@router.post("/connections/public-tunnels")
+async def open_public_tunnel(body: PublicTunnelRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _after(public_tunnels.open_tunnel(body.port, ssh_hosts.USER)))
+
+
+@router.delete("/connections/public-tunnels/{tunnel_id}")
+async def close_public_tunnel(tunnel_id: str, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _after(public_tunnels.close_tunnel(tunnel_id)))
 
 
 @router.delete("/connections/database-tunnels/{connection_id}")

@@ -74,9 +74,9 @@ class Notifier {
   ) {
     if (this.#foreground || companion.focused) return;
     if (source && !openableIn(source.environment, source.projectKey)) return;
-    if (companion.takes({ title, body, sessionId: source?.sessionId ?? null }) || !this.granted) return;
-    this.#pending = source;
+    if (companion.takes({ title, body, tabId: source?.tabId ?? null }) || !this.granted) return;
     if (isTauri) {
+      this.#pending = source;
       const { registerActionTypes, sendNotification } = await import("@tauri-apps/plugin-notification");
       this.#actions = actions.slice(0, MAX_ACTIONS);
       if (isMobile && this.#actions.length) {
@@ -98,7 +98,7 @@ class Notifier {
     const notification = new Notification(title, { body: body ?? undefined });
     notification.onclick = () => {
       notification.close();
-      this.#open();
+      this.#open(source);
     };
   }
 
@@ -158,10 +158,8 @@ class Notifier {
     else if (Notification.permission !== "denied") this.granted = (await Notification.requestPermission()) === "granted";
   }
 
-  #open() {
-    const chat = this.#pending;
-    this.#pending = null;
-    if (chat?.sessionId && !chat.agent && companion.open(chat.sessionId)) return;
+  #open(chat: ChatState | null) {
+    if (chat && companion.open(chat.tabId)) return;
     void this.#focusWindow();
     if (chat !== null) this.activate(chat);
   }
@@ -185,7 +183,8 @@ class Notifier {
           this.#actions = [];
           void http.post("/chat/interaction", { id: chosen.requestId, option_id: chosen.optionId });
         }
-        this.#open();
+        this.#open(this.#pending);
+        this.#pending = null;
       });
     } catch {
       return;

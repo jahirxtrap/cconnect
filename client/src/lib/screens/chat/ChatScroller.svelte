@@ -52,7 +52,7 @@
   let ownTop = -1;
   let pendingTop: number | null = null;
 
-  provideStickyHeads([]);
+  provideStickyHeads({ fills: [], level: 0 });
   provideColumnShift(() => shift);
 
   const endOf = () => (container ? container.scrollHeight - container.clientHeight : 0);

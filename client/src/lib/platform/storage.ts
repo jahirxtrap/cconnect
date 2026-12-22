@@ -1,5 +1,5 @@
 import { SvelteMap } from "svelte/reactivity";
-import { windowScope } from "./appWindow";
+import { COMPANION_SCOPE, windowScope } from "./appWindow";
 
 export const STORAGE_PREFIX = "cconnect.";
 
@@ -72,3 +72,5 @@ class Store {
 export const store = new Store("");
 
 export const windowStore = new Store(windowScope);
+
+export const companionStore = new Store(COMPANION_SCOPE);

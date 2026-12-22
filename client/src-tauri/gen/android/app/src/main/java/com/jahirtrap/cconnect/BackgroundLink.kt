@@ -41,7 +41,7 @@ private const val PLUGGED = "plugged"
 private const val PERCENT = "percent"
 private const val TAP = "tap"
 private const val EXTRA_SOCKET = "cconnect.notification.socket"
-private const val EXTRA_SESSION = "cconnect.notification.session"
+private const val EXTRA_CHAT = "cconnect.notification.chat"
 private val BUSY = setOf("working", "retrying", "compacting")
 
 object LinkPulse {
@@ -67,6 +67,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   private val activity = ConcurrentHashMap<String, String>()
   private val titles = ConcurrentHashMap<String, String>()
   private val agents = ConcurrentHashMap<String, String>()
+  private val tabs = ConcurrentHashMap<String, String>()
   private val subjects = ConcurrentHashMap<String, String>()
   private val states = ConcurrentHashMap<String, String>()
   private val watched = ConcurrentHashMap.newKeySet<String>()
@@ -100,6 +101,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     reopened.clear()
     queued.clear()
     agents.clear()
+    tabs.clear()
     subjects.clear()
     states.clear()
     power.clear()
@@ -126,9 +128,10 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   }
 
   @JavascriptInterface
-  fun open(id: String, url: String, agent: String) {
+  fun open(id: String, url: String, agent: String, tab: String) {
     close(id)
     if (agent.isNotEmpty()) agents[id] = agent
+    tabs[id] = tab
     urls[id] = url
     connect(id, url)
   }
@@ -188,6 +191,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     reopened.remove(id)
     queued.remove(id)
     agents.remove(id)
+    tabs.remove(id)
     subjects.remove(id)
     states.remove(id)
   }
@@ -203,12 +207,12 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   private fun moved(id: String, now: String, awaiting: String) {
     val before = states.put(id, now).orEmpty()
     val agent = agents[id] ?: return
-    if (!awake) changed(id, "", before, now, awaiting, agent, subjects[id].orEmpty())
+    if (!awake) changed(id, tabs[id].orEmpty(), before, now, awaiting, agent, subjects[id].orEmpty())
   }
 
   private fun changed(
     socket: String,
-    session: String,
+    chat: String,
     before: String,
     now: String,
     awaiting: String,
@@ -216,9 +220,9 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     body: String,
   ) {
     if (now == WAITING && before != WAITING) {
-      notify(socket, session, titled(waitingTitles.optString(awaiting.ifEmpty { DEFAULT_AWAITING }), name), body)
+      notify(socket, chat, titled(waitingTitles.optString(awaiting.ifEmpty { DEFAULT_AWAITING }), name), body)
     } else if (before in BUSY && now !in BUSY && now != WAITING) {
-      notify(socket, session, titled(doneTitle, name), body)
+      notify(socket, chat, titled(doneTitle, name), body)
     }
   }
 
@@ -242,10 +246,10 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
 
   fun tapped(intent: Intent) {
     val socket = intent.getStringExtra(EXTRA_SOCKET) ?: return
-    val session = intent.getStringExtra(EXTRA_SESSION).orEmpty()
+    val chat = intent.getStringExtra(EXTRA_CHAT).orEmpty()
     intent.removeExtra(EXTRA_SOCKET)
-    intent.removeExtra(EXTRA_SESSION)
-    emit(socket, TAP, session)
+    intent.removeExtra(EXTRA_CHAT)
+    emit(socket, TAP, chat)
   }
 
   private fun watch(socket: String, text: String) {
@@ -276,10 +280,10 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     changed(socket, id, before, now, session.optString(AWAITING), claudeName, titles[id].orEmpty())
   }
 
-  private fun notify(socket: String, session: String, title: String, body: String) {
+  private fun notify(socket: String, chat: String, title: String, body: String) {
     if (title.isEmpty()) return
-    val key = session.ifEmpty { socket }.hashCode()
-    if (Bubble.notice(context, key, title, body, session)) return
+    val key = chat.ifEmpty { socket }.hashCode()
+    if (Bubble.notice(context, key, title, body, chat)) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       manager.createNotificationChannel(
@@ -292,7 +296,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
       Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         .putExtra(EXTRA_SOCKET, socket)
-        .putExtra(EXTRA_SESSION, session),
+        .putExtra(EXTRA_CHAT, chat),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     manager.notify(

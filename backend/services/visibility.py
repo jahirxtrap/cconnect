@@ -20,6 +20,8 @@ WORKING_PREFIX = "working-"
 
 PROGRAM_PREFIX = "program-"
 
+_CALLS = frozenset({"tool_use", "file_change", "tool_result"})
+
 EVERYTHING = {**dict.fromkeys(TYPES, "full"), "simple": False, "tokens": True, "timings": True}
 
 THINKING = {"thinking": True}
@@ -35,6 +37,11 @@ _CLOSERS = frozenset({
     "assistant_text", "user", "interaction_request", "plan", "command", "notification",
     "summary", "compact", "compact_summary", "api_error", "done", "interrupted",
 })
+
+
+def is_call(event: dict) -> bool:
+    """Whether a row is a tool call or its result, the only rows a script holds."""
+    return event.get("type") in _CALLS
 
 
 def defaults() -> dict:

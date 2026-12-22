@@ -21,6 +21,7 @@ export interface WindowCapabilities {
   pinned: boolean;
   returns: boolean;
   layout: LayoutMode;
+  follows: boolean;
   views: readonly RightKind[] | null;
 }
 
@@ -30,7 +31,9 @@ export const NOTICE_WINDOW = "companion-notice";
 
 export const CROP_WINDOW = "crop";
 
-const COMPANION_VIEWS: readonly RightKind[] = ["shared", "claude", "monitor", "terminal", "notes", "mods"];
+const COMPANION_VIEWS: readonly RightKind[] = ["agents", "shared", "claude", "monitor", "terminal", "notes", "mods"];
+
+const BUBBLE_VIEWS: readonly RightKind[] = ["agents"];
 
 const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
   main: {
@@ -48,6 +51,7 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
     pinned: false,
     returns: false,
     layout: "adaptive",
+    follows: false,
     views: null,
   },
   companion: {
@@ -65,7 +69,8 @@ const CAPABILITIES: Record<WindowKind, WindowCapabilities> = {
     pinned: true,
     returns: isTauri,
     layout: isMobile ? "mobile" : "wide",
-    views: isMobile ? [] : COMPANION_VIEWS,
+    follows: isMobile,
+    views: isMobile ? BUBBLE_VIEWS : COMPANION_VIEWS,
   },
 };
 
@@ -75,6 +80,8 @@ export const windowKind: WindowKind = windowLabel === COMPANION_WINDOW ? "compan
 
 export const can: WindowCapabilities = CAPABILITIES[windowKind];
 
-export const windowScope = windowKind === "main" ? "" : `${windowKind}:`;
+export const COMPANION_SCOPE = `${COMPANION_WINDOW}:`;
+
+export const windowScope = windowKind === "main" ? "" : COMPANION_SCOPE;
 
 if (windowKind !== "main") document.documentElement.dataset[windowKind] = "";

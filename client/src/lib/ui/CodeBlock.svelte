@@ -25,8 +25,8 @@
   const syntaxOf = contextSyntax();
 
   const above = stickyHeads();
-  const fills = above ? [...above, FILL] : null;
-  const level = above ? above.length : null;
+  const fills = above && [...above.fills, FILL];
+  const level = above && above.level;
   const headStyle = level === null ? "" : `top: calc(var(--chat-head) * ${level}); z-index: ${STICKY_Z - level}; `;
   const backed = $derived(level !== null && (level > 0 || windowBackdrop.shown));
   const headClass = level === null ? "" : `sticky ${FILL}`;

@@ -517,6 +517,7 @@ export class ChatSocket {
     private readonly onEvent: (side: boolean, parent: string | null, event: ServerEvent, at?: number, before?: string | null) => void,
     private readonly profile: () => Profile = () => backend.active,
     private readonly agent: () => string = () => "",
+    private readonly tab: () => string = () => "",
     private readonly onTap: () => void = () => {},
   ) {}
 
@@ -776,7 +777,7 @@ export class ChatSocket {
     const generation = ++this.#generation;
     this.#socket?.close();
     this.onEvent(false, null, { type: "connecting", resumed });
-    const socket = openSocket(url, true, this.agent());
+    const socket = openSocket(url, true, this.agent(), this.tab());
     this.#socket = socket;
     describeSocket(socket, this.#subject);
     onSocketTap(socket, () => this.onTap());

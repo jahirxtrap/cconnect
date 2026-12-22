@@ -1,23 +1,14 @@
 """WireGuard VPNs the server joins through wireproxy, and the system's own VPNs, read only."""
 
-import hashlib
-import io
-import json
 import os
-import platform
 import re
 import shutil
-import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
-import urllib.error
-import urllib.request
 from contextlib import suppress
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Optional
 
 import psutil
@@ -26,6 +17,7 @@ from core import paths, process_job
 from core.db import Session
 from core.models import SshHost, Vpn
 from core.packages import NO_WINDOW
+from core.pinned_tools import PinnedTool
 from core.ports import LOOPBACK, free_port, listening
 from core.slugs import slug, unique
 from services import project_files
@@ -34,27 +26,22 @@ MISSING = "missing"
 INVALID = "invalid"
 MAX_CONFIG_BYTES = 16384
 TOOL_MISSING = "tools"
-DOWNLOAD_FAILED = "install"
 START_FAILED = "start"
 
 WIREPROXY = "wireproxy"
 WIREGUARD = "WireGuard"
 OPENVPN = "OpenVPN"
 
-_CATALOG = json.loads(paths.CONNECTION_TOOLS_FILE.read_text(encoding="utf-8"))[WIREPROXY]
-_MACHINES = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "arm64", "aarch64": "arm64", "armv7l": "arm", "armv6l": "arm"}
-_ARCHIVE: Optional[dict] = _CATALOG["archives"].get(sys.platform, {}).get(_MACHINES.get(platform.machine().lower(), ""))
-_FOLDER = paths.CONNECTION_TOOLS_DIR / f"{_CATALOG['folder']}-{_CATALOG['version']}"
+TOOL = PinnedTool(WIREPROXY, paths.CONNECTION_TOOLS_FILE, paths.CONNECTION_TOOLS_DIR)
+
 _WINDOWS = sys.platform == "win32"
 _MACOS = sys.platform == "darwin"
-_DOWNLOAD_TIMEOUT = 300
 _START_SECONDS = 15
 _STEP_SECONDS = 0.1
 _PROBE_SECONDS = 0.2
 _STOP_SECONDS = 5
 _COMMAND_SECONDS = 10
 _ERROR_CHARS = 600
-_EXECUTABLE_BITS = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
 
 _SECTION = re.compile(r"^\s*\[(\w+)\]\s*$")
 _SETTING = re.compile(r"^\s*(\w+)\s*=\s*(.*?)\s*$")
@@ -83,34 +70,6 @@ class _Running:
 
 
 _running: dict[str, _Running] = {}
-
-
-def wireproxy_path() -> Optional[Path]:
-    candidate = _FOLDER / _ARCHIVE["executable"] if _ARCHIVE else None
-    return candidate if candidate and candidate.is_file() else None
-
-
-def tools() -> dict:
-    return {"supported": _ARCHIVE is not None, "installed": wireproxy_path() is not None, "download": (_ARCHIVE or {}).get("size", 0)}
-
-
-def install_tools() -> None:
-    if _ARCHIVE is None:
-        raise VpnError(DOWNLOAD_FAILED, f"no {WIREPROXY} build for {sys.platform} {platform.machine()}")
-    try:
-        with urllib.request.urlopen(_ARCHIVE["url"], timeout=_DOWNLOAD_TIMEOUT) as response:
-            data = response.read()
-        if hashlib.sha256(data).hexdigest() != _ARCHIVE["sha256"]:
-            raise VpnError(DOWNLOAD_FAILED, f"{_ARCHIVE['url']} does not match its checksum")
-        _FOLDER.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-            member = archive.getmember(_ARCHIVE["executable"])
-            (_FOLDER / member.name).write_bytes(archive.extractfile(member).read())
-    except (urllib.error.URLError, OSError, tarfile.TarError, KeyError) as exc:
-        raise VpnError(DOWNLOAD_FAILED, str(exc)) from exc
-    executable = _FOLDER / _ARCHIVE["executable"]
-    if not _WINDOWS:
-        executable.chmod(executable.stat().st_mode | _EXECUTABLE_BITS)
 
 
 def _sections(config: str) -> dict[str, dict[str, str]]:
@@ -171,6 +130,10 @@ def _alive(vpn_id: str) -> Optional[_Running]:
         return running
     _running.pop(vpn_id, None)
     return None
+
+
+def pids() -> list[int]:
+    return [running.process.pid for running in list(_running.values())]
 
 
 def _entry(row: Vpn) -> dict:
@@ -248,7 +211,7 @@ def connect(vpn_id: str) -> int:
     running = _alive(vpn_id)
     if running is not None:
         return running.port
-    executable = wireproxy_path()
+    executable = TOOL.path()
     if executable is None:
         raise VpnError(TOOL_MISSING)
     with Session() as session:

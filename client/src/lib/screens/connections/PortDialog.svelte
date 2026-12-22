@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { portOf } from "$lib/data/connectionModels";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { serverPorts } from "$lib/services/serverPorts.svelte";
@@ -13,17 +14,10 @@
 
   const { onDismiss }: Props = $props();
 
-  const MAX_PORT = 65535;
-
   let server = $state("");
   let local = $state("");
   let failure = $state<string | null>(null);
   let opening = $state(false);
-
-  const portOf = (value: string) => {
-    const number = Number.parseInt(value, 10);
-    return number > 0 && number <= MAX_PORT ? number : null;
-  };
 
   const open = async () => {
     const target = portOf(server);

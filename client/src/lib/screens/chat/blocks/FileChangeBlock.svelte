@@ -51,6 +51,7 @@
   label={tool ?? path}
   preview={tool ? path : null}
   previewTail
+  previewOpen
   icon={FilePen}
   labelOnly={labelOnly || (!diffLines.length && !cellText)}
   status={headStatusOf(failed, blockedBy)}

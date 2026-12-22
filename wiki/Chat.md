@@ -184,21 +184,22 @@ bar you reorder by dragging, moving any of them into or out of its menu.
 The **Companion** is CConnect in a small window that stays on top of the others.
 The button beside Settings in the side menu opens it, and the tray too on the
 desktop. It shares the tabs of the main window, each on the chat you pick, and a
-bar beside the chat opens Shared, Claude, Monitor, Terminal, Notes and Mods.
-**Companion** in the Device settings chooses the side of that bar and whether
-the window shows its scroll bars.
+bar beside the chat opens your ACP agents, with their tabs shared too, Shared,
+Claude, Monitor, Terminal, Notes and Mods. **Companion** in the Device settings
+chooses the side of that bar and whether the window shows its scroll bars.
 
 On the desktop, **Minimize** folds it into a circle you can drag anywhere. When
 a chat finishes or needs an answer, its notice shows beside the circle and
 leaves a red dot, and a tap opens that chat. Unpin it and other windows can
 cover it: the same button, the tray or the taskbar brings it back.
 
-While the Companion shows, a notification you tap opens its chat there, and the
-system's notifications stay quiet while you use it. **Open CConnect**, at its
-top, brings up the main window on the Companion's tab.
+While the Companion shows, a notification you tap opens its chat there, an
+agent's included, and the system's notifications stay quiet while you use it.
+**Open CConnect**, at its top, brings up the main window on the Companion's tab.
 
-On Android it is a bubble over your other apps, with the chat inside; the first
-time, Android asks you to allow bubbles for CConnect. **Keep after closing
-CConnect**, in the Companion settings, leaves the bubble open and sending
-notifications after you close the app, at the cost of more battery. In Chrome,
-Edge and the browsers built on them, the web app opens it as a floating window.
+On Android it is a bubble over your other apps, with the chat inside, or your
+agents when the main screen shows them; the first time, Android asks you to
+allow bubbles for CConnect. **Keep after closing CConnect**, in the Companion
+settings, leaves the bubble open and sending notifications after you close the
+app, at the cost of more battery. In Chrome, Edge and the browsers built on them,
+the web app opens it as a floating window.

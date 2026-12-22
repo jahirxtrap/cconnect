@@ -1,5 +1,5 @@
 interface LinkBridge {
-  open: (id: string, url: string, agent: string) => void;
+  open: (id: string, url: string, agent: string, tab: string) => void;
   send: (id: string, text: string) => void;
   describe: (id: string, subject: string) => void;
   close: (id: string) => void;
@@ -42,11 +42,11 @@ class NativeSocket {
 
   readonly #id: string;
 
-  constructor(url: string, agent: string) {
+  constructor(url: string, agent: string, tab: string) {
     install();
     this.#id = `${new URL(url).pathname}#${++opened}`;
     live.set(this.#id, this);
-    bridge()?.open(this.#id, url, agent);
+    bridge()?.open(this.#id, url, agent, tab);
   }
 
   send(text: string) {
@@ -85,8 +85,8 @@ class NativeSocket {
 
 export const nativeSockets = (): boolean => bridge() !== undefined;
 
-export const openSocket = (url: string, native: boolean, agent = ""): WebSocket =>
-  native && nativeSockets() ? (new NativeSocket(url, agent) as unknown as WebSocket) : new WebSocket(url);
+export const openSocket = (url: string, native: boolean, agent = "", tab = ""): WebSocket =>
+  native && nativeSockets() ? (new NativeSocket(url, agent, tab) as unknown as WebSocket) : new WebSocket(url);
 
 export const describeSocket = (socket: WebSocket | null, subject: string) => {
   if (socket instanceof NativeSocket) socket.describe(subject);
