@@ -29,15 +29,19 @@ _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2
 _CHUNK_BYTES = 64 * 1024
 DEVICES_FOLDER = "devices"
 DEVICES_ROLE = "devices"
+HOSTS_FOLDER = "hosts"
+HOSTS_ROLE = "hosts"
 GENERATIONS_FOLDER = "generations"
 GENERATIONS_ROLE = "generations"
 DATABASES_FOLDER = "databases"
 DATABASES_ROLE = "databases"
 PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
 _UNSAFE = re.compile(r"[^\w.-]+")
+_FOREIGN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _STAMP = "%Y%m%d-%H%M%S"
 _ROLES = {
     DEVICES_FOLDER: DEVICES_ROLE,
+    HOSTS_FOLDER: HOSTS_ROLE,
     GENERATIONS_FOLDER: GENERATIONS_ROLE,
     DATABASES_FOLDER: DATABASES_ROLE,
     temp.FOLDER: temp.ROLE,
@@ -51,6 +55,11 @@ def _base() -> Path:
 
 def file_safe(name: str) -> str:
     return _UNSAFE.sub("_", name).strip("._-")
+
+
+def local_name(name: str) -> str:
+    """A file name from another machine as one that any system takes and that names no folder."""
+    return _FOREIGN.sub("_", name).rstrip(" .") or "_"
 
 
 def dated_file(folder: Path, base: str, extension: str) -> Path:
@@ -211,9 +220,9 @@ def create_folder(relpath: str) -> None:
 
 
 def rename_entry(relpath: str, new_name: str) -> bool:
-    shown = shared_links.visible_name(new_name)
-    if not file_tree.valid_name(shown):
+    if not file_tree.valid_name(new_name):
         raise ValueError("invalid name")
+    shown = shared_links.plain_name(new_name)
     path = _resolve(relpath)
     if path == _base().resolve():
         raise ValueError("cannot rename the shared root")
@@ -249,7 +258,7 @@ def _dedup_target(dest_dir: Path, name: str) -> Path:
 @contextmanager
 def arriving(dest_dir: Path, name: str) -> Iterator[tuple[Path, BinaryIO]]:
     """A free name in a folder and the hidden file that takes it once everything has arrived."""
-    path = _reserve_target(dest_dir, name)
+    path = _reserve_target(dest_dir, shared_links.plain_name(name))
     tmp = path.parent / f".{path.name}.part"
     try:
         with tmp.open("wb") as handle:
@@ -604,9 +613,10 @@ def extract_entry(
         target = out / rel
         if not target.resolve().is_relative_to(out_res):
             return None
-        if not is_dir and target.exists():
-            target = _dedup_target(target.parent, target.name)
-        return target
+        if is_dir:
+            return target
+        target = target.with_name(shared_links.plain_name(target.name))
+        return _dedup_target(target.parent, target.name) if target.exists() else target
 
     def place(path: str, is_dir: bool, opener) -> None:
         target = out_path(path, is_dir)

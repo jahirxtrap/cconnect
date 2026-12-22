@@ -7,9 +7,10 @@
   import { t } from "$lib/i18n/index.svelte";
   import type { FileStore } from "$lib/screens/shared/fileStore.svelte";
   import SharedScreen from "$lib/screens/shared/SharedScreen.svelte";
-  import { deviceFileUrl } from "$lib/services/deviceFileUrl";
-  import { deviceUploads, type StorageKind, type StorageUnit } from "$lib/services/deviceStorageApi";
+  import { deviceStorage, type StorageKind, type StorageUnit } from "$lib/services/deviceStorageApi";
   import { devices } from "$lib/services/devices.svelte";
+  import { remoteUploads } from "$lib/services/remoteFilesApi";
+  import { remoteFileUrl } from "$lib/services/remoteFileUrl";
   import Button from "$lib/ui/Button.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -58,14 +59,14 @@
     watch,
     place,
     api,
-    uploads: deviceUploads(profile, serial),
+    uploads: remoteUploads(profile, deviceStorage(serial)),
     shared: false,
     get root() {
       return units?.length === 1 ? units[0].id : "";
     },
     lobby,
     lobbyOptions,
-    urlOf: (path) => deviceFileUrl(profile, serial, path),
+    urlOf: (path) => remoteFileUrl(profile, deviceStorage(serial), path),
     nameOf: (path) => {
       const unit = units?.find((item) => item.id === path);
       return unit && unitName(unit);

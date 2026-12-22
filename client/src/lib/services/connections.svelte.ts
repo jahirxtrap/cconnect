@@ -8,9 +8,11 @@ import {
 import { keyRefused } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { backend, type Profile } from "./backend.svelte";
-import { createConnectionsApi, type ConnectionOutcome } from "./connectionsApi";
+import { createConnectionsApi, type ConnectionOutcome, type ConnectionsApi } from "./connectionsApi";
 import { ReconnectingSocket } from "./socket";
 import type { TerminalInfo } from "./terminalApi";
+
+type Trusting = (fingerprint: string) => Promise<boolean>;
 
 const slotOf = (profile: Profile, key = securityKeys.keyFor(profile)) => [profile?.id ?? "", key].join("|");
 
@@ -19,6 +21,8 @@ class Connections {
   #refused = $state<Record<string, boolean>>({});
   #failed = $state<Record<string, boolean>>({});
   #opened = $state<Record<string, string | null>>({});
+  #onServer = $state<Record<string, boolean>>({});
+  #sockets = new Map<string, ReconnectingSocket>();
 
   openedOf(profile: Profile): string | null {
     return profile ? (this.#opened[profile.id] ?? null) : null;
@@ -62,26 +66,44 @@ class Connections {
     return !refused;
   }
 
-  async openTerminal(
+  /** Asks something of a host, again once the person trusts the key it changed to; null when they do not. */
+  async reach<T>(
+    profile: Profile,
+    host: ServerSshHost,
+    trusted: Trusting,
+    ask: (api: ConnectionsApi, key: string) => Promise<ConnectionOutcome<T>>,
+  ): Promise<ConnectionOutcome<T> | null> {
+    const key = securityKeys.keyFor(profile);
+    const api = createConnectionsApi(() => profile);
+    const answer = await ask(api, key);
+    if (answer.ok || answer.failure?.reason !== HOST_KEY_CHANGED) return answer;
+    if (!(await trusted(answer.failure.detail))) return null;
+    const saved = await api.saveHost({ ...host, password: null, trust: true }, key);
+    if (saved.ok) this.adopt(profile, saved.value, key);
+    return ask(api, key);
+  }
+
+  openTerminal(
     profile: Profile,
     host: ServerSshHost,
     size: [number, number],
-    trusted: (fingerprint: string) => Promise<boolean>,
+    trusted: Trusting,
   ): Promise<ConnectionOutcome<TerminalInfo> | null> {
-    const key = securityKeys.keyFor(profile);
-    const api = createConnectionsApi(() => profile);
-    let opened = await api.openTerminal(host.id, ...size, key);
-    if (!opened.ok && opened.failure?.reason === HOST_KEY_CHANGED) {
-      if (!(await trusted(opened.failure.detail))) return null;
-      const saved = await api.saveHost({ ...host, password: null, trust: true }, key);
-      if (saved.ok) this.adopt(profile, saved.value, key);
-      opened = await api.openTerminal(host.id, ...size, key);
-    }
-    return opened;
+    return this.reach(profile, host, trusted, (api, key) => api.openTerminal(host.id, ...size, key));
+  }
+
+  /** Whether the app runs on the machine of the server, whose ports it already reaches. */
+  onServer(profile: Profile): boolean {
+    return profile ? this.#onServer[profile.id] === true : false;
+  }
+
+  readPorts(profile: Profile) {
+    if (profile) this.#sockets.get(profile.id)?.send({ read: "ports" });
   }
 
   connect(profile: Profile): () => void {
     if (!profile) return () => {};
+    const { id } = profile;
     const key = securityKeys.keyFor(profile);
     const socket = new ReconnectingSocket(
       "/connections/ws",
@@ -89,12 +111,17 @@ class Connections {
         onOpen: () => socket.send({ key }),
         onMessage: (message) => {
           if (message.type === "state") this.adopt(profile, toConnectionsState(message), key);
+          else if (message.type === "viewer") this.#onServer = { ...this.#onServer, [id]: message.on_server === true };
         },
       },
       () => profile,
     );
+    this.#sockets.set(id, socket);
     socket.connect();
-    return () => socket.close();
+    return () => {
+      if (this.#sockets.get(id) === socket) this.#sockets.delete(id);
+      socket.close();
+    };
   }
 }
 

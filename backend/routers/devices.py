@@ -1,28 +1,24 @@
 import asyncio
 import json
-import mimetypes
-from email.utils import formatdate
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
-from fastapi import APIRouter, Header, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Header, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from starlette.requests import ClientDisconnect
 
 from core.access import key_matches
-from core.responses import api_response, byte_range, contained_response, lines_response, rendition_response
+from core.keyed import Answer, KeyedAnswers
+from core.responses import api_response
 from core.ws import keyed_opening, send_event
-from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody
+from routers.storage_routes import add_storage_routes
 from services import (
     adb,
-    attachments,
     device_screen,
     device_storage,
     device_tools,
     devices,
     emulator_catalog,
-    file_info,
     project_files,
     shared,
     terminal,
@@ -40,6 +36,9 @@ LOGCAT = "logcat"
 SYSLOG = "syslog"
 
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError, emulator_catalog.CatalogError)
+
+_answers = KeyedAnswers(*FAILURES)
+_keyed = _answers.data
 
 
 class PairRequest(BaseModel):
@@ -84,29 +83,10 @@ class UsbStorageRequest(BaseModel):
     allowed: bool
 
 
-class SharedSaveRequest(BaseModel):
-    path: str
-    project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
-
-
 class SigningRequest(BaseModel):
     key_id: str = Field(min_length=1, max_length=64)
     issuer_id: str = Field(min_length=1, max_length=64)
     private_key: str = Field(min_length=1, max_length=8192)
-
-
-def _failed(exc: Exception) -> Response:
-    data = {"reason": exc.reason, "detail": exc.detail}
-    return api_response(status=404 if exc.reason == devices.MISSING else 422, data=data)
-
-
-async def _keyed(key: str, work: Callable[[], Awaitable[Any]]) -> Response:
-    if not key_matches(key):
-        return api_response(status=403)
-    try:
-        return api_response(data=await work())
-    except FAILURES as exc:
-        return _failed(exc)
 
 
 async def _state() -> dict:
@@ -364,153 +344,33 @@ async def open_logcat(serial: str, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _logcat(serial))
 
 
-async def _on_android(serial: str, work: Callable[[], Awaitable[Any]]) -> Any:
-    hub.ready_device(serial)
-    if iphones.owns(serial):
-        raise devices.DeviceError(devices.INVALID, serial)
-    return await work()
+async def _on_android(key: str, serial: str, answer: Answer) -> Response:
+    async def ready() -> Response:
+        hub.ready_device(serial)
+        if iphones.owns(serial):
+            raise devices.DeviceError(devices.INVALID, serial)
+        return await answer()
 
-
-async def _storage(key: str, serial: str, work: Callable[[], Awaitable[Any]]) -> Response:
-    return await _keyed(key, lambda: _on_android(serial, work))
-
-
-async def _storage_file(key: str, serial: str, path: str, answer: Callable[[device_storage.DeviceFile], Awaitable[Response]]) -> Response:
-    if not key_matches(key):
-        return api_response(status=403)
-    try:
-        return await answer(await _on_android(serial, lambda: device_storage.stored(serial, path)))
-    except FAILURES as exc:
-        return _failed(exc)
-
-
-@router.get("/devices/{serial}/storage")
-async def list_storage(serial: str, path: str = "", x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.listing(serial, path))
+    return await _answers.guarded(key, ready)
 
 
 @router.get("/devices/{serial}/storage-units")
 async def storage_units(serial: str, x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.units(serial))
+    async def units() -> Response:
+        return api_response(data=await device_storage.units(serial))
+
+    return await _on_android(x_security_key, serial, units)
 
 
 @router.post("/devices/{serial}/storage-usb")
 async def allow_usb_storage(serial: str, body: UsbStorageRequest, x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.allow_usb(serial, body.allowed))
+    async def allowed() -> Response:
+        return api_response(data=await device_storage.allow_usb(serial, body.allowed))
+
+    return await _on_android(x_security_key, serial, allowed)
 
 
-@router.get("/devices/{serial}/storage-info")
-async def storage_info(serial: str, path: str, x_security_key: str = Header("")):
-    async def described(source: device_storage.DeviceFile) -> Response:
-        return api_response(data=await asyncio.to_thread(file_info.describe, source))
-
-    return await _storage_file(x_security_key, serial, path, described)
-
-
-@router.get("/devices/{serial}/storage-search")
-async def search_storage(serial: str, q: str, path: str = "", x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.search(serial, path, q))
-
-
-@router.post("/devices/{serial}/storage/folder")
-async def storage_folder(serial: str, body: FolderBody, x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.create_folder(serial, body.path))
-
-
-@router.post("/devices/{serial}/storage/rename")
-async def storage_rename(serial: str, body: RenameEntryBody, x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.rename(serial, body.path, body.name))
-
-
-@router.post("/devices/{serial}/storage/paths")
-async def storage_paths(serial: str, body: PathsBody, x_security_key: str = Header("")):
-    async def located() -> list[str]:
-        return device_storage.absolute_paths(body.paths)
-
-    return await _storage(x_security_key, serial, located)
-
-
-@router.post("/devices/{serial}/storage/clashes")
-async def storage_clashes(serial: str, body: TransferBody, x_security_key: str = Header("")):
-    async def found() -> dict:
-        return {"names": await device_storage.transfer_clashes(serial, body.paths, body.dest)}
-
-    return await _storage(x_security_key, serial, found)
-
-
-@router.post("/devices/{serial}/storage/move")
-async def storage_move(serial: str, body: TransferBody, x_security_key: str = Header("")):
-    async def moved() -> dict:
-        return {"count": await device_storage.transfer(serial, body.paths, body.dest, body.policy, move=True)}
-
-    return await _storage(x_security_key, serial, moved)
-
-
-@router.post("/devices/{serial}/storage/copy")
-async def storage_copy(serial: str, body: TransferBody, x_security_key: str = Header("")):
-    async def copied() -> dict:
-        return {"count": await device_storage.transfer(serial, body.paths, body.dest, body.policy, move=False)}
-
-    return await _storage(x_security_key, serial, copied)
-
-
-@router.post("/devices/{serial}/storage/shared")
-async def storage_to_shared(serial: str, body: SharedSaveRequest, x_security_key: str = Header("")):
-    async def saved(source: device_storage.DeviceFile) -> Response:
-        return lines_response(device_storage.save_to_shared(serial, body.path, source.size, body.project))
-
-    return await _storage_file(x_security_key, serial, body.path, saved)
-
-
-@router.delete("/devices/{serial}/storage/{path:path}")
-async def storage_delete(serial: str, path: str, x_security_key: str = Header("")):
-    return await _storage(x_security_key, serial, lambda: device_storage.delete(serial, [path]))
-
-
-@router.put("/devices/{serial}/storage/{path:path}")
-async def storage_upload(serial: str, path: str, request: Request, policy: Policy = "keep", x_security_key: str = Header("")):
-    async def saved() -> dict:
-        try:
-            return {"path": await device_storage.save_upload(serial, path, request.stream(), policy)}
-        except ClientDisconnect:
-            raise devices.DeviceError(device_storage.FAILED, "upload cancelled by client")
-
-    return await _storage(x_security_key, serial, saved)
-
-
-@router.get("/devices/{serial}/storage/{path:path}")
-async def storage_file(
-    serial: str,
-    path: str,
-    request: Request,
-    size: int | None = Query(None, ge=1),
-    fit: int | None = Query(None, ge=1),
-    x_security_key: str = Header(""),
-):
-    async def served(source: device_storage.DeviceFile) -> Response:
-        rendition = await asyncio.to_thread(rendition_response, request, source, attachments.rendering(source, size, fit))
-        if rendition is not None:
-            return rendition
-        total = source.size
-        headers = {
-            "Accept-Ranges": "bytes",
-            "ETag": f'"{total:x}-{source.modified:x}"',
-            "Last-Modified": formatdate(source.modified, usegmt=True),
-            "Content-Type": mimetypes.guess_type(path)[0] or "application/octet-stream",
-        }
-        span = byte_range(request.headers.get("range"), total)
-        if span is None:
-            return contained_response(device_storage.read(serial, path), 200, {**headers, "Content-Length": str(total)})
-        start, length = span
-        if not length:
-            return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
-        return contained_response(
-            device_storage.read_range(serial, path, start, length),
-            206,
-            {**headers, "Content-Length": str(length), "Content-Range": f"bytes {start}-{start + length - 1}/{total}"},
-        )
-
-    return await _storage_file(x_security_key, serial, path, served)
+add_storage_routes(router, "/devices/{place}/storage", device_storage, _on_android)
 
 
 @router.websocket("/devices/ws")

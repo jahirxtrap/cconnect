@@ -66,6 +66,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "collapsed_categories", kind: "strings", fallback: "", backup: true },
   { key: "hidden_categories", kind: "strings", fallback: "", backup: true },
   { key: "hidden_projects", kind: "strings", fallback: "", backup: true },
+  { key: "pane_sections", kind: "strings", fallback: "", backup: true },
   { key: "shared_sort_field", kind: "string", fallback: "date", backup: true },
   { key: "shared_sort_ascending", kind: "boolean", fallback: false, backup: true },
   { key: "shared_hidden_kinds", kind: "strings", fallback: "", backup: true },

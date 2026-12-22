@@ -1,19 +1,28 @@
 """References to files outside the shared folder: a sidecar with the real path, never a copy."""
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Optional
 
 SUFFIX = ".ccref"
+_MARK = re.compile(re.escape(SUFFIX), re.IGNORECASE)
 
 
 def is_link(name: str) -> bool:
-    return name.endswith(SUFFIX)
+    return name.lower().endswith(SUFFIX)
 
 
 def visible_name(name: str) -> str:
     return name[: -len(SUFFIX)] if is_link(name) else name
+
+
+def plain_name(name: str) -> str:
+    """A name that came from outside without the mark of a reference anywhere in it."""
+    while _MARK.search(name):
+        name = _MARK.sub("", name)
+    return name or "_"
 
 
 def link_name(name: str) -> str:

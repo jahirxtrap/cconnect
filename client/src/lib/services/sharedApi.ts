@@ -3,10 +3,10 @@ import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { backend, baseUrlOf, type Profile } from "./backend.svelte";
 import type { Capabilities } from "./capabilitiesApi";
-import { deviceFileOf } from "./deviceFileUrl";
 import { createHttp, http, type HttpClient } from "./http";
 import { fittedImage } from "./imageSize";
 import { projectFileOf } from "./projectFilesApi";
+import { remoteFileOf } from "./remoteFileUrl";
 
 export interface SharedEntry {
   name: string;
@@ -61,7 +61,7 @@ export const relativeFromUrl = (url: string, profile: Profile = backend.profileO
 
 export const servedProfileOf = (url: string): Profile => {
   const profile = backend.profileOf(url);
-  const served = relativeFromUrl(url, profile) !== null || projectFileOf(url, profile) || deviceFileOf(url, profile);
+  const served = relativeFromUrl(url, profile) !== null || projectFileOf(url, profile) || remoteFileOf(url, profile);
   return served ? profile : null;
 };
 

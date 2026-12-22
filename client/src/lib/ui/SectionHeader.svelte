@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SECTION_LABEL_CLASS } from "./sectionLabel";
+  import { SECTION_DIVIDER_CLASS, SECTION_LABEL_CLASS } from "./sectionLabel";
 
   interface Props {
     label: string;
@@ -11,7 +11,7 @@
 </script>
 
 {#if divider}
-  <div class="mx-1 my-1 border-t border-outline-variant"></div>
+  <div class={SECTION_DIVIDER_CLASS}></div>
 {/if}
 <p class="flex h-7 items-center {menu ? 'px-2.5' : 'px-1'} {SECTION_LABEL_CLASS}">
   {label}

@@ -1,7 +1,7 @@
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { authHeadersOf, backend, baseUrlOf, servedBy, type Profile } from "./backend.svelte";
-import { isDeviceUrl } from "./deviceFileUrl";
 import { createHttp } from "./http";
+import { isRemoteUrl } from "./remoteFileUrl";
 
 export interface ProjectEntry {
   name: string;
@@ -73,7 +73,7 @@ const projectRouteOf = (url: string, profile: Profile): string | null => {
 };
 
 const keyedFile = (url: string, profile: Profile) =>
-  KEYED_ROUTES.includes(projectRouteOf(url, profile) ?? "") || isDeviceUrl(url, profile);
+  KEYED_ROUTES.includes(projectRouteOf(url, profile) ?? "") || isRemoteUrl(url, profile);
 
 export const fileHeaders = (url: string, profile: Profile): Record<string, string> =>
   servedBy(url, profile)

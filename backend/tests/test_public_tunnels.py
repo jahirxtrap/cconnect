@@ -45,7 +45,7 @@ async def runs(monkeypatch):
 
     monkeypatch.setattr(public_tunnels, "_tunnels", {})
     monkeypatch.setattr(public_tunnels, "_command", command)
-    monkeypatch.setattr(public_tunnels, "_own_ports", set)
+    monkeypatch.setattr(public_tunnels, "own_ports", set)
     async def name_server(name: str) -> str:
         return "ns.example"
 
@@ -168,8 +168,8 @@ async def test_closing_ends_the_process_and_the_tunnel(port, runs):
 
 
 async def test_refuses_every_port_cconnect_uses(port, monkeypatch):
-    listening = public_tunnels._own_ports()
-    assert {port, public_tunnels.PORT, public_tunnels.BROWSER_DEBUG_PORT} <= listening
+    listening = public_tunnels.own_ports()
+    assert {port, public_tunnels.PORT, public_tunnels.BROWSER_DEBUG_PORT, public_tunnels.adb.PORT} <= listening
     monkeypatch.setattr(public_tunnels.TOOL, "path", lambda: Path(sys.executable))
     for own in listening:
         with pytest.raises(TunnelError) as refused:

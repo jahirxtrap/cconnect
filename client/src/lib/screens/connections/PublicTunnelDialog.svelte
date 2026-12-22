@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import Globe from "@lucide/svelte/icons/globe";
+  import { untrack } from "svelte";
   import { connectionFailureText, portOf, toolMissing, type ConnectionsState, type ServerTool } from "$lib/data/connectionModels";
-  import { formatSize } from "$lib/data/format";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { paneSections } from "$lib/data/paneSections";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { connections } from "$lib/services/connections.svelte";
@@ -12,30 +13,30 @@
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
+  import ToolRow from "./ToolRow.svelte";
 
   interface Props {
+    initial: number | null;
     tool: ServerTool;
     gate: KeyGate;
     onDismiss: () => void;
   }
 
-  const { tool, gate, onDismiss }: Props = $props();
+  const { initial, tool, gate, onDismiss }: Props = $props();
 
   const profile = backend.active;
   const api = createConnectionsApi(() => profile);
 
-  let server = $state("");
+  let server = $state(untrack(() => initial?.toString() ?? ""));
   let failure = $state<string | null>(null);
   let opening = $state(false);
-  let dismissed = false;
-
-  onDestroy(() => (dismissed = true));
 
   const port = $derived(portOf(server));
   const lacking = $derived(toolMissing(tool));
   const busy = $derived(opening || tool.installing);
 
   const run = async (action: (key: string) => Promise<ConnectionOutcome<ConnectionsState>>): Promise<boolean> => {
+    failure = null;
     const result = await gate.run(action);
     if (result.ok) connections.adopt(profile, result.value);
     else if (!keyRefused(result)) failure = connectionFailureText(result.failure);
@@ -45,12 +46,12 @@
   const open = async () => {
     const target = port;
     if (target === null) return;
-    failure = null;
     opening = true;
-    const ready = !lacking || (await run((key) => api.installTunnelTools(key)));
-    const opened = ready && !dismissed && (await run((key) => api.openPublicTunnel(target, key)));
+    const opened = await run((key) => api.openPublicTunnel(target, key));
     opening = false;
-    if (opened) onDismiss();
+    if (!opened) return;
+    paneSections.show("tunnels", true);
+    onDismiss();
   };
 </script>
 
@@ -66,16 +67,12 @@
 >
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => void open()} enabled={port !== null && !busy} needsServer>
-      {t(lacking ? "TUNNEL_DOWNLOAD_OPEN" : "OPEN")}
-    </Button>
+    <Button onclick={() => void open()} enabled={port !== null && !lacking && !busy} needsServer>{t("OPEN")}</Button>
   {/snippet}
   <div class={DIALOG_FORM_CLASS}>
     <InputField value={server} oninput={(value) => (server = value)} label={t("SERVER_PORT")} singleLine integer />
     {#if lacking}
-      <p class="text-body-sm text-on-surface-variant">
-        {t("SERVER_DOWNLOAD_NOTE", `${tool.name} (${formatSize(tool.download)})`)}
-      </p>
+      <ToolRow icon={Globe} title={t("TUNNEL_TOOLS_MISSING")} {tool} onInstall={() => void run((key) => api.installTunnelTools(key))} />
     {/if}
     {#if failure}
       <ErrorText text={failure} />

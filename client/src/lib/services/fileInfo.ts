@@ -1,8 +1,8 @@
 import { number, record, text, type Wire } from "$lib/data/wire";
-import { deviceFileOf } from "./deviceFileUrl";
-import { createDeviceStorageApi } from "./deviceStorageApi";
 import { createHttp } from "./http";
 import { createProjectFilesApi, projectFileOf } from "./projectFilesApi";
+import { createRemoteFilesApi } from "./remoteFilesApi";
+import { remoteFileOf } from "./remoteFileUrl";
 import { createSharedApi, fileInfoServed, relativeFromUrl, servedProfileOf } from "./sharedApi";
 
 export const MEDIA_TAGS = ["title", "artist", "album", "album_artist", "genre", "date", "track", "composer"] as const;
@@ -180,10 +180,10 @@ const requestOf = (url: string): (() => Promise<Wire | null>) | null => {
     const api = createSharedApi(createHttp(() => profile));
     return () => api.info(relative);
   }
-  const device = deviceFileOf(url, profile);
-  if (device) {
-    const api = createDeviceStorageApi(profile, device.serial);
-    return () => api.info(device.path);
+  const remote = remoteFileOf(url, profile);
+  if (remote) {
+    const api = createRemoteFilesApi(profile, remote.place);
+    return () => api.info(remote.path);
   }
   const project = projectFileOf(url, profile);
   if (!project) return null;

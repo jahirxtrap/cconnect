@@ -45,6 +45,7 @@
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
   import { sessionLabelOf } from "$lib/data/models";
+  import { paneSections } from "$lib/data/paneSections";
   import { fileNameOf } from "$lib/data/paths";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -68,11 +69,11 @@
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
+  import PaneSection from "$lib/ui/PaneSection.svelte";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
-  import SectionHeader from "$lib/ui/SectionHeader.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import type { IconSource } from "$lib/ui/icons";
@@ -531,94 +532,97 @@
         <ScrollCard frame={LIST_FRAME} memory={`devices|${profile?.id ?? ""}`}>
           <div class="flex flex-col p-1">
             {#if connected.length}
-              <SectionHeader label={t("DEVICES_CONNECTED")} />
-              {#each connected as device (device.serial)}
-                {@const usable = device.state === DEVICE_READY}
-                {@const missingControl = device.state === DEVICE_CONTROL}
-                {@const missingTools = device.state === DEVICE_TOOLS}
-                <ListRow
-                  icon={device.kind === "emulator" ? MonitorSmartphone : Smartphone}
-                  iconBadge={PLATFORM_ICONS[device.platform]}
-                  title={device.name || t("DEVICE_IPHONE")}
-                  subtitle={subtitleOf(device)}
-                  dim={!usable && !missingControl && !missingTools}
-                  onclick={usable ? () => deviceViews.show(profile, { screen: device.serial }) : undefined}
-                >
-                  {#snippet trailing()}
-                    {#if usable}
-                      {@render deviceMenu(device)}
-                    {:else if device.kind === "emulator"}
-                      <TooltipIconButton label={t("DISCONNECT")} onclick={() => void disconnect(device)}>
-                        <Unplug />
-                      </TooltipIconButton>
-                    {:else if missingControl}
-                      {@render controlMenu(device)}
-                    {:else if missingTools}
-                      <TooltipIconButton label={t("INSTALL")} enabled={!tools?.installing} onclick={() => void change((key) => api.installTools(key))}>
-                        <Download />
-                      </TooltipIconButton>
-                    {:else if device.platform === "ios" && RETRIED_STATES.has(device.state)}
-                      <TooltipIconButton label={t("CONNECT")} onclick={() => void prepare(device)}>
-                        <Plug />
-                      </TooltipIconButton>
-                    {/if}
-                  {/snippet}
-                </ListRow>
-              {/each}
+              <PaneSection id="devices_connected" label={t("DEVICES_CONNECTED")} count={connected.length}>
+                {#each connected as device (device.serial)}
+                  {@const usable = device.state === DEVICE_READY}
+                  {@const missingControl = device.state === DEVICE_CONTROL}
+                  {@const missingTools = device.state === DEVICE_TOOLS}
+                  <ListRow
+                    icon={device.kind === "emulator" ? MonitorSmartphone : Smartphone}
+                    iconBadge={PLATFORM_ICONS[device.platform]}
+                    title={device.name || t("DEVICE_IPHONE")}
+                    subtitle={subtitleOf(device)}
+                    dim={!usable && !missingControl && !missingTools}
+                    onclick={usable ? () => deviceViews.show(profile, { screen: device.serial }) : undefined}
+                  >
+                    {#snippet trailing()}
+                      {#if usable}
+                        {@render deviceMenu(device)}
+                      {:else if device.kind === "emulator"}
+                        <TooltipIconButton label={t("DISCONNECT")} onclick={() => void disconnect(device)}>
+                          <Unplug />
+                        </TooltipIconButton>
+                      {:else if missingControl}
+                        {@render controlMenu(device)}
+                      {:else if missingTools}
+                        <TooltipIconButton label={t("INSTALL")} enabled={!tools?.installing} onclick={() => void change((key) => api.installTools(key))}>
+                          <Download />
+                        </TooltipIconButton>
+                      {:else if device.platform === "ios" && RETRIED_STATES.has(device.state)}
+                        <TooltipIconButton label={t("CONNECT")} onclick={() => void prepare(device)}>
+                          <Plug />
+                        </TooltipIconButton>
+                      {/if}
+                    {/snippet}
+                  </ListRow>
+                {/each}
+              </PaneSection>
             {/if}
             {#if saved.length}
-              <SectionHeader label={t("DEVICES_SAVED")} divider={connected.length > 0} />
-              {#each saved as entry (entry.id)}
-                <ListRow
-                  icon={Smartphone}
-                  iconBadge={PLATFORM_ICONS[entry.platform]}
-                  title={entry.name}
-                  subtitle={savedSubtitle(entry)}
-                  dim={!entry.address}
-                  onclick={entry.address ? () => void change((key) => api.connectSaved(entry.id, key)) : undefined}
-                >
-                  {#snippet trailing()}
-                    {@render savedMenu(entry)}
-                  {/snippet}
-                </ListRow>
-              {/each}
+              <PaneSection id="devices_saved" label={t("DEVICES_SAVED")} count={saved.length}>
+                {#each saved as entry (entry.id)}
+                  <ListRow
+                    icon={Smartphone}
+                    iconBadge={PLATFORM_ICONS[entry.platform]}
+                    title={entry.name}
+                    subtitle={savedSubtitle(entry)}
+                    dim={!entry.address}
+                    onclick={entry.address ? () => void change((key) => api.connectSaved(entry.id, key)) : undefined}
+                  >
+                    {#snippet trailing()}
+                      {@render savedMenu(entry)}
+                    {/snippet}
+                  </ListRow>
+                {/each}
+              </PaneSection>
             {/if}
             {#if emulators.length || creation}
-              <SectionHeader label={t("DEVICES_EMULATORS")} divider={connected.length > 0 || saved.length > 0} />
-              {#if creation}
-                <ListRow
-                  icon={MonitorSmartphone}
-                  iconBadge={AndroidIcon}
-                  title={creation.name}
-                  subtitle={creationText(creation)}
-                  subtitleLines={2}
-                >
-                  {#snippet trailing()}
-                    <TooltipIconButton
-                      label={t(creation.failure ? "CLOSE" : "CANCEL")}
-                      onclick={() => void change((key) => api.cancelCreation(key))}
-                    >
-                      <X />
-                    </TooltipIconButton>
-                  {/snippet}
-                </ListRow>
-              {/if}
-              {#each emulators as emulator (emulator.name)}
-                <ListRow
-                  icon={MonitorSmartphone}
-                  iconBadge={AndroidIcon}
-                  title={emulator.label}
-                  subtitle={emulatorSubtitle(emulator)}
-                  onclick={() => void change((key) => api.startEmulator(emulator.name, key))}
-                >
-                  {#snippet trailing()}
-                    <TooltipIconButton label={t("START")} onclick={() => void change((key) => api.startEmulator(emulator.name, key))}>
-                      <Play />
-                    </TooltipIconButton>
-                    {@render emulatorMenu(emulator)}
-                  {/snippet}
-                </ListRow>
-              {/each}
+              <PaneSection id="devices_emulators" label={t("DEVICES_EMULATORS")} count={emulators.length + (creation ? 1 : 0)}>
+                {#if creation}
+                  <ListRow
+                    icon={MonitorSmartphone}
+                    iconBadge={AndroidIcon}
+                    title={creation.name}
+                    subtitle={creationText(creation)}
+                    subtitleLines={2}
+                  >
+                    {#snippet trailing()}
+                      <TooltipIconButton
+                        label={t(creation.failure ? "CLOSE" : "CANCEL")}
+                        onclick={() => void change((key) => api.cancelCreation(key))}
+                      >
+                        <X />
+                      </TooltipIconButton>
+                    {/snippet}
+                  </ListRow>
+                {/if}
+                {#each emulators as emulator (emulator.name)}
+                  <ListRow
+                    icon={MonitorSmartphone}
+                    iconBadge={AndroidIcon}
+                    title={emulator.label}
+                    subtitle={emulatorSubtitle(emulator)}
+                    onclick={() => void change((key) => api.startEmulator(emulator.name, key))}
+                  >
+                    {#snippet trailing()}
+                      <TooltipIconButton label={t("START")} onclick={() => void change((key) => api.startEmulator(emulator.name, key))}>
+                        <Play />
+                      </TooltipIconButton>
+                      {@render emulatorMenu(emulator)}
+                    {/snippet}
+                  </ListRow>
+                {/each}
+              </PaneSection>
             {/if}
           </div>
         </ScrollCard>
@@ -697,7 +701,15 @@
 {/if}
 
 {#if creatingOpen}
-  <EmulatorCatalogDialog {api} {gate} onCreated={(state) => devices.adopt(profile, state)} onDismiss={() => (creatingOpen = false)} />
+  <EmulatorCatalogDialog
+    {api}
+    {gate}
+    onCreated={(state) => {
+      devices.adopt(profile, state);
+      paneSections.show("devices_emulators", true);
+    }}
+    onDismiss={() => (creatingOpen = false)}
+  />
 {/if}
 
 {#if gate.asking}

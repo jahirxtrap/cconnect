@@ -1,21 +1,17 @@
 """An Android device's shared storage: adb's sync protocol for files, its shell for the rest."""
 
 import asyncio
-import io
-import json
-import os
 import posixpath
 import re
 import shlex
 import struct
 import time
 from collections.abc import AsyncIterator
-from types import SimpleNamespace
-from typing import BinaryIO, Optional
+from typing import Optional
 
-from services import adb, file_tree, files, shared
+from services import adb, file_tree, files, remote_storage, shared
 from services.devices import INVALID, MISSING, DeviceError
-from services.files import StoredStat
+from services.remote_storage import SEARCH_LIMIT, PosixNames, RemoteFile
 
 INTERNAL = "internal"
 CARD = "card"
@@ -24,10 +20,8 @@ OPEN = "open"
 GRANTED = "granted"
 BLOCKED = "blocked"
 FAILED = "storage"
-SEARCH_LIMIT = 200
+SHARED_FOLDER = shared.DEVICES_FOLDER
 CHUNK = 64 * 1024
-_READ_AHEAD = 512 * 1024
-_NANOSECONDS = 1_000_000_000
 
 _LIST_V2 = "ls_v2"
 _STAT_V2 = "stat_v2"
@@ -208,7 +202,7 @@ class _Sync:
             raise await self._failure(length)
 
 
-class _Phone:
+class _Phone(PosixNames):
     """The device's storage seen as a tree, each folder listed once per operation."""
 
     def __init__(self, serial: str, sync: _Sync, v2: bool):
@@ -217,17 +211,11 @@ class _Phone:
         self._v2 = v2
         self._listed: dict[str, dict[str, int]] = {}
 
-    def name(self, node: str) -> str:
-        return posixpath.basename(node)
+    def invalid(self, node: str) -> DeviceError:
+        return DeviceError(INVALID, _relative(node))
 
-    def parent(self, node: str) -> str:
-        return posixpath.dirname(node)
-
-    def label(self, node: str) -> str:
-        return posixpath.basename(node)
-
-    def child(self, folder: str, name: str) -> str:
-        return posixpath.join(folder, name)
+    def missing(self, node: str) -> DeviceError:
+        return DeviceError(MISSING, _relative(node))
 
     async def _modes(self, folder: str) -> dict[str, int]:
         if folder not in self._listed:
@@ -364,68 +352,20 @@ async def search(serial: str, relative: str, query: str) -> list[dict]:
     return found
 
 
-class _Reader(io.RawIOBase):
-    """A device file read by position from a worker thread, each read a range asked through adb."""
-
-    def __init__(self, serial: str, relative: str, size: int, loop: asyncio.AbstractEventLoop):
-        super().__init__()
-        self.name = posixpath.basename(relative)
-        self._serial = serial
-        self._relative = relative
-        self._size = size
-        self._loop = loop
-        self._at = 0
-
-    def readable(self) -> bool:
-        return True
-
-    def seekable(self) -> bool:
-        return True
-
-    def tell(self) -> int:
-        return self._at
-
-    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
-        base = {os.SEEK_SET: 0, os.SEEK_CUR: self._at, os.SEEK_END: self._size}[whence]
-        self._at = max(base + offset, 0)
-        return self._at
-
-    def readinto(self, buffer) -> int:
-        length = min(len(buffer), self._size - self._at)
-        if length <= 0:
-            return 0
-        asked = adb.exec_out(self._serial, _range_command(self._relative, self._at, length))
-        data = asyncio.run_coroutine_threadsafe(asked, self._loop).result()
-        buffer[:len(data)] = data
-        self._at += len(data)
-        return len(data)
+def device_file(serial: str, relative: str, size: int, modified: int) -> RemoteFile:
+    return RemoteFile(
+        posixpath.basename(relative), size, modified,
+        lambda start, length: adb.exec_out(serial, _range_command(relative, start, length)),
+    )
 
 
-class DeviceFile:
-    """A file on a device, read like one on disk; opened only in a worker thread."""
-
-    def __init__(self, serial: str, relative: str, size: int, modified: int):
-        self.name = posixpath.basename(relative)
-        self.size = size
-        self.modified = modified
-        self._serial = serial
-        self._relative = relative
-        self._loop = asyncio.get_running_loop()
-
-    def stat(self) -> StoredStat:
-        return SimpleNamespace(st_size=self.size, st_mtime=self.modified, st_mtime_ns=self.modified * _NANOSECONDS)
-
-    def open(self, _mode: str) -> BinaryIO:
-        return io.BufferedReader(_Reader(self._serial, self._relative, self.size, self._loop), _READ_AHEAD)
-
-
-async def stored(serial: str, relative: str) -> DeviceFile:
+async def stored(serial: str, relative: str) -> RemoteFile:
     path = located(relative)
     async with await _Sync.open(serial) as sync:
         found = await sync.stat(path, await _supports(serial, _STAT_V2))
     if found is None or found[0] & _TYPE_MASK != _REGULAR:
         raise DeviceError(MISSING, relative)
-    return DeviceFile(serial, relative, found[1], found[2])
+    return device_file(serial, relative, found[1], found[2])
 
 
 async def read(serial: str, relative: str) -> AsyncIterator[bytes]:
@@ -447,26 +387,16 @@ def read_range(serial: str, relative: str, start: int, length: int) -> AsyncIter
 async def save_upload(serial: str, relative: str, chunks: AsyncIterator[bytes], policy: str = file_tree.KEEP) -> str:
     target = _named(relative)
     async with await _Sync.open(serial) as sync:
-        phone = await _phone(serial, sync)
-        folder, name = phone.parent(target), phone.name(target)
-        taken = await phone.taken(folder, name)
-        if taken is not None:
-            if policy == file_tree.SKIP:
-                return _relative(taken)
-            if policy == file_tree.REPLACE and await phone.is_dir(taken):
-                await phone.remove(taken)
-            elif policy == file_tree.KEEP:
-                target = await phone.free(folder, name)
-        await sync.send(target, chunks)
-    return _relative(target)
+        landed = await remote_storage.landing(await _phone(serial, sync), target, policy)
+        if landed is not None:
+            await sync.send(landed, chunks)
+    return _relative(landed or target)
 
 
 async def create_folder(serial: str, relative: str) -> None:
     path = _named(relative)
     async with await _Sync.open(serial) as sync:
-        phone = await _phone(serial, sync)
-        if await phone.taken(phone.parent(path), phone.name(path)) is not None:
-            raise DeviceError(INVALID, relative)
+        await remote_storage.ensure_free(await _phone(serial, sync), path)
     await _shell(serial, f"mkdir -p -- {shlex.quote(path)}")
 
 
@@ -475,10 +405,9 @@ async def rename(serial: str, relative: str, name: str) -> None:
     target = _named(posixpath.join(posixpath.dirname(_relative(path)), name))
     async with await _Sync.open(serial) as sync:
         phone = await _phone(serial, sync)
-        if await phone.taken(phone.parent(path), phone.name(path)) is None:
-            raise DeviceError(MISSING, relative)
-        if target != path and await phone.taken(phone.parent(target), phone.name(target)) is not None:
-            raise DeviceError(INVALID, name)
+        await remote_storage.ensure_present(phone, path)
+        if target != path:
+            await remote_storage.ensure_free(phone, target)
     await _shell(serial, f"mv -- {shlex.quote(path)} {shlex.quote(target)}")
 
 
@@ -496,15 +425,7 @@ async def _sources(phone: _Phone, relatives: list[str], dest: str) -> tuple[list
     folder = located(dest)
     if not _is_unit(folder) and not await phone.is_dir(folder):
         raise DeviceError(INVALID, dest)
-    sources = []
-    for relative in relatives:
-        source = _named(relative)
-        if await phone.taken(phone.parent(source), phone.name(source)) is None:
-            continue
-        if await phone.is_dir(source) and (folder == source or folder.startswith(f"{source}/")):
-            raise DeviceError(INVALID, relative)
-        sources.append(source)
-    return sources, folder
+    return await remote_storage.sources(phone, [_named(relative) for relative in relatives], folder), folder
 
 
 async def transfer_clashes(serial: str, relatives: list[str], dest: str) -> list[str]:
@@ -517,19 +438,3 @@ async def transfer(serial: str, relatives: list[str], dest: str, policy: str, mo
     async with await _Sync.open(serial) as sync:
         phone = await _phone(serial, sync)
         return await file_tree.transfer(phone, *await _sources(phone, relatives, dest), policy, move)
-
-
-async def save_to_shared(serial: str, relative: str, size: int, project: str) -> AsyncIterator[str]:
-    """Copies a file into Shared, a line for each percent of its size and a last one with its path."""
-    folder = shared.project_dir(project) / shared.DEVICES_FOLDER
-    folder.mkdir(parents=True, exist_ok=True)
-    received = told = 0
-    with shared.arriving(folder, posixpath.basename(relative)) as (landed, handle):
-        async for chunk in read(serial, relative):
-            handle.write(chunk)
-            received += len(chunk)
-            percent = min(received * 100 // max(size, 1), 100)
-            if percent > told:
-                told = percent
-                yield f"{json.dumps({'percent': percent})}\n"
-    yield f"{json.dumps({'path': shared.relative(landed)})}\n"

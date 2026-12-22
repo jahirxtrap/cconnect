@@ -10,7 +10,7 @@
   import { screenFor } from "$lib/app/screens";
   import { osIcon } from "$lib/design/osIcons";
   import { shellIcon } from "$lib/design/shellIcons";
-  import { connectionFailureText, type ServerSshHost } from "$lib/data/connectionModels";
+  import { connectionFailureText, type HostKeyQuestion, type ServerSshHost } from "$lib/data/connectionModels";
   import { keyRefused } from "$lib/data/keyGate.svelte";
   import { sshAddress } from "$lib/data/sshStore.svelte";
   import { paneFocus } from "$lib/data/paneFocus.svelte";
@@ -33,6 +33,7 @@
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import HostKeyDialog from "$lib/screens/connections/HostKeyDialog.svelte";
   import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
@@ -51,9 +52,7 @@
   let unlocking = $state(false);
   let rejected = $state(false);
   let closing = $state<TerminalTab | null>(null);
-  let trusting = $state<{ host: ServerSshHost; fingerprint: string; answer: (accepted: boolean) => void } | null>(
-    null,
-  );
+  let trusting = $state<HostKeyQuestion | null>(null);
 
   const focused = $derived(activeScope() === "terminal");
   const online = $derived(serverStatus.online);
@@ -93,11 +92,6 @@
       return;
     }
     focusActive();
-  };
-
-  const answerTrust = (accepted: boolean) => {
-    trusting?.answer(accepted);
-    trusting = null;
   };
 
   const openHost = async (host: ServerSshHost) => {
@@ -327,12 +321,5 @@
 {/if}
 
 {#if trusting}
-  <ConfirmDialog
-    title={trusting.host.name || trusting.host.host}
-    text={t("SSH_KEY_CHANGED", trusting.host.host, trusting.fingerprint)}
-    confirmLabel={t("SSH_KEY_TRUST_CONFIRM")}
-    danger
-    onConfirm={() => answerTrust(true)}
-    onDismiss={() => answerTrust(false)}
-  />
+  <HostKeyDialog question={trusting} onAnswered={() => (trusting = null)} />
 {/if}

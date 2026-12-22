@@ -67,6 +67,7 @@
   import { mentionInChat } from "$lib/screens/chat/mention";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
+  import AlertTip from "$lib/ui/AlertTip.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ClashDialog from "$lib/ui/ClashDialog.svelte";
@@ -197,6 +198,7 @@
   let archiveDir = $state(initial?.archiveDir ?? "");
   let entries = $state.raw<SharedEntry[]>([]);
   let loaded = $state(false);
+  let unlisted = $state<string | null>(null);
   let selecting = $state(false);
   let selected = $state<string[]>([]);
   let transfer = $state<TransferOp | null>(null);
@@ -269,6 +271,7 @@
   );
   const ceiling = $derived(store.shared ? lockedProjectOf(backend.active) : (store.root ?? ""));
   const outage = $derived(store.outage?.() ?? null);
+  const failure = $derived(outage ? null : (store.place?.failure ?? null));
   const lobby = $derived(path || archive !== null ? undefined : store.lobby);
 
   const entryLabel = (path: string, name: string) =>
@@ -416,9 +419,10 @@
       return;
     }
     const inside = archiveDir;
-    const members = (await sharedApi.archiveList(current, inside)) ?? [];
+    const members = await sharedApi.archiveList(current, inside);
     if (archive !== current || archiveDir !== inside) return;
-    entries = members;
+    entries = members ?? [];
+    unlisted = members ? null : t("FILE_UNAVAILABLE");
     loaded = true;
   };
 
@@ -440,6 +444,10 @@
       archiveDir = "";
       path = target;
     }
+  };
+
+  const forgetFailure = () => {
+    if (store.place) store.place.failure = null;
   };
 
   const toggleSearch = () => {
@@ -673,7 +681,7 @@
     if (archive !== null) {
       offer("extract", () => extractMembers(items));
     } else {
-      offer("bring", () => one && bringHere(one), !!one?.link && !one.missing);
+      offer("bring", () => one && bringHere(one), store.shared && !!one?.link && !one.missing);
       offer("extract", () => file && extractArchive(file), store.shared && !!file && isArchive(file.name));
       offer("install", () => file && offerShared(store.urlOf(child(file.file)), file.name), !!file && isPackFile(file.name));
     }
@@ -997,7 +1005,7 @@
 
   $effect(() => {
     const out = outage !== null;
-    if (wasOut && !out) untrack(() => void reload());
+    if (wasOut && !out) untrack(() => (forgetFailure(), void reload()));
     wasOut = out;
   });
 
@@ -1037,7 +1045,7 @@
   let listed = "";
 
   const remember = () => {
-    if (compact && listed && loaded) rememberShared(listed, entries);
+    if (compact && listed && loaded && unlisted === null) rememberShared(listed, entries);
   };
 
   $effect(() => () => untrack(remember));
@@ -1054,6 +1062,7 @@
       endGesture();
       const saved = compact ? recallShared(target) : undefined;
       entries = saved ?? [];
+      unlisted = null;
       loaded = saved !== undefined;
     });
     watcher.watch(current === null ? path : current.split("/").slice(0, -1).join("/"));
@@ -1062,9 +1071,11 @@
 
   $effect(() => {
     const live = watcher.entries;
+    const refused = watcher.refused ?? null;
     if (!live) return;
     if (archive === null) {
       entries = live;
+      unlisted = refused;
       loaded = true;
     } else {
       void reload();
@@ -1188,6 +1199,9 @@
 {/snippet}
 
 {#snippet browseActions()}
+  {#if failure}
+    <AlertTip label={t("TOOL_FAILED")} text={failure} onSeen={forgetFailure} />
+  {/if}
   {#if !transfer && archive === null && !lobby}
     <TooltipIconButton
       label={t("UPLOAD_FILES")}
@@ -1402,6 +1416,7 @@
     <PathBar
       path={crumbPath}
       root={ceiling}
+      rootIcon={store.rootIcon}
       label={crumbLabel}
       nameOf={entryLabel}
       searching={searching && !wide}
@@ -1466,8 +1481,8 @@
             {:else}
               <EmptyState
                 loading={!loaded}
-                icon={querying ? NO_RESULTS_ICON : FolderOpen}
-                text={t(querying ? "NO_RESULTS" : "NO_FILES")}
+                icon={querying && unlisted === null ? NO_RESULTS_ICON : FolderOpen}
+                text={unlisted ?? t(querying ? "NO_RESULTS" : "NO_FILES")}
                 class="flex-1"
               />
             {/if}

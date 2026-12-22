@@ -30,12 +30,13 @@ AUTH_FAILED = "auth"
 HOST_KEY_CHANGED = "host_key"
 PROXY_FAILED = "proxy"
 
+WINDOWS = "windows"
+
 _PROBE_PASSPHRASE = "probe"
 _PROBE_COMMAND = "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'"
 _PROBE_SECONDS = 10
 _OS_PREFIXES = ("ID=", "DISTRIB_ID=")
 _OS_ID = re.compile(r"[a-z0-9._-]{1,32}")
-_WINDOWS = "windows"
 _LINUX = "linux"
 
 
@@ -105,17 +106,17 @@ async def connect(
 
 
 def _os_of_banner(version: str) -> Optional[str]:
-    return _WINDOWS if _WINDOWS in version.lower() else None
+    return WINDOWS if WINDOWS in version.lower() else None
 
 
 def _os_of(text: str) -> Optional[str]:
     if not text.strip():
-        return _WINDOWS
+        return WINDOWS
     upper = text.upper()
     if "DARWIN" in upper:
         return "macos"
     if any(marker in upper for marker in ("MINGW", "MSYS", "CYGWIN")):
-        return _WINDOWS
+        return WINDOWS
     for line in text.splitlines():
         stripped = line.strip()
         for prefix in _OS_PREFIXES:

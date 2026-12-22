@@ -1,5 +1,6 @@
 import asyncio
 import os
+import posixpath
 import re
 import shlex
 from typing import Optional
@@ -12,7 +13,13 @@ from services.claude_runtime import CHANNEL_ENV
 from services.live_sessions import registry
 from services.mcp_lazy import SPAWN_MARKER, SPAWN_NAME
 
-KINDS = ("server", "chat", "agent", "terminal", "browser", "emulator", "other")
+_OTHER = "other"
+KINDS = ("server", "chat", "agent", "terminal", "browser", "emulator", _OTHER)
+_LAUNCHING = frozenset({"chat", "agent", "terminal"})
+_OUTSIDE = {"kind": "terminal"}
+_APP = "cconnect"
+_TERM_ENV = "TERM"
+_CONSOLES = frozenset({"cmd", "powershell", "pwsh", "windowsterminal"})
 _SERVER = {"kind": "server", "title": None, "detail": None, "project_key": None, "stop": None}
 OPEN = "open"
 KEYED = "key"
@@ -30,7 +37,7 @@ _LAUNCHERS = frozenset({"uvx", "uv", "npx", "npm", "pnpm", "bunx", "bun", "yarn"
 _LAUNCH_WORDS = frozenset({"tool", "run", "exec", "dlx", "x", "uvx"})
 _VALUE_FLAGS = frozenset({
     "--from", "--with", "--with-editable", "--with-requirements", "--constraints", "--overrides", "-p", "--package",
-    "--python", "-c", "--index", "--index-url", "--extra-index-url", "--directory", "--project", "--env-file",
+    "--python", "-c", "-W", "-X", "--index", "--index-url", "--extra-index-url", "--directory", "--project", "--env-file",
 })
 _GENERIC_SCRIPTS = frozenset({"server", "main", "index", "app", "cli", "__main__", "run", "start"})
 _NPX_SCRIPTS = frozenset({"npx-cli", "npm-cli"})
@@ -176,7 +183,7 @@ def _package(spec: str) -> str:
 
 
 def _script(token: str) -> str:
-    parts = [part for part in token.replace("\\", "/").split("/") if part]
+    parts = [part for part in posixpath.normpath(token.replace("\\", "/")).split("/") if part]
     if "node_modules" in parts:
         rest = parts[len(parts) - parts[::-1].index("node_modules"):]
         if rest[:1] == [".bin"] and len(rest) > 1:
@@ -237,7 +244,7 @@ def _launched(cmdline: list[str], fallback: str) -> tuple[str, Optional[str]]:
     return program, None
 
 
-def _label(process: psutil.Process) -> tuple[str, Optional[str]]:
+def label(process: psutil.Process) -> tuple[str, Optional[str]]:
     try:
         cmdline = [part for part in process.cmdline() if part]
         if len(cmdline) == 1 and " " in cmdline[0] and not os.path.exists(cmdline[0]):
@@ -248,7 +255,7 @@ def _label(process: psutil.Process) -> tuple[str, Optional[str]]:
 
 
 def _part(root: psutil.Process, usages: list[dict], server: Optional[str] = None) -> dict:
-    name, detail = (server, None) if server else _label(root)
+    name, detail = (server, None) if server else label(root)
     return {
         "pid": usages[0]["pid"],
         "name": name,
@@ -268,8 +275,29 @@ def _environ(process: psutil.Process) -> dict[str, str]:
         return {}
 
 
-def _channel_of(process: psutil.Process) -> Optional[str]:
+def channel_of(process: psutil.Process) -> Optional[str]:
     return _environ(process).get(CHANNEL_ENV)
+
+
+def launcher(process: psutil.Process, found: dict) -> Optional[dict]:
+    """The chat, agent or terminal a program was started from, None when it was anything else."""
+    environ = _environ(process)
+    channel = environ.get(CHANNEL_ENV)
+    if SPAWN_MARKER in environ:
+        return None
+    started = channel is not None or _TERM_ENV in environ
+    try:
+        for program in (process, *process.parents()):
+            _, owner = _owner(program, channel, found)
+            if owner["kind"] != _OTHER:
+                return owner if owner["kind"] in _LAUNCHING else None
+            name = _program(program.name()).lower()
+            if program.pid == os.getpid() or name == _APP:
+                return _OUTSIDE if channel is not None else None
+            started = started or name in _CONSOLES
+    except psutil.Error:
+        return None
+    return _OUTSIDE if started else None
 
 
 def _owner(process: psutil.Process, channel: Optional[str], found: dict) -> tuple[int | str, dict]:
@@ -284,7 +312,7 @@ def _owner(process: psutil.Process, channel: Optional[str], found: dict) -> tupl
         chat = found["chats"].get(key) if key else None
         if chat is not None:
             return key, chat
-    return process.pid, {"kind": "other", "title": None, "detail": None, "project_key": None, "stop": None}
+    return process.pid, {"kind": _OTHER, "title": None, "detail": None, "project_key": None, "stop": None}
 
 
 def _sum(entries: list[dict], field: str) -> float:
@@ -380,7 +408,7 @@ def _chat_channel(pid: int) -> Optional[str]:
         process = next((child for child in psutil.Process(os.getpid()).children(recursive=True) if child.pid == pid), None)
     except psutil.Error:
         return None
-    return _channel_of(process) if process is not None else None
+    return channel_of(process) if process is not None else None
 
 
 async def stop(pid: int, unlocked: bool) -> str:

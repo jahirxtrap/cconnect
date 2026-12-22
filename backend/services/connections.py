@@ -1,10 +1,10 @@
-"""The Connections panel's state, pushed to every viewer: tailnet, VPNs, SSH hosts and keys, tunnels."""
+"""The Connections panel's state, pushed to every viewer: tailnet, VPNs, SSH, tunnels and ports."""
 
 import asyncio
 from typing import Optional
 
 from core.pinned_tools import PinnedTool
-from services import databases, public_tunnels, ssh_hosts, ssh_keys, tailnet, vpns
+from services import databases, public_tunnels, server_ports, ssh_hosts, ssh_keys, tailnet, vpns
 
 SSH = "ssh"
 DATABASE = "database"
@@ -17,17 +17,35 @@ class Hub:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._machines: Optional[list[dict]] = None
         self._system: list[dict] = []
+        self._ports: list[dict] = []
+        self._ports_read: Optional[asyncio.Task] = None
         self._scanned = False
         self._installing: set[str] = set()
         self._install_turn = asyncio.Lock()
         self._pending = False
 
     async def _scan(self) -> None:
-        """Reads what the server cannot watch, the tailnet and the system's VPNs, once per opening."""
+        """Reads what the server cannot watch, the tailnet, the system's VPNs and the ports, once per opening."""
+        await self.read_ports()
         self._machines = await tailnet.machines()
         self._system = await asyncio.to_thread(vpns.system)
         self._scanned = True
         self._publish()
+
+    async def read_ports(self) -> None:
+        found = await server_ports.listed()
+        if found != self._ports:
+            self._ports = found
+            self._publish()
+
+    def _reread_ports(self) -> None:
+        if self._subscribers and (self._ports_read is None or self._ports_read.done()):
+            self._ports_read = asyncio.get_running_loop().create_task(self.read_ports())
+
+    def programs_changed(self) -> None:
+        """Reads the ports again, from any thread, when a program may have come or gone while someone looks."""
+        if self._loop is not None and self._subscribers:
+            self._loop.call_soon_threadsafe(self._reread_ports)
 
     def _tool(self, tool: PinnedTool) -> dict:
         return {**tool.status(), "installing": tool.name in self._installing}
@@ -51,6 +69,7 @@ class Hub:
             "hosts": ssh_hosts.listed(),
             "keys": ssh_keys.listed(),
             "tunnels": self._tunnels(),
+            "ports": self._ports,
         }
 
     async def state(self) -> dict:
@@ -62,7 +81,9 @@ class Hub:
     def subscribe(self) -> asyncio.Queue:
         self._loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
-        if not self._subscribers:
+        if self._subscribers:
+            self._reread_ports()
+        else:
             self._scanned = False
             self._loop.create_task(self._scan())
         self._subscribers.add(queue)

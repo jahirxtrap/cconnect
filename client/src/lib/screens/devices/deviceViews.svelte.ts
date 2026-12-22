@@ -1,4 +1,4 @@
-import { deviceFailureParts, type DeviceInfo } from "$lib/data/deviceModels";
+import { deviceFailureParts, deviceFilesFailureText, toDeviceFailure, type DeviceInfo } from "$lib/data/deviceModels";
 import { ListedWatch, type FilePlace } from "$lib/screens/shared/fileStore.svelte";
 import type { Profile } from "$lib/services/backend.svelte";
 import { createDeviceStorageApi, type StorageUnit } from "$lib/services/deviceStorageApi";
@@ -8,6 +8,7 @@ export class DeviceBrowsing implements FilePlace {
   units = $state.raw<StorageUnit[] | null>(null);
   remounting = $state(false);
   refusal = $state<string | null>(null);
+  failure = $state<string | null>(null);
   path = "";
   readonly profile: Profile;
   readonly device: DeviceInfo;
@@ -17,8 +18,9 @@ export class DeviceBrowsing implements FilePlace {
   constructor(profile: Profile, device: DeviceInfo) {
     this.profile = profile;
     this.device = device;
-    this.api = createDeviceStorageApi(profile, device.serial);
-    this.watch = new ListedWatch((path) => this.api.list(path), () => this.#loadUnits());
+    const words = (raw: unknown) => deviceFilesFailureText(toDeviceFailure(raw));
+    this.api = createDeviceStorageApi(profile, device.serial, (raw) => (this.failure = words(raw)));
+    this.watch = new ListedWatch((path) => this.api.list(path), words, () => this.#loadUnits());
   }
 
   async allowUsb(allowed: boolean) {

@@ -1,6 +1,7 @@
 import type { Snippet } from "svelte";
 import { keepUnchanged } from "$lib/data/stableList";
 import { t } from "$lib/i18n/index.svelte";
+import type { Outcome } from "$lib/services/http";
 import { downloadUrl, sharedApi, type FileApi, type SharedEntry, type TempHolder } from "$lib/services/sharedApi";
 import { SharedWatch } from "$lib/services/sharedWatch.svelte";
 import { sharedUploads, type UploadTarget } from "$lib/services/uploadApi";
@@ -8,6 +9,7 @@ import type { IconSource } from "$lib/ui/icons";
 
 export interface FileWatch {
   readonly entries: SharedEntry[] | null;
+  readonly refused?: string | null;
   readonly role: string;
   readonly holder: TempHolder | null;
   connect(): void;
@@ -24,6 +26,7 @@ export interface FileOutage {
 
 export interface FilePlace {
   path: string;
+  failure: string | null;
 }
 
 export interface FileStore {
@@ -35,6 +38,7 @@ export interface FileStore {
   readonly uploads: UploadTarget;
   readonly shared: boolean;
   readonly root?: string;
+  readonly rootIcon?: IconSource;
   readonly lobby?: Snippet<[open: (path: string) => void]>;
   readonly lobbyOptions?: Snippet;
   urlOf(path: string): string;
@@ -45,20 +49,29 @@ export interface FileStore {
   onBack?: () => void;
 }
 
+type Listing = (path: string) => Promise<Outcome<SharedEntry[], unknown>>;
+
 export class ListedWatch implements FileWatch {
   entries = $state.raw<SharedEntry[] | null>(null);
+  refused = $state<string | null>(null);
   readonly role = "";
   readonly holder = null;
 
-  #list: (path: string) => Promise<SharedEntry[] | null>;
-  #lobby: () => Promise<void>;
+  #list: Listing;
+  #words: (failure: unknown) => string;
+  #lobby: (() => Promise<void>) | null;
   #path = "";
   #asked = 0;
   #listed = new Map<string, SharedEntry[]>();
 
-  constructor(list: (path: string) => Promise<SharedEntry[] | null>, lobby: () => Promise<void>) {
+  constructor(list: Listing, words: (failure: unknown) => string, lobby: (() => Promise<void>) | null = null) {
     this.#list = list;
+    this.#words = words;
     this.#lobby = lobby;
+  }
+
+  get #inLobby() {
+    return !this.#path && this.#lobby !== null;
   }
 
   connect() {}
@@ -67,30 +80,32 @@ export class ListedWatch implements FileWatch {
 
   watch(path: string) {
     this.#path = path;
-    const known = path ? this.#listed.get(path) : [];
+    const known = this.#inLobby ? [] : this.#listed.get(path);
+    this.refused = null;
     this.entries = known ?? null;
-    if (!path) void this.#lobby();
+    if (this.#inLobby) void this.#lobby?.();
     else if (!known) void this.#load();
   }
 
   refresh() {
     this.#listed.clear();
-    void this.#lobby();
-    if (this.#path) void this.#load();
+    void this.#lobby?.();
+    if (!this.#inLobby) void this.#load();
   }
 
   async #load() {
     const asked = ++this.#asked;
     const path = this.#path;
     const found = await this.#list(path);
-    if (found) {
-      this.#listed.set(path, found);
+    if (found.ok) {
+      this.#listed.set(path, found.value);
     } else {
       this.#listed.clear();
-      await this.#lobby();
+      await this.#lobby?.();
     }
     if (asked !== this.#asked || path !== this.#path) return;
-    this.entries = keepUnchanged(this.entries, found ?? [], (entry) => entry.file);
+    this.refused = found.ok ? null : this.#words(found.failure);
+    this.entries = keepUnchanged(this.entries, found.value ?? [], (entry) => entry.file);
   }
 }
 

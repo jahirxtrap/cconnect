@@ -7,19 +7,21 @@ from fastapi import APIRouter, Header, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from core.access import key_matches
+from core.keyed import Answer, KeyedAnswers
 from core.pinned_tools import ToolsError
-from core.ports import LOOPBACK
-from core.responses import api_response
 from core.ws import keyed_opening, send_event
-from services import databases, public_tunnels, ssh_hosts, ssh_keys, vpns
+from routers.storage_routes import add_storage_routes
+from services import clients, databases, public_tunnels, server_ports, ssh_files, ssh_hosts, ssh_keys, vpns
 from services.connections import hub
-from services.ssh import MISSING, SshError
+from services.ssh import SshError
 
 router = APIRouter(tags=["Connections"])
 
-FAILURES = (SshError, vpns.VpnError, public_tunnels.TunnelError, ToolsError)
+_answers = KeyedAnswers(SshError, vpns.VpnError, public_tunnels.TunnelError, ToolsError)
+_keyed = _answers.data
+
 MAX_PORT = 65535
+PORTS = "ports"
 _RELAY_CHUNK = 65536
 
 
@@ -67,19 +69,6 @@ class TunnelRequest(BaseModel):
 
 class PublicTunnelRequest(BaseModel):
     port: int = Field(ge=1, le=MAX_PORT)
-
-
-def _failed(exc: Exception) -> Response:
-    return api_response(status=404 if exc.reason == MISSING else 422, data={"reason": exc.reason, "detail": exc.detail})
-
-
-async def _keyed(key: str, work: Callable[[], Awaitable[Any]]) -> Response:
-    if not key_matches(key):
-        return api_response(status=403)
-    try:
-        return api_response(data=await work())
-    except FAILURES as exc:
-        return _failed(exc)
 
 
 async def _changed(work: Callable[[], Any]) -> dict:
@@ -175,6 +164,30 @@ async def open_host_terminal(host_id: str, body: TerminalRequest, x_security_key
     return await _keyed(x_security_key, lambda: ssh_hosts.open_terminal(host_id, body.cols, body.rows))
 
 
+@router.get("/connections/hosts/{host_id}/home")
+async def host_home(host_id: str, x_security_key: str = Header("")):
+    async def found() -> dict:
+        return {"path": await ssh_files.home(host_id)}
+
+    return await _keyed(x_security_key, found)
+
+
+async def _on_host(key: str, _host_id: str, answer: Answer) -> Response:
+    return await _answers.guarded(key, answer)
+
+
+add_storage_routes(router, "/connections/hosts/{place}/files", ssh_files, _on_host)
+
+
+@router.delete("/connections/ports/{port}")
+async def stop_port(port: int, x_security_key: str = Header("")):
+    async def stopped() -> None:
+        await server_ports.stop(port)
+        await hub.read_ports()
+
+    return await _keyed(x_security_key, lambda: _after(stopped()))
+
+
 @router.post("/connections/tunnels")
 async def open_tunnel(body: TunnelRequest, x_security_key: str = Header("")):
     return await _keyed(x_security_key, lambda: _after(ssh_hosts.forward(body.host_id, body.host, body.port, body.local, ssh_hosts.USER)))
@@ -207,13 +220,15 @@ async def connections_ws(ws: WebSocket):
     queue = hub.subscribe()
 
     async def outgoing():
+        await send_event(ws, {"type": "viewer", "on_server": clients.on_this_machine(ws)})
         while True:
             await send_event(ws, await queue.get())
 
     pump = asyncio.create_task(outgoing())
     try:
         while True:
-            await ws.receive_json()
+            if (await ws.receive_json()).get("read") == PORTS:
+                await hub.read_ports()
     except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         pass
     finally:
@@ -229,11 +244,11 @@ async def port_relay(ws: WebSocket, port: int):
     if not 0 < port <= MAX_PORT:
         await ws.close()
         return
-    try:
-        reader, writer = await asyncio.open_connection(LOOPBACK, port)
-    except OSError:
+    opened = await server_ports.reach(port)
+    if opened is None:
         await ws.close()
         return
+    reader, writer = opened
 
     async def upstream():
         with suppress(OSError, RuntimeError, WebSocketDisconnect):

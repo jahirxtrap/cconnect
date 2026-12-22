@@ -335,6 +335,7 @@ const REASON_KEYS: Record<string, string> = {
   "go-ios": "DEVICE_REASON_GO_IOS",
   wda: "DEVICE_REASON_WDA",
   blocked: "STORAGE_USB_REFUSED",
+  storage: "FILES_REASON_FAILED",
   unpaired: "DEVICE_REASON_UNPAIRED",
   signing: "DEVICE_REASON_SIGNING",
   catalog: "DEVICE_REASON_CATALOG",
@@ -360,6 +361,10 @@ export const deviceFailureText = (failure: DeviceFailure | null): string => {
   const { text, detail } = deviceFailureParts(failure);
   return [text, detail].filter(Boolean).join("\n");
 };
+
+/** Why a connected device refused something on its files, where what is missing is the file. */
+export const deviceFilesFailureText = (failure: DeviceFailure | null): string =>
+  failure?.reason === "missing" ? t("DATABASE_REASON_MISSING") : deviceFailureText(failure);
 
 const KIND_KEYS: Record<DeviceKind, string> = {
   usb: "DEVICE_USB",

@@ -5,6 +5,7 @@ import itertools
 import re
 import time
 
+import psutil
 from fastapi import WebSocket
 
 from core.access import gated, key_matches
@@ -56,19 +57,27 @@ def _address(ws: WebSocket) -> str:
     return forwarded if forwarded and behind_proxy else peer
 
 
+def _own_addresses() -> set[str]:
+    return {item.address.split("%")[0] for items in psutil.net_if_addrs().values() for item in items}
+
+
 def _network(address: str) -> str | None:
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return None
     ip = getattr(ip, "ipv4_mapped", None) or ip
-    if ip.is_loopback:
+    if ip.is_loopback or str(ip) in _own_addresses():
         return NETWORK_SAME
     if any(ip in network for network in TAILNETS):
         return NETWORK_TAILNET
     if ip.is_private or ip.is_link_local:
         return NETWORK_LAN
     return NETWORK_INTERNET
+
+
+def on_this_machine(ws: WebSocket) -> bool:
+    return _network(_address(ws)) == NETWORK_SAME
 
 
 def _browser(agent: str) -> str | None:

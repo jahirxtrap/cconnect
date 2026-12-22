@@ -15,12 +15,12 @@
   import { fallbackOf, revised, withoutFallback } from "$lib/data/url";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
-  import { deviceFileOf } from "$lib/services/deviceFileUrl";
-  import { createDeviceStorageApi } from "$lib/services/deviceStorageApi";
   import { fileInfoAvailable } from "$lib/services/fileInfo";
   import { createHttp } from "$lib/services/http";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { fetchFile, imageSrc, reloadFrame, servedSrc } from "$lib/services/mediaSource";
+  import { createRemoteFilesApi } from "$lib/services/remoteFilesApi";
+  import { remoteFileOf } from "$lib/services/remoteFileUrl";
   import { createSharedApi, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
@@ -232,14 +232,14 @@
   const relative = $derived(relativeFromUrl(url, owner));
   const databaseSource = $derived(databaseFile ?? (relative === null ? null : { project: null, path: relative }));
 
-  const onDevice = $derived.by(() => {
-    const found = deviceFileOf(url, owner);
-    return found && { path: found.path, api: createDeviceStorageApi(owner, found.serial) };
+  const remote = $derived.by(() => {
+    const found = remoteFileOf(url, owner);
+    return found && { path: found.path, api: createRemoteFilesApi(owner, found.place) };
   });
 
   const saveToShared = $derived.by(() => {
-    const device = onDevice;
-    return device && (() => device.api.toShared(device.path));
+    const source = remote;
+    return source && (() => source.api.toShared(source.path));
   });
 
   const attach = $derived.by(() => {
@@ -259,7 +259,7 @@
     const copyFrom = (api: FileApi, path: string) => () =>
       void api.absolutePaths([path]).then((paths) => paths && copyText(paths[0]));
     if (relative !== null) return copyFrom(shared, relative);
-    return onDevice && copyFrom(onDevice.api, onDevice.path);
+    return remote && copyFrom(remote.api, remote.path);
   });
 
   const mention = $derived(

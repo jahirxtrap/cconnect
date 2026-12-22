@@ -1,6 +1,10 @@
 import asyncio
+import itertools
 import uuid
+import zipfile
+from contextlib import suppress
 
+import py7zr
 import pytest
 
 from core import db, paths
@@ -104,6 +108,76 @@ def test_folder_into_itself_is_refused(root):
     write(root, "box/inner/a.txt")
     with pytest.raises(ValueError):
         move([f"{root}/box"], f"{root}/box/inner")
+
+
+FORGED = [
+    "a.txt.ccref", "a.txt.CCREF", "a.txt.ccref.ccref", "a.txt.cc.ccrefref", "a.txt.ccref. ",
+    "a.txt.ccref::$DATA", "a.txt.ccref:x", "a.txt:x.ccref", ":x.ccref", "a.txt.ccref:x.ccref",
+]
+PIECES = [".ccref", ".CCREF", ".cc", "ref", ":", "::$DATA", ".", " ", "a"]
+
+
+def leaks(folder: str, *asked: str) -> list[str]:
+    """The names under a folder of Shared that answer with the file a forged reference points at."""
+    listed = [child.relative_to(paths.SHARED_DIR).as_posix() for child in (paths.SHARED_DIR / folder).rglob("*")]
+    tried = {*listed, *(f"{folder}/{name}" for given in asked for name in (given, shared.shared_links.visible_name(given)))}
+    found = {name: shared.resolve_file(name) for name in tried}
+    return [name for name, file in found.items() if file is not None and file.read_bytes() == b"private"]
+
+
+def test_no_spelling_keeps_the_mark_of_a_reference():
+    for length in range(1, 5):
+        for spelled in itertools.product(PIECES, repeat=length):
+            name = shared.shared_links.plain_name("".join(spelled))
+            assert name and shared.shared_links.SUFFIX not in name.lower()
+
+
+@pytest.fixture
+def forged(tmp_path) -> bytes:
+    """The text of a reference to a file outside Shared."""
+    (tmp_path / "private.txt").write_text("private", encoding="utf-8")
+    shared.shared_links.write(tmp_path / "forged", tmp_path / "private.txt")
+    return (tmp_path / "forged").read_bytes()
+
+
+@pytest.mark.parametrize("name", FORGED)
+def test_an_upload_never_passes_for_a_reference(root, forged, name):
+    with suppress(OSError):
+        asyncio.run(shared.save_upload(f"{root}/{name}", chunks(forged)))
+    assert leaks(root, name) == []
+
+
+@pytest.mark.parametrize("name", FORGED)
+def test_a_renamed_file_never_passes_for_a_reference(root, forged, name):
+    (paths.SHARED_DIR / root / "plain.txt").write_bytes(forged)
+    with suppress(OSError):
+        shared.rename_entry(f"{root}/plain.txt", name)
+    assert leaks(root, name) == []
+
+
+def test_a_forged_reference_is_kept_as_a_plain_file(root, forged):
+    assert asyncio.run(shared.save_upload(f"{root}/a.txt.ccref", chunks(forged))) == f"{root}/a.txt"
+    assert shared.resolve_file(f"{root}/a.txt").read_bytes() == forged
+
+
+@pytest.mark.parametrize("kind, name", [*(("zip", name) for name in FORGED), ("7z", FORGED[0])])
+def test_an_archive_never_brings_a_reference(root, forged, kind, name):
+    archive = paths.SHARED_DIR / root / f"pack.{kind}"
+    if kind == "zip":
+        with zipfile.ZipFile(archive, "w") as packed:
+            packed.writestr(f"in/{name}", forged)
+    else:
+        with py7zr.SevenZipFile(archive, "w") as packed:
+            packed.writestr(forged, f"in/{name}")
+    with suppress(OSError):
+        shared.extract_entry(f"{root}/pack.{kind}")
+    assert leaks(f"{root}/pack", f"in/{name}") == []
+
+
+def test_an_empty_name_is_refused(root):
+    write(root, "a.txt")
+    with pytest.raises(ValueError):
+        shared.rename_entry(f"{root}/a.txt", "")
 
 
 def test_upload_policies(root):

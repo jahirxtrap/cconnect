@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { connectionFailureText, type ServerVpn } from "$lib/data/connectionModels";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { paneSections } from "$lib/data/paneSections";
   import { transfers } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -66,6 +67,7 @@
     saving = false;
     if (result.ok) {
       connections.adopt(profile, result.value);
+      paneSections.show("vpns", true);
       onDismiss();
     } else if (!keyRefused(result)) failure = connectionFailureText(result.failure);
   };

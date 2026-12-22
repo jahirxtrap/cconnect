@@ -20,6 +20,7 @@ import { TEMP_ROLE } from "$lib/services/sharedApi";
 import FolderDatabasesIcon from "./FolderDatabasesIcon.svelte";
 import FolderDevicesIcon from "./FolderDevicesIcon.svelte";
 import FolderGenerationsIcon from "./FolderGenerationsIcon.svelte";
+import FolderHostsIcon from "./FolderHostsIcon.svelte";
 import type { IconSource } from "./icons";
 
 const KIND_ICONS: Record<FileKind, IconSource> = {
@@ -78,6 +79,7 @@ const ROLE_ICONS: Record<string, IconSource> = {
   databases: FolderDatabasesIcon,
   devices: FolderDevicesIcon,
   generations: FolderGenerationsIcon,
+  hosts: FolderHostsIcon,
   [TEMP_ROLE]: FolderClock,
 };
 

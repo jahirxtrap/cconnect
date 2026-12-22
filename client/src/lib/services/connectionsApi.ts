@@ -119,6 +119,12 @@ export const createConnectionsApi = (profile: () => Profile) => {
       return outcome(await keyed(key).call<Wire>("POST", `${host(id)}/terminal`, undefined, { cols, rows }), (data) => data as unknown as TerminalInfo);
     },
 
+    async home(id: string, key: string): Promise<ConnectionOutcome<string>> {
+      return outcome(await keyed(key).call<Wire>("GET", `${host(id)}/home`), (data) => (typeof data.path === "string" ? data.path : ""));
+    },
+
+    stopPort: (port: number, key: string) => changed(key, "DELETE", `/connections/ports/${port}`),
+
     openPublicTunnel: (port: number, key: string) => changed(key, "POST", "/connections/public-tunnels", { port }),
 
     closeTunnel: (kind: TunnelKind, id: string, key: string) => changed(key, "DELETE", `${TUNNEL_ROUTES[kind]}/${segment(id)}`),

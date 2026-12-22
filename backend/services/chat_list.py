@@ -187,8 +187,10 @@ class ChatListHub:
             elif resident is False:
                 self._resident.discard(session_id)
         self.refresh_session(session_id)
+        from services.connections import hub as connections
         from services.work_claims import claims
 
+        connections.programs_changed()
         if activity not in BUSY_ACTIVITIES | PASSING_ACTIVITIES:
             claims.rested(session_id)
 

@@ -20,7 +20,7 @@ from core import paths, process_job
 from core.config import BROWSER_DEBUG_PORT, PORT
 from core.packages import NO_WINDOW
 from core.pinned_tools import PinnedTool
-from services import databases, vpns
+from services import adb, databases, vpns
 from services.bridge_tls import unverified
 
 CLOUDFLARED = "cloudflared"
@@ -106,9 +106,9 @@ def listed() -> list[dict]:
     return [_entry(tunnel) for tunnel in list(_tunnels.values())]
 
 
-def _own_ports() -> set[int]:
+def own_ports() -> set[int]:
     """The ports the server and the programs it runs for itself listen on."""
-    ports = {PORT, BROWSER_DEBUG_PORT, *(item["local"] for item in databases.tunnels())}
+    ports = {PORT, BROWSER_DEBUG_PORT, adb.PORT, *(item["local"] for item in databases.tunnels())}
     for pid in (os.getpid(), *vpns.pids(), *(tunnel.pid for tunnel in list(_tunnels.values()) if tunnel.pid)):
         with suppress(psutil.Error, OSError):
             ports.update(item.laddr.port for item in psutil.Process(pid).net_connections("tcp") if item.status == psutil.CONN_LISTEN)
@@ -268,7 +268,7 @@ async def _keep(tunnel: _Tunnel, executable: Path) -> None:
 
 async def open_tunnel(port: int, opened_by: str) -> dict:
     """Opens the port to the internet, or answers the tunnel it already has, once Cloudflare names it."""
-    if port in await asyncio.to_thread(_own_ports):
+    if port in await asyncio.to_thread(own_ports):
         raise TunnelError(OWN_PORT, str(port))
     executable = TOOL.path()
     if executable is None:

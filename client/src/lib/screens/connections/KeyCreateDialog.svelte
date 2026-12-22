@@ -1,6 +1,7 @@
 <script lang="ts">
   import { connectionFailureText } from "$lib/data/connectionModels";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { paneSections } from "$lib/data/paneSections";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { connections } from "$lib/services/connections.svelte";
@@ -33,6 +34,7 @@
     saving = false;
     if (result.ok) {
       connections.adopt(profile, result.value);
+      paneSections.show("keys", true);
       onDismiss();
     } else if (!keyRefused(result)) failure = connectionFailureText(result.failure);
   };

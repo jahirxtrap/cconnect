@@ -49,6 +49,12 @@ export interface ServerSshHost {
   os: string | null;
 }
 
+export interface HostKeyQuestion {
+  host: ServerSshHost;
+  fingerprint: string;
+  answer: (trusted: boolean) => void;
+}
+
 export interface ServerSshKey {
   id: string;
   name: string;
@@ -73,6 +79,13 @@ export interface Tunnel {
   detail: string;
 }
 
+export interface ListeningPort {
+  port: number;
+  name: string;
+  network: boolean;
+  chat: string | null;
+}
+
 export interface ConnectionsState {
   scanned: boolean;
   tailnet: TailnetMachine[] | null;
@@ -83,6 +96,7 @@ export interface ConnectionsState {
   hosts: ServerSshHost[];
   keys: ServerSshKey[];
   tunnels: Tunnel[];
+  ports: ListeningPort[];
 }
 
 export interface ConnectionFailure {
@@ -167,6 +181,13 @@ const toTunnel = (raw: Wire): Tunnel => ({
   detail: text(raw, "detail") ?? "",
 });
 
+const toPort = (raw: Wire): ListeningPort => ({
+  port: number(raw, "port") ?? 0,
+  name: text(raw, "name") ?? "",
+  network: flag(raw, "network"),
+  chat: text(raw, "chat"),
+});
+
 export const toConnectionsState = (raw: Wire): ConnectionsState => ({
   scanned: flag(raw, "scanned"),
   tailnet: Array.isArray(raw.tailnet) ? list(raw, "tailnet").map(toMachine) : null,
@@ -181,6 +202,7 @@ export const toConnectionsState = (raw: Wire): ConnectionsState => ({
   hosts: list(raw, "hosts").map(toHost),
   keys: list(raw, "keys").map(toKey),
   tunnels: list(raw, "tunnels").map(toTunnel),
+  ports: list(raw, "ports").map(toPort),
 });
 
 export const toConnectionFailure = (raw: unknown): ConnectionFailure | null => {
@@ -205,9 +227,11 @@ const REASON_KEYS: Record<string, string> = {
   install: "DEVICE_REASON_INSTALL",
   passphrase: "SSH_KEY_REASON_PASSPHRASE",
   not_key: "SSH_KEY_REASON_NOT_KEY",
+  denied: "FILES_REASON_DENIED",
+  files: "FILES_REASON_FAILED",
 };
 
-const WITHOUT_DETAIL = new Set(["missing", "auth", "tools", "tunnel_tools", "tunnel_limit", "port", "own_port", "passphrase", "not_key"]);
+const WITHOUT_DETAIL = new Set(["missing", "denied", "auth", "tools", "tunnel_tools", "tunnel_limit", "port", "own_port", "passphrase", "not_key"]);
 
 export const HOST_KEY_CHANGED = "host_key";
 

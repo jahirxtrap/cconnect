@@ -22,7 +22,7 @@ def on_device(monkeypatch):
 
         monkeypatch.setattr(adb, "exec_out", exec_out)
         stat = path.stat()
-        return device_storage.DeviceFile("serial", f"internal/{path.name}", stat.st_size, int(stat.st_mtime))
+        return device_storage.device_file("serial", f"internal/{path.name}", stat.st_size, int(stat.st_mtime))
 
     placed.asked = asked
     return placed

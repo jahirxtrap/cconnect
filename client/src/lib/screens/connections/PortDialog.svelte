@@ -1,5 +1,6 @@
 <script lang="ts">
   import { portOf } from "$lib/data/connectionModels";
+  import { paneSections } from "$lib/data/paneSections";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { serverPorts } from "$lib/services/serverPorts.svelte";
@@ -26,6 +27,7 @@
     opening = true;
     try {
       await serverPorts.open(backend.active, target, portOf(local) ?? target);
+      paneSections.show("tunnels", true);
       onDismiss();
     } catch (error) {
       failure = String(error);

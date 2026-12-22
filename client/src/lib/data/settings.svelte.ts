@@ -317,6 +317,13 @@ class Settings {
     this.#write("hidden_projects", value.join(","));
   }
 
+  get paneSections(): string[] {
+    return this.#list("pane_sections");
+  }
+  set paneSections(value: string[]) {
+    this.#write("pane_sections", value.join(","));
+  }
+
   get leftExpanded() {
     return this.#read<boolean>("left_expanded");
   }
