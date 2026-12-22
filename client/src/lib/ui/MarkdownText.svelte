@@ -188,6 +188,10 @@
           {@render blocks(part.children)}
         </div>
       </details>
+    {:else if part.kind === "quote"}
+      <blockquote class={part.className} data-alert={part.alert}>
+        {@render blocks(part.children)}
+      </blockquote>
     {:else if part.kind === "list"}
       <svelte:element this={part.ordered ? "ol" : "ul"} class="chat-gap">
         {#each part.items as item, at (at)}

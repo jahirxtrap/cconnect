@@ -203,8 +203,8 @@
               prevRole={messages[index - 1]?.role ?? null}
               nextRole={messages[index + 1]?.role ?? null}
               running={item.role === "working" && index === messages.length - 1 && streaming}
-              expanded={expansion.isOpen(item.id)}
-              onToggle={() => scroller?.toggleBlock(item.id, expansion)}
+              expanded={expansion.shows(item)}
+              onToggle={() => scroller?.toggleBlock(item.id, expansion, item.id, expansion.shows(item))}
               onGrow={grow}
               {onAnswer}
               {component}

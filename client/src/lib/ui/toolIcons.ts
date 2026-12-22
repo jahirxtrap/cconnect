@@ -2,6 +2,7 @@ import AlarmClock from "@lucide/svelte/icons/alarm-clock";
 import ArrowRightLeft from "@lucide/svelte/icons/arrow-right-left";
 import Bell from "@lucide/svelte/icons/bell";
 import BellRing from "@lucide/svelte/icons/bell-ring";
+import BookOpen from "@lucide/svelte/icons/book-open";
 import Bookmark from "@lucide/svelte/icons/bookmark";
 import Bot from "@lucide/svelte/icons/bot";
 import Braces from "@lucide/svelte/icons/braces";
@@ -12,7 +13,6 @@ import FilePen from "@lucide/svelte/icons/file-pen";
 import FileText from "@lucide/svelte/icons/file-text";
 import GitBranch from "@lucide/svelte/icons/git-branch";
 import Globe from "@lucide/svelte/icons/globe";
-import Hourglass from "@lucide/svelte/icons/hourglass";
 import Lightbulb from "@lucide/svelte/icons/lightbulb";
 import ListChecks from "@lucide/svelte/icons/list-checks";
 import MessageSquareText from "@lucide/svelte/icons/message-square-text";
@@ -27,7 +27,7 @@ import Unplug from "@lucide/svelte/icons/unplug";
 import Wand from "@lucide/svelte/icons/wand";
 import Workflow from "@lucide/svelte/icons/workflow";
 import Wrench from "@lucide/svelte/icons/wrench";
-import type { IconSource } from "./icons";
+import { WaitingIcon, type IconSource } from "./icons";
 
 const TOOL_ICONS: Record<string, IconSource> = {
   Bash: SquareTerminal,
@@ -43,6 +43,7 @@ const TOOL_ICONS: Record<string, IconSource> = {
   Glob: Search,
   ToolSearch: Search,
   searchTools: Search,
+  describeTool: BookOpen,
   Search: Search,
   WebFetch: Globe,
   WebSearch: Globe,
@@ -63,7 +64,7 @@ const TOOL_ICONS: Record<string, IconSource> = {
   MarkChapter: Bookmark,
   WrapUp: Signpost,
   read_app_message: MessageSquareText,
-  wait: Hourglass,
+  wait: WaitingIcon,
   DesignSync: Palette,
   Edit: FilePen,
   Delete: Trash2,

@@ -1,7 +1,6 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import Bot from "@lucide/svelte/icons/bot";
-  import Hourglass from "@lucide/svelte/icons/hourglass";
   import Inbox from "@lucide/svelte/icons/inbox";
   import Info from "@lucide/svelte/icons/info";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
@@ -13,6 +12,7 @@
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { fileIcon } from "$lib/ui/fileIcons";
   import { gridHeight } from "$lib/ui/gridHeight";
+  import { QueuedIcon } from "$lib/ui/icons";
   import { menuPointOf, type MenuPoint, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
@@ -60,6 +60,7 @@
   import ShellOutput from "./ShellOutput.svelte";
   import ToolBlock from "./ToolBlock.svelte";
   import { gapAbove, gapBelow, NO_GAP, rowGap, type GapRole } from "./gaps";
+  import { HEAD_BUTTON_CLASS } from "./headTones";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { toolIcon } from "$lib/ui/toolIcons";
   import { RESUME_LOOK } from "./resume";
@@ -151,8 +152,8 @@
   {#if resume && onResume}
     {@const kind = resume}
     {@const look = RESUME_LOOK[kind]}
-    <span class="flex shrink-0 self-center {color}">
-      <TooltipIconButton label={t(look.label)} inheritColor class="size-7" onclick={() => onResume(kind)}>
+    <span class="-mr-1.25 flex shrink-0 self-center {color}">
+      <TooltipIconButton label={t(look.label)} inheritColor class={HEAD_BUTTON_CLASS} onclick={() => onResume(kind)}>
         <look.icon />
       </TooltipIconButton>
     </span>
@@ -244,7 +245,7 @@
           {#if message.queued}
             <span class="-my-1.5 -mr-1.5 ml-0.5 flex shrink-0 text-faint">
               <TooltipIconButton label={t("QUEUED_MESSAGE")} inheritColor enabled={!!onQueued} class="size-7" onclick={() => onQueued?.()}>
-                <Hourglass />
+                <QueuedIcon />
               </TooltipIconButton>
             </span>
           {/if}
@@ -648,7 +649,7 @@
     <div class="w-full px-(--page-inset)">
       <div
         use:gridHeight
-        class="flex gap-2 rounded-panel pl-2.5 {resume ? 'pr-1' : 'pr-2.5'} {TINT_CLASS[warning ? 'orange' : 'red']}"
+        class="flex gap-2 rounded-panel px-2.5 {TINT_CLASS[warning ? 'orange' : 'red']}"
       >
         <span class="flex h-8 shrink-0 items-center"><TriangleAlert size={14} class={color} /></span>
         <p class="min-w-0 flex-1 py-1.5 text-block wrap-anywhere whitespace-pre-wrap {color}">{message.text}</p>
@@ -660,7 +661,7 @@
     <NoticeCard tone="blue" icon={Info} {title} detail={detail.join("\n") || null} />
   {:else if message.role === "interrupted"}
     <div class="w-full px-(--page-inset)">
-      <div class="flex h-(--chat-head) items-center gap-2 rounded-panel pl-2.5 {resume ? 'pr-1' : 'pr-2.5'} {TINT_CLASS.orange}">
+      <div class="flex h-(--chat-head) items-center gap-2 rounded-panel px-2.5 {TINT_CLASS.orange}">
         <TriangleAlert size={14} class="shrink-0 text-orange" />
         <p class="min-w-0 flex-1 text-block text-orange">{t("INTERRUPTED")}</p>
         {@render resumeButton("text-orange")}

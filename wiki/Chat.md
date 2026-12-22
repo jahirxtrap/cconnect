@@ -120,7 +120,9 @@ commands are in the **+** menu beside it.
 open, so a message is answered right away and commands can keep working in the
 background between turns. **Sessions** in the Server settings chooses how many
 chats and ACP agents may keep one at once and how long each waits after the last
-device closes it, and you can close it yourself from the chat's header. Whatever
+device closes it, and you can close it yourself from the chat's header, or ask
+Claude to: at once, after a while or as soon as it finishes, which frees the
+memory it takes. Closing another chat's takes the security key. Whatever
 runs in the background is listed under **Running** in that header, each task
 with a button to stop it, and while Claude waits on that work the chat shows
 **Waiting** with the tasks it waits for. A `/loop` or a scheduled task keeps the session open
@@ -145,8 +147,11 @@ adds to the status under the chat's title how long it has been working.
 
 **Code mode**, in Settings → Generation, has Claude write a short program that
 calls its tools, MCP ones included, instead of calling them one by one. Each
-program shows as a **Script** row with the work it did inside, and its first row
-is what Claude said the program does. Not every model supports it.
+program shows as a **Script** row that opens to its edits, the messages it sent
+and its queries, and starts open once it edits a file. **Show details**, beside
+its arrow, lists everything it did in order, starting with what Claude said the
+program does, and pressed again leaves the row as it was. Not every model
+supports it.
 
 **Open chats in** Settings → Interface chooses between **CConnect** and
 **Terminal**, where each chat tab runs Claude Code itself in a terminal on the

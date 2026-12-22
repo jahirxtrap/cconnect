@@ -1,9 +1,11 @@
-import Hourglass from "@lucide/svelte/icons/hourglass";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import X from "@lucide/svelte/icons/x";
-import type { IconSource } from "$lib/ui/icons";
+import { WaitingIcon, type IconSource } from "$lib/ui/icons";
 
-export type HeadTone = "process" | "quiet" | "action" | "warning";
+/** A button inside a head, its circle clear of the edges and its touch area as tall as the head. */
+export const HEAD_BUTTON_CLASS = "relative size-6 after:absolute after:-inset-0.5 [&_svg]:size-(--chat-glyph)";
+
+export type HeadTone ="process" | "quiet" | "action" | "warning";
 
 export const HEAD_TONES: Record<HeadTone, { icon: string; label: string; preview: string }> = {
   process: { icon: "text-accent", label: "text-on-surface", preview: "text-on-surface-variant" },
@@ -18,7 +20,7 @@ export const HEAD_STATUS: Record<HeadStatus, { icon: IconSource; color: string; 
   failed: { icon: X, color: "text-red", label: "TOOL_FAILED" },
   partial: { icon: X, color: "text-orange", label: "TOOL_FAILED" },
   stopped: { icon: TriangleAlert, color: "text-orange", label: "INTERRUPTED" },
-  waiting: { icon: Hourglass, color: "text-faint", label: "STATUS_WAITING" },
+  waiting: { icon: WaitingIcon, color: "text-faint", label: "STATUS_WAITING" },
 };
 
 export const headStatusOf = (failed: boolean, blockedBy: string | null = null): HeadStatus | null =>

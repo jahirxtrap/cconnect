@@ -30,7 +30,7 @@ const NAMED: Record<string, CallKind> = {
   NotebookEdit: "edits",
 };
 
-const UNCOUNTED = new Set(["ToolSearch"]);
+const UNCOUNTED = new Set(["ToolSearch", "searchTools", "describeTool"]);
 const FOLDED = new Set(["Read", "Grep", "Glob", "LS"]);
 const SHELL_PARTS = /\s*(?:&&|\|\||[;|])\s*/;
 const LISTERS = new Set(["ls", "dir", "Get-ChildItem"]);
@@ -64,8 +64,12 @@ const kindOf = (call: ChatMessage): CallKind | null => {
 
 const isCall = (message: ChatMessage) => message.role === "tool" || message.role === "file_change";
 
-export const standsAlone = (message: ChatMessage): boolean =>
-  isCall(message) && (message.toolStandalone || kindOf(message) === "edits");
+const edits = (message: ChatMessage) => isCall(message) && kindOf(message) === "edits";
+
+export const standsAlone = (message: ChatMessage): boolean => edits(message) || (isCall(message) && message.toolStandalone);
+
+/** A script that edited a file starts open, its edits in sight. */
+export const startsOpen = (message: ChatMessage): boolean => message.role === "program" && message.children.some(edits);
 
 const stepKind = (message: ChatMessage): ToolRunKind | null => {
   if (message.role === "program") return "scripts";

@@ -3,8 +3,8 @@
   import type { ChatMessage, Role } from "$lib/data/chatModels";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { Running } from "../activityLook";
-  import { rowRunning } from "../toolRuns";
-  import { provideCardFrame } from "./cards";
+  import { rowRunning, startsOpen } from "../toolRuns";
+  import { cardFrame, provideCardFrame } from "./cards";
   import { liveCalls } from "./liveCalls";
   import MessageItem from "./MessageItem.svelte";
   import { rowExpansion } from "./rowExpansion";
@@ -23,8 +23,8 @@
 
   if (untrack(() => attached)) {
     const heads = stickyHeads();
-    provideCardFrame("attached");
-    provideStickyHeads(heads && { ...heads, level: heads.level - 1 });
+    provideCardFrame({ depth: cardFrame().depth - 1, joins: true });
+    provideStickyHeads(heads && { ...heads, fills: heads.fills.slice(0, -1) });
   }
 
   const expansion = rowExpansion();
@@ -40,8 +40,8 @@
       nextRole={rows[index + 1]?.role ?? null}
       running={runningRow(row, index === rows.length - 1)}
       nested
-      expanded={expansion ? expansion.isOpen(row.id) : null}
-      onToggle={expansion ? () => expansion.toggle(row.id) : null}
+      expanded={expansion ? expansion.isOpen(row.id, startsOpen(row)) : null}
+      onToggle={expansion ? () => expansion.toggle(row.id, startsOpen(row)) : null}
       labelMode={labelMode?.(row.role) ?? false}
       {onSharedLink}
       {onSharedMenu}

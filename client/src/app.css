@@ -348,7 +348,7 @@ html.carrying-files [data-menu-scrim] {
   backdrop-filter: none;
 }
 
-.over-backdrop [data-block-head].sticky {
+.over-backdrop [data-block-head].sticky:not([data-own-fill]) {
   background-color: transparent;
 }
 

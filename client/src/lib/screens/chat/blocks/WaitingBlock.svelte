@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Hourglass from "@lucide/svelte/icons/hourglass";
   import type { BackgroundTask, ChatMessage } from "$lib/data/chatModels";
   import { joined } from "$lib/data/format";
   import { BACKGROUND_ACTIVITY } from "$lib/data/models";
   import { plural, t } from "$lib/i18n/index.svelte";
+  import { WaitingIcon } from "$lib/ui/icons";
   import { toolIcon } from "$lib/ui/toolIcons";
   import { taskLabel, taskStat } from "../backgroundTask";
   import Collapsible from "./Collapsible.svelte";
@@ -24,7 +24,7 @@
 
 <Collapsible
   label={t("STATUS_WAITING")}
-  icon={Hourglass}
+  icon={WaitingIcon}
   preview={joined(...scripts.map(scriptLabel), tasks.length > 0 && plural("BACKGROUND_TASKS_COUNT", tasks.length)) || null}
   previewOpen
   labelOnly={!scripts.length && !tasks.length}
@@ -45,7 +45,7 @@
     {#each tasks as task (task.id)}
       <Collapsible
         label={taskLabel(task)}
-        icon={Hourglass}
+        icon={WaitingIcon}
         stat={taskStat(task) || null}
         tone="quiet"
         running={BACKGROUND_ACTIVITY}

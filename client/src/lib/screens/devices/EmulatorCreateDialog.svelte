@@ -85,7 +85,7 @@
       <p class="text-body-sm text-on-surface-variant">
         {short
           ? t("EMULATOR_NO_SPACE", formatSize(image.space), formatSize(catalog.free))
-          : t("EMULATOR_DOWNLOAD_NOTE", formatSize(image.download))}
+          : t("SERVER_DOWNLOAD_NOTE",formatSize(image.download))}
       </p>
     {/if}
     {#if licenseText}

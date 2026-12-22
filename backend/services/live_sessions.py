@@ -31,6 +31,7 @@ from services import (
 )
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
+from services.scheduled_close import ScheduledClose
 
 OUTBOX_MAX = 5000
 
@@ -139,6 +140,7 @@ class LiveSession:
         self.warmer = None
         self.resumer = None
         self._cooldown = None
+        self.closing = None
         self._ending = False
         self._tail = None
         self._tail_wake = None
@@ -207,6 +209,15 @@ class LiveSession:
     @property
     def working(self):
         return self.running or bool(self._owned) or bool(self._background)
+
+    @property
+    def background_tasks(self):
+        return list(self._background)
+
+    @property
+    def scheduled_tasks(self):
+        """How many prompts its CLI keeps scheduled, which end with the process."""
+        return self._crons
 
     @property
     def tasks_alive(self):
@@ -524,8 +535,29 @@ class LiveSession:
         await self._emit({"type": "reloaded", **report})
         return report
 
+    def close_later(self, delay: float, stops_tasks: bool = False):
+        """Let go of the process after the delay, as soon as the chat does nothing."""
+        self.cancel_close()
+        self.closing = ScheduledClose(delay, stops_tasks, self._close_when_free)
+
+    def cancel_close(self) -> bool:
+        closing, self.closing = self.closing, None
+        if closing is not None:
+            closing.cancel()
+        return closing is not None
+
+    def _close_when_free(self) -> bool:
+        """Carry out a due close unless something keeps the chat busy; whether it did."""
+        closing = self.closing
+        if closing is None or not closing.due or self.running or self._queued or (self.working and not closing.stops_tasks):
+            return False
+        self.cancel_close()
+        asyncio.get_running_loop().create_task(self.release_process("closed on request"))
+        return True
+
     async def release_resident(self, reason: str):
         self._cancel_cooldown()
+        self.cancel_close()
         self._resident = None
         self._crons = 0
         self._end_background()
@@ -565,6 +597,7 @@ class LiveSession:
         """Let go of the process this chat holds: its persistent CLI, or its agent."""
         if self.agent is not None:
             self._cancel_cooldown()
+            self.cancel_close()
             await self.agent.release(linger=False)
             return
         await self.release_resident(reason)
@@ -800,6 +833,8 @@ class LiveSession:
             self._background.pop(event.get("id"), None)
             self._schedule_cooldown()
             self._restart_when_due()
+            if self.closing is not None:
+                self.closing.retry(persistent_sessions.grace())
             self._publish_activity(self.activity)
             return
         if kind in ("done", "interrupted") and not self.resident_alive:
@@ -1413,7 +1448,7 @@ class LiveSession:
                 asyncio.create_task(self.adopter())
             elif resume is not None:
                 asyncio.create_task(resume())
-            else:
+            elif not self._close_when_free():
                 self._restart_when_due()
 
 

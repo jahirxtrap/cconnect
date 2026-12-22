@@ -6,7 +6,6 @@
 <script lang="ts">
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Camera from "@lucide/svelte/icons/camera";
-  import Hourglass from "@lucide/svelte/icons/hourglass";
   import Images from "@lucide/svelte/icons/images";
   import Mic from "@lucide/svelte/icons/mic";
   import Monitor from "@lucide/svelte/icons/monitor";
@@ -49,6 +48,7 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import ProgressRing from "$lib/ui/ProgressRing.svelte";
   import { hasFiles } from "$lib/ui/fileDrop";
+  import { QueuedIcon } from "$lib/ui/icons";
   import { hscrollbar, SCROLL_ROW_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import { ROUND_ACCENT_CLASS, ROUND_BUTTON_CLASS, ROUND_ICON_SIZE } from "$lib/ui/roundButton";
   import StopButton from "$lib/ui/StopButton.svelte";
@@ -771,7 +771,7 @@
           class="{SCROLL_ROW_CLASS} mx-3.5 mt-3 flex gap-1.5"
         >
           {#each queue as item (item.id)}
-            <Chip name={queueLabel(item)} icon={Hourglass} onclick={() => onOpenQueued(item)} />
+            <Chip name={queueLabel(item)} icon={QueuedIcon} onclick={() => onOpenQueued(item)} />
           {/each}
         </div>
       {/if}

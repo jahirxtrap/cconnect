@@ -5,10 +5,12 @@
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
+  import { wholeKey } from "../blockExpansion.svelte";
   import { callSummary, currentStep, rowRunning, standsAlone } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
   import { liveCalls } from "./liveCalls";
   import NestedRows from "./NestedRows.svelte";
+  import { rowExpansion } from "./rowExpansion";
   import { timingsShown } from "./timings";
 
   interface Props {
@@ -37,7 +39,6 @@
 
   const timings = timingsShown();
   const step = $derived(nested && !message.children.length && !!message.text);
-  const open = $derived(!!expanded && message.children.length > 0);
   const calls = liveCalls();
   const working = $derived(active ?? running === true);
   const runningRow = $derived(rowRunning(calls().calls, calls().backgroundIds, working));
@@ -48,6 +49,19 @@
     !nested && !described && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children,
   );
   const beside = $derived(rows.filter(standsAlone));
+
+  const opened = rowExpansion();
+  const mixed = $derived(beside.length > 0 && beside.length < rows.length);
+  const detailed = $derived(mixed && !!opened?.isOpen(wholeKey(message)));
+  const whole = $derived(detailed || (!!expanded && !beside.length));
+
+  const toggleDetail = () => opened?.toggle(wholeKey(message));
+
+  const toggle = () => {
+    const [wasDetailed, wasExpanded] = [detailed, expanded];
+    if (wasDetailed) toggleDetail();
+    if (wasExpanded || !wasDetailed) onToggle?.();
+  };
 </script>
 
 {#snippet attached()}
@@ -57,15 +71,16 @@
 <Collapsible
   label={step ? message.text : (message.toolName ?? t("TOOLS"))}
   icon={toolIcon(message.toolName, false)}
-  preview={step ? "" : (running && !open && (message.text || currentStep(live))) || callSummary(message.children, timings())}
+  preview={step ? "" : (running && !whole && (message.text || currentStep(live))) || callSummary(message.children, timings())}
   previewOpen
   stat={running ? null : slowDuration(message.durationMs)}
-  labelOnly={beside.length === rows.length}
+  labelOnly={!rows.length}
   tone={step ? "quiet" : "process"}
   {running}
-  {expanded}
-  {onToggle}
-  attached={beside.length ? attached : undefined}
+  expanded={whole}
+  onToggle={toggle}
+  onWhole={mixed && opened ? toggleDetail : null}
+  attached={expanded && !whole ? attached : undefined}
 >
   <NestedRows {rows} active={working} {onSharedLink} {onSharedMenu} />
 </Collapsible>

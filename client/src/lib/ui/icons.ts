@@ -1,6 +1,9 @@
 import type { LucideIcon } from "@lucide/svelte";
 import { mount, unmount } from "svelte";
 
+export { default as WaitingIcon } from "@lucide/svelte/icons/clock-fading";
+export { default as QueuedIcon } from "@lucide/svelte/icons/hourglass";
+
 export type IconSource = LucideIcon;
 
 const LUCIDE_SVG = "svg.lucide-icon";

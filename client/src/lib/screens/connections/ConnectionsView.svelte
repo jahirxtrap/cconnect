@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
   import Copy from "@lucide/svelte/icons/copy";
+  import Download from "@lucide/svelte/icons/download";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import FileKey from "@lucide/svelte/icons/file-key";
@@ -31,7 +32,7 @@
     type TailnetMachine,
     type Tunnel,
   } from "$lib/data/connectionModels";
-  import { formatList, joined } from "$lib/data/format";
+  import { formatList, formatSize, joined } from "$lib/data/format";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -53,6 +54,7 @@
   import ConnectionError from "$lib/ui/ConnectionError.svelte";
   import CopyButton from "$lib/ui/CopyButton.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
+  import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
@@ -66,7 +68,6 @@
   import KeyImportDialog from "./KeyImportDialog.svelte";
   import PortDialog from "./PortDialog.svelte";
   import PublicTunnelDialog from "./PublicTunnelDialog.svelte";
-  import ToolRow from "./ToolRow.svelte";
   import VpnDialog from "./VpnDialog.svelte";
 
   const LIST_FRAME = "flex-1 rounded-panel";
@@ -302,7 +303,20 @@
 {#snippet vpnSection()}
   <SectionHeader label={t("VPN")} divider={tailnetShown} />
   {#if toolsMissing && snapshot}
-    <ToolRow icon={Shield} title={t("VPN_TOOLS_MISSING")} tool={snapshot.tools} onInstall={() => void run((key) => api.installTools(key))} />
+    {@const tool = snapshot.tools}
+    <ListRow
+      icon={Shield}
+      iconClass="text-on-surface-variant"
+      title={t("VPN_TOOLS_MISSING")}
+      subtitle={t("TOOL_DOWNLOAD_DETAIL", tool.name, formatSize(tool.download))}
+      subtitleLines={2}
+    >
+      {#snippet trailing()}
+        <TooltipIconButton label={t("INSTALL")} enabled={!tool.installing} onclick={() => void run((key) => api.installTools(key))}>
+          <Download />
+        </TooltipIconButton>
+      {/snippet}
+    </ListRow>
   {/if}
   {#each snapshot?.vpns ?? [] as vpn (vpn.id)}
     <ListRow title={vpn.name} subtitle={vpnSubtitle(vpn)} dim={!vpn.connected}>
@@ -422,7 +436,10 @@
   {/each}
 {/snippet}
 
-<div class="flex min-h-0 flex-1 flex-col">
+<div class="relative flex min-h-0 flex-1 flex-col">
+  {#if snapshot?.tools.installing || snapshot?.tunnelTools.installing}
+    <LinearProgress class="absolute inset-x-0 top-0 z-30" />
+  {/if}
   {#if !openedHost}
   <PaneHeader title={t("CONNECTIONS")} actions={headerActions} />
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-(--page-inset) pb-(--page-inset)">

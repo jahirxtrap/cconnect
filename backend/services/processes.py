@@ -54,6 +54,7 @@ def _chat(session_id: Optional[str], cwd: str, titles: dict, projects: dict, roo
     listed = titles.get(session_id) or {}
     return {
         "kind": "chat",
+        "session_id": session_id,
         "title": listed.get("title") or listed.get("preview"),
         "detail": projects.get(cwd) or sessions._project_name(cwd),
         "project_key": _project_key(cwd, roots),

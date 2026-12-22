@@ -24,6 +24,7 @@ export type Segment =
   | { kind: "images"; items: MarkdownImage[] }
   | { kind: "block"; data: CconnectBlock }
   | { kind: "details"; summary: string; children: Segment[] }
+  | { kind: "quote"; className: string; alert: string | null; children: Segment[] }
   | { kind: "list"; ordered: boolean; items: ListItem[] };
 
 const DETAILS_RE = /<details\b[^>]*>([\s\S]*?)<\/details>/i;
@@ -367,7 +368,7 @@ const fromTokens = (tokens: Token[], flavor: MarkdownFlavor, level = 0): Segment
 
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
-    if (token.type === "fence" && token.level === level) {
+    if (CODE_BLOCKS.has(token.type) && token.level === level) {
       flush();
       const block = fenceBlock(token);
       result.push(block ? { kind: "block", data: block } : { kind: "code", code: token.content, lang: fenceLang(token) });
@@ -376,9 +377,24 @@ const fromTokens = (tokens: Token[], flavor: MarkdownFlavor, level = 0): Segment
     if (LIST_OPEN.has(token.type) && token.level === level) {
       const end = closing(tokens, index);
       const inner = tokens.slice(index + 1, end);
-      if (inner.some((item) => item.type === "fence" || (flavor === "chat" && holdsImage(item)))) {
+      if (inner.some((item) => CODE_BLOCKS.has(item.type) || (flavor === "chat" && holdsImage(item)))) {
         flush();
         result.push(listSegment(token, inner, flavor));
+        index = end;
+        continue;
+      }
+    }
+    if (token.type === "blockquote_open" && token.level === level) {
+      const end = closing(tokens, index);
+      const inner = tokens.slice(index + 1, end);
+      if (inner.some((item) => CODE_BLOCKS.has(item.type))) {
+        flush();
+        result.push({
+          kind: "quote",
+          className: String(token.attrGet("class") ?? ""),
+          alert: token.attrGet("data-alert") as string | null,
+          children: fromTokens(inner, flavor, level + 1),
+        });
         index = end;
         continue;
       }
