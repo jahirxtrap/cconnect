@@ -15,6 +15,7 @@ export const MOD_COMPONENTS = [
   "AskUserQuestion",
   "Placed",
   "CommandRow",
+  "AgentRow",
   "Theme",
 ] as const;
 

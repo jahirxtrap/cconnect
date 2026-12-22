@@ -14,6 +14,7 @@
   import { claudeApi } from "$lib/services/claudeApi";
   import { cliApi } from "$lib/services/cliApi";
   import { systemApi } from "$lib/services/systemApi";
+  import RestartServerDialog from "$lib/screens/settings/RestartServerDialog.svelte";
   import { entryFor, entryText } from "$lib/screens/settings/settingsIndex";
   import { useSettingsDialog } from "$lib/screens/settings/useSettingsDialog.svelte";
   import { claudeChangelog, sdkChangelog } from "$lib/services/githubApi";
@@ -40,6 +41,7 @@
 
   let sdkUpdating = $state(false);
   let sdkFailure = $state<string | null>(null);
+  let sdkInstalled = $state<string | null>(null);
   let promptOpen = $state(false);
   let projectPromptFor = $state<string | null>(null);
   let commitPromptOpen = $state(false);
@@ -65,14 +67,15 @@
   const sdkAutoUpdate = $derived(serverSettings.snapshot?.sdkAutoUpdate ?? true);
 
   const updateSdk = async () => {
+    const environment = backend.activeId;
     sdkUpdating = true;
     sdkFailure = null;
     const result = await cliApi.updateSdk();
     sdkUpdating = false;
-    if (!result) return;
+    if (!result || environment !== backend.activeId) return;
     claudeStatus.sdk = { package: result.package, version: result.version };
     if (!result.ok) sdkFailure = result.message;
-    else if (result.changed) void systemApi.restart();
+    else if (result.changed) sdkInstalled = result.version;
   };
 
   const setSdkAutoUpdate = (value: boolean) => {
@@ -206,6 +209,17 @@
       });
     }}
     onDismiss={() => (projectPromptFor = null)}
+  />
+{/if}
+
+{#if sdkInstalled}
+  <RestartServerDialog
+    text={t("RESTART_SERVER_SDK_CONFIRM", sdkInstalled)}
+    onConfirm={() => {
+      sdkInstalled = null;
+      void systemApi.restart();
+    }}
+    onDismiss={() => (sdkInstalled = null)}
   />
 {/if}
 

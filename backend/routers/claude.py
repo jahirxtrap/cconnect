@@ -12,7 +12,7 @@ from core.responses import api_response, derived_response, fixed_response
 from schemas.accounts import ProviderAuth
 from services import asset_icons, claude_assets, claude_manage, plugin_secrets, plugin_updates
 from core.config import DEFAULT_CWD
-from services import claude_custom, claude_status, mcp_lazy, mcp_remote, mcp_skills
+from services import claude_custom, claude_status, mcp_lazy, mcp_remote, mcp_skills, usage_sources
 from services import usage as usage_service
 
 router = APIRouter(tags=["Claude"])
@@ -22,6 +22,12 @@ _SIGN_IN_PAGE = '<!doctype html><meta charset="utf-8"><title>CConnect</title><p 
 @router.get("/claude/usage")
 async def get_usage(account: str | None = None, lang: str | None = None):
     return api_response(data=await usage_service.usage_data(account, lang))
+
+
+@router.get("/claude/usage/sources")
+async def get_usage_sources():
+    sources = await usage_sources.read()
+    return api_response(data=sources, status=502 if sources is None else 200)
 
 
 @router.get("/claude/status")

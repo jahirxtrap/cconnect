@@ -1,9 +1,12 @@
+import asyncio
+
 import claude_agent_sdk
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ThinkingBlock
 
 from core import cli_manager
-from services import accounts, adb_relay, claude_runtime, cli_info, cli_settings, plugin_secrets, settings_store
+from services import accounts, adb_relay, claude_runtime, cli_info, cli_settings, plugin_secrets, sessions, settings_store
+from services.chat_list import hub
 
 SCOPE = {
     "id": "test", "preset": True, "project_files": False, "cconnect": False,
@@ -76,14 +79,44 @@ THOUGHT = [
 ]
 
 
+POLLED = [
+    _raw("message_start", message={"id": "one"}),
+    _raw("message_delta", delta={"stop_reason": "tool_use"}),
+    [{"kind": sessions.SCRIPT_CALL, "call": "poll_one", "message": "one", "description": None}],
+    [{"kind": sessions.SCRIPT_ANSWER, "call": "poll_one", "eval": None}],
+    _raw("message_start", message={"id": "two"}),
+    *_thinks(0, "Still running."),
+    AssistantMessage([ThinkingBlock("Still running.", "")], "model", message_id="two"),
+    _raw("message_delta", delta={"stop_reason": "tool_use"}),
+    [{"kind": sessions.SCRIPT_CALL, "call": "poll_two", "message": "two", "description": None}],
+    _raw("message_start", message={"id": "three"}),
+    _edge("content_block_start", 0),
+    _delta(0, "Done."),
+    ResultMessage("success", 1, 1, False, 1, "session"),
+]
+
+
 @pytest.fixture
 def ask(monkeypatch, tmp_path):
     turn = []
+    facts = []
 
     async def query(**kwargs):
         for message in turn:
-            yield message
+            if isinstance(message, list):
+                facts[:] = message
+                for written in list(hub._followers):
+                    written({"session"})
+                await asyncio.sleep(0)
+            else:
+                yield message
 
+    def scripts_written(project_key, session_id, offset):
+        found = facts[:]
+        facts.clear()
+        return found, offset
+
+    monkeypatch.setattr(sessions, "scripts_written", scripts_written)
     monkeypatch.setattr(claude_agent_sdk, "query", query)
     monkeypatch.setattr(cli_info, "server_info", _no_info)
     monkeypatch.setattr(cli_info, "effort_settings", lambda *args: ("high", False))
@@ -103,7 +136,13 @@ def ask(monkeypatch, tmp_path):
 
     async def asked(messages: list) -> list[dict]:
         turn[:] = messages
-        events = [event async for event in claude_runtime.run_prompt("hi", str(tmp_path), partial=True)]
+        events: list[dict] = []
+
+        async def emit(event: dict) -> None:
+            events.append(event)
+
+        async for event in claude_runtime.run_prompt("hi", str(tmp_path), partial=True, emit=emit):
+            events.append(event)
         assert [event for event in events if event["type"] == "error"] == []
         return events
 
@@ -122,6 +161,12 @@ async def test_thinking_starts_with_its_block_and_says_when_it_goes_on(ask):
         {"tokens": 69, "final": True},
         {"text": ""}, {"text": ""}, {"text": "Another thought."},
     ]
+
+
+async def test_waiting_says_whether_claude_rests_on_its_script_or_already_answers(ask, monkeypatch):
+    monkeypatch.setattr(cli_settings, "get", lambda key: key == "code_mode")
+    told = [(event["kind"], event.get("resting")) for event in await ask(POLLED) if event["type"] == "status"]
+    assert told == [("waiting", True), ("waiting", False), ("waiting", True), ("waiting", False), ("ok", None)]
 
 
 async def test_text_streams_past_each_reply_and_keeps_agents_apart(ask):

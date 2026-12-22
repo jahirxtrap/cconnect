@@ -165,6 +165,7 @@ ModComponent = Literal[
     "AskUserQuestion",
     "Placed",
     "CommandRow",
+    "AgentRow",
     "Theme",
 ]
 

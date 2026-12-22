@@ -1,6 +1,6 @@
 import { authWire, type AuthInput } from "$lib/data/auth";
 import type { McpConfig } from "$lib/data/installRequest";
-import { usageOf, type Usage } from "$lib/data/usageWindows";
+import { usageOf, usageSourcesOf, type Usage, type UsageSources } from "$lib/data/usageWindows";
 import { backend, baseUrlOf, type Profile } from "./backend.svelte";
 import { http, type HttpClient } from "./http";
 
@@ -304,6 +304,11 @@ export const createClaudeApi = (client: HttpClient, profile: () => Profile) => (
       ...(account ? { account } : {}),
     });
     return data ? usageOf(data) : null;
+  },
+
+  async usageSources(): Promise<UsageSources | null> {
+    const data = await client.get<Wire>("/claude/usage/sources");
+    return data ? usageSourcesOf(data) : null;
   },
 
   async status(): Promise<ServiceStatus | null> {

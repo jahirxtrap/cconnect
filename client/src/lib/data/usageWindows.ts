@@ -1,7 +1,7 @@
 import { t } from "$lib/i18n/index.svelte";
 import { formatSeconds } from "./format";
 import { formatClock, formatDayTime, MILLIS_PER_DAY, MILLIS_PER_SECOND } from "./time";
-import { list as listOf, number as numberOf, text as textOf, type Wire } from "./wire";
+import { list as listOf, number as numberOf, record as recordOf, text as textOf, type Wire } from "./wire";
 
 export const ALERT_PERCENT = 90;
 
@@ -87,6 +87,32 @@ export const usageErrorText = (usage: Usage | null): string | null => {
   return key ? t(key) : usage.error;
 };
 
+export const USAGE_SPANS = ["day", "week"] as const;
+
+export const USAGE_KINDS = ["models", "mcp_servers", "plugins", "skills", "agents"] as const;
+
+export type UsageSources = Record<(typeof USAGE_SPANS)[number], Record<(typeof USAGE_KINDS)[number], UsageShare[]>>;
+
+const sharesOf = (raw: Wire, key: string): UsageShare[] =>
+  listOf(raw, key).map((row) => ({
+    key: textOf(row, "key") ?? "",
+    label: textOf(row, "label") ?? "",
+    percent: numberOf(row, "percent") ?? 0,
+  }));
+
+const kindsOf = (raw: Wire): UsageSources["day"] => ({
+  models: sharesOf(raw, "models"),
+  mcp_servers: sharesOf(raw, "mcp_servers"),
+  plugins: sharesOf(raw, "plugins"),
+  skills: sharesOf(raw, "skills"),
+  agents: sharesOf(raw, "agents"),
+});
+
+export const usageSourcesOf = (data: Wire): UsageSources => ({
+  day: kindsOf(recordOf(data, "day")),
+  week: kindsOf(recordOf(data, "week")),
+});
+
 export const usageOf = (data: Wire): Usage => ({
   plan: textOf(data, "plan"),
   windows: listOf(data, "windows").map((window) => ({
@@ -98,11 +124,7 @@ export const usageOf = (data: Wire): Usage => ({
     severity: textOf(window, "severity"),
     model: textOf(window, "model"),
     share: numberOf(window, "share"),
-    breakdown: listOf(window, "breakdown").map((row) => ({
-      key: textOf(row, "key") ?? "",
-      label: textOf(row, "label") ?? "",
-      percent: numberOf(row, "percent") ?? 0,
-    })),
+    breakdown: sharesOf(window, "breakdown"),
   })),
   error: textOf(data, "error"),
   reason: textOf(data, "reason"),

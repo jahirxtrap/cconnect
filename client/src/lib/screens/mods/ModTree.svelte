@@ -15,6 +15,7 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { openWebLink } from "$lib/ui/webLink";
+  import { centerMark } from "./centerMark";
   import ModClient from "./ModClient.svelte";
   import ModCode from "./ModCode.svelte";
   import { siteGrid } from "./modGrid";
@@ -245,11 +246,14 @@
 
 {#snippet render(child: ModChild, ctx: Context)}
   {#if typeof child === "string"}
-    {#each textRuns(child) as run, index (index)}{#if run.fill}<span class={BLOCK_CLASS} style={blockStyle(run)}
+    {#each textRuns(child, ctx.art) as run, index (index)}{#if run.fill}<span class={BLOCK_CLASS} style={blockStyle(run)}
           >{run.text}</span
         >{:else if run.stroke}<span class={BLOCK_CLASS} style={strokeStyle(run, ctx.art ? grid().axes.mono : grid().axes.plain)}
           >{run.text}</span
-        >{:else if run.line}<span class={ART_CLASS} style={LINE_STYLE}>{run.text}</span>{:else}{run.text}{/if}{/each}
+        >{:else if run.line}<span class={ART_CLASS} style={LINE_STYLE}>{run.text}</span>{:else if run.mark}{#key run.text}<span
+            class="relative"
+            use:centerMark>{run.text}</span
+          >{/key}{:else}{run.text}{/if}{/each}
   {:else if child.type === "Box"}
     {@const own = boxId(child)}
     {@const drawn = shown(child, own ?? ctx.box)}
@@ -460,7 +464,7 @@
   {:else if child.type === "Client"}
     <ModClient {mods} {site} node={child} />
   {:else if child.type === "engine"}
-    <div class="min-w-0">{@render engine?.()}</div>
+    <div class={ctx.inText ? "contents" : "min-w-0"}>{@render engine?.()}</div>
   {/if}
 {/snippet}
 

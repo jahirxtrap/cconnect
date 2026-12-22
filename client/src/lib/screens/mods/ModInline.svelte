@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import type { ModComponent } from "$lib/data/modModels";
   import { gridOf, gridStyle, provideGrid, ruleAxes } from "./modGrid";
+  import { treeLine } from "./modStyle";
   import ModTree from "./ModTree.svelte";
   import type { ModSurface } from "./modSurface.svelte";
 
@@ -13,6 +14,7 @@
     engine: Snippet<[Record<string, unknown>]>;
     eager?: boolean;
     inset?: boolean;
+    line?: Snippet<[Record<string, unknown>]> | null;
     class?: string;
   }
 
@@ -24,6 +26,7 @@
     engine,
     eager = false,
     inset = false,
+    line = null,
     class: className = "",
   }: Props = $props();
 
@@ -38,6 +41,10 @@
   const seen = $derived(eager || entered);
 
   const drawing = $derived(mods.drawing(component, instanceId));
+  const tree = $derived.by(() => {
+    if (!drawing?.tree || drawing.props?.isHidden === true) return null;
+    return line ? treeLine(drawing.tree) : drawing.tree;
+  });
   const axes = $derived(probeWidth ? ruleAxes(host, probe, lineHeight) : undefined);
   const grid = $derived(gridOf(room, probeWidth / PROBE.length, lineHeight, 0, axes));
   const columns = $derived(grid.columns);
@@ -67,11 +74,13 @@
 
 {#snippet own()}{@render engine(shown)}{/snippet}
 
+{#snippet inLine()}{@render line?.(shown)}{/snippet}
+
 {#snippet bled()}<div class="-mx-(--page-inset)">{@render engine(shown)}</div>{/snippet}
 
 <div
   bind:this={host}
-  style={drawing?.tree ? gridStyle(grid) : undefined}
+  style={tree ? gridStyle(grid) : undefined}
   class="relative min-w-0 {className}"
 >
   <span
@@ -82,9 +91,9 @@
     class="pointer-events-none invisible absolute top-0 left-0 font-mono text-body-md whitespace-pre">{PROBE}</span
   >
   <div bind:clientWidth={room} class={inset ? "mx-(--page-inset)" : ""}>
-    {#if drawing?.tree}
+    {#if tree}
       <div class="text-body-md text-on-surface">
-        <ModTree node={drawing.tree} {mods} {site} engine={inset ? bled : own} />
+        <ModTree node={tree} {mods} {site} engine={line ? inLine : inset ? bled : own} />
       </div>
     {:else}
       {@render (inset ? bled : own)()}

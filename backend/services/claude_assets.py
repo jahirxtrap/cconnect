@@ -934,3 +934,8 @@ def mcp_tool_labels() -> dict[str, str]:
                 labels[_MCP_TOOL_CHARS.sub("_", name)] = name.removeprefix(_CLAUDEAI_PREFIX)
         _tool_labels = (version, labels)
     return _tool_labels[1]
+
+
+def mcp_label(name: str) -> str:
+    """The name the app shows for a server, given its own or the one its tools carry."""
+    return mcp_tool_labels().get(_MCP_TOOL_CHARS.sub("_", name), name)

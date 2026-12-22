@@ -782,6 +782,7 @@ class LiveSession:
                 "type": "task_running",
                 "id": event.get("id"),
                 "task": event.get("task"),
+                "agent": bool(event.get("agent")),
                 "description": event.get("description"),
             }
             self._publish_activity(self.activity)

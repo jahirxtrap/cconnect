@@ -2,12 +2,14 @@
   import CirclePlay from "@lucide/svelte/icons/circle-play";
   import type { BackgroundTask, LiveCalls } from "$lib/data/chatModels";
   import { t } from "$lib/i18n/index.svelte";
+  import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import StopIcon from "$lib/ui/StopIcon.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
   import { runningTone } from "./activityLook";
+  import AgentTaskWords from "./AgentTaskWords.svelte";
   import { taskLabel, taskStat } from "./backgroundTask";
   import HeaderListMenu from "./HeaderListMenu.svelte";
   import { runningOf } from "./toolRuns";
@@ -15,11 +17,12 @@
   interface Props {
     tasks: BackgroundTask[];
     calls: LiveCalls;
+    mods: ModSurface;
     onSeek: (task: BackgroundTask) => void;
     onStop: (id: string) => void;
   }
 
-  const { tasks, calls, onSeek, onStop }: Props = $props();
+  const { tasks, calls, mods, onSeek, onStop }: Props = $props();
 
   const ids = $derived(tasks.map((task) => task.id));
 </script>
@@ -41,9 +44,15 @@
           </TooltipIconButton>
         </span>
       {/snippet}
+      {#snippet words()}
+        {#if task.agentId}
+          <AgentTaskWords {mods} agentId={task.agentId} {task} />
+        {/if}
+      {/snippet}
       <MenuItem
         text={taskLabel(task)}
         description={taskStat(task)}
+        words={task.agentId && mods.state.surface ? words : undefined}
         leading={running}
         trailing={stop}
         onclick={() => onSeek(task)}

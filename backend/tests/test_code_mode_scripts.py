@@ -82,7 +82,7 @@ def test_a_step_a_script_waits_on_is_no_background_task_until_it_moves_there():
     assert programs.step("task_started", started) == []
     assert programs.step("task_progress", {"task_id": "t1"}) == []
     moved = programs.step("task_updated", {"task_id": "t1", "patch": {"is_backgrounded": True}})
-    assert moved == [{"type": "task_running", "id": "toolu_cc_step", "task": "t1", "description": "ping"}]
+    assert moved == [{"type": "task_running", "id": "toolu_cc_step", "task": "t1", "agent": False, "description": "ping"}]
     assert programs.step("task_notification", {"task_id": "t1", "tool_use_id": "toolu_cc_step"}) is None
 
 

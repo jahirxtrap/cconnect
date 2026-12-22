@@ -8430,6 +8430,7 @@
     },
     "Status": {
       "additionalProperties": false,
+      "description": "What the turn is held by; resting says whether a message sent while waiting is taken at once.",
       "properties": {
         "seq": {
           "anyOf": [
@@ -8503,6 +8504,17 @@
         },
         "kind": {
           "type": "string"
+        },
+        "resting": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "attempt": {
           "anyOf": [
@@ -9234,6 +9246,10 @@
             }
           ],
           "default": null
+        },
+        "agent": {
+          "default": false,
+          "type": "boolean"
         },
         "description": {
           "anyOf": [

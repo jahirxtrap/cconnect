@@ -53,13 +53,12 @@ def _declared(request: dict) -> dict:
     return {**request, **_HOST_DECLARES, "hooks": hooks}
 
 
-async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -> dict:
-    """A control request to a short-lived CLI that resumes a chat, with no settings or MCP servers loaded."""
+async def ask_once(cwd: str, request: dict, timeout: float = 60.0, **options: Any) -> dict:
+    """A control request to a short-lived CLI with no settings or MCP servers loaded."""
     from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
-    resumed = ClaudeAgentOptions(
+    bare = ClaudeAgentOptions(
         cwd=cwd,
-        resume=session_id,
         cli_path=cli_manager.resolve_cli_path(),
         max_turns=1,
         setting_sources=[],
@@ -67,9 +66,14 @@ async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -
         extra_args={"no-session-persistence": None},
         **options,
     )
-    async with ClaudeSDKClient(resumed) as client:
-        response = await client._query._send_control_request(request)
+    async with ClaudeSDKClient(bare) as client:
+        response = await client._query._send_control_request(request, timeout)
     return response if isinstance(response, dict) else {}
+
+
+async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -> dict:
+    """A control request to a short-lived CLI that resumes a chat."""
+    return await ask_once(cwd, request, resume=session_id, **options)
 
 
 def lifted(frame: dict) -> dict:

@@ -5,10 +5,12 @@
   import { i18n, t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { claudeApi } from "$lib/services/claudeApi";
+  import ActionButton from "$lib/ui/ActionButton.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
+  import UsageSourcesDialog from "./UsageSourcesDialog.svelte";
   import UsageWindows from "./UsageWindows.svelte";
 
   interface Props {
@@ -18,6 +20,7 @@
 
   const { tick = 0, pending }: Props = $props();
 
+  let sourcesOpen = $state(false);
   let picked = $state("");
   let viewed = $state<{ id: string; usage: Usage | null } | null>(null);
 
@@ -86,5 +89,12 @@
     <EmptyState text={usageErrorText(usage) || pending} class="py-6" />
   {:else}
     <UsageWindows windows={usage.windows} class="p-4" />
+    <div class="px-4 pb-4">
+      <ActionButton text={t("USAGE_SOURCES_VIEW")} onclick={() => (sourcesOpen = true)} class="w-full" />
+    </div>
   {/if}
 </SettingsGroup>
+
+{#if sourcesOpen}
+  <UsageSourcesDialog onDismiss={() => (sourcesOpen = false)} />
+{/if}

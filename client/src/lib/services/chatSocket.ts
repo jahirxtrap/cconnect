@@ -145,7 +145,7 @@ export type ServerEvent =
   | { type: "media"; id: string; generated: Generated; replay: boolean }
   | { type: "compacting" }
   | { type: "compacting_ended" }
-  | { type: "status"; kind: string; retry: ApiRetry | null }
+  | { type: "status"; kind: string; resting: boolean; retry: ApiRetry | null }
   | ({ type: "compact"; earlier: string | null } & CompactData)
   | ({ type: "compact_summary"; earlier: string | null } & CompactData)
   | { type: "ask_text"; text: string }
@@ -174,6 +174,7 @@ export type ServerEvent =
       type: "task_running";
       id: string | null;
       task: string | null;
+      agent: boolean;
       description: string | null;
       tokens: number | null;
       toolUses: number | null;
@@ -940,6 +941,7 @@ export class ChatSocket {
         return {
           type: "status",
           kind: event.kind ?? "",
+          resting: event.resting === true,
           retry:
             attempt === null
               ? null
@@ -1150,6 +1152,7 @@ export class ChatSocket {
           type: "task_running",
           id: event.id ?? null,
           task: event.task ?? null,
+          agent: event.agent === true,
           description: event.description ?? null,
           tokens: event.tokens ?? null,
           toolUses: event.tool_uses ?? null,

@@ -42,6 +42,7 @@ import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import { agentStopText, sessionTitle, type AgentState } from "$lib/data/agentModels";
 import { emptyModState, type ModState } from "$lib/data/modModels";
 import {
+  BACKGROUND_ACTIVITY,
   COMPACTING_ACTIVITY,
   isBusyActivity,
   projectKeyOf,
@@ -1116,7 +1117,8 @@ export class ChatState {
     const body = text.trim();
     if (!body && !attachments.length) return;
 
-    if (!this.streaming) {
+    const opens = !this.#turnOpen;
+    if (opens) {
       this.#sent.clear();
       this.#unacked.clear();
       this.#optimisticChipId = null;
@@ -1125,7 +1127,7 @@ export class ChatState {
       this.queue = this.queue.filter((item) => item.uploading);
     }
 
-    const silent = !this.streaming && !this.queue.length && !this.#sent.size;
+    const silent = opens && !this.queue.length && !this.#sent.size;
     const atOnce = this.#takenAtOnce(body);
     const id = this.#nextOutgoingId();
     if (silent || atOnce) this.#silent.add(id);
@@ -1135,10 +1137,7 @@ export class ChatState {
       const compacting = compacts(body);
       const reply = this.#replyExcerptIn(body);
       this.#breakStream();
-      this.#capFromTail(MESSAGE_INITIAL_CAP);
-      this.streaming = true;
-      this.compacting = compacting;
-      this.streamStatus = null;
+      this.#openTurn(compacting);
       if (!compacting) this.#showSent(id, body, attachments, reply);
     } else if (atOnce) {
       this.#breakStream();
@@ -1148,17 +1147,32 @@ export class ChatState {
     this.#pumpQueue();
   }
 
+  get #turnOpen(): boolean {
+    return this.streaming || isBusyActivity(this.activity ?? null);
+  }
+
   get #resting(): boolean {
-    return this.streaming && this.streamStatus === WAITING_STATUS && !this.#answering;
+    return this.#turnOpen && this.streamStatus === WAITING_STATUS && !this.#answering;
+  }
+
+  #openTurn(compacting: boolean) {
+    if (this.streaming) return;
+    this.#capFromTail(MESSAGE_INITIAL_CAP);
+    this.streaming = true;
+    this.compacting = compacting;
+    this.streamStatus = null;
+  }
+
+  #waitsForNothing(text: string): boolean {
+    return (this.#resting || this.activity === BACKGROUND_ACTIVITY) && shellRunOf(text) === null;
   }
 
   #takenAtOnce(text: string): boolean {
     return (
-      this.#resting &&
+      this.#waitsForNothing(text) &&
       this.connection === "connected" &&
       !this.queue.length &&
       this.#optimisticChipId === null &&
-      shellRunOf(text) === null &&
       !compacts(text) &&
       commandIn(this.commands, text) === null
     );
@@ -2956,6 +2970,7 @@ export class ChatState {
       const excerpt = reply ?? this.#replyExcerptIn(body);
       if (reconcile && this.#optimisticMessageId !== null) {
         const messageId = this.#optimisticMessageId;
+        this.#openTurn(compacting);
         if (!compacting) {
           this.messages = this.messages.map((item) =>
             item.id === messageId
@@ -2975,12 +2990,7 @@ export class ChatState {
         this.#tagShown(ids, uuid, excerpt, ts, compacting ? "" : body, quickReply);
       } else {
         this.#breakStream();
-        if (!this.streaming) {
-          this.#capFromTail(MESSAGE_INITIAL_CAP);
-          this.streaming = true;
-          this.compacting = compacting;
-          this.streamStatus = null;
-        }
+        this.#openTurn(compacting);
         const shown = compacting ? null : this.#alreadyShown(body, attachments, uuid);
         if (shown) {
           shown.uuid = uuid ?? shown.uuid;
@@ -3199,7 +3209,7 @@ export class ChatState {
           if (!this.sessionId && !this.agent && this.cwd !== this.#startedCwd) this.#pushGeneration({ cwd: this.cwd });
           else this.#moveTo(event.cwd);
         }
-        this.streaming = event.running;
+        this.streaming = event.running || (this.#optimisticChipId !== null && !this.#sent.has(this.#optimisticChipId));
         this.activity = event.activity;
         this.resident = event.resident;
         this.backgroundTasks = [];
@@ -3374,6 +3384,7 @@ export class ChatState {
             ...this.backgroundTasks,
             {
               id: event.id,
+              agentId: event.agent ? event.task : null,
               startedAt: this.#eventAt,
               description: event.description,
               tokens: event.tokens,
@@ -3481,7 +3492,7 @@ export class ChatState {
           const rested = this.#resting;
           this.streamStatus = event.kind === "ok" ? null : event.kind;
           this.apiRetry = event.retry;
-          if (event.kind === WAITING_STATUS) this.#answering = false;
+          if (event.kind === WAITING_STATUS) this.#answering = !event.resting;
           else if (rested && this.#optimisticChipId !== null) this.#unshowOptimistic(this.#optimisticChipId);
         }
         break;
@@ -3546,7 +3557,7 @@ export class ChatState {
       case "queued":
         if (event.id) {
           this.#unacked.delete(event.id);
-          if (!this.#resting) this.#unshowOptimistic(event.id);
+          if (!this.#waitsForNothing(event.text)) this.#unshowOptimistic(event.id);
         }
         if (!event.replay && event.id && !this.#sent.has(event.id) && !this.queue.some((item) => item.id === event.id)) {
           this.#sent.add(event.id);

@@ -295,7 +295,7 @@ def _display_tool_name(name: str) -> str:
     if name.startswith(_MCP_PREFIX):
         server, sep, tool = name[len(_MCP_PREFIX):].partition("__")
         if sep and tool:
-            return f"{claude_assets.mcp_tool_labels().get(server, server)}: {tool}"
+            return f"{claude_assets.mcp_label(server)}: {tool}"
     return name
 
 
@@ -395,6 +395,7 @@ def _system_events(subtype: Optional[str], data: Any) -> list[dict]:
             "type": "task_running",
             "id": data["tool_use_id"],
             "task": data.get("task_id"),
+            "agent": data.get("task_type") in _AGENT_TASKS,
             "description": data.get("description"),
         }]
     if subtype == "task_progress" and data.get("tool_use_id"):
@@ -657,6 +658,7 @@ PROGRAM_NAME = "Script"
 _NESTED_EVENTS = frozenset({"tool_use", "file_change", "tool_result"})
 _TURN_EVENTS = frozenset({"tool_use", "agent"})
 _LOCAL_AGENT = "local_agent"
+_AGENT_TASKS = frozenset({_LOCAL_AGENT, "in_process_teammate"})
 _TASK_UPDATES = frozenset({"task_progress", "task_notification"})
 _TASK_ENDS = frozenset({"completed", "failed", "stopped", "killed"})
 _AGENT_TOOLS = ("Agent", "Task")
@@ -1570,7 +1572,7 @@ async def run_prompt(
     media_offsets: dict[str, int] = {}
     script_offsets: dict[str, int] = {}
     scripts_seen: set[str] = set()
-    waiting: dict[str, Optional[str]] = {}
+    waiting: dict[str, Any] = {}
     if virtual_results and resume and cwd:
         from services import sessions as _seed
         media_offsets[resume] = script_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
@@ -1668,14 +1670,24 @@ async def run_prompt(
         events: list[dict] = []
         scripted: list[dict] = []
         for fact in found:
-            if fact["kind"] != _m.SCRIPT_CALL or fact["description"] is not None:
+            if fact["kind"] == _m.SCRIPT_ANSWER and fact["call"] in scripts_seen:
+                events.extend(_answering_again())
+            elif fact["kind"] != _m.SCRIPT_CALL or fact["description"] is not None:
                 scripted.append(fact)
             elif fact["call"] not in scripts_seen:
                 scripts_seen.add(fact["call"])
-                if (waiting.get("message") is None or waiting.get("taken")) and programs.stopped_on(fact["message"]):
-                    waiting.update(message=fact["message"], taken=None)
-                    events.append({"type": "status", "kind": PROGRAM_WAITING})
+                rested = waiting.get("message") is not None and waiting.get("resting") and not waiting.get("taken")
+                if not rested and programs.stopped_on(fact["message"]):
+                    waiting.update(message=fact["message"], taken=None, resting=True)
+                    events.append({"type": "status", "kind": PROGRAM_WAITING, "resting": True})
         return [*events, *programs.written(scripted)]
+
+    def _answering_again() -> list[dict]:
+        """The waiting status once Claude stops resting on its script, still with nothing to show."""
+        if waiting.get("message") is None or not waiting.get("resting"):
+            return []
+        waiting["resting"] = False
+        return [{"type": "status", "kind": PROGRAM_WAITING, "resting": False}]
 
     def _written_rows(sid: str | None) -> list[dict]:
         if not sid or not cwd:
@@ -1865,6 +1877,8 @@ async def run_prompt(
                     streaming_ids[parent] = (raw.get("message") or {}).get("id")
                     if not parent:
                         programs.message_started(streaming_ids[parent])
+                        for ev in _answering_again():
+                            yield ev
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))
                     if total and total != context_tokens:

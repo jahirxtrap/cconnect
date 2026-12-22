@@ -130,7 +130,7 @@ with the tailnet mode or a public one.
   the app's view or in a terminal, and Claude can hand a task to one of them or to another of your
   accounts.
 - **Mods.** Panes, a band and status lines from Claude Code mods, drawn in CConnect's own style.
-- **Plan usage.** Your session and weekly limits, with their reset times.
+- **Plan usage.** Your session and weekly limits, with their reset times, and what the usage went to.
 
 ### Files and code
 

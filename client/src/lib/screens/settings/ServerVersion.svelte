@@ -5,6 +5,7 @@
   import { serverUpdates } from "$lib/data/serverUpdate.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
+  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS } from "$lib/ui/preferenceRow";
 
@@ -15,6 +16,8 @@
   }
 
   const { ready, loading = false, flash = false }: Props = $props();
+
+  let confirming = $state(false);
 
   const update = $derived(serverUpdates.current);
   const repo = $derived(update.repo);
@@ -65,7 +68,7 @@
       class="w-full"
       text={updateLabel}
       enabled={ready && !update.checking && !update.updating}
-      onclick={() => void (updateAvailable ? serverUpdates.run() : serverUpdates.check())}
+      onclick={() => (updateAvailable ? (confirming = true) : void serverUpdates.check())}
     />
     {#if update.failure}
       <ErrorText text={update.failure} class="mt-2.5" />
@@ -73,4 +76,18 @@
       <ErrorText text={repo.message} class="mt-2.5" />
     {/if}
   </div>
+{/if}
+
+{#if confirming}
+  <ConfirmDialog
+    title={t("UPDATE_ACTION")}
+    text={t("SERVER_UPDATE_CONFIRM")}
+    confirmLabel={t("UPDATE_ACTION")}
+    danger
+    onConfirm={() => {
+      confirming = false;
+      void serverUpdates.run();
+    }}
+    onDismiss={() => (confirming = false)}
+  />
 {/if}

@@ -2,8 +2,8 @@
   import ServerCog from "@lucide/svelte/icons/server-cog";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import RestartServerDialog from "$lib/screens/settings/RestartServerDialog.svelte";
   import { systemApi } from "$lib/services/systemApi";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   let restartOpen = $state(false);
@@ -18,10 +18,7 @@
 </TooltipIconButton>
 
 {#if restartOpen}
-  <ConfirmDialog
-    title={t("RESTART_SERVER")}
-    text={t("RESTART_SERVER_CONFIRM")}
-    confirmLabel={t("CONFIRM")}
+  <RestartServerDialog
     onConfirm={() => {
       restartOpen = false;
       void systemApi.restart();

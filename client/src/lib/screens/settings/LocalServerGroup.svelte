@@ -16,6 +16,7 @@
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import LocalServerDialog from "./LocalServerDialog.svelte";
+  import RestartServerDialog from "./RestartServerDialog.svelte";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
   import { localServerValue } from "./settingsValues";
 
@@ -98,10 +99,8 @@
 {/if}
 
 {#if confirm === "restart"}
-  <ConfirmDialog
-    title={t("RESTART_SERVER")}
-    text={phase === "manual" ? t("RESTART_SERVER_MANUAL_CONFIRM") : t("RESTART_SERVER_CONFIRM")}
-    confirmLabel={t("CONFIRM")}
+  <RestartServerDialog
+    text={phase === "manual" ? t("RESTART_SERVER_MANUAL_CONFIRM") : undefined}
     onConfirm={() => {
       confirm = null;
       localServer.restart();
@@ -112,7 +111,8 @@
   <ConfirmDialog
     title={t("STOP_SERVER")}
     text={t("STOP_SERVER_CONFIRM")}
-    confirmLabel={t("CONFIRM")}
+    confirmLabel={t("STOP")}
+    danger
     onConfirm={() => {
       confirm = null;
       localServer.stop();

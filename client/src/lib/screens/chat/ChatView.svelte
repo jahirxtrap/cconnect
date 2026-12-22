@@ -621,6 +621,7 @@
       <BackgroundTasks
         tasks={chat.backgroundView}
         calls={chat.callsView}
+        mods={chat.mods}
         onSeek={(task) => void seekTask(task)}
         onStop={(id) => chat.stopTask(id)}
       />

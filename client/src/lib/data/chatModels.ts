@@ -392,6 +392,7 @@ export const NO_CALLS: LiveCalls = { running: [], waiting: [] };
 
 export interface BackgroundTask {
   id: string;
+  agentId: string | null;
   startedAt: number;
   description: string | null;
   tokens: number | null;

@@ -475,6 +475,9 @@ export interface CompactingEnded {
   replay?: boolean | null;
   type: "compacting_ended";
 }
+/**
+ * What the turn is held by; resting says whether a message sent while waiting is taken at once.
+ */
 export interface Status {
   seq?: number | null;
   ts?: number | null;
@@ -484,6 +487,7 @@ export interface Status {
   replay?: boolean | null;
   type: "status";
   kind: string;
+  resting?: boolean | null;
   attempt?: number | null;
   max_retries?: number | null;
   retry_delay_ms?: number | null;
@@ -674,6 +678,7 @@ export interface TaskRunning {
   type: "task_running";
   id?: string | null;
   task?: string | null;
+  agent?: boolean;
   description?: string | null;
   tokens?: number | null;
   tool_uses?: number | null;

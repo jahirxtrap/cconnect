@@ -333,8 +333,11 @@ class CompactingEnded(Event):
 
 
 class Status(Event):
+    """What the turn is held by; resting says whether a message sent while waiting is taken at once."""
+
     type: Literal["status"]
     kind: str
+    resting: Optional[bool] = None
     attempt: Optional[int] = None
     max_retries: Optional[int] = None
     retry_delay_ms: Optional[float] = None
@@ -451,6 +454,7 @@ class TaskRunning(Event):
     type: Literal["task_running"]
     id: Optional[str] = None
     task: Optional[str] = None
+    agent: bool = False
     description: Optional[str] = None
     tokens: Optional[int] = None
     tool_uses: Optional[int] = None

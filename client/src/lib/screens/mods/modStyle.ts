@@ -339,21 +339,29 @@ export interface TextRun {
   fill: string | null;
   stroke: string | null;
   line: boolean;
+  mark: boolean;
   cells: number;
 }
 
-export const textRuns = (text: string): TextRun[] => {
-  if (!ART_GLYPHS.test(text)) return [{ text, fill: null, stroke: null, line: false, cells: 0 }];
+const MARKS = /([■-◿]+)/u;
+
+const plainRun = (text: string, mark = false): TextRun => ({ text, fill: null, stroke: null, line: false, mark, cells: 0 });
+
+export const textRuns = (text: string, art = false): TextRun[] => {
+  if (!ART_GLYPHS.test(text)) {
+    return art ? [plainRun(text)] : text.split(MARKS).flatMap((part, index) => (part ? [plainRun(part, index % 2 === 1)] : []));
+  }
   const runs: TextRun[] = [];
   for (const glyph of text) {
     const fill = BLOCKS[glyph] ?? null;
     const stroke = STROKED.has(glyph) ? glyph : null;
     const line = !fill && !stroke && ART_GLYPHS.test(glyph);
+    const mark = !art && MARKS.test(glyph);
     const last = runs.at(-1);
-    if (last && last.fill === fill && last.stroke === stroke && last.line === line) {
+    if (last && last.fill === fill && last.stroke === stroke && last.line === line && last.mark === mark) {
       last.text += glyph;
       last.cells += 1;
-    } else runs.push({ text: glyph, fill, stroke, line, cells: 1 });
+    } else runs.push({ text: glyph, fill, stroke, line, mark, cells: 1 });
   }
   return runs;
 };
@@ -380,6 +388,30 @@ export const treeText = (node: ModNode): string =>
 
 export const treeHolds = (node: ModNode, type: string): boolean =>
   node.type === type || node.children.some((kid) => typeof kid !== "string" && treeHolds(kid, type));
+
+const LINE_BREAKS = /\s*\n\s*/g;
+
+const spaced = (box: ModNode): boolean =>
+  String(box.props.flexDirection ?? "").startsWith("column") || Number(box.props.columnGap ?? box.props.gap ?? 0) > 0;
+
+const wordsIn = (node: ModNode): ModChild[] => {
+  if (node.type === "engine") return [node];
+  const parts = node.children
+    .map((kid) => (typeof kid === "string" ? [kid.replace(LINE_BREAKS, " ")] : wordsIn(kid)))
+    .filter((part) => part.length);
+  if (node.type === "Box") return parts.flatMap((part, index) => (index && spaced(node) ? [" ", ...part] : part));
+  if (node.type === "Text") return [{ ...node, press: null, children: parts.flat() }];
+  if (node.type !== "Link") return [];
+  const label = String(node.props.label ?? node.props.href ?? "");
+  return [{ ...node, type: "Text", press: null, children: parts.length ? parts.flat() : [label] }];
+};
+
+export const treeLine = (node: ModNode): ModNode | null => {
+  const children = wordsIn(node);
+  if (!children.length) return null;
+  const plain = { hover: null, press: null, owner: node.owner, client: null };
+  return { ...plain, type: "Box", props: {}, children: [{ ...plain, type: "Text", props: { wrap: "truncate-end" }, children }] };
+};
 
 export const plainText = (node: ModNode): string | null =>
   node.children.every((kid) => typeof kid === "string") ? (node.children as string[]).join("") : null;
