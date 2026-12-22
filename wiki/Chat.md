@@ -127,7 +127,9 @@ runs in the background is listed under **Running** in that header, each task
 with a button to stop it, and while Claude waits on that work the chat shows
 **Waiting** with the tasks it waits for. A `/loop` or a scheduled task keeps the session open
 too, even with the app closed, and what it asks Claude shows in the chat as
-**Scheduled message**.
+**Scheduled message**. The ones to come are listed under **Scheduled** in the same menu, with when
+each runs next and an X that cancels it. When the server restarts they stop until you
+write in that chat again.
 
 Model, effort and the effort subagents run at, **Ultracode**, permission mode,
 whether Claude may write outside the chat's working folders, how much of each

@@ -115,7 +115,7 @@ server.
 
 **Connections**, beside Devices in the side panel, gathers how the server reaches
 other machines. Everything saved on the server sits behind the security key, like the
-terminal.
+terminal. Tap a section's title to fold it; each device remembers which ones you keep open.
 
 - **Tailscale**: the machines of the server's tailnet, which of them run CConnect and
   which are already among your environments. Their menu adds one as an SSH host or as
@@ -126,15 +126,23 @@ terminal.
   listed, read only.
 - **SSH hosts**: saved on the server. Each signs in with a password or with one of the
   server's SSH keys, can go through a VPN, and is one Claude may use when you allow it;
-  opening a host starts its terminal in the panel, run by the server. A host whose key
-  changed asks before trusting the new one. The hosts the apps keep on the device stay
-  in the drawer's **SSH client**.
+  opening a host starts its terminal in the panel, run by the server. **Files**, in its
+  menu, opens what the host holds in the same file manager as the shared folder, to
+  preview, search, upload, save, move, copy, rename and delete, and **Save to Shared**
+  copies a file into the `hosts` folder. A host whose key changed asks before trusting
+  the new one. The hosts the apps keep on the device stay in the drawer's **SSH client**.
 - **SSH keys**: created on the server or imported, pasted or from a file on the server,
   and their private half stays there. Copy the public key to the host's
   `~/.ssh/authorized_keys`.
 - **Tunnels**: the ports open on the server for a database connection or by Claude,
   and, in the apps, the server's ports you opened on this device with **Open server
   port**, so a dev server running on the server opens in your own browser.
+- **Ports**: what your chats, your agents and the terminals of that machine have
+  listening, with the chat that started it. Tapping one opens it on your device, also when
+  the server is another machine, and its menu opens a tunnel to the internet or stops the
+  program. In the web app that takes being on the server's own machine; from another one,
+  open a tunnel. Docker containers and what an editor's Run button starts are not listed:
+  open those by their number.
 - **Open tunnel to the internet**, in the same **+** menu, gives a web port of the
   server an `https` address anyone who has it can visit, with nothing to sign up for,
   through cloudflared, which the server downloads the first time. The tunnel comes
