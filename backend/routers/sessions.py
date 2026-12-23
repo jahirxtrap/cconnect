@@ -13,7 +13,6 @@ from services import chat_list
 from services import chat_terminal
 from services import control_requests
 from services import projects as projects_service
-from services import prompt_cache
 from services import trash as trash_service
 from services import rewind as rewind_service
 from services import sessions as sessions_service
@@ -435,7 +434,7 @@ def get_session_messages(
     if cut is not None:
         items = items[:sessions_service.committed_index(items, prefs, *cut)]
     rows, start = page(items, before_index, limit)
-    tail = sessions_service.tail_entries(project, session_id, trashed)
+    context_tokens, cache = sessions_service.closing_usage(project, session_id, trashed)
     return api_response(data={
         "items": rows,
         "total": len(items),
@@ -443,8 +442,8 @@ def get_session_messages(
         "has_more": start > 0,
         "earlier": earlier,
         "project": project,
-        "context_tokens": sessions_service.context_tokens_in(tail),
-        "cache": prompt_cache.from_entries(tail),
+        "context_tokens": context_tokens,
+        "cache": cache,
         "media_bytes": sessions_service.carried_media(project, session_id, trashed),
         "prompts": None if before_index is not None or until else sessions_service.user_prompts(items),
         "earlier_prompts": sessions_service.user_prompts(items[:start]),

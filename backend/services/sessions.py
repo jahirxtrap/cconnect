@@ -332,28 +332,36 @@ def transcript_stamp(project_key: str, session_id: str) -> Optional[tuple[int, i
     return (stat.st_mtime_ns, stat.st_size)
 
 
-_TAIL_WINDOW = 128 * 1024
+_USAGE_WINDOW = 128 * 1024
+_USAGE_LIMIT = 8 << 20
 
 
-def tail_entries(project_key: str, session_id: str, trashed: bool = False) -> list[dict]:
+def closing_usage(project_key: str, session_id: str, trashed: bool = False) -> tuple[Optional[int], Optional[dict]]:
+    """The context size and the prompt cache a chat ended with, read back only as far as they take."""
+    window = _USAGE_WINDOW
     try:
         file = _session_file(project_key, session_id, trashed)
-        with file.open("rb") as fh:
-            size = fh.seek(0, 2)
-            fh.seek(max(0, size - _TAIL_WINDOW))
-            chunk = fh.read()
+        floor = _last_compact_offset(file)
+        while True:
+            start = max(floor, _tail_offset(file, window))
+            entries = list(_iter_lines(file, start))
+            context, cache = context_tokens_in(entries), prompt_cache.from_entries(entries)
+            found = context and (cache or not prompt_cache.used(entries))
+            if found or start <= floor or window >= _USAGE_LIMIT:
+                return context, cache
+            window *= _WINDOW_GROWTH
     except (ValueError, OSError):
-        return []
-    entries = (_parse(line) for line in chunk.splitlines() if line.strip())
-    return [entry for entry in entries if isinstance(entry, dict)]
+        return None, None
 
 
 def context_tokens_in(entries: list[dict]) -> Optional[int]:
+    """The context size of the last answer, or what a compaction left when nothing was said after it."""
     for entry in reversed(entries):
-        msg = entry.get("message")
-        usage = msg.get("usage") if isinstance(msg, dict) else None
-        if isinstance(usage, dict):
-            return prompt_cache.input_tokens(usage) or None
+        if _is_boundary(entry):
+            return (entry.get("compactMetadata") or {}).get("postTokens")
+        tokens = None if entry.get("isSidechain") else _entry_context_tokens(entry)
+        if tokens:
+            return tokens
     return None
 
 

@@ -35,6 +35,18 @@ def _stamp(entry: dict) -> Optional[float]:
         return None
 
 
+def _usage_of(entry: dict) -> Optional[dict]:
+    message = entry.get("message")
+    usage = message.get("usage") if entry.get("type") == "assistant" and isinstance(message, dict) else None
+    return usage if isinstance(usage, dict) else None
+
+
+def used(entries: Iterable[dict]) -> bool:
+    """Whether any of these answers read or wrote the cache."""
+    usages = (_usage_of(entry) or {} for entry in entries)
+    return any(usage.get("cache_read_input_tokens") or usage.get("cache_creation_input_tokens") for usage in usages)
+
+
 def from_entries(entries: Iterable[dict]) -> Optional[dict]:
     started: Optional[float] = None
     ttl: Optional[int] = None
@@ -45,9 +57,8 @@ def from_entries(entries: Iterable[dict]) -> Optional[dict]:
         if entry.get("type") == "user":
             started = _stamp(entry) or started
             continue
-        message = entry.get("message")
-        usage = message.get("usage") if entry.get("type") == "assistant" and isinstance(message, dict) else None
-        if not isinstance(usage, dict):
+        usage = _usage_of(entry)
+        if usage is None:
             continue
         ttl = ttl_of(usage, ttl)
         begun = started or _stamp(entry)
