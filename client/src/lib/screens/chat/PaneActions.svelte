@@ -8,8 +8,11 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import CenterViewToggle from "./CenterViewToggle.svelte";
   import { panes } from "./panes.svelte";
+  import PanelMenuItems from "./PanelMenuItems.svelte";
 
   const tool = $derived(viewFor(panes.tool));
+
+  const toggle = () => panes.setOpen(!panes.open);
 </script>
 
 {#if can.split}
@@ -24,7 +27,10 @@
       {#if panes.viewing}
         <CenterViewToggle />
       {/if}
-      <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={() => panes.setOpen(!panes.open)}>
+      <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={toggle}>
+        {#snippet menu()}
+          <PanelMenuItems side="right" open={panes.open} onToggle={toggle} />
+        {/snippet}
         {#if panes.open}
           <PanelRightClose />
         {:else}

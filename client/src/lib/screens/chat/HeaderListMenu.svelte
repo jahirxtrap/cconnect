@@ -12,6 +12,7 @@
     headerTrailing?: Snippet;
     onOpen?: () => void;
     compact?: boolean;
+    wide?: boolean;
     peek?: boolean;
     triggerClass?: string;
     open?: boolean;
@@ -26,6 +27,7 @@
     headerTrailing,
     onOpen,
     compact = false,
+    wide = false,
     peek = false,
     triggerClass,
     open = $bindable(false),
@@ -71,6 +73,7 @@
   }}
   {label}
   align="center"
+  {wide}
   passive={peeking}
   header={count === undefined ? undefined : head}
 >

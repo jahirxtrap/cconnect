@@ -94,6 +94,14 @@ class Settings {
     return KINDS.get(key) === "strings" ? this.#list(key) : this.#read(key);
   }
 
+  isDefault(key: string): boolean {
+    return this.#read(key) === CLIENT_DEFAULTS[key];
+  }
+
+  restore(key: string): void {
+    this.#write(key, CLIENT_DEFAULTS[key]);
+  }
+
   adopt(key: string, value: unknown): void {
     this.#write(key, KINDS.get(key) === "strings" ? (value as string[]).join(",") : value);
   }

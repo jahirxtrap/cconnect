@@ -9,6 +9,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import EnvironmentSelector from "./EnvironmentSelector.svelte";
   import { listControls } from "./listControls.svelte";
+  import PanelMenuItems from "./PanelMenuItems.svelte";
 
   interface Props {
     onNewChat: () => void;
@@ -31,7 +32,10 @@
       <SquarePen />
     </TooltipIconButton>
     {#if onClose}
-      <TooltipIconButton label={t("MENU")} shortcut="panel.left" onclick={onClose}>
+      {#snippet panelMenu()}
+        <PanelMenuItems side="left" open onToggle={onClose} />
+      {/snippet}
+      <TooltipIconButton label={t("MENU")} shortcut="panel.left" onclick={onClose} menu={drawerMode ? undefined : panelMenu}>
         {#if drawerMode}
           <Menu />
         {:else}

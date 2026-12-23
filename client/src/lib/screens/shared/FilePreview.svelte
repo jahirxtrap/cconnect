@@ -49,6 +49,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
+  import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
   import type { InfoSection } from "$lib/ui/infoSections";
   import { copyImageEntries, FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
@@ -566,9 +567,7 @@
 {/if}
 
 {#if menuAt}
-  <PopupMenu open onOpenChange={(open) => !open && (menuAt = null)} anchor={menuAt} label={filename}>
-    <FileActionItems actions={menuActions} />
-  </PopupMenu>
+  <FileActionsPopup title={filename} actions={menuActions} at={menuAt} onDismiss={() => (menuAt = null)} />
 {/if}
 
 {#if describing && describable}

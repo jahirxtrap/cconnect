@@ -5,18 +5,17 @@
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { copyText } from "$lib/platform/clipboard";
-  import { EDITABLE, matches, selectableRoot, selectContents, tightRange } from "$lib/platform/selection";
+  import { EDITABLE, matches, selectableElement, selectableRoot, selectContents, tightRange } from "$lib/platform/selection";
   import { speech } from "$lib/platform/speech.svelte";
   import { capture } from "$lib/screens/chat/capture.svelte";
   import { focusedChatTitle, replyInChat } from "$lib/screens/chat/mention";
   import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
+  import ContextMenu from "$lib/ui/ContextMenu.svelte";
   import { openChosen } from "$lib/ui/linkOwner";
   import MenuItem from "$lib/ui/MenuItem.svelte";
-  import { MENU_DIVIDER_CLASS, type MenuPoint } from "$lib/ui/menuSurface";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import { MENU_DIVIDER_CLASS } from "$lib/ui/menuSurface";
 
   interface PageTarget {
-    at: MenuPoint;
     region: Element;
     text: string;
     link: { element: HTMLElement; href: string } | null;
@@ -25,7 +24,7 @@
     speechKey: string;
   }
 
-  let target = $state.raw<PageTarget | null>(null);
+  let menu = $state<ContextMenu<PageTarget> | null>(null);
 
   const linkOf = (element: Element) => {
     const linked = element.closest<HTMLElement>("a[href], button[data-shared]");
@@ -43,11 +42,16 @@
     if (event.button === 2 && event.shiftKey && !matches(event.target, EDITABLE)) event.preventDefault();
   };
 
+  const hasText = (element: Element) => selectableElement(element) && !element.closest("button");
+
   const onContextMenu = (event: MouseEvent) => {
-    if (event.defaultPrevented || event.shiftKey || matches(event.target, EDITABLE)) return;
+    if (isTouch || event.defaultPrevented || event.shiftKey || matches(event.target, EDITABLE)) return;
     const element = event.target as Element;
     const region = selectableRoot(element);
-    if (isTouch || !region || !element.closest("[data-chat-viewport]")) return;
+    if (!region || !element.closest("[data-chat-viewport]")) {
+      if (!hasText(element)) event.preventDefault();
+      return;
+    }
     event.preventDefault();
     const text = selectedIn(region);
     const link = linkOf(element);
@@ -55,15 +59,14 @@
     const selected = text && reply ? document.getSelection() : null;
     const range = selected?.rangeCount ? tightRange(selected.getRangeAt(0)) : null;
     const speechKey = element.closest<HTMLElement>("[data-speech]")?.dataset.speech ?? MENU_SPEECH;
-    if (text || link) target = { at: { x: event.clientX, y: event.clientY }, region, text, link, reply, range, speechKey };
+    if (text || link) menu?.show({ x: event.clientX, y: event.clientY }, { region, text, link, reply, range, speechKey });
   };
 </script>
 
 <svelte:window onmousedown={onMouseDown} oncontextmenu={onContextMenu} />
 
-{#if target}
-  {@const { at, region, text, link, reply, range, speechKey } = target}
-  <PopupMenu open onOpenChange={(open) => !open && (target = null)} anchor={at}>
+<ContextMenu bind:this={menu}>
+  {#snippet children({ region, text, link, reply, range, speechKey }: PageTarget)}
     {#if link}
       <MenuItem icon={ExternalLink} text={t("OPEN")} onclick={() => openChosen(link.element)} />
       <MenuItem icon={Link2} text={t("COPY_LINK")} onclick={() => void copyText(link.href)} />
@@ -90,5 +93,5 @@
       {/each}
       <MenuItem icon={SquareDashedText} text={t("SELECT_ALL")} onclick={() => selectContents(region)} />
     {/if}
-  </PopupMenu>
-{/if}
+  {/snippet}
+</ContextMenu>

@@ -44,6 +44,7 @@
   import type { Customization } from "$lib/services/claudeApi";
   import { OUTLINE_CLASS } from "$lib/ui/Button.svelte";
   import Chip from "$lib/ui/Chip.svelte";
+  import ContextMenu from "$lib/ui/ContextMenu.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import ProgressRing from "$lib/ui/ProgressRing.svelte";
@@ -291,18 +292,17 @@
   };
 
   let sendButton = $state<HTMLButtonElement | null>(null);
-  let earlier = $state<string[]>([]);
-  let earlierOpen = $state(false);
+  let earlierMenu = $state<ContextMenu<string[]> | null>(null);
 
-  const newestFirst = $derived(earlier.map((text, index) => ({ text, index })).reverse());
+  const newestFirst = (earlier: string[]) => earlier.map((text, index) => ({ text, index })).reverse();
 
   const openEarlier = (event: MouseEvent) => {
     event.preventDefault();
-    earlier = history();
-    earlierOpen = earlier.length > 0;
+    const earlier = history();
+    if (sendButton && earlier.length) earlierMenu?.show(sendButton, earlier);
   };
 
-  const pickEarlier = (index: number) => {
+  const pickEarlier = (earlier: string[], index: number) => {
     if (recalledAt < 0) savedDraft = draft;
     recalled = earlier;
     recall(index);
@@ -951,17 +951,13 @@
         >
           <ArrowUp size={ROUND_ICON_SIZE} />
         </button>
-        <PopupMenu
-          open={earlierOpen}
-          onOpenChange={(open) => (earlierOpen = open)}
-          anchor={sendButton}
-          side="top"
-          align="end"
-        >
-          {#each newestFirst as entry (entry.index)}
-            <MenuItem text={entry.text} onclick={() => pickEarlier(entry.index)} />
-          {/each}
-        </PopupMenu>
+        <ContextMenu bind:this={earlierMenu} side="top" align="end">
+          {#snippet children(earlier: string[])}
+            {#each newestFirst(earlier) as entry (entry.index)}
+              <MenuItem text={entry.text} onclick={() => pickEarlier(earlier, entry.index)} />
+            {/each}
+          {/snippet}
+        </ContextMenu>
       </div>
     </div>
   </div>

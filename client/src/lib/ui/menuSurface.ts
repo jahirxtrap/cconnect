@@ -49,6 +49,9 @@ export const MENU_SCROLL_CLASS = `${CARD_SCROLL_CLASS} scrollbar-thin`;
 
 export const MENU_CONTENT_CLASS = `${MENU_LIST_CLASS} ${MENU_BOUNDS}`;
 
+/** Keeps a menu at its widest, for one whose sections fold. */
+export const MENU_WIDE_CLASS = "w-80";
+
 export const MENU_HEAD_CLASS = "shrink-0 px-1 pt-1";
 
 export const LIST_HEAD_CLASS = "flex shrink-0 items-center gap-2 px-2.5 pt-1.5 pb-1 text-label-md text-on-surface-variant";

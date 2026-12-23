@@ -5,6 +5,7 @@ import { CROP_WINDOW, NOTICE_WINDOW, windowLabel } from "$lib/platform/appWindow
 import { isTauri } from "$lib/platform";
 import { companion } from "$lib/platform/companion.svelte";
 import { polyfillFieldSizing } from "$lib/platform/fieldSizing";
+import { silenceNativeTips } from "$lib/platform/nativeTips";
 import { trackPressFeedback } from "$lib/platform/pressFeedback";
 import { registerServiceWorker, webApp } from "$lib/platform/pwa.svelte";
 import { SECURE_KEYS, secureStore } from "$lib/platform/secureStorage";
@@ -50,6 +51,7 @@ theme.paint();
 companion.paint();
 polyfillFieldSizing();
 trackPressFeedback();
+silenceNativeTips();
 registerServiceWorker();
 webApp.listen();
 

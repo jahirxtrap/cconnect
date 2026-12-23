@@ -13,9 +13,9 @@
   import { fileIcon } from "$lib/ui/fileIcons";
   import { gridHeight } from "$lib/ui/gridHeight";
   import { QueuedIcon } from "$lib/ui/icons";
-  import { menuPointOf, type MenuPoint, type SharedMenuHandler } from "$lib/ui/menuSurface";
+  import ContextMenu from "$lib/ui/ContextMenu.svelte";
+  import { menuPointOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import MenuItem from "$lib/ui/MenuItem.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import { copyText } from "$lib/platform/clipboard";
   import { speech } from "$lib/platform/speech.svelte";
   import { settings } from "$lib/data/settings.svelte";
@@ -136,15 +136,14 @@
   );
   const bottom = $derived(nested ? NO_GAP : gapBelow(nextRole));
 
-  let bubbleMenu = $state<MenuPoint | null>(null);
-  let bubbleSpeech = MENU_SPEECH;
+  let bubbleMenu = $state<ContextMenu<string> | null>(null);
 
   const openBubbleMenu = (event: MouseEvent) => {
     const at = menuPointOf(event);
     if (event.defaultPrevented || !at || !quoted?.reply || !message.uuid || !document.getSelection()?.isCollapsed) return;
     event.preventDefault();
-    bubbleSpeech = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-speech]")?.dataset.speech ?? MENU_SPEECH;
-    bubbleMenu = at;
+    const spoken = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-speech]")?.dataset.speech;
+    bubbleMenu?.show(at, spoken ?? MENU_SPEECH);
   };
 </script>
 
@@ -253,22 +252,24 @@
       {/if}
     </div>
   </div>
-  {#if bubbleMenu && quoted?.reply && message.uuid}
+  {#if quoted?.reply && message.uuid}
     {@const reply = quoted.reply}
     {@const target = message.uuid}
-    <PopupMenu open onOpenChange={(open) => !open && (bubbleMenu = null)} anchor={bubbleMenu}>
-      {@const spoken = shell?.command ?? body}
-      {#each MENU_TEXT_ACTIONS as action (action)}
-        {@const icon = TEXT_ACTION_ICONS[action]}
-        {#if action === "reply"}
-          <MenuItem {icon} text={t("REPLY")} onclick={() => reply(target)} />
-        {:else if action === "speak" && speech.available}
-          <MenuItem {icon} text={t("SPEECH_LISTEN")} onclick={() => speech.speakText(bubbleSpeech, spoken)} />
-        {:else if action === "copy"}
-          <MenuItem {icon} text={t("COPY")} onclick={() => void copyText(spoken)} />
-        {/if}
-      {/each}
-    </PopupMenu>
+    <ContextMenu bind:this={bubbleMenu}>
+      {#snippet children(speechKey: string)}
+        {@const spoken = shell?.command ?? body}
+        {#each MENU_TEXT_ACTIONS as action (action)}
+          {@const icon = TEXT_ACTION_ICONS[action]}
+          {#if action === "reply"}
+            <MenuItem {icon} text={t("REPLY")} onclick={() => reply(target)} />
+          {:else if action === "speak" && speech.available}
+            <MenuItem {icon} text={t("SPEECH_LISTEN")} onclick={() => speech.speakText(speechKey, spoken)} />
+          {:else if action === "copy"}
+            <MenuItem {icon} text={t("COPY")} onclick={() => void copyText(spoken)} />
+          {/if}
+        {/each}
+      {/snippet}
+    </ContextMenu>
   {/if}
 {/snippet}
 
@@ -325,8 +326,8 @@
     labelOnly={message.labelOnly || labelMode}
     failed={message.toolFailed}
     blockedBy={message.toolBlockedBy}
-    {expanded}
     {running}
+    {expanded}
     {onToggle}
   />
 {/snippet}

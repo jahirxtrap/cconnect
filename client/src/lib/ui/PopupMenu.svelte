@@ -15,6 +15,7 @@
     MENU_ITEM_CLASS,
     MENU_SCROLL_CLASS,
     MENU_VALUE_CLASS,
+    MENU_WIDE_CLASS,
     menuIconClass,
     type MenuPoint,
   } from "$lib/ui/menuSurface";
@@ -27,6 +28,7 @@
     side?: "top" | "bottom";
     align?: "start" | "center" | "end";
     matchTriggerWidth?: boolean;
+    wide?: boolean;
     anchor?: MenuPoint | HTMLElement | null;
     passive?: boolean;
     triggerClass?: string;
@@ -44,6 +46,7 @@
     side = "bottom",
     align = "start",
     matchTriggerWidth = false,
+    wide = false,
     anchor = null,
     passive = false,
     triggerClass = "",
@@ -111,7 +114,7 @@
       sideOffset={atPoint ? 0 : 4}
       collisionPadding={layout.menuPadding}
       style={matchTriggerWidth ? "min-width: var(--bits-dropdown-menu-anchor-width)" : ""}
-      class={MENU_CONTENT_CLASS}
+      class="{MENU_CONTENT_CLASS} {wide ? MENU_WIDE_CLASS : ''}"
     >
       {#if header}
         <div class={MENU_HEAD_CLASS}>{@render header()}</div>

@@ -8,9 +8,9 @@
   import { replyInChat } from "$lib/screens/chat/mention";
   import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
   import { OUTLINE_CLASS } from "./Button.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
   import MenuItem from "./MenuItem.svelte";
-  import { menuPointOf, type MenuPoint } from "./menuSurface";
-  import PopupMenu from "./PopupMenu.svelte";
+  import { menuPointOf } from "./menuSurface";
 
   interface Props {
     items: SuggestionItem[];
@@ -20,14 +20,14 @@
 
   const { items, onSelect = null, class: className = "" }: Props = $props();
 
-  let menu = $state.raw<{ at: MenuPoint; item: SuggestionItem; reply: string | null } | null>(null);
+  let menu = $state<ContextMenu<{ item: SuggestionItem; reply: string | null }> | null>(null);
 
   const openMenu = (event: MouseEvent, item: SuggestionItem) => {
     const at = menuPointOf(event);
     if (!at) return;
     event.preventDefault();
     const reply = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-reply]")?.dataset.reply ?? null;
-    menu = { at, item, reply };
+    menu?.show(at, { item, reply });
   };
 </script>
 
@@ -54,9 +54,8 @@
   {/each}
 </div>
 
-{#if menu}
-  {@const { at, item, reply } = menu}
-  <PopupMenu open onOpenChange={(open) => !open && (menu = null)} anchor={at}>
+<ContextMenu bind:this={menu}>
+  {#snippet children({ item, reply }: { item: SuggestionItem; reply: string | null })}
     {#each MENU_TEXT_ACTIONS as action (action)}
       {@const icon = TEXT_ACTION_ICONS[action]}
       {#if action === "reply" && reply}
@@ -70,5 +69,5 @@
     {#if onSelect && item.mode === "send"}
       <MenuItem icon={PenLine} text={t("EDIT")} onclick={() => onSelect.pick({ ...item, mode: "draft" })} />
     {/if}
-  </PopupMenu>
-{/if}
+  {/snippet}
+</ContextMenu>

@@ -21,12 +21,10 @@
   import { clipboardImages, type SharedContent } from "$lib/platform/pastedContent";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
   import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
-  import FileActionItems from "$lib/ui/FileActionItems.svelte";
+  import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
   import { fileDrop } from "$lib/ui/fileDrop";
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import { nativeScrollbarWidth } from "$lib/ui/scrollbar";
-  import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
   import { openWebLink } from "$lib/ui/webLink";
   import { defaultKeys, shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import { installOffers } from "$lib/screens/install/installOffers.svelte";
@@ -685,11 +683,5 @@
 {#if linkMenu}
   {@const shared = linkMenu.shared}
   {@const actions = sharedLinkActions({ preview: shared, mention: (path) => mention([path]) })}
-  {#if linkMenu.at}
-    <PopupMenu open onOpenChange={(open) => !open && (linkMenu = null)} anchor={linkMenu.at} label={shared.name}>
-      <FileActionItems {actions} />
-    </PopupMenu>
-  {:else}
-    <SharedLinkActionsDialog filename={shared.name} {actions} onDismiss={() => (linkMenu = null)} />
-  {/if}
+  <FileActionsPopup title={shared.name} {actions} at={linkMenu.at} onDismiss={() => (linkMenu = null)} />
 {/if}

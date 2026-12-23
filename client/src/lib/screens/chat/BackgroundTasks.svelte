@@ -115,7 +115,7 @@
 {/snippet}
 
 {#if tasks.length || scheduled.length}
-  <HeaderListMenu bind:open label={t(tasks.length ? "RUNNING_TASKS" : "SCHEDULED_TASKS")}>
+  <HeaderListMenu bind:open wide label={t(tasks.length ? "RUNNING_TASKS" : "SCHEDULED_TASKS")}>
     {#snippet trigger()}
       <CirclePlay size={TRIGGER_SIZE} class={tasks.length ? "text-accent" : "text-on-surface-variant"} />
     {/snippet}

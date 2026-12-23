@@ -82,8 +82,8 @@ shares it.
 
 **Right-click** opens CConnect's own menu: Copy, Reply to the selection, Capture
 the selection and Select all on selected text, Open and Copy link on a link, and
-the image's own menu in the viewer and the gallery. Shift + right-click brings
-the system's menu.
+the image's own menu in the viewer and the gallery. On the button of a side panel
+it offers **Reset size**. Shift + right-click brings the system's menu.
 
 Links and the files you mention with `@` show as links inside your own messages
 too, with the file's icon. An external link asks before it opens, in the chat, in

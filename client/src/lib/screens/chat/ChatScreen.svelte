@@ -84,8 +84,8 @@
   };
 
   let expanded = $state(settings.leftExpanded);
-  let leftWidth = $state(settings.leftWidth);
-  let rightWidth = $state(settings.rightWidth);
+  let leftWidth = $derived(settings.leftWidth);
+  let rightWidth = $derived(settings.rightWidth);
   let resizing = $state(false);
   let pinned: { left: number; right: number } | null = null;
 

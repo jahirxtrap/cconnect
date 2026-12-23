@@ -5,12 +5,10 @@
   import { contextServer, contextSharedFolder } from "$lib/services/serverContext";
   import { drawingActions } from "./drawingActions";
   import DrawingView from "./DrawingView.svelte";
-  import FileActionItems from "./FileActionItems.svelte";
+  import FileActionsPopup from "./FileActionsPopup.svelte";
   import { gridHeight } from "./gridHeight";
   import { MEDIA_FRAME_CLASS } from "./mediaFrame";
   import { menuPointOf, type MenuPoint } from "./menuSurface";
-  import PopupMenu from "./PopupMenu.svelte";
-  import SharedLinkActionsDialog from "./SharedLinkActionsDialog.svelte";
   import type { FileActionEntry } from "./sharedFileActions";
 
   interface Props {
@@ -58,10 +56,6 @@
   </div>
 </div>
 
-{#if menu?.at}
-  <PopupMenu open onOpenChange={(value) => !value && (menu = null)} anchor={menu.at} label={name}>
-    <FileActionItems {actions} />
-  </PopupMenu>
-{:else if menu}
-  <SharedLinkActionsDialog filename={name} {actions} onDismiss={() => (menu = null)} />
+{#if menu}
+  <FileActionsPopup title={name} {actions} at={menu.at} onDismiss={() => (menu = null)} />
 {/if}

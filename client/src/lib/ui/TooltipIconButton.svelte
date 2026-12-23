@@ -3,8 +3,10 @@
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { isTouch } from "$lib/platform";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
   import { keyboardNavigation } from "./keyboardNavigation.svelte";
   import { ON_MEDIA_CLASS } from "./mediaFrame";
+  import { menuPointOf } from "./menuSurface";
   import { LONG_PRESS_MS, NEUTRAL_PRESS_CLASS } from "./press";
   import { windowTips } from "./windowTips.svelte";
 
@@ -20,6 +22,7 @@
     onMedia?: boolean;
     inheritColor?: boolean;
     class?: string;
+    menu?: Snippet;
     children: Snippet;
     [key: string]: unknown;
   }
@@ -36,6 +39,7 @@
     onMedia = false,
     inheritColor = false,
     class: className = "",
+    menu,
     children,
     ...rest
   }: Props = $props();
@@ -66,6 +70,7 @@
   const hint = $derived(shortcut ? shortcuts.hint(shortcut) : "");
   const keyshortcuts = $derived(shortcut ? shortcuts.aria(shortcut) : undefined);
 
+  let context = $state<ContextMenu | null>(null);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let longPressed = false;
 
@@ -106,8 +111,17 @@
     pressEnd();
     timer = setTimeout(() => {
       longPressed = true;
-      windowTips.pin(node, label, true);
+      if (context) context.show(node, null);
+      else windowTips.pin(node, label, true);
     }, LONG_PRESS_MS);
+  };
+
+  const openMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    if (!context) return;
+    const node = ownNode(event);
+    windowTips.unpoint(node);
+    context.show(menuPointOf(event) ?? node, null);
   };
 
   const pressMove = (event: TouchEvent) => {
@@ -156,6 +170,7 @@
   aria-label={label}
   aria-keyshortcuts={keyshortcuts}
   onclick={activate}
+  oncontextmenu={openMenu}
   {...tipHandlers}
   class={TRIGGER_CLASS}
   {...rest}
@@ -163,3 +178,7 @@
 >
   {@render children()}
 </button>
+
+{#if menu}
+  <ContextMenu bind:this={context} {label} children={menu} />
+{/if}

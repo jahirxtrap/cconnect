@@ -12,6 +12,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { resizeHandle } from "$lib/ui/resizeHandle";
   import { PANE_CARD_SHAPE_CLASS, PANE_GLASS_CLASS } from "./paneChrome";
+  import PanelMenuItems from "./PanelMenuItems.svelte";
 
   interface Props {
     accent: string;
@@ -55,6 +56,9 @@
     {:else}
       <div class="flex h-full flex-col items-center pt-2.5 pb-2" style="width: calc({RAIL_WIDTH}px - 2 * var(--pane-gap))">
         <TooltipIconButton label={t("MENU")} shortcut="panel.left" onclick={() => onExpanded(true)}>
+          {#snippet menu()}
+            <PanelMenuItems side="left" open={false} onToggle={() => onExpanded(true)} />
+          {/snippet}
           <PanelLeftOpen />
         </TooltipIconButton>
         <TooltipIconButton label={t("NEW_CHAT")} onclick={onNewChat}>
