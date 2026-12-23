@@ -5,8 +5,11 @@ const GROUP_INDENT = 2
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const MARKDOWN_LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g
 const WEB_LINK = /^(https?|file):/
+const SUGGESTION_LINK = /^cconnect:\/\/suggest\/(send|draft)\?text=(.+)$/
+const SUGGESTION_PICKED = 'Pressed a suggested next step'
 const UNAVAILABLE = "CConnect couldn't switch this chat right now"
 const QUICK = 'quick'
+const QUICK_INPUT = 'question'
 const QUICK_TITLE = 'Quick chat'
 const QUICK_FAILED = "CConnect couldn't answer right now"
 const QUICK_OPENED = 'Quick chat open · esc to close'
@@ -18,6 +21,7 @@ let accountLabel: string | null = null
 
 type Turn = { question: string; answer: string; done: boolean }
 let turns: Turn[] = []
+let quickDraft = ''
 
 type Account = { id: string; label: string }
 type Model = { id: string; label: string }
@@ -141,19 +145,45 @@ async function ran($: EngineInterface): Promise<void> {
 }
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
+type Suggestion = { mode: string; text: string }
 
-function drawing(elements: Elements, markdown: string) {
-  const { Box, Text, Link, Markdown } = elements
+const suggestionOf = (href: string): Suggestion | null => {
+  const [, mode, text] = SUGGESTION_LINK.exec(href) ?? []
+  return mode && text ? { mode, text: decodeURIComponent(text) } : null
+}
+
+const pick = ($: EngineInterface, { mode, text }: Suggestion) =>
+  mode === 'draft' ? $.prompt.fill({ text: `${text} ` }) : $.prompt.submit({ text, asUser: true, consent: SUGGESTION_PICKED })
+
+function drawing(elements: Elements, markdown: string, onPick?: (suggestion: Suggestion) => Promise<unknown>) {
+  const { Box, Button, Text, Link, Markdown } = elements
   const drawn: ReturnType<typeof Markdown>[] = []
   let plain: string[] = []
+  let offered: ReturnType<typeof Button>[] = []
   const flush = () => {
-    if (plain.length) drawn.push(Markdown({ text: plain.join('\n') }))
+    if (plain.some((line) => line.trim())) drawn.push(Markdown({ text: plain.join('\n') }))
+    if (offered.length) drawn.push(Box({ flexDirection: 'column', marginTop: 1, children: offered }))
     plain = []
+    offered = []
   }
   for (const line of markdown.split('\n')) {
     const links = [...line.matchAll(MARKDOWN_LINK)].map((link) => ({ at: link.index ?? 0, whole: link[0], label: link[1] ?? '', href: link[2] ?? '' }))
     if (links.every((link) => WEB_LINK.test(link.href))) {
+      if (offered.length) flush()
       plain.push(line)
+      continue
+    }
+    const [first] = links
+    const suggestion = first?.whole === line.trim() ? suggestionOf(first.href) : null
+    if (first && suggestion) {
+      if (plain.length) flush()
+      const unfinished = suggestion.mode === 'draft'
+      const label = unfinished ? `${suggestion.text.replace(/…$/, '')}…` : suggestion.text
+      offered.push(
+        onPick
+          ? Button({ label, variant: unfinished ? 'secondary' : 'primary', onPress: () => onPick(suggestion) })
+          : Text({ children: [Link({ href: first.href, label })] }),
+      )
       continue
     }
     flush()
@@ -220,21 +250,35 @@ export const register: Register = (on) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: QUICK }, ($, e) => {
-    const { Box, Text, Markdown, Input } = $.ui.resolve(e)
+    const elements = $.ui.resolve(e)
+    const { Box, Text, Input } = elements
+    const takesClicks = e.viewport?.isFullscreen === true
+    const pickQuick = async ({ mode, text }: Suggestion) => {
+      if (mode === 'send') void ask($, text)
+      else quickDraft = `${text} `
+      $.ui.invalidate('ui.render')
+      await $.ui.focus({ requestId: QUICK, key: QUICK_INPUT })
+    }
     return Box({
       flexDirection: 'column',
       children: [
         ...turns.flatMap((turn) => [
           Text({ bold: true, children: [`❯ ${turn.question}`] }),
-          turn.answer ? Markdown({ text: turn.answer }) : Text({ dimColor: true, children: [turn.done ? QUICK_FAILED : '…'] }),
+          turn.answer
+            ? drawing(elements, turn.answer, takesClicks ? pickQuick : undefined)
+            : Text({ dimColor: true, children: [turn.done ? QUICK_FAILED : '…'] }),
         ]),
         Input({
-          key: 'question',
+          key: QUICK_INPUT,
           placeholder: 'Ask a quick question',
           submitLabel: 'ask',
           autoFocus: true,
-          value: '',
+          value: quickDraft,
+          onInput: (value) => {
+            quickDraft = value
+          },
           onSubmit: (value) => {
+            quickDraft = ''
             if (value.trim()) void ask($, value.trim())
           },
         }),
@@ -347,7 +391,8 @@ export const register: Register = (on) => {
     const markdown = blocks.get(source)
     if (markdown === undefined) return elements.Box({})
     if (markdown === null) return next(e)
-    return markdown ? drawing(elements, markdown) : elements.Box({})
+    const takesClicks = e.viewport?.isFullscreen === true
+    return markdown ? drawing(elements, markdown, takesClicks ? (suggestion) => pick($, suggestion) : undefined) : elements.Box({})
   })
 
   on('ui.render', { component: 'ToolResult', props: { tool: OWN_TOOLS } }, ($, e, next) => {

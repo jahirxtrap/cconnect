@@ -200,6 +200,8 @@ async def terminal_ws(ws: WebSocket, session_id: str):
                 term.resize(queue, int(payload.get("cols") or 0), int(payload.get("rows") or 0))
             elif payload.get("type") == "active":
                 term.activate(queue)
+            elif payload.get("type") == "suggest":
+                chat_terminal.suggest(term, str(payload.get("text") or ""))
     except (WebSocketDisconnect, RuntimeError, json.JSONDecodeError):
         pass
     finally:

@@ -14,6 +14,7 @@
   import { isInstallLink } from "$lib/data/installRequest";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import type { TerminalConnector, TerminalLink, TerminalStatus } from "$lib/data/terminalLink";
+  import { suggestionOfLink, type SuggestionItem } from "$lib/markdown/cconnectBlock";
   import { isDesktop, isTouch } from "$lib/platform";
   import { rawKeys } from "$lib/platform/androidKeys";
   import { copyText, pasteText } from "$lib/platform/clipboard";
@@ -156,9 +157,16 @@
     return !!shared;
   };
 
+  const takeSuggestion = ({ text, mode }: SuggestionItem) => {
+    link?.suggest?.(mode === "draft" ? `${text} ` : text);
+    terminal?.focus();
+  };
+
   const openLink = (uri: string, at: MenuPoint | null) => {
     const shared = sharedPreview(uri);
-    if (isInstallLink(uri)) installOffers.offerLink(uri);
+    const suggestion = suggestionOfLink(uri);
+    if (suggestion) takeSuggestion(suggestion);
+    else if (isInstallLink(uri)) installOffers.offerLink(uri);
     else if (shared) openSharedLink(shared, () => (linkMenu = { shared, at }));
     else if (server && uri.startsWith(FILE_SCHEME)) void openCliImage(uri, server);
     else {

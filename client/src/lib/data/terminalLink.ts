@@ -16,6 +16,7 @@ export interface TerminalLink {
   send: (data: Uint8Array<ArrayBuffer>) => void;
   resize: (cols: number, rows: number) => void;
   activate: () => void;
+  suggest?: (text: string) => void;
   close: () => void;
 }
 

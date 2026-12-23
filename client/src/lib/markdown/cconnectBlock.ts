@@ -4,6 +4,7 @@ export const CCONNECT_LANG = "cconnect";
 
 const MAX_SUGGESTIONS = 3;
 const DRAWING_START = /^\s*<svg[\s>]/i;
+const SUGGESTION_LINK = "cconnect://suggest/";
 
 export interface Waiting {
   text: string;
@@ -52,6 +53,13 @@ const num = (value: unknown): number | undefined =>
 
 const items = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === "object") : [];
+
+export function suggestionOfLink(link: string): SuggestionItem | null {
+  if (!link.startsWith(SUGGESTION_LINK)) return null;
+  const [mode, query = ""] = link.slice(SUGGESTION_LINK.length).split("?");
+  const text = new URLSearchParams(query).get("text")?.trim();
+  return text ? { text, mode: mode === "draft" ? "draft" : "send" } : null;
+}
 
 export function parseCconnectBlock(source: string): CconnectBlock | null {
   if (DRAWING_START.test(source)) return { type: "drawing", svg: source };

@@ -75,7 +75,7 @@ class _Session:
     def __init__(self, line: "_Line", session_id: str):
         self.line = line
         self.session_id = session_id
-        self.blocks = blocks.BlockStream(images=False)
+        self.blocks = blocks.BlockStream(terminal=True)
         self.chunk: Optional[dict] = None
         self.calls: dict[str, tuple[str, dict]] = {}
 

@@ -86,6 +86,7 @@ export const localLink = (
       claimed = !attached;
       if (attached) post({ type: "active" });
     },
+    suggest: (text) => post({ type: "suggest", text }),
     close: () => {
       disposed = true;
       socket.close(1000);

@@ -39,7 +39,9 @@ ANSI_QUERY = re.compile(rb"\x1b\[[0-9;?>=]*[cn]")
 PRIVATE_MODE = re.compile(rb"\x1b\[\?([0-9;]+)([hl])")
 WINDOW_TITLE = re.compile(rb"\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)")
 OSC_START = b"\x1b]"
-_KEPT_MODES = frozenset({47, 1047, 1049, 1000, 1002, 1003, 1004, 1006, 1015, 2004})
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+_PASTE_MODE = 2004
+_KEPT_MODES = frozenset({47, 1047, 1049, 1000, 1002, 1003, 1004, 1006, 1015, _PASTE_MODE})
 _MODE_CARRY = 32
 _TITLE_CARRY = 512
 SIZE_EVENT = "size"
@@ -313,6 +315,11 @@ class Terminal:
         if self.alive:
             with suppress(Exception):
                 _write(self._proc, data)
+
+    def paste_line(self, text: str) -> None:
+        """Writes text on one line and with no key in it, as a paste where the program takes pastes."""
+        line = CONTROL_CHARS.sub(" ", text).encode()
+        self.write(b"\x1b[200~%b\x1b[201~" % line if self._modes.get(_PASTE_MODE) else line)
 
     def close(self) -> None:
         with suppress(Exception):

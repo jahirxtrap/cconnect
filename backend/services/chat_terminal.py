@@ -257,7 +257,7 @@ def tool_ran(token: str) -> bool:
 
 def block_markdown(token: str, source: str) -> Optional[str]:
     """A terminal chat's cconnect block as the Markdown links a terminal draws, for its own chat only."""
-    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", images=False) if _by_token(token) else None
+    return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", terminal=True).strip("\n") if _by_token(token) else None
 
 
 def tool_markdown(token: str, tool: str, args: dict, result: str) -> Optional[str]:
@@ -301,7 +301,7 @@ async def _answer(chat: _Chat, question: str) -> AsyncIterator[str]:
             yield json.dumps({"text": event.get("text") or ""}) + "\n"
         elif kind == "ask_session":
             chat.ask_session = event.get("session_id") or chat.ask_session
-    yield json.dumps({"done": blocks.degrade_text(said, images=False)}) + "\n"
+    yield json.dumps({"done": blocks.degrade_text(said, terminal=True)}) + "\n"
 
 
 def _signed_in() -> list[dict]:
@@ -365,6 +365,15 @@ def state_of(session_id: Optional[str], agent: Optional[str] = None) -> Optional
 
 def holds(session_id: Optional[str], agent: Optional[str] = None) -> bool:
     return _chat_of(session_id, agent) is not None
+
+
+def suggest(held: terminal.Terminal, text: str) -> bool:
+    """Writes a picked suggestion in a chat's box, only while the chat rests and no dialog could take it."""
+    chat = next((chat for chat in list(_chats) if chat.held is held), None)
+    if chat is None or chat.activity in BUSY or not text.strip():
+        return False
+    held.paste_line(text)
+    return True
 
 
 async def rested(session_id: Optional[str], agent: Optional[str] = None) -> None:

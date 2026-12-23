@@ -4,6 +4,13 @@ from urllib.parse import quote, urlencode
 
 OPENER = "```cconnect"
 SUGGESTIONS = "suggestions"
+SUGGEST_SCHEME = "cconnect://suggest/"
+SEND = "send"
+DRAFT = "draft"
+UNFINISHED = "…"
+MAX_SUGGESTIONS = 3
+HARD_BREAK = "  \n"
+LINK_LABEL = str.maketrans("[]\n", "() ")
 INSTALL = "install"
 MCP_KIND = "mcp"
 INSTALL_SCHEME = "cconnect://install/"
@@ -32,15 +39,27 @@ def _install_link(item: dict) -> str:
     return f"[{label}]({INSTALL_SCHEME}{quote(kind)}?{urlencode(query)})"
 
 
-def _degrade(payload: dict, images: bool) -> str | None:
+def _suggestion_link(item: object) -> str | None:
+    entry = {"text": item} if isinstance(item, str) else item
+    text = entry.get("text") if isinstance(entry, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = text.strip()
+    mode = DRAFT if entry.get("mode") == DRAFT else SEND
+    label = text.removesuffix(UNFINISHED) + UNFINISHED if mode == DRAFT else text
+    return f"[{label.translate(LINK_LABEL)}]({SUGGEST_SCHEME}{mode}?{urlencode({'text': text}, quote_via=quote)})"
+
+
+def _degrade(payload: dict, terminal: bool) -> str | None:
     kind = payload.get("type")
     if kind == SUGGESTIONS:
-        return ""
+        offered = [link for item in (payload.get("items") or []) if (link := _suggestion_link(item))] if terminal else []
+        return f"\n{HARD_BREAK.join(offered[:MAX_SUGGESTIONS])}\n" if offered else ""
     if kind == INSTALL:
         offered = [item for item in (payload.get("items") or []) if isinstance(item, dict) and item.get("kind")]
         return "\n".join(f"- {_install_link(item)}" for item in offered) or None
     items = [it for it in (payload.get("items") or []) if isinstance(it, dict) and it.get("url")]
-    if kind == "gallery" and images:
+    if kind == "gallery" and not terminal:
         return "\n".join(f"![{it.get('alt') or ''}]({it['url']})" for it in items) or None
     if kind == "gallery":
         return "\n".join(f"- {_link(it, label_key='alt')}" for it in items) or None
@@ -51,8 +70,8 @@ def _degrade(payload: dict, images: bool) -> str | None:
     return None
 
 
-def degrade_text(text: str, images: bool = True) -> str:
-    """The text with each cconnect block as plain Markdown links; images only where they are drawn."""
+def degrade_text(text: str, terminal: bool = False) -> str:
+    """The text with each cconnect block as Markdown, images or a terminal's suggestions included."""
     if not text or OPENER not in text:
         return text
 
@@ -64,10 +83,10 @@ def degrade_text(text: str, images: bool = True) -> str:
             return match.group(0)
         if not isinstance(payload, dict):
             return match.group(0)
-        plain = _degrade(payload, images)
+        plain = _degrade(payload, terminal)
         if plain is None:
             return match.group(0)
-        return "\n".join(f"{indent}{line}" for line in plain.splitlines())
+        return "\n".join(f"{indent}{line}" for line in plain.split("\n"))
 
     return FENCE_RE.sub(replace, text)
 
@@ -79,8 +98,8 @@ def _opening_tail(text: str) -> int:
 class BlockStream:
     """Streamed text passed on as it comes, holding back an open cconnect block until it closes."""
 
-    def __init__(self, images: bool = True):
-        self.images = images
+    def __init__(self, terminal: bool = False):
+        self.terminal = terminal
         self.pending = ""
 
     def feed(self, text: str) -> str:
@@ -99,13 +118,13 @@ class BlockStream:
                 ready.append(self.pending[:line])
                 self.pending = self.pending[line:]
                 break
-            ready.append(self.pending[:line] + degrade_text(self.pending[line:closer.end()], self.images))
+            ready.append(self.pending[:line] + degrade_text(self.pending[line:closer.end()], self.terminal))
             self.pending = self.pending[closer.end():]
         return "".join(ready)
 
     def flush(self) -> str:
         rest, self.pending = self.pending, ""
-        return degrade_text(rest, self.images)
+        return degrade_text(rest, self.terminal)
 
 
 def degrade_items(items: list[dict]) -> list[dict]:
