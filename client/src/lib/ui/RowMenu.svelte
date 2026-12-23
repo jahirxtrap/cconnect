@@ -5,6 +5,8 @@
     "inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface";
 
   export const rowMenuReveal = (visible: boolean) => (isTouch || visible ? "" : "opacity-0 group-hover:opacity-100");
+
+  export const rowMenuYield = (visible: boolean) => (isTouch ? "" : visible ? "opacity-0" : "group-hover:opacity-0");
 </script>
 
 <script lang="ts">
@@ -23,7 +25,7 @@
   const { open, onOpenChange, shown = false, children }: Props = $props();
 </script>
 
-<div class="flex {rowMenuReveal(shown || open)}">
+<div class="flex rounded-full {rowMenuReveal(shown || open)}">
   <PopupMenu {open} label={t("MORE_OPTIONS")} triggerClass={ROW_MENU_TRIGGER_CLASS} {onOpenChange}>
     {#snippet trigger()}
       <EllipsisVertical size={16} />

@@ -1284,6 +1284,8 @@
   "SHOW_TIMESTAMPS_SUMMARY": "在对话中显示时间和日期",
   "SHOW_ELAPSED_TIME": "已用时间",
   "SHOW_ELAPSED_TIME_SUMMARY": "在对话状态中显示已工作的时长",
+  "SHOW_LAST_USED": "上次使用",
+  "SHOW_LAST_USED_SUMMARY": "在对话列表中显示每个对话距上次使用的时间",
   "LINE_NUMBERS": "行号",
   "LINE_NUMBERS_SUMMARY": "查看文件内容时显示行号",
   "CONFIRM_EXTERNAL_LINKS": "外部链接确认",

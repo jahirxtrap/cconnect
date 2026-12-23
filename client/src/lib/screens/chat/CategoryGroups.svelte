@@ -4,7 +4,11 @@
   import Plus from "@lucide/svelte/icons/plus";
   import type { Snippet } from "svelte";
   import { sessionColorOf } from "$lib/design/sessionColors";
+  import { formatSince } from "$lib/data/format";
   import type { ChatCategory, ChatPlacement } from "$lib/data/models";
+  import { settings } from "$lib/data/settings.svelte";
+  import { Ticker } from "$lib/data/ticker.svelte";
+  import { MILLIS_PER_MINUTE } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import { RowDrag } from "$lib/ui/rowDrag.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
@@ -15,14 +19,14 @@
     chat: ChatState;
     items: T[];
     keyOf: (item: T) => string;
-    recency: (item: T) => number;
+    usedAt: (item: T) => number | null;
     placementOf: (item: T) => ChatPlacement | undefined;
     categories: ChatCategory[];
     searching: boolean;
     scrollKey?: unknown;
     onMove: (key: string, categoryId: string | null, index: number | null, order: string[]) => void;
     onNewIn: (categoryId: string) => void;
-    row: Snippet<[T, boolean]>;
+    row: Snippet<[T, boolean, string | null]>;
     fallback: Snippet;
   }
 
@@ -30,7 +34,7 @@
     chat,
     items,
     keyOf,
-    recency,
+    usedAt,
     placementOf,
     categories,
     searching,
@@ -52,7 +56,7 @@
         ? [...list].sort(
             (a, b) => (placementOf(a)?.position ?? Number.MAX_VALUE) - (placementOf(b)?.position ?? Number.MAX_VALUE),
           )
-        : [...list].sort((a, b) => recency(b) - recency(a));
+        : [...list].sort((a, b) => (usedAt(b) ?? 0) - (usedAt(a) ?? 0));
     if (!categories.length) return [{ category: null, items: ordered(items) }];
     const shown = new Set(categories.map((category) => category.id));
     const groupOf = (item: T) => {
@@ -66,6 +70,13 @@
     const loose = inCategory(null);
     return loose.length ? [...result, { category: null, items: loose }] : result;
   });
+
+  const clock = new Ticker(MILLIS_PER_MINUTE, () => settings.showLastUsed);
+
+  const usedLabel = (item: T) => {
+    const at = settings.showLastUsed ? usedAt(item) : null;
+    return at === null ? null : formatSince(at, clock.now);
+  };
 
   const shownGroups = $derived<Group[]>(searching ? [{ category: null, items }] : groups);
 
@@ -148,7 +159,7 @@
         >
           <div
             data-press
-            class="flex h-7 w-full items-center pr-1.5 pl-2.5 transition-colors {joined
+            class="relative h-7 w-full transition-colors {joined
               ? 'rounded-t-item'
               : 'rounded-item'} {drag.highlights(category.id)
               ? 'bg-accent-soft outline-2 -outline-offset-2 outline-accent'
@@ -165,7 +176,7 @@
           >
           <button
             type="button"
-            class="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+            class="flex size-full cursor-pointer items-center gap-2 pr-7.5 pl-2.5 text-left"
             onclick={() => chat.toggleCategory(category)}
           >
             <span class="flex size-4 shrink-0 items-center justify-center text-on-surface-variant">
@@ -188,7 +199,7 @@
           <button
             type="button"
             aria-label={t("NEW_CHAT")}
-            class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface"
+            class="absolute top-0.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface"
             onpointerdown={(event) => event.stopPropagation()}
             onclick={() => onNewIn(category.id)}
           >
@@ -229,7 +240,7 @@
               ? 'none'
               : 'transform 160ms cubic-bezier(0.2, 0, 0, 1)'}"
           >
-            {@render row(item, sortable)}
+            {@render row(item, sortable, usedLabel(item))}
           </div>
           </div>
         {/each}

@@ -1,5 +1,14 @@
 import { localized } from "$lib/i18n/index.svelte";
-import { DAYS_PER_YEAR, MILLIS_PER_MINUTE, MILLIS_PER_SECOND, SECONDS_PER_MINUTE, TIME_SPANS } from "./time";
+import {
+  DAYS_PER_YEAR,
+  formatNow,
+  MILLIS_PER_MINUTE,
+  MILLIS_PER_SECOND,
+  SECONDS_PER_MINUTE,
+  spanIn,
+  TIME_SPANS,
+  type TimeUnit,
+} from "./time";
 import { plainFileName } from "./paths";
 
 const BYTES_PER_UNIT = 1024;
@@ -70,13 +79,13 @@ export const formatUnit = (value: number, unit: MeasureUnit, decimals = 0): stri
       new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: decimals }),
   ).format(value);
 
-const longUnit = (unit: MeasureUnit) =>
-  localized(`unit-long:${unit}`, (locale) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }));
+const unitAs = (unitDisplay: "long" | "narrow", unit: MeasureUnit) =>
+  localized(`unit-${unitDisplay}:${unit}`, (locale) => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay }));
 
-export const formatLongUnit = (value: number, unit: MeasureUnit): string => longUnit(unit).format(value);
+export const formatLongUnit = (value: number, unit: MeasureUnit): string => unitAs("long", unit).format(value);
 
 export const unitName = (unit: MeasureUnit, count: number): string =>
-  longUnit(unit)
+  unitAs("long", unit)
     .formatToParts(count)
     .filter((part) => part.type === "unit")
     .map((part) => part.value)
@@ -107,6 +116,15 @@ export const formatDuration = (millis: number): string => {
 export const formatSeconds = (seconds: number): string => {
   const whole = Math.max(0, Math.floor(seconds));
   return whole < SECONDS_PER_MINUTE ? formatUnit(whole, "second") : formatDuration(whole * MILLIS_PER_SECOND);
+};
+
+const SINCE_UNITS: readonly TimeUnit[] = ["year", "day", "hour", "minute"];
+
+export const formatSince = (millis: number, now: number): string => {
+  const elapsed = now - millis;
+  if (elapsed < MILLIS_PER_MINUTE) return formatNow();
+  const { amount, unit } = spanIn(elapsed, SINCE_UNITS, Math.floor);
+  return unitAs("narrow", unit).format(amount);
 };
 
 export const formatDays = (days: number): string => {

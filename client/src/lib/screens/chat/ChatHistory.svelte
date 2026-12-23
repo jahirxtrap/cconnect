@@ -4,6 +4,7 @@
   import { sessionColorOf } from "$lib/design/sessionColors";
   import { FORKING_ACTIVITY, sessionLabel, type SessionInfo } from "$lib/data/models";
   import { rankLabel } from "$lib/data/textMatch";
+  import { MILLIS_PER_SECOND } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
@@ -60,7 +61,7 @@
   {chat}
   items={chat.historyUnavailable ? [] : searching ? found : chat.historySessions}
   keyOf={(session) => session.sessionId}
-  recency={(session) => session.lastActive ?? 0}
+  usedAt={(session) => (session.lastActive === null ? null : session.lastActive * MILLIS_PER_SECOND)}
   placementOf={(session) => chat.placement[session.sessionId]}
   categories={chat.historyCategories}
   {searching}
@@ -74,8 +75,9 @@
     onAfterSelect();
   }}
 >
-  {#snippet row(session, sortable)}
+  {#snippet row(session, sortable, used)}
     <ConversationRow
+      {used}
       sortable={sortable && session.activity !== FORKING_ACTIVITY}
       title={sessionLabel(session)}
       sessionId={session.sessionId}

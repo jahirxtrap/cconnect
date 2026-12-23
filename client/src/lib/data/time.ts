@@ -41,10 +41,14 @@ export const UNIT_MILLIS: Record<TimeUnit, number> = {
 
 export const TIME_SPANS = (Object.keys(UNIT_MILLIS) as TimeUnit[]).map((unit) => ({ unit, millis: UNIT_MILLIS[unit] }));
 
-export const spanIn = (millis: number, units: readonly TimeUnit[]): { amount: number; unit: TimeUnit } => {
+export const spanIn = (
+  millis: number,
+  units: readonly TimeUnit[],
+  whole: (value: number) => number = Math.round,
+): { amount: number; unit: TimeUnit } => {
   const spans = TIME_SPANS.filter((span) => units.includes(span.unit));
   const span = spans.find((candidate) => millis >= candidate.millis) ?? spans[spans.length - 1];
-  return { amount: Math.max(1, Math.round(millis / span.millis)), unit: span.unit };
+  return { amount: Math.max(1, whole(millis / span.millis)), unit: span.unit };
 };
 
 const UNTIL_UNITS: readonly TimeUnit[] = ["day", "hour", "minute", "second"];
@@ -68,6 +72,8 @@ const WEEK_DAYS = 7;
 export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 const relativeTime = () => localized("relative", (locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
+
+export const formatNow = (): string => relativeTime().format(0, "second");
 
 export const formatRecent = (millis: number): string => {
   const days = dayIndex(Date.now()) - dayIndex(millis);

@@ -3,6 +3,7 @@
   import Expand from "@lucide/svelte/icons/expand";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Fullscreen from "@lucide/svelte/icons/fullscreen";
+  import History from "@lucide/svelte/icons/history";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import Puzzle from "@lucide/svelte/icons/puzzle";
   import Timer from "@lucide/svelte/icons/timer";
@@ -107,6 +108,16 @@
   >
     {#snippet trailing()}
       <CompactSwitch checked={settings.showElapsedTime} onCheckedChange={(value) => (settings.showElapsedTime = value)} />
+    {/snippet}
+  </PreferenceRow>
+  <PreferenceRow
+    icon={History}
+    title={t("SHOW_LAST_USED")}
+    summary={rowHint("last_used")}
+    onclick={() => (settings.showLastUsed = !settings.showLastUsed)}
+  >
+    {#snippet trailing()}
+      <CompactSwitch checked={settings.showLastUsed} onCheckedChange={(value) => (settings.showLastUsed = value)} />
     {/snippet}
   </PreferenceRow>
   {#if !layout.mobile}

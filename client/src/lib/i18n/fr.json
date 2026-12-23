@@ -1284,6 +1284,8 @@
   "SHOW_TIMESTAMPS_SUMMARY": "Afficher l’heure et la date dans la discussion",
   "SHOW_ELAPSED_TIME": "Temps écoulé",
   "SHOW_ELAPSED_TIME_SUMMARY": "Afficher dans le statut de la discussion depuis combien de temps elle est en cours",
+  "SHOW_LAST_USED": "Dernière utilisation",
+  "SHOW_LAST_USED_SUMMARY": "Afficher dans la liste des discussions à quand remonte la dernière utilisation de chacune",
   "LINE_NUMBERS": "Numéros de ligne",
   "LINE_NUMBERS_SUMMARY": "Numéroter les lignes quand vous consultez le contenu d’un fichier",
   "CONFIRM_EXTERNAL_LINKS": "Confirmation des liens externes",

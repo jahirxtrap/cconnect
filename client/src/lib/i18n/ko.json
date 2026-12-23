@@ -1284,6 +1284,8 @@
   "SHOW_TIMESTAMPS_SUMMARY": "채팅에 시간과 날짜를 표시합니다",
   "SHOW_ELAPSED_TIME": "경과 시간",
   "SHOW_ELAPSED_TIME_SUMMARY": "채팅 상태에 작업 중인 경과 시간을 표시합니다",
+  "SHOW_LAST_USED": "마지막 사용",
+  "SHOW_LAST_USED_SUMMARY": "채팅 목록에 각 채팅을 마지막으로 사용한 지 얼마나 지났는지 표시합니다",
   "LINE_NUMBERS": "줄 번호",
   "LINE_NUMBERS_SUMMARY": "파일 내용을 볼 때 줄 번호를 표시합니다",
   "CONFIRM_EXTERNAL_LINKS": "외부 링크 확인",

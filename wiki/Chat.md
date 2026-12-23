@@ -145,7 +145,8 @@ permission mode follow it on every device that has it open, and the context ring
 shows where the chat compacts. Each device can choose how much of a turn it
 shows, including a **simple mode** that folds thinking, tool detail and file
 changes into a single working block. **Elapsed time**, in Settings → Interface,
-adds to the status under the chat's title how long it has been working.
+adds to the status under the chat's title how long it has been working, and
+**Last used** shows in the chat list how long ago each chat was used.
 
 **Code mode**, in Settings → Generation, has Claude write a short program that
 calls its tools, MCP ones included, instead of calling them one by one. Each

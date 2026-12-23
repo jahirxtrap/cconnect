@@ -1284,6 +1284,8 @@
   "SHOW_TIMESTAMPS_SUMMARY": "Uhrzeit und Datum im Chat anzeigen",
   "SHOW_ELAPSED_TIME": "Verstrichene Zeit",
   "SHOW_ELAPSED_TIME_SUMMARY": "Im Status des Chats anzeigen, wie lange er schon arbeitet",
+  "SHOW_LAST_USED": "Zuletzt verwendet",
+  "SHOW_LAST_USED_SUMMARY": "In der Chatliste anzeigen, vor wie langer Zeit jeder Chat verwendet wurde",
   "LINE_NUMBERS": "Zeilennummern",
   "LINE_NUMBERS_SUMMARY": "Zeilen nummerieren, wenn du den Inhalt einer Datei ansiehst",
   "CONFIRM_EXTERNAL_LINKS": "Bestätigung externer Links",

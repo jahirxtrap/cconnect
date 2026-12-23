@@ -130,6 +130,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "shortcuts", label: "SHORTCUTS", summary: "SHORTCUTS_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "shortcuts" },
   { id: "timestamps", label: "SHOW_TIMESTAMPS", summary: "SHOW_TIMESTAMPS_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "elapsed_time", label: "SHOW_ELAPSED_TIME", summary: "SHOW_ELAPSED_TIME_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "last_used", label: "SHOW_LAST_USED", summary: "SHOW_LAST_USED_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "line_numbers", label: "LINE_NUMBERS", summary: "LINE_NUMBERS_SUMMARY", section: "interface", group: "FILES" },
   { id: "external_links", label: "CONFIRM_EXTERNAL_LINKS", summary: "CONFIRM_EXTERNAL_LINKS_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "mod_band_handle", label: "MOD_BAND_HANDLE", summary: "MOD_BAND_HANDLE_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },

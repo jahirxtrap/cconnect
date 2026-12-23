@@ -30,6 +30,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "background_veil", kind: "boolean", fallback: true, backup: true },
   { key: "show_timestamps", kind: "boolean", fallback: true, backup: true },
   { key: "show_elapsed_time", kind: "boolean", fallback: false, backup: true },
+  { key: "show_last_used", kind: "boolean", fallback: false, backup: true },
   { key: "confirm_external_links", kind: "boolean", fallback: true, backup: true },
   { key: "speech_auto_read", kind: "string", fallback: "off", backup: true },
   { key: "speech_voice", kind: "string", fallback: "", backup: true },

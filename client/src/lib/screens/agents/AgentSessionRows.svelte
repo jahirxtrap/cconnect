@@ -40,7 +40,7 @@
     {chat}
     items={list.shown}
     keyOf={(session) => session.sessionId}
-    recency={(session) => session.updatedAt ?? 0}
+    usedAt={(session) => session.updatedAt}
     placementOf={(session) => list.placementOf(session)}
     categories={list.categories}
     searching={list.searching}
@@ -49,8 +49,9 @@
     onNewIn={(categoryId) => list.newIn(categoryId)}
     {fallback}
   >
-    {#snippet row(session, sortable)}
+    {#snippet row(session, sortable, used)}
       <ConversationRow
+        {used}
         {sortable}
         title={sessionTitle(session)}
         sessionId={session.sessionId}

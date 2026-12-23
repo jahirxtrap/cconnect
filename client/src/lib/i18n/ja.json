@@ -1284,6 +1284,8 @@
   "SHOW_TIMESTAMPS_SUMMARY": "チャットに日時を表示します",
   "SHOW_ELAPSED_TIME": "経過時間",
   "SHOW_ELAPSED_TIME_SUMMARY": "チャットのステータスに作業中の経過時間を表示します",
+  "SHOW_LAST_USED": "最終使用",
+  "SHOW_LAST_USED_SUMMARY": "チャット一覧に各チャットを最後に使ってからの時間を表示します",
   "LINE_NUMBERS": "行番号",
   "LINE_NUMBERS_SUMMARY": "ファイルの内容を表示するときに行番号を付けます",
   "CONFIRM_EXTERNAL_LINKS": "外部リンクの確認",

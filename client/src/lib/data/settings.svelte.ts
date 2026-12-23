@@ -297,6 +297,13 @@ class Settings {
     this.#write("show_elapsed_time", value);
   }
 
+  get showLastUsed() {
+    return this.#read<boolean>("show_last_used");
+  }
+  set showLastUsed(value: boolean) {
+    this.#write("show_last_used", value);
+  }
+
   get confirmExternalLinks() {
     return this.#read<boolean>("confirm_external_links");
   }
