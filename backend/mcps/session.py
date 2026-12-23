@@ -42,16 +42,17 @@ RELOAD = Definition(
     "reload",
     "Reload the plugins or the skills of this session right away, so the ones created, installed or edited"
     " during it can be used from this same turn; the user sees it in the chat. Use it after changing a"
-    " plugin or a skill in this session, or when the user asks you to reload. What the CLI reads only when"
-    " it starts, such as hooks or the env of settings.json, needs kind session instead.",
+    " plugin, a mod or an MCP server in this session, or when the user asks you to reload. Edits to"
+    " settings.json, its hooks and env included, apply on their own.",
     {
         "type": "object",
         "properties": {
             "kind": {
                 "type": "string",
                 "enum": RELOAD_KINDS,
-                "description": "plugins brings their commands, agents and MCP servers too; skills only the skills;"
-                " session restarts the CLI as soon as this turn ends and no background task runs.",
+                "description": "plugins brings their commands, agents, hooks and MCP servers too and starts their mods"
+                " again; skills only the skills; session restarts the CLI once this turn ends and no background task"
+                " runs, for what it reads only when it starts, like its own version.",
             },
         },
         "required": ["kind"],
