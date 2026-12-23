@@ -12,7 +12,7 @@
     onClose: (() => void) | null;
     onAfterSelect: () => void;
     onNewTab: (categoryId: string | null) => void;
-    onOpenSession: (session: SessionInfo) => void;
+    onOpenSession: (session: SessionInfo, background?: boolean) => void;
     onOpenRight: ((session: SessionInfo) => void) | null;
   }
 

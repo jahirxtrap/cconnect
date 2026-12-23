@@ -44,6 +44,7 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { settings, type BrowserFavorite } from "$lib/data/settings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
+  import { tabByDigit } from "$lib/data/tabOpeners";
   import { backend } from "$lib/services/backend.svelte";
   import { isDesktop, isTouch, openExternal } from "$lib/platform";
   import { layout } from "$lib/platform/layout.svelte";
@@ -62,7 +63,7 @@
   } from "$lib/services/browserSocket";
   import { copyImage, copyText, pasteText } from "$lib/platform/clipboard";
   import { shortcuts, type ShortcutScope } from "$lib/platform/shortcuts.svelte";
-  import { useShortcut } from "$lib/platform/useShortcut.svelte";
+  import { useShortcut, useTabShortcuts } from "$lib/platform/useShortcut.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
@@ -105,7 +106,7 @@
   const INPUT_KEYS = new Set(["Unidentified", "Process"]);
   const PRESSED_KEYS = new Set(["Backspace", "Enter", "Tab"]);
   const SIDE_KEY = "browser.side";
-  const PAGE_KEYS = new Set(["browser.copy", "browser.cut", "browser.paste"]);
+  const PAGE_KEYS = new Set(["edit.copy", "edit.cut", "edit.paste"]);
   const WATCHED = ["class", "data-state", "open", "hidden", "inert"];
   const OVERLAYS =
     "[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip], [data-dialog-overlay], [data-alert-dialog-overlay]";
@@ -539,14 +540,7 @@
 
   $effect(() => {
     if (onServer || !isDesktop) return;
-    void shortcuts.custom;
-    deviceBrowser.keys(
-      shortcuts
-        .available(SCOPES)
-        .filter((shortcut) => !PAGE_KEYS.has(shortcut.id))
-        .map((shortcut) => shortcuts.keys(shortcut.id))
-        .filter(Boolean),
-    );
+    deviceBrowser.keys(shortcuts.presses(SCOPES, PAGE_KEYS));
     return () => deviceBrowser.keys([]);
   });
 
@@ -895,19 +889,25 @@
     selectTab(entries[(from + step + entries.length) % entries.length].id);
   };
 
-  useShortcut("browser.tab.new", newTab, () => serverStatus.allows(onServer));
-  useShortcut("browser.tab.close", () => {
-    if (active) closeTab(active.id);
+  useTabShortcuts("browser", {
+    create: newTab,
+    canCreate: () => serverStatus.allows(onServer),
+    close: () => {
+      if (active) closeTab(active.id);
+    },
+    step: cycle,
+    pick: (digit) => {
+      const entry = tabByDigit(entries, digit);
+      if (entry) selectTab(entry.id);
+    },
   });
-  useShortcut("browser.tab.next", () => cycle(1));
-  useShortcut("browser.tab.previous", () => cycle(-1));
   const reload = () => {
     if (atHome) return;
     if (onServer) link?.reload();
     else deviceBrowser.reload();
   };
 
-  useShortcut("browser.reload", reload, () => serverStatus.allows(onServer));
+  useShortcut("window.refresh", reload, () => serverStatus.allows(onServer), "browser");
   useShortcut("browser.back", goBack, () => serverStatus.allows(onServer));
   useShortcut(
     "browser.forward",
@@ -927,33 +927,36 @@
   }
 
   useShortcut("browser.address", focusAddress);
-  useShortcut("browser.zoom.in", () => deviceBrowser.zoomBy(1), () => !onServer && deviceBrowser.zoomable);
-  useShortcut("browser.zoom.out", () => deviceBrowser.zoomBy(-1), () => !onServer && deviceBrowser.zoomable);
-  useShortcut("browser.zoom.reset", () => deviceBrowser.resetZoom(), () => !onServer && deviceBrowser.zoomable);
+  useShortcut("zoom.in", () => deviceBrowser.zoomBy(1), () => zoomable, "browser");
+  useShortcut("zoom.out", () => deviceBrowser.zoomBy(-1), () => zoomable, "browser");
+  useShortcut("zoom.reset", () => deviceBrowser.resetZoom(), () => zoomable, "browser");
   useShortcut("browser.pick", togglePick, () => !!shownUrl && serverStatus.allows(onServer));
   useShortcut(
-    "browser.copy",
+    "edit.copy",
     () => {
       if (isEditing()) return false;
       link?.clip(false);
     },
     () => onServer,
+    "browser",
   );
   useShortcut(
-    "browser.cut",
+    "edit.cut",
     () => {
       if (isEditing()) return false;
       link?.clip(true);
     },
     () => onServer,
+    "browser",
   );
   useShortcut(
-    "browser.paste",
+    "edit.paste",
     () => {
       if (isEditing()) return false;
       void pasteText().then((text) => text && link?.text(text));
     },
     () => onServer,
+    "browser",
   );
 
   const submit = (event: KeyboardEvent) => {
@@ -1020,7 +1023,7 @@
     onSelect={selectTab}
     onNew={newTab}
     newNeedsServer={onServer}
-    newShortcut="browser.tab.new"
+    newShortcut="tab.new"
     onClose={closeTab}
     onMove={(id, index) => {
       if (!onServer) {
@@ -1075,7 +1078,7 @@
     </TooltipIconButton>
     <TooltipIconButton
       label={t("REFRESH")}
-      shortcut="browser.reload"
+      shortcut="window.refresh"
       enabled={!atHome}
       needsServer={onServer}
       class="size-7"

@@ -12,11 +12,7 @@ interface FrameMessage {
 export function framePage(node: HTMLIFrameElement, zoomable: boolean) {
   if (!zoomable) return;
   const send = () => {
-    void shortcuts.custom;
-    const keys = shortcuts
-      .available(SCOPES)
-      .map((shortcut) => shortcuts.keys(shortcut.id))
-      .filter(Boolean);
+    const keys = shortcuts.presses(SCOPES);
     node.contentWindow?.postMessage({ [CHANNEL]: { zoom: pageZoom.value, keys } }, "*");
   };
 

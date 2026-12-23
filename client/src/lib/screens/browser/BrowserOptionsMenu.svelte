@@ -60,7 +60,6 @@
     onClearAll,
   }: Props = $props();
 
-  const BROWSER_ZOOM_KEYS = { in: "browser.zoom.in", out: "browser.zoom.out", reset: "browser.zoom.reset" };
   const NATIVE_DEVICES = [
     { name: "", label: "BROWSER_MOBILE", icon: Smartphone },
     { name: DESKTOP_SITE, label: "BROWSER_DESKTOP", icon: Monitor },
@@ -105,7 +104,7 @@
     {/each}
   </MenuSub>
   {#if zoom !== null}
-    <ZoomMenu {zoom} shortcuts={BROWSER_ZOOM_KEYS} {onZoom} onReset={onZoomReset} />
+    <ZoomMenu {zoom} {onZoom} onReset={onZoomReset} />
   {/if}
   {#if onPick}
     <MenuItem

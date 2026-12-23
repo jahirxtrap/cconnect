@@ -547,6 +547,7 @@ export class ChatState {
   });
   readonly inTerminal = $derived(this.listedEntry?.terminal ?? false);
   readonly liveActivity = $derived(this.activity === undefined ? (this.listed?.activity ?? null) : this.activity);
+  readonly shownActivity = $derived(this.inTerminal ? (this.listedEntry?.activity ?? null) : this.liveActivity);
   readonly listedRewind = $derived(this.list?.loading === false ? (this.listed?.rewind ?? null) : undefined);
   readonly busy = $derived(this.streaming || isBusyActivity(this.liveActivity));
   #rewindDismissed = $state<string | null>(null);

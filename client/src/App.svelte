@@ -36,7 +36,7 @@
   import { mirrorNativeCopy } from "$lib/platform/clipboard";
   import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts, type ShortcutScope } from "$lib/platform/shortcuts.svelte";
-  import { useShortcut } from "$lib/platform/useShortcut.svelte";
+  import { useShortcut, useTabShortcuts } from "$lib/platform/useShortcut.svelte";
   import { notifier } from "$lib/services/notifier.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import CaptureDialog from "$lib/screens/chat/CaptureDialog.svelte";
@@ -127,12 +127,13 @@
     });
   }
 
-  useShortcut("tab.new", () => panes.newFocused());
-  useShortcut("tab.close", () => panes.closeFocused());
-  useShortcut("tab.next", () => panes.selectSibling(1));
-  useShortcut("tab.previous", () => panes.selectSibling(-1));
-  useShortcut("tab.moveNext", () => panes.moveFocused(1));
-  useShortcut("tab.movePrevious", () => panes.moveFocused(-1));
+  useTabShortcuts("chat", {
+    create: () => panes.newFocused(),
+    close: () => panes.closeFocused(),
+    step: (delta) => panes.selectSibling(delta),
+    move: (delta) => panes.moveFocused(delta),
+    pick: (digit) => panes.selectDigit(digit),
+  });
   useShortcut("window.fullscreen", () => void desktop.toggleFullscreen());
   useShortcut("window.refresh", () => {
     desktop.refreshTick++;

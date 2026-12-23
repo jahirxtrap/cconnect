@@ -51,6 +51,12 @@ export class StripDrag {
     return element ? element.offsetLeft + element.offsetWidth / HALF : 0;
   };
 
+  shows(id: string): boolean {
+    const strip = this.options().strip?.getBoundingClientRect();
+    const chip = this.#chips.get(id)?.getBoundingClientRect();
+    return !!strip && !!chip && chip.left >= strip.left && chip.right <= strip.right;
+  }
+
   reveal(id: string) {
     const strip = this.options().strip;
     if (!strip || this.dragging) return;

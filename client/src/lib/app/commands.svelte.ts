@@ -5,7 +5,7 @@ import { chatListFor } from "$lib/data/chatList.svelte";
 import { projectLabel, projectNameOf, type SessionInfo } from "$lib/data/models";
 import { rankLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
-import { shortcuts } from "$lib/platform/shortcuts.svelte";
+import { isNumbered, shortcuts } from "$lib/platform/shortcuts.svelte";
 import { panes } from "$lib/screens/chat/panes.svelte";
 import { SETTINGS_SECTIONS } from "$lib/screens/settings/sections";
 import { backend, openableIn } from "$lib/services/backend.svelte";
@@ -33,12 +33,13 @@ export const collectCommands = (): Command[] => {
   const projects = list?.projects ?? [];
   const inScope = (projectKey: string | null | undefined) => openableIn(backend.active, projectKey);
 
-  const actions: Command[] = shortcuts.available(scopes).map((shortcut) => ({
+  const runnable = shortcuts.available(scopes).filter((shortcut) => !isNumbered(shortcut));
+  const actions: Command[] = runnable.map((shortcut) => ({
     id: `action:${shortcut.id}`,
     group: "action",
     label: t(shortcut.label),
     hint: shortcuts.hint(shortcut.id),
-    run: () => shortcuts.run(shortcut.id),
+    run: () => shortcuts.run(shortcut.id, scopes),
   }));
 
   const screens: Command[] = NAV_SCREENS.filter((screen) => !screen.route || navigation.reaches(screen.route)).map((screen) => ({

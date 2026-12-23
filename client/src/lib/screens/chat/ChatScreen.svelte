@@ -479,7 +479,7 @@
           <TabStrip
             items={tabs.center}
             activeId={tabs.activeId}
-            onSelect={(id) => tabs.select(id)}
+            onSelect={(id) => panes.pickChat("center", id)}
             onNew={() => panes.newTab()}
             newShortcut="tab.new"
             onClose={(id) => panes.close(id)}
@@ -662,7 +662,7 @@
         onAfterSelect();
       }}
       onNewTab={(categoryId) => panes.newTab(categoryId, panes.list.role)}
-      onOpenSession={(session) => panes.openSession(session, panes.list.role)}
+      onOpenSession={(session, background) => panes.openSession(session, panes.list.role, background)}
       onOpenRight={panes.canOpenRight(panes.list.role) ? (session) => panes.openInRight(session) : null}
     />
   {/if}

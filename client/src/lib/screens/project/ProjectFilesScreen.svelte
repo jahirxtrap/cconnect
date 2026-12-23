@@ -210,12 +210,15 @@
 
   const viewing = $derived(opened.path !== null);
 
-  useShortcut("project.selectAll", () => {
-    if (activeScope() !== "project" || isEditing() || viewing || !committing || !files.length) {
-      return false;
-    }
-    selectAll();
-  });
+  useShortcut(
+    "edit.selectAll",
+    () => {
+      if (activeScope() !== "project" || isEditing() || viewing || !committing || !files.length) return false;
+      selectAll();
+    },
+    undefined,
+    "project",
+  );
 
   const engaged = $derived(activeScope() === "project");
 
@@ -878,7 +881,7 @@
   {@const allChosen = files.length > 0 && chosen.length === files.length}
   <TooltipIconButton
     label={t(allChosen ? "DESELECT_ALL" : "SELECT_ALL")}
-    shortcut="project.selectAll"
+    shortcut="edit.selectAll"
     onclick={selectAll}
   >
     <SelectionDot selected={allChosen} size={compact ? 16 : 18} />

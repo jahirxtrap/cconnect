@@ -5,6 +5,7 @@ import { datedName } from "$lib/data/format";
 import { downloadName } from "$lib/data/paths";
 import type { ElementPick } from "$lib/data/pickedElements";
 import { settings } from "$lib/data/settings.svelte";
+import { TabOpeners } from "$lib/data/tabOpeners";
 import { transfers } from "$lib/data/transfers.svelte";
 import { isDesktop, systemName } from "$lib/platform";
 import { windowStore } from "$lib/platform/storage";
@@ -224,6 +225,7 @@ class DeviceBrowser {
   #hidden = false;
   #placed: DeviceBounds | null = null;
   #shownId: string | null = null;
+  readonly #openers = new TabOpeners();
   #zooms = new Map<string, string>();
   #emulated = new Map<string, string>();
   #fitted = new Map<string, number>();
@@ -411,8 +413,7 @@ class DeviceBrowser {
   }
 
   openBeside(id: string, url: string) {
-    const at = this.tabs.findIndex((tab) => tab.id === id);
-    this.newTab(url, at < 0 ? this.tabs.length : at + 1);
+    this.newTab(url, this.tabs.find((tab) => tab.id === id));
   }
 
   async headersFor(id: string, url: string): Promise<Record<string, string>> {
@@ -518,15 +519,20 @@ class DeviceBrowser {
     void browserCall("browser_keys", { keys: list });
   }
 
-  newTab(url = "", index = this.tabs.length) {
+  newTab(url = "", from: DeviceTab | null = null) {
     const tab = blank(crypto.randomUUID(), url);
-    this.tabs = [...this.tabs.slice(0, index), tab, ...this.tabs.slice(index)];
-    this.switchTab(tab.id);
+    this.tabs = this.#openers.add(this.tabs, tab, from ?? this.active, from ? "beside" : "blank");
+    this.#show(tab.id);
     return tab.id;
   }
 
   switchTab(id: string) {
     if (!this.tabs.some((tab) => tab.id === id)) return;
+    if (id !== this.activeId) this.#openers.picked();
+    this.#show(id);
+  }
+
+  #show(id: string) {
     if (this.picking && id !== this.activeId) this.pick(false);
     this.activeId = id;
     this.#persist();
@@ -542,15 +548,16 @@ class DeviceBrowser {
   }
 
   closeTab(id: string) {
-    const at = this.tabs.findIndex((tab) => tab.id === id);
-    if (at < 0) return;
-    if (this.tabs[at].open) void browserCall("browser_close", { id });
+    const target = this.tabs.find((tab) => tab.id === id);
+    if (!target) return;
+    const next = this.#openers.after(id, this.tabs);
+    if (target.open) void browserCall("browser_close", { id });
     this.#zooms.delete(id);
     this.#emulated.delete(id);
     this.#fitted.delete(id);
     if (this.#shownId === id) this.#shownId = null;
     this.tabs = this.tabs.filter((tab) => tab.id !== id);
-    if (this.activeId === id) this.activeId = (this.tabs[at] ?? this.tabs[at - 1])?.id ?? "";
+    if (this.activeId === id) this.activeId = next ?? "";
     this.#persist();
     this.#present();
   }

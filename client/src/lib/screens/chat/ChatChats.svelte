@@ -26,7 +26,7 @@
     {edits}
     onAfterSelect={close}
     onNewTab={(categoryId) => panes.newTab(categoryId, role)}
-    onOpenSession={(session) => panes.openSession(session, role)}
+    onOpenSession={(session, background) => panes.openSession(session, role, background)}
     onOpenRight={panes.canOpenRight(role) ? (session) => panes.openInRight(session) : null}
     environmentPicker
   />

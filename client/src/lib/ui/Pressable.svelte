@@ -1,9 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { withMod } from "$lib/platform/shortcuts.svelte";
   import { LONG_PRESS_MS, TOUCH_SLOP } from "./press";
+
+  const MIDDLE_BUTTON = 1;
 
   interface Props {
     onclick?: () => void;
+    onasideclick?: () => void;
     onlongclick?: () => void;
     oncontextmenu?: () => void;
     enabled?: boolean;
@@ -15,6 +19,7 @@
 
   const {
     onclick,
+    onasideclick,
     onlongclick,
     oncontextmenu,
     enabled = true,
@@ -23,7 +28,6 @@
     class: className = "",
     children,
   }: Props = $props();
-
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let fired = $state(false);
@@ -36,7 +40,7 @@
   };
 
   const start = (event: PointerEvent) => {
-    if (!onlongclick || !enabled) return;
+    if (!onlongclick || !enabled || event.button !== 0) return;
     fired = false;
     startX = event.clientX;
     startY = event.clientY;
@@ -50,13 +54,22 @@
     if (Math.abs(event.clientX - startX) > TOUCH_SLOP || Math.abs(event.clientY - startY) > TOUCH_SLOP) cancel();
   };
 
-  const activate = () => {
+  const activate = (event: MouseEvent) => {
     cancel();
     if (fired) {
       fired = false;
       return;
     }
-    onclick?.();
+    if (onasideclick && withMod(event)) onasideclick();
+    else onclick?.();
+  };
+
+  const holdAutoscroll = (event: MouseEvent) => {
+    if (onasideclick && event.button === MIDDLE_BUTTON) event.preventDefault();
+  };
+
+  const activateAside = (event: MouseEvent) => {
+    if (event.button === MIDDLE_BUTTON) onasideclick?.();
   };
 </script>
 
@@ -66,6 +79,8 @@
     disabled={!enabled}
     {title}
     onclick={activate}
+    onauxclick={activateAside}
+    onmousedown={holdAutoscroll}
     onpointerdown={start}
     onpointermove={slip}
     onpointerup={cancel}

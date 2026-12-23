@@ -1,7 +1,7 @@
 <script lang="ts">
   import TabSwitcher from "$lib/screens/chat/TabSwitcher.svelte";
   import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
-  import AgentIcon from "./AgentIcon.svelte";
+  import AgentTabIcon from "./AgentTabIcon.svelte";
   import { agentTabs } from "./agentTabs.svelte";
 
   interface Props {
@@ -16,7 +16,7 @@
 </script>
 
 {#snippet icon(id: string)}
-  <AgentIcon url={agentTabs.iconOf(id)} size={ICON_SIZE} class="shrink-0" />
+  <AgentTabIcon {id} size={ICON_SIZE} />
 {/snippet}
 
 <TabSwitcher

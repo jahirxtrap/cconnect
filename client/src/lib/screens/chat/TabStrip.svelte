@@ -2,12 +2,12 @@
   import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
   import type { Snippet } from "svelte";
-  import { sessionColorOf } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
-  import StatusDot from "$lib/ui/StatusDot.svelte";
   import { StripDrag } from "$lib/ui/stripDrag.svelte";
+  import ChatTabDot from "./ChatTabDot.svelte";
+  import { leavingTab } from "./leavingTab.svelte";
   import {
     PANE_HEADER_CLASS,
     PANE_SUB_CLASS,
@@ -16,6 +16,7 @@
     TAB_CLOSE_CLASS,
     TAB_CLOSE_ICON_SIZE,
     TAB_PILL_CLASS,
+    tabSizeClass,
   } from "./paneChrome";
   import { startPaneDrag, type PaneDrag } from "./paneDrag";
   import { panes } from "./panes.svelte";
@@ -24,7 +25,6 @@
   export interface StripTab {
     id: string;
     title?: string | null;
-    color?: string | null;
   }
 
   interface Props {
@@ -79,6 +79,8 @@
   let strip = $state<HTMLDivElement | null>(null);
   let plus = $state<HTMLDivElement | null>(null);
 
+  const marked = $derived(items.some((tab) => tab.id === leavingTab.next) ? leavingTab.next : activeId);
+
   const drag = new StripDrag(() => ({
     group,
     strip,
@@ -100,10 +102,13 @@
     return Math.max(0, right + SPACING - plus.offsetLeft);
   });
 
+  let count = 0;
+
   $effect(() => {
-    const id = activeId;
-    void items.length;
-    if (id !== null) drag.reveal(id);
+    const id = marked;
+    const closed = items.length < count;
+    count = items.length;
+    if (id !== null && !(closed && drag.shows(id))) drag.reveal(id);
   });
 </script>
 
@@ -120,7 +125,7 @@
     class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-1"
   >
     {#each items as tab (tab.id)}
-      {@const active = tab.id === activeId}
+      {@const active = tab.id === marked}
       {@const dragging = tab.id === held}
       <div
         use:drag.register={tab.id}
@@ -131,16 +136,14 @@
         onpointerdown={(event) => drag.onPointerDown(event, tab.id)}
         onkeydown={(event) => event.key === "Enter" && onSelect(tab.id)}
         style="transform: translateX({dragging ? drag.dx : 0}px); z-index: {dragging ? 1 : 0}"
-        class="{TAB_PILL_CLASS} shrink-0 gap-2 {sub
-          ? 'h-7 pr-1 pl-2.5 text-body-sm'
-          : 'h-8 pr-1.5 pl-3 text-body-md'} {paneTabClass(active, focused)}"
+        class="{TAB_PILL_CLASS} shrink-0 gap-2 {tabSizeClass(sub)} {paneTabClass(active, focused)}"
       >
         {#if leading}
           {@render leading(tab.id)}
         {:else if dot}
-          <StatusDot class="bg-faint" color={sessionColorOf(tab.color)} />
+          <ChatTabDot id={tab.id} />
         {/if}
-        <span class="max-w-44 truncate">{tab.title ?? emptyTitle ?? t("NEW_CHAT")}</span>
+        <span class="min-w-0 flex-1 truncate">{tab.title ?? emptyTitle ?? t("NEW_CHAT")}</span>
         <button
           type="button"
           onpointerdown={(event) => event.stopPropagation()}

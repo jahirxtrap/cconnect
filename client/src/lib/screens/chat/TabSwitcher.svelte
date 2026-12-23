@@ -7,14 +7,13 @@
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
-  import { sessionColorOf } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
   import { afterPaint } from "$lib/platform/afterPaint";
   import { ReorderDrag } from "$lib/ui/reorderDrag.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
-  import StatusDot from "$lib/ui/StatusDot.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import ChatTabDot from "./ChatTabDot.svelte";
   import { leavingTab } from "./leavingTab.svelte";
   import { TAB_CLOSE_CLASS, TAB_GRID_CLOSE_ICON_SIZE, TAB_PILL_CLASS } from "./paneChrome";
   import type { StripTab } from "./TabStrip.svelte";
@@ -158,7 +157,7 @@
     {#if leading}
       {@render leading(tab.id)}
     {:else}
-      <StatusDot class="bg-faint" color={sessionColorOf(tab.color)} />
+      <ChatTabDot id={tab.id} />
     {/if}
     <span class="min-w-0 flex-1 truncate text-body-md">{tab.title ?? t("NEW_CHAT")}</span>
     <button

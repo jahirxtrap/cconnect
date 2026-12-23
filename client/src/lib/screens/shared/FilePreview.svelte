@@ -181,7 +181,6 @@
   const FRAME_CLASS = `${BODY_CLASS} overflow-hidden rounded-panel`;
   const PANE_SIDES_CLASS = `${FRAME_CLASS} mx-(--page-inset)`;
   const PANE_FRAME_CLASS = `${PANE_SIDES_CLASS} mb-(--page-inset)`;
-  const PAGE_ZOOM_KEYS = { in: "preview.zoom.in", out: "preview.zoom.out", reset: "preview.zoom.reset" };
   const TEXT_SCROLL_CLASS = `${TEXT_VIEWPORT_CLASS} selectable min-h-0 flex-1`;
 
   const kind = $derived.by(() => {
@@ -190,9 +189,9 @@
   });
   const paged = () => kind === "html";
 
-  useShortcut("preview.zoom.in", () => pageZoom.step(1), paged);
-  useShortcut("preview.zoom.out", () => pageZoom.step(-1), paged);
-  useShortcut("preview.zoom.reset", () => pageZoom.reset(), paged);
+  useShortcut("zoom.in", () => pageZoom.step(1), paged, "preview");
+  useShortcut("zoom.out", () => pageZoom.step(-1), paged, "preview");
+  useShortcut("zoom.reset", () => pageZoom.reset(), paged, "preview");
 
   const strip = $derived(
     gallery && gallery.length > 1 && onPick
@@ -402,12 +401,7 @@
       </TooltipIconButton>
     {/snippet}
     {#if kind === "html"}
-      <ZoomMenu
-        zoom={pageZoom.value}
-        shortcuts={PAGE_ZOOM_KEYS}
-        onZoom={(step) => pageZoom.step(step)}
-        onReset={() => pageZoom.reset()}
-      />
+      <ZoomMenu zoom={pageZoom.value} onZoom={(step) => pageZoom.step(step)} onReset={() => pageZoom.reset()} />
     {/if}
     <FileActionItems actions={menuActions} />
   </PopupMenu>

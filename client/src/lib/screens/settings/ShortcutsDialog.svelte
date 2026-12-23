@@ -3,15 +3,18 @@
   import { formatList } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import {
+    assignedKeys,
     conflicts,
     describe,
+    groupOf,
+    isNumbered,
     keysIn,
     shortcuts,
     signature,
     SHORTCUTS,
     type ShortcutDef,
+    type ShortcutGroup,
     type ShortcutKeys,
-    type ShortcutScope,
   } from "$lib/platform/shortcuts.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
@@ -26,28 +29,15 @@
 
   const { onDismiss }: Props = $props();
 
-  const SCOPE_LABELS: Record<ShortcutScope, string> = {
-    chat: "SCOPE_CHAT",
-    terminal: "SCOPE_TERMINAL",
-    shared: "SCOPE_SHARED",
-    browser: "BROWSER",
-    project: "PROJECT_FILES",
-    databases: "DATABASES",
-    mods: "MODS",
-    preview: "SCOPE_PREVIEW",
-    global: "SCOPE_GENERAL",
-  };
-
-  const ORDER: ShortcutScope[] = [
-    "chat",
-    "terminal",
-    "mods",
-    "shared",
-    "browser",
-    "project",
-    "databases",
-    "preview",
-    "global",
+  const GROUPS: [ShortcutGroup, string][] = [
+    ["global", "SCOPE_GENERAL"],
+    ["tabs", "TABS"],
+    ["chat", "SCOPE_CHAT"],
+    ["terminal", "SCOPE_TERMINAL"],
+    ["shared", "SCOPE_SHARED"],
+    ["browser", "BROWSER"],
+    ["project", "PROJECT_FILES"],
+    ["databases", "DATABASES"],
   ];
 
   const MODIFIER_CODES = [
@@ -61,27 +51,30 @@
     "MetaRight",
   ];
 
-  const groups = ORDER.map((scope) => ({
-    scope,
-    items: SHORTCUTS.filter((shortcut) => shortcut.scope === scope),
-  })).filter((group) => group.items.length > 0);
+  const groups = GROUPS.map(([id, label]) => ({
+    id,
+    label,
+    items: SHORTCUTS.filter((shortcut) => groupOf(shortcut) === id),
+  }));
 
   let draft = $state<ShortcutKeys>({ ...shortcuts.custom });
   let capturing = $state<string | null>(null);
   let clash = $state<ShortcutDef[]>([]);
 
+  const settle = (keys: ShortcutKeys) => {
+    draft = keys;
+    clash = [];
+    capturing = null;
+  };
+
   const capture = (event: KeyboardEvent) => {
     if (!capturing) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.key === "Escape") {
-      draft = { ...draft, [capturing]: "" };
-      clash = [];
-      capturing = null;
-      return;
-    }
+    if (event.key === "Escape") return settle({ ...draft, [capturing]: "" });
     if (MODIFIER_CODES.includes(event.code)) return;
-    const keys = signature(event);
+    const keys = assignedKeys(capturing, signature(event));
+    if (keys === null) return;
     clash = conflicts(capturing, keys, draft);
     draft = { ...draft, [capturing]: keys };
     capturing = null;
@@ -99,8 +92,7 @@
 
   const clear = (id: string) => {
     const { [id]: _dropped, ...rest } = draft;
-    draft = rest;
-    clash = [];
+    settle(rest);
   };
 
   const save = () => {
@@ -111,24 +103,15 @@
 
 <CompactDialog title={t("SHORTCUTS")} {onDismiss}>
   {#snippet buttons()}
-    <Button
-      onclick={() => {
-        draft = {};
-        clash = [];
-      }}
-      enabled={Object.keys(draft).length > 0}
-      variant="outlined"
-    >
-      {t("RESET")}
-    </Button>
+    <Button onclick={() => settle({})} enabled={Object.keys(draft).length > 0} variant="outlined">{t("RESET")}</Button>
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
     <Button onclick={save}>{t("SAVE")}</Button>
   {/snippet}
 
   <div class="flex w-full flex-col">
     <p class="px-2 text-body-sm text-on-surface-variant">{t("SHORTCUTS_HINT")}</p>
-    {#each groups as group, index (group.scope)}
-      <SectionHeader label={t(SCOPE_LABELS[group.scope])} divider={index > 0} />
+    {#each groups as group, index (group.id)}
+      <SectionHeader label={t(group.label)} divider={index > 0} />
       {#each group.items as shortcut (shortcut.id)}
         <div class="flex items-center pr-1">
           <Pressable
@@ -142,13 +125,13 @@
                 : 'text-on-surface-variant'}"
             >
               {capturing === shortcut.id
-                ? t("SHORTCUTS_PRESS")
+                ? t(isNumbered(shortcut) ? "SHORTCUTS_PRESS_NUMBER" : "SHORTCUTS_PRESS")
                 : describe(keysIn(shortcut.id, draft)) || t("SHORTCUTS_UNASSIGNED")}
             </span>
           </Pressable>
           <TooltipIconButton
             label={t("RESET")}
-            enabled={draft[shortcut.id] !== undefined}
+            enabled={draft[shortcut.id] !== undefined || capturing === shortcut.id}
             onclick={() => clear(shortcut.id)}
           >
             <RotateCcw />

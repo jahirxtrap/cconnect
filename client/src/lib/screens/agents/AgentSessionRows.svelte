@@ -57,7 +57,7 @@
         selected={session.sessionId === chat.sessionId}
         activity={session.activity}
         onOpen={() => list.open(session)}
-        onOpenNewTab={() => list.openTab(session)}
+        onOpenNewTab={(background) => list.openTab(session, background)}
         onOpenRight={list.rightOpenable ? () => list.openRight(session) : null}
         onRename={() => (list.renaming = session)}
         onFork={list.forkable ? () => (list.forking = session) : null}

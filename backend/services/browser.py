@@ -388,6 +388,24 @@ class _Tab:
     title: str = ""
     icon: str = ""
     favicon: str = ""
+    opener: str = ""
+    blank: bool = False
+
+
+def _with_opener(tabs: dict[str, _Tab], tab: _Tab, opener: str, blank: bool) -> dict[str, _Tab]:
+    """The tabs with a new one beside the one it was opened from, or last when it opens blank."""
+    tab.opener, tab.blank = opener, blank
+    others = [item for item in tabs.values() if item is not tab]
+    at = next((index + 1 for index, item in enumerate(others) if item.id == opener and not blank), len(others))
+    return {item.id: item for item in [*others[:at], tab, *others[at:]]}
+
+
+def _after(tabs: dict[str, _Tab], gone: _Tab) -> str:
+    """The tab to show once `gone` closes: the one it was opened from, else the one beside it."""
+    ids = list(tabs)
+    at = ids.index(gone.id)
+    beside = [*ids[at + 1:at + 2], *reversed(ids[:at])]
+    return gone.opener if gone.opener in tabs else next(iter(beside), "")
 
 
 class _Cdp:
@@ -658,12 +676,14 @@ class BrowserSession:
             )
 
     async def open_tab(self, url: str = "") -> str:
+        opener = self._active
         created = await self._cdp.call("Target.createTarget", {"url": url or _HOME})
         target_id = created["targetId"]
         await self._register(target_id, url)
         tab = next((item for item in self._tabs.values() if item.target == target_id), None)
         if tab is None:
             return ""
+        self._tabs = _with_opener(self._tabs, tab, opener, blank=not url)
         await self.switch_tab(tab.id)
         return tab.id
 
@@ -682,6 +702,9 @@ class BrowserSession:
     async def switch_tab(self, tab_id: str):
         if tab_id not in self._tabs or tab_id == self._active:
             return
+        for tab in self._tabs.values():
+            if tab.blank and tab.id != tab_id:
+                tab.opener, tab.blank = "", False
         async with self._lock:
             await self._stop_stream()
             self._active = tab_id
@@ -946,12 +969,13 @@ class BrowserSession:
         gone = next((item for item in self._tabs.values() if item.target == target_id), None)
         if gone is None:
             return
+        following = _after(self._tabs, gone)
         self._tabs.pop(gone.id, None)
-        self._chat_tabs = {chat: tab for chat, tab in self._chat_tabs.items() if tab != gone.id}
+        self._chat_tabs ={chat: tab for chat, tab in self._chat_tabs.items() if tab != gone.id}
         if self._active != gone.id:
             self._publish(("state", self.status()))
             return
-        self._active = next(iter(self._tabs), "")
+        self._active = following
         if not self._active:
             self._publish(("state", self.status()))
             await self.open_tab()
@@ -1315,6 +1339,9 @@ class BrowserSession:
             info = params.get("targetInfo") or {}
             if info.get("type") == "page":
                 tab = await self._register(info["targetId"], info.get("url") or "", info.get("title") or "")
+                opener = next((item.id for item in self._tabs.values() if item.target == info.get("openerId")), "")
+                if tab is not None and opener:
+                    self._tabs = _with_opener(self._tabs, tab, opener, blank=False)
                 if tab is not None and self._idle():
                     await self.switch_tab(tab.id)
                 self._publish(("state", self.status()))

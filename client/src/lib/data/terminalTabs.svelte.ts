@@ -11,6 +11,7 @@ import {
 import { localLink } from "$lib/services/terminalSocket";
 import type { ServerSshHost } from "./connectionModels";
 import { securityKeys } from "./securityKeys.svelte";
+import { tabByDigit, TabOpeners } from "./tabOpeners";
 import type { TerminalConnector } from "./terminalLink";
 
 export interface TerminalTab {
@@ -43,6 +44,7 @@ const connectors = new Map<string, TerminalConnector>();
 class TerminalTabs {
   #items = $state<TerminalTab[]>([]);
   #activeId = $state<string | null>(null);
+  readonly #openers = new TabOpeners();
 
   readonly environment = $derived(backend.active?.id ?? "");
   readonly items = $derived(this.#items.filter((tab) => this.#reachable(tab)));
@@ -59,7 +61,8 @@ class TerminalTabs {
     const opened = { ...tab, environment: tab.local ? this.environment : null };
     const key = this.#key(opened);
     if (!connectors.has(key)) connectors.set(key, connect);
-    if (!this.#find(opened.id)) this.#items = [...this.#items, opened];
+    if (this.#find(opened.id)) return this.select(opened.id);
+    this.#items = this.#openers.add(this.#items, opened, this.#find(this.activeId), "blank");
     this.#activeId = opened.id;
   }
 
@@ -118,15 +121,20 @@ class TerminalTabs {
   }
 
   select(id: string) {
+    if (id !== this.activeId) this.#openers.picked();
     this.#activeId = id;
   }
 
-  selectNext() {
-    this.#step(1);
+  step(delta: number) {
+    const shown = this.items;
+    if (shown.length < 2) return;
+    const from = shown.findIndex((tab) => tab.id === this.activeId);
+    this.select(shown[(from + delta + shown.length) % shown.length].id);
   }
 
-  selectPrev() {
-    this.#step(-1);
+  selectDigit(digit: number) {
+    const tab = tabByDigit(this.items, digit);
+    if (tab) this.select(tab.id);
   }
 
   move(id: string, index: number) {
@@ -156,31 +164,23 @@ class TerminalTabs {
   close(id: string) {
     const tab = this.#find(id);
     if (!tab) return;
-    const index = this.items.indexOf(tab);
+    const shown = this.activeId === id;
+    const next = this.#openers.after(id, this.items);
     connectors.delete(this.#key(tab));
     this.#items = this.#items.filter((item) => item !== tab);
-    if (this.#activeId !== id) return;
-    const shown = this.items;
-    this.#activeId = shown[Math.min(index, shown.length - 1)]?.id ?? null;
+    if (shown) this.#activeId = next;
   }
 
   #reachable(tab: TerminalTab) {
     return tab.environment === null || tab.environment === this.environment;
   }
 
-  #find(id: string) {
+  #find(id: string | null) {
     return this.items.find((tab) => tab.id === id) ?? null;
   }
 
   #key(tab: TerminalTab) {
     return tab.environment === null ? tab.id : `${tab.environment}:${tab.id}`;
-  }
-
-  #step(delta: number) {
-    const shown = this.items;
-    if (shown.length < 2) return;
-    const from = shown.findIndex((tab) => tab.id === this.activeId);
-    this.#activeId = shown[(from + delta + shown.length) % shown.length].id;
   }
 }
 

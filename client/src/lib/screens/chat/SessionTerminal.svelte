@@ -52,6 +52,8 @@
 
   const { tab, chat, layers, focused, primary = false, navigationIcon }: Props = $props();
 
+  const TAB_SHORTCUTS = ["tab.next", "tab.previous", "tab.pick"];
+
   const gate = new KeyGate();
   const surfaces = $state<Record<string, ReturnType<typeof TerminalSurface> | null>>({});
   let closing = $state(false);
@@ -193,6 +195,7 @@
           bind:this={surfaces[item.id]}
           connect={kept.connect}
           autofocus={false}
+          appShortcuts={TAB_SHORTCUTS}
           pty={kept.info.pty}
           upload={kept.upload}
           server={kept.profile}

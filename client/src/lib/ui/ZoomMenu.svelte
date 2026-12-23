@@ -9,33 +9,32 @@
 
   interface Props {
     zoom: number;
-    shortcuts: { in: string; out: string; reset: string };
     onZoom: (step: number) => void;
     onReset: () => void;
   }
 
-  const { zoom, shortcuts, onZoom, onReset }: Props = $props();
+  const { zoom, onZoom, onReset }: Props = $props();
 </script>
 
 <MenuSub icon={ZoomIn} text={t("BROWSER_ZOOM")} value={formatPercent(zoom)}>
   <MenuItem
     icon={ZoomIn}
     text={t("BROWSER_ZOOM_IN")}
-    shortcut={shortcuts.in}
+    shortcut="zoom.in"
     closeOnSelect={false}
     onclick={() => onZoom(1)}
   />
   <MenuItem
     icon={ZoomOut}
     text={t("BROWSER_ZOOM_OUT")}
-    shortcut={shortcuts.out}
+    shortcut="zoom.out"
     closeOnSelect={false}
     onclick={() => onZoom(-1)}
   />
   <MenuItem
     icon={RotateCcw}
     text={t("RESET")}
-    shortcut={shortcuts.reset}
+    shortcut="zoom.reset"
     enabled={zoom !== 1}
     onclick={onReset}
   />

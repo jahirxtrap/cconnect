@@ -42,7 +42,7 @@
   interface Props {
     connect: TerminalConnector;
     autofocus?: boolean;
-    reserved?: string[];
+    appShortcuts?: string[];
     pty?: PtyInfo | null;
     upload?: ((file: File) => Promise<string | null>) | null;
     server?: Profile | null;
@@ -53,7 +53,7 @@
   const {
     connect,
     autofocus = true,
-    reserved = [],
+    appShortcuts = [],
     pty = null,
     upload = null,
     server = null,
@@ -82,7 +82,7 @@
   const FILE_SCHEME = "file:";
   const LEFT_BUTTON = 0;
   const RIGHT_BUTTON = 2;
-  const NATIVE_PASTE = defaultKeys("terminal.paste");
+  const NATIVE_PASTE = defaultKeys("edit.paste");
   const XTERM_GUTTER = 14;
   const CONTROL_CHARS = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
   const CLIPBOARD_OSC = 52;
@@ -226,14 +226,14 @@
   };
 
   const shortcutHandled = (term: Terminal, event: KeyboardEvent) => {
-    const action = shortcuts.idFor(signature(event), ["terminal"]);
+    const action = shortcuts.idFor(signature(event), "terminal");
     if (action === "terminal.find") {
       event.preventDefault();
       find();
       return true;
     }
-    if (action === "terminal.copy") return copySelection(term);
-    if (action !== "terminal.paste" || !isDesktop) return false;
+    if (action === "edit.copy") return copySelection(term);
+    if (action !== "edit.paste" || !isDesktop) return false;
     if (signature(event) === NATIVE_PASTE) return true;
     event.preventDefault();
     void pasteClipboard();
@@ -406,7 +406,7 @@
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
       if (previewTakesEscape(event)) return false;
-      if (event.ctrlKey && !event.altKey && reserved.includes(event.key.toLowerCase())) return false;
+      if (shortcuts.answers(signature(event), appShortcuts)) return false;
       if (shortcutHandled(term, event)) return false;
       return !(event.ctrlKey && event.key === "Tab");
     });

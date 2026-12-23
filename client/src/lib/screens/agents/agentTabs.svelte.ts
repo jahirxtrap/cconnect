@@ -1,6 +1,7 @@
 import { untrack } from "svelte";
 import { restoredTabs } from "$lib/data/restoredTabs";
 import { settings } from "$lib/data/settings.svelte";
+import { TabOpeners, type Opening } from "$lib/data/tabOpeners";
 import { can } from "$lib/platform/appWindow";
 import { holdChat, releaseChat, releaseMissing, type HeldChat } from "$lib/screens/chat/heldChats.svelte";
 import { SharedTabs } from "$lib/screens/chat/sharedTabs.svelte";
@@ -20,6 +21,8 @@ export interface AgentTab {
   panelProject: string | null;
   pinned: boolean;
 }
+
+export type AgentTabSession = Pick<AgentTab, "title"> & { sessionId: string };
 
 interface StoredTab {
   id?: string;
@@ -71,6 +74,7 @@ const keepFolderIn = (environmentId: string | null, folder: string) => {
 
 class AgentTabs {
   #held = new Map<string, HeldChat>();
+  readonly #openers = new TabOpeners();
   #places: Record<PaneRole, number> = { center: 0, right: 0 };
 
   readonly #shared = new SharedTabs<AgentTab, StoredTab>({
@@ -121,6 +125,14 @@ class AgentTabs {
   iconOf(id: string): string | null {
     const tab = this.list.find((item) => item.id === id);
     return tab ? agents.iconOf(profileOf(tab.environmentId), tab.agent) : null;
+  }
+
+  /** What the chat of a tab is doing, known only for the ones already opened. */
+  activityOf(id: string): string | null {
+    const tab = this.list.find((item) => item.id === id);
+    if (!tab) return null;
+    const active = this.activeIn(this.roleOf(tab))?.id === id;
+    return (active ? this.usableState(tab) : this.#held.get(id)?.chat)?.shownActivity ?? null;
   }
 
   tabOf(chat: ChatState): AgentTab | null {
@@ -181,6 +193,8 @@ class AgentTabs {
     sessionId: string | null = null,
     cwd = folderIn(environmentId),
     pinned = false,
+    title: string | null = null,
+    opening: Opening = "blank",
   ): AgentTab {
     const current = this.activeIn(pane);
     const tab: AgentTab = {
@@ -190,12 +204,12 @@ class AgentTabs {
       agent,
       sessionId,
       cwd,
-      title: null,
+      title,
       panelProject: current?.panelProject ?? null,
       pinned,
     };
-    this.list = [...this.list, tab];
-    this.#choose(pane, tab.id);
+    this.list = this.#openers.add(this.list, tab, current, opening);
+    if (opening !== "background") this.#choose(pane, tab.id);
     settings.agentLast = agent;
     this.#shared.save();
     return tab;
@@ -216,11 +230,13 @@ class AgentTabs {
     this.stateFor(tab).openAgentSession(sessionId, cwd);
   }
 
-  openSession(pane: PaneRole, from: AgentTab, sessionId: string, cwd: string) {
-    this.open(pane, from.environmentId, from.agent, sessionId, cwd);
+  openSession(pane: PaneRole, from: AgentTab, session: AgentTabSession, cwd: string, background = false) {
+    const { sessionId, title } = session;
+    this.open(pane, from.environmentId, from.agent, sessionId, cwd, false, title, background ? "background" : "beside");
   }
 
   select(pane: PaneRole, id: string) {
+    if (id !== this.activeIn(pane)?.id) this.#openers.picked();
     this.#choose(pane, id);
     settings.agentLast = this.list.find((tab) => tab.id === id)?.agent ?? settings.agentLast;
   }
@@ -228,12 +244,17 @@ class AgentTabs {
   close(id: string) {
     const tab = this.list.find((item) => item.id === id);
     if (!tab) return;
-    const role = this.roleOf(tab);
     releaseChat(this.#held, id);
-    this.list = this.list.filter((item) => item.id !== id);
-    const next = this.activeIn(role);
-    if (next) this.#choose(role, next.id);
+    this.#leave(tab, this.list.filter((item) => item.id !== id));
     this.#shared.save();
+  }
+
+  #leave(tab: AgentTab, rest: AgentTab[]) {
+    const role = this.roleOf(tab);
+    const shown = this.activeIn(role)?.id === tab.id;
+    const next = this.#openers.after(tab.id, this.in(role));
+    this.list = rest;
+    if (shown && next) this.#choose(role, next);
   }
 
   move(id: string, toIndex: number) {
@@ -252,7 +273,7 @@ class AgentTabs {
   moveToPane(id: string, pane: PaneRole) {
     const tab = this.list.find((item) => item.id === id);
     if (!tab || tab.pane === pane) return;
-    this.list = [...this.list.filter((item) => item.id !== id), { ...tab, pane }];
+    this.#leave(tab, [...this.list.filter((item) => item.id !== id), { ...tab, pane }]);
     this.#choose(pane, id);
     this.#shared.save();
   }

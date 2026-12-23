@@ -9,9 +9,10 @@
   import { screenFor } from "$lib/app/screens";
   import { FULL_SEAT, type ModCommand } from "$lib/data/modModels";
   import { paneFocus } from "$lib/data/paneFocus.svelte";
+  import { tabByDigit } from "$lib/data/tabOpeners";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
-  import { useShortcut } from "$lib/platform/useShortcut.svelte";
+  import { useTabShortcuts } from "$lib/platform/useShortcut.svelte";
   import { commandText, takesArguments } from "$lib/services/capabilitiesApi";
   import { pluginKey, type Plugin } from "$lib/services/claudeApi";
   import PluginOptionsDialog from "$lib/screens/claude/PluginOptionsDialog.svelte";
@@ -103,9 +104,16 @@
     mods.act("show", { id: list[(at + by + list.length) % list.length].id });
   };
 
-  useShortcut("mods.tab.close", () => pane && mods.act("close", { id: pane.id }));
-  useShortcut("mods.tab.next", () => step(1));
-  useShortcut("mods.tab.previous", () => step(-1));
+  useTabShortcuts("mods", {
+    close: () => {
+      if (pane) mods.act("close", { id: pane.id });
+    },
+    step,
+    pick: (digit) => {
+      const picked = tabByDigit(tabs, digit);
+      if (picked) mods.act("show", { id: picked.id });
+    },
+  });
 
   const focusSite = () => view?.querySelector<HTMLElement>("[data-mod-site]")?.focus({ preventScroll: true });
 

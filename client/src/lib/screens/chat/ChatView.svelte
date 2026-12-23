@@ -398,7 +398,7 @@
   const sessionCopy = $derived(
     chat.sessionId ? { label: sessionIdPreview(chat.sessionId), value: chat.sessionId } : null,
   );
-  const shownActivity = $derived(chat.inTerminal ? (chat.listedEntry?.activity ?? null) : activity);
+  const shownActivity = $derived(chat.shownActivity);
   const workingSince = $derived(chat.listedEntry?.activitySince ?? null);
   const clock = new WorkClock(() => workingSince);
   const timed = (look: StatusLook): StatusLook => (look.spinner ? { ...look, text: joined(look.text, clock.workedFor(workingSince)) } : look);

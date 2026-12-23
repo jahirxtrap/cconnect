@@ -14,10 +14,13 @@ export type ShortcutScope =
   | "mods"
   | "preview";
 
+export type ShortcutGroup = ShortcutScope | "tabs";
+
 export interface ShortcutDef {
   id: string;
   label: string;
-  scope: ShortcutScope;
+  scope: ShortcutScope | ShortcutScope[];
+  group?: ShortcutGroup;
   keys: string;
   mac?: string;
   web?: string;
@@ -38,7 +41,12 @@ const NAMED_KEYS: Record<string, string> = {
   Space: "Space",
   Equal: "+",
   Minus: "-",
+  Digit: "1–9",
 };
+
+const ANY_DIGIT = "Digit";
+const ONE_DIGIT = /Digit([1-9])$/;
+const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 const DIGIT_KEYS = Object.fromEntries(Array.from({ length: 10 }, (_, digit) => [String(digit), `Digit${digit}`]));
 
@@ -57,62 +65,44 @@ const SYMBOL_KEYS: Record<string, string> = {
   "-": "Minus",
 };
 
+const TABBED: ShortcutScope[] = ["chat", "terminal", "browser", "mods"];
+
 export const SHORTCUTS: ShortcutDef[] = [
-  { id: "tab.new", label: "SHORTCUT_TAB_NEW", scope: "chat", keys: "Mod+KeyT" },
-  { id: "tab.close", label: "SHORTCUT_TAB_CLOSE", scope: "chat", keys: "Mod+KeyW" },
-  { id: "tab.next", label: "SHORTCUT_TAB_NEXT", scope: "chat", keys: "Ctrl+Tab" },
-  { id: "tab.previous", label: "SHORTCUT_TAB_PREVIOUS", scope: "chat", keys: "Ctrl+Shift+Tab" },
-  { id: "tab.moveNext", label: "SHORTCUT_TAB_MOVE_NEXT", scope: "chat", keys: "Alt+ArrowRight" },
-  { id: "tab.movePrevious", label: "SHORTCUT_TAB_MOVE_PREVIOUS", scope: "chat", keys: "Alt+ArrowLeft" },
-  { id: "panel.left", label: "PANEL_LEFT", scope: "chat", keys: "Mod+KeyB" },
-  { id: "panel.right", label: "PANEL_RIGHT", scope: "chat", keys: "" },
-  { id: "panel.view", label: "VIEW_IN_CENTER", scope: "global", keys: "" },
-  { id: "terminal.tab.new", label: "SHORTCUT_TERMINAL_TAB_NEW", scope: "terminal", keys: "Mod+KeyT" },
-  { id: "terminal.tab.close", label: "SHORTCUT_TERMINAL_TAB_CLOSE", scope: "terminal", keys: "Mod+KeyW" },
-  { id: "terminal.tab.next", label: "SHORTCUT_TERMINAL_TAB_NEXT", scope: "terminal", keys: "Ctrl+Tab" },
-  { id: "terminal.tab.previous", label: "SHORTCUT_TERMINAL_TAB_PREVIOUS", scope: "terminal", keys: "Ctrl+Shift+Tab" },
-  { id: "mods.tab.close", label: "SHORTCUT_MODS_TAB_CLOSE", scope: "mods", keys: "Mod+KeyW" },
-  { id: "mods.tab.next", label: "SHORTCUT_MODS_TAB_NEXT", scope: "mods", keys: "Ctrl+Tab" },
-  { id: "mods.tab.previous", label: "SHORTCUT_MODS_TAB_PREVIOUS", scope: "mods", keys: "Ctrl+Shift+Tab" },
-  { id: "mods.band.focus", label: "SHORTCUT_MODS_BAND_FOCUS", scope: "chat", keys: "Alt+ArrowUp" },
-  { id: "mods.band.toggle", label: "SHORTCUT_MODS_BAND_TOGGLE", scope: "chat", keys: "" },
-  { id: "terminal.copy", label: "SHORTCUT_TERMINAL_COPY", scope: "terminal", keys: "Mod+KeyC" },
-  { id: "terminal.paste", label: "SHORTCUT_TERMINAL_PASTE", scope: "terminal", keys: "Mod+KeyV" },
-  { id: "terminal.find", label: "SHORTCUT_TERMINAL_FIND", scope: "terminal", keys: "Ctrl+Shift+KeyF", mac: "Meta+KeyF" },
-  { id: "browser.tab.new", label: "SHORTCUT_BROWSER_TAB_NEW", scope: "browser", keys: "Mod+KeyT" },
-  { id: "browser.tab.close", label: "SHORTCUT_BROWSER_TAB_CLOSE", scope: "browser", keys: "Mod+KeyW" },
-  { id: "browser.tab.next", label: "SHORTCUT_BROWSER_TAB_NEXT", scope: "browser", keys: "Ctrl+Tab" },
+  { id: "tab.new", label: "NEW_TAB", group: "tabs", scope: ["chat", "terminal", "browser"], keys: "Mod+KeyT" },
+  { id: "tab.close", label: "CLOSE_TAB", group: "tabs", scope: TABBED, keys: "Mod+KeyW" },
+  { id: "tab.next", label: "SHORTCUT_TAB_NEXT", group: "tabs", scope: [...TABBED, "global"], keys: "Ctrl+Tab" },
   {
-    id: "browser.tab.previous",
-    label: "SHORTCUT_BROWSER_TAB_PREVIOUS",
-    scope: "browser",
+    id: "tab.previous",
+    label: "SHORTCUT_TAB_PREVIOUS",
+    group: "tabs",
+    scope: [...TABBED, "global"],
     keys: "Ctrl+Shift+Tab",
   },
-  { id: "browser.reload", label: "SHORTCUT_BROWSER_RELOAD", scope: "browser", keys: "Mod+KeyR", web: "" },
+  { id: "tab.pick", label: "SHORTCUT_TAB_PICK", group: "tabs", scope: TABBED, keys: "Mod+Digit" },
+  { id: "tab.moveNext", label: "SHORTCUT_TAB_MOVE_NEXT", group: "tabs", scope: "chat", keys: "Alt+ArrowRight" },
+  { id: "tab.movePrevious", label: "SHORTCUT_TAB_MOVE_PREVIOUS", group: "tabs", scope: "chat", keys: "Alt+ArrowLeft" },
+  { id: "panel.left", label: "PANEL_LEFT", scope: "chat", keys: "Mod+KeyB" },
+  { id: "panel.right", label: "PANEL_RIGHT", scope: "chat", keys: "" },
+  { id: "mods.band.focus", label: "SHORTCUT_MODS_BAND_FOCUS", scope: "chat", keys: "Alt+ArrowUp" },
+  { id: "mods.band.toggle", label: "SHORTCUT_MODS_BAND_TOGGLE", scope: "chat", keys: "" },
+  { id: "terminal.find", label: "SHORTCUT_TERMINAL_FIND", scope: "terminal", keys: "Ctrl+Shift+KeyF", mac: "Meta+KeyF" },
   { id: "browser.back", label: "SHORTCUT_BROWSER_BACK", scope: "browser", keys: "Alt+ArrowLeft" },
   { id: "browser.forward", label: "SHORTCUT_BROWSER_FORWARD", scope: "browser", keys: "Alt+ArrowRight" },
   { id: "browser.address", label: "SHORTCUT_BROWSER_ADDRESS", scope: "browser", keys: "Mod+KeyL" },
-  { id: "browser.zoom.in", label: "SHORTCUT_BROWSER_ZOOM_IN", scope: "browser", keys: "Mod+Equal" },
-  { id: "browser.zoom.out", label: "SHORTCUT_BROWSER_ZOOM_OUT", scope: "browser", keys: "Mod+Minus" },
-  { id: "browser.zoom.reset", label: "SHORTCUT_BROWSER_ZOOM_RESET", scope: "browser", keys: "Mod+Digit0" },
-  { id: "preview.zoom.in", label: "SHORTCUT_BROWSER_ZOOM_IN", scope: "preview", keys: "Mod+Equal" },
-  { id: "preview.zoom.out", label: "SHORTCUT_BROWSER_ZOOM_OUT", scope: "preview", keys: "Mod+Minus" },
-  { id: "preview.zoom.reset", label: "SHORTCUT_BROWSER_ZOOM_RESET", scope: "preview", keys: "Mod+Digit0" },
   { id: "browser.pick", label: "SHORTCUT_BROWSER_PICK", scope: "browser", keys: "Mod+Shift+KeyE" },
-  { id: "browser.copy", label: "SHORTCUT_BROWSER_COPY", scope: "browser", keys: "Mod+KeyC" },
-  { id: "browser.cut", label: "SHORTCUT_BROWSER_CUT", scope: "browser", keys: "Mod+KeyX" },
-  { id: "browser.paste", label: "SHORTCUT_BROWSER_PASTE", scope: "browser", keys: "Mod+KeyV" },
   { id: "project.changes", label: "SHORTCUT_PROJECT_CHANGES", scope: "project", keys: "Mod+KeyG" },
   { id: "project.commit", label: "SHORTCUT_PROJECT_COMMIT", scope: "project", keys: "Mod+KeyJ" },
-  { id: "project.selectAll", label: "SHORTCUT_PROJECT_SELECT_ALL", scope: "project", keys: "Mod+KeyA" },
   { id: "databases.run", label: "RUN", scope: "databases", keys: "Mod+Enter" },
-  { id: "shared.selectAll", label: "SHORTCUT_SHARED_SELECT_ALL", scope: "shared", keys: "Mod+KeyA" },
-  { id: "shared.copy", label: "SHORTCUT_SHARED_COPY", scope: "shared", keys: "Mod+KeyC" },
-  { id: "shared.cut", label: "SHORTCUT_SHARED_CUT", scope: "shared", keys: "Mod+KeyX" },
-  { id: "shared.paste", label: "SHORTCUT_SHARED_PASTE", scope: "shared", keys: "Mod+KeyV" },
   { id: "shared.delete", label: "SHORTCUT_SHARED_DELETE", scope: "shared", keys: "Delete", mac: "Meta+Backspace" },
-  { id: "view.tab.next", label: "SHORTCUT_VIEW_TAB_NEXT", scope: "global", keys: "Ctrl+Tab" },
-  { id: "view.tab.previous", label: "SHORTCUT_VIEW_TAB_PREVIOUS", scope: "global", keys: "Ctrl+Shift+Tab" },
+  { id: "edit.copy", label: "COPY", scope: ["terminal", "browser", "shared"], keys: "Mod+KeyC" },
+  { id: "edit.cut", label: "CUT", scope: ["browser", "shared"], keys: "Mod+KeyX" },
+  { id: "edit.paste", label: "PASTE", scope: ["terminal", "browser", "shared"], keys: "Mod+KeyV" },
+  { id: "edit.selectAll", label: "SELECT_ALL", scope: ["shared", "project"], keys: "Mod+KeyA" },
+  { id: "zoom.in", label: "SHORTCUT_BROWSER_ZOOM_IN", scope: ["browser", "preview"], keys: "Mod+Equal" },
+  { id: "zoom.out", label: "SHORTCUT_BROWSER_ZOOM_OUT", scope: ["browser", "preview"], keys: "Mod+Minus" },
+  { id: "zoom.reset", label: "SHORTCUT_BROWSER_ZOOM_RESET", scope: ["browser", "preview"], keys: "Mod+Digit0" },
+  { id: "window.refresh", label: "REFRESH", scope: ["global", "browser"], keys: "Mod+KeyR", web: "" },
+  { id: "panel.view", label: "VIEW_IN_CENTER", scope: "global", keys: "" },
   {
     id: "window.fullscreen",
     label: "SHORTCUT_WINDOW_FULLSCREEN",
@@ -121,12 +111,16 @@ export const SHORTCUTS: ShortcutDef[] = [
     mac: "Ctrl+Meta+KeyF",
     web: "",
   },
-  { id: "window.refresh", label: "REFRESH", scope: "global", keys: "Mod+KeyR", web: "" },
   { id: "window.find", label: "SHORTCUT_WINDOW_FIND", scope: "global", keys: "Mod+KeyF", web: "" },
   { id: "window.commands", label: "COMMANDS", scope: "global", keys: "Mod+KeyK" },
 ];
 
 const BY_ID = new Map(SHORTCUTS.map((shortcut) => [shortcut.id, shortcut]));
+
+const scopesOf = ({ scope }: ShortcutDef): ShortcutScope[] => (Array.isArray(scope) ? scope : [scope]);
+
+/** The heading a shortcut is listed under, the general one when it works in several places. */
+export const groupOf = ({ group, scope }: ShortcutDef): ShortcutGroup => group ?? (Array.isArray(scope) ? "global" : scope);
 
 export type ShortcutKeys = Record<string, string>;
 
@@ -163,6 +157,27 @@ export const signature = (event: KeyboardEvent): string =>
     keyCodeOf(event),
   ].join("+");
 
+export const withMod = (event: MouseEvent): boolean => (APPLE ? event.metaKey : event.ctrlKey);
+
+/** Whether a shortcut answers to a digit from 1 to 9 instead of to one key. */
+export const isNumbered = ({ keys }: ShortcutDef): boolean => keys.endsWith(ANY_DIGIT);
+
+const anyDigitOf = (pressed: string): string => pressed.replace(ONE_DIGIT, ANY_DIGIT);
+
+const covers = (keys: string, pressed: string): boolean => keys === pressed || keys === anyDigitOf(pressed);
+
+/** What a shortcut keeps when someone presses keys for it, null when they do not fit it. */
+export const assignedKeys = (id: string, pressed: string): string | null => {
+  const shortcut = BY_ID.get(id);
+  if (!shortcut || !isNumbered(shortcut)) return pressed;
+  return ONE_DIGIT.test(pressed) ? anyDigitOf(pressed) : null;
+};
+
+const pressesOf = (keys: string): string[] => {
+  if (!keys) return [];
+  return keys.endsWith(ANY_DIGIT) ? DIGITS.map((digit) => `${keys}${digit}`) : [keys];
+};
+
 const keyLabel = (code: string): string => {
   if (NAMED_KEYS[code]) return NAMED_KEYS[code];
   if (code.startsWith("Key")) return code.slice(3);
@@ -171,7 +186,7 @@ const keyLabel = (code: string): string => {
   return code;
 };
 
-const THIN_SPACE = " ";
+const THIN_SPACE = " ";
 
 const META_LABEL = systemName() === "linux" ? "Super" : "Win";
 
@@ -198,26 +213,31 @@ const ariaKeys = (keys: string): string => {
   return [...parts.map((part) => (part === "Ctrl" ? "Control" : part)), ariaKey(code)].join("+");
 };
 
-type Handler = () => boolean | void;
+export type ShortcutHandler = (digit: number) => boolean | void;
+
+const slotOf = (id: string, scope: ShortcutScope) => `${scope} ${id}`;
 
 class Shortcuts {
   readonly #custom = $derived(store.get<ShortcutKeys>(CUSTOM_KEY, {}));
-  #handlers = new SvelteMap<string, Handler[]>();
+  #handlers = new SvelteMap<string, ShortcutHandler[]>();
 
   get custom() {
     return this.#custom;
   }
 
-  register(id: string, handler: Handler): () => void {
-    const claimed = untrack(() => this.#handlers.get(id)) ?? [];
+  register(id: string, handler: ShortcutHandler, scope?: ShortcutScope): () => void {
+    const shortcut = BY_ID.get(id);
+    if (!shortcut) return () => {};
+    const slot = slotOf(id, scope ?? scopesOf(shortcut)[0]);
+    const claimed = untrack(() => this.#handlers.get(slot)) ?? [];
     claimed.push(handler);
-    this.#handlers.set(id, claimed);
+    this.#handlers.set(slot, claimed);
     return () => {
-      const current = untrack(() => this.#handlers.get(id));
+      const current = untrack(() => this.#handlers.get(slot));
       if (!current) return;
       const index = current.lastIndexOf(handler);
       if (index >= 0) current.splice(index, 1);
-      if (!current.length) this.#handlers.delete(id);
+      if (!current.length) this.#handlers.delete(slot);
     };
   }
 
@@ -226,21 +246,29 @@ class Shortcuts {
   }
 
   dispatch(keys: string, scopes: ShortcutScope[]): boolean {
+    const digit = Number(ONE_DIGIT.exec(keys)?.[1] ?? 0);
     return scopes.some((scope) => {
-      const match = SHORTCUTS.find((shortcut) => shortcut.scope === scope && this.keys(shortcut.id) === keys);
-      return match !== undefined && this.run(match.id);
+      const id = this.idFor(keys, scope);
+      return id !== null && this.run(id, [scope], digit);
     });
   }
 
-  run(id: string | null): boolean {
-    const handler = id ? this.#handlers.get(id)?.at(-1) : null;
-    return handler ? handler() !== false : false;
+  run(id: string, scopes: ShortcutScope[], digit = 0): boolean {
+    return scopes.some((scope) => {
+      const handler = this.#handlers.get(slotOf(id, scope))?.at(-1);
+      return handler ? handler(digit) !== false : false;
+    });
   }
 
   available(scopes: ShortcutScope[]): ShortcutDef[] {
-    return SHORTCUTS.filter(
-      (shortcut) => scopes.includes(shortcut.scope) && this.#handlers.has(shortcut.id),
-    );
+    return SHORTCUTS.filter(({ id }) => scopes.some((scope) => this.#handlers.has(slotOf(id, scope))));
+  }
+
+  /** Every key press the available shortcuts of these scopes answer to. */
+  presses(scopes: ShortcutScope[], except: Set<string> = new Set()): string[] {
+    return this.available(scopes)
+      .filter((shortcut) => !except.has(shortcut.id))
+      .flatMap((shortcut) => pressesOf(this.keys(shortcut.id)));
   }
 
   keys(id: string): string {
@@ -258,14 +286,12 @@ class Shortcuts {
     return keys ? ariaKeys(keys) : undefined;
   }
 
-  idFor(keys: string, scopes: ShortcutScope[]): string | null {
-    for (const scope of scopes) {
-      const match = SHORTCUTS.find(
-        (shortcut) => shortcut.scope === scope && this.keys(shortcut.id) === keys,
-      );
-      if (match) return match.id;
-    }
-    return null;
+  idFor(keys: string, scope: ShortcutScope): string | null {
+    return SHORTCUTS.find((shortcut) => scopesOf(shortcut).includes(scope) && covers(this.keys(shortcut.id), keys))?.id ?? null;
+  }
+
+  answers(keys: string, ids: string[]): boolean {
+    return ids.some((id) => covers(this.keys(id), keys));
   }
 
   set(id: string, keys: string) {
@@ -277,14 +303,20 @@ class Shortcuts {
   }
 }
 
+const overlaps = (scopes: ShortcutScope[], others: ShortcutScope[]): boolean =>
+  scopes.includes("global") || others.includes("global") || scopes.some((scope) => others.includes(scope));
+
 export const conflicts = (id: string, keys: string, custom: ShortcutKeys): ShortcutDef[] => {
-  const scope = BY_ID.get(id)?.scope;
-  return SHORTCUTS.filter(
-    (shortcut) =>
+  const chosen = BY_ID.get(id);
+  if (!chosen) return [];
+  return SHORTCUTS.filter((shortcut) => {
+    const taken = keysIn(shortcut.id, custom);
+    return (
       shortcut.id !== id &&
-      keysIn(shortcut.id, custom) === keys &&
-      (shortcut.scope === scope || shortcut.scope === "global" || scope === "global"),
-  );
+      (covers(taken, keys) || covers(keys, taken)) &&
+      overlaps(scopesOf(chosen), scopesOf(shortcut))
+    );
+  });
 };
 
 export const shortcuts = new Shortcuts();

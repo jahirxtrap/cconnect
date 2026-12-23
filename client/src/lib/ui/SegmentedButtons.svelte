@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useShortcut } from "$lib/platform/useShortcut.svelte";
+  import { useTabShortcuts } from "$lib/platform/useShortcut.svelte";
 
   interface Props {
     options: string[];
@@ -40,8 +40,7 @@
     buttons[next]?.focus();
   };
 
-  useShortcut("view.tab.next", () => step(1), () => shortcuts);
-  useShortcut("view.tab.previous", () => step(-1), () => shortcuts);
+  useTabShortcuts("global", { step, canStep: () => shortcuts });
 </script>
 
 <div

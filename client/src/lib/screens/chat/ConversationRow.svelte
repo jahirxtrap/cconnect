@@ -26,8 +26,7 @@
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
-  import StatusDot from "$lib/ui/StatusDot.svelte";
-  import { SPINNER_TONES } from "./activityLook";
+  import ChatStatusDot from "./ChatStatusDot.svelte";
 
   interface Props {
     title: string;
@@ -40,7 +39,7 @@
     onRename?: (() => void) | null;
     onAutoRename?: (() => void) | null;
     onColor?: (() => void) | null;
-    onOpenNewTab?: (() => void) | null;
+    onOpenNewTab?: ((background: boolean) => void) | null;
     onOpenRight?: (() => void) | null;
     onFork?: (() => void) | null;
     onCloseResident?: (() => void) | null;
@@ -88,11 +87,6 @@
 
   const holdMenu = $derived(sortable || forking ? undefined : () => (menu = true));
 
-  const DOTS: Record<string, string> = {
-    waiting: "bg-orange",
-    failed: "bg-red",
-  };
-
   let menu = $state(false);
   let pointer = "mouse";
 
@@ -119,16 +113,11 @@
     class="flex size-4 shrink-0 items-center justify-center"
     title={activity === "persistent" ? t("PERSISTENT_ALIVE") : undefined}
   >
-    <StatusDot
-      loading={!!activity && activity in SPINNER_TONES}
-      spinnerClass={activity ? SPINNER_TONES[activity] : undefined}
-      class={activity && DOTS[activity] ? DOTS[activity] : "bg-faint"}
-      color={activity && DOTS[activity] ? null : color}
-      ring={isPersistentSession(activity, resident)}
-    />
+    <ChatStatusDot {activity} {resident} {color} />
   </span>
   <Pressable
     onclick={onOpen}
+    onasideclick={onOpenNewTab ? () => onOpenNewTab(true) : undefined}
     onlongclick={holdMenu}
     oncontextmenu={holdMenu}
     hover={false}
@@ -148,7 +137,7 @@
         <MenuItem icon={Palette} text={t("CONVERSATION_COLOR")} onclick={() => run(onColor)} />
       {/if}
       {#if onOpenNewTab}
-        <MenuItem icon={AppWindow} text={t("OPEN_IN_NEW_TAB")} onclick={() => run(onOpenNewTab)} />
+        <MenuItem icon={AppWindow} text={t("OPEN_IN_NEW_TAB")} onclick={() => run(() => onOpenNewTab(false))} />
       {/if}
       {#if onOpenRight}
         <MenuItem icon={PanelRight} text={t("OPEN_IN_RIGHT_PANE")} onclick={() => run(onOpenRight)} />

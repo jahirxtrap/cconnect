@@ -2,15 +2,17 @@ import { untrack } from "svelte";
 import type { SessionInfo } from "$lib/data/models";
 import { paneFocus, type Pane } from "$lib/data/paneFocus.svelte";
 import { settings } from "$lib/data/settings.svelte";
+import { tabByDigit } from "$lib/data/tabOpeners";
 import { isMobile } from "$lib/platform";
 import { can } from "$lib/platform/appWindow";
 import { companion } from "$lib/platform/companion.svelte";
 import { layout } from "$lib/platform/layout.svelte";
 import type { ClaudeKind } from "$lib/screens/claude/ClaudeDetail.svelte";
-import { agentTabs, type AgentTab } from "$lib/screens/agents/agentTabs.svelte";
+import { agentTabs, type AgentTab, type AgentTabSession } from "$lib/screens/agents/agentTabs.svelte";
 import { closeDatabaseObject, closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { backend } from "$lib/services/backend.svelte";
+import { leavingTab } from "./leavingTab.svelte";
 import { readFocusedPane, readRightLocation, tabs, type PaneRole } from "./tabs.svelte";
 
 export type RightKind =
@@ -246,6 +248,7 @@ class Panes {
           { sessionId: link.sessionId, projectKey: link.projectKey } as SessionInfo,
           tabs.active?.environmentId ?? null,
           "right",
+          this.rightTab,
         ).id;
       this.kind = CHAT;
       this.open = true;
@@ -369,11 +372,11 @@ class Panes {
     this.#showAgents(role);
   }
 
-  openAgentTab(from: PaneRole, to: PaneRole, sessionId: string, cwd: string) {
+  openAgentTab(from: PaneRole, to: PaneRole, session: AgentTabSession, cwd: string, background = false) {
     const tab = agentTabs.activeIn(from);
     if (!tab) return;
-    agentTabs.openSession(to, tab, sessionId, cwd);
-    this.#showAgents(to);
+    agentTabs.openSession(to, tab, session, cwd, background);
+    if (!background) this.#showAgents(to);
   }
 
   #showAgents(role: PaneRole) {
@@ -534,9 +537,18 @@ class Panes {
     const current = role ? agentTabs.activeIn(role) : null;
     if (!role || !current) return;
     const group = agentTabs.in(role);
-    const index = group.findIndex((tab) => tab.id === current.id);
+    const index = group.findIndex((tab) => tab.id === (leavingTab.next ?? current.id));
     if (move) agentTabs.move(current.id, index + delta);
-    else if (group.length > 1) agentTabs.select(role, group[(index + delta + group.length) % group.length].id);
+    else if (group.length > 1) this.pickAgent(role, group[(index + delta + group.length) % group.length].id);
+  }
+
+  pickChat(role: PaneRole, id: string) {
+    const from = role === "right" ? this.rightTab?.id : tabs.activeId;
+    leavingTab.goTo(from ?? null, id, () => (role === "right" ? this.showTab(id) : tabs.select(id)));
+  }
+
+  pickAgent(role: PaneRole, id: string) {
+    leavingTab.goTo(agentTabs.activeIn(role)?.id ?? null, id, () => agentTabs.select(role, id));
   }
 
   newFocused() {
@@ -549,12 +561,22 @@ class Panes {
     if (this.onTool) return false;
     const group = this.target === "right" ? tabs.right : tabs.center;
     if (group.length < 2) return;
-    const currentId = this.target === "right" ? this.rightTab?.id : tabs.activeId;
+    const currentId = leavingTab.next ?? (this.target === "right" ? this.rightTab?.id : tabs.activeId);
     const index = group.findIndex((tab) => tab.id === currentId);
     if (index < 0) return;
-    const next = group[(index + delta + group.length) % group.length];
-    if (this.target === "right") this.showTab(next.id);
-    else tabs.select(next.id);
+    this.pickChat(this.target, group[(index + delta + group.length) % group.length].id);
+  }
+
+  selectDigit(digit: number) {
+    const role = this.agentsFocused;
+    if (role) {
+      const tab = tabByDigit(agentTabs.in(role), digit);
+      if (tab) this.pickAgent(role, tab.id);
+      return;
+    }
+    if (this.onTool) return false;
+    const tab = tabByDigit(this.target === "right" ? tabs.right : tabs.center, digit);
+    if (tab) this.pickChat(this.target, tab.id);
   }
 
   moveFocused(delta: number) {
@@ -570,8 +592,9 @@ class Panes {
   }
 
   close(id: string) {
-    if (id === this.rightTabId) this.rightTabId = null;
-    tabs.close(id);
+    const shown = id === this.rightTab?.id;
+    const next = tabs.close(id);
+    if (shown) this.rightTabId = next;
     this.#settleChats();
     this.commit();
   }
@@ -579,9 +602,10 @@ class Panes {
   moveToPane(id: string, role: PaneRole) {
     const tab = tabs.list.find((item) => item.id === id);
     if (!tab || tab.pane === role) return;
-    if (id === this.rightTabId) this.rightTabId = null;
-    tabs.moveToPane(id, role);
+    const shown = id === this.rightTab?.id;
+    const next = tabs.moveToPane(id, role);
     if (role === "right") this.rightTabId = id;
+    else if (shown) this.rightTabId = next;
     this.#bring(role);
     this.#settleChats();
     this.focus(role);
@@ -609,7 +633,11 @@ class Panes {
 
   revealSession(session: SessionInfo, environmentId: string | null) {
     const open = tabs.list.find((tab) => tab.sessionId === session.sessionId);
-    this.reveal((open ?? tabs.openSessionTab(session, environmentId, this.#bring(this.target))).id);
+    this.reveal((open ?? this.#openTab(session, environmentId, this.#bring(this.target))).id);
+  }
+
+  #openTab(session: SessionInfo, environmentId: string | null, role: PaneRole, background = false) {
+    return tabs.openSessionTab(session, environmentId, role, role === "right" ? this.rightTab : tabs.active, background);
   }
 
   #revealAgent(tab: AgentTab) {
@@ -635,6 +663,7 @@ class Panes {
   }
 
   showTab(id: string) {
+    if (id !== this.rightTab?.id) tabs.picked();
     this.rightTabId = id;
     this.focus(this.#bring("right"));
     this.commit();
@@ -650,17 +679,17 @@ class Panes {
 
   openInRight(session: SessionInfo) {
     const environmentId = this.rightTab?.environmentId ?? this.focusedTab?.environmentId ?? null;
-    const tab = tabs.openSessionTab(session, environmentId, "right");
+    const tab = this.#openTab(session, environmentId, "right");
     this.rightTabId = tab.id;
     this.focus(this.#bring("right"));
     this.commit();
     return tab;
   }
 
-  openSession(session: SessionInfo, at: PaneRole = this.target) {
-    const role = this.#bring(at);
-    const tab = tabs.openSessionTab(session, this.focusedTab?.environmentId ?? null, role);
-    if (role === "right") this.rightTabId = tab.id;
+  openSession(session: SessionInfo, at: PaneRole = this.target, background = false) {
+    const role = background ? at : this.#bring(at);
+    const tab = this.#openTab(session, this.focusedTab?.environmentId ?? null, role, background);
+    if (role === "right" && !background) this.rightTabId = tab.id;
     this.commit();
     return tab;
   }

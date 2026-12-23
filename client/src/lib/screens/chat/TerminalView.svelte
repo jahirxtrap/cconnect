@@ -17,7 +17,7 @@
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { terminalTabs, type TerminalTab } from "$lib/data/terminalTabs.svelte";
-  import { useShortcut } from "$lib/platform/useShortcut.svelte";
+  import { useTabShortcuts } from "$lib/platform/useShortcut.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -57,7 +57,7 @@
   const focused = $derived(activeScope() === "terminal");
   const online = $derived(serverStatus.online);
   const hosts = $derived(connections.stateOf(backend.active)?.hosts ?? []);
-  const RESERVED_KEYS = ["t", "w"];
+  const TAB_SHORTCUTS = ["tab.new", "tab.close", "tab.next", "tab.previous", "tab.pick"];
   const panes: Record<string, ReturnType<typeof TerminalSurface> | null> = {};
 
   const focusActive = () => {
@@ -142,12 +142,15 @@
     void drop(tab);
   };
 
-  useShortcut("terminal.tab.new", () => void create(), () => serverStatus.allows(true));
-  useShortcut("terminal.tab.close", () => {
-    if (terminalTabs.activeId !== null) closeTab(terminalTabs.activeId);
+  useTabShortcuts("terminal", {
+    create: () => void create(),
+    canCreate: () => serverStatus.allows(true),
+    close: () => {
+      if (terminalTabs.activeId !== null) closeTab(terminalTabs.activeId);
+    },
+    step: (delta) => terminalTabs.step(delta),
+    pick: (digit) => terminalTabs.selectDigit(digit),
   });
-  useShortcut("terminal.tab.next", () => terminalTabs.selectNext());
-  useShortcut("terminal.tab.previous", () => terminalTabs.selectPrev());
 
   $effect(() => paneFocus.register("terminal", focusActive));
 
@@ -238,7 +241,7 @@
     onClose={(id) => void closeTab(id)}
     onMove={(id, index) => terminalTabs.move(id, index)}
     newLabel={t("NEW_TERMINAL")}
-    newShortcut="terminal.tab.new"
+    newShortcut="tab.new"
     emptyTitle={t("TERMINAL")}
     dot={false}
     sub
@@ -258,7 +261,7 @@
             bind:this={panes[tab.id]}
             {connect}
             autofocus={false}
-            reserved={RESERVED_KEYS}
+            appShortcuts={TAB_SHORTCUTS}
             pty={tab.pty}
             upload={tab.local ? (file) => uploadForTerminal(file, backend.find(tab.environment)) : null}
             server={tab.local ? backend.find(tab.environment) : null}

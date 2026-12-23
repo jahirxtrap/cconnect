@@ -19,7 +19,7 @@
     edits: ChatListEdits;
     onAfterSelect: () => void;
     onNewTab: (categoryId: string | null) => void;
-    onOpenSession: (session: SessionInfo) => void;
+    onOpenSession: (session: SessionInfo, background?: boolean) => void;
     onOpenRight: ((session: SessionInfo) => void) | null;
     environmentPicker?: boolean;
   }
@@ -88,9 +88,9 @@
       onRename={() => (edits.renaming = session)}
       onAutoRename={() => void chat.autoRename(session)}
       onColor={() => (edits.coloring = session)}
-      onOpenNewTab={() => {
-        onOpenSession(session);
-        onAfterSelect();
+      onOpenNewTab={(background) => {
+        onOpenSession(session, background);
+        if (!background) onAfterSelect();
       }}
       onOpenRight={onOpenRight
         ? () => {

@@ -7,7 +7,9 @@ import { createAgentsApi } from "$lib/services/agentsApi";
 import { panes } from "$lib/screens/chat/panes.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
-import { agentTabs } from "./agentTabs.svelte";
+import { agentTabs, type AgentTabSession } from "./agentTabs.svelte";
+
+const titled = (session: AgentSession): AgentTabSession => ({ sessionId: session.sessionId, title: sessionTitle(session) });
 
 export class AgentSessionList {
   query = $state("");
@@ -124,12 +126,12 @@ export class AgentSessionList {
     this.#opened();
   }
 
-  openTab(session: AgentSession) {
-    this.#openIn(this.#role(), session.sessionId);
+  openTab(session: AgentSession, background: boolean) {
+    this.#openIn(this.#role(), titled(session), background);
   }
 
   openRight(session: AgentSession) {
-    this.#openIn("right", session.sessionId);
+    this.#openIn("right", titled(session));
   }
 
   async fork(session: AgentSession) {
@@ -141,12 +143,12 @@ export class AgentSessionList {
       this.#fail(result.failure);
       return;
     }
-    this.#openIn(this.#role(), result.value);
+    this.#openIn(this.#role(), { sessionId: result.value, title: null });
   }
 
-  #openIn(pane: PaneRole, sessionId: string) {
-    panes.openAgentTab(this.#role(), pane, sessionId, this.#folder());
-    this.#opened();
+  #openIn(pane: PaneRole, session: AgentTabSession, background = false) {
+    panes.openAgentTab(this.#role(), pane, session, this.#folder(), background);
+    if (!background) this.#opened();
   }
 
   async rename(session: AgentSession, title: string) {

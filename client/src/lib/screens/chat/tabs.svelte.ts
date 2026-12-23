@@ -4,6 +4,7 @@ import { chatListFor, onSessionForgotten } from "$lib/data/chatList.svelte";
 import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
 import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { restoredTabs } from "$lib/data/restoredTabs";
+import { TabOpeners, type Opening } from "$lib/data/tabOpeners";
 import { backend, type EnvironmentProfile } from "$lib/services/backend.svelte";
 import { holdChat, releaseChat, releaseMissing, type HeldChat } from "./heldChats.svelte";
 import { SharedTabs } from "./sharedTabs.svelte";
@@ -112,6 +113,7 @@ class Tabs {
   #adopting = false;
   #place = 0;
   #states = new Map<string, HeldChat>();
+  readonly #openers = new TabOpeners();
 
   readonly #shared = new SharedTabs<Tab, StoredTab>({
     read: () => settings.tabsState,
@@ -326,11 +328,15 @@ class Tabs {
     return settings.chatOpenMode === "terminal" && !viewOnly && !media;
   }
 
+  /** The chat of a tab as its server lists it. */
+  listed(tab: Tab): SessionInfo | null {
+    const sessions = tab.sessionId ? chatListFor(backend.find(tab.environmentId))?.sessions : undefined;
+    return sessions?.find((session) => session.sessionId === tab.sessionId) ?? null;
+  }
+
   running(tab: Tab): boolean {
     const chat = this.liveState(tab.id);
-    if (chat) return chat.busy;
-    const sessions = tab.sessionId ? chatListFor(backend.find(tab.environmentId))?.sessions : undefined;
-    return isBusyActivity(sessions?.find((session) => session.sessionId === tab.sessionId)?.activity ?? null);
+    return chat ? chat.busy : isBusyActivity(this.listed(tab)?.activity ?? null);
   }
 
   reconnectAll() {
@@ -420,9 +426,9 @@ class Tabs {
     };
   }
 
-  #add(tab: Tab): Tab {
-    this.list = [...this.list, tab];
-    if (tab.pane === "center") {
+  #add(tab: Tab, from: Tab | null, opening: Opening): Tab {
+    this.list = this.#openers.add(this.list, tab, from, opening);
+    if (tab.pane === "center" && opening !== "background") {
       this.activeId = tab.id;
       this.#syncEnvironment();
     }
@@ -439,20 +445,27 @@ class Tabs {
     const chosen = source ? this.liveState(source.id) : null;
     const directory =
       chosen?.historyPath ?? backend.environments.find((item) => item.id === environmentId)?.directory ?? "";
-    const tab = this.#add(this.#blank(environmentId, directory, pane, source));
+    const tab = this.#add(this.#blank(environmentId, directory, pane, source), source, "blank");
     if (chosen?.historyProject) this.stateFor(tab).selectHistoryProject(chosen.historyProject);
     if (categoryId) this.stateFor(tab).pendingCategoryId = categoryId;
     return tab;
   }
 
-  openSessionTab(session: SessionInfo, environmentId: string | null, pane: PaneRole = "center"): Tab {
-    return this.#add({
+  openSessionTab(
+    session: SessionInfo,
+    environmentId: string | null,
+    pane: PaneRole,
+    from: Tab | null,
+    background = false,
+  ): Tab {
+    const tab = {
       ...this.#blank(environmentId, session.path ?? "", pane),
       sessionId: session.sessionId,
       projectKey: session.projectKey,
       title: sessionLabel(session),
       color: session.color,
-    });
+    };
+    return this.#add(tab, from, background ? "background" : "beside");
   }
 
   update(id: string, patch: Partial<Omit<Tab, "id">>) {
@@ -487,20 +500,32 @@ class Tabs {
 
   select(id: string) {
     if (id === this.activeId || !this.center.some((tab) => tab.id === id)) return;
+    this.#openers.picked();
     this.activeId = id;
     this.#syncEnvironment();
     this.#persist();
   }
 
-  close(id: string) {
-    if (!this.list.some((tab) => tab.id === id)) return;
+  picked() {
+    this.#openers.picked();
+  }
+
+  /** Closes a tab and tells which one of its pane comes next. */
+  close(id: string): string | null {
+    const target = this.list.find((tab) => tab.id === id);
+    if (!target) return null;
     releaseChat(this.#states, id);
-    let next = this.list.filter((tab) => tab.id !== id);
-    if (!next.some((tab) => tab.pane === "center")) next = [...next, this.#default()];
-    this.list = next;
+    return this.#leave(target, this.list.filter((tab) => tab.id !== id));
+  }
+
+  #leave(tab: Tab, rest: Tab[]): string | null {
+    const next = this.#openers.after(tab.id, tab.pane === "right" ? this.right : this.center);
+    if (tab.id === this.activeId && next) this.activeId = next;
+    this.list = rest.some((item) => item.pane === "center") ? rest : [...rest, this.#default()];
     this.activeId = this.active.id;
     this.#syncEnvironment();
     this.#persist();
+    return next;
   }
 
   move(id: string, toIndex: number) {
@@ -527,15 +552,13 @@ class Tabs {
     this.#persist();
   }
 
-  moveToPane(id: string, pane: PaneRole) {
+  /** Moves a tab to the other pane and tells which one comes next in the pane it leaves. */
+  moveToPane(id: string, pane: PaneRole): string | null {
     const target = this.list.find((tab) => tab.id === id);
-    if (!target || target.pane === pane) return;
-    let next = [...this.list.filter((tab) => tab.id !== id), { ...target, pane }];
-    if (!next.some((tab) => tab.pane === "center")) next = [...next, this.#default()];
-    this.list = next;
-    this.activeId = pane === "center" ? id : this.active.id;
-    this.#syncEnvironment();
-    this.#persist();
+    if (!target || target.pane === pane) return null;
+    const next = this.#leave(target, [...this.list.filter((tab) => tab.id !== id), { ...target, pane }]);
+    if (pane === "center") this.select(id);
+    return next;
   }
 
   #syncEnvironment() {

@@ -123,7 +123,7 @@
       <TabStrip
         items={group === "right" ? tabs.right : tabs.center}
         activeId={shownTab.id}
-        onSelect={(id) => (group === "right" ? panes.showTab(id) : tabs.select(id))}
+        onSelect={(id) => panes.pickChat(group === "right" ? "right" : "center", id)}
         onNew={() => panes.newTab()}
         newShortcut="tab.new"
         onClose={(id) => panes.close(id)}

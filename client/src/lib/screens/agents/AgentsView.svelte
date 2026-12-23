@@ -30,6 +30,7 @@
   import TabStrip from "$lib/screens/chat/TabStrip.svelte";
   import AgentChats from "./AgentChats.svelte";
   import AgentIcon from "./AgentIcon.svelte";
+  import AgentTabIcon from "./AgentTabIcon.svelte";
   import AgentsDialog from "./AgentsDialog.svelte";
   import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
@@ -149,7 +150,7 @@
 {/snippet}
 
 {#snippet tabLeading(id: string)}
-  <AgentIcon url={agentTabs.iconOf(id)} size={TAB_ICON_SIZE} class="shrink-0" />
+  <AgentTabIcon {id} size={TAB_ICON_SIZE} />
 {/snippet}
 
 {#snippet navigation()}
@@ -162,7 +163,7 @@
     <TabStrip
       items={strip}
       activeId={tab.id}
-      onSelect={(id) => agentTabs.select(role, id)}
+      onSelect={(id) => panes.pickAgent(role, id)}
       onNew={() => agentTabs.newChat(role)}
       newShortcut="tab.new"
       onClose={(id) => agentTabs.close(id)}

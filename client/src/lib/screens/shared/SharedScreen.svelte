@@ -154,8 +154,8 @@
   const EXPIRY_TICK_MS = MILLIS_PER_SECOND;
   const HEAD_SELECT_CLASS = "size-4 [&_svg]:size-4";
   const BAR_SHORTCUTS: Partial<Record<FileActionId, string>> = {
-    move: "shared.cut",
-    copy: "shared.copy",
+    move: "edit.cut",
+    copy: "edit.copy",
     delete: "shared.delete",
   };
   const TONE_JOINING =
@@ -957,13 +957,15 @@
     startTransfer(mode);
   };
 
-  useShortcut("shared.selectAll", () => {
+  const useSharedShortcut = (id: string, handler: () => boolean | void) => useShortcut(id, handler, undefined, "shared");
+
+  useSharedShortcut("edit.selectAll", () => {
     if (!shortcutsEnabled || isEditing() || !entries.length) return false;
     selectAll();
   });
-  useShortcut("shared.copy", () => startIfAllowed("copy"));
-  useShortcut("shared.cut", () => startIfAllowed("move"));
-  useShortcut("shared.paste", () => {
+  useSharedShortcut("edit.copy", () => startIfAllowed("copy"));
+  useSharedShortcut("edit.cut", () => startIfAllowed("move"));
+  useSharedShortcut("edit.paste", () => {
     if (!shortcutsEnabled || !transfer || !transferAllowed) return false;
     void runTransfer();
   });
@@ -1118,7 +1120,7 @@
 {#snippet selectAllAction(inHead = false)}
   <TooltipIconButton
     label={t(allSelected ? "DESELECT_ALL" : "SELECT_ALL")}
-    shortcut="shared.selectAll"
+    shortcut="edit.selectAll"
     enabled={ordered.length > 0}
     onclick={selectAll}
     class={inHead ? HEAD_SELECT_CLASS : ""}

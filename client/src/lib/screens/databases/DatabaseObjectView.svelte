@@ -230,7 +230,7 @@
   };
 
   const onSqlKey = (event: KeyboardEvent) => {
-    if (shortcuts.idFor(signature(event), ["databases"]) !== RUN_SHORTCUT) return;
+    if (shortcuts.idFor(signature(event), "databases") !== RUN_SHORTCUT) return;
     event.preventDefault();
     void execute();
   };
