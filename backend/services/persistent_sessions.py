@@ -21,6 +21,11 @@ _REWINDS_IN_PLACE = "rewind_replaces_restart_v2"
 UNATTENDED = "Nobody can answer this now: no turn is running in this chat, so there is no one to ask."
 
 
+def opens_turn(message: Any) -> bool:
+    """Whether a message is of the main conversation's turn, not of a background subagent."""
+    return type(message).__name__ in TURN_MESSAGES and not getattr(message, "parent_tool_use_id", None)
+
+
 async def _synthetic(text: str) -> AsyncIterator[dict]:
     yield {"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None, "isSynthetic": True}
 
@@ -244,7 +249,7 @@ class PersistentSession:
                     self._aside = aside
                     self._idle.clear()
                     await self._notify({"type": "own_turn", "aside": aside})
-                elif self._aside and kind in TURN_MESSAGES and not aside:
+                elif self._aside and opens_turn(message):
                     self._aside = False
                     await self._notify({"type": "own_turn_main"})
                 if self.turn is not None or self._own_turn:

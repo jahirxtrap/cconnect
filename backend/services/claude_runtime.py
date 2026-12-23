@@ -23,7 +23,7 @@ from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
 from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
-from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
+from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
 from services.thinking import Thoughts, reported_tokens
 from services.usage import limits_event
@@ -1036,7 +1036,7 @@ def _build_can_use_tool(
             "tool_use_id": getattr(ctx, "tool_use_id", None),
             "input": tool_display,
             "reason": getattr(ctx, "decision_reason", None),
-            "options": [{"id": ALLOW_OPTION}, *always, {"id": "deny"}, {"id": "different"}],
+            "options": [{"id": ALLOW_OPTION}, *always, {"id": DENY_OPTION}, {"id": "different"}],
             "free_text": "off",
         })
         option = response.get("option_id")
@@ -1414,7 +1414,7 @@ async def _resident_stream(resident, options, servers, prompt_arg, on_transport,
             yield message
             if isinstance(message, ResultMessage) or _idle(message):
                 answered = True
-            elif type(message).__name__ in persistent_sessions.TURN_MESSAGES:
+            elif persistent_sessions.opens_turn(message):
                 answered = False
             if answered and writer.done():
                 break

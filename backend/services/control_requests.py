@@ -26,11 +26,11 @@ PEER_HELD = "held"
 PEER_RELEASED = "released"
 PEER_DENIED = "denied"
 EXPORT = "export_conversation"
-_HOST_DECLARES = {"rapidFollowupPreempt": True}
+_HOST_DECLARES = {"rapidFollowupPreempt": True, "perTaskStopAffordance": True}
 
 
 def declare_host() -> None:
-    """Make every CLI started here cut a turn for a rapid follow-up and report its shell's folder."""
+    """Send every CLI started here what CConnect handles itself, as it initializes."""
     from claude_agent_sdk._internal.query import Query
 
     sent = Query._send_control_request

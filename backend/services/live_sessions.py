@@ -32,6 +32,7 @@ from services import (
 )
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
+from services.questions import DENY_OPTION, PERMISSION_KIND
 from services.scheduled_close import ScheduledClose
 
 OUTBOX_MAX = 5000
@@ -77,7 +78,7 @@ async def _out_of_terminal(session_id, agent):
 
 def _awaiting_of(payload):
     if payload.get("kind") != "component":
-        return "permission"
+        return PERMISSION_KIND
     return "question" if payload.get("title_key") == "questions" else "component"
 
 
@@ -1364,6 +1365,9 @@ class LiveSession:
         if self._shell_stop is not None:
             self._shell_stop.set()
             return
+        if self._aside:
+            await self._decline_permissions()
+            return
         try:
             announced = False
             if self._queued or self._inflight:
@@ -1377,6 +1381,12 @@ class LiveSession:
             await self._cancel_worker(worker, announced)
         finally:
             self._publish_activity(self.activity)
+
+    async def _decline_permissions(self):
+        """Answer no to what a background subagent asks, which is all a Stop can end while Claude rests."""
+        for rid, entry in list(self._pending.items()):
+            if entry["awaiting"] == PERMISSION_KIND and rid not in self._held.values() and self.resolve(rid, {"option_id": DENY_OPTION}):
+                await self.announce_resolved(rid, DENY_OPTION)
 
     async def _cancel_worker(self, worker, announced: bool):
         undelivered = self._transport is None

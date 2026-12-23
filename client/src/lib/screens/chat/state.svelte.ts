@@ -1267,7 +1267,7 @@ export class ChatState {
       this.#uploadAbort?.abort();
       return;
     }
-    if (!this.streaming) return;
+    if (!this.busy) return;
     this.#interrupting = true;
     this.streamStatus = null;
     this.#socket.sendInterrupt();
@@ -3227,7 +3227,9 @@ export class ChatState {
           if (!this.sessionId && !this.agent && this.cwd !== this.#startedCwd) this.#pushGeneration({ cwd: this.cwd });
           else this.#moveTo(event.cwd);
         }
-        this.streaming = event.running || (this.#optimisticChipId !== null && !this.#sent.has(this.#optimisticChipId));
+        this.streaming =
+          (event.running && event.activity !== BACKGROUND_ACTIVITY) ||
+          (this.#optimisticChipId !== null && !this.#sent.has(this.#optimisticChipId));
         this.activity = event.activity;
         this.resident = event.resident;
         this.backgroundTasks = [];

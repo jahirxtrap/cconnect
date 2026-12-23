@@ -6,6 +6,7 @@ NOTES_SUFFIX = "_notes"
 SUBMIT_KEY = "submit"
 PERMISSION_KIND = "permission"
 ALLOW_OPTION = "allow"
+DENY_OPTION = "deny"
 DISMISS = {"label_key": "chat", "icon": "message-square"}
 
 DECLINE_MARK = "declined the questions"
