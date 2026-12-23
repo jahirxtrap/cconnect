@@ -2931,6 +2931,11 @@ export class ChatState {
     return this.messages.some((item) => item.id === shown) ? shown : undefined;
   }
 
+  #joinShown(ids: string[], kept: number | undefined) {
+    const joined = new Set(ids.map((id) => this.#shownChips.get(id)).filter((id) => id !== kept));
+    if (joined.size) this.messages = this.messages.filter((item) => !joined.has(item.id));
+  }
+
   #tagShown(
     ids: string[],
     uuid: string | null,
@@ -2974,6 +2979,7 @@ export class ChatState {
           .map(sharedPath),
       ),
     ];
+    if (uuid !== null) this.#joinShown(ids, (reconcile ? this.#optimisticMessageId : null) ?? this.#shownRow(ids));
 
     if (body || attachments.length) {
       if (this.#shownRow(ids) === undefined) this.#answering = true;
