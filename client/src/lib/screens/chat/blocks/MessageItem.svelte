@@ -326,6 +326,7 @@
     failed={message.toolFailed}
     blockedBy={message.toolBlockedBy}
     {expanded}
+    {running}
     {onToggle}
   />
 {/snippet}

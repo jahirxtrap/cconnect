@@ -142,6 +142,27 @@ async def test_every_socket_is_told_only_when_the_calls_change(session):
     assert not any("waiting" in event for event in received if event["type"] == "tool_use")
 
 
+async def test_an_edit_waits_runs_and_ends_like_any_other_call(session):
+    received: list[dict] = []
+    await session.attach(_sink(received))
+    await session._emit(_call("a", name="Bash", input="ls"))
+    await _held(session, "b", kind="file_change", name="Write", path="/x")
+    await session._emit(_result("a"))
+    await _turn_comes(session, "b")
+    await session._emit(_result("b"))
+    assert _told(received) == [([], []), (["a"], []), (["a"], ["b"]), ([], ["b"]), (["b"], []), ([], [])]
+
+
+async def test_a_call_whose_output_still_grows_keeps_running(session):
+    received: list[dict] = []
+    await session.attach(_sink(received))
+    await session._emit(_call("a", name="Execute", input="make"))
+    await session._emit({**_result("a"), "content": "one", "partial": True})
+    await session._emit({**_result("a"), "content": "one two"})
+    assert _told(received) == [([], []), (["a"], []), ([], [])]
+    assert not any("partial" in event for event in received)
+
+
 async def test_a_chat_opened_mid_call_knows_what_runs(session):
     await session._emit(_call("a", name="Bash", input="du -sh"))
     await _held(session, "b", name="Bash", input="ls")

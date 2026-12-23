@@ -38,7 +38,7 @@
   import RunBlock from "./blocks/RunBlock.svelte";
   import StatusProgress from "./blocks/StatusProgress.svelte";
   import WaitingBlock from "./blocks/WaitingBlock.svelte";
-  import type { Running } from "./activityLook";
+  import { WAITING_TURN, type Running } from "./activityLook";
   import { foldedRuns, runningIn, runningOf, runSummary, stepRuns, thought, type ToolRun } from "./toolRuns";
   import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
   import { provideLiveCalls } from "./blocks/liveCalls";
@@ -156,9 +156,7 @@
 
   provideLiveCalls(() => ({ calls, backgroundIds }));
 
-  const runningScripts = $derived(
-    visible.filter((item) => item.role === "program" && item.toolUseId !== null && calls.running.includes(item.toolUseId)),
-  );
+  const pendingScripts = $derived(visible.filter((item) => item.role === "program" && runningOf(item.toolUseId, calls, backgroundIds)));
 
   const status = $derived(
     compacting ? "compacting" : streamStatus === "retrying" ? streamStatus : null,
@@ -314,7 +312,10 @@
 
   const runActive = (run: ToolRun) => run.id === activeRun;
 
-  const runRunning = (run: ToolRun): Running => runActive(run) || runningIn(run.rows, calls, backgroundIds);
+  const runRunning = (run: ToolRun): Running => {
+    const running = runningIn(run.rows, calls, backgroundIds);
+    return running === WAITING_TURN ? running : runActive(run) || running;
+  };
 
   const runOpen = (run: ToolRun) => expansion.isOpen(run.id, run.rows.some((row) => expansion.shows(row)));
 
@@ -611,7 +612,7 @@
                 <Collapsible
                   label={runSummary(run, visibility.timings)}
                   icon={FileSearch}
-                  running={runActive(run)}
+                  running={runRunning(run)}
                   expanded={!!openGroups[run.id]}
                   onToggle={() => toggleGroup(run.id)}
                 />
@@ -639,7 +640,7 @@
         style="padding-top: {rowGap(before, WAITING, gapAbove(before, WAITING), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
       >
         <WaitingBlock
-          scripts={runningScripts}
+          scripts={pendingScripts}
           tasks={backgroundTasks}
           onScript={(script) => void showBlock(script.id, script.toolUseId)}
           onSeek={onSeekTask}

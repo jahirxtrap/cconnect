@@ -452,24 +452,76 @@ def contents_written(project_key: str, session_id: str, uuids: set[str], offset:
     return dict(found), offset
 
 
+def interruption(text: str) -> bool:
+    """Whether a user message is the one the CLI writes when a turn is interrupted."""
+    return bool(_INTERRUPT_RE.match(text.strip()))
+
+
+def _queued_script_facts(text: str) -> list[dict]:
+    """What the CLI queues for Claude about its scripts: one that settled, or how the pending ones go."""
+    text = text.lstrip()
+    told, _ = _event_head(text, 0) if text.startswith(_EVENT_OPEN) else ({}, 0)
+    if told.get("kind") == _SCRIPT_PENDING:
+        running = [(int(number), bool(beside)) for number, beside in _SCRIPT_RUNNING_RE.findall(text)]
+        return [{"kind": SCRIPT_STATUS, "running": [number for number, _ in running], "beside": [number for number, beside in running if beside]}]
+    number = _as_int(told.get("eval")) if told.get("kind") == _SCRIPT_RESULT else None
+    return [] if number is None else [{"kind": SCRIPT_SETTLED, "eval": number, "ms": _as_int(told.get("ms"))}]
+
+
+def _event_head(text: str, start: int) -> tuple[dict, int]:
+    """The attributes of the event tag opened at `start` and where its body begins."""
+    end = text.find(">", start, start + _EVENT_HEAD_LIMIT)
+    if end < 0:
+        return {}, start + len(_EVENT_OPEN)
+    return dict(_ATTRIBUTE_RE.findall(text, start, end)), end + 1
+
+
+def _script_deliveries(text: str, call: Optional[str]) -> list[dict]:
+    """The script results handed to Claude in an answer or an attachment, and which of them failed."""
+    facts = []
+    start = text.find(_EVENT_OPEN)
+    while start >= 0:
+        told, body = _event_head(text, start)
+        number = _as_int(told.get("eval")) if told.get("kind") == _SCRIPT_RESULT else None
+        if number is not None:
+            end = text.find(_EVENT_CLOSE, body)
+            if end < 0:
+                break
+            if told.get("status") != "late":
+                failed = told.get("status") in _SCRIPT_CUT_SHORT or bool(_SCRIPT_ERROR_RE.search(text[body:end]))
+                facts.append({"kind": SCRIPT_DELIVERED, "call": call, "eval": number, "failed": failed})
+            body = end
+        start = text.find(_EVENT_OPEN, body)
+    return facts
+
+
+def _ran_facts(entry: dict, blocks: list[dict], watched: frozenset[str]) -> list[dict]:
+    """A call a script made, or the row the CLI adds for the error that ended one."""
+    facts = []
+    for block in blocks:
+        if block.get("type") == "tool_use" and block.get("id"):
+            raised = block.get("name") in watched
+            facts.append({"kind": SCRIPT_RAISED, "call": block["id"]} if raised else {"kind": SCRIPT_RAN, "call": block["id"], "script": entry.get("ranByToolUseId")})
+        elif block.get("type") == "tool_result" and block.get("tool_use_id") and block.get("is_error"):
+            facts.append({"kind": SCRIPT_ERROR, "call": block["tool_use_id"], "text": _text_from_content(block.get("content"))})
+    return facts
+
+
 def _script_facts(entry: dict, watched: frozenset[str], poll: str) -> list[dict]:
-    if entry.get("type") == "queue-operation":
-        event = _SCRIPT_SETTLED_RE.match(entry.get("content") or "") if entry.get("operation") == "enqueue" else None
-        attributes = dict(_ATTRIBUTE_RE.findall(event.group(0))) if event else {}
-        if not attributes.get("eval", "").isdigit():
-            return []
-        ms = attributes.get("ms", "")
-        return [{"kind": SCRIPT_SETTLED, "eval": int(attributes["eval"]), "ms": int(ms) if ms.isdigit() else None}]
+    kind = entry.get("type")
+    if kind == "queue-operation":
+        return _queued_script_facts(entry.get("content") or "") if entry.get("operation") == "enqueue" else []
+    if kind == "attachment":
+        return [fact for text in (entry.get("attachment") or {}).get("envelopes") or () for fact in _script_deliveries(text, None)]
+    if kind not in _TRAVELLING_TYPES or entry.get("isSidechain"):
+        return []
     message = entry.get("message") or {}
     content = message.get("content")
     blocks = [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
     if entry.get("isVirtual"):
-        script = entry.get("ranByToolUseId")
-        return [
-            {"kind": SCRIPT_RAN, "call": block["id"], "script": script}
-            for block in blocks
-            if block.get("type") == "tool_use" and block.get("id")
-        ]
+        return _ran_facts(entry, blocks, watched)
+    if kind == "user" and interruption(_text_from_content(content)):
+        return [{"kind": SCRIPT_STOPPED}]
     facts = []
     for block in blocks:
         if block.get("type") == "tool_use" and block.get("name") in watched and block.get("id") and message.get("id"):
@@ -477,9 +529,63 @@ def _script_facts(entry: dict, watched: frozenset[str], poll: str) -> list[dict]
             said = description.strip() if isinstance(description, str) else ""
             facts.append({"kind": SCRIPT_CALL, "call": block["id"], "message": message["id"], "description": None if block["name"] == poll else said})
         elif block.get("type") == "tool_result" and block.get("tool_use_id"):
-            dispatched = _DISPATCHED_RE.fullmatch(_text_from_content(block.get("content")).strip())
-            facts.append({"kind": SCRIPT_ANSWER, "call": block["tool_use_id"], "eval": int(dispatched.group(1)) if dispatched else None})
+            call, text = block["tool_use_id"], _text_from_content(block.get("content"))
+            dispatched = _DISPATCHED_RE.fullmatch(text.strip())
+            facts.append({"kind": SCRIPT_ANSWER, "call": call, "eval": int(dispatched.group(1)) if dispatched else None, "failed": block.get("is_error") is True})
+            facts.extend(_script_deliveries(text, call))
     return facts
+
+
+class ScriptOutcomes:
+    """Which scripts failed or were cut short, from what a transcript says of them in its order."""
+
+    def __init__(self):
+        self._watched: set[str] = set()
+        self._evals: dict[int, str] = {}
+        self._unread: dict[str, None] = {}
+        self._raised: list[Optional[str]] = []
+
+    def take(self, fact: dict) -> list[str]:
+        """The scripts this fact shows failed."""
+        kind, call = fact["kind"], fact.get("call")
+        if kind == SCRIPT_CALL:
+            self._watched.add(call)
+            if fact["description"] is not None:
+                self._unread[call] = None
+        elif kind == SCRIPT_ANSWER and fact["eval"] is not None:
+            self._evals[fact["eval"]] = call
+        elif kind == SCRIPT_ANSWER and call in self._unread:
+            return self._read(call, fact["failed"])
+        elif kind == SCRIPT_DELIVERED and (call is None or call in self._watched):
+            return self._read(self._evals.get(fact["eval"]), fact["failed"])
+        elif kind == SCRIPT_STOPPED:
+            cut, self._unread = list(self._unread), {}
+            return cut
+        return []
+
+    def _read(self, script: Optional[str], failed: bool) -> list[str]:
+        self._unread.pop(script or "", None)
+        if not failed:
+            return []
+        self._raised.append(script)
+        return [script] if script else []
+
+    def raised_by(self) -> Optional[str]:
+        """The script the next error row of the CLI belongs to; it writes one for each that failed, in order."""
+        return self._raised.pop(0) if self._raised else None
+
+
+def _script_outcomes(entries: list[dict]) -> tuple[set[str], dict[str, str]]:
+    """The scripts that failed, and the script of each error row the CLI added."""
+    from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
+
+    outcomes, failed, raised = ScriptOutcomes(), set(), {}
+    for entry in entries:
+        for fact in _script_facts(entry, PROGRAM_TOOLS | {PROGRAM_POLL}, PROGRAM_POLL):
+            failed.update(outcomes.take(fact))
+            if fact["kind"] == SCRIPT_RAISED and (script := outcomes.raised_by()):
+                raised[fact["call"]] = script
+    return failed, raised
 
 
 def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
@@ -487,7 +593,7 @@ def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[lis
     from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
 
     watched = PROGRAM_TOOLS | {PROGRAM_POLL}
-    marks = (b"repl-eval", b'"isVirtual"', b'"tool_result"', *(f'"{name}"'.encode() for name in watched))
+    marks = (b"repl-eval", b"repl-status", b'"isVirtual"', b'"tool_result"', b"[Request interrupted", *(f'"{name}"'.encode() for name in watched))
 
     def read(raw: bytes) -> list[dict]:
         return _script_facts(_parse(raw) or {}, watched, PROGRAM_POLL) if any(mark in raw for mark in marks) else []
@@ -1926,13 +2032,25 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
 
 _NOTIFICATION_BLOCK_RE = re.compile(r"<task-notification>(.*?)</task-notification>", re.DOTALL)
 _CLI_EVENT_RE = re.compile(r"\s*<event\s[^>]*\bkind=")
-_SCRIPT_SETTLED_RE = re.compile(r'\s*<event\s[^>]*\bkind="repl-eval"[^>]*>')
-_ATTRIBUTE_RE = re.compile(r'(\w+)="([^"]*)"')
-_DISPATCHED_RE = re.compile(r"\(dispatched #(\d+)\)")
+_EVENT_OPEN = "<event "
+_EVENT_CLOSE = "</event>"
+_EVENT_HEAD_LIMIT = 500
+_SCRIPT_RESULT = "repl-eval"
+_SCRIPT_PENDING = "repl-status"
+_SCRIPT_RUNNING_RE = re.compile(r"#(\d{1,9}) running(?: for [^;(]*)?(\(detached)?")
+_SCRIPT_ERROR_RE = re.compile(r"^<error>", re.MULTILINE)
+_SCRIPT_CUT_SHORT = frozenset({"failed", "lost"})
+_NUMBER_RE = re.compile(r"[0-9]{1,15}")
+_DISPATCHED_RE = re.compile(r"\(dispatched #(\d{1,9})\)")
 SCRIPT_CALL = "call"
 SCRIPT_ANSWER = "answer"
+SCRIPT_STATUS = "status"
 SCRIPT_SETTLED = "settled"
+SCRIPT_DELIVERED = "delivered"
+SCRIPT_STOPPED = "stopped"
 SCRIPT_RAN = "ran"
+SCRIPT_RAISED = "raised"
+SCRIPT_ERROR = "error"
 _SESSION_MESSAGE_RE = re.compile(r"<cross-session-message\b([^>]*)>(.*?)</cross-session-message>", re.DOTALL)
 _AGENT_MESSAGE_RE = re.compile(r"<agent-message\b([^>]*)>(.*?)</agent-message>", re.DOTALL)
 _PLUGIN_MESSAGE_RE = re.compile(
@@ -1945,7 +2063,7 @@ _PEER_ORIGIN = "peer"
 _SCHEDULED_TURN = "scheduled"
 _WRITTEN_TWICE = frozenset({"agent_report", "session_message"})
 _REPORT_LEAD_RE = re.compile(r"^.*?The report follows:[ \t]*\n", re.DOTALL)
-_ATTRIBUTE_RE = re.compile(r'([\w-]+)="([^"]*)"')
+_ATTRIBUTE_RE = re.compile(r'(?<![\w-])([\w-]+)="([^"]*)"')
 
 
 def _session_message(match: re.Match) -> dict:
@@ -2023,7 +2141,7 @@ def _tag(text: str, name: str) -> str | None:
 
 
 def _as_int(value: str | None) -> Optional[int]:
-    return int(value) if value and value.isdigit() else None
+    return int(value) if value and _NUMBER_RE.fullmatch(value) else None
 
 
 def _notified_results(text: str) -> dict[str, dict]:
@@ -2400,6 +2518,7 @@ def _normalize(
     compact_block: dict | None = None
     program: dict | None = None
     programs: dict[str, dict] = {}
+    failed_scripts, raised_by = _script_outcomes(entries)
     for i, entry in enumerate(entries):
         messages.cur_ts = _parse_ts(entry.get("timestamp"))
         messages.cur_parent = None
@@ -2476,7 +2595,8 @@ def _normalize(
             continue
         message = entry.get("message", {})
         if entry.get("isVirtual"):
-            program = programs.get(entry.get("ranByToolUseId") or "", program)
+            raised = next((raised_by[block["id"]] for block in message.get("content") or () if isinstance(block, dict) and block.get("id") in raised_by), "")
+            program = programs.get(entry.get("ranByToolUseId") or raised, program)
             if program is not None:
                 messages.cur_parent = program["id"]
                 if vis.get("timings") and messages.cur_ts is not None and program["ts"] is not None:
@@ -2496,7 +2616,7 @@ def _normalize(
         content = _host_content(entry)
         if role == "user":
             interrupt_text = content if isinstance(content, str) else _text_from_content(content)
-            if _INTERRUPT_RE.match((interrupt_text or "").strip()):
+            if interruption(interrupt_text or ""):
                 messages.append({"type": "interrupted"})
                 continue
         if isinstance(content, str):
@@ -2540,7 +2660,11 @@ def _normalize(
                 bid = block.get("id")
                 if bid in host_hidden or (not entry.get("isVirtual") and (name in PROGRAM_TOOLS or name == PROGRAM_POLL)):
                     if name in PROGRAM_TOOLS and vis["tool_use"] != "off":
-                        program = {"type": "program", "id": program_id(bid), "name": PROGRAM_NAME, "ts": messages.cur_ts, "description": inp.get("description") if isinstance(inp, dict) else None}
+                        program = {
+                            "type": "program", "id": program_id(bid), "name": PROGRAM_NAME, "ts": messages.cur_ts,
+                            "description": inp.get("description") if isinstance(inp, dict) else None,
+                            **({"is_error": True} if bid in failed_scripts else {}),
+                        }
                         programs[bid] = program
                         messages.append(program)
                     continue

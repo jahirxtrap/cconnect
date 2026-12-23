@@ -4,7 +4,7 @@ from typing import Container, Optional
 
 from services.sessions import AGENT_LAUNCHED
 
-STARTS = frozenset({"tool_use", "agent", "program"})
+STARTS = frozenset({"tool_use", "file_change", "agent", "program"})
 FOLLOWED = STARTS | {"tool_result", "agent_result", "done", "interrupted"}
 
 

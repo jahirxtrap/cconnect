@@ -67,10 +67,13 @@
         ? [row]
         : [...(row.text || !row.children.length ? [{ ...row, children: [] }] : []), ...row.children],
     );
+    const { calls: now, backgroundIds } = calls();
+    const last = run.rows.at(-1);
+    const current = run.calls.findLast((call) => runningIn([call], now, backgroundIds) === true) ?? last;
     return {
       ...run.calls[0],
-      text: run.rows.at(-1)?.role === "program" ? (run.rows.at(-1)?.text ?? "") : "",
-      children: steps.some((row) => row.role !== "program") ? steps : [],
+      text: last?.role === "program" ? (current?.text ?? "") : "",
+      children: run.calls.length > 1 || steps.some((row) => row.role !== "program") ? steps : [],
       durationMs: timed ? run.rows.reduce((total, row) => total + spent(row), 0) : null,
     };
   });
@@ -81,7 +84,7 @@
 {/snippet}
 
 {#if script}
-  <ProgramBlock message={script} described {running} {active} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
+  <ProgramBlock message={script} described {status} {running} {active} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
 {:else}
   <Collapsible
     label=""

@@ -679,7 +679,7 @@ class LiveSession:
                 return None
             self._seq += 1
             stamped = {**event, "seq": self._seq, "ts": event.get("ts") or int(time.time() * 1000), "channel": self.channel}
-            waiting = stamped.pop("waiting", False)
+            waiting, partial = stamped.pop("waiting", False), stamped.pop("partial", False)
             if kind == "todos":
                 todos_store.remember(self.state.session_id, event.get("items") or [])
             if kind != "command":
@@ -690,7 +690,7 @@ class LiveSession:
                 self.turn_split = kind == "interrupted" and self.running
             elif not self.running:
                 self._committed_seq = self._seq
-            if self._calls.follow(event, waiting, self._background):
+            if not partial and self._calls.follow(event, waiting, self._background):
                 await self._send(self._calls_event())
             await self._send(stamped)
         if kind == "interrupted":

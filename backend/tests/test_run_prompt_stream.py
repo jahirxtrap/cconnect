@@ -2,7 +2,7 @@ import asyncio
 
 import claude_agent_sdk
 import pytest
-from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ThinkingBlock
+from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UserMessage
 
 from core import cli_manager
 from services import accounts, adb_relay, claude_runtime, cli_info, cli_settings, plugin_secrets, sessions, settings_store
@@ -167,6 +167,38 @@ async def test_waiting_says_whether_claude_rests_on_its_script_or_already_answer
     monkeypatch.setattr(cli_settings, "get", lambda key: key == "code_mode")
     told = [(event["kind"], event.get("resting")) for event in await ask(POLLED) if event["type"] == "status"]
     assert told == [("waiting", True), ("waiting", False), ("waiting", True), ("waiting", False), ("ok", None)]
+
+
+async def test_the_task_list_changes_when_its_call_ends_and_only_if_it_worked(ask):
+    done = [{"content": "Fix it", "status": "completed", "activeForm": "Fixing it"}]
+    turn = [
+        AssistantMessage([ToolUseBlock("slow", "Bash", {"command": "make"}), ToolUseBlock("list", "TodoWrite", {"todos": done})], "model", message_id="one"),
+        AssistantMessage([ToolUseBlock("good", "TaskUpdate", {"taskId": "1", "status": "completed"})], "model", message_id="one"),
+        AssistantMessage([ToolUseBlock("bad", "TaskUpdate", {"taskId": "2", "status": "completed"})], "model", message_id="one"),
+        UserMessage([ToolResultBlock("slow", "ok")]),
+        UserMessage([ToolResultBlock("list", "ok")]),
+        UserMessage([ToolResultBlock("good", "ok")]),
+        UserMessage([ToolResultBlock("bad", "gone", True)]),
+        ResultMessage("success", 1, 1, False, 1, "session"),
+    ]
+    told = [(event["type"], event.get("tool_use_id") or event.get("id")) for event in await ask(turn) if event["type"] in ("tool_result", "todos", "task")]
+    assert told == [("tool_result", "slow"), ("tool_result", "list"), ("todos", None), ("tool_result", "good"), ("task", "1"), ("tool_result", "bad")]
+
+
+async def test_a_script_that_asks_for_a_permission_shows_its_call_inside_and_an_interruption_ends_it(ask, monkeypatch):
+    monkeypatch.setattr(cli_settings, "get", lambda key: key == "code_mode")
+    call = {"kind": sessions.SCRIPT_CALL, "call": "script", "message": "one", "description": "Write it"}
+    turn = [
+        _raw("message_start", message={"id": "one"}),
+        AssistantMessage([ToolUseBlock("toolu_cc_a", "Write", {"file_path": "/x", "content": "one"})], "claude-opus", message_id="one"),
+        [call],
+        UserMessage([TextBlock("[Request interrupted by user for tool use]")]),
+        ResultMessage("error_during_execution", 1, 1, True, 1, "session"),
+    ]
+    told = [event for event in await ask(turn) if event["type"] in ("program", "file_change", "tool_result")]
+    script = claude_runtime.program_id("script")
+    assert [(event["type"], event.get("parent")) for event in told] == [("program", None), ("file_change", script), ("tool_result", None)]
+    assert (told[-1]["tool_use_id"], told[-1]["is_error"]) == (script, True)
 
 
 async def test_text_streams_past_each_reply_and_keeps_agents_apart(ask):

@@ -3,6 +3,7 @@
   import type { DiffLine, NotebookCell } from "$lib/data/chatModels";
   import { t } from "$lib/i18n/index.svelte";
   import DiffView from "$lib/ui/DiffView.svelte";
+  import type { Running } from "../activityLook";
   import Collapsible from "./Collapsible.svelte";
   import { headStatusOf } from "./headTones";
 
@@ -14,6 +15,7 @@
     labelOnly: boolean;
     failed?: boolean;
     blockedBy?: string | null;
+    running: Running;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
   }
@@ -26,6 +28,7 @@
     labelOnly,
     failed = false,
     blockedBy = null,
+    running,
     expanded = null,
     onToggle = null,
   }: Props = $props();
@@ -36,7 +39,7 @@
     delete: "NOTEBOOK_CELL_DELETED",
   };
 
-  const applied = $derived(!failed && !blockedBy);
+  const applied = $derived(!running && !failed && !blockedBy);
   const added = $derived(applied ? diffLines.filter((line) => line.kind === "add").length : 0);
   const removed = $derived(applied ? diffLines.filter((line) => line.kind === "del").length : 0);
   const cellText = $derived.by(() => {
@@ -55,6 +58,7 @@
   icon={FilePen}
   labelOnly={labelOnly || (!diffLines.length && !cellText)}
   status={headStatusOf(failed, blockedBy)}
+  {running}
   {expanded}
   {onToggle}
 >

@@ -30,7 +30,7 @@ const NAMED: Record<string, CallKind> = {
   NotebookEdit: "edits",
 };
 
-const UNCOUNTED = new Set(["ToolSearch", "searchTools", "describeTool"]);
+const UNCOUNTED = new Set(["ToolSearch", "searchTools", "describeTool", "Script"]);
 const FOLDED = new Set(["Read", "Grep", "Glob", "LS"]);
 const SHELL_PARTS = /\s*(?:&&|\|\||[;|])\s*/;
 const LISTERS = new Set(["ls", "dir", "Get-ChildItem"]);

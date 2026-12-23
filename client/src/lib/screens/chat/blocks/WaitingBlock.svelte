@@ -6,7 +6,9 @@
   import { WaitingIcon } from "$lib/ui/icons";
   import { toolIcon } from "$lib/ui/toolIcons";
   import { taskLabel, taskStat } from "../backgroundTask";
+  import { runningOf } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
+  import { liveCalls } from "./liveCalls";
 
   interface Props {
     scripts: ChatMessage[];
@@ -18,6 +20,8 @@
   }
 
   const { scripts, tasks, expanded, onToggle, onScript, onSeek }: Props = $props();
+
+  const live = liveCalls();
 
   const scriptLabel = (script: ChatMessage) => script.text || script.toolName || t("TOOLS");
 </script>
@@ -41,7 +45,7 @@
         label={scriptLabel(script)}
         icon={toolIcon(script.toolName, false)}
         tone="quiet"
-        running
+        running={runningOf(script.toolUseId, live().calls, live().backgroundIds)}
         onOpen={() => onScript(script)}
       />
     {/each}

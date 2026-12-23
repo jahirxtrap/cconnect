@@ -801,7 +801,8 @@ class AgentSession:
                 running = await queue.get() is not None
                 while running and not queue.empty():
                     running = queue.get_nowait() is not None
-                await self._publish({"type": "tool_result", "tool_use_id": tool_id, "content": held.tail(OUTPUT_LIMIT)})
+                shown = {"type": "tool_result", "tool_use_id": tool_id, "content": held.tail(OUTPUT_LIMIT)}
+                await self._publish({**shown, "partial": True} if running else shown)
         finally:
             held.detach(queue)
 

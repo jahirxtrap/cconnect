@@ -157,6 +157,7 @@ class UpdateReader:
             "raw_output": None,
             "shown": False,
             "file": False,
+            "changes": [],
             "done": False,
             "terminals": set(),
         })
@@ -217,7 +218,9 @@ class UpdateReader:
         if finished and not record["done"]:
             record["done"] = True
             failed = {"is_error": True} if record["status"] == TOOL_FAILED else {}
-            if not record["file"] and not record["terminals"]:
+            if record["file"]:
+                events.extend({"type": "tool_result", "tool_use_id": change, "content": "", **failed} for change in record["changes"])
+            elif not record["terminals"]:
                 text, media = await self._output(record)
                 if row:
                     view = database_tools.result_view(own, text, args) if own else {}
@@ -238,7 +241,9 @@ class UpdateReader:
         if not path or key in self._diffs:
             return []
         self._diffs.add(key)
-        return [self.file_change(record["id"] if index == 0 else f"{record['id']}-{index}", record["name"] or TOOL_NAMES.get(record["kind"]) or TOOL_NAMES["edit"], path, item.get("oldText") or "", new)]
+        change = record["id"] if index == 0 else f"{record['id']}-{index}"
+        record["changes"].append(change)
+        return [self.file_change(change, record["name"] or TOOL_NAMES.get(record["kind"]) or TOOL_NAMES["edit"], path, item.get("oldText") or "", new)]
 
     def file_change(self, ident: str, name: str, path: str, old: str, new: str) -> dict:
         return {"type": "file_change", "id": ident, "name": name, "path": path, "diff_lines": diffs.classify(diffs.unified(old, new, path))}
@@ -249,7 +254,8 @@ class UpdateReader:
         if key in self._diffs or old == new:
             return []
         self._diffs.add(key)
-        return [self.file_change(f"write-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}", TOOL_NAMES["edit"], path, old, new)]
+        change = f"write-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}"
+        return [self.file_change(change, TOOL_NAMES["edit"], path, old, new), {"type": "tool_result", "tool_use_id": change, "content": ""}]
 
     def _plan(self, entries: list) -> dict:
         items = [

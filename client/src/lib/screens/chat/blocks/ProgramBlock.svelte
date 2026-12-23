@@ -8,6 +8,7 @@
   import { wholeKey } from "../blockExpansion.svelte";
   import { callSummary, currentStep, rowRunning, standsAlone } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
+  import { headStatusOf, type HeadStatus } from "./headTones";
   import { liveCalls } from "./liveCalls";
   import NestedRows from "./NestedRows.svelte";
   import { rowExpansion } from "./rowExpansion";
@@ -19,6 +20,7 @@
     active?: boolean | null;
     nested?: boolean;
     described?: boolean;
+    status?: HeadStatus | null;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
     onSharedLink?: (url: string, filename: string) => void;
@@ -31,6 +33,7 @@
     active = null,
     nested = false,
     described = false,
+    status = null,
     expanded = null,
     onToggle = null,
     onSharedLink,
@@ -76,6 +79,7 @@
   stat={running ? null : slowDuration(message.durationMs)}
   labelOnly={!rows.length}
   tone={step ? "quiet" : "process"}
+  status={status ?? headStatusOf(message.toolFailed)}
   {running}
   expanded={whole}
   onToggle={toggle}
