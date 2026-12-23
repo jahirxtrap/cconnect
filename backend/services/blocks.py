@@ -11,6 +11,10 @@ UNFINISHED = "…"
 MAX_SUGGESTIONS = 3
 HARD_BREAK = "  \n"
 LINK_LABEL = str.maketrans("[]\n", "() ")
+INVISIBLE = re.compile(
+    "[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u2028-\u202e"
+    "\u2060-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e0fff]"
+)
 INSTALL = "install"
 MCP_KIND = "mcp"
 INSTALL_SCHEME = "cconnect://install/"
@@ -42,9 +46,9 @@ def _install_link(item: dict) -> str:
 def _suggestion_link(item: object) -> str | None:
     entry = {"text": item} if isinstance(item, str) else item
     text = entry.get("text") if isinstance(entry, dict) else None
-    if not isinstance(text, str) or not text.strip():
+    text = INVISIBLE.sub("", text).strip() if isinstance(text, str) else ""
+    if not text:
         return None
-    text = text.strip()
     mode = DRAFT if entry.get("mode") == DRAFT else SEND
     label = text.removesuffix(UNFINISHED) + UNFINISHED if mode == DRAFT else text
     return f"[{label.translate(LINK_LABEL)}]({SUGGEST_SCHEME}{mode}?{urlencode({'text': text}, quote_via=quote)})"

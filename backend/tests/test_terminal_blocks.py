@@ -38,6 +38,12 @@ def test_a_draft_that_already_trails_off_gets_no_second_ellipsis():
     assert [label for label, _, _ in links(shown)] == [f"{DRAFTED}…"]
 
 
+def test_what_a_suggestion_cannot_show_is_left_out():
+    hidden = "Fix\u202e it\U000e0041\u200b\x1b"
+    shown = links(blocks.degrade_text(offered({"text": hidden, "mode": "send"}, "\u200b\U000e0041"), terminal=True))
+    assert shown == [("Fix it", "send", "Fix it")]
+
+
 def test_the_suggestions_stand_in_a_paragraph_of_their_own():
     block = json.dumps({"type": "suggestions", "items": ["one", "two"]})
     shown = blocks.degrade_text(f"Done.\n```cconnect\n{block}\n```\nBye.", terminal=True)
