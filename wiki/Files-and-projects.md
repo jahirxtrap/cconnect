@@ -7,8 +7,10 @@ to multi-select — then move, copy, share, delete, save to Downloads, mention
 the files in the chat, or copy a file's PC path. Open a file to preview it in
 place — images with zoom, video, audio, PDF, office documents, ebooks, SVG,
 Markdown, source code and any other text, HTML and database files — and delete it
-right from the preview if it's no longer needed. A gallery, a PDF, a document and
-a presentation tell where you are and how many there are in the bar.
+right from the preview if it's no longer needed. A gallery, a PDF, a document, a
+presentation and a comic tell where you are and how many there are in the bar.
+Renaming a file takes its whole name and asks before its extension changes, and one
+that is damaged, too large or of a kind CConnect does not show says so.
 
 What a file is comes from its name, and from its first bytes when the name leaves
 it open: a `.ts` opens as a video or as TypeScript, and a file without extension as
@@ -19,19 +21,15 @@ UTF-16 or the old Windows encoding.
 file inside previewed without extracting anything. One with a password asks for it
 once, also to extract it, and **Compress** takes a password for ZIP and 7z.
 
-**Images** open whatever wrote them: besides the usual formats, a phone's HEIC,
-TIFF, PSD, JPEG 2000, TGA, DDS and some thirty more, which the server turns into
-one the app draws.
+**Images** open whatever wrote them: besides the usual formats, a phone's HEIC, a
+camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more.
 
 **Office documents** — Word, Excel and PowerPoint, their old `.doc`, `.xls` and
-`.ppt`, and OpenDocument — are drawn page by page, sheet by sheet and slide by
+`.ppt`, OpenDocument and RTF — are drawn page by page, sheet by sheet and slide by
 slide, with nothing sent anywhere. The magnifier searches the whole document, the
 menu, Ctrl and the wheel or a pinch change its size, the text can be selected and
 the links work. One protected with a password asks for it, and so does a PDF; an old
-`.doc`, `.xls` or `.ppt` says it has one and opens in another app. An old `.doc` with
-parts the preview cannot draw says so instead of showing half of it. The apps leave
-this viewer out of the installer: the first document of each kind downloads the part
-it needs through your server, a few megabytes, and the device keeps it.
+`.doc`, `.xls` or `.ppt` says it has one and opens in another app.
 
 **Markdown** draws tables, task lists, footnotes, alerts, folded details, emoji,
 formulas (`$…$`, `$$…$$` and `math` blocks) and Mermaid diagrams, here, in the notes
@@ -81,7 +79,8 @@ dialog to change it.
 
 It works in both directions: drop a file into `~/.cconnect/data/shared/` on the PC — or
 just ask Claude to write one there — and you get a tap-to-download link in the
-chat.
+chat. On the desktop files also drag in, from your computer or from Transfers, onto
+a chat, Shared, a device or an SSH host.
 
 ## Project files
 
@@ -179,8 +178,9 @@ Wireless debugging: a QR code the phone scans, when the phone and the server sha
 a network, or the IP address, port and six-digit code of *Pair device with
 pairing code*, which also works through Tailscale with the phone's tailnet
 address. **Address** connects a device already paired that the server cannot find
-by itself. Devices you have used are remembered under **Saved**, where you can
-rename them, connect them again or forget them.
+by itself. Devices you have used are remembered under **Saved** by their name,
+however they connected, where you can rename them, connect them again or forget them;
+tapping one the server does not see asks for its address, with the last one filled in.
 
 Tapping a connected device shows its screen live: touch and drag, type with the
 keyboard, scroll with the wheel, and the row under the picture gives Back, Home,

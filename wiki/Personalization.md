@@ -36,7 +36,9 @@ Windows a right click on it, or `Alt Space`, opens the window menu, and hovering
 the maximize button shows the snap layouts. On macOS the window keeps the system's
 own title bar, and the transfers show in a floating panel as on the web.
 
-On the desktop, `Ctrl F` finds text anywhere in the window.
+On the desktop, `Ctrl F` finds text anywhere in the window. **Keyboard shortcuts** in
+the Device settings lists every one and changes the keys it takes; the same action
+takes the same ones in every panel.
 
 The app comes in ten languages — English, Spanish, Brazilian Portuguese, French,
 German, Italian, Japanese, Simplified Chinese, Korean and Russian — and follows
@@ -56,7 +58,8 @@ not end, for instance because you close Android's prompt, the button reads
 installs without downloading again. Release notes
 for both CConnect and Claude Code are readable in the app, and **Report a
 problem** in Settings → About opens a GitHub issue with the app, system, server
-and CLI versions already filled in. Settings → Recovery
+and CLI versions already filled in; **Licenses**, beside it, lists the packages the
+app and the server are built with. Settings → Recovery
 exports your settings to copy them into another install, or keeps copies of them
 in your Google Drive (encrypted with a password if you give one, and with this
 device's notes, packs and backgrounds if you want them along); the chats

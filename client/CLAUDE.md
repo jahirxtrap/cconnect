@@ -34,6 +34,7 @@ src-tauri/                  # Rust side + gen/android (committed)
 - Menus, tooltips, dialogs and popovers are **bits-ui**. Menus open with `align="start"` and
   `layout.menuPadding`. On touch a `MenuSub` drills down in place (`ui/menuDrill.svelte.ts`); on
   the desktop it opens through a `Portal`, because the viewport's mask clips anything inside it.
+  A menu many rows share is one `ContextMenu` opened with `show(anchor, item)`.
 - `AppTopBar`'s control strip clips its corners (`SCROLL_ROW_CLASS`): a search field goes in its
   `search` slot.
 - Every string goes through `t()`. `en.json` is the base and the fallback. Plurals are uppercase
@@ -119,6 +120,10 @@ single-instance and swap. A view added to `DEFAULT_PANE_BAR` also lands in custo
 (`withNewDefaults`). `contextRole` gives a tool its environment, terminal folder and project.
 The desktop's right pane sets the compact `--page-inset` (`COMPACT_INSET_CLASS`); a view that
 expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS`).
+
+`TabOpeners` (`data/tabOpeners.ts`) alone decides where a new tab goes and which one shows when a tab
+closes, for chats, agents, terminals and the browser. An action has one shortcut in
+`platform/shortcuts.svelte.ts`, with a `scope` for each place it works in, never one per panel.
 
 ## Databases (`screens/databases/`)
 
@@ -272,14 +277,37 @@ expands with `fixed inset-0` inside it puts the full one back (`FULL_INSET_CLASS
   A loaded image follows its file (`followSharedFile`) and swaps in off screen.
 - Media blocks share `.media-frame` (`ui/mediaFrame.ts`).
 
+## What a file opens as (`data/previewKind.ts`, `screens/shared/`)
+
+- `previewKind.ts` tells a file by its name and `data/fileContents.ts` by its first bytes, only when
+  the name leaves it open. Any text opens as text, read with the encoding it was saved in
+  (`services/fileText.ts`). `UnshownFile` is the one state for a file that does not open.
+- The preview's bar knows a document only through `DocumentTools`: a viewer (`OfficeView`, `BookView`,
+  `PdfView`) attaches a `DocumentHandle` and reports its place, size and contents.
+- `client/engines.ts` carries the heavy libraries (`@silurus/ooxml` and its two add-ons, mermaid, the
+  document fonts) as files of the packaged app, which `engines.rs` serves from `127.0.0.1` because a
+  worker starts from no other address; the web and `tauri dev` load them like any other. Import
+  them with a literal `import("…")`, which is what the build rewrites, and keep the three `@silurus`
+  packages on the same exact version. `VIEWER_CHANGES` rewrites two texts of the viewer, and
+  `checkViewer` stops the build when an update no longer has them.
+- Word is drawn in a worker, PowerPoint and Excel on the page. The sheet's colors reach the canvas
+  opaque, since over a chat background the tokens are not.
+- A book's page reaches its frame only through `sealedPage` (`bookPage.ts`): no scripts, no handlers,
+  and a policy of its own before anything else in the page.
+- The password of a document or a PDF never leaves the device. An archive's goes through
+  `services/lockedArchives.ts`, which keeps the server's key for that file, and `passwordPrompt` is
+  the one dialog that asks.
+
 ## Media player (`ui/MediaPlayer.svelte`)
 
 - Every audio and video plays in `MediaPlayer` (file preview, gallery, chat card, playlist); no native
   `controls`. Icons are lucide; play, pause and the skips take `fill="currentColor"`, and
   `SpeakerIcon` fills only the speaker.
+- `playedSrc` (`services/mediaStream.ts`) plays a file as it is, or converted by the server when the
+  webview cannot, also when only its sound is the problem. The controls show once the file proves it
+  plays (`proven`).
 - The video controls span the whole frame, like the native ones, not just the picture. On touch,
-  `pointerleave` fires on every lift, before the `click`, so leaving only hides them for a mouse;
-  hiding them there sent the tap on a button to the video underneath.
+  `pointerleave` fires on every lift, before the `click`, so leaving only hides them for a mouse.
 - The poster is an `imageSrc` layer until playback starts, so a still already painted in the gallery
   shows in the same frame; there is no `poster` attribute.
 - A chat player hands its position over when it expands (`handOff`, `ui/mediaHandoff.ts`); the
@@ -334,6 +362,10 @@ allowed HTML, cleaned by `markdown/githubHtml.ts`. Relative images load beside t
 item's hidden paragraph is rendered as a `<div>` (`blockTightParagraphs`): bare inline HTML in the
 item's flex column would put every run on its own row.
 
+Formulas, emoji and front matter load their library the first time a text needs it (`LazyLibrary`),
+read through `needed`, so the text is read again when it arrives. What the pieces of one text share,
+such as its footnotes and anchors, lives in its `DocumentContext`.
+
 ## PDF (`screens/shared/PdfView.svelte`)
 
 pdf.js's `PDFViewer` renders every PDF except the wide desktop's full preview, which keeps the
@@ -362,6 +394,10 @@ renderer worker (`GlobalWorkerOptions.rendererSrc`) off, or pages blank during a
   component whose DOM brings its own links, like pdf.js's annotation layer, declares `OWN_LINKS`.
 - Never mount an icon or a tooltip per row: icons go through `ui/CachedIcon` (Markdown's through
   `ui/markdownIcons.ts`) and every tooltip is the window's one (`ui/windowTips.svelte.ts`).
+- `client/licenses.ts` gathers the licenses of what the build ships. An Android library without an
+  entry in `ANDROID_LICENSES` stops the build.
+- A file dragged out of the app on Windows starts beside the event loop's handler (`file_drag.rs`), or
+  no window hears of the drag until it ends.
 - `hasFiles(event)` gates every drag handler, or dragging text raises the file overlay.
 - Every QR the app draws is `ui/QrCode` (`uqr`), and `ui/QrDialog` shows one or several. The
   environment code is written and read in `data/qrPayload.ts`, the same JSON the server command

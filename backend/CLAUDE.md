@@ -42,6 +42,9 @@ loads at the next start.
   that takes child processes down with the server).
 - `core/packs/` — built-in packs and the pack format (`schema.json`, `builtin.json`); the client
   build and Tauri read them too, as they do `core/scripts/page_icon.js`.
+- `core/media/formats.json`, `core/archives/formats.json`, `core/files/contents.json` — **the**
+  tables of formats and of first bytes, built into the app too. A signature has to mean the same in
+  Python's `re` and in JavaScript.
 - `core/prompts/` — the system prompt pieces (`CCONNECT.md`, `BLOCKS.md`, `BROWSER.md`,
   `INSTALL.md`, `MODS.md`, `SUGGESTIONS.md`, `TOOLS.md`). User-owned prompts (`USER.md`, per
   project) live in `data/config/prompts/` and are emptied, never deleted. `{{SHARED_URL}}`
@@ -55,6 +58,8 @@ loads at the next start.
   stores a scan, never while scanning. `project_watch` never recurses (on Linux that is an
   inotify watch per folder): it watches the folders the clients send as open, the ones git tracks
   and each `.git`.
+- `services/chat_turns` — a chat's state (`ChatState`) and the turns it runs, for the chat router and
+  for what writes to a chat without an app (`chat_peers`, `chat_delivery`).
 - `services/accounts` / `cli_login` — an account is only its credentials: the CLI runs on the
   primary config with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the account folder. Sign-in and the
   models, plan and fast mode CConnect offers use `identity_env` (the account folder as the whole
@@ -110,14 +115,22 @@ Everything returns `api_response()`; routers are auto-discovered from `routers/`
 answers with a file uses `FILE_HEADERS` (`Cache-Control: no-cache`), or a rewritten file shows
 its old copy.
 
-The shared and project file routes share their renditions: `attachments.rendering` decides what
-`?size=` and `?fit=` make (image, `still` of a video, `cover` of an audio file) and
-`responses.rendition_response` answers it with an ETag keyed by that variant, so a change in how one
-is made needs a new variant name. `services/file_info.describe` reads a file's own metadata
-(Pillow, PyAV, pypdf); PyAV also opens text and images, so media counts only with an audio stream or
-a video stream with a duration. Transcript slices are cursor-based (`before_index`), and while a live session has
-events to replay the tail is cut at `turn_start` so a turn never arrives twice. Uploads
+The shared and project file routes answer the same `attachments.Asked`: `size` and `fit` make an
+image, the `still` of a video or the `cover` of an audio file, `view` a picture the app can draw, and
+`stream` a playlist whose segments `services/media_stream` converts while the player asks for them,
+in memory. `responses.rendition_response` answers a rendition with an ETag keyed by its variant, so a
+change in how one is made needs a new variant name. What a file is comes from its name, and from its
+first bytes (`services/file_kinds`) only when the name has no known ending or an `ambiguous` one.
+`services/file_info.describe` reads a file's own metadata (Pillow, PyAV, pypdf); PyAV also opens text
+and images, so media counts only with an audio stream or a video stream with a duration. Uploads
 stream to disk, so `PUT` is outside `MAX_BODY_SIZE`.
+
+Transcript slices are cursor-based (`before_index`), and while a live session has events to replay the
+tail is cut at `turn_start` so a turn never arrives twice.
+
+An archive (`services/archives`) that needs a password answers 423, and `archive-unlock` trades the
+password for a key that stands for that file alone, the only thing URLs carry. 7-Zip gets the
+password on its input, never among its arguments.
 
 Each project's `temp` folder (`services/temp`) deletes its items when their time comes; a folder
 inside it is one item, deleted whole.
@@ -137,8 +150,9 @@ other image is decoded and encoded again, and an `https:` icon is fetched by the
 credentials or redirects; the apps never fetch an icon's own URL.
 
 A relative-path plugin of a marketplace added from a local path is read where the CLI loads it, in
-place (`_in_place`), not from its copy in `cache/`. A plugin's MCP servers are read in the CLI's order: its `.mcp.json`, then each `mcpServers` shape
-(a JSON file, an inline map, a `.mcpb`/`.dxt` bundle named by its own manifest, or a list of them).
+place (`_in_place`), not from its copy in `cache/`. A plugin's MCP servers are read in the CLI's
+order: its `.mcp.json`, then each `mcpServers` shape (a JSON file, an inline map, a `.mcpb`/`.dxt`
+bundle named by its own manifest, or a list of them).
 A bundle's config keeps `${__dirname}`, so it stays with the CLI. `listed_plugins` asks
 `claude plugin list --json` which plugins the CLI refuses for their `engines["claude-code"]` range,
 and only when one declares it. A plugin's `latest` is its marketplace catalog's version when it differs
@@ -162,6 +176,8 @@ was held. Update all is one batch: the chats reload once, when it ends and only 
   and every `mod_render` gets a `mod_tree`, null when no CLI is attached.
 - Re-attaching with `channel` + `last_seq` replays only when the outbox covers it
   (`LiveSession.covers`); otherwise `ready` says `stale` and the app reopens from the transcript.
+  The rows a resting chat gains (`tail`) take a number but are not kept, so a socket that missed one
+  is stale; an empty `tail` tells a socket that attaches which number it is at.
   Re-attaching never changes the chat's account (`ready` carries it, only `set_generation`
   changes it). Model, effort, Ultracode and permission mode are the chat's: `ready` carries
   them and every change goes to all its sockets as `generation`.
@@ -227,7 +243,12 @@ the transcript, so a message shows the moment the CLI takes it.
 
 Stop never swallows a message the model has not started answering: the CLI puts it back in its queue
 (`requeue_if_interrupted_within_ms`). `taken` shows a queued message's bubble and `requeued` takes it
-away.
+away. The CLI joins the messages it takes together into one prompt: the echo of one without a
+timestamp says it goes with the next (`control_requests.JOINED`), and a single `taken` carries all
+their ids.
+
+`LiveSession.shown_size` is the one mark of how much of the transcript has been shown. The history a
+chat opens with, the tail while it is idle and a turn the CLI starts on its own all cut there.
 
 With `quick_reply` on, the CLI's answer to a queued message is kept on its queue item. The CLI gives
 none while a mod screens prompts or on a provider account.
@@ -239,6 +260,15 @@ arrives before the replay belongs to a turn the CLI ran first on its own, so the
 A `!` command is a prompt holding only `<bash-input>…</bash-input>` (`shell_commands.pending_command`),
 refused at the socket without the key. It goes through the same queue and runs when its turn starts
 (`LiveSession.run_shell`), never mid-turn.
+
+## Chats that write to each other
+
+`chat_peers.Mailroom` hooks the CLI's `SendMessage` and `ListAgents`: it starts a chat with no process,
+which goes on with the account, model and permission mode of the one that writes, and answers with the
+candidates when several share the name. `chat_delivery` is the way in for `cconnect send`
+(`/peers/messages`). Both find chats through `chat_peers.peers`, which holds a locked project to its
+own. `peer_links` keeps which chats may always write to which and where each message went. An answer
+goes to the address of its sender, never to a name, so `owner_of` finds the chat behind it.
 
 ## Persistent sessions and mods
 
@@ -275,8 +305,8 @@ refused at the socket without the key. It goes through the same queue and runs w
   chat's form by `elicitation`) and the mods' `ui_*`. `serve` wraps a persistent CLI's query and
   `Answering` a one-shot's transport.
 - Stopping the server closes the CLIs and agents first (`live_sessions.close_processes`), then
-  kills whatever still runs below it (`process_tree.terminate_descendants`): a CLI busy with a
-  background task outlived a restart and kept the port. On Linux the supervisor is the subreaper of its tree
+  kills whatever still runs below it (`process_tree.terminate_descendants`), which would keep the
+  port. On Linux the supervisor is the subreaper of its tree
   (`adopt_orphans`), so what escaped with `setsid` or `nohup`, or survived a crash of the server,
   comes back to it and dies when the server ends; `reap_adopted` collects the ones that exit first.
 
@@ -284,7 +314,8 @@ refused at the socket without the key. It goes through the same queue and runs w
 
 Each stdio MCP server of user, local or plugin scope reaches a chat's CLI as
 `{"type": "http", "url": ".../api/mcp/lazy/<token>"}` under its own name, and so does a remote one
-CConnect holds a sign-in for. Project servers, the disabled ones, the other remote ones and any
+CConnect holds a sign-in for. Claude's ACP adapter gets them too, per session, through `_meta`
+(`agent_connections._open_session`). Project servers, the disabled ones, the other remote ones and any
 config with an unresolved `${…}` stay with the CLI. A plugin's
 `${user_config.*}` is filled the way the CLI fills it (`claude_assets.option_values`): its
 `pluginConfigs` options in `settings.json`, its `pluginSecrets` in the secure storage's
@@ -294,8 +325,7 @@ manifest's default, and an empty string for an optional field.
 - `initialize` and every list come from `mcp_catalogs` (keyed by command, arguments and
   environment), so the CLI starts with no server process. A server with no catalog starts as
   before while one is read in the background. The key keeps a plugin's `${user_config.*}` as
-  placeholders: accounts hold their own option values, and storing a catalog drops the other
-  keys of that server name, so per-account keys evicted each other on every chat.
+  placeholders: accounts hold their own option values and a server name keeps a single catalog.
 - The real process starts on the first call (`_Link`) with the environment the CLI would give
   it. Every start rereads the lists and sends `list_changed` when they changed.
 - The first start per backend run goes through the launcher (`uvx`, `npx`); later ones run the
@@ -355,7 +385,7 @@ a visibility setting. `LiveSession.turn_start` is a place in the transcript, not
 - `ask_component` lives in `mcps/components.py`: every value is a string, an
   `id` means the element carries a value, labels travel as keys, `show_if` also drops the value,
   validation is client-side. `mcps/media.py` is the one table of what renders inline.
-- **Adding an element** (no generator): `TYPES` + `LEAF` and its line in `DESCRIPTION`;
+- **Adding an element** (no generator): `TYPES` + `FIELDS` and its line in `DESCRIPTION`;
   `ComponentElement` in `client/.../data/chatModels.ts` and `toElement` in
   `.../services/chatSocket.ts`; the `{#if}` chain in `ComponentElements.svelte`; the `summary` in
   `ComponentBlock.svelte`, which must keep `secret` values out of the chat, and its validation;
@@ -442,7 +472,8 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
   adb the panel uses, through a relay that claims the device for the chat as the device tools do
   (`services/adb_relay`). An APK to install is an absolute path on the machine or a path inside
   Shared or a project.
-
+- A saved device is the phone, not the way it connects: it keeps its row and name over USB and Wi-Fi,
+  and an address that answers with another serial is refused (`connect_saved`).
 - `services/emulator_catalog` creates emulators from Google's repository or from an image file, in
   the SDK's own layout so Android Studio recognizes them, and writes only inside the SDK folder.
 - An Android device's files (`services/device_storage`) are streamed over adb with no copy on the
@@ -464,6 +495,8 @@ PATH, in the SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default folders) or in
 - Claude reaches only what the person allows: `mcps/connections._guarded` refuses a host that
   would reuse the key or the address of one it may not use, and moving a host asks for its
   password again, so a saved one never goes to another machine.
+- `services/ssh_copy` reads both sides whole before it writes, so a clash leaves everything as it was,
+  and keeps to the working folders when the chat may only write in them.
 - `/connections/ports/{port}` carries a port of the server to the device over a WebSocket
   (`client/src-tauri/src/ports.rs`).
 

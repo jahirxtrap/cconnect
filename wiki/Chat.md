@@ -190,7 +190,8 @@ On the classic layout they are links that write the text without sending it.
 Keep several chats open at once, each in its own tab with its own session,
 project and environment — start a long task in one, switch to another, and come
 back to find it where you left it. Desktop and web get a tab bar; on mobile a
-switcher does the same. Open any chat or session in a new tab, reorder them, and
+switcher does the same, and the bar at the top shows the title of the chat you are
+in. Open any chat or session in a new tab, reorder them, and
 on desktop reach for the keyboard (Ctrl+T to open, Ctrl+W to close, Ctrl+Tab to
 cycle, Ctrl+1–8 for a tab by its place and Ctrl+9 for the last), the same keys on
 chat, ACP agent, terminal, browser and mod tabs. A middle click or Ctrl+click on a chat

@@ -140,12 +140,13 @@ with the tailnet mode or a public one.
 ### Files and code
 
 - **Shared files.** A file manager over the server's shared folder: upload with progress, organize,
-  and preview images (HEIC, TIFF and PSD too), video, audio, PDF, Word, Excel, PowerPoint and
-  OpenDocument, ebooks, Markdown, code, HTML and SQLite or DuckDB databases, with audio and video in
-  CConnect's own player, which converts as it plays what a browser cannot decode and which the
-  system's media controls also drive, and each file's details under Information. What Claude writes
-  there arrives as a link in the chat, and each project's `temp` folder deletes what lands in it when
-  its time comes, saying when inside every folder it holds.
+  and preview images (HEIC, PSD and camera raw too), video, audio, PDF, Word, Excel, PowerPoint,
+  OpenDocument and RTF, ebooks, Markdown, code, HTML and SQLite or DuckDB databases, with audio and
+  video in CConnect's own player, which converts as it plays what a browser cannot decode and which
+  the system's media controls also drive, and each file's details under Information. Archives open
+  like folders, also with a password. What Claude writes there arrives as a link in the chat, and
+  each project's `temp` folder deletes what lands in it when its time comes, saying when inside every
+  folder it holds.
 - **Project files.** Browse the chat's project with git colours and each change painted on its
   lines, then commit, pull and push from the same panel.
 - **Databases.** Over fifty engines (SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, DuckDB,
@@ -159,7 +160,7 @@ with the tailnet mode or a public one.
   open with the security key, and Claude gets them as tools in turns sent with it: it queries,
   in the schema it names, changes data, exports, manages connections and drivers, and each query
   shows in the chat with its rows.
-- **Notes.** A Markdown editor with formatting, search and syntax highlighting.
+- **Notes.** A Markdown editor with formatting, search, syntax highlighting, formulas and diagrams.
 
 ### Devices
 

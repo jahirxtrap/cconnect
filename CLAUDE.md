@@ -1,7 +1,8 @@
 # CConnect
 
 Self-hosted workspace for Claude Code and other AI agents. The server runs on a PC, a VPS or a
-phone and the apps reach it over HTTP/WS on the tailnet or publicly through a Tailscale Funnel. Claude Code is built in, alongside models behind an Anthropic-compatible API and ACP agents;
+phone and the apps reach it over HTTP/WS on the tailnet or publicly through a Tailscale Funnel.
+Claude Code is built in, alongside models behind Anthropic's API or OpenAI's and ACP agents;
 around them it manages the Claude install, the shared folder, the project's git, a terminal,
 SSH hosts and VPNs, databases, Android and iPhone devices, a browser, a system monitor, notes and
 `.ccpack` packs, in ten languages; the README lists what each one does.
@@ -14,8 +15,9 @@ SSH hosts and VPNs, databases, Android and iPhone devices, a browser, a system m
   See `client/CLAUDE.md`.
 
 The client also builds from backend files: the pack format and the built-in packs
-(`backend/core/packs/`), the page scripts (`backend/core/scripts/page_*.js`) and the database file
-extensions (`backend/core/databases/engines.json`).
+(`backend/core/packs/`), the page scripts (`backend/core/scripts/page_*.js`), the database file
+extensions (`backend/core/databases/engines.json`) and what every file is: the media and archive
+formats and the first bytes that tell them apart (`backend/core/media`, `archives` and `files`).
 
 ## Architecture
 
@@ -71,7 +73,7 @@ bullets, and the `> [!NOTE]` block with the web link at the end.
 ```bash
 cd backend && python run.py                     # local (no reload on Windows: restart by hand)
 cd backend && python -m pytest                  # tests, on a temporary data folder of their own
-cd client/src-tauri && cargo test --lib         # Rust tests: the media server and the OAuth redirect
+cd client/src-tauri && cargo test --lib         # Rust tests: the local servers and the OAuth redirect
 cd client  && npm run check                     # svelte-check
 cd client  && npm run dev
 ```
