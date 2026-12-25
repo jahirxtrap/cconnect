@@ -621,7 +621,7 @@ def mod_rows_written(project_key: str, session_id: str, offset: int) -> tuple[li
 
 
 def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
-    """The user rows in the complete lines written past `offset`, and the offset those lines end at."""
+    """The user rows in the complete lines past `offset`, each `at` its own, and where those lines end."""
     try:
         file = _session_file(project_key, session_id)
         if offset > file.stat().st_size:
@@ -643,14 +643,14 @@ def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple
                     continue
                 if held is not None and entry.get("type") in _SPOKEN_TYPES:
                     if _opened_turn(held[0], entry) and (row := _user_row(_as_typed(held[0]))) is not None:
-                        out.append(row)
+                        out.append({**row, "at": held[1]})
                     held = None
                 if not wanted:
                     continue
                 if _typed_command(entry) is not None:
                     held = (entry, start, len(out))
                 elif (row := _user_row(entry)) is not None:
-                    out.append(row)
+                    out.append({**row, "at": start})
     except (ValueError, OSError):
         return [], offset
     if held is not None:
@@ -1958,8 +1958,8 @@ def _subagent_file(session_dir: Path, agent_id: str) -> Optional[Path]:
 def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls: list[str]) -> list[dict]:
     from mcps import databases as database_tools
     from services.claude_runtime import (
-        _FILE_EDIT_TOOLS, _build_file_diff, _errored, _format_tool_input,
-        _notebook_cell, _tool_naming, _shown_result, sent_to,
+        _FILE_EDIT_TOOLS, _build_file_diff, _errored,
+        _notebook_cell, _tool_naming, _shown_result, sent_to, shown_input,
     )
     located = [line for line in _located_lines(sub_file) if line[2].get("type") in _SUBAGENT_TYPES]
     lines = [line for line in located if line[2].get("type") in _TRAVELLING_TYPES]
@@ -2029,7 +2029,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                 _working(out, vis)
                 continue
             ev = {
-                "type": "tool_use", **_tool_naming(name), "text": _format_tool_input(inp), "id": bid, "parent": parent_id,
+                "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid, "parent": parent_id,
                 **database_tools.query_view(name, inp), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
             }
             took = sub_ms.get(bid or "") if vis.get("timings") else None
@@ -2277,9 +2277,17 @@ class TurnStart:
     rows: dict[str, int] = field(default_factory=dict)
 
 
-def turn_start(project_key: str, session_id: str) -> Optional[TurnStart]:
+def turn_start(project_key: str, session_id: str, shown: Optional[int] = None) -> Optional[TurnStart]:
+    """Where a turn starts: the end of its transcript, or the first message past what the chat had `shown`."""
     size = session_size(project_key, session_id)
-    return TurnStart(project_key, session_id, size, rewind.get_pending(session_id)) if size else None
+    if shown is not None and shown < size:
+        rows, end = user_messages_since(project_key, session_id, shown)
+        size = rows[0]["at"] if rows else end
+    return turn_at(project_key, session_id, size) if size else None
+
+
+def turn_at(project_key: str, session_id: str, size: int) -> TurnStart:
+    return TurnStart(project_key, session_id, size, rewind.get_pending(session_id))
 
 
 def _rows_before(turn: TurnStart, prefs: dict | None) -> int:
@@ -2328,11 +2336,11 @@ def _folder_stamp(folder: Path) -> tuple[int, int]:
     return newest, count
 
 
-def _normalized_stamp(file: Path, session_id: str, closed: Optional[tuple[int, int]] = None) -> tuple:
+def _normalized_stamp(file: Path, session_id: str, known: Optional[tuple[int, int]] = None) -> tuple:
     """Everything a normalized transcript is built from: the transcript, its subagents, its delegations, a pending rewind and the names it shows."""
-    stat = None if closed else file.stat()
+    stat = None if known else file.stat()
     return (
-        closed or (stat.st_mtime_ns, stat.st_size),
+        known or (stat.st_mtime_ns, stat.st_size),
         _folder_stamp(file.parent / session_id),
         delegate_runs.stamp(session_id),
         rewind.get_pending(session_id),
@@ -2361,8 +2369,9 @@ def get_session_messages(
     session_id: str,
     prefs: dict | None = None,
     trashed: bool = False,
+    stamp: Optional[tuple[int, int]] = None,
 ) -> list[dict]:
-    return session_segment(project_key, session_id, prefs, trashed)[0]
+    return session_segment(project_key, session_id, prefs, trashed, stamp=stamp)[0]
 
 
 def session_segment(
@@ -2371,7 +2380,9 @@ def session_segment(
     prefs: dict | None = None,
     trashed: bool = False,
     until: Optional[str] = None,
+    stamp: Optional[tuple[int, int]] = None,
 ) -> tuple[list[dict], Optional[str]]:
+    """The rows since the last compaction, or before `until`, as far as the transcript went at `stamp`."""
     file = _session_file(project_key, session_id, trashed)
     if not file.is_file():
         return [], None
@@ -2379,21 +2390,22 @@ def session_segment(
     if until and closed is None:
         return [], None
     key = (str(file), until, json.dumps(visibility.resolve(prefs), sort_keys=True))
-    stamp = _normalized_stamp(file, session_id, closed)
+    source = _normalized_stamp(file, session_id, closed or stamp)
     with _normalized_lock:
         known = _normalized.get(key)
-        if known is not None and known[0] == stamp and tool_calls.knows(known[2]):
+        if known is not None and known[0] == source and tool_calls.knows(known[2]):
             _normalized.move_to_end(key)
             return known[1], known[3]
         building = _normalizing.get(key)
-        if building is None or building[0] != stamp:
+        if building is None or building[0] != source:
             building = None
             mine: Future = Future()
-            _normalizing[key] = (stamp, mine)
+            _normalizing[key] = (source, mine)
     if building is not None:
         return building[1].result()
     try:
-        span = closed or (_last_compact_offset(file), None)
+        start, end = 0 if closed else _last_compact_offset(file), source[0][1]
+        span = closed or (start, end if end > start else None)
         items, calls, earlier = _normalize(file, project_key, session_id, prefs, span, rewind.get_pending(session_id))
         _with_replies(items, file)
     except BaseException as error:
@@ -2401,7 +2413,7 @@ def session_segment(
         mine.set_exception(error)
         raise
     with _normalized_lock:
-        _normalized[key] = (stamp, items, calls, earlier)
+        _normalized[key] = (source, items, calls, earlier)
         _normalized.move_to_end(key)
         while len(_normalized) > _NORMALIZED_KEPT:
             _normalized.popitem(last=False)
@@ -2668,7 +2680,7 @@ def _normalize(
             elif btype == "tool_use":
                 import mcps
                 from mcps import databases as database_tools
-                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _format_tool_input, _notebook_cell, _shown_result, _tool_naming, sent_to
+                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _notebook_cell, _shown_result, _tool_naming, sent_to, shown_input
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
@@ -2827,7 +2839,7 @@ def _normalize(
                     _working(messages, vis)
                 else:
                     ev = {
-                        "type": "tool_use", **_tool_naming(name), "text": _format_tool_input(inp), "id": bid,
+                        "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid,
                         **database_tools.query_view(name, inp), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
                     }
                     took = tool_ms.get(bid or "") if vis.get("timings") else None

@@ -4,14 +4,9 @@ import claude_agent_sdk
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UserMessage
 
-from core import cli_manager
-from services import accounts, adb_relay, claude_runtime, cli_info, cli_settings, plugin_secrets, sessions, settings_store
+from services import claude_runtime, cli_settings, sessions
 from services.chat_list import hub
-
-SCOPE = {
-    "id": "test", "preset": True, "project_files": False, "cconnect": False,
-    "guides": False, "tools": True, "search": False, "servers": False,
-}
+from tests.stand_ins import quiet_cli
 
 
 def _edge(kind: str, index: int, parent: str | None = None) -> StreamEvent:
@@ -40,18 +35,6 @@ TURN = [
     AssistantMessage([TextBlock("Second reply")], "model"),
     ResultMessage("success", 1, 1, False, 1, "session"),
 ]
-
-
-async def _none(*args, **kwargs):
-    return None
-
-
-async def _no_info(*args, **kwargs):
-    return {}
-
-
-def _settings(*args, **kwargs):
-    return None
 
 
 def _raw(kind: str, **fields) -> StreamEvent:
@@ -118,21 +101,7 @@ def ask(monkeypatch, tmp_path):
 
     monkeypatch.setattr(sessions, "scripts_written", scripts_written)
     monkeypatch.setattr(claude_agent_sdk, "query", query)
-    monkeypatch.setattr(cli_info, "server_info", _no_info)
-    monkeypatch.setattr(cli_info, "effort_settings", lambda *args: ("high", False))
-    monkeypatch.setattr(accounts, "context_scope", lambda account: SCOPE)
-    monkeypatch.setattr(settings_store, "get", _settings)
-    monkeypatch.setattr(cli_settings, "get", _settings)
-    monkeypatch.setattr(cli_manager, "resolve_cli_path", lambda: "claude")
-    monkeypatch.setattr(plugin_secrets, "reconcile", lambda: None)
-    monkeypatch.setattr(adb_relay, "open_for", _none)
-    monkeypatch.setattr(claude_runtime, "_model_to_run", lambda info, model, account: "model")
-    monkeypatch.setattr(claude_runtime, "system_append", lambda *args: "")
-    monkeypatch.setattr(claude_runtime, "_cli_env", lambda *args: {})
-    monkeypatch.setattr(claude_runtime, "_cli_settings", lambda *args: {})
-    monkeypatch.setattr(claude_runtime, "_window_env", lambda *args: {})
-    monkeypatch.setattr(claude_runtime, "compact_settings", lambda *args: {})
-    monkeypatch.setattr(claude_runtime, "_shared_dir", lambda cwd: tmp_path)
+    quiet_cli(monkeypatch, tmp_path)
 
     async def asked(messages: list) -> list[dict]:
         turn[:] = messages

@@ -1214,11 +1214,19 @@ export class ChatState {
     if (this.canSendNow(id)) this.#socket.sendNow(id);
   }
 
-  #forgetQueued(id: string) {
-    this.queue = this.queue.filter((item) => item.id !== id);
-    this.#sent.delete(id);
-    this.#unacked.delete(id);
-    this.#silent.delete(id);
+  #forgetQueued(...ids: string[]) {
+    if (!ids.length) return;
+    if (this.#optimisticChipId !== null && ids.includes(this.#optimisticChipId)) {
+      this.#optimisticChipId = null;
+      this.#optimisticMessageId = null;
+    }
+    this.queue = this.queue.filter((item) => !ids.includes(item.id));
+    for (const id of ids) {
+      this.#sent.delete(id);
+      this.#unacked.delete(id);
+      this.#silent.delete(id);
+      this.#waitingRows.delete(id);
+    }
   }
 
   #refuseShell(id: string) {
@@ -2877,25 +2885,30 @@ export class ChatState {
       case "hook":
         return [...children, this.#fromEvent("hook", hookFields(event))];
       case "tool_result":
-        return event.toolUseId && (event.content !== null || event.media !== null || event.ms !== null || event.failed)
-          ? children.map((kid) =>
-              kid.toolUseId === event.toolUseId
-                ? {
-                    ...kid,
-                    result: event.content ?? kid.result,
-                    resultMedia: this.#mediaUrls(event.media, this.sessionId ?? "", this.projectKey) ?? kid.resultMedia,
-                    durationMs: event.ms ?? kid.durationMs,
-                    statements: event.statements ?? kid.statements,
-                    toolFailed: event.failed || kid.toolFailed,
-                    toolBlockedBy: event.blockedBy ?? kid.toolBlockedBy,
-                    toolChat: event.chat ?? kid.toolChat,
-                  }
-                : kid,
-            )
-          : children;
+        return this.#answered(children, event);
       default:
         return children;
     }
+  }
+
+  /** The rows with what a result brought to its call, the same ones when it brought nothing. */
+  #answered(rows: ChatMessage[], event: EventOf<"tool_result">): ChatMessage[] {
+    const { toolUseId, content, media, ms, failed, chat } = event;
+    if (!toolUseId || (!failed && [content, media, ms, chat].every((value) => value === null))) return rows;
+    return rows.map((row) =>
+      row.toolUseId === toolUseId
+        ? {
+            ...row,
+            result: content ?? row.result,
+            resultMedia: this.#mediaUrls(media, this.sessionId ?? "", this.projectKey) ?? row.resultMedia,
+            durationMs: ms ?? row.durationMs,
+            statements: event.statements ?? row.statements,
+            toolFailed: failed || row.toolFailed,
+            toolBlockedBy: event.blockedBy ?? row.toolBlockedBy,
+            toolChat: chat ?? row.toolChat,
+          }
+        : row,
+    );
   }
 
   #onAgentChild(parent: string, event: ServerEvent) {
@@ -3040,19 +3053,7 @@ export class ChatState {
       this.#tagShown(ids, uuid, reply, ts);
     }
 
-    if (reconcile) {
-      this.#optimisticChipId = null;
-      this.#optimisticMessageId = null;
-    }
-    if (ids.length) {
-      this.queue = this.queue.filter((item) => !ids.includes(item.id));
-      ids.forEach((id) => {
-        this.#sent.delete(id);
-        this.#unacked.delete(id);
-        this.#silent.delete(id);
-        this.#waitingRows.delete(id);
-      });
-    }
+    this.#forgetQueued(...ids);
   }
 
   #onHistoryChunk(
@@ -3473,25 +3474,7 @@ export class ChatState {
         this.scheduled = event.items;
         break;
       case "tool_result":
-        if (event.toolUseId) {
-          const toolUseId = event.toolUseId;
-          if (event.content !== null || event.media !== null || event.ms !== null || event.failed) {
-            this.messages = this.messages.map((item) =>
-              item.toolUseId === toolUseId
-                ? {
-                    ...item,
-                    result: event.content ?? item.result,
-                    resultMedia: this.#mediaUrls(event.media, this.sessionId ?? "", this.projectKey) ?? item.resultMedia,
-                    statements: event.statements ?? item.statements,
-                    durationMs: event.ms ?? item.durationMs,
-                    toolFailed: event.failed || item.toolFailed,
-                    toolBlockedBy: event.blockedBy ?? item.toolBlockedBy,
-                    toolChat: event.chat ?? item.toolChat,
-                  }
-                : item,
-            );
-          }
-        }
+        this.messages = this.#answered(this.messages, event);
         break;
       case "file_change":
         this.#breakStream();
@@ -3607,7 +3590,8 @@ export class ChatState {
         this.#onQuickReply(event.ids, event.uuid, event.text);
         break;
       case "dequeued":
-        this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply, event.quickReply);
+        if (event.dropped) this.#forgetQueued(...event.ids);
+        else this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply, event.quickReply);
         break;
       case "taken":
         this.#onDequeued(event.ids, event.text, event.ts, null, event.reply, event.quickReply);
@@ -3709,10 +3693,12 @@ export class ChatState {
         if (this.#arrivingMods) this.mods.applyState(this.#arrivingMods);
         this.#arrivingMods = null;
         const arrival = this.#arrival;
+        const { channel } = this.#socket;
         void tick()
           .then(() => this.mods.whenDrawn())
           .then(() => {
-            if (arrival === this.#arrival) this.arriving = false;
+            if (arrival !== this.#arrival || channel !== this.#socket.channel) return;
+            this.arriving = false;
             this.#thaw();
             this.#settling = null;
             this.transcriptLoading = this.#awaitingHistory();

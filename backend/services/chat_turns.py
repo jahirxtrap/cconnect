@@ -141,6 +141,7 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                     capabilities=capabilities,
                     locale=state.locale,
                     on_transport=on_transport,
+                    on_read=session.read_to,
                     adopt=adopted,
                     read_from=shown if adopted else None,
                     seen_notices=seen if adopted else None,
@@ -230,10 +231,10 @@ def media_choice(state: ChatState) -> dict | None:
     return media_chats.choice_of(sessions_service.project_key_for(state.cwd), state.session_id)
 
 
-async def _turn_start(state: ChatState):
+async def _turn_start(state: ChatState, shown: int | None = None):
     if not (state.session_id and state.cwd):
         return None
-    return await asyncio.to_thread(sessions_service.turn_start, sessions_service.project_key_for(state.cwd), state.session_id)
+    return await asyncio.to_thread(sessions_service.turn_start, sessions_service.project_key_for(state.cwd), state.session_id, shown)
 
 
 def committed_index(session, prefs: dict) -> int | None:
@@ -317,11 +318,15 @@ async def warm(session, capabilities=None):
 
 async def _adopt_turn(session, capabilities=None):
     """Show a turn the CLI started on its own, such as a prompt a mod submitted, as it runs."""
-    turn_start = await _turn_start(session.state)
+    while True:
+        shown = session.shown_size
+        turn_start = await _turn_start(session.state, shown)
+        if shown == session.shown_size:
+            break
     if session.start(
         _build_turn_runner(
-            session, "", capabilities=capabilities,
-            on_transport=session.set_transport, adopt=True, shown=session.shown_size, seen=set(session.shown_notices),
+            session, "", capabilities=capabilities, on_transport=session.set_transport, adopt=True,
+            shown=turn_start.size if turn_start else None, seen=set(session.shown_notices),
         ),
     ):
         session.turn_start = turn_start

@@ -755,6 +755,7 @@ class Dequeued(Event):
     reply: Optional[ReplyExcerpt] = None
     quick_reply: Optional[str] = None
     consumed: int = 0
+    dropped: bool = False
 
 
 class Taken(Event):

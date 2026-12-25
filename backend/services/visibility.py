@@ -110,8 +110,7 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         return None
 
     if kind == "tail":
-        items = [item for item in event.get("items") or [] if not notice_hidden(item, prefs)]
-        return {**event, "items": items} if items else None
+        return {**event, "items": [item for item in event.get("items") or [] if not notice_hidden(item, prefs)]}
 
     if kind in ("thinking_time", "thinking_tokens") and prefs["thinking"] == "off":
         return None

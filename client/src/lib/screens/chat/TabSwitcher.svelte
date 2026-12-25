@@ -32,6 +32,7 @@
   const { center, right, activeId, onSelect, onClose, onMove, onNew, leading }: Props = $props();
 
   let open = $state(false);
+  let closingId = $state<string | null>(null);
 
   $effect(() => {
     if (!open) return;
@@ -70,19 +71,27 @@
 
   const pick = (id: string) => (id === activeId ? closeThen : leaveThen)(() => onSelect(id));
 
-  const centerDrag = new ReorderDrag(() => center, (id, to) => onMove(id, to), pick);
-  const rightDrag = new ReorderDrag(() => right, (id, to) => onMove(id, to), pick);
+  const stays = (tab: StripTab) => tab.id !== closingId;
+  const centerTabs = $derived(center.filter(stays));
+  const rightTabs = $derived(right.filter(stays));
+
+  const centerDrag = new ReorderDrag(() => centerTabs, (id, to) => onMove(id, to), pick);
+  const rightDrag = new ReorderDrag(() => rightTabs, (id, to) => onMove(id, to), pick);
 
   const groups = $derived(
     [
-      { label: t("PANEL_CENTER"), items: center, drag: centerDrag },
-      { label: t("PANEL_RIGHT"), items: right, drag: rightDrag },
+      { label: t("PANEL_CENTER"), items: centerTabs, drag: centerDrag },
+      { label: t("PANEL_RIGHT"), items: rightTabs, drag: rightDrag },
     ].filter((group) => group.items.length),
   );
 
   const closeTab = (id: string) => {
-    if (id === activeId) leaveThen(() => onClose(id));
-    else onClose(id);
+    if (id !== activeId) return onClose(id);
+    closingId = id;
+    leaveThen(() => {
+      onClose(id);
+      closingId = null;
+    });
   };
 </script>
 
@@ -90,7 +99,7 @@
   <span class="relative inline-flex">
     <Square />
     <span class="absolute inset-0 flex items-center justify-center text-label-sm leading-none">
-      {center.length + right.length}
+      {Math.max(1, centerTabs.length + rightTabs.length)}
     </span>
   </span>
 </TooltipIconButton>

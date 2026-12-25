@@ -15,6 +15,7 @@ CONTROL_REQUEST = "control_request"
 CONTROL_RESPONSE = "control_response"
 CONTROL_CANCEL = "control_cancel_request"
 LIFECYCLE = "command_lifecycle"
+JOINED = "joined"
 SYSTEM = "system"
 INITIALIZE = "initialize"
 SHELL_TOOLS = "Bash|PowerShell"
@@ -77,10 +78,12 @@ async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -
 
 
 def lifted(frame: dict) -> dict:
-    """The CLI's per-message lifecycle frame as a system message, which the SDK does not drop."""
-    if frame.get("type") != LIFECYCLE:
-        return frame
-    return {**frame, "type": SYSTEM, "subtype": LIFECYCLE}
+    """What the CLI tells of a message, joined to the next when its echo has no time, as a system one."""
+    if frame.get("type") == LIFECYCLE:
+        return {**frame, "type": SYSTEM, "subtype": LIFECYCLE}
+    if frame.get("type") == "user" and frame.get("isReplay") and not frame.get("timestamp"):
+        return {"type": SYSTEM, "subtype": LIFECYCLE, "command_uuid": frame.get("uuid"), "state": JOINED, "session_id": frame.get("session_id")}
+    return frame
 
 
 async def messages(client: Any) -> AsyncIterator[Any]:

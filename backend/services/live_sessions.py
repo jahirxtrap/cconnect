@@ -289,7 +289,21 @@ class LiveSession:
                     await self._send_one(sink, {**running, "channel": self.channel, "replay": True})
             await self._send_one(sink, self._mods_snapshot())
             await self._send_one(sink, self._activity_event(self.activity, self.resident_alive, self.awaiting))
+            if self.agent is None:
+                await self._send_one(sink, self._tail_event([]))
+        if not self.running and not self._tailing and (since_committed or self.shown_size is None):
+            self.read_to(self._transcript_size())
         self._watch_transcript()
+
+    def read_to(self, size):
+        """Take the transcript up to `size` as shown to whoever has the chat open."""
+        self.shown_size = size
+
+    def _transcript_size(self):
+        from services import sessions as sessions_service
+
+        sid, cwd = self.state.session_id, self.state.cwd
+        return sessions_service.session_size(sessions_service.project_key_for(cwd), sid) if sid and cwd else None
 
     def covers(self, last_seq):
         return last_seq >= self._dropped_seq
@@ -311,8 +325,9 @@ class LiveSession:
         if len(self._outbox) <= self._outbox_room:
             return
         while len(self._outbox) > OUTBOX_MAX and self._outbox[0]["seq"] <= self._committed_seq:
-            self._dropped_seq = self._outbox.popleft()["seq"]
-            self._joined.pop(self._dropped_seq, None)
+            dropped = self._outbox.popleft()["seq"]
+            self._dropped_seq = max(self._dropped_seq, dropped)
+            self._joined.pop(dropped, None)
         if len(self._outbox) > OUTBOX_MAX:
             self._outbox = self._joined_outbox()
         self._outbox_room = max(OUTBOX_MAX, 2 * len(self._outbox))
@@ -343,8 +358,12 @@ class LiveSession:
             self._wake_tail()
             self._schedule_cooldown()
 
+    @property
+    def _tailing(self):
+        return self._tail is not None and not self._tail.done()
+
     def _watch_transcript(self):
-        if not self.resident_alive or (self._tail is not None and not self._tail.done()):
+        if not self.resident_alive or self._tailing:
             return
         self._rebase_tail()
         self._tail = asyncio.create_task(self._tail_loop())
@@ -352,7 +371,6 @@ class LiveSession:
     def _rebase_tail(self):
         self._tail_counts = {}
         self._tail_stamp = None
-        self.shown_size = None
         self.shown_notices = set()
         self._wake_tail()
 
@@ -387,28 +405,49 @@ class LiveSession:
                 stamp = sessions_service.transcript_stamp(project_key, sid)
                 if stamp is None or stamp == self._tail_stamp:
                     continue
-                self._tail_stamp = stamp
+                seen, self._tail_stamp = self._tail_stamp, stamp
+                earlier = sessions_service.turn_at(project_key, sid, seen[1]) if seen else None
                 groups = self._tail_groups()
-                self._tail_counts = {key: count for key, count in self._tail_counts.items() if key in groups}
-                for key, (prefs, sinks) in groups.items():
-                    items = await asyncio.to_thread(sessions_service.get_session_messages, project_key, sid, prefs)
-                    if self.running:
-                        break
-                    known, self._tail_counts[key] = self._tail_counts.get(key), len(items)
-                    if known is None or len(items) <= known:
-                        continue
-                    self.shown_size = stamp[1]
-                    fresh = [dict(item, index=index) for index, item in enumerate(items[known:], start=known)]
-                    self.shown_notices.update(
-                        item["text"] for item in fresh if item.get("type") == "notification" and item.get("text")
-                    )
-                    for sink in sinks:
-                        await self._send_one(sink, {"type": "tail", "items": fresh, "channel": self.channel})
+                known, read = dict(self._tail_counts), {}
+                for key, (prefs, _sinks) in groups.items():
+                    read[key] = await asyncio.to_thread(sessions_service.get_session_messages, project_key, sid, prefs, stamp=stamp)
+                    if earlier and key not in known:
+                        known[key] = await asyncio.to_thread(sessions_service.committed_index, read[key], prefs, earlier)
+                if self.running:
+                    continue
+                self._tail_counts = {key: len(items) for key, items in read.items()}
+                if not earlier:
+                    continue
+                self.read_to(stamp[1])
+                told = [
+                    (groups[key][1], [dict(item, index=index) for index, item in enumerate(items) if index >= known[key]])
+                    for key, items in read.items()
+                ]
+                self.shown_notices.update(
+                    item["text"] for _sinks, fresh in told for item in fresh if item.get("type") == "notification" and item.get("text")
+                )
+                if any(fresh for _sinks, fresh in told):
+                    await self._tell(told)
         except asyncio.CancelledError:
             return
         finally:
             unfollow()
             self._tail_wake = None
+
+    async def _tell(self, told):
+        async with self._lock:
+            self._number_tail()
+            for sinks, fresh in told:
+                for sink in sinks:
+                    await self._send_one(sink, self._tail_event(fresh))
+
+    def _number_tail(self):
+        """Give rows only the transcript keeps their number, so who misses them reads the chat again."""
+        self._seq += 1
+        self._dropped_seq = self._seq
+
+    def _tail_event(self, items):
+        return {"type": "tail", "items": items, "seq": self._seq, "channel": self.channel}
 
     async def resident(self, keep=False):
         """The standing client this chat writes to, created on demand while the mode is on, or the running one with ``keep``."""
@@ -747,7 +786,8 @@ class LiveSession:
         if not event.get("uuid"):
             return {**event, "channel": self.channel}
         self._tail_counts = {key: count + (not notice_hidden(event, json.loads(key))) for key, count in self._tail_counts.items()}
-        return {"type": "tail", "items": [event], "channel": self.channel}
+        self._number_tail()
+        return self._tail_event([event])
 
     async def _mod_client(self):
         resident = self._resident
@@ -1182,7 +1222,7 @@ class LiveSession:
         self._queued.remove(item)
         self._cancelled.add(mid)
         self._seen_ids.add(mid)
-        await self._emit({"type": "dequeued", "ids": [mid], "text": "", "consumed": 0})
+        await self._emit({"type": "dequeued", "ids": [mid], "text": "", "consumed": 0, "dropped": True})
         if self._result_seen and not self._queued and self._unconsumed <= 0:
             self._inbox.put_nowait(_CLOSE)
         return True

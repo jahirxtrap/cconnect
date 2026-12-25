@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { APP_VERSION, SUPPORTED_SERVER } from "./build";
 import type { ConnectionState } from "./chatModels";
 import { chatListFor } from "./chatList.svelte";
@@ -107,14 +108,14 @@ class ServerStatus {
       const list = chatListFor(backend.active);
       this.#listed = false;
       if (!list) return;
-      let opened = false;
+      let opened = untrack(() => list.connected);
       let lost = false;
       $effect(() => {
         this.#listed = list.connected;
         if (list.connected) {
+          if (!opened || lost) void this.refresh();
           opened = true;
           lost = false;
-          void this.refresh();
           return;
         }
         void list.drops;

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from core import db
-from services import chat_peers, peer_links, persistent_sessions
+from services import chat_peers, claude_runtime, peer_links, persistent_sessions
 from services.chat_list import LOCKED, hub
 from services.chat_peers import Mailroom, Peer
 
@@ -34,7 +34,7 @@ def rooms(monkeypatch):
         running[session_id] = {"name": next(item["title"] for item in chats if item["session_id"] == session_id), "sessionId": session_id}
 
     monkeypatch.setattr(hub, "sessions", lambda locked=None: [item for item in chats if locked in (None, item["project_key"])])
-    monkeypatch.setattr(chat_peers, "_running", lambda: dict(running))
+    monkeypatch.setattr(peer_links, "running", lambda: dict(running))
     monkeypatch.setattr(chat_peers, "wake", wake)
     monkeypatch.setattr(chat_peers.sessions_service, "last_entry", lambda *_: None)
     monkeypatch.setattr(persistent_sessions, "enabled", lambda: True)
@@ -73,11 +73,37 @@ def test_two_chats_with_one_name_are_told_apart_and_reached_by_id(rooms):
     assert "reference" in _send(PLAYER)["permissionDecisionReason"]
 
 
+def test_an_answer_to_an_address_shows_and_opens_the_chat_behind_it(rooms, monkeypatch):
+    monkeypatch.setattr(hub, "label_of", lambda session_id: next(item["title"] for item in rooms.chats if item["session_id"] == session_id))
+    rooms.running[FRUIT] = {"name": "Pear", "sessionId": FRUIT, "messagingSocketPath": "/run/pear.sock"}
+    given = {"to": "uds:/run/pear.sock", "message": "hello"}
+    assert claude_runtime.shown_input("SendMessage", "call-answer", given) == "to: Pear\nmessage: hello"
+    assert _send(given["to"], call="call-answer") == {}
+    assert not rooms.woken
+    rooms.running.clear()
+    assert claude_runtime.sent_to("SendMessage", "call-answer") == {"chat": FRUIT}
+    assert claude_runtime.shown_input("SendMessage", "call-answer", given) == "to: Pear\nmessage: hello"
+    assert claude_runtime.shown_input("SendMessage", "another", given) == "to: uds:/run/pear.sock\nmessage: hello"
+
+
 def test_a_locked_project_reaches_only_its_own_chats(rooms):
     assert LOCKED in _send("Far", locked="home")["permissionDecisionReason"]
     assert not rooms.woken
     assert "updatedInput" not in _send("Far")
     assert rooms.woken == [OTHER]
+    rooms.running[OTHER]["messagingSocketPath"] = "/run/far.sock"
+    rooms.running[FRUIT] = {"name": "Pear", "sessionId": FRUIT, "messagingSocketPath": "/run/pear.sock"}
+    for near in ("uds:/run/pear.sock", "/run/pear.sock", "Pear [3fa9c1]", "a1b2c3-agent"):
+        assert _send(near, locked="home") == {}
+    for far in ("uds:/run/far.sock", "UDS:/run/far.sock", "/run/far.sock", "\\\\.\\pipe\\far", "uds:/run/gone.sock", "bridge:far", "Far [3fa9c1]"):
+        assert _send(far) == {}
+        assert LOCKED in _send(far, locked="home")["permissionDecisionReason"]
+
+
+def test_a_title_that_looks_like_an_address_is_still_a_name(rooms):
+    rooms.chats[1] = _listed(FRUIT, "fix: pears")
+    assert "updatedInput" not in _send("fix: pears", locked="home")
+    assert rooms.woken == [FRUIT]
 
 
 def test_the_chats_own_agents_and_unknown_names_are_left_to_claude_code(rooms):

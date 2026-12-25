@@ -1,9 +1,44 @@
-"""Which chats may always write to which, and where each message between chats went."""
+"""Which chats may always write to which, where each message went and whose address one is."""
 
+import re
+from typing import Any
+
+import orjson
+import psutil
 from sqlalchemy import or_
 
+from core import paths
 from core.db import Session
 from core.models import PeerGrant, PeerMessage
+
+_CHANNEL_RE = re.compile(r"uds:", re.IGNORECASE)
+_ADDRESS_RE = re.compile(r"[a-z][a-z0-9+.-]*:|[/\\]", re.IGNORECASE)
+
+
+def running() -> dict[str, dict]:
+    """The card each Claude session running on this machine keeps, by its transcript id."""
+    cards: dict[str, dict] = {}
+    for file in (paths.CLAUDE_HOME / "sessions").glob("*.json"):
+        try:
+            card = orjson.loads(file.read_bytes())
+        except (OSError, ValueError):
+            continue
+        if card.get("sessionId") and psutil.pid_exists(int(card.get("pid") or 0)):
+            cards[card["sessionId"]] = card
+    return cards
+
+
+def is_address(to: Any) -> bool:
+    """Whether a message goes to an address, as Claude Code gives its sender's, not to a name."""
+    return isinstance(to, str) and _ADDRESS_RE.match(to) is not None
+
+
+def owner_of(address: str, cards: dict[str, dict] | None = None) -> str | None:
+    """The chat behind an address, while it runs."""
+    scheme = _CHANNEL_RE.match(address)
+    channel = address[scheme.end():] if scheme else address
+    known = running() if cards is None else cards
+    return next((session_id for session_id, card in known.items() if card.get("messagingSocketPath") == channel), None)
 
 
 def allowed(sender: str, receiver: str) -> bool:

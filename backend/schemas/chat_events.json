@@ -2700,6 +2700,10 @@
         "consumed": {
           "default": 0,
           "type": "integer"
+        },
+        "dropped": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [

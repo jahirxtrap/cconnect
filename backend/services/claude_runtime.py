@@ -45,7 +45,8 @@ _TURN_CLOCK_SKEW_MS = 5000
 _USAGE_TIMEOUT = 15.0
 _QUEUED = "queued"
 _STARTED = "started"
-_SETTLED = frozenset({"completed", "cancelled"})
+_CANCELLED = "cancelled"
+_SETTLED = frozenset({"completed", _CANCELLED})
 _QUICK_REPLY = "quick_reply"
 _SCREENED = "prompts_screened_v1"
 _REQUEUE_WINDOW_MS = 10000
@@ -300,6 +301,17 @@ def sent_to(name: str, tool_use_id: Any) -> dict:
     """The chat a message went to, for its row to open it."""
     receiver = peer_links.receiver_of(tool_use_id) if name in _OUTBOUND_TOOLS and isinstance(tool_use_id, str) else None
     return {"chat": receiver} if receiver else {}
+
+
+def shown_input(name: str, tool_use_id: Any, inp: Any) -> str:
+    """What a call was given; a message that answers an address shows the name of its chat."""
+    if name in _OUTBOUND_TOOLS and isinstance(inp, dict) and peer_links.is_address(inp.get("to")):
+        from services.chat_list import hub
+
+        receiver = sent_to(name, tool_use_id).get("chat") or peer_links.owner_of(inp["to"])
+        if receiver:
+            inp = {**inp, "to": " ".join(hub.label_of(receiver).split())}
+    return _format_tool_input(inp)
 
 
 def _result_view(tool_use_id: Any, content: str) -> dict:
@@ -632,7 +644,7 @@ def _blocks_to_events(
                     "type": "tool_use",
                     "id": getattr(block, "id", None),
                     **_tool_naming(name),
-                    "input": _format_tool_input(raw_input),
+                    "input": shown_input(name, getattr(block, "id", None), raw_input),
                     **database_tools.query_view(name, raw_input),
                 })
         elif kind == "ToolResultBlock":
@@ -1031,7 +1043,7 @@ def _build_can_use_tool(
         if tool_name == "ExitPlanMode" and isinstance(tool_input, dict):
             tool_display = (tool_input.get("plan") or "").strip()
         else:
-            tool_display = _format_tool_input(tool_input)
+            tool_display = shown_input(tool_name, None, tool_input)
         persist = [
             suggestion for suggestion in (getattr(ctx, "suggestions", []) or [])
             if getattr(suggestion, "destination", None) == "localSettings"
@@ -1456,6 +1468,7 @@ async def run_prompt(
     locale: Optional[str] = None,
     session_info: Optional[Callable[[], dict]] = None,
     on_transport: Optional[Callable[[Any], None]] = None,
+    on_read: Optional[Callable[[int], None]] = None,
     resident: Optional[Any] = None,
     tasks_alive: bool = False,
     adopt: bool = False,
@@ -1647,7 +1660,7 @@ async def run_prompt(
         from services import sessions as _seed
         read_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
     elif adopt and resume and read_from is not None:
-        read_offsets[resume] = read_from
+        read_offsets[resume], turn_started_ms = read_from, 0
     row_offsets = dict(read_offsets)
     if resume and cwd and resume not in row_offsets:
         from services import sessions as _seed
@@ -1671,24 +1684,30 @@ async def run_prompt(
     def _lifecycle(command_uuid: Any, state: Any) -> list[dict]:
         """Follows a message the CLI reports taken into a turn, answered or dropped."""
         chip = next((c for c in chips if _uuid_of(c) == command_uuid), None)
+        if state == control_requests.JOINED:
+            if chip is not None:
+                chip["joined"] = True
+            return []
         if state == _STARTED and chip is not None:
             chip["started"] = True
             chip["item"]["taken"] = True
             waiting["taken"] = command_uuid
             events = _flush_users(current_sid)
-            if chip in chips and chip["drained"] and chip.get("id"):
+            if chip in chips and chip["drained"] and chip.get("id") and not chip.get("joined"):
                 from services import sessions as _q
-                text = chip["item"].get("text") or ""
+                taken = [c for c in chips[:chips.index(chip) + 1] if c is chip or (c.get("joined") and c.get("started") and c["drained"])]
+                text = "\n".join(said for c in taken if (said := c["item"].get("text")))
                 reply = _q.reply_excerpt(cwd, current_sid, text) if cwd and current_sid else None
-                events.insert(0, {"type": "taken", "ids": [chip["id"]], "text": text, "reply": reply, _QUICK_REPLY: _answered([chip])})
+                events.insert(0, {"type": "taken", "ids": [c["id"] for c in taken if c["id"]], "text": text, "reply": reply, _QUICK_REPLY: _answered(taken)})
             return events
         if state == _QUEUED and chip is not None and chip.get("started"):
-            chip["started"] = False
+            chip["started"] = chip["joined"] = False
             chip["item"]["taken"] = False
             return [{"type": "requeued", "ids": [chip["id"]]}] if chip.get("id") else []
         if state not in _SETTLED or (chip is None and command_uuid not in answering):
             return []
         events = _flush_users(current_sid)
+        dropped = state == _CANCELLED and chip in chips and not chip.get("started")
         if chip in chips:
             chips.remove(chip)
         chip = answering.pop(command_uuid, chip)
@@ -1697,6 +1716,7 @@ async def run_prompt(
             "ids": [chip["id"]] if chip.get("id") else [],
             "text": "",
             "consumed": int(chip["drained"]),
+            "dropped": dropped,
         })
         return events
 
@@ -1798,6 +1818,8 @@ async def run_prompt(
             users, read_offsets[sid] = _q.user_messages_since(_q.project_key_for(cwd), sid, read_offsets.get(sid, 0))
         except Exception:
             return []
+        if on_read is not None:
+            on_read(read_offsets[sid])
         events: list[dict] = []
         users = [*early_rows, *users]
         early_rows.clear()

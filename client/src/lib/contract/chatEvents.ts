@@ -1231,6 +1231,7 @@ export interface Dequeued {
   reply?: ReplyExcerpt | null;
   quick_reply?: string | null;
   consumed?: number;
+  dropped?: boolean;
 }
 export interface ReplyExcerpt {
   role: string;

@@ -7,11 +7,8 @@ from collections import Counter, deque
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
-import orjson
-import psutil
 from loguru import logger
 
-from core import paths
 from services import chat_turns, peer_links, persistent_sessions
 from services import sessions as sessions_service
 from services.chat_list import LOCKED, hub
@@ -43,22 +40,9 @@ class Peer:
     used_at: float = 0.0
 
 
-def _running() -> dict[str, dict]:
-    """The card each Claude session running on this machine keeps, by its transcript id."""
-    cards: dict[str, dict] = {}
-    for file in (paths.CLAUDE_HOME / "sessions").glob("*.json"):
-        try:
-            card = orjson.loads(file.read_bytes())
-        except (OSError, ValueError):
-            continue
-        if card.get("sessionId") and psutil.pid_exists(int(card.get("pid") or 0)):
-            cards[card["sessionId"]] = card
-    return cards
-
-
 def peers(cards: Optional[dict[str, dict]] = None, project: Optional[str] = None) -> list[Peer]:
     """Every chat a message can reach, the last used first; only the project's when one is locked."""
-    cards = _running() if cards is None else cards
+    cards = peer_links.running() if cards is None else cards
     found = [
         Peer(
             session_id=item["session_id"],
@@ -226,21 +210,35 @@ class Mailroom:
             self._agents.add(name)
         return {}
 
+    async def _delivered(self, receiver: str, text: str, tool_use_id: Any) -> None:
+        own, _ = self._own()
+        _remember(own, receiver, text)
+        if own and tool_use_id:
+            await asyncio.to_thread(peer_links.record, tool_use_id, own, receiver)
+
     async def send(self, input_data: Any, tool_use_id: Any, context: Any) -> dict:
         given = input_data.get("tool_input") or {}
         to, text = str(given.get("to") or "").strip(), str(given.get("message") or "")
         own, locked = self._own()
         if not to or to == _MAIN or to in self._agents:
             return {}
+        cards = await asyncio.to_thread(peer_links.running)
+        reach = [peer for peer in peers(cards, locked) if peer.session_id != own]
+        outside = _refused(f"That chat is of another project. {LOCKED}")
         if _REF_RE.search(to):
+            if locked and not matching(_REF_RE.sub("", to), reach):
+                return outside
             _remember(own, None, text)
             return {}
-        cards = await asyncio.to_thread(_running)
-        found = matching(to, [peer for peer in peers(cards, locked) if peer.session_id != own])
+        found = matching(to, reach)
         if len(found) > 1:
             return _refused(await asyncio.to_thread(_choices, to, found))
         if not found:
-            return _refused(f"That chat is of another project. {LOCKED}") if locked and matching(to, peers(cards)) else {}
+            answered = peer_links.owner_of(to, cards)
+            if answered in {peer.session_id for peer in reach}:
+                await self._delivered(answered, text, tool_use_id)
+                return {}
+            return outside if locked and (peer_links.is_address(to) or matching(to, peers(cards))) else {}
         peer, name = found[0], found[0].name
         if not (peer.running or text):
             return {}
@@ -248,7 +246,7 @@ class Mailroom:
             reason = await wake(peer.session_id, registry.get_by_session(own))
             if reason:
                 return _refused(f'"{peer.name}" has no process running and it could not be started: {reason}.')
-            cards = await asyncio.to_thread(_running)
+            cards = await asyncio.to_thread(peer_links.running)
             name = (cards.get(peer.session_id) or {}).get("name") or peer.name
         if Counter(card.get("name") for card in cards.values())[name] > 1:
             started = _moment((cards.get(peer.session_id, {}).get("startedAt") or 0) / 1000)
@@ -256,9 +254,7 @@ class Mailroom:
                 f'It is running, with the same name as another chat. {LIST} shows both with a reference: write to "{name} [reference]",'
                 f" the one started at {started}."
             )
-        _remember(own, peer.session_id, text)
-        if own and tool_use_id:
-            await asyncio.to_thread(peer_links.record, tool_use_id, own, peer.session_id)
+        await self._delivered(peer.session_id, text, tool_use_id)
         return {} if name == to else {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {**given, "to": name}}}
 
     async def listed(self, input_data: Any, tool_use_id: Any, context: Any) -> dict:

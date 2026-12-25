@@ -217,7 +217,7 @@ async def chat_ws(ws: WebSocket):
                 existing = registry.get(msg.channel) if msg.channel else None
                 if existing is not None and (existing.state.agent != msg.agent or (msg.resume and existing.state.session_id != msg.resume)):
                     existing = None
-                stale = bool(msg.channel and msg.last_seq) and (existing is None or not existing.covers(msg.last_seq))
+                stale = bool(msg.channel and msg.last_seq) if existing is None else not existing.covers(msg.last_seq)
                 by_session = None
                 if existing is None and msg.resume:
                     by_session = registry.get_by_session(msg.resume, msg.agent)

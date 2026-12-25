@@ -173,6 +173,16 @@ async def test_a_chat_opened_mid_call_knows_what_runs(session):
         assert received[0]["type"] == "calls"
 
 
+async def test_a_message_removed_from_the_queue_is_told_apart_from_a_sent_one(session):
+    received: list[dict] = []
+    await session.attach(_sink(received))
+    await session.enqueue("message", "look at this", ["shared/photo.png"])
+    assert await session.cancel_queued("message")
+    [gone] = [event for event in received if event["type"] == "dequeued"]
+    assert (gone["ids"], gone["text"], gone["dropped"]) == (["message"], "", True)
+    assert session.queued_items() == []
+
+
 async def test_simple_mode_names_a_held_call_when_its_turn_comes(session):
     received: list[dict] = []
     await session.attach(visibility.sink_for(_sink(received), {"prefs": SIMPLE}), prefs={"prefs": SIMPLE})

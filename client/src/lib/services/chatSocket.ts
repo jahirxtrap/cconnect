@@ -245,6 +245,7 @@ export type ServerEvent =
       uuid: string | null;
       reply: ReplyExcerpt | null;
       quickReply: string | null;
+      dropped: boolean;
     }
   | { type: "taken"; ids: string[]; text: string; ts: number | null; reply: ReplyExcerpt | null; quickReply: string | null }
   | { type: "requeued"; ids: string[] }
@@ -861,7 +862,7 @@ export class ChatSocket {
     }
 
     const channel = event.channel ?? null;
-    if (channel !== null && this.#channel === null) return;
+    if (this.#channel === null && (channel !== null || event.type === "attached")) return;
     const side = channel !== null && channel !== this.#channel;
     if (side && channel !== this.#sideChannel) {
       this.#sideChannel = channel;
@@ -1138,6 +1139,7 @@ export class ChatSocket {
           uuid: event.uuid ?? null,
           reply: excerptFrom(event.reply),
           quickReply: event.quick_reply ?? null,
+          dropped: event.dropped === true,
         };
       case "taken":
         return {
