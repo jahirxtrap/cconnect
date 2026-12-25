@@ -5,12 +5,32 @@ the app: upload files (with per-file progress you can cancel), create folders,
 rename, sort by name/date/type/size, and long-press (or right-click on desktop)
 to multi-select — then move, copy, share, delete, save to Downloads, mention
 the files in the chat, or copy a file's PC path. Open a file to preview it in
-place — images with zoom, video, audio, PDF, SVG, Markdown, source code, HTML and
-database files — and delete it right from the preview if it's no longer needed.
+place — images with zoom, video, audio, PDF, office documents, ebooks, SVG,
+Markdown, source code, HTML and database files — and delete it right from the
+preview if it's no longer needed.
+
+**Images** open whatever wrote them: besides the usual formats, a phone's HEIC,
+TIFF, PSD, JPEG 2000, TGA, DDS and some thirty more, which the server turns into
+one the app draws.
+
+**Office documents** — Word, Excel and PowerPoint, their old `.doc`, `.xls` and
+`.ppt`, and OpenDocument — are drawn page by page, sheet by sheet and slide by
+slide, with nothing sent anywhere. The magnifier searches the whole document, the
+menu, Ctrl and the wheel or a pinch change its size, the text can be selected and
+the links work. One protected with a password asks for it. An old `.doc` with parts
+the preview cannot draw says so instead of showing half of it.
+
+**Ebooks** — EPUB, Kindle's MOBI and AZW3, FB2 and comics in CBZ — open in a
+reader of their own: turn pages with the arrows, the wheel or a swipe, go to a
+chapter from the contents, search the book and pick the size of the text. Each one
+opens where you left it. A book never runs scripts nor reaches the network.
 
 Video and audio play in CConnect's own player, the same in the preview, the
 gallery and the chat: seek, volume, playback speed and full screen, and a video
-zooms like an image with the mouse wheel or a pinch. An audio file shows its
+zooms like an image with the mouse wheel or a pinch. What the app cannot decode —
+AVI, WMV, MPEG, FLV, WMA, AIFF and others, or an MKV with AC3 or DTS sound — the
+server converts while it plays, only the stretch you are watching, so it starts at
+once and jumps to any point without converting the whole file. An audio file shows its
 cover, title and artist. A playlist plays its tracks one after another, and
 expanding it opens them as a gallery. What plays also shows in the system's
 media controls — a notification on Android, the media flyout on Windows, the
@@ -30,7 +50,8 @@ the viewer's menu.
 Each project keeps its own folder inside it: what you upload from a chat and what
 Claude writes for you land there, so with a project pinned you see that project's
 files and nothing else. The three-dot menu filters what to show — images, video,
-audio, PDF, Markdown, code, archives, packs.
+audio, PDF, documents, spreadsheets, presentations, books, Markdown, code,
+databases, archives, packs.
 
 Its `temp` folder deletes what lands in it on its own, for mockups, captures and
 whatever is only worth keeping a while; Claude keeps those there too. Each item

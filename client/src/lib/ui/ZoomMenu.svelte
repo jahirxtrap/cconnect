@@ -9,11 +9,12 @@
 
   interface Props {
     zoom: number;
+    home?: number;
     onZoom: (step: number) => void;
     onReset: () => void;
   }
 
-  const { zoom, onZoom, onReset }: Props = $props();
+  const { zoom, home = 1, onZoom, onReset }: Props = $props();
 </script>
 
 <MenuSub icon={ZoomIn} text={t("BROWSER_ZOOM")} value={formatPercent(zoom)}>
@@ -35,7 +36,7 @@
     icon={RotateCcw}
     text={t("RESET")}
     shortcut="zoom.reset"
-    enabled={zoom !== 1}
+    enabled={zoom !== home}
     onclick={onReset}
   />
 </MenuSub>

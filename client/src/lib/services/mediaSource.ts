@@ -3,7 +3,7 @@ import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
 import { backend, baseUrlOf, servedBy, tokenOf, withToken, type Profile } from "./backend.svelte";
-import { coversIn, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
+import { coversIn, drawableImage, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
 import { fileHeaders } from "./projectFilesApi";
 import { servedProfileOf } from "./sharedApi";
 import { awaitSharedFile, followSharedFile } from "./sharedArrival.svelte";
@@ -154,6 +154,13 @@ export const serveFile = async (url: string, fresh = true): Promise<ServedFile> 
 };
 
 const serveRecalled = (url: string, _options: SourceOptions, fresh: boolean) => serveFile(url, fresh);
+
+export const drawableUrl = (url: string) => (servedBy(url, backend.profileOf(url)) ? drawableImage(url) : url);
+
+const serveDrawable = async (url: string, _options: SourceOptions, fresh: boolean): Promise<ServedFile> => ({
+  ...(await serveFile(drawableUrl(url), fresh)),
+  url,
+});
 
 const freshnessOf = (served: ServedFile) => served.freshness;
 
@@ -371,7 +378,7 @@ export function imageSrc(node: HTMLImageElement, options: SourceOptions) {
   let effective = reuse(options);
   const action = sourceAction(
     effective,
-    serveRecalled,
+    serveDrawable,
     (served) => {
       const done = loaded(node);
       node.src = served.src;

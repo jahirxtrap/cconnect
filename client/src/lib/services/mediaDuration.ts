@@ -1,4 +1,6 @@
+import { loadFileInfo } from "./fileInfo";
 import { fetchFile } from "./mediaSource";
+import { converted } from "./mediaStream";
 
 const PARTIAL = 206;
 const HEAD_BYTES = 8 * 1024;
@@ -143,6 +145,7 @@ const matroskaDuration = (view: DataView): number | null => {
 
 export const mediaDuration = async (url: string): Promise<number | null> => {
   try {
+    if (converted(url)) return (await loadFileInfo(url))?.media?.duration ?? null;
     const head = await fetchRange(url, 0, HEAD_BYTES);
     if (!head || head.view.byteLength < 8) return null;
     const seconds = head.view.getUint32(0) === MATROSKA ? matroskaDuration(head.view) : await isoDuration(url, head);

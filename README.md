@@ -102,7 +102,7 @@ with the tailnet mode or a public one.
 - **Chats that write to each other.** Claude messages another chat by its name, also a closed one,
   which starts in the background, and `cconnect send` does it from a terminal or over SSH.
 - **Questions as forms.** Claude asks with choices, fields and toggles, and answers with galleries,
-  audio, PDFs, live previews and drawings.
+  audio, PDFs, office documents, ebooks, live previews and drawings.
 - **Attachments.** Files, photos and captures of your screen, whole or cropped, land on the server
   before the prompt runs, and images reach Claude as real vision input.
 - **Rewind and fork.** Take a conversation back to any point, with a preview of what changes on
@@ -140,11 +140,12 @@ with the tailnet mode or a public one.
 ### Files and code
 
 - **Shared files.** A file manager over the server's shared folder: upload with progress, organize,
-  and preview images, video, audio, PDF, Markdown, code, HTML and SQLite or DuckDB databases, with
-  audio and video in CConnect's own player, which the system's media controls also drive, and each
-  file's details under Information. What Claude writes there arrives as a link in the chat, and each
-  project's `temp` folder deletes what lands in it when its time comes, saying when inside every
-  folder it holds.
+  and preview images (HEIC, TIFF and PSD too), video, audio, PDF, Word, Excel, PowerPoint and
+  OpenDocument, ebooks, Markdown, code, HTML and SQLite or DuckDB databases, with audio and video in
+  CConnect's own player, which converts as it plays what a browser cannot decode and which the
+  system's media controls also drive, and each file's details under Information. What Claude writes
+  there arrives as a link in the chat, and each project's `temp` folder deletes what lands in it when
+  its time comes, saying when inside every folder it holds.
 - **Project files.** Browse the chat's project with git colours and each change painted on its
   lines, then commit, pull and push from the same panel.
 - **Databases.** Over fifty engines (SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, DuckDB,
@@ -217,7 +218,8 @@ Only the Claude Code CLI is required. Each of these adds something, and the serv
 - **ssh**, the OpenSSH client: the tunnel of a database connection that only another machine can
   reach.
 
-The speed test in Monitor, video thumbnails and `.7z` archives come with the server.
+The speed test in Monitor, video thumbnails, the conversion of audio and video and `.7z` archives
+come with the server.
 
 ## Configuration
 

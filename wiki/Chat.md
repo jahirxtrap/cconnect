@@ -44,10 +44,11 @@ does the same: see [[Getting started]].
 the chat itself — choices, text fields, toggles and a note kept apart from the
 answer — and longer questions arrive as pages you move through. An MCP server
 that needs a value or wants you to open a page asks the same way. Replies can
-carry more than text too: galleries, audio, PDFs and live previews, plus
-drawings once **Drawings in replies** is on in Settings → Tools: a checklist or a
-diagram sketched right in the reply, that opens large like an image to save,
-share or save to Shared. Ask what the session is spending and the plan usage is
+carry more than text too: galleries, audio, PDFs, office documents, ebooks and
+live previews, each with a tag that says the file's extension, plus drawings
+once **Drawings in replies** is on in Settings → Tools: a checklist or a diagram
+sketched right in the reply, that opens large like an image to save, share or save
+to Shared. Ask what the session is spending and the plan usage is
 drawn in the chat, and ask it to compact and it does.
 
 **Attachments** travel with your message: tap the clip, pick any files, or
@@ -179,6 +180,10 @@ accounts or `on` and `off` show as suggestions to pick. On a provider account
 classic layout. A chat works in one place at a time: writing in the app's view
 closes its terminal, and a chat still working in the app waits until it ends or
 you choose **Open here**.
+
+What Claude, or an ACP agent, suggests as a next step shows there as buttons under
+the answer: a click sends it, or writes it for you to finish when it ends in `…`.
+On the classic layout they are links that write the text without sending it.
 
 ## Tabs
 

@@ -5,55 +5,76 @@ can see them."""
 import base64
 import io
 import mimetypes
+from dataclasses import dataclass
 from math import ceil
 from pathlib import Path
+from typing import Annotated, Iterable
+from urllib.parse import quote
 
-from core.responses import Rendering
+from fastapi import HTTPException, Query, Request
+from fastapi.responses import Response, StreamingResponse
+
+from core.responses import LIVE_HEADERS, Rendering, rendition_response
 from services import shared as shared_service
 from services.files import StoredFile
+from services.media_formats import is_audio, is_image, is_video, needs_rendering, open_picture
+from services.media_stream import PLAYLIST_TYPE, streams
 
-_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-_VIDEO_EXTENSIONS = {".mp4", ".webm", ".ogv", ".mov", ".mkv"}
-_AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".flac"}
 _MAX_DIMENSION = 1568
+_VIEW_DIMENSION = 8192
 _STILL_AT = 0.1
+_DEEP_MODES = ("I", "F")
+_WHITE = 255
 RENDITION_LIMIT = 1024
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What an app asks of a file: a cover, a long side, a picture it can draw or media it can play."""
+
+    size: Annotated[int | None, Query(ge=1)] = None
+    fit: Annotated[int | None, Query(ge=1)] = None
+    view: bool = False
+    stream: bool = False
 
 
 def thumbnail_size(size: int | None) -> int | None:
     return min(size, RENDITION_LIMIT) if size else None
 
 
-def is_image(name: str) -> bool:
-    return Path(name).suffix.lower() in _IMAGE_EXTENSIONS
-
-
-def is_video(name: str) -> bool:
-    return Path(name).suffix.lower() in _VIDEO_EXTENSIONS
-
-
-def is_audio(name: str) -> bool:
-    return Path(name).suffix.lower() in _AUDIO_EXTENSIONS
-
-
 def _side(img, cover: bool) -> int:
     return min(img.size) if cover else max(img.size)
 
 
+def _shallow(img):
+    """A picture of deep samples, such as a scan or a depth map, stretched over the shades a screen has."""
+    whole = img.convert("F")
+    low, high = whole.getextrema()
+    scale = _WHITE / (high - low) if high > low else 0
+    return whole.point(lambda value: value * scale + -low * scale).convert("L")
+
+
 def _encoded(img, limit: int, cover: bool) -> tuple[str, bytes]:
+    from PIL import ImageOps
+
     side = _side(img, cover)
     target = (ceil(img.width * limit / side), ceil(img.height * limit / side)) if side > limit else None
     if target:
         img.draft(None, target)
     img.load()
-    has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+    profile = img.info.get("icc_profile") if img.mode in ("RGB", "RGBA", "P") else None
+    if img.mode.startswith(_DEEP_MODES):
+        img = _shallow(img)
+    has_alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
     if target:
+        img = img.copy()
         img.thumbnail(target)
+    img = ImageOps.exif_transpose(img)
     buf = io.BytesIO()
     if has_alpha:
-        img.save(buf, format="PNG")
+        img.convert("RGBA").save(buf, format="PNG", icc_profile=profile)
         return "image/png", buf.getvalue()
-    img.convert("RGB").save(buf, format="JPEG", quality=85)
+    img.convert("RGB").save(buf, format="JPEG", quality=85, icc_profile=profile)
     return "image/jpeg", buf.getvalue()
 
 
@@ -65,8 +86,7 @@ def shrunk(
     reduce_only: bool = False,
 ) -> tuple[str, bytes] | None:
     try:
-        from PIL import Image
-        with io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as handle, Image.open(handle) as img:
+        with io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as handle, open_picture(handle) as img:
             if stills_only and getattr(img, "is_animated", False):
                 return None
             if reduce_only and _side(img, cover) <= limit:
@@ -109,20 +129,45 @@ def audio_cover(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
         return None
 
 
-def rendering(source: StoredFile, size: int | None, fit: int | None) -> Rendering | None:
-    """What `?size=` (a square cover) or `?fit=` (the long side) makes of a file; None serves the file itself."""
-    limit = thumbnail_size(size or fit)
+def rendering(source: StoredFile, asked: Asked) -> Rendering | None:
+    """What an app gets when it asks for more than the file itself; None serves the file."""
+    limit = thumbnail_size(asked.size or asked.fit)
+    foreign = needs_rendering(source.name)
     if not limit:
-        return None
-    cover = size is not None
+        return ("view", lambda: shrunk(source, _VIEW_DIMENSION), False) if asked.view and foreign else None
+    cover = asked.size is not None
     if is_image(source.name):
-        variant = f"{limit}" if cover else f"fit{limit}"
-        return variant, lambda: shrunk(source, limit, cover=cover, stills_only=True, reduce_only=True), True
+        variant = f"side{limit}" if cover else f"long{limit}"
+        return variant, lambda: shrunk(source, limit, cover=cover, stills_only=not foreign, reduce_only=not foreign), not foreign
     if cover and is_video(source.name):
         return f"still{limit}", lambda: video_still(source, limit), False
     if cover and is_audio(source.name):
         return f"cover{limit}", lambda: audio_cover(source, limit), False
     return None
+
+
+def asked_response(request: Request, source: StoredFile, asked: Asked) -> Response | None:
+    """The answer to what an app asked of a file; None serves the file itself."""
+    if not asked.stream:
+        return rendition_response(request, source, rendering(source, asked))
+    playlist = streams.playlist(source)
+    if playlist is None:
+        raise HTTPException(status_code=415, detail="nothing to play in this file")
+    return Response(playlist, media_type=PLAYLIST_TYPE, headers=LIVE_HEADERS)
+
+
+def member_response(member: tuple[Iterable[bytes], str, int] | None, view: bool, disposition: str) -> Response:
+    """A file inside an archive, a picture as the app draws it when it asks to view one."""
+    if member is None:
+        raise HTTPException(status_code=404, detail="member not found")
+    chunks, name, size = member
+    drawn = shrunk(b"".join(chunks), _VIEW_DIMENSION) if view and needs_rendering(name) else None
+    if drawn is not None:
+        return Response(drawn[1], media_type=drawn[0])
+    headers = {"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name)}"}
+    if size:
+        headers["Content-Length"] = str(size)
+    return StreamingResponse(chunks, headers=headers, media_type="application/octet-stream")
 
 
 def encode_image(path: Path) -> tuple[str, str] | None:

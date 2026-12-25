@@ -4,15 +4,15 @@ import asyncio
 import mimetypes
 from collections.abc import AsyncIterator, Awaitable, Callable
 from email.utils import formatdate
-from typing import Any, Protocol
+from typing import Annotated, Any, Protocol
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
 from core.keyed import Answer
-from core.responses import api_response, byte_range, contained_response, lines_response, rendition_response
+from core.responses import api_response, byte_range, contained_response, lines_response
 from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody
 from services import attachments, file_info, remote_storage, shared
 from services.remote_storage import RemoteFile
@@ -139,13 +139,12 @@ def add_storage_routes(router: APIRouter, root: str, storage: Storage, guarded: 
         place: str,
         path: str,
         request: Request,
-        size: int | None = Query(None, ge=1),
-        fit: int | None = Query(None, ge=1),
+        asked: Annotated[attachments.Asked, Depends()],
         x_security_key: str = Header(""),
     ):
         async def served() -> Response:
             source = await storage.stored(place, path)
-            rendition = await asyncio.to_thread(rendition_response, request, source, attachments.rendering(source, size, fit))
+            rendition = await asyncio.to_thread(attachments.asked_response, request, source, asked)
             if rendition is not None:
                 return rendition
             total = source.size

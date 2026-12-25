@@ -111,7 +111,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     mac: "Ctrl+Meta+KeyF",
     web: "",
   },
-  { id: "window.find", label: "SHORTCUT_WINDOW_FIND", scope: "global", keys: "Mod+KeyF", web: "" },
+  { id: "window.find", label: "SHORTCUT_WINDOW_FIND", scope: ["global", "preview"], keys: "Mod+KeyF", web: "" },
   { id: "window.commands", label: "COMMANDS", scope: "global", keys: "Mod+KeyK" },
 ];
 

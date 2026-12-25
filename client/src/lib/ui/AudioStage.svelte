@@ -1,9 +1,10 @@
 <script lang="ts">
   import { formatSize, joined } from "$lib/data/format";
-  import { extensionOf } from "$lib/data/previewKind";
+  import { extensionOf } from "$lib/data/paths";
   import { fileInfoAvailable, loadFileInfo, type FileInfo } from "$lib/services/fileInfo";
   import AudioCover from "./AudioCover.svelte";
   import { middleEllipsis } from "./ellipsis";
+  import ExtensionTag, { TAG_CORNER_CLASS } from "./ExtensionTag.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
 
   interface Props {
@@ -67,7 +68,12 @@
 
 <div class="flex min-h-0 flex-col items-center justify-center {mini ? 'size-full gap-3 p-3' : 'flex-1 gap-6 p-6'}">
   <div class="flex aspect-square min-h-0 w-full max-w-lg shrink items-center justify-center [container-type:size]">
-    <AudioCover url={base} cover={info === undefined ? null : (info?.media?.cover ?? true)} class="w-[min(100cqw,100cqh)] rounded-panel" />
+    <div class="relative">
+      <AudioCover url={base} cover={info === undefined ? null : (info?.media?.cover ?? true)} class="w-[min(100cqw,100cqh)] rounded-panel" />
+      {#if mini}
+        <ExtensionTag name={filename} class={TAG_CORNER_CLASS} />
+      {/if}
+    </div>
   </div>
   <div class="flex w-full max-w-lg min-w-0 shrink-0 flex-col items-center gap-3">
     <div class="flex w-full min-w-0 flex-col items-center text-center {info === undefined ? 'invisible' : ''}">

@@ -13,7 +13,7 @@ from core.config import cli_permission_mode
 from core.db import Session
 from core.models import AgentDefaults, AgentKnownSession, AgentSessionTitle
 from mcps.shared_files import listing
-from services import acp_events, agents, attachments, claude_runtime, cli_settings, elicitation, event_rows, files, providers, settings_store, shared, terminal
+from services import acp_events, agents, attachments, claude_runtime, cli_settings, elicitation, event_rows, files, media_formats, providers, settings_store, shared, terminal
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
@@ -554,10 +554,10 @@ class AgentSession:
             if path is None:
                 continue
             self.attached.add(path.resolve())
-            encoded = attachments.encode_image(path) if prompt.get("image") and attachments.is_image(path.name) else None
+            encoded = attachments.encode_image(path) if prompt.get("image") and media_formats.is_image(path.name) else None
             if encoded:
                 blocks.append({"type": "image", "mimeType": encoded[0], "data": encoded[1]})
-            heard = attachments.encode_audio(path) if prompt.get("audio") and attachments.is_audio(path.name) else None
+            heard = attachments.encode_audio(path) if prompt.get("audio") and media_formats.is_audio(path.name) else None
             if heard:
                 blocks.append({"type": "audio", "mimeType": heard[0], "data": heard[1]})
             blocks.append({"type": "resource_link", "uri": path.as_uri(), "name": path.name, **({"mimeType": mime} if (mime := mimetypes.guess_type(path.name)[0]) else {})})

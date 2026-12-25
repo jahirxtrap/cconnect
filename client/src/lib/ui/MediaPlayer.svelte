@@ -16,9 +16,11 @@
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { mediaSource, nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
   import { mediaDuration } from "$lib/services/mediaDuration";
-  import { imageSrc, servedSrc } from "$lib/services/mediaSource";
+  import { imageSrc } from "$lib/services/mediaSource";
+  import { playedSrc } from "$lib/services/mediaStream";
   import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
   import CenteredProgress from "./CenteredProgress.svelte";
+  import ExtensionTag from "./ExtensionTag.svelte";
   import { AUDIO_BAR_CLASS, MEDIA_FADE_CLASS, MEDIA_SCRIM_CLASS, MEDIA_TIME_CLASS, ON_MEDIA_CLASS } from "./mediaFrame";
   import { leaveHandoff, takeHandoff } from "./mediaHandoff";
   import MenuItem from "./MenuItem.svelte";
@@ -45,6 +47,7 @@
     active?: boolean;
     autoplay?: boolean;
     paused?: boolean;
+    tag?: string;
     onerror?: () => void;
     onPosterError?: () => void;
     onended?: () => void;
@@ -66,6 +69,7 @@
     active = true,
     autoplay = false,
     paused = $bindable(true),
+    tag = "",
     onerror,
     onPosterError,
     onended,
@@ -315,7 +319,7 @@
 {#if !video}
   <audio
     bind:this={media}
-    use:servedSrc={{ url, onerror }}
+    use:playedSrc={{ url, onerror }}
     {preload}
     bind:paused
     bind:currentTime={current}
@@ -355,7 +359,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <video
         bind:this={media}
-        use:servedSrc={{ url, onerror }}
+        use:playedSrc={{ url, onerror }}
         {preload}
         playsinline
         bind:paused
@@ -426,6 +430,9 @@
           {formatMediaTime(current)} / {formatMediaTime(duration)}
         </span>
         <span class="flex-1"></span>
+        {#if tag}
+          <ExtensionTag name={tag} onMedia class="mr-1" />
+        {/if}
         <span class="hidden @2xs:contents">{@render speed(true)}</span>
         {#if canExpand}
           <TooltipIconButton

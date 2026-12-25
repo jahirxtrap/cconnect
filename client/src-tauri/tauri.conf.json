@@ -32,14 +32,14 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self' blob:",
+        "script-src": "'self' blob: 'wasm-unsafe-eval'",
         "worker-src": "'self' blob:",
         "img-src": "'self' data: blob: http: https:",
         "media-src": "'self' data: blob: http: https:",
         "object-src": "'self' data: blob:",
         "frame-src": "'self' data: blob: http: https: preview:",
-        "style-src": "'self' 'unsafe-inline'",
-        "font-src": "'self' data:",
+        "style-src": "'self' 'unsafe-inline' blob:",
+        "font-src": "'self' data: blob:",
         "connect-src": "'self' ipc: http://ipc.localhost ws: wss: http: https: blob:"
       }
     }

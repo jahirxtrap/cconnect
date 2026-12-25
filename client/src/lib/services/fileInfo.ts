@@ -42,6 +42,7 @@ export interface VideoStream {
 
 export interface AudioStream {
   codec: string | null;
+  common: boolean;
   sampleRate: number | null;
   channels: number | null;
   bitrate: number | null;
@@ -116,6 +117,7 @@ const toVideo = (raw: Wire): VideoStream => ({
 
 const toAudio = (raw: Wire): AudioStream => ({
   codec: text(raw, "codec"),
+  common: raw.common !== false,
   sampleRate: number(raw, "sample_rate"),
   channels: number(raw, "channels"),
   bitrate: number(raw, "bitrate"),

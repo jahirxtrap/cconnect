@@ -59,11 +59,11 @@
   <TooltipIconButton label={t("DATABASE_FIRST_PAGE")} class={BAR_ACTION_CLASS} enabled={page > 1} onclick={() => onPage(1)}>
     <ChevronsLeft />
   </TooltipIconButton>
-  <TooltipIconButton label={t("DATABASE_PREVIOUS_PAGE")} class={BAR_ACTION_CLASS} enabled={page > 1} onclick={() => onPage(page - 1)}>
+  <TooltipIconButton label={t("PREVIOUS_PAGE")} class={BAR_ACTION_CLASS} enabled={page > 1} onclick={() => onPage(page - 1)}>
     <ChevronLeft />
   </TooltipIconButton>
   <span class="shrink-0 px-1 text-label-md text-on-surface-variant tabular-nums">{count(page)} / {count(pages)}</span>
-  <TooltipIconButton label={t("DATABASE_NEXT_PAGE")} class={BAR_ACTION_CLASS} enabled={page < pages} onclick={() => onPage(page + 1)}>
+  <TooltipIconButton label={t("NEXT_PAGE")} class={BAR_ACTION_CLASS} enabled={page < pages} onclick={() => onPage(page + 1)}>
     <ChevronRight />
   </TooltipIconButton>
   <TooltipIconButton label={t("DATABASE_LAST_PAGE")} class={BAR_ACTION_CLASS} enabled={page < pages} onclick={() => onPage(pages)}>

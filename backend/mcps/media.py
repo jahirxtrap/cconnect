@@ -40,6 +40,13 @@ MEDIA = (
         "subfolders by relative path, a reference by the name it shows",
     },
     {
+        "capability": "media.document",
+        "inline": "an office document or an ebook",
+        "outside": "an office document",
+        "block": "`document` — takes `url` and `title`; a Word, Excel, PowerPoint or OpenDocument file, or an "
+        "ebook (`epub`, `mobi`, `azw3`, `fb2`, `cbz`)",
+    },
+    {
         "capability": "media.drawing",
         "setting": "drawings",
         "block": "a drawing — the one block written inline: its body is the `<svg>` element itself, not "

@@ -8,6 +8,12 @@ export const pathName = (path: string | null | undefined): string | null =>
 
 export const fileNameOf = (path: string): string => pathName(path) ?? path;
 
+export const extensionOf = (filename: string): string => {
+  const name = filename.split(/[?#]/)[0];
+  const index = name.lastIndexOf(".");
+  return index < 0 ? "" : name.slice(index + 1).toLowerCase();
+};
+
 const DOT_NAMES = new Set([".", ".."]);
 
 export const plainFileName = (name: string): string => {

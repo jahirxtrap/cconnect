@@ -29,13 +29,14 @@ dependencies = [
     "spake2>=0.9",
     "websockets>=17.4",
     "claude-agent-sdk>=0.2.193",
-    "cconnect-acp>=0.1.17",
+    "cconnect-acp>=0.1.18",
     "mcp>=2.4.0,<3",
     "qrcode>=8.3.1",
     "sqlalchemy>=2.1.10",
     "alembic>=1.20.1",
     "sqlglot>=30.41.0",
     "pillow>=13.0.0",
+    "pi-heif>=1.4.0",
     "psutil>=7.2.2",
     "pyyaml>=6.0.5",
     "packaging>=26.4",
@@ -73,7 +74,7 @@ version = { attr = "core.release.VERSION" }
 include = ["core*", "routers*", "schemas*", "middleware*", "services*", "mcps*"]
 
 [tool.setuptools.package-data]
-core = ["prompts/*.md", "scripts/*.js", "scripts/*.py", "capture/*", "packs/**/*.json", "chat_mod/.claude-plugin/*.json", "chat_mod/hooks/*", "terminal_mod/.claude-plugin/*.json", "terminal_mod/hooks/*", "databases/*.json", "devices/*.json", "connections/*.json", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+core = ["prompts/*.md", "scripts/*.js", "scripts/*.py", "capture/*", "packs/**/*.json", "chat_mod/.claude-plugin/*.json", "chat_mod/hooks/*", "terminal_mod/.claude-plugin/*.json", "terminal_mod/hooks/*", "databases/*.json", "devices/*.json", "media/*.json", "connections/*.json", "migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

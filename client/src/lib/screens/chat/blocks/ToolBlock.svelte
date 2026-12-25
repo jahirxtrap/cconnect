@@ -119,7 +119,7 @@
       {#if images.length}
         <div use:gridHeight class="mt-1.5 {MEDIA_ROW_CLASS}">
           {#each images as url, index (url)}
-            <MarkdownImage {url} alt={headline} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
+            <MarkdownImage {url} alt={headline} name={readName} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
           {/each}
         </div>
       {/if}

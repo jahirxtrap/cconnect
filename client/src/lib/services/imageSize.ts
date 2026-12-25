@@ -1,5 +1,6 @@
 import { devicePixelRatio } from "svelte/reactivity/window";
-import { withQuery } from "$lib/data/url";
+import { needsRendering } from "$lib/data/mediaFormats";
+import { servedPath, withQuery } from "$lib/data/url";
 
 const VECTOR_TYPE = "image/svg+xml";
 const JPEG_TYPE = "image/jpeg";
@@ -7,8 +8,9 @@ const LOSSLESS_TYPE = "image/png";
 const JPEG_QUALITY = 0.85;
 const COVER_PARAM = "size";
 const FIT_PARAM = "fit";
-const RENDITION_PARAM = new RegExp(`([?&])(${COVER_PARAM}|${FIT_PARAM})=(\\d+)(&?)`);
-
+const VIEW_PARAM = "view";
+const SCALED_PARAM = new RegExp(`[?&](${COVER_PARAM}|${FIT_PARAM})=(\\d+)`);
+const RENDITION_PARAM = new RegExp(`([?&])(?:${COVER_PARAM}|${FIT_PARAM}|${VIEW_PARAM})=\\d+(&?)`);
 export type ScaledSide = "short" | "long";
 
 export interface Rendition {
@@ -23,12 +25,16 @@ export const sizedImage = (url: string, pixels: number) => withQuery(url, COVER_
 export const fittedImage = (url: string, pixels: number) => withQuery(url, FIT_PARAM, pixels);
 
 export const originalImage = (url: string) =>
-  url.replace(RENDITION_PARAM, (_match, lead: string, _name, _limit, tail: string) => (tail ? lead : ""));
+  url.replace(RENDITION_PARAM, (_match, lead: string, tail: string) => (tail ? lead : ""));
 
 export const renditionOf = (url: string): Rendition | null => {
-  const found = RENDITION_PARAM.exec(url);
-  return found ? { limit: Number(found[3]), side: found[2] === COVER_PARAM ? "short" : "long" } : null;
+  const found = SCALED_PARAM.exec(url);
+  return found ? { limit: Number(found[2]), side: found[1] === COVER_PARAM ? "short" : "long" } : null;
 };
+
+/** The address of a served picture in a format the webview draws. */
+export const drawableImage = (url: string) =>
+  RENDITION_PARAM.test(url) || !needsRendering(servedPath(url)) ? url : withQuery(url, VIEW_PARAM, 1);
 
 const sideIn = (side: ScaledSide, width: number, height: number) =>
   side === "short" ? Math.min(width, height) : Math.max(width, height);

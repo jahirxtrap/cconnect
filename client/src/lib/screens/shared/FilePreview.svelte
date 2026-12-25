@@ -2,13 +2,14 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Search from "@lucide/svelte/icons/search";
   import Type from "@lucide/svelte/icons/type";
   import type { Snippet } from "svelte";
   import type { PreviewLinks, PreviewRequest } from "$lib/app/navigation.svelte";
   import type { DatabaseFileSource } from "$lib/data/databaseModels";
   import type { DrawingSource } from "$lib/markdown/drawing";
-  import { fileNameOf, parentPath } from "$lib/data/paths";
-  import { extensionOf, previewKindOf, readsAsText, type PreviewKind } from "$lib/data/previewKind";
+  import { extensionOf, fileNameOf, parentPath } from "$lib/data/paths";
+  import { isOffice, previewKindOf, readsAsText, type PreviewKind } from "$lib/data/previewKind";
   import { wikiLinks } from "$lib/markdown/render";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { settings } from "$lib/data/settings.svelte";
@@ -62,10 +63,13 @@
   import MediaPlayer from "$lib/ui/MediaPlayer.svelte";
   import AudioStage from "$lib/ui/AudioStage.svelte";
   import { OWN_SWIPE } from "$lib/ui/swipe";
+  import BookView from "./BookView.svelte";
+  import { DocumentTools } from "./documentTools.svelte";
   import FileInfoDialog from "./FileInfoDialog.svelte";
   import GallerySlide, { GALLERY_KINDS } from "./GallerySlide.svelte";
   import GalleryStrip from "./GalleryStrip.svelte";
   import NativePdfScreen from "./NativePdfScreen.svelte";
+  import OfficeView from "./OfficeView.svelte";
   import PdfView from "./PdfView.svelte";
 
   interface Props {
@@ -188,11 +192,22 @@
     const own = forcedKind ?? previewKindOf(filename);
     return file && SERVED_KINDS.includes(own) ? "text" : own;
   });
-  const paged = () => kind === "html";
 
-  useShortcut("zoom.in", () => pageZoom.step(1), paged, "preview");
-  useShortcut("zoom.out", () => pageZoom.step(-1), paged, "preview");
-  useShortcut("zoom.reset", () => pageZoom.reset(), paged, "preview");
+  const tools = new DocumentTools();
+
+  const zoom = $derived.by(() => {
+    if (kind === "html") {
+      return { value: pageZoom.value, home: 1, step: (way: number) => pageZoom.step(way), reset: () => pageZoom.reset() };
+    }
+    if (!tools.ready) return null;
+    return { value: tools.scale, home: tools.home, step: (way: number) => tools.zoom(way), reset: () => tools.fit() };
+  });
+  const zoomable = () => zoom !== null;
+
+  useShortcut("zoom.in", () => zoom?.step(1), zoomable, "preview");
+  useShortcut("zoom.out", () => zoom?.step(-1), zoomable, "preview");
+  useShortcut("zoom.reset", () => zoom?.reset(), zoomable, "preview");
+  useShortcut("window.find", () => tools.show(), () => tools.ready, "preview");
 
   const strip = $derived(
     gallery && gallery.length > 1 && onPick
@@ -391,6 +406,11 @@
       <Type />
     </TooltipIconButton>
   {/if}
+  {#if tools.ready}
+    <TooltipIconButton label={t("SEARCH")} active={tools.finding} onclick={() => (tools.finding ? tools.close() : tools.show())}>
+      <Search />
+    </TooltipIconButton>
+  {/if}
   <PopupMenu
     open={menu}
     onOpenChange={(value) => (menu = value)}
@@ -401,8 +421,8 @@
         <EllipsisVertical />
       </TooltipIconButton>
     {/snippet}
-    {#if kind === "html"}
-      <ZoomMenu zoom={pageZoom.value} onZoom={(step) => pageZoom.step(step)} onReset={() => pageZoom.reset()} />
+    {#if zoom}
+      <ZoomMenu zoom={zoom.value} home={zoom.home} onZoom={zoom.step} onReset={zoom.reset} />
     {/if}
     <FileActionItems actions={menuActions} />
   </PopupMenu>
@@ -469,6 +489,18 @@
       <NativePdfScreen url={source} onerror={() => (failed = true)} />
     {:else}
       <PdfView url={source} onerror={() => (failed = true)} />
+    {/if}
+  {:else if isOffice(kind)}
+    {#if failed}
+      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
+    {:else}
+      <OfficeView url={source} {filename} {kind} {tools} onerror={() => (failed = true)} />
+    {/if}
+  {:else if kind === "book"}
+    {#if failed}
+      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
+    {:else}
+      <BookView url={source} {base} {filename} {tools} remembered={!file} onerror={() => (failed = true)} />
     {/if}
   {:else if kind === "database"}
     {#if databaseSource}

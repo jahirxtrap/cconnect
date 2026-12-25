@@ -69,7 +69,7 @@ def _degrade(payload: dict, terminal: bool) -> str | None:
         return "\n".join(f"- {_link(it, label_key='alt')}" for it in items) or None
     if kind == "playlist":
         return "\n".join(f"- {_link(it)}" for it in items) or None
-    if kind in ("pdf", "html"):
+    if kind in ("pdf", "html", "document"):
         return _link(payload) if payload.get("url") else None
     return None
 

@@ -36,11 +36,12 @@ export interface SuggestionPicker {
   sends: boolean;
 }
 
+type SheetType = "pdf" | "html" | "document";
+
 export type CconnectBlock =
   | { type: "gallery"; items: GalleryItem[] }
   | { type: "playlist"; items: PlaylistItem[] }
-  | { type: "pdf"; url: string; title?: string }
-  | { type: "html"; url: string; title?: string }
+  | { type: SheetType; url: string; title?: string }
   | { type: "suggestions"; items: SuggestionItem[] }
   | { type: "install"; items: InstallRequest[] }
   | { type: "drawing"; svg: string };
@@ -87,13 +88,11 @@ export function parseCconnectBlock(source: string): CconnectBlock | null {
       });
       return list.length ? { type: "playlist", items: list } : null;
     }
-    case "pdf": {
+    case "pdf":
+    case "html":
+    case "document": {
       const url = str(data.url);
-      return url ? { type: "pdf", url, title: str(data.title) } : null;
-    }
-    case "html": {
-      const url = str(data.url);
-      return url ? { type: "html", url, title: str(data.title) } : null;
+      return url ? { type: data.type, url, title: str(data.title) } : null;
     }
     case "suggestions": {
       const list = Array.isArray(data.items)

@@ -3,17 +3,25 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { Snippet } from "svelte";
   import type { GalleryFile } from "$lib/data/chatModels";
+  import { extensionOf } from "$lib/data/paths";
+  import { isOffice, previewKindOf } from "$lib/data/previewKind";
   import type { CconnectBlock, GalleryItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { layout } from "$lib/platform/layout.svelte";
   import { awaitSharedFile } from "$lib/services/sharedArrival.svelte";
   import InstallCards from "$lib/screens/install/InstallCards.svelte";
+  import BookView from "$lib/screens/shared/BookView.svelte";
+  import { DocumentTools } from "$lib/screens/shared/documentTools.svelte";
+  import OfficeView from "$lib/screens/shared/OfficeView.svelte";
   import PdfView from "$lib/screens/shared/PdfView.svelte";
   import AudioCard from "./AudioCard.svelte";
+  import CenteredProgress from "./CenteredProgress.svelte";
   import DrawingBlock from "./DrawingBlock.svelte";
+  import ExtensionTag, { TAG_CORNER_CLASS } from "./ExtensionTag.svelte";
   import MarkdownImage from "./MarkdownImage.svelte";
   import PageFrame from "./PageFrame.svelte";
   import ExpandButton from "./ExpandButton.svelte";
   import { documentFrame, MEDIA_FRAME_CLASS, pictureFrame, upTo } from "./mediaFrame";
+  import { nearView } from "./nearView";
   import { ROUND_ARROW_CLASS, ROUND_ICON_SIZE } from "./roundButton";
   import SuggestionChips from "./SuggestionChips.svelte";
 
@@ -47,11 +55,17 @@
 
   let track = $state<HTMLDivElement | null>(null);
   let page = $state(0);
-  let pdfFailed = $state<"missing" | "broken" | null>(null);
+  let failed = $state<"missing" | "broken" | null>(null);
+  let near = $state(false);
+
+  const tools = new DocumentTools();
+  const awaited = $derived(data.type === "pdf" || data.type === "document" ? data.url : null);
+  const documentKind = $derived(data.type === "document" ? previewKindOf(fileName(data.url)) : null);
+  const drawable = $derived(!failed && (data.type !== "document" || documentKind === "book" || isOffice(documentKind)));
 
   $effect(() => {
-    if (data.type !== "pdf" || pdfFailed !== "missing") return;
-    return awaitSharedFile(data.url, () => (pdfFailed = null));
+    if (awaited === null || failed !== "missing") return;
+    return awaitSharedFile(awaited, () => (failed = null));
   });
 
   const goto = (index: number) => {
@@ -83,6 +97,7 @@
         {@render view()}
       </div>
       <ExpandButton label={title ?? fileName(url)} onclick={() => onOpen(url, fileName(url))} />
+      <ExtensionTag name={extensionOf(fileName(url)) ? fileName(url) : (title ?? "")} class={TAG_CORNER_CLASS} />
     </div>
   </div>
 {/snippet}
@@ -157,26 +172,43 @@
   <InstallCards items={data.items} />
 {:else if data.type === "drawing"}
   <DrawingBlock svg={data.svg} size={DRAWING_SIZE} />
+{:else if !drawable}
+  <a href={data.url} target="_blank" rel="noreferrer" class="text-accent underline">
+    {data.title ?? fileName(data.url)}
+  </a>
 {:else if data.type === "pdf"}
-  {#if pdfFailed}
-    <a
-      href={data.url}
-      target="_blank"
-      rel="noreferrer"
-      class="text-accent underline"
-    >
-      {data.title ?? fileName(data.url)}
-    </a>
-  {:else}
-    {#snippet view()}
-      <PdfView
-        url={data.url}
-        zoomable={!layout.mobile}
-        onerror={(missing) => (pdfFailed = missing ? "missing" : "broken")}
-      />
-    {/snippet}
-    {@render framed(data.url, data.title, view)}
-  {/if}
+  {#snippet view()}
+    <PdfView url={data.url} zoomable={!layout.mobile} onerror={(missing) => (failed = missing ? "missing" : "broken")} />
+  {/snippet}
+  {@render framed(data.url, data.title, view)}
+{:else if data.type === "document"}
+  {#snippet view()}
+    <div use:nearView={() => (near = true)} class="flex min-w-0 flex-1 flex-col">
+      {#if !near}
+        <CenteredProgress class="flex-1" />
+      {:else if documentKind && isOffice(documentKind)}
+        <OfficeView
+          url={data.url}
+          filename={fileName(data.url)}
+          kind={documentKind}
+          {tools}
+          inline
+          onerror={() => (failed = "missing")}
+        />
+      {:else}
+        <BookView
+          url={data.url}
+          base={data.url}
+          filename={fileName(data.url)}
+          {tools}
+          remembered
+          inline
+          onerror={() => (failed = "missing")}
+        />
+      {/if}
+    </div>
+  {/snippet}
+  {@render framed(data.url, data.title, view)}
 {:else}
   {#snippet view()}
     <PageFrame

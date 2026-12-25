@@ -1,4 +1,4 @@
-import { extensionOf } from "$lib/data/previewKind";
+import { extensionOf } from "$lib/data/paths";
 import { holdsManifest } from "$lib/design/packs/archive";
 import { isPackFile, PACK_MIME } from "$lib/design/packs/schema";
 import { fetchShared } from "$lib/services/sharedFiles";

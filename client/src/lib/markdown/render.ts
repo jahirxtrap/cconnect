@@ -1,6 +1,6 @@
 import MarkdownIt from "markdown-it";
 import cjkFriendly from "markdown-it-cjk-friendly";
-import { extensionOf } from "$lib/data/previewKind";
+import { extensionOf } from "$lib/data/paths";
 import { CCONNECT_LANG, parseCconnectBlock, type CconnectBlock } from "./cconnectBlock";
 import { githubHtml } from "./githubHtml";
 

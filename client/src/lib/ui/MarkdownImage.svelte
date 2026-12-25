@@ -11,6 +11,7 @@
   import AudioStage from "./AudioStage.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExpandButton from "./ExpandButton.svelte";
+  import ExtensionTag, { TAG_CORNER_CLASS } from "./ExtensionTag.svelte";
   import { FRAME_ASPECT, MEDIA_FRAME_CLASS, pictureFrame } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import { nearView } from "./nearView";
@@ -18,6 +19,7 @@
   interface Props {
     url: string;
     alt: string;
+    name?: string;
     poster?: string;
     onOpen: (url: string, filename: string) => void;
     compact?: boolean;
@@ -25,7 +27,7 @@
     waiting?: Waiting;
   }
 
-  const { url, alt, poster, onOpen, compact = false, framed = false, waiting }: Props = $props();
+  const { url, alt, name, poster, onOpen, compact = false, framed = false, waiting }: Props = $props();
 
   let status = $state<"loading" | "ready" | "error">("loading");
   let player = $state<MediaPlayer | null>(null);
@@ -90,6 +92,7 @@
             kind="video"
             title={alt || filename}
             poster={still}
+            tag={filename}
             onPosterError={() => (stillMissing ||= still !== undefined)}
             preload={still ? "none" : undefined}
             class="size-full"
@@ -142,6 +145,9 @@
           />
         {/if}
       </button>
+      {#if status === "ready"}
+        <ExtensionTag name={name ?? filename} class={TAG_CORNER_CLASS} />
+      {/if}
     {/if}
   </div>
 {/if}

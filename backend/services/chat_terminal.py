@@ -28,7 +28,6 @@ from services import (
     agent_link,
     agent_sessions,
     agents,
-    attachments,
     blocks,
     chat_list,
     claude_runtime,
@@ -36,6 +35,7 @@ from services import (
     cli_settings,
     files,
     media_chats,
+    media_formats,
     live_sessions,
     mcp_lazy,
     persistent_sessions,
@@ -412,7 +412,7 @@ def pasted_image(uri: str) -> Optional[Path]:
     path = Path(url2pathname(parsed.path)).resolve()
     session_folder = path.parent.parent
     inside = Path(tempfile.gettempdir(), CLI_TEMP_DIR).resolve() in path.parents
-    if not inside or path.parent.name != IMAGES_DIR or not attachments.is_image(path.name) or not path.is_file():
+    if not inside or path.parent.name != IMAGES_DIR or not media_formats.is_image(path.name) or not path.is_file():
         return None
     return path if terminal.for_chat(session_folder.name) is not None else None
 

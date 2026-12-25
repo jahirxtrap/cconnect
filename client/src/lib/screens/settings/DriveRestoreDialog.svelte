@@ -31,8 +31,8 @@
       <InputField
         value={password}
         oninput={(value) => (password = value)}
-        label={t("DRIVE_PASSWORD_FIELD")}
-        error={rejected ? t("DRIVE_PASSWORD_WRONG") : null}
+        label={t("PASSWORD")}
+        error={rejected ? t("PASSWORD_WRONG") : null}
         singleLine
         secret
         autofocus

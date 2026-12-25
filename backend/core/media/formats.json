@@ -1,0 +1,14 @@
+{
+  "image": {
+    "native": ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg", "ico"],
+    "rendered": ["heic", "heif", "hif", "tif", "tiff", "psd", "jp2", "j2k", "j2c", "jpc", "jpx", "tga", "vda", "vst", "icb", "dds", "pcx", "dcx", "pbm", "pgm", "ppm", "pnm", "pfm", "qoi", "icns", "cur", "dib", "jfif", "jpe", "mpo", "sgi", "xbm", "xpm", "blp", "ras", "im"]
+  },
+  "video": {
+    "native": ["mp4", "m4v", "webm", "ogv", "mov", "mkv"],
+    "converted": ["avi", "wmv", "asf", "mpg", "mpeg", "m2v", "vob", "m2ts", "m2t", "flv", "f4v", "3gp", "3g2", "divx", "xvid", "rm", "rmvb", "mxf", "dv", "ogm", "wtv", "nut", "nsv", "amv"]
+  },
+  "audio": {
+    "native": ["mp3", "wav", "ogg", "oga", "opus", "m4a", "aac", "flac", "weba", "m4b"],
+    "converted": ["wma", "ac3", "eac3", "dts", "dtshd", "truehd", "thd", "aif", "aiff", "aifc", "au", "caf", "amr", "ape", "wv", "tta", "mka", "mp2", "mpa", "ra", "gsm", "voc", "w64", "spx", "dsf", "dff", "shn", "tak", "mpc", "oma", "aa3"]
+  }
+}

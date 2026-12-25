@@ -16,6 +16,7 @@ from starlette.staticfiles import NotModifiedResponse
 from services.files import StoredFile
 
 FILE_HEADERS = {"Content-Encoding": "identity", "Cache-Control": "no-cache"}
+LIVE_HEADERS = {"Content-Encoding": "identity", "Cache-Control": "no-store"}
 CONTAINED_HEADERS = {"Content-Disposition": "attachment", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"}
 
 

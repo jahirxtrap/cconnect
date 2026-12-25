@@ -1,10 +1,13 @@
 import Ban from "@lucide/svelte/icons/ban";
+import BookOpen from "@lucide/svelte/icons/book-open";
 import File from "@lucide/svelte/icons/file";
 import FileArchive from "@lucide/svelte/icons/file-archive";
 import FileCode from "@lucide/svelte/icons/file-code";
 import FileDatabase from "@lucide/svelte/icons/file-database";
 import FileImage from "@lucide/svelte/icons/file-image";
 import FileMusic from "@lucide/svelte/icons/file-music";
+import FilePen from "@lucide/svelte/icons/file-pen";
+import FileSpreadsheet from "@lucide/svelte/icons/file-spreadsheet";
 import FileText from "@lucide/svelte/icons/file-text";
 import FileType from "@lucide/svelte/icons/file-type";
 import FileVideoCamera from "@lucide/svelte/icons/file-video-camera";
@@ -15,6 +18,7 @@ import FolderGit from "@lucide/svelte/icons/folder-git";
 import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
 import FolderUp from "@lucide/svelte/icons/folder-up";
 import Package from "@lucide/svelte/icons/package";
+import Presentation from "@lucide/svelte/icons/presentation";
 import { fileKindOf, type FileKind } from "$lib/data/previewKind";
 import { TEMP_ROLE } from "$lib/services/sharedApi";
 import FolderDatabasesIcon from "./FolderDatabasesIcon.svelte";
@@ -28,6 +32,10 @@ const KIND_ICONS: Record<FileKind, IconSource> = {
   video: FileVideoCamera,
   audio: FileMusic,
   pdf: FileText,
+  document: FilePen,
+  sheet: FileSpreadsheet,
+  slides: Presentation,
+  book: BookOpen,
   markdown: FileType,
   code: FileCode,
   database: FileDatabase,
@@ -41,6 +49,10 @@ const KIND_LABELS: Record<FileKind, string> = {
   video: "KIND_VIDEO",
   audio: "KIND_AUDIO",
   pdf: "KIND_PDF",
+  document: "KIND_DOCUMENT",
+  sheet: "KIND_SHEET",
+  slides: "KIND_SLIDES",
+  book: "KIND_BOOK",
   markdown: "KIND_MARKDOWN",
   code: "KIND_CODE",
   database: "KIND_DATABASE",

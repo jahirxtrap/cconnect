@@ -2,15 +2,14 @@
 
 import asyncio
 from datetime import datetime, timezone
-from urllib.parse import quote
+from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, WebSocket
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, WebSocket
 from starlette.requests import ClientDisconnect
 from pydantic import BaseModel
 
 from core.access import key_matches
-from core.responses import api_response, file_response, rendition_response
+from core.responses import api_response, file_response
 from core.ws import stream_watch
 from services import attachments, file_info, temp
 from services import shared as shared_service
@@ -195,18 +194,12 @@ def list_archive(path: str, inner: str = ""):
 
 
 @router.get("/shared-archive-file")
-def archive_file(path: str, inner: str):
+def archive_file(path: str, inner: str, view: bool = False):
     try:
-        result = shared_service.archive_member_stream(path, inner)
+        member = shared_service.archive_member_stream(path, inner)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    if result is None:
-        raise HTTPException(status_code=404, detail="member not found")
-    chunks, filename, size = result
-    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
-    if size:
-        headers["Content-Length"] = str(size)
-    return StreamingResponse(chunks, headers=headers, media_type="application/octet-stream")
+    return attachments.member_response(member, view, "attachment")
 
 
 @router.put("/shared/{path:path}")
@@ -221,19 +214,14 @@ async def upload_shared(path: str, request: Request, policy: Policy = "keep"):
 
 
 @router.get("/shared/{path:path}")
-def download_shared(
-    path: str,
-    request: Request,
-    size: int | None = Query(None, ge=1),
-    fit: int | None = Query(None, ge=1),
-):
+def download_shared(path: str, request: Request, asked: Annotated[attachments.Asked, Depends()]):
     try:
         resolved = shared_service.resolve_file(path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if resolved is None:
         raise HTTPException(status_code=404, detail="file not found")
-    rendition = rendition_response(request, resolved, attachments.rendering(resolved, size, fit))
+    rendition = attachments.asked_response(request, resolved, asked)
     if rendition is not None:
         return rendition
     return file_response(

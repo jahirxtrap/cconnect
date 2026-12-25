@@ -2,16 +2,26 @@ import catalog from "../../../../backend/core/databases/engines.json";
 import { isPackFile } from "$lib/design/packs/schema";
 import { resolveLang } from "$lib/markdown/highlighter";
 import { isArchive } from "./format";
+import { mediaExtensions } from "./mediaFormats";
+import { extensionOf } from "./paths";
 
-export type PreviewKind = "image" | "markdown" | "html" | "text" | "pdf" | "video" | "audio" | "database" | "drawing";
+export type OfficeKind = "document" | "sheet" | "slides";
 
-export type FileKind = "image" | "video" | "audio" | "pdf" | "markdown" | "code" | "database" | "archive" | "pack" | "text";
+type NamedKind = "image" | "video" | "audio" | "pdf" | OfficeKind | "book" | "markdown" | "database";
+
+export type PreviewKind = NamedKind | "html" | "text" | "drawing";
+
+export type FileKind = NamedKind | "code" | "archive" | "pack" | "text";
 
 export const FILE_KINDS: FileKind[] = [
   "image",
   "video",
   "audio",
   "pdf",
+  "document",
+  "sheet",
+  "slides",
+  "book",
   "markdown",
   "code",
   "database",
@@ -20,7 +30,23 @@ export const FILE_KINDS: FileKind[] = [
   "text",
 ];
 
-const MARKDOWN_EXTENSIONS = ["md", "markdown"];
+const EXTENSIONS: Partial<Record<NamedKind, readonly string[]>> = {
+  image: mediaExtensions("image"),
+  video: mediaExtensions("video"),
+  audio: mediaExtensions("audio"),
+  pdf: ["pdf"],
+  document: ["docx", "docm", "dotx", "dotm", "doc", "odt", "ott"],
+  sheet: ["xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "ods", "ots"],
+  slides: ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "odp", "otp"],
+  book: ["epub", "mobi", "azw", "azw3", "fb2", "fbz", "cbz"],
+  markdown: ["md", "markdown"],
+};
+
+const KIND_BY_EXTENSION = new Map(
+  (Object.entries(EXTENSIONS) as [NamedKind, readonly string[]][]).flatMap(([kind, extensions]) =>
+    extensions.map((extension) => [extension, kind] as const),
+  ),
+);
 
 const DATABASE_EXTENSIONS = new Set<string>(
   catalog.engines.flatMap((engine): string[] => ("extensions" in engine ? (engine.extensions ?? []) : [])),
@@ -63,12 +89,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   flac: "audio/flac",
 };
 
-export const extensionOf = (filename: string): string => {
-  const name = filename.split(/[?#]/)[0];
-  const index = name.lastIndexOf(".");
-  return index < 0 ? "" : name.slice(index + 1).toLowerCase();
-};
-
 export const guessMimeType = (filename: string): string | null =>
   MIME_BY_EXTENSION[extensionOf(filename)] ?? null;
 
@@ -89,31 +109,27 @@ export const acceptsFile = (filename: string, accept: string): boolean => {
   );
 };
 
-export const previewKindOf = (filename: string): PreviewKind => {
-  if (MARKDOWN_EXTENSIONS.includes(extensionOf(filename))) return "markdown";
-  if (isDatabaseFile(filename)) return "database";
-  const mime = guessMimeType(filename);
-  if (mime === "text/html") return "html";
-  if (mime === "application/pdf") return "pdf";
-  if (mime?.startsWith("image/")) return "image";
-  if (mime?.startsWith("video/")) return "video";
-  if (mime?.startsWith("audio/")) return "audio";
-  return "text";
-};
+const namedKindOf = (filename: string): NamedKind | null =>
+  KIND_BY_EXTENSION.get(extensionOf(filename)) ?? (isDatabaseFile(filename) ? "database" : null);
 
-const RENDERED_KINDS: PreviewKind[] = ["image", "video", "audio", "pdf", "html", "database", "drawing"];
+export const previewKindOf = (filename: string): PreviewKind =>
+  namedKindOf(filename) ?? (guessMimeType(filename) === "text/html" ? "html" : "text");
 
-export const readsAsText = (kind: PreviewKind): boolean => !RENDERED_KINDS.includes(kind);
+const TEXT_KINDS: PreviewKind[] = ["markdown", "text"];
+
+export const readsAsText = (kind: PreviewKind): boolean => TEXT_KINDS.includes(kind);
+
+const OFFICE_KINDS: (PreviewKind | null)[] = ["document", "sheet", "slides"];
+
+export const isOffice = (kind: PreviewKind | null): kind is OfficeKind => OFFICE_KINDS.includes(kind);
 
 export const isPreviewable = (filename: string): boolean =>
-  MARKDOWN_EXTENSIONS.includes(extensionOf(filename)) || isDatabaseFile(filename) || guessMimeType(filename) !== null;
+  namedKindOf(filename) !== null || guessMimeType(filename) !== null;
 
 export const fileKindOf = (filename: string): FileKind => {
   if (isPackFile(filename)) return "pack";
   if (isArchive(filename)) return "archive";
-  const kind = previewKindOf(filename);
-  if (kind === "markdown" || kind === "pdf" || kind === "image" || kind === "video" || kind === "audio" || kind === "database") {
-    return kind;
-  }
-  return kind === "html" || resolveLang(extensionOf(filename)) !== null ? "code" : "text";
+  const kind = namedKindOf(filename);
+  if (kind) return kind;
+  return previewKindOf(filename) === "html" || resolveLang(extensionOf(filename)) !== null ? "code" : "text";
 };

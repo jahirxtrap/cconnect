@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 
 from services import adb, attachments, device_storage, file_info
+from services.attachments import Asked
 
 RANGE = re.compile(r"skip=(\d+) count=(\d+)")
 
@@ -39,12 +40,12 @@ def test_a_device_file_is_described_and_drawn_like_a_local_one(tmp_path, on_devi
 
     async def both():
         source = on_device(path)
-        return await asyncio.to_thread(lambda: (file_info.describe(source), attachments.rendering(source, 96, None)[1]()))
+        return await asyncio.to_thread(lambda: (file_info.describe(source), attachments.rendering(source, Asked(size=96))[1]()))
 
     info, still = asyncio.run(both())
     expected = file_info.describe(path)
     assert {**info, "modified": None} == {**expected, "modified": None}
-    assert still == attachments.rendering(path, 96, None)[1]()
+    assert still == attachments.rendering(path, Asked(size=96))[1]()
 
 
 def test_describing_reads_only_part_of_a_large_file(tmp_path, on_device):

@@ -23,7 +23,7 @@ import Share2 from "@lucide/svelte/icons/share-2";
 import Trash from "@lucide/svelte/icons/trash";
 import { previewKindOf } from "$lib/data/previewKind";
 import { canCopyImage, copyImage } from "$lib/platform/clipboard";
-import { fetchFile } from "$lib/services/mediaSource";
+import { drawableUrl, fetchFile } from "$lib/services/mediaSource";
 import {
   downloadShared,
   openFileExternally,
@@ -137,5 +137,5 @@ export const fileEntries = (actions: readonly FileAction[], source: FileSource, 
 
 export const copyImageEntries = (url: string, filename: string): FileActionEntry[] =>
   canCopyImage && previewKindOf(filename) === "image"
-    ? [{ id: "copyImage", run: () => copyImage(fetchFile(url).then((response) => response.blob())) }]
+    ? [{ id: "copyImage", run: () => copyImage(fetchFile(drawableUrl(url)).then((response) => response.blob())) }]
     : [];

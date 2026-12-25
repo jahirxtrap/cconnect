@@ -1,15 +1,13 @@
 """Read-only file browsing inside a project's working directory."""
 
 import asyncio
+from typing import Annotated
 
-from urllib.parse import quote
-
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from loguru import logger
 
 from core.access import key_matches
-from core.responses import api_response, file_response, rendition_response
+from core.responses import api_response, file_response
 from core.ws import accept_authorized, send_event
 from services import attachments, file_info, project_files, project_watch
 
@@ -93,18 +91,12 @@ def project_archive(project_key: str, path: str, inner: str = Query(""), x_secur
 
 
 @router.get("/projects/{project_key}/archive-file")
-def project_archive_file(project_key: str, path: str, inner: str, x_security_key: str = Header("")):
+def project_archive_file(project_key: str, path: str, inner: str, view: bool = False, x_security_key: str = Header("")):
     try:
-        result = project_files.archive_member(_root(project_key), path, inner, key_matches(x_security_key))
+        member = project_files.archive_member(_root(project_key), path, inner, key_matches(x_security_key))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    if result is None:
-        raise HTTPException(status_code=404, detail="member not found")
-    chunks, filename, size = result
-    headers = {"Content-Disposition": f"inline; filename*=UTF-8''{quote(filename)}"}
-    if size:
-        headers["Content-Length"] = str(size)
-    return StreamingResponse(chunks, headers=headers, media_type="application/octet-stream")
+    return attachments.member_response(member, view, "inline")
 
 
 @router.get("/projects/{project_key}/info")
@@ -123,8 +115,7 @@ def project_file(
     project_key: str,
     path: str,
     request: Request,
-    size: int | None = Query(None, ge=1),
-    fit: int | None = Query(None, ge=1),
+    asked: Annotated[attachments.Asked, Depends()],
     x_security_key: str = Header(""),
 ):
     try:
@@ -135,7 +126,7 @@ def project_file(
         if project_files.deleted_at_head(_root(project_key), path):
             return Response(content=b"", media_type="text/plain")
         raise HTTPException(status_code=404, detail="file not found")
-    rendition = rendition_response(request, resolved, attachments.rendering(resolved, size, fit))
+    rendition = attachments.asked_response(request, resolved, asked)
     if rendition is not None:
         return rendition
     return file_response(

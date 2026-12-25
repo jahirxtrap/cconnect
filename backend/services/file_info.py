@@ -6,9 +6,9 @@ from datetime import datetime
 from typing import Any, BinaryIO, Optional
 
 from services.files import StoredFile
+from services.media_formats import is_audio, is_common_sound, is_video, open_picture
 
 _PDF_MAGIC = b"%PDF-"
-_MEDIA_TYPES = ("audio/", "video/")
 _TAGS = ("title", "artist", "album", "album_artist", "genre", "date", "track", "composer")
 _PDF_PROPERTIES = ("title", "author", "subject", "creator", "producer")
 _EXIF_DATE = "%Y:%m:%d %H:%M:%S"
@@ -30,7 +30,7 @@ def describe(source: StoredFile) -> dict:
             info["pdf"] = _pdf(handle)
         else:
             info["image"] = _image(handle)
-            if info["image"] is None and (info["mime"] or _MEDIA_TYPES[0]).startswith(_MEDIA_TYPES):
+            if info["image"] is None and (not info["mime"] or is_audio(source.name) or is_video(source.name)):
                 handle.seek(0)
                 info["media"] = _media(handle)
     return _present(info)
@@ -57,8 +57,7 @@ def _number(value: Any) -> Optional[float]:
 
 def _image(handle: BinaryIO) -> Optional[dict]:
     try:
-        from PIL import Image
-        with Image.open(handle) as img:
+        with open_picture(handle) as img:
             frames = getattr(img, "n_frames", 1)
             return _present({
                 "format": img.format,
@@ -170,6 +169,7 @@ def _audio(stream) -> dict:
     context = stream.codec_context
     return _present({
         "codec": _codec_name(context.codec.long_name),
+        "common": is_common_sound(context.codec.canonical_name),
         "sample_rate": context.sample_rate,
         "channels": context.layout.nb_channels if context.layout else None,
         "bitrate": stream.bit_rate or None,

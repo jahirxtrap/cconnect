@@ -1,6 +1,14 @@
 export const withQuery = (url: string, name: string, value: string | number) =>
   `${url}${url.includes("?") ? "&" : "?"}${name}=${encodeURIComponent(value)}`;
 
+const NAME_PARAMS = ["inner", "path"];
+
+/** The path of the file a served address stands for, also when it travels in the query. */
+export const servedPath = (url: string): string => {
+  const { pathname, searchParams } = new URL(url, location.href);
+  return NAME_PARAMS.map((name) => searchParams.get(name)).find(Boolean) ?? pathname;
+};
+
 const FALLBACK_MARK = "?fb=";
 
 export const withFallback = (url: string, fallback: string | null | undefined) =>

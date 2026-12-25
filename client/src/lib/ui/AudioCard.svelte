@@ -8,6 +8,7 @@
   import type { Waiting } from "$lib/markdown/cconnectBlock";
   import CardPanel from "./CardPanel.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
+  import ExtensionTag from "./ExtensionTag.svelte";
   import ListRow from "./ListRow.svelte";
   import { AUDIO_BAR_CLASS, documentFrame, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS, upTo } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
@@ -74,6 +75,7 @@
       <span class="min-w-0 flex-1 truncate text-label-md text-on-surface-variant">{t("MEDIA_PLAYLIST")}</span>
     {:else}
       <span class="min-w-0 flex-1 truncate text-body-md">{titleOf(current)}</span>
+      <ExtensionTag name={current.name} class="ml-2" />
     {/if}
     <span class={waiting ? "invisible contents" : "contents"}>
       <TooltipIconButton label={t("EXPAND")} onclick={expand}>
@@ -102,6 +104,7 @@
             {#if track.duration}
               <span class="pr-2 text-body-sm text-on-surface-variant tabular-nums">{formatMediaTime(track.duration)}</span>
             {/if}
+            <ExtensionTag name={track.name} class="mr-1" />
           {/snippet}
         </ListRow>
         </div>
