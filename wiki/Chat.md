@@ -45,7 +45,10 @@ the chat itself — choices, text fields, toggles and a note kept apart from the
 answer — and longer questions arrive as pages you move through. An MCP server
 that needs a value or wants you to open a page asks the same way. Replies can
 carry more than text too: galleries, audio, PDFs, office documents, ebooks and
-live previews, each with a tag that says the file's extension, plus drawings
+live previews, from the server or from the web, each with a tag that says the
+file's extension. The files Claude hands you come as cards: a tap opens one, its
+menu has the rest of its actions, and under several of them **Save** and **Save
+as** take them all. There are also drawings
 once **Drawings in replies** is on in Settings → Tools: a checklist or a diagram
 sketched right in the reply, that opens large like an image to save, share or save
 to Shared. Ask what the session is spending and the plan usage is
@@ -130,7 +133,9 @@ commands are in the **+** menu beside it.
 open, so a message is answered right away and commands can keep working in the
 background between turns. **Sessions** in the Server settings chooses how many
 chats and ACP agents may keep one at once and how long each waits after the last
-device closes it, and you can close it yourself from the chat's header, or ask
+device closes it. An ACP agent counts that wait from the moment no device has its
+chat in view, and starts again when you write to it. You can close either yourself
+from the chat's header or its menu in the list, or ask
 Claude to: at once, after a while or as soon as it finishes, which frees the
 memory it takes. Closing another chat's takes the security key. Whatever
 runs in the background is listed under **Running** in that header, each task
@@ -161,10 +166,10 @@ adds to the status under the chat's title how long it has been working, and
 **Code mode**, in Settings → Generation, has Claude write a short program that
 calls its tools, MCP ones included, instead of calling them one by one. Each
 program shows as a **Script** row that opens to everything it did in order,
-starting with what Claude said the program does. Closed, a program that edited a
-file keeps its edits in sight under the row, with the messages it sent and its
-queries. **Edits**, beside its arrow, hides or shows them in every script at
-once, and is remembered. Not every model supports it.
+starting with what Claude said the program does. Closed, it says the step it is on
+while it runs and keeps its edits, the messages it sent and its queries in sight
+under the row. **Actions**, beside its arrow, hides or shows them in every script
+at once, and is remembered. Not every model supports it.
 
 **Open chats in** Settings → Interface chooses between **CConnect** and
 **Terminal**, where each chat tab runs Claude Code itself in a terminal on the

@@ -3,7 +3,8 @@
 The shared folder is a full file manager. Browse `~/.cconnect/data/shared/` from
 the app: upload files (with per-file progress you can cancel), create folders,
 rename, sort by name/date/type/size, and long-press (or right-click on desktop)
-to multi-select — then move, copy, share, delete, save to Downloads, mention
+to multi-select — then move, copy, share, delete, save to Downloads or, with
+**Save as**, all of them to one folder you pick, mention
 the files in the chat, or copy a file's PC path. Open a file to preview it in
 place — images with zoom, video, audio, PDF, office documents, ebooks, SVG,
 Markdown, source code and any other text, HTML and database files — and delete it
@@ -27,8 +28,8 @@ camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more.
 **Office documents** — Word, Excel and PowerPoint, their old `.doc`, `.xls` and
 `.ppt`, OpenDocument and RTF — are drawn page by page, sheet by sheet and slide by
 slide, with nothing sent anywhere. The magnifier searches the whole document, the
-menu, Ctrl and the wheel or a pinch change its size, the text can be selected and
-the links work. One protected with a password asks for it, and so does a PDF; an old
+menu, Ctrl and the wheel or a pinch change its size around the point you are at, as
+in a PDF, the text can be selected and the links work. One protected with a password asks for it, and so does a PDF; an old
 `.doc`, `.xls` or `.ppt` says it has one and opens in another app.
 
 **Markdown** draws tables, task lists, footnotes, alerts, folded details, emoji,
@@ -78,8 +79,8 @@ everything inside: within it, a line under the path says when, and opens the sam
 dialog to change it.
 
 It works in both directions: drop a file into `~/.cconnect/data/shared/` on the PC — or
-just ask Claude to write one there — and you get a tap-to-download link in the
-chat. On the desktop files also drag in, from your computer or from Transfers, onto
+just ask Claude to write one there — and you get it as a card in the chat, to open
+or save. On the desktop files also drag in, from your computer or from Transfers, onto
 a chat, Shared, a device or an SSH host.
 
 ## Project files
