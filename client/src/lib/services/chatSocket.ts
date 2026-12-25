@@ -290,6 +290,7 @@ export interface StartOptions {
   agent: string | null;
   locale: string;
   terminal: boolean;
+  shown: boolean;
   media: MediaChoice | null;
 }
 
@@ -612,7 +613,7 @@ export class ChatSocket {
       partial: options.partial,
       visibility: options.visibility,
       locale: options.locale,
-      ...(options.agent ? { agent: options.agent, terminal: options.terminal } : {}),
+      ...(options.agent ? { agent: options.agent, terminal: options.terminal, shown: options.shown } : {}),
       ...(options.media ? mediaWire(options.media) : {}),
       ...(this.#channel ? { channel: this.#channel } : {}),
       last_seq: this.#lastSeq,
@@ -655,6 +656,10 @@ export class ChatSocket {
 
   sendCloseResident() {
     this.#send({ type: "close_resident" });
+  }
+
+  sendShown(shown: boolean) {
+    this.#send({ type: "shown", shown });
   }
 
   sendSetOption(id: string, value: string | boolean) {
@@ -961,7 +966,7 @@ export class ChatSocket {
                   attempt,
                   maxRetries: event.max_retries ?? attempt,
                   delayMs,
-                  until: Date.now() + delayMs,
+                  until: Math.min(event.ts ?? Infinity, Date.now()) + delayMs,
                   error: event.error ?? null,
                   noResponse: typeof event.no_response === "object" && event.no_response !== null,
                   resetsAt: typeof event.resets_at === "number" ? event.resets_at * MILLIS_PER_SECOND : null,

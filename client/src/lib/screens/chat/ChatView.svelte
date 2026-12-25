@@ -54,6 +54,7 @@
   import type { MenuPoint } from "$lib/ui/menuSurface";
   import type { FileActionEntry } from "$lib/ui/sharedFileActions";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
+  import { onScreen as watchScreen } from "$lib/ui/onScreen";
   import { activityLook, WAITING_TURN, type StatusLook } from "./activityLook";
   import { WorkClock } from "./workClock.svelte";
   import { startFork } from "./forkFlow";
@@ -244,6 +245,15 @@
   };
 
   const onScreen = $derived(focused && navigation.chatActive);
+
+  let inView = $state(false);
+
+  $effect(() => {
+    const viewed = chat;
+    if (!viewed.agent) return;
+    viewed.setShown(inView);
+    return () => viewed.setShown(false);
+  });
 
   const onPaste = (event: ClipboardEvent) => {
     if (!onScreen || dismissOpen() || event.defaultPrevented) return;
@@ -669,6 +679,7 @@
     accepts: () => !chat.viewOnly && canAttach,
     drop: (files) => chat.addAttachments(files),
   }}
+  use:watchScreen={(shown) => (inView = shown)}
   style={bodyCss || undefined}
   class="{overBackdrop ? 'over-backdrop' : ''} relative isolate flex min-h-0 flex-1 flex-col"
 >

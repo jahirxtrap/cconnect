@@ -15,7 +15,7 @@ import psutil
 
 from core import packages, paths, process_job, release
 from core.config import PORT
-from services import agents, elicitation, mcp_lazy, persistent_sessions
+from services import agents, elicitation, files, mcp_lazy, persistent_sessions
 from services.acp_peer import AUTH_REQUIRED, INTERNAL_ERROR, RESOURCE_NOT_FOUND, STREAM_LIMIT, AcpError, AcpPeer
 
 PROTOCOL_VERSION = 1
@@ -378,6 +378,10 @@ class AgentConnection:
         await asyncio.gather(*(lazy.close() for lazy in lazies), *self._leaving, return_exceptions=True)
 
 
+def _place(agent_id: str, cwd: str) -> tuple[str, str]:
+    return agent_id, files.folder_key(cwd)
+
+
 class ConnectionPool:
     def __init__(self):
         self._connections: dict[tuple[str, str], AgentConnection] = {}
@@ -392,7 +396,7 @@ class ConnectionPool:
         return list(self._connections.values())
 
     def find(self, agent_id: str, cwd: str) -> Optional[AgentConnection]:
-        connection = self._connections.get((agent_id, cwd))
+        connection = self._connections.get(_place(agent_id, cwd))
         return connection if connection is not None and connection.alive else None
 
     def by_browse_token(self, token: str) -> Optional[AgentConnection]:
@@ -402,7 +406,7 @@ class ConnectionPool:
         )
 
     async def take(self, agent_id: str, cwd: str) -> AgentConnection:
-        key = (agent_id, cwd)
+        key = _place(agent_id, cwd)
         async with self._locks.setdefault(key, asyncio.Lock()):
             if self._closing:
                 raise agents.AgentError(CLOSING, agent_id)
@@ -439,7 +443,7 @@ class ConnectionPool:
         await self._retire(connection)
 
     async def _retire(self, connection: AgentConnection) -> None:
-        key = (connection.agent["id"], connection.cwd)
+        key = _place(connection.agent["id"], connection.cwd)
         if self._connections.get(key) is connection:
             del self._connections[key]
         await connection.close()

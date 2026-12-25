@@ -178,15 +178,20 @@ class LiveSession:
         await registry.relieve(self.channel)
         await self.agent.open(resume)
         await registry.trim(self.channel)
+        self.rest()
 
     def wake_agent(self):
-        """Open the agent of a chat a device shows, taking it from its terminal once that rests."""
         if self.agent is None or not self.agent.released or self.terminal_view:
             return
         if not _in_terminal(self.agent.session_id, self.state.agent):
-            self.reopen_agent()
+            if not self.agent.rested:
+                self.reopen_agent()
         elif self._takeover is None or self._takeover.done():
             self._takeover = asyncio.get_running_loop().create_task(_out_of_terminal(self.agent.session_id, self.state.agent))
+
+    async def choose_option(self, option_id, value):
+        await self.agent.choose(option_id, value)
+        self.rest()
 
     def reopen_agent(self):
         """Bind the agent to this chat again and load its session, when a device shows it."""
@@ -241,6 +246,12 @@ class LiveSession:
         return len(self._sinks) > 0
 
     @property
+    def watched(self):
+        if self.agent is None:
+            return self.attached
+        return any((prefs or {}).get("shown", True) for prefs in self._sinks.values())
+
+    @property
     def has_replay(self):
         return any(stamped["seq"] > self._committed_seq for stamped in self._outbox)
 
@@ -258,7 +269,7 @@ class LiveSession:
             return "failed"
         if self._background:
             return "background"
-        return "persistent" if self._resident is not None and self._resident.connected else None
+        return "persistent" if self.resident_alive or (self.agent is not None and self.agent.ready) else None
 
     @property
     def awaiting(self):
@@ -356,7 +367,7 @@ class LiveSession:
             self.used_at = time.monotonic()
         if not self._sinks:
             self._wake_tail()
-            self._schedule_cooldown()
+        self._schedule_cooldown()
 
     @property
     def _tailing(self):
@@ -629,11 +640,10 @@ class LiveSession:
             self._cooldown = None
 
     def rest(self):
-        """Count the grace from now, for a process started with nobody attached."""
         self._schedule_cooldown()
 
     def _schedule_cooldown(self):
-        if not self.holds_process or self._sinks or self.keeps_process:
+        if not self.holds_process or self.watched or self.keeps_process:
             return
         self._cancel_cooldown()
         self._cooldown = asyncio.create_task(self._cooldown_after(persistent_sessions.grace()))
@@ -644,7 +654,7 @@ class LiveSession:
         except asyncio.CancelledError:
             return
         self._cooldown = None
-        if not self._sinks and not self.keeps_process:
+        if not self.watched and not self.keeps_process:
             await self.release_process("idle past the grace period")
 
     async def release_process(self, reason: str):
@@ -653,6 +663,7 @@ class LiveSession:
             self._cancel_cooldown()
             self.cancel_close()
             await self.agent.release(linger=False)
+            self._publish_activity(self.activity)
             return
         await self.release_resident(reason)
 
@@ -708,6 +719,7 @@ class LiveSession:
             if event.get("session_id"):
                 self.state.session_id = event["session_id"]
             await self._send({**event, "channel": self.channel})
+            self._publish_activity(self.activity)
             return None
         if kind in mods.STATE_EVENTS:
             self._mods.apply(event)
@@ -1547,8 +1559,7 @@ class LiveSession:
             self._publish_activity(self.activity)
             if self._sinks:
                 self._watch_transcript()
-            else:
-                self._schedule_cooldown()
+            self._schedule_cooldown()
             if self.resident_alive and self._resident.unread and self.adopter is not None:
                 self._aside = self._resident.aside
                 asyncio.create_task(self.adopter())
@@ -1644,7 +1655,7 @@ class SessionRegistry:
     def busy_channels(self):
         return {
             channel for channel, session in self._sessions.items()
-            if session.keeps_process or session.attached
+            if session.keeps_process or session.watched
         }
 
     async def trim(self, keep):
@@ -1673,7 +1684,7 @@ class SessionRegistry:
                 (
                     session for session in self._sessions.values()
                     if session.holds_process and not session.keeps_process and session.channel != keep
-                    and (session.agent is None or not session.attached)
+                    and (session.agent is None or not session.watched)
                 ),
                 key=lambda session: session.used_at,
             )

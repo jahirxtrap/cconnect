@@ -520,6 +520,8 @@ async def _released_from_app(session: Optional[str], agent: Optional[str]) -> No
     if live.running:
         await live.give_up_turn()
     await live.release_process("opened in a terminal")
+    if live.agent is not None:
+        live.agent.outdate()
 
 
 async def close_held(session_id: Optional[str], agent: Optional[str] = None) -> bool:

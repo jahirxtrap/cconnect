@@ -267,6 +267,7 @@ class AgentSession:
         self._mcp: Optional[AgentMcp] = None
         self.session_id: Optional[str] = resume
         self.connection: Optional[AgentConnection] = None
+        self._described: Optional[AgentConnection] = None
         self.status = CONNECTING
         self.reason: Optional[str] = None
         self.detail = ""
@@ -301,8 +302,19 @@ class AgentSession:
         self._emit = emit
         self._ask = ask
 
+    @property
+    def ready(self) -> bool:
+        return self.connection is not None and self.status == READY
+
+    @property
+    def rested(self) -> bool:
+        return self.released and self.status == READY
+
+    def outdate(self) -> None:
+        self.status = CONNECTING
+
     def snapshot(self) -> dict:
-        connection = self.connection
+        connection = self._described
         capabilities = connection.capabilities if connection is not None else {}
         prompt = capabilities.get("promptCapabilities") or {}
         return {
@@ -374,6 +386,8 @@ class AgentSession:
         await self._announce()
         if signed_out and self.status == READY:
             watch.refresh(self.agent_id)
+        elif self.status == READY:
+            watch.changed(self.agent_id, self.cwd)
         if resume and self._emit is not None:
             await self._emit(self.history())
 
@@ -391,7 +405,7 @@ class AgentSession:
             self.connection.watchers.discard(self)
             pool.give(self.connection)
             self.connection = None
-        self.connection = await pool.take(self.agent_id, self.cwd)
+        self.connection = self._described = await pool.take(self.agent_id, self.cwd)
         self.connection.watchers.add(self)
         return self.connection
 
@@ -490,14 +504,38 @@ class AgentSession:
             connection = self.connection
             if connection is not None and connection.alive and self.session_id in connection.receivers:
                 return connection
+            rested, self.released = self.released, False
+            if rested:
+                await registry.relieve()
+            chosen = self.options if rested else []
             connection = await self._connect()
             if self.session_id:
                 await self._attach(connection, self.session_id, replay=False)
             else:
                 await self._create(connection)
+            for option_id, value in _carried(chosen, self.options).items():
+                await self.set_option(option_id, value)
         self.status = READY
         await self._announce()
+        if rested:
+            await registry.trim(None)
         return connection
+
+    async def _roused(self) -> bool:
+        if not self.rested:
+            return self.connection is not None
+        try:
+            await self._ensure()
+        except agents.AgentError as exc:
+            self._fail(FAILED, exc.detail, exc.reason)
+        except AcpError as exc:
+            self._fail(SIGN_IN if exc.code == AUTH_REQUIRED else FAILED, str(exc))
+        except OSError as exc:
+            self._fail(FAILED, str(exc))
+        else:
+            return True
+        await self._announce()
+        return False
 
     async def received(self, update: dict) -> None:
         kind = update.get("sessionUpdate")
@@ -538,7 +576,7 @@ class AgentSession:
             await self._emit(event)
 
     def dropped(self) -> None:
-        if self._emit is None:
+        if self.released:
             return
         steady = self.status in (READY, SIGN_IN)
         self.status = CLOSED
@@ -604,6 +642,8 @@ class AgentSession:
         return True
 
     async def choose(self, option_id: str, value: Any) -> None:
+        if not await self._roused():
+            return
         await self.set_option(option_id, value)
         if self.options:
             _remember(self.agent_id, options=self.options)
@@ -653,9 +693,9 @@ class AgentSession:
             self._signing_in.cancel()
 
     async def logout(self) -> None:
-        connection = self.connection
-        if connection is None:
+        if not await self._roused():
             return
+        connection = self.connection
         try:
             await connection.logout()
         except AcpError as exc:
@@ -825,8 +865,6 @@ class AgentSession:
         self._terminals.clear()
         self._limits.clear()
         connection, self.connection = self.connection, None
-        self._emit = None
-        self._ask = None
         self.released = True
         served, self._mcp = self._mcp, None
         if served is not None:
@@ -921,30 +959,37 @@ def _in_terminal(agent_id: str, session_id: str) -> bool:
     return chat_terminal.holds(session_id, agent_id)
 
 
+_told: dict[tuple[str, str], tuple[list[dict], list[str], dict[str, bool]]] = {}
+
+
 async def all_sessions(agent_id: str, cwd: str) -> tuple[list[dict], list[str], dict[str, bool]]:
-    """The agent's sessions in `cwd`, every folder it holds sessions in, and what it supports."""
-    connection = await pool.take(agent_id, cwd)
-    try:
-        listed, folders = await _sessions_of(connection, agent_id, cwd)
-        return listed, folders, session_support(connection)
-    finally:
-        pool.give(connection)
+    place = agent_id, files.folder_key(cwd)
+    if place not in _told or pool.find(agent_id, cwd) is not None:
+        connection = await pool.take(agent_id, cwd)
+        try:
+            _told[place] = *await _sessions_of(connection, agent_id, cwd), session_support(connection)
+        finally:
+            pool.give(connection)
+    listed, folders, support = _told[place]
+    titles = _titles(agent_id)
+    current = [
+        {
+            **item,
+            "title": titles.get(item["session_id"]) or item["title"],
+            "activity": _activity(agent_id, item["session_id"]),
+            "terminal": _in_terminal(agent_id, item["session_id"]),
+        }
+        for item in listed
+    ]
+    return current, folders, support
 
 
 async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> tuple[list[dict], list[str]]:
-    titles = _titles(agent_id)
     if _present(connection.session_capabilities, "list"):
         every = [item async for item in _every(connection)]
         folder = files.folder_key(cwd)
         listed = [
-            {
-                "session_id": str(item["sessionId"]),
-                "title": titles.get(str(item["sessionId"])) or item.get("title"),
-                "updated_at": item.get("updatedAt"),
-                "cwd": item.get("cwd"),
-                "activity": _activity(agent_id, str(item["sessionId"])),
-                "terminal": _in_terminal(agent_id, str(item["sessionId"])),
-            }
+            {"session_id": str(item["sessionId"]), "title": item.get("title"), "updated_at": item.get("updatedAt"), "cwd": item.get("cwd")}
             for item in every
             if _in_folder(item, folder)
         ]
@@ -953,14 +998,7 @@ async def _sessions_of(connection: AgentConnection, agent_id: str, cwd: str) -> 
         return [], []
     known = _known(agent_id)
     listed = [
-        {
-            "session_id": session_id,
-            "title": titles.get(session_id),
-            "updated_at": None,
-            "cwd": cwd,
-            "activity": _activity(agent_id, session_id),
-            "terminal": _in_terminal(agent_id, session_id),
-        }
+        {"session_id": session_id, "title": None, "updated_at": None, "cwd": cwd}
         for session_id, folder in known.items()
         if folder == cwd
     ]
@@ -1052,7 +1090,8 @@ class SessionsWatch:
         return found
 
     def changed(self, agent_id: str, cwd: str) -> None:
-        for folder, queues in self._watchers(agent_id, cwd).items():
+        unwatched = {cwd: []} if pool.find(agent_id, cwd) is not None else {}
+        for folder, queues in (self._watchers(agent_id, cwd) or unwatched).items():
             asyncio.get_running_loop().create_task(self._push(agent_id, folder, queues))
 
     def refresh(self, agent_id: str) -> None:

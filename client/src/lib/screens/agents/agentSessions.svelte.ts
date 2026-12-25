@@ -159,6 +159,11 @@ export class AgentSessionList {
     if (!result.ok) this.#fail(result.failure);
   }
 
+  async closeResident(session: AgentSession) {
+    const chat = this.#chat();
+    if (chat?.agent) await createAgentsApi(() => chat.environment).closeResident(chat.agent, session.sessionId);
+  }
+
   async remove(session: AgentSession) {
     this.deleting = null;
     const chat = this.#chat();

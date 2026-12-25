@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 from core.access import key_matches
 from core.responses import FILE_HEADERS, api_response, file_response
 from core.ws import stream_watch
-from services import agent_link, agent_registry, agent_sessions, agents, categories, chat_list, terminal
+from services import agent_link, agent_registry, agent_sessions, agents, categories, chat_list, chat_terminal, terminal
 from services.acp_peer import AcpError
 from services.agent_connections import pool
+from services.live_sessions import registry
 
 router = APIRouter(tags=["Agents"])
 
@@ -239,6 +240,17 @@ async def agent_session_delete(agent_id: str, cwd: str, session: str):
     if categories.forget_session(session, agent_id):
         _placements_removed(agent_id, [session])
     return api_response()
+
+
+@router.post("/agents/{agent_id}/sessions/close")
+async def agent_session_close(agent_id: str, session: str):
+    if await chat_terminal.close_held(session, agent_id):
+        return api_response(message="closed")
+    live = registry.get_by_session(session, agent_id)
+    if live is None or not live.holds_process:
+        raise HTTPException(status_code=404, detail="no persistent session")
+    await live.release_process("closed from the app")
+    return api_response(message="closed")
 
 
 class SessionPlace(BaseModel):

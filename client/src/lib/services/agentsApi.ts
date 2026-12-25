@@ -110,6 +110,10 @@ export const createAgentsApi = (profile: () => Profile) => {
       return outcome(await client.call<Wire>("DELETE", `/agents/${segment(id)}/sessions`, { cwd, session }), () => true);
     },
 
+    async closeResident(id: string, session: string): Promise<boolean> {
+      return (await client.call<Wire>("POST", `/agents/${segment(id)}/sessions/close`, { session }, {})).ok;
+    },
+
     async rename(id: string, cwd: string, session: string, title: string) {
       return outcome(
         await client.call<Wire>("POST", `/agents/${segment(id)}/sessions/rename`, undefined, { cwd, session, title }),

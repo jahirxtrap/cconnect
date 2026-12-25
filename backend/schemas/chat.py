@@ -43,6 +43,7 @@ class StartMessage(BaseModel):
     security_key: Optional[str] = None
     agent: Optional[str] = None
     terminal: bool = False
+    shown: bool = True
     locale: Optional[str] = None
     locked_project: Optional[str] = None
     side_channel: Optional[str] = None
@@ -145,6 +146,11 @@ class SetOptionMessage(BaseModel):
     type: Literal["set_option"]
     id: str = Field(max_length=256)
     value: Union[bool, str]
+
+
+class ShownMessage(BaseModel):
+    type: Literal["shown"]
+    shown: bool
 
 
 class AgentLoginMessage(BaseModel):
@@ -273,6 +279,7 @@ ChatMessage = TypeAdapter(Annotated[
         SetGenerationMessage,
         SetPermissionMessage,
         SetOptionMessage,
+        ShownMessage,
         AgentLoginMessage,
         ModRenderMessage,
         ModActionMessage,

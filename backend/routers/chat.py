@@ -212,6 +212,7 @@ async def chat_ws(ws: WebSocket):
 
             if mtype == "start":
                 seen["prefs"] = visibility.resolve(msg.visibility.model_dump() if msg.visibility else None)
+                seen["shown"] = msg.shown
                 seen["offered"] = msg.capabilities
                 seen["capabilities"] = authorize(msg.capabilities, msg.security_key)
                 existing = registry.get(msg.channel) if msg.channel else None
@@ -397,7 +398,7 @@ async def chat_ws(ws: WebSocket):
 
             elif mtype == "set_option":
                 if session is not None and session.agent is not None:
-                    spawn(session.agent.choose(msg.id, msg.value))
+                    spawn(session.choose_option(msg.id, msg.value))
 
             elif mtype == "agent_login":
                 if session is not None and session.agent is not None:
@@ -419,9 +420,14 @@ async def chat_ws(ws: WebSocket):
                 if session is not None and session.agent is not None:
                     await sink({**session.agent.history(), "channel": session.channel})
 
+            elif mtype == "shown":
+                seen["shown"] = msg.shown
+                if session is not None:
+                    session.rest()
+
             elif mtype == "close_resident":
                 if session is not None:
-                    await session.release_resident("closed from the app")
+                    await session.release_process("closed from the app")
 
             elif mtype == "mod_render":
                 spawn(_send_mod_tree(send, session, msg))

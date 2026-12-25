@@ -698,6 +698,7 @@ export class ChatState {
   #nextId = 1;
   #assistantId: number | null = null;
   #eventAt = Date.now();
+  #shown = false;
   #eventBefore: string | null = null;
   #held: ChatMessage[] = [];
   #thinkingId: number | null = null;
@@ -1973,7 +1974,14 @@ export class ChatState {
 
   closeResident() {
     if (this.connected && !this.inTerminal) this.#socket.sendCloseResident();
+    else if (this.sessionId && this.agent) void createAgentsApi(() => this.environment).closeResident(this.agent, this.sessionId);
     else if (this.sessionId) void this.#sessions.closeResident(this.sessionId);
+  }
+
+  setShown(shown: boolean) {
+    if (shown === this.#shown) return;
+    this.#shown = shown;
+    this.#socket.sendShown(shown);
   }
 
   setModel(model: string) {
@@ -2476,6 +2484,7 @@ export class ChatState {
       agent: this.agent,
       locale: i18n.resolved,
       terminal: settings.chatOpenMode === "terminal",
+      shown: this.#shown,
       media: resume ? null : this.media,
     });
   }

@@ -63,6 +63,7 @@
         onRename={() => (list.renaming = session)}
         onFork={list.forkable ? () => (list.forking = session) : null}
         onDelete={list.removable ? () => (list.deleting = session) : null}
+        onCloseResident={() => void list.closeResident(session)}
         categories={chat.categoriesFor(list.projectKey)}
         currentCategoryId={list.placementOf(session)?.categoryId ?? null}
         onPlace={(categoryId) => list.place(session, categoryId)}
