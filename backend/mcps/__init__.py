@@ -12,17 +12,15 @@ import re
 from typing import Any, Iterable, Optional
 
 from mcps import components
-from mcps.definition import Definition
+from mcps.definition import SERVER, TOOL_PREFIX, Definition
 
 SETTING = "mcp_disabled"
 OFFERED = "offered"
-SERVER = "cconnect"
 LIST_TOOLS = "tools/list"
 ALWAYS_LOAD = "anthropic/alwaysLoad"
 
 _FIRST_SENTENCE = re.compile(r"\s*(.+?[.!?])(?:\s|$)", re.DOTALL)
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
-_TOOL_PREFIX = f"mcp__{SERVER}__"
 _NAMED_TOOL = re.compile(rf"{SERVER}(?:__|_|\.|/|: ?| - )([a-z][a-z0-9_]*)", re.IGNORECASE)
 
 
@@ -59,7 +57,7 @@ def _definitions() -> dict[str, Definition]:
 
 
 def _own(tool: str) -> Optional[Definition]:
-    return _definitions().get(tool.removeprefix(_TOOL_PREFIX)) if tool.startswith(_TOOL_PREFIX) else None
+    return _definitions().get(tool.removeprefix(TOOL_PREFIX)) if tool.startswith(TOOL_PREFIX) else None
 
 
 def terminal_markdown(tool: str, args: dict, result: str, project_key: str) -> Optional[str]:
@@ -86,7 +84,7 @@ def named_tool(*labels: Any) -> Optional[str]:
     for label in labels:
         found = _NAMED_TOOL.search(label) if isinstance(label, str) else None
         if found and found.group(1).lower() in tools:
-            return f"{_TOOL_PREFIX}{found.group(1).lower()}"
+            return f"{TOOL_PREFIX}{found.group(1).lower()}"
     return None
 
 
@@ -94,6 +92,16 @@ def standalone(tool: str) -> bool:
     """Whether a call of this tool shows as a row of its own, never folded among the steps around it."""
     definition = _own(tool)
     return definition is not None and definition.standalone
+
+
+def row_name(tool: str) -> str:
+    definition = _own(tool)
+    return definition.row if definition is not None and definition.row else tool
+
+
+def shown_args(tool: str, args: Any) -> Any:
+    definition = _own(tool)
+    return definition.shown(args) if definition is not None and definition.shown is not None and isinstance(args, dict) else args
 
 
 def _declared(tool: Any, definitions: dict[str, Definition], flag: str) -> bool:
@@ -122,9 +130,9 @@ def _probe(capabilities: Iterable[str], cwd: Optional[str] = None) -> dict:
 
 
 def needs_key(tool: str, args: Any) -> bool:
-    if not tool.startswith(_TOOL_PREFIX):
+    if not tool.startswith(TOOL_PREFIX):
         return False
-    name = tool[len(_TOOL_PREFIX):]
+    name = tool[len(TOOL_PREFIX):]
     given = args if isinstance(args, dict) else {}
     return any(module.needs_key(name, given) for module in _modules() if hasattr(module, "needs_key"))
 

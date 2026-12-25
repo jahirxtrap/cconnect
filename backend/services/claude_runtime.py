@@ -16,12 +16,13 @@ from loguru import logger
 
 from core import cli_manager, paths
 from core.config import PLAN_MODE, SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
-from mcps import build_cconnect_server, files_only, needs_key, standalone, tool_guides
+from mcps import build_cconnect_server, files_only, needs_key, row_name, shown_args, standalone, tool_guides
 from mcps import databases as database_tools
+from mcps.definition import TOOL_PREFIX
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, tool_calls, visibility
+from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, tool_calls, visibility
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
@@ -268,7 +269,7 @@ def _format_tool_input(inp: Any) -> str:
 def _display_tool_name(name: str) -> str:
     """MCP tools arrive as ``mcp__<server>__<tool>``; show ``<server title>: <tool>``.
     Empty falls back to "Tool"."""
-    name = (name or "").strip()
+    name = row_name((name or "").strip())
     if not name:
         return "Tool"
     if name in PROGRAM_TOOLS:
@@ -283,9 +284,13 @@ def _display_tool_name(name: str) -> str:
 def _tool_naming(name: str) -> dict:
     return {
         "name": _display_tool_name(name),
-        "mcp": (name or "").startswith(_MCP_PREFIX),
-        "standalone": name in _OUTBOUND_TOOLS or standalone(name or ""),
+        "mcp": row_name(name or "").startswith(_MCP_PREFIX),
+        "standalone": _outbound(name) or standalone(name or ""),
     }
+
+
+def _outbound(name: str) -> bool:
+    return row_name(name or "") in _OUTBOUND_TOOLS
 
 
 def _called(tool_use_id: Any) -> dict:
@@ -298,19 +303,19 @@ def _edits(tool_use_id: Any) -> bool:
 
 def sent_to(name: str, tool_use_id: Any) -> dict:
     """The chat a message went to, for its row to open it."""
-    receiver = peer_links.receiver_of(tool_use_id) if name in _OUTBOUND_TOOLS and isinstance(tool_use_id, str) else None
+    receiver = peer_links.receiver_of(tool_use_id) if isinstance(tool_use_id, str) and _outbound(name) else None
     return {"chat": receiver} if receiver else {}
 
 
 def shown_input(name: str, tool_use_id: Any, inp: Any) -> str:
     """What a call was given; a message that answers an address shows the name of its chat."""
-    if name in _OUTBOUND_TOOLS and isinstance(inp, dict) and peer_links.is_address(inp.get("to")):
+    if _outbound(name) and isinstance(inp, dict) and peer_links.is_address(inp.get("to")):
         from services.chat_list import hub
 
         receiver = sent_to(name, tool_use_id).get("chat") or peer_links.owner_of(inp["to"])
         if receiver:
             inp = {**inp, "to": " ".join(hub.label_of(receiver).split())}
-    return _format_tool_input(inp)
+    return _format_tool_input(shown_args(name, inp))
 
 
 def _result_view(tool_use_id: Any, content: str) -> dict:
@@ -1081,6 +1086,9 @@ def _start_report(emit: Callable[[dict], Awaitable[None]]):
     """The CLI asks this hook when a call's turn comes, however long ago the model requested it."""
 
     async def report(input_data, tool_use_id, context):
+        tool = str(input_data.get("tool_name") or "")
+        if tool.startswith(TOOL_PREFIX):
+            tool_calls.remember(tool_use_id, tool=tool, input=input_data.get("tool_input"))
         if tool_calls.start(tool_use_id):
             await emit({"type": "tool_started", "id": tool_use_id})
         return {}
@@ -1229,17 +1237,17 @@ _OTHER_SHARED = (
 
 _ENV_KEYS = {os.path.normcase(str(path.resolve())) for path in paths.SECRET_ENV_FILES}
 _TOKEN_BREAK = re.compile(r"[\s\"';|&<>]+")
+_QUOTED = re.compile(r"\"[^\"\n]+\"|'[^'\n]+'")
+_MENTION = re.compile(r"@\"[^\"\n]+\"|@\S+")
+_AROUND_PATH = "@\"' \t\r\n"
 _ENV_END = re.compile(r"\.env(?![\w.-])")
 _SHARED_SEGMENT = re.compile(r"[/\\]shared[/\\]")
 
 
 def _env_paths(text: str) -> Iterator[str]:
-    for token in _TOKEN_BREAK.split(text):
-        last = None
-        for last in _ENV_END.finditer(token):
-            pass
-        if last is not None:
-            yield token[: last.end()]
+    for token in (text, *_QUOTED.findall(text), *_TOKEN_BREAK.split(text)):
+        for found in _ENV_END.finditer(token):
+            yield token[: found.end()].strip(_AROUND_PATH)
 
 
 def _shared_paths(text: str) -> Iterator[str]:
@@ -1248,8 +1256,8 @@ def _shared_paths(text: str) -> Iterator[str]:
 
 def _is_env_file(candidate: str, cwd: str) -> bool:
     try:
-        return os.path.normcase(str(Path(cwd, candidate).resolve())) in _ENV_KEYS
-    except (OSError, ValueError):
+        return os.path.normcase(str(Path(cwd, Path(candidate).expanduser()).resolve())) in _ENV_KEYS
+    except (OSError, ValueError, RuntimeError):
         return False
 
 
@@ -1276,6 +1284,14 @@ def _mentions_env_file(value: Any, cwd: str) -> bool:
     if isinstance(value, (list, tuple)):
         return any(_mentions_env_file(item, cwd) for item in value)
     return False
+
+
+def needs_key_to_send(text: str, cwd: str) -> Optional[str]:
+    if shell_commands.pending_command(text) is not None:
+        return "a ! command needs the security key"
+    if any(_mentions_env_file(mention, cwd) for mention in _MENTION.findall(text)):
+        return "the server's .env needs the security key"
+    return None
 
 
 _DATA_MARKS = ("config", "state")
@@ -1316,16 +1332,18 @@ async def block_stale_shared(input_data, tool_use_id, context):
     return {}
 
 
-def _secrets_guard(unlocked: Callable[[], bool]):
+def _secrets_guard(unlocked: Callable[[], bool], project: Optional[str] = None):
     """The server's own .env and the tools the security key guards stay out of reach unless the message carries the key."""
 
     async def guard(input_data, tool_use_id, context):
         data = input_data or {}
         if unlocked():
             return {}
-        if needs_key(data.get("tool_name") or "", data.get("tool_input")):
+        tool, given = data.get("tool_name") or "", data.get("tool_input")
+        if needs_key(tool, given):
             return _denied(_KEY_REQUIRED)
-        if _mentions_env_file(_reached(data.get("tool_name") or "", data.get("tool_input")), data.get("cwd") or os.getcwd()):
+        folder = project if project and tool.startswith(TOOL_PREFIX) else data.get("cwd") or os.getcwd()
+        if _mentions_env_file(_reached(tool, given), folder):
             return _denied(_NO_SECRETS)
         return {}
 
@@ -1580,7 +1598,7 @@ async def run_prompt(
         overrides["ultracode"] = True
     options_kwargs["settings"] = json.dumps(overrides)
     hooks_map: dict[str, Any] = {
-        "PreToolUse": [HookMatcher(matcher=None, hooks=[_background_guard(resident is not None), _secrets_guard(unlocked), block_stale_shared], on_failure="block")]
+        "PreToolUse": [HookMatcher(matcher=None, hooks=[_background_guard(resident is not None), _secrets_guard(unlocked, cwd), block_stale_shared], on_failure="block")]
     }
     if capabilities:
         told = prompt_updates.hooks(lambda: system_guides(cwd, capabilities, scope))
@@ -1699,7 +1717,7 @@ async def run_prompt(
             if chip in chips and chip["drained"] and chip.get("id") and not chip.get("joined"):
                 from services import sessions as _q
                 taken = [c for c in chips[:chips.index(chip) + 1] if c is chip or (c.get("joined") and c.get("started") and c["drained"])]
-                text = "\n".join(said for c in taken if (said := c["item"].get("text")))
+                text = "\n".join(said for c in taken if (said := cross_messages.typed(c["item"].get("text") or "")))
                 reply = _q.reply_excerpt(cwd, current_sid, text) if cwd and current_sid else None
                 events.insert(0, {"type": "taken", "ids": [c["id"] for c in taken if c["id"]], "text": text, "reply": reply, _QUICK_REPLY: _answered(taken)})
             return events
@@ -1835,7 +1853,7 @@ async def run_prompt(
                 u.get("carried")
                 or _q._notification_item(text)
                 or _q._plugin_message_item(text)
-                or _q._session_message_item(text)
+                or cross_messages.read(text)
                 or _q._agent_report_item(text)
             )
             if carried is not None:
@@ -2376,7 +2394,7 @@ async def ask_side_question(
             "session_info": session_info,
             "capabilities": list(capabilities or ()),
             "locale": locale,
-        }, exclude=("ask_component",))}
+        }, exclude=("ask_component", "chat_send"))}
     tools = scope["tools"]
     if tools is not True:
         options_kwargs["tools"] = tools if isinstance(tools, list) else []

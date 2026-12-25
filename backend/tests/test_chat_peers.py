@@ -61,6 +61,12 @@ def test_a_message_starts_the_chat_it_names_and_remembers_where_it_went(rooms):
     assert rooms.woken == [FRUIT]
 
 
+def test_a_chat_is_found_by_its_title_while_its_process_goes_by_another_name(rooms):
+    rooms.running[FRUIT] = {"name": "home-1a", "sessionId": FRUIT}
+    assert _send("Pear")["updatedInput"]["to"] == "home-1a"
+    assert not rooms.woken
+
+
 def test_two_chats_with_one_name_are_told_apart_and_reached_by_id(rooms):
     rooms.chats[2] = _listed(PLAYER, "Pear", preview="fix the player")
     refused = _send("Pear")
@@ -112,6 +118,23 @@ def test_the_chats_own_agents_and_unknown_names_are_left_to_claude_code(rooms):
     assert _send("Nobody") == {}
     assert _send("Pear", message="") == {}
     assert not rooms.woken
+
+
+def test_a_message_to_a_chat_that_asks_for_less_is_asked_to_the_user(rooms, monkeypatch):
+    live = SimpleNamespace(attached=True, running=False, state=SimpleNamespace(session_id=FRUIT, permission_mode="bypassPermissions"))
+    monkeypatch.setattr(chat_peers.registry, "get_by_session", lambda session_id: live if session_id == FRUIT else None)
+    monkeypatch.setattr(peer_links, "allowed", lambda sender, receiver: rooms.allowed)
+    rooms.allowed = False
+
+    def asks(mode: str, **given) -> bool:
+        mail = Mailroom(lambda: {"session_id": OWN, "locked_project": None, "permission_mode": mode})
+        told = asyncio.run(mail.handed({"tool_input": given}, None, None)).get("hookSpecificOutput") or {}
+        return told.get("permissionDecision") == "ask"
+
+    assert asks("default", to="Pear") and not asks("bypassPermissions", to="Pear") and not asks("default", to="Player")
+    assert asks("default", new=True, permission_mode="bypassPermissions") and not asks("default", new=True)
+    rooms.allowed = True
+    assert not asks("default", to="Pear")
 
 
 def test_the_roster_names_the_stopped_chats_and_describes_the_ones_that_share_a_name(rooms):

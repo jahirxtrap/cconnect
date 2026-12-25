@@ -4,11 +4,10 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { contextServer } from "$lib/services/serverContext";
-  import Chip from "$lib/ui/Chip.svelte";
-  import { fileIcon } from "$lib/ui/fileIcons";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import SaveFilesButtons from "$lib/ui/SaveFilesButtons.svelte";
   import Collapsible from "./Collapsible.svelte";
+  import FileChips from "./FileChips.svelte";
 
   interface Props {
     files: SharedFile[];
@@ -39,15 +38,7 @@
   {onToggle}
 >
   <div class="flex flex-wrap items-center gap-1.5">
-    {#each listed as file (file.url)}
-      <Chip
-        name={file.name}
-        file
-        icon={fileIcon(file.name)}
-        onclick={() => onSharedLink?.(file.url, file.name)}
-        onmenu={onSharedMenu ? (at) => onSharedMenu(file.url, file.name, at) : null}
-      />
-    {/each}
+    <FileChips files={listed} {onSharedLink} {onSharedMenu} />
   </div>
   <div class="mt-2.5">
     <SaveFilesButtons files={listed} />

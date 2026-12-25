@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from typing import Awaitable, Callable, Optional
 
 from core.pinned_tools import ToolsError
@@ -15,6 +16,7 @@ LIST = "connection_list"
 RUN = "ssh_run"
 COPY = "ssh_copy"
 MANAGE = "connection_manage"
+SEND = "chat_send"
 
 ADD_HOST = "add_host"
 EDIT_HOST = "edit_host"
@@ -35,6 +37,9 @@ TOOLS = {tool.name: tool for tool in (vpns.TOOL, public_tunnels.TOOL)}
 
 DEFAULT_TIMEOUT = 60
 MAX_TIMEOUT = 600
+LABEL_CHARS = 120
+RUN_NOTICE = "Its output arrives as a task notification when it ends."
+RUN_ENDS = {sessions.TASK_FAILED: "could not finish", sessions.TASK_STOPPED: "was stopped by the user"}
 LISTED_PATHS = 20
 FAILURES = (SshError, vpns.VpnError, public_tunnels.TunnelError, ToolsError)
 
@@ -45,28 +50,42 @@ CONNECTION_LIST = Definition(
     "The SSH hosts, SSH keys, VPNs and open tunnels of the user's Connections panel, saved on the server: each host"
     " with its id, address, how it signs in, the VPN it goes through and whether the user lets you use it; each VPN"
     " with whether it is connected and the SOCKS5 proxy that reaches its network; each key with its public half."
-    f" Call it first, to know which host to pass to {RUN}, {COPY} or {MANAGE}.",
+    f" Call it first, to know which host to pass to {RUN}, {COPY}, {SEND} or {MANAGE}.",
 )
 
-SSH_RUN = Definition(
-    RUN,
-    "Run a command on one of the saved SSH hosts and wait for it: its exit status and the end of what it printed."
-    " The server signs in with the host's own password or key, through its VPN when it has one, so it works where"
-    " your shell has no credentials. Use it for remote work; a terminal the user watches is opened from the panel."
-    f" To bring files or take them there, use {COPY}."
-    " On a host that runs CConnect, `cconnect list chats`, `list projects` and `list accounts` tell what it has, and"
-    ' `cconnect send "<chat>" "<message>" --from "<this chat>"` writes to one of its Claude chats and prints the answer;'
-    " `cconnect send --help` tells how to start a new one and pick its project, account and model.",
-    {
-        "type": "object",
-        "properties": {
-            "host": HOST,
-            "command": {"type": "string", "description": "The command line, run by the host's login shell."},
-            "timeout": {"type": "integer", "description": f"Seconds to wait, {DEFAULT_TIMEOUT} by default and at most {MAX_TIMEOUT}."},
-        },
-        "required": ["host", "command"],
-    },
+_RUNNING = (
+    "Run a command on one of the saved SSH hosts, or on several at once, and wait for it: its exit status and the end"
+    " of what it printed. The server signs in with the host's own password or key, through its VPN when it has one, so"
+    " it works where your shell has no credentials. Use it for remote work; a terminal the user watches is opened from"
+    f" the panel. To bring files or take them there, use {COPY}. On a host that runs CConnect, `cconnect list chats`,"
+    f" `list projects` and `list accounts` tell what it has, and {SEND} writes to its chats."
 )
+_RUN_STOPS = " A command that outlasts the timeout is stopped."
+_RUN_GOES_ON = (
+    " A command that outlasts the timeout goes on in the background, and its output arrives as a task notification when"
+    " it ends."
+)
+_RUN_PROPERTIES = {
+    "host": {
+        "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}],
+        "description": f"The host's id or name, from {LIST}, or a list of them.",
+    },
+    "command": {"type": "string", "description": "The command line, run by the host's login shell."},
+    "timeout": {"type": "integer", "description": f"Seconds to wait, {DEFAULT_TIMEOUT} by default and at most {MAX_TIMEOUT}."},
+}
+_RUN_BACKGROUND = {"background": {"type": "boolean", "description": "Do not wait: it runs in the background from the start."}}
+
+
+def _run_schema(properties: dict) -> dict:
+    return {"type": "object", "properties": properties, "required": ["host", "command"]}
+
+
+def _shown_run(args: dict) -> dict:
+    host = args.get("host")
+    return {**args, "host": ", ".join(map(str, host))} if isinstance(host, list) else args
+
+
+SSH_RUN = Definition(RUN, _RUNNING + _RUN_GOES_ON, _run_schema({**_RUN_PROPERTIES, **_RUN_BACKGROUND}), shown=_shown_run)
 
 SSH_COPY = Definition(
     COPY,
@@ -146,7 +165,7 @@ def needs_key(name: str, args: dict) -> bool:
     return name.startswith(PREFIXES)
 
 
-def _failure(exc: Exception) -> str:
+def failure(exc: Exception) -> str:
     if exc.reason == NOT_ALLOWED:
         return f"The user has not let Claude use {exc.detail}; they can allow it from its menu in the Connections panel."
     lacking = {vpns.TOOL_MISSING: vpns.WIREPROXY, public_tunnels.TOOL_MISSING: public_tunnels.CLOUDFLARED}.get(exc.reason)
@@ -171,7 +190,7 @@ async def _answer(work: Callable[[], Awaitable[str | dict]]) -> dict:
     try:
         done = await work()
     except FAILURES as exc:
-        return reply(_failure(exc), error=True)
+        return reply(failure(exc), error=True)
     return done if isinstance(done, dict) else reply(done)
 
 
@@ -183,7 +202,7 @@ def _found(items: list[dict], given: str, kind: str) -> dict:
     return match
 
 
-def _host(given: str) -> dict:
+def host_named(given: str) -> dict:
     return _found(ssh_hosts.listed(), given, "SSH host")
 
 
@@ -231,14 +250,45 @@ def _list_text() -> str:
     return "\n".join(lines)
 
 
-def _run_text(result: dict) -> str:
-    status = "timed out" if result["timed_out"] else f"exit status {result['exit_status']}"
-    parts = [status]
-    if result["stdout"]:
-        parts.append(f"stdout:\n{result['stdout']}")
-    if result["stderr"]:
-        parts.append(f"stderr:\n{result['stderr']}")
-    return "\n".join(parts)
+class _Run:
+    def __init__(self, hosts: list[dict], command: str):
+        self._each = {ssh_hosts.Command(host["id"], command, ssh_hosts.OUTPUT_CHARS // len(hosts)): host["name"] for host in hosts}
+        self._failed: dict[ssh_hosts.Command, str] = {}
+        self.label = f"{', '.join(self._each.values())}: {' '.join(command.split())[:LABEL_CHARS]}"
+
+    async def _on_each(self, work: Callable[[ssh_hosts.Command], Awaitable[None]]) -> None:
+        async def on(running: ssh_hosts.Command) -> None:
+            try:
+                await work(running)
+            except SshError as exc:
+                if len(self._each) == 1:
+                    raise
+                self._failed[running] = failure(exc)
+
+        await asyncio.gather(*(on(running) for running in self._each if running not in self._failed))
+
+    async def start(self) -> None:
+        await self._on_each(ssh_hosts.Command.start)
+
+    async def finish(self) -> str:
+        await self._on_each(ssh_hosts.Command.finish)
+        return self.text()
+
+    def _state(self, running: ssh_hosts.Command) -> str:
+        return self._failed.get(running) or ("unfinished" if running.exit_status is None else f"exit status {running.exit_status}")
+
+    def summary(self, status: str) -> str:
+        if status != sessions.TASK_COMPLETED:
+            return f"{self.label} {RUN_ENDS[status]}"
+        return f"{self.label} ended, {', '.join(map(self._state, self._each))}"
+
+    def text(self) -> str:
+        blocks = []
+        for running, name in self._each.items():
+            title = [f"## {name}"] if len(self._each) > 1 else []
+            printed = [f"{stream}:\n{text}" for stream, text in running.printed.items() if text]
+            blocks.append("\n".join([*title, self._state(running), *printed]))
+        return "\n\n".join(blocks)
 
 
 def _paths(title: str, found: list[str]) -> list[str]:
@@ -319,11 +369,40 @@ def make_tools(context: dict) -> list:
     if CAPABILITY not in (context.get("capabilities") or ()):
         return []
     session_info = context.get("session_info")
+    background = context.get("background")
+    running = SSH_RUN if background else replace(SSH_RUN, description=_RUNNING + _RUN_STOPS, schema=_run_schema(_RUN_PROPERTIES))
 
     async def run_command(args: dict) -> str:
-        host = await asyncio.to_thread(_host, str(args.get("host") or ""))
+        given = args.get("host")
+        names = [str(name) for name in (given if isinstance(given, list) else [given]) if name]
+        if not names:
+            raise SshError(INVALID, f"pass a host from {LIST}")
+        found = {host["id"]: host for host in await asyncio.gather(*(asyncio.to_thread(host_named, name) for name in names))}
         timeout = min(max(int(args.get("timeout") or DEFAULT_TIMEOUT), 1), MAX_TIMEOUT)
-        return _run_text(await ssh_hosts.run(host["id"], str(args.get("command") or ""), timeout))
+        run = _Run(list(found.values()), str(args.get("command") or ""))
+        await run.start()
+        finishing = asyncio.create_task(run.finish())
+
+        async def rest(_emit, _ask) -> str:
+            return await finishing
+
+        async def goes_on() -> bool:
+            call = await SSH_RUN.call_id(args) if background else None
+            return bool(call) and await background(call, run.label, rest, run.summary)
+
+        kept = False
+        try:
+            if args.get("background") and (kept := await goes_on()):
+                return f"{run.label} runs in the background. {RUN_NOTICE}"
+            done, _ = await asyncio.wait({finishing}, timeout=timeout)
+            if done:
+                return await finishing
+            if kept := await goes_on():
+                return f"Not over after {timeout} s, so it goes on in the background. {RUN_NOTICE} So far:\n{run.text()}"
+            return f"Stopped after {timeout} s:\n{run.text()}"
+        finally:
+            if not kept:
+                finishing.cancel()
 
     async def copy_files(args: dict) -> dict:
         direction, policy, name = (str(args.get(field) or "") for field in ("direction", "if_exists", "name"))
@@ -336,7 +415,7 @@ def make_tools(context: dict) -> list:
             return reply("Pass at least one path.", error=True)
         if name and len(given) > 1:
             return reply("A name can only be given with a single path.", error=True)
-        host = await asyncio.to_thread(_host, str(args.get("host") or ""))
+        host = await asyncio.to_thread(host_named, str(args.get("host") or ""))
         cwd = ((session_info() or {}).get("cwd") if session_info else None) or ""
         limits = await asyncio.to_thread(_write_limits, cwd)
         report = await ssh_copy.copy(host["id"], direction, given, str(args.get("folder") or ""), name, policy or None, cwd, limits)
@@ -360,11 +439,11 @@ def make_tools(context: dict) -> list:
             saved = await asyncio.to_thread(ssh_hosts.save, _host_fields(args, None))
             return f"Saved {saved['name']} (id {saved['id']}); the user sees it in the Connections panel."
         if action == EDIT_HOST:
-            current = _allowed(await asyncio.to_thread(_host, str(args.get("host") or "")))
+            current = _allowed(await asyncio.to_thread(host_named, str(args.get("host") or "")))
             saved = await asyncio.to_thread(ssh_hosts.save, _host_fields(args, current))
             return f"Saved {saved['name']}."
         if action == REMOVE_HOST:
-            found = _allowed(await asyncio.to_thread(_host, str(args.get("host") or "")))
+            found = _allowed(await asyncio.to_thread(host_named, str(args.get("host") or "")))
             await asyncio.to_thread(ssh_hosts.remove, found["id"])
             return f"Removed {found['name']}."
         if action == CREATE_KEY:
@@ -380,7 +459,7 @@ def make_tools(context: dict) -> list:
         if action in (CONNECT_VPN, DISCONNECT_VPN):
             return await vpn_change(action, str(args.get("vpn") or ""))
         if action == OPEN_TUNNEL:
-            found = await asyncio.to_thread(_host, str(args.get("host") or ""))
+            found = await asyncio.to_thread(host_named, str(args.get("host") or ""))
             made = await ssh_hosts.forward(found["id"], str(args.get("target_host") or ""), int(args.get("target_port") or 0), int(args.get("local_port") or 0), ssh_hosts.CLAUDE)
             return f"Opened tunnel {made['id']}: 127.0.0.1:{made['local']} on the server reaches {made['host']}:{made['port']} from {found['name']}."
         if action == OPEN_PUBLIC_TUNNEL:
@@ -405,7 +484,7 @@ def make_tools(context: dict) -> list:
     async def connection_list(args):
         return await _answer(lambda: asyncio.to_thread(_list_text))
 
-    @SSH_RUN
+    @running
     async def ssh_run(args):
         return await _answer(lambda: run_command(args))
 

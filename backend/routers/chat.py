@@ -27,10 +27,11 @@ from services import agent_sessions
 from services import blocks
 from services import cli_info
 from services import sessions as sessions_service
-from services import chat_terminal, settings_store, shell_commands, visibility
+from services import chat_terminal, settings_store, visibility
 from services import todos as todos_store
 from services import usage
 from services.chat_turns import ChatState, committed_index, media_choice, resolve_model, session_info, start_turn
+from services.claude_runtime import needs_key_to_send
 from services.event_rows import page, visible_rows
 from services.live_sessions import registry
 
@@ -320,8 +321,9 @@ async def chat_ws(ws: WebSocket):
                 if target is None:
                     continue
                 unlocked = key_matches(msg.security_key or "")
-                if not unlocked and shell_commands.pending_command(msg.text) is not None:
-                    await send(_rejected(raw, "a ! command needs the security key"))
+                barred = None if unlocked else needs_key_to_send(msg.text, target.state.cwd)
+                if barred:
+                    await send(_rejected(raw, barred))
                     continue
                 await chat_terminal.close_held(target.state.session_id, target.state.agent)
                 target.unlocked = unlocked

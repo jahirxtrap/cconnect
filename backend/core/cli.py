@@ -49,7 +49,7 @@ _STARTING = ("", "NoState")
 _APP = "core.app:app"
 _TOOLS_MODULE = "core.cli_tools"
 UPGRADED = 3
-_COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "list", "send", "logs", "doctor", "update", "key")
+_COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "list", "send", "deliver", "logs", "doctor", "update", "key")
 _TOP_FLAGS = ("-h", "--help", "-v", "--version")
 
 
@@ -507,8 +507,11 @@ def add_chat_commands(commands) -> None:
     send.add_argument("--effort", default="", help="The effort it runs at, instead of the one in Settings.")
     send.add_argument("--permission-mode", default="", help="Its permission mode, instead of the one in Settings.")
     send.add_argument("--from", dest="sender", default="", help="Who writes, so the chat shows it as another chat's message and not as yours.")
+    send.add_argument("--file", action="append", default=[], help="A file to attach. Repeat it for several.")
     send.add_argument("--no-wait", action="store_true", help="Leave once the chat has the message, without its answer.")
     send.add_argument("--json", action="store_true", help="Print the outcome as JSON, for other programs.")
+
+    commands.add_parser("deliver")
 
 
 def _command_parser() -> argparse.ArgumentParser:
@@ -735,7 +738,7 @@ def main():
         _print_status(args.json)
         return
 
-    if args.command in ("clients", "list", "send"):
+    if args.command in ("clients", "list", "send", "deliver"):
         sys.exit(_run_tools(*sys.argv[1:]))
 
     if args.command == "logs":

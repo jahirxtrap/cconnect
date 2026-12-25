@@ -6,6 +6,8 @@ import os
 import shutil
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any, Optional
 from urllib.parse import urlencode
@@ -30,8 +32,10 @@ from core.cli import (
     tailscale_status,
 )
 from services import agent_registry, repo
+from services.cross_messages import choice_line
 
 _ANSWER_TIMEOUT = 10
+_MESSAGES = "/peers/messages"
 
 
 def _connected_at(since: int) -> str:
@@ -45,23 +49,25 @@ def _client_row(client: dict) -> tuple[str, str]:
     return name, ", ".join(filter(None, details))
 
 
-def _ask_backend(method: str, path: str, body: Optional[dict] = None, timeout: Optional[float] = _ANSWER_TIMEOUT) -> httpx2.Response:
-    """The running backend's answer to a route, as the owner of this machine asks it."""
+@contextmanager
+def _backend(timeout: Optional[float]) -> Iterator[httpx2.Client]:
     live = detached.runtime()
     if not live:
         abort("No backend is running.")
     token = os.environ.get(TOKEN_VAR)
     key = os.environ.get(SECURITY_KEY_VAR)
+    headers = {**({"Authorization": f"Bearer {token}"} if token else {}), **({KEY_HEADER: key} if key else {})}
     try:
-        return httpx2.request(
-            method,
-            f"http://127.0.0.1:{live['PORT']}/api{path}",
-            headers={**({"Authorization": f"Bearer {token}"} if token else {}), **({KEY_HEADER: key} if key else {})},
-            json=body,
-            timeout=timeout,
-        )
+        with httpx2.Client(base_url=f"http://127.0.0.1:{live['PORT']}/api", headers=headers, timeout=timeout) as client:
+            yield client
     except httpx2.HTTPError as exc:
         abort(f"the backend did not answer: {str(exc) or type(exc).__name__}")
+
+
+def _ask_backend(method: str, path: str, body: Optional[dict] = None, timeout: Optional[float] = _ANSWER_TIMEOUT) -> httpx2.Response:
+    """The running backend's answer to a route, as the owner of this machine asks it."""
+    with _backend(timeout) as client:
+        return client.request(method, path, json=body)
 
 
 def _refused(answer: httpx2.Response) -> None:
@@ -71,7 +77,7 @@ def _refused(answer: httpx2.Response) -> None:
     except ValueError:
         told = {}
     reason = told.get("message") or f"the backend answered {answer.status_code} {answer.reason_phrase}."
-    abort("\n".join([reason, *map(_choice_line, (told.get("data") or {}).get("choices") or [])]))
+    abort("\n".join([reason, *map(choice_line, (told.get("data") or {}).get("choices") or [])]))
 
 
 def _data_of(path: str, **params: str) -> Any:
@@ -80,22 +86,6 @@ def _data_of(path: str, **params: str) -> Any:
     if answer.is_error:
         _refused(answer)
     return answer.json()["data"]
-
-
-def _used(at: float) -> str:
-    return datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M")
-
-
-def _choice_line(item: dict) -> str:
-    facts = [
-        item.get("folder"),
-        "running" if item.get("running") else "",
-        f"last used {_used(item['used_at'])}" if item.get("used_at") else "",
-        f'started with "{item["first"]}"' if item.get("first") else "",
-        f'last asked "{item["last"]}"' if item.get("last") else "",
-        f"id {item['id']}" if item.get("id") else "",
-    ]
-    return f"- {item.get('name') or 'Untitled'}: {', '.join(fact for fact in facts if fact)}".rstrip(": ")
 
 
 def _print_list(args: argparse.Namespace) -> None:
@@ -115,7 +105,7 @@ def _print_list(args: argparse.Namespace) -> None:
             notes = [f"id {item['id']}", "the default one" if item["default"] else "", "" if item["signed_in"] else "not signed in"]
             print(f"- {item['name']}: {', '.join(note for note in notes if note)}")
     else:
-        print("\n".join(_choice_line(item) for item in items))
+        print("\n".join(choice_line(item) for item in items))
 
 
 def _send(args: argparse.Namespace) -> None:
@@ -124,8 +114,9 @@ def _send(args: argparse.Namespace) -> None:
         text = sys.stdin.read()
     if not text.strip():
         abort("There is no message to send.")
-    answer = _ask_backend("POST", "/peers/messages", {
+    answer = _ask_backend("POST", _MESSAGES, {
         "text": text,
+        "files": [os.path.abspath(path) for path in args.file],
         "chat": None if args.new else args.chat,
         "project": args.project or None,
         "sender": args.sender or None,
@@ -151,6 +142,14 @@ def _send(args: argparse.Namespace) -> None:
         print(f"{where} waits for someone to answer it in the app: {data['detail']}")
     else:
         abort(f"{where} failed: {data['detail']}")
+
+
+def _deliver() -> None:
+    with _backend(None) as client, client.stream("POST", _MESSAGES, json={**json.load(sys.stdin), "steps": True}) as answer:
+        for line in answer.iter_lines():
+            print(json.dumps(json.loads(line)), flush=True)
+    if answer.is_error:
+        sys.exit(1)
 
 
 def _print_clients() -> None:
@@ -268,6 +267,8 @@ def main() -> None:
         _print_list(args)
     elif args.command == "send":
         _send(args)
+    elif args.command == "deliver":
+        _deliver()
     elif args.command == "update":
         _update(args.plan)
     elif _upgrade_here():

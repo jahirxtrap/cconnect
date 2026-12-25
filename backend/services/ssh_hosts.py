@@ -3,6 +3,7 @@
 import asyncio
 import queue
 import uuid
+from collections.abc import AsyncIterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -20,8 +21,10 @@ CLAUDE = "claude"
 USER = "user"
 
 MAX_PORT = 65535
+OUTPUT_CHARS = 30_000
+STDOUT = "stdout"
+STDERR = "stderr"
 _READ_SIZE = 65536
-_OUTPUT_CHARS = 30_000
 
 
 def _announce() -> None:
@@ -207,20 +210,54 @@ async def connection(host_id: str, for_claude: bool) -> asyncssh.SSHClientConnec
         return opened
 
 
-def _tail(text: Any) -> str:
-    value = text if isinstance(text, str) else (text or b"").decode("utf-8", "replace") if isinstance(text, bytes) else ""
-    return value[-_OUTPUT_CHARS:]
+class Command:
+    def __init__(self, host_id: str, command: str, limit: int = OUTPUT_CHARS):
+        self.exit_status: Optional[int] = None
+        self.printed = {STDOUT: "", STDERR: ""}
+        self._host_id = host_id
+        self._command = command
+        self._limit = limit
+        self._process: Optional[asyncssh.SSHClientProcess] = None
 
+    async def start(self, given: str = "") -> None:
+        opened = await connection(self._host_id, True)
+        try:
+            self._process = await opened.create_process(self._command, errors="replace")
+            self._process.stdin.write(given)
+            self._process.stdin.write_eof()
+        except (OSError, asyncssh.Error) as exc:
+            raise SshError(ssh.CONNECT_FAILED, str(exc)) from exc
 
-async def run(host_id: str, command: str, timeout: float) -> dict:
-    opened = await connection(host_id, True)
-    try:
-        result = await opened.run(command, check=False, timeout=timeout)
-    except asyncssh.TimeoutError as exc:
-        return {"exit_status": None, "stdout": _tail(exc.stdout), "stderr": _tail(exc.stderr), "timed_out": True}
-    except (OSError, asyncssh.Error) as exc:
-        raise SshError(ssh.CONNECT_FAILED, str(exc)) from exc
-    return {"exit_status": result.exit_status, "stdout": _tail(result.stdout), "stderr": _tail(result.stderr), "timed_out": False}
+    async def _keep(self, stream: str) -> None:
+        async for chunk in self.chunks(stream):
+            self.printed[stream] = (self.printed[stream] + chunk)[-self._limit:]
+
+    async def chunks(self, stream: str) -> AsyncIterator[str]:
+        try:
+            while chunk := await getattr(self._process, stream).read(_READ_SIZE):
+                yield chunk
+        except (OSError, asyncssh.Error) as exc:
+            raise SshError(ssh.CONNECT_FAILED, str(exc)) from exc
+
+    async def finish(self) -> None:
+        try:
+            await asyncio.gather(self._keep(STDOUT), self._keep(STDERR))
+            await self.ended()
+        finally:
+            self.stop()
+
+    async def ended(self) -> None:
+        await self._process.wait_closed()
+        self.exit_status = self._process.exit_status
+        if self.exit_status is None:
+            raise SshError(ssh.CONNECT_FAILED, "the connection was lost before the command ended")
+
+    def stop(self) -> None:
+        if self._process is None or self.exit_status is not None:
+            return
+        with suppress(OSError):
+            self._process.terminate()
+        self._process.close()
 
 
 class _RemoteShell:

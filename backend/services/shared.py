@@ -22,6 +22,7 @@ GENERATIONS_FOLDER = "generations"
 GENERATIONS_ROLE = "generations"
 DATABASES_FOLDER = "databases"
 DATABASES_ROLE = "databases"
+UPLOADS_FOLDER = "uploads"
 PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
 _UNSAFE = re.compile(r"[^\w.-]+")
 _FOREIGN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -195,6 +196,16 @@ async def save_upload(relpath: str, chunks, policy: str = file_tree.KEEP) -> str
         async for chunk in chunks:
             handle.write(chunk)
     return landed.relative_to(_base().resolve()).as_posix()
+
+
+def attach(source: Path, project_key: str) -> str:
+    if inside(source):
+        return source.resolve().relative_to(_base().resolve()).as_posix()
+    folder = project_dir(project_key) / UPLOADS_FOLDER
+    folder.mkdir(exist_ok=True)
+    with source.open("rb") as origin, arriving(folder, source.name) as (landed, handle):
+        shutil.copyfileobj(origin, handle)
+    return relative(landed)
 
 
 def create_folder(relpath: str) -> None:

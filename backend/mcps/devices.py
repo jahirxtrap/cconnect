@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import shlex
+import time
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
@@ -26,7 +27,8 @@ TAP = "tap"
 SWIPE = "swipe"
 TEXT = "text"
 KEY = "key"
-INPUT_ACTIONS = [TAP, SWIPE, TEXT, KEY]
+WAIT = "wait"
+INPUT_ACTIONS = [TAP, SWIPE, TEXT, KEY, WAIT]
 
 PAIR = "pair"
 CONNECT = "connect"
@@ -49,6 +51,8 @@ MAX_LINES = 2000
 OUTPUT_TAIL = 8000
 SHOT_SIDE = 1280
 SWIPE_MILLIS = 300
+WAIT_SECONDS = 10
+MAX_WAIT = 120
 KEYCODE_PREFIX = "KEYCODE_"
 KEYS = {
     "back": "BACK",
@@ -74,8 +78,14 @@ STATES = {
 PLATFORMS = {devices.ANDROID: "Android", devices.IOS: "iOS"}
 IOS_KEYS = {"enter": "\n", "delete": "\b", "tab": "\t"}
 IOS_BUTTONS = {"volume_up": wda.VOLUME_UP, "volume_down": wda.VOLUME_DOWN}
+
+
 class InUse(Exception):
     """Other chats are working with the device this call would change."""
+
+
+class NotDone(Exception):
+    pass
 
 
 FAILURES = (devices.DeviceError, device_tools.ToolsError, adb.AdbError, emulator_catalog.CatalogError)
@@ -136,35 +146,72 @@ DEVICE_LOGCAT = Definition(
     },
 )
 
+STEP = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string", "enum": INPUT_ACTIONS},
+        "target": {
+            "type": "string",
+            "description": "tap and swipe: instead of x and y, the centre of the element with this text, description or id;"
+            " an exact one first, else one that holds it. wait: the element to wait for.",
+        },
+        "x": {"type": "integer", "description": "tap and swipe: where the touch starts, from the left."},
+        "y": {"type": "integer", "description": "tap and swipe: where the touch starts, from the top."},
+        "x2": {"type": "integer", "description": "swipe: where the drag ends, from the left."},
+        "y2": {"type": "integer", "description": "swipe: where the drag ends, from the top."},
+        "duration": {"type": "integer", "description": f"swipe: how long the drag takes, in milliseconds; {SWIPE_MILLIS} by default."},
+        "text": {"type": "string", "description": "text: what to type, ASCII only."},
+        "key": {"type": "string", "description": "key: the key's name."},
+        "gone": {"type": "boolean", "description": "wait: until target is no longer there."},
+        "seconds": {
+            "type": "number",
+            "description": f"wait: how long at most, {WAIT_SECONDS} by default and up to {MAX_WAIT}; without target, how long to pause.",
+        },
+    },
+    "required": ["action"],
+}
+
+
+def _shown_step(step: object) -> str:
+    if not isinstance(step, dict):
+        return str(step)
+    action, target = step.get("action"), step.get("target")
+    point = target or f"{step.get('x', 0)},{step.get('y', 0)}"
+    shown = {
+        TAP: point,
+        SWIPE: f"{point} to {step.get('x2', 0)},{step.get('y2', 0)}",
+        TEXT: step.get("text"),
+        KEY: step.get("key"),
+        WAIT: f"{target}{' gone' if step.get('gone') else ''}" if target else f"{step.get('seconds', WAIT_SECONDS)} s",
+    }
+    return f"{action} {shown.get(action, step)}"
+
+
+def _shown_input(args: dict) -> dict:
+    steps = args.get("steps")
+    return {"steps": ", ".join(map(_shown_step, steps)), **{key: value for key, value in args.items() if key != "steps"}} if isinstance(steps, list) else args
+
+
 DEVICE_INPUT = Definition(
     INPUT,
-    "Touch and type on a device as a user would. tap presses a point, swipe drags from one point to another, text"
-    " types into the focused field and key presses a key by name: back, home, recents, power, volume_up, volume_down,"
-    " enter, tab, delete, escape or any Android KEYCODE name; an iPhone takes home, power (locks or unlocks it),"
-    f" volume_up, volume_down, enter, tab and delete. A touch goes to target, an element {UI} lists, or to x and y,"
-    " pixels of the screen; when several elements answer to target nothing is touched and the answer lists them."
-    f" ui adds what the screen holds once the action is done, as {UI} reads it.",
+    "Touch and type on a device as a user would, one step or several in a row. tap presses a point, swipe drags from"
+    " one point to another, text types into the focused field, key presses a key by name (back, home, recents, power,"
+    " volume_up, volume_down, enter, tab, delete, escape or any Android KEYCODE name; an iPhone takes home, power,"
+    " which locks or unlocks it, volume_up, volume_down, enter, tab and delete) and wait holds the next step until an"
+    f" element shows. A touch goes to target, an element {UI} lists, or to x and y, pixels of the screen; when several"
+    " elements answer to target nothing is touched and the answer lists them. A step that cannot be done stops the ones"
+    f" after it. ui and screenshot add what the screen holds at the end, as {UI} reads it and as a picture.",
     {
         "type": "object",
         "properties": {
             "serial": SERIAL,
-            "action": {"type": "string", "enum": INPUT_ACTIONS},
-            "target": {
-                "type": "string",
-                "description": "tap and swipe: instead of x and y, the centre of the element with this text, description or id;"
-                " an exact one first, else one that holds it.",
-            },
-            "x": {"type": "integer", "description": "tap and swipe: where the touch starts, from the left."},
-            "y": {"type": "integer", "description": "tap and swipe: where the touch starts, from the top."},
-            "x2": {"type": "integer", "description": "swipe: where the drag ends, from the left."},
-            "y2": {"type": "integer", "description": "swipe: where the drag ends, from the top."},
-            "duration": {"type": "integer", "description": f"swipe: how long the drag takes, in milliseconds; {SWIPE_MILLIS} by default."},
-            "text": {"type": "string", "description": "text: what to type, ASCII only."},
-            "key": {"type": "string", "description": "key: the key's name."},
-            "ui": {"type": "boolean", "description": f"Also answer with the screen's elements after the action, as {UI} does."},
+            "steps": {"type": "array", "items": STEP, "minItems": 1, "description": "What to do, in order."},
+            "ui": {"type": "boolean", "description": f"Also answer with the screen's elements at the end, as {UI} does."},
+            "screenshot": {"type": "boolean", "description": f"Also answer with a picture of the screen at the end, as {SCREENSHOT} does."},
         },
-        "required": ["action"],
+        "required": ["steps"],
     },
+    shown=_shown_input,
 )
 
 DEVICE_INSTALL = Definition(
@@ -229,10 +276,11 @@ def _failure(exc: Exception) -> str:
     return f"Failed ({exc.reason}){f': {exc.detail}' if exc.detail else ''}"
 
 
-async def _answer(work: Callable[[], Awaitable[str]]) -> dict:
+async def _answer(work: Callable[[], Awaitable[str | dict]]) -> dict:
     try:
         await hub.ready()
-        return reply(await work())
+        done = await work()
+        return done if isinstance(done, dict) else reply(done)
     except InUse as exc:
         return reply(str(exc))
     except FAILURES as exc:
@@ -250,8 +298,7 @@ def _serial(args: dict) -> str:
     raise devices.DeviceError(devices.INVALID, f"pass serial: {choices}" if choices else "no device is connected")
 
 
-def _android(args: dict) -> str:
-    serial = _serial(args)
+def _android(serial: str) -> str:
     if device_tools.adb_path() is None:
         raise device_tools.ToolsError(device_tools.MISSING)
     return serial
@@ -453,11 +500,13 @@ def make_tools(context: dict) -> list:
     async def listed() -> str:
         return _list_text(session())
 
-    async def shot(args: dict) -> dict:
-        serial = _serial(args)
-        image = await (iphones.screenshot(serial) if iphones.owns(serial) else devices.screenshot(_android(args)))
+    async def picture(serial: str) -> dict:
+        image = await (iphones.screenshot(serial) if iphones.owns(serial) else devices.screenshot(_android(serial)))
         encoded = await asyncio.to_thread(attachments.shrunk, image, SHOT_SIDE) or ("image/png", image)
-        return {"content": [{"type": "image", "data": base64.b64encode(encoded[1]).decode("ascii"), "mimeType": encoded[0]}]}
+        return {"type": "image", "data": base64.b64encode(encoded[1]).decode("ascii"), "mimeType": encoded[0]}
+
+    async def shot(args: dict) -> dict:
+        return {"content": [await picture(_serial(args))]}
 
     async def read_log(args: dict) -> str:
         count = min(max(int(args.get("lines") or DEFAULT_LINES), 1), MAX_LINES)
@@ -466,32 +515,69 @@ def make_tools(context: dict) -> list:
         if iphones.owns(serial):
             return _tail("\n".join(await iphones.log_lines(serial, count, pattern)))
         command = f"logcat -d -t {count}" + (f" -e {shlex.quote(pattern)}" if pattern else "")
-        return _tail(await adb.shell(_android(args), command))
+        return _tail(await adb.shell(_android(serial), command))
 
-    async def screen(args: dict) -> list[screen_elements.Element]:
-        serial = _serial(args)
-        return await screen_elements.elements(serial if iphones.owns(serial) else _android(args))
+    async def screen(serial: str) -> list[screen_elements.Element]:
+        return await screen_elements.elements(serial if iphones.owns(serial) else _android(serial))
 
     async def read_screen(args: dict) -> str:
-        return _ui_text(await screen(args), str(args.get("match") or ""))
+        return _ui_text(await screen(_serial(args)), str(args.get("match") or ""))
 
-    async def inject(args: dict) -> str:
-        serial = _serial(args)
-        taken(serial)
-        target = str(args.get("target") or "")
-        if target and args.get("action") in (TAP, SWIPE):
-            found = screen_elements.matching(await screen(args), target)
+    async def shows(serial: str, target: str) -> bool:
+        try:
+            return bool(screen_elements.matching(await screen(serial), target))
+        except devices.DeviceError as exc:
+            if exc.reason != screen_elements.UI_FAILED:
+                raise
+            return False
+
+    async def hold(serial: str, step: dict) -> str:
+        target, gone = str(step.get("target") or ""), step.get("gone") is True
+        seconds = min(max(float(step.get("seconds") or WAIT_SECONDS), 0), MAX_WAIT)
+        if not target:
+            await asyncio.sleep(seconds)
+            return f"Waited {seconds:g} s."
+        ends = time.monotonic() + seconds
+        while await shows(serial, target) == gone:
+            if time.monotonic() >= ends:
+                raise NotDone(f"{target!r} {'was still on the screen' if gone else 'did not show'} after {seconds:g} s.")
+        return f"{target!r} is {'gone' if gone else 'on the screen'}."
+
+    async def act(serial: str, step: dict) -> str:
+        action, target = step.get("action"), str(step.get("target") or "")
+        if action == WAIT:
+            return await hold(serial, step)
+        if target and action in (TAP, SWIPE):
+            found = screen_elements.matching(await screen(serial), target)
             if len(found) != 1:
-                return _answering(target, found)
+                raise NotDone(_answering(target, found))
             x, y = found[0].centre
-            args = {**args, "x": x, "y": y}
+            step = {**step, "x": x, "y": y}
         if iphones.owns(serial):
-            done = await _iphone_input(serial, args)
-        else:
-            command, done = _input_command(args)
-            output = (await adb.shell(_android(args), command)).strip()
-            done = f"{done} {output}" if output else done
-        return f"{done}\n\n{_ui_text(await screen(args))}" if args.get("ui") else done
+            return await _iphone_input(serial, step)
+        command, done = _input_command(step)
+        output = (await adb.shell(_android(serial), command)).strip()
+        return f"{done} {output}" if output else done
+
+    async def inject(args: dict) -> dict:
+        serial, steps = _serial(args), args.get("steps") or []
+        if not steps:
+            raise devices.DeviceError(devices.INVALID, "pass at least one step")
+        taken(serial)
+        lines, failed = [], ""
+        for number, step in enumerate(steps, 1):
+            try:
+                lines.append(await act(serial, step))
+            except (NotDone, *FAILURES) as exc:
+                failed = str(exc) if isinstance(exc, NotDone) else _failure(exc)
+                lines.append(f"Step {number} of {len(steps)} was not done, nor any after it. {failed}" if len(steps) > 1 else failed)
+                break
+        if args.get("ui"):
+            lines.append(f"\n{_ui_text(await screen(serial))}")
+        answer = reply("\n".join(lines), error=bool(failed))
+        if args.get("screenshot"):
+            answer["content"].append(await picture(serial))
+        return answer
 
     async def install_app(args: dict) -> str:
         serial = _serial(args)
@@ -501,7 +587,7 @@ def make_tools(context: dict) -> list:
         taken(serial)
         if iphones.owns(serial):
             return await iphones.install(serial, str(path)) or f"Installed {path.name}."
-        return (await adb.install(_android(args), str(path))).strip() or f"Installed {path.name}."
+        return (await adb.install(_android(serial), str(path))).strip() or f"Installed {path.name}."
 
     async def saved_change(work: Callable[[], object], done: str) -> str:
         await asyncio.to_thread(work)

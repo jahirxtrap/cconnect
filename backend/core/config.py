@@ -102,6 +102,10 @@ def permission_modes(account: str | None = None) -> tuple[str, ...]:
     return tuple(sorted(offered, key=lambda mode: _BY_FREEDOM.index(mode) if mode in _BY_FREEDOM else len(_BY_FREEDOM)))
 
 
+def freer(mode: str, other: str) -> bool:
+    return mode in _BY_FREEDOM and (other not in _BY_FREEDOM or _BY_FREEDOM.index(mode) < _BY_FREEDOM.index(other))
+
+
 def resolve_permission_mode(mode: str | None, account: str | None = None) -> str:
     return mode if mode in permission_modes(account) else FALLBACK_PERMISSION_MODE
 

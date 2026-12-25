@@ -19,6 +19,7 @@ from services import (
     agent_connections,
     cli_info,
     control_requests,
+    cross_messages,
     mcp_lazy,
     mods,
     peer_links,
@@ -1161,7 +1162,7 @@ class LiveSession:
         item = {"id": mid, "text": text, "attachments": list(attachments or []), "ts": int(time.time() * 1000)}
         self._queued.append(item)
         await self._inbox.put(item)
-        await self._emit({"type": "queued", "id": mid, "text": text, "ts": item["ts"]})
+        await self._emit({"type": "queued", "id": mid, "text": cross_messages.shown(text), "ts": item["ts"]})
         return True
 
     async def drain(self):
@@ -1279,7 +1280,7 @@ class LiveSession:
         if item is None:
             return None
         self._queued.remove(item)
-        await self._emit({"type": "dequeued", "ids": [item["id"]], "text": item["text"], "consumed": 0, "ts": item["ts"]})
+        await self._emit({"type": "dequeued", "ids": [item["id"]], "text": cross_messages.typed(item["text"]), "consumed": 0, "ts": item["ts"]})
         carried = []
         while not self._inbox.empty():
             try:
@@ -1302,7 +1303,10 @@ class LiveSession:
         return self._queued[0] if self._queued else None
 
     def queued_items(self):
-        return [dict(item) for item in self._inflight + self._queued if not item.get("taken")]
+        return [
+            {**item, "text": cross_messages.shown(item["text"]), "attachments": [] if cross_messages.read(item["text"]) else item["attachments"]}
+            for item in self._inflight + self._queued if not item.get("taken")
+        ]
 
     async def consumed(self, mid):
         if mid:
@@ -1311,7 +1315,7 @@ class LiveSession:
 
     async def commit_user(self, mid, text):
         """Record the prompt a turn opens with, and show it to every device before the turn's first event."""
-        self._prompt_id, self._prompt_text = mid, text
+        self._prompt_id, self._prompt_text = mid, cross_messages.shown(text or "")
         if not mid:
             return
         announced = mid in self._seen_ids
@@ -1319,7 +1323,7 @@ class LiveSession:
         if (text or "").strip().startswith("/"):
             await self._emit({"type": "dequeued", "ids": [mid], "text": "", "consumed": 0})
         elif not announced and self.agent is None:
-            await self._emit({"type": "dequeued", "ids": [mid], "text": text, "consumed": 0})
+            await self._emit({"type": "dequeued", "ids": [mid], "text": cross_messages.typed(text or ""), "consumed": 0})
 
     def start(self, runner_factory, seed_id=None, compacting=False):
         if self.running:

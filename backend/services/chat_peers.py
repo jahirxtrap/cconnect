@@ -9,12 +9,14 @@ from typing import Any, Callable, Optional
 
 from loguru import logger
 
+from core.config import PERMISSION_LABELS, freer
 from services import chat_turns, peer_links, persistent_sessions
 from services import sessions as sessions_service
 from services.chat_list import LOCKED, hub
 from services.live_sessions import registry
 
 SEND = "SendMessage"
+HAND = "mcp__cconnect__chat_send"
 LIST = "ListAgents"
 SPAWN = "Agent"
 SESSION_PREFIX = 8
@@ -42,6 +44,11 @@ class Peer:
     project_key: str = ""
     preview: str = ""
     used_at: float = 0.0
+    title: str = ""
+
+    @property
+    def label(self) -> str:
+        return " ".join((self.title or self.name).split())
 
 
 def peers(cards: Optional[dict[str, dict]] = None, project: Optional[str] = None) -> list[Peer]:
@@ -56,6 +63,7 @@ def peers(cards: Optional[dict[str, dict]] = None, project: Optional[str] = None
             project_key=item.get("project_key") or "",
             preview=item.get("preview") or "",
             used_at=item.get("last_active") or 0.0,
+            title=item.get("title") or "",
         )
         for item in hub.sessions(project)
     ]
@@ -74,7 +82,7 @@ def matching(given: str, known: list[Peer]) -> list[Peer]:
     if not wanted:
         return []
     by_id = [peer for peer in known if peer.session_id == wanted or (len(wanted) >= SESSION_PREFIX and peer.session_id.startswith(wanted))]
-    return by_id or [peer for peer in known if peer.name.strip().casefold() == wanted]
+    return by_id or [peer for peer in known if wanted in (peer.name.strip().casefold(), peer.title.strip().casefold())]
 
 
 def _shortened(text: str) -> str:
@@ -103,6 +111,11 @@ def _line(peer: Peer) -> str:
 
 def _moment(at: float) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
+
+
+def in_use(session_id: str):
+    live = registry.get_by_session(session_id)
+    return live if live is not None and (live.attached or live.running) else None
 
 
 async def open_chat(session_id: str, like=None):
@@ -258,6 +271,20 @@ class Mailroom:
         await self._delivered(peer.session_id, text, tool_use_id)
         return {} if name == to else {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {**given, "to": name}}}
 
+    async def handed(self, input_data: Any, tool_use_id: Any, context: Any) -> dict:
+        given, own = input_data.get("tool_input") or {}, self._session_info()
+        mode, to = given.get("permission_mode"), "" if given.get("server") else str(given.get("to") or "")
+        found = matching(to, await asyncio.to_thread(peers, None, own.get("locked_project")))
+        live = in_use(found[0].session_id) if len(found) == 1 else None
+        if live is not None:
+            mode = live.state.permission_mode
+            if await asyncio.to_thread(peer_links.allowed, own.get("session_id"), live.state.session_id):
+                return {}
+        if not mode or not freer(mode, own.get("permission_mode") or "default"):
+            return {}
+        reason = f"That chat runs in {PERMISSION_LABELS.get(mode, mode)} mode, which asks for less than this one."
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}}
+
     async def listed(self, input_data: Any, tool_use_id: Any, context: Any) -> dict:
         if not persistent_sessions.enabled() or (input_data.get("tool_input") or {}).get("cursor"):
             return {}
@@ -265,4 +292,7 @@ class Mailroom:
         return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}} if text else {}
 
     def hooks(self) -> list[tuple[str, str, Callable]]:
-        return [("PreToolUse", SEND, self.send), ("PreToolUse", SPAWN, self.spawned), ("PostToolUse", LIST, self.listed)]
+        return [
+            ("PreToolUse", SEND, self.send), ("PreToolUse", HAND, self.handed), ("PreToolUse", SPAWN, self.spawned),
+            ("PostToolUse", LIST, self.listed),
+        ]

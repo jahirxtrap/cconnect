@@ -1,11 +1,14 @@
 """Messages between chats: the ones the cconnect command sends, and who may always write to whom."""
 
 import asyncio
+import json
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 from fastapi import APIRouter, Header, HTTPException
 
 from core.access import key_matches
-from core.responses import api_response
+from core.responses import api_response, lines_response
 from services import chat_delivery, chat_peers, peer_links
 from services.chat_list import hub
 
@@ -14,6 +17,7 @@ router = APIRouter(tags=["Peers"])
 
 class MessageBody(chat_delivery.Order):
     wait: bool = True
+    steps: bool = False
 
 
 def _refused(exc: chat_delivery.NotDelivered):
@@ -29,7 +33,7 @@ async def reachable_chats(project: str = ""):
     found = await asyncio.to_thread(chat_peers.peers, None, key)
     return api_response(data={
         "chats": [
-            {"id": peer.session_id, "name": peer.name, "folder": peer.folder, "running": peer.running, "used_at": peer.used_at}
+            {"id": peer.session_id, "name": peer.label, "folder": peer.folder, "running": peer.running, "used_at": peer.used_at}
             for peer in found
         ],
         "projects": [
@@ -39,10 +43,23 @@ async def reachable_chats(project: str = ""):
     })
 
 
+async def _lines(first: dict, steps: AsyncIterator[dict]) -> AsyncIterator[str]:
+    async with aclosing(steps):
+        yield f"{json.dumps(first)}\n"
+        async for step in steps:
+            yield f"{json.dumps(step)}\n"
+
+
 @router.post("/peers/messages")
 async def send_message(body: MessageBody, x_security_key: str = Header("")):
+    unlocked = key_matches(x_security_key)
+    if body.files and not unlocked:
+        return api_response(message="Attaching files needs the security key.", status=403)
+    steps = chat_delivery.deliveries(body, unlocked, body.wait)
     try:
-        return api_response(data=await chat_delivery.deliver(body, key_matches(x_security_key), body.wait))
+        if not body.steps:
+            return api_response(data=await chat_delivery.last(steps))
+        return lines_response(_lines(await anext(steps), steps))
     except chat_delivery.NotDelivered as exc:
         return _refused(exc)
 

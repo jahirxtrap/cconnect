@@ -19,7 +19,7 @@ import orjson
 
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
-from services import claude_assets, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, tool_calls, visibility
+from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, tool_calls, visibility
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
@@ -505,7 +505,7 @@ def _event_head(text: str, start: int) -> tuple[dict, int]:
     end = text.find(">", start, start + _EVENT_HEAD_LIMIT)
     if end < 0:
         return {}, start + len(_EVENT_OPEN)
-    return dict(_ATTRIBUTE_RE.findall(text, start, end)), end + 1
+    return dict(cross_messages.ATTRIBUTE.findall(text, start, end)), end + 1
 
 
 def _script_deliveries(text: str, call: Optional[str]) -> list[dict]:
@@ -1047,6 +1047,7 @@ async def name_untitled(project_key: str, session_id: str, account: str = "") ->
 
 def shown_prompt(text: str) -> str:
     """A prompt as a list shows it: a `!` command is the line that was typed."""
+    text = cross_messages.shown(text)
     replied = _REPLY_RE.match(text)
     text = text[replied.end():] if replied else text
     found = _SHELL_INPUT_RE.match(text)
@@ -2094,7 +2095,6 @@ SCRIPT_STOPPED = "stopped"
 SCRIPT_RAN = "ran"
 SCRIPT_RAISED = "raised"
 SCRIPT_ERROR = "error"
-_SESSION_MESSAGE_RE = re.compile(r"<cross-session-message\b([^>]*)>(.*?)</cross-session-message>", re.DOTALL)
 _AGENT_MESSAGE_RE = re.compile(r"<agent-message\b([^>]*)>(.*?)</agent-message>", re.DOTALL)
 _PLUGIN_MESSAGE_RE = re.compile(
     r"The (.+?) plugin sent a message(?: while you were working)?:\n(.*?)\n\nThis is how Claude Code surfaces "
@@ -2106,21 +2106,6 @@ _PEER_ORIGIN = "peer"
 _SCHEDULED_TURN = "scheduled"
 _WRITTEN_TWICE = frozenset({"agent_report", "session_message"})
 _REPORT_LEAD_RE = re.compile(r"^.*?The report follows:[ \t]*\n", re.DOTALL)
-_ATTRIBUTE_RE = re.compile(r'(?<![\w-])([\w-]+)="([^"]*)"')
-
-
-def _session_message(match: re.Match) -> dict:
-    attributes = dict(_ATTRIBUTE_RE.findall(match.group(1)))
-    return {
-        "type": "session_message",
-        "name": attributes.get("from-name") or "",
-        "text": match.group(2).strip(),
-    }
-
-
-def _session_message_item(text: str) -> dict | None:
-    match = _SESSION_MESSAGE_RE.match(text.strip())
-    return _session_message(match) if match else None
 
 
 def _peer_message(entry: dict) -> dict | None:
@@ -2156,7 +2141,7 @@ def _plugin_message_item(text: str) -> dict | None:
 
 def _agent_report(match: re.Match) -> dict:
     """The final report a subagent hands back, without the harness frame around it."""
-    attributes = dict(_ATTRIBUTE_RE.findall(match.group(1)))
+    attributes = dict(cross_messages.ATTRIBUTE.findall(match.group(1)))
     body = _REPORT_LEAD_RE.sub("", match.group(2).strip("\n"), count=1)
     return {
         "type": "agent_report",
@@ -2233,9 +2218,9 @@ def _split_notifications(text: str) -> tuple[str, list[dict]]:
         items.append({"type": "notification", "text": _tag(body, "summary") or "", "result": _tag(body, "status")})
     if items:
         text = _without_reminders(_NOTIFICATION_BLOCK_RE.sub("", text))
-    session_items = [_session_message(match) for match in _SESSION_MESSAGE_RE.finditer(text)]
+    session_items = [cross_messages.event(frame) for frame in cross_messages.FRAME.finditer(text)]
     if session_items:
-        text = _SESSION_MESSAGE_RE.sub("", text).strip()
+        text = cross_messages.FRAME.sub("", text).strip()
     reports = _agent_reports(text)
     if reports:
         text = _without_reports(text)
@@ -2699,6 +2684,8 @@ def _normalize(
                         item["images"] = user_images
                         user_images = None
                     messages.append(item)
+                if any(item["type"] == "session_message" for item in notifs):
+                    user_images = None
                 messages.extend(_once(notifs))
             elif btype == "thinking":
                 if vis["thinking"] == "off":

@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from core import paths
@@ -49,6 +51,30 @@ async def test_text_being_written_may_name_it(tmp_path):
 
 async def test_a_turn_with_the_key_reaches_it():
     assert await _check("Read", {"file_path": str(SERVER_ENV)}, SERVER_ENV.parent, unlocked=True) == {}
+
+
+@pytest.mark.parametrize(("tool", "field"), [("mcp__cconnect__chat_send", "files"), ("mcp__cconnect__share_files", "paths")])
+async def test_a_file_handed_over_is_looked_for_where_the_tool_does(tool, field, tmp_path):
+    guard = claude_runtime._secrets_guard(lambda: False, str(SERVER_ENV.parent))
+    for name, refused in ((".env", True), (str(SERVER_ENV), True), ("notes.md", False)):
+        asked = {"tool_name": tool, "tool_input": {field: [name]}, "cwd": str(tmp_path)}
+        assert _denied(await guard(asked, None, None)) is refused
+
+
+@pytest.mark.parametrize("written", ["~/home of keys/.env", "@~/home of keys/.env", '@"~/home of keys/.env"', "see '~/home of keys/.env' now"])
+async def test_it_is_known_however_its_path_is_written(written, tmp_path, monkeypatch):
+    secret = tmp_path / "home of keys" / ".env"
+    monkeypatch.setattr(claude_runtime, "_ENV_KEYS", {os.path.normcase(str(secret.resolve()))})
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path))
+    assert _denied(await _check("mcp__cconnect__chat_send", {"files": [written]}, tmp_path))
+
+
+def test_a_prompt_without_the_key_neither_runs_a_command_nor_attaches_it():
+    folder = str(SERVER_ENV.parent)
+    barred = ["<bash-input>ls</bash-input>", "read @.env", f'read @"{SERVER_ENV}"', "read @.env#L1-9", "read @.env#.env", 'read @".env#x/.env"']
+    assert all(claude_runtime.needs_key_to_send(text, folder) for text in barred)
+    assert not any(claude_runtime.needs_key_to_send(text, folder) for text in ("what is .env for?", "mail me@example.com", "see @notes.md"))
 
 
 async def test_key_gated_tools_need_the_key(tmp_path):

@@ -17,7 +17,7 @@ from fastapi import HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
 from core.responses import LIVE_HEADERS, Rendering, rendition_response
-from services import archives
+from services import archives, cross_messages
 from services import shared as shared_service
 from services.files import StoredFile
 from services.media_formats import AUDIO, IMAGE, VIDEO, is_audio, is_drawn, is_image, kind_of, needs_rendering, open_picture
@@ -215,7 +215,6 @@ def image_paths(relpaths: list[str]) -> list[Path]:
 def compose_prompt(text: str, relpaths: list[str]) -> tuple[str, list[dict]]:
     images: list[dict] = []
     mentions: list[str] = []
-    body = text
     for rel in relpaths:
         path = shared_service.resolve_file(rel)
         if path is None:
@@ -229,7 +228,4 @@ def compose_prompt(text: str, relpaths: list[str]) -> tuple[str, list[dict]]:
                     "source": {"type": "base64", "media_type": media, "data": data},
                 })
         mentions.append(mention(path))
-    prompt = body
-    if mentions:
-        prompt = f"{prompt}\n{' '.join(mentions)}".strip()
-    return prompt, images
+    return cross_messages.extended(text, " ".join(mentions)) if mentions else text, images

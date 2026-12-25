@@ -13,11 +13,9 @@ from services import (
     delegate_runs,
     delegates,
     sessions,
-    tool_calls,
 )
 from services.agent_connections import pool
 
-CLAIM_TIMEOUT = 10.0
 DESCRIPTION_LIMIT = 160
 CHECKED_FIELDS = ("protocol", "program", *agents.ARG_LISTS)
 
@@ -300,7 +298,7 @@ def make_tools(context: dict) -> list:
         if not task:
             return reply("Give the task to hand over.", error=True)
         name = destination["name"]
-        parent = await tool_calls.claim(delegates.TOOL_ID, args, CLAIM_TIMEOUT)
+        parent = await offered.call_id(args)
         session_id = info().get("session_id") or ""
         where = cwd()
         mode = info().get("permission_mode") or delegate_runner.DEFAULT_MODE

@@ -10,7 +10,6 @@
   import type { Snippet } from "svelte";
   import type { ChatMessage, GalleryFile, InteractionData, Resume, Role } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
-  import { fileIcon } from "$lib/ui/fileIcons";
   import { gridHeight } from "$lib/ui/gridHeight";
   import { QueuedIcon } from "$lib/ui/icons";
   import ContextMenu from "$lib/ui/ContextMenu.svelte";
@@ -50,6 +49,7 @@
   import GeneratedMedia from "./GeneratedMedia.svelte";
   import SharedBlock from "./SharedBlock.svelte";
   import FileChangeBlock from "./FileChangeBlock.svelte";
+  import FileChips from "./FileChips.svelte";
   import InteractionBlock from "./InteractionBlock.svelte";
   import NoticeCard from "./NoticeCard.svelte";
   import PlanBlock from "./PlanBlock.svelte";
@@ -220,15 +220,7 @@
               {#each content.elements as element, index (index)}
                 <Chip name={elementLabel(element)} icon={SquareMousePointer} />
               {/each}
-              {#each content.attachments as attachment (attachment.url)}
-                <Chip
-                  name={attachment.name}
-                  file
-                  icon={fileIcon(attachment.name)}
-                  onclick={() => onSharedLink?.(attachment.url, attachment.name)}
-                  onmenu={onSharedMenu ? (at) => onSharedMenu(attachment.url, attachment.name, at) : null}
-                />
-              {/each}
+              <FileChips files={content.attachments} {onSharedLink} {onSharedMenu} />
             </div>
           {:else}
             <div class="flex-1"></div>
@@ -565,18 +557,24 @@
     </Collapsible>
   {:else if message.role === "session_message" || message.role === "plugin_message"}
     {@const fromPlugin = message.role === "plugin_message"}
+    {@const content = fromPlugin ? null : userContent(message, server())}
     <Collapsible
       label={message.toolName || t(fromPlugin ? "PLUGIN_MESSAGE" : "SESSION_MESSAGE")}
       icon={fromPlugin ? Puzzle : Inbox}
-      preview={message.text}
+      preview={content?.body ?? message.text}
       labelOnly={labelMode || !message.text.trim()}
       {expanded}
       {onToggle}
     >
-      {#if fromPlugin}
-        <PlainText text={message.text} class="text-on-surface-variant" />
+      {#if content}
+        <MarkdownText text={content.body} dense />
+        {#if content.attachments.length}
+          <div use:hscrollbar class="{SCROLL_ROW_CLASS} mt-1.5 flex min-w-0 gap-1.5">
+            <FileChips files={content.attachments} {onSharedLink} {onSharedMenu} />
+          </div>
+        {/if}
       {:else}
-        <MarkdownText text={message.text} dense />
+        <PlainText text={message.text} class="text-on-surface-variant" />
       {/if}
     </Collapsible>
   {:else if message.role === "scheduled_message"}
