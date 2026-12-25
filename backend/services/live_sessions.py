@@ -246,6 +246,10 @@ class LiveSession:
         return len(self._sinks) > 0
 
     @property
+    def stopping(self):
+        return self._stopping
+
+    @property
     def watched(self):
         if self.agent is None:
             return self.attached

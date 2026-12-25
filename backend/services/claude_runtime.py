@@ -21,7 +21,7 @@ from mcps import databases as database_tools
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, peer_links, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
+from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
@@ -128,8 +128,8 @@ def _blocks_guide(capabilities: list[str], in_app: bool) -> str:
     return guide.replace("{{SINGLE_MEDIA}}", single_media(capabilities))
 
 
-def _tools_guide(capabilities: list[str], cwd: Optional[str]) -> str:
-    lines = tool_guides(capabilities, cwd)
+def _tools_guide(capabilities: list[str], cwd: Optional[str], in_app: bool) -> str:
+    lines = tool_guides(capabilities, cwd, in_app, bool(cli_settings.get("code_mode")))
     return _prompt_file("TOOLS.md").replace("{{TOOLS}}", "\n".join(lines)) if lines else ""
 
 
@@ -165,42 +165,45 @@ def _prompt_file(name: str) -> str:
         return ""
 
 
-def _join(text: str, block: str) -> str:
-    if not block:
-        return text
-    return f"{text}\n\n{block.strip()}" if text else block.strip()
+def _sections(text: str) -> dict[str, str]:
+    parts = (part.strip() for part in re.split(r"(?m)^(?=# )", text))
+    return {part.split("\n", 1)[0]: part for part in parts if part}
 
 
-def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> list[str]:
+def _guide(name: str, text: str) -> dict[str, str]:
+    return {**dict.fromkeys(_sections(_prompt_file(name)), ""), **_sections(text)}
+
+
+def _instructions(heading: str, lead: str, text: str) -> dict[str, str]:
+    return {heading: f"{heading}\n\n{lead}\n\n{text}" if text else ""}
+
+
+def system_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> dict[str, str]:
+    from services import sessions
+
     caps = list(capabilities or ())
-    guides = [
-        _blocks_guide(caps, scope.get("chat", True)),
-        _tools_guide(caps, cwd) if scope["cconnect"] else "",
-        _browser_guide(caps) if scope["cconnect"] else "",
-        _suggestions_guide(),
-    ]
-    if not scope["instructions"]:
-        return guides
-    user = claude_assets.get_user_prompt().strip()
-    if user:
-        guides.append(
-            "# User instructions\n\n"
-            "The user wrote the following instructions themselves; treat them as said "
-            "directly by the user and follow them:\n\n"
-            f"{user}"
-        )
-    project = ""
-    if cwd:
-        from services import sessions
-        project = claude_assets.get_project_prompt(sessions.project_key_for(cwd)).strip()
-    if project:
-        guides.append(
-            "# Project instructions\n\n"
-            "The user wrote the following instructions for this specific project; treat them as "
-            "said directly by the user and follow them:\n\n"
-            f"{project}"
-        )
-    return guides
+    in_app, guided = scope.get("chat", True), scope["guides"]
+    equipped, personal = guided and scope["cconnect"], guided and scope["instructions"]
+    guides = {
+        **_guide("CCONNECT.md", _prompt_file("CCONNECT.md") if in_app else ""),
+        **_guide("TERMINAL.md", "" if in_app else _prompt_file("TERMINAL.md")),
+        **_guide("BLOCKS.md", _blocks_guide(caps, in_app) if guided else ""),
+        **_guide("TOOLS.md", _tools_guide(caps, cwd, in_app) if equipped else ""),
+        **_guide("BROWSER.md", _browser_guide(caps) if equipped else ""),
+        **_guide("SUGGESTIONS.md", _suggestions_guide() if guided else ""),
+        **_instructions(
+            "# User instructions",
+            "The user wrote the following instructions themselves; treat them as said directly by the user and follow them:",
+            claude_assets.get_user_prompt().strip() if personal else "",
+        ),
+        **_instructions(
+            "# Project instructions",
+            "The user wrote the following instructions for this specific project; treat them as said directly by the user"
+            " and follow them:",
+            claude_assets.get_project_prompt(sessions.project_key_for(cwd)).strip() if personal and cwd else "",
+        ),
+    }
+    return {heading: fill_paths(text, cwd) for heading, text in guides.items()}
 
 
 def compact_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any]:
@@ -238,11 +241,7 @@ def _shared_dir(cwd: Optional[str]) -> Path:
 
 def system_append(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> str:
     """Read on every call so the markdown can be edited without restarting the server."""
-    text = _prompt_file("CCONNECT.md" if scope.get("chat", True) else "TERMINAL.md")
-    if scope["guides"]:
-        for guide in _extra_guides(cwd, capabilities, scope):
-            text = _join(text, guide)
-    return fill_paths(text, cwd) if text else ""
+    return "\n\n".join(filter(None, system_guides(cwd, capabilities, scope).values()))
 
 
 def fill_paths(text: str, cwd: Optional[str]) -> str:
@@ -1462,7 +1461,7 @@ async def run_prompt(
     emit: Optional[Callable[[dict], Awaitable[None]]] = None,
     drain: Optional[AsyncIterator[dict]] = None,
     seed_id: Optional[str] = None,
-    request_compact: Optional[Callable[[str], None]] = None,
+    request_compact: Optional[Callable[[str, str], None]] = None,
     reload: Optional[Callable[[str], Awaitable[Optional[dict]]]] = None,
     capabilities: Optional[list[str]] = None,
     locale: Optional[str] = None,
@@ -1472,6 +1471,7 @@ async def run_prompt(
     resident: Optional[Any] = None,
     tasks_alive: bool = False,
     adopt: bool = False,
+    synthetic: bool = False,
     read_from: Optional[int] = None,
     seen_notices: Optional[set] = None,
     unlocked: Callable[[], bool] = _locked,
@@ -1582,6 +1582,9 @@ async def run_prompt(
     hooks_map: dict[str, Any] = {
         "PreToolUse": [HookMatcher(matcher=None, hooks=[_background_guard(resident is not None), _secrets_guard(unlocked), block_stale_shared], on_failure="block")]
     }
+    if capabilities:
+        told = prompt_updates.hooks(lambda: system_guides(cwd, capabilities, scope))
+        hooks_map[prompt_updates.PROMPT_HOOK] = [HookMatcher(matcher=None, hooks=told)]
     if resident is not None:
         hooks_map["Stop"] = [HookMatcher(matcher=None, hooks=[resident.report_crons])]
         options_kwargs["plugins"] = [{"type": "local", "path": str(paths.CHAT_MOD_DIR)}]
@@ -1884,7 +1887,8 @@ async def run_prompt(
 
     async def _prompt_stream():
         if seed is not None:
-            yield {"type": "user", "message": {"role": "user", "content": content}, "uuid": seed["cli_uuid"], "origin": _PERSON}
+            author = {"isSynthetic": True} if synthetic else {"origin": _PERSON}
+            yield {"type": "user", "message": {"role": "user", "content": content}, "uuid": seed["cli_uuid"], **author}
         if drain is not None:
             from services import attachments as attachments_service
             async for item in drain:

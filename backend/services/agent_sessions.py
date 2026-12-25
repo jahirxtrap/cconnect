@@ -179,11 +179,11 @@ def wanted_mode(permission_mode: Optional[str]) -> Optional[str]:
     return cli_permission_mode(requested) if requested else None
 
 
-def session_meta() -> dict:
+def session_meta(hooks: dict) -> dict:
     """The Claude Code settings an agent session needs to resume this machine's chats."""
-    if not cli_settings.get("code_mode"):
-        return {}
-    return {"_meta": {"claudeCode": {"options": {"settings": {"env": {cli_settings.CODE_MODE_VAR: "1"}}}}}}
+    env = {cli_settings.CODE_MODE_VAR: "1"} if cli_settings.get("code_mode") else {}
+    settings = {key: value for key, value in (("env", env), ("hooks", hooks)) if value}
+    return {"_meta": {"claudeCode": {"options": {"settings": settings}}}} if settings else {}
 
 
 def remembered_choices(agent_id: str) -> dict[str, Any]:
@@ -437,7 +437,11 @@ class AgentSession:
             return {"mcpServers": []}
         text = claude_runtime.system_append(self.cwd, self.capabilities, providers.AGENT_SCOPE)
         if self._mcp is None:
-            self._mcp = AgentMcp({"session_info": lambda: {"cwd": self.cwd, "session_id": self.session_id}}, text)
+            self._mcp = AgentMcp(
+                {"session_info": lambda: {"cwd": self.cwd, "session_id": self.session_id}, "capabilities": self.capabilities},
+                text,
+                guides=lambda: claude_runtime.system_guides(self.cwd, self.capabilities, providers.AGENT_SCOPE),
+            )
             await self._mcp.start()
         http = bool((connection.capabilities.get("mcpCapabilities") or {}).get("http"))
         context: dict = {"mcpServers": [self._mcp.entry(http)]}
@@ -471,7 +475,8 @@ class AgentSession:
     async def _attach(self, connection: AgentConnection, session_id: str, replay: bool) -> None:
         self.session_id = session_id
         connection.bind(session_id, self)
-        params = {"sessionId": session_id, "cwd": self.cwd, **await self._context(connection), **session_meta()}
+        context = await self._context(connection)
+        params = {"sessionId": session_id, "cwd": self.cwd, **context, **session_meta(self._mcp.hooks() if self._mcp else {})}
         if replay and connection.capabilities.get("loadSession"):
             self._replaying, self._replayed = True, []
             try:

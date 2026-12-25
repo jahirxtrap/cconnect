@@ -157,14 +157,20 @@ def tool_specs(capabilities: Iterable[str] = ()) -> list[dict]:
     return [specs[name] for name in sorted(specs)]
 
 
-def tool_guides(capabilities: Iterable[str], cwd: Optional[str]) -> list[str]:
+def tool_guides(capabilities: Iterable[str], cwd: Optional[str], in_app: bool = True, all_searched: bool = False) -> list[str]:
     hidden = disabled_tools()
     definitions = _definitions()
-    return [
-        f"- `{_tool_name(tool)}`: {_tool_opening(tool)}"
-        for _module, tool in _discover(_probe(capabilities, cwd))
-        if _tool_name(tool) not in hidden and _declared(tool, definitions, "guide")
-    ]
+    context = {**_probe(capabilities, cwd), **({} if in_app else {"request_compact": None, "reload": None})}
+    lines = []
+    for _module, tool in _discover(context):
+        name = _tool_name(tool)
+        if name in hidden:
+            continue
+        if _declared(tool, definitions, "guide"):
+            lines.append(f"- `{name}`: {_tool_opening(tool)}")
+        elif all_searched and _declared(tool, definitions, "eager"):
+            lines.append(f"- `{name}`: {_tool_summary(tool)}")
+    return lines
 
 
 def _load_up_front(server: Any, names: set[str]) -> None:

@@ -1,3 +1,6 @@
+import asyncio
+import json
+
 import claude_agent_sdk
 import pytest
 
@@ -43,6 +46,21 @@ def test_share_files_leaves_temp_out_when_the_temp_tool_is_off(monkeypatch):
         assert "temp" not in {tool.name for tool in tools}
         assert set(share.input_schema["properties"]) == {"paths", "name", "link"}
         assert "temp" not in share.description
+
+
+@pytest.mark.parametrize("capabilities", [["media.files"], []])
+def test_share_files_answers_what_the_chat_draws(monkeypatch, tmp_path, capabilities):
+    monkeypatch.setattr(shared_files.shared, "project_dir", lambda key: tmp_path / "shared")
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "sales report.pdf").write_text("x")
+    share = _share(shared_files.make_tools({"capabilities": capabilities}))
+    said = asyncio.run(share.handler({"paths": [str(tmp_path / "sales report.pdf")]}))["content"][0]["text"]
+    url = "cconnect://shared/sales%20report.pdf"
+    if capabilities:
+        block = json.loads(said.split("```cconnect\n")[1].split("\n```")[0])
+        assert block == {"type": "files", "items": [{"url": url}]}
+    else:
+        assert f"[sales report.pdf]({url})" in said and "```" not in said
 
 
 def test_share_files_alone_keeps_every_option():

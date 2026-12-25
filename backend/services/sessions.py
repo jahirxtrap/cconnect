@@ -325,6 +325,29 @@ def _last_compact_offset(path: Path, block: int = 1 << 20) -> int:
     return offset
 
 
+def instructions_told(file: Path, notice: str) -> list[str]:
+    recorded, notices = "", []
+    marks = (b'"prompt_snapshot"', notice.encode())
+    try:
+        with file.open("rb") as fh:
+            fh.seek(_last_compact_offset(file))
+            for raw in fh:
+                if not any(mark in raw for mark in marks):
+                    continue
+                try:
+                    attachment = json.loads(raw).get("attachment")
+                except ValueError:
+                    continue
+                kind = attachment.get("type") if isinstance(attachment, dict) else None
+                if kind == "prompt_snapshot":
+                    recorded = "\n\n".join(part for part in attachment.get("systemPrompt") or [] if isinstance(part, str))
+                elif kind == "hook_additional_context":
+                    notices += [text for text in attachment.get("content") or [] if isinstance(text, str) and notice in text]
+    except OSError:
+        return []
+    return [recorded, *notices] if recorded else []
+
+
 def transcript_stamp(project_key: str, session_id: str) -> Optional[tuple[int, int]]:
     try:
         stat = _session_file(project_key, session_id).stat()

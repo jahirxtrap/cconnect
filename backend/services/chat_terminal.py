@@ -39,6 +39,7 @@ from services import (
     live_sessions,
     mcp_lazy,
     persistent_sessions,
+    prompt_updates,
     providers,
     scheduled_prompts,
     sessions,
@@ -144,6 +145,7 @@ class _Chat:
         self.yolo = False
         self.tuning: dict[str, Optional[str]] = {}
         self.ask_session: Optional[str] = None
+        self.guides: Callable[[], dict[str, str]] = dict
 
     def from_cli(self, client: tuple[str, int]) -> bool:
         return self.held is not None and self.held.owns_connection(client, PORT)
@@ -210,6 +212,8 @@ def _hooks(url: str, yolo: bool) -> dict:
 
     hooks = {event: [entry(matcher)] for event, matcher in _HOOKED.items() if not (yolo and event == PERMISSION_HOOK)}
     hooks[GUARD_EVENT] = [*hooks.get(GUARD_EVENT, []), {"hooks": [{"type": "http", "url": f"{url}/{GUARD_PATH}", "timeout": HOOK_TIMEOUT}]}]
+    for event, entries in prompt_updates.http_hooks(f"{url}/{prompt_updates.PATH}").items():
+        hooks[event] = [*hooks.get(event, []), *entries]
     return hooks
 
 
@@ -270,6 +274,13 @@ def tool_markdown(token: str, tool: str, args: dict, result: str) -> Optional[st
 async def guard(token: str, body: dict) -> Optional[dict]:
     """CConnect's own tool guard for a call a terminal chat makes."""
     return await claude_runtime.block_stale_shared(body, None, None) if _by_token(token) else None
+
+
+async def instructions(token: str, body: dict, part: int) -> Optional[dict]:
+    chat = _by_token(token)
+    if chat is None or part not in prompt_updates.PARTS:
+        return None
+    return await asyncio.to_thread(lambda: prompt_updates.answer(body.get("transcript_path"), chat.guides(), part))
 
 
 def ask(token: str, client: tuple[str, int], question: str) -> Optional[AsyncIterator[str]]:
@@ -583,6 +594,7 @@ async def open_chat(
     chat = _Chat(session_id, None, _listed)
     chat.account = resolved
     chat.yolo = permission_mode == YOLO_MODE
+    chat.guides = lambda: claude_runtime.system_guides(folder_of_chat, capabilities, providers.TERMINAL_SCOPE)
     chat.kept = bool(scheduled_prompts.resumed(session))
     chat.tuning = {"model": model or cli_info.DEFAULT_MODEL, "effort": effort_level, "permission_mode": permission_mode}
     settings["tui"] = SCREENS.get(screen, SCREENS[FULLSCREEN])
@@ -676,7 +688,11 @@ async def open_agent(
         lambda: agent_sessions.watch.changed(agent_id, cwd),
     )
     instructions = claude_runtime.system_append(cwd, capabilities, providers.AGENT_TERMINAL_SCOPE)
-    mcp = AgentMcp({"session_info": lambda: {"cwd": cwd, "session_id": chat.session_id}, "emit": _nothing}, instructions)
+    mcp = AgentMcp(
+        {"session_info": lambda: {"cwd": cwd, "session_id": chat.session_id}, "emit": _nothing},
+        instructions,
+        guides=lambda: claude_runtime.system_guides(cwd, capabilities, providers.AGENT_TERMINAL_SCOPE),
+    )
     await mcp.start()
     folder = _private_folder()
     channel = channel_of(session or uuid.uuid4().hex, agent_id)
@@ -686,7 +702,7 @@ async def open_agent(
         "session": session,
         "mcp": {"http": mcp.entry(True), "stdio": mcp.entry(False)},
         "system": instructions,
-        "meta": agent_sessions.session_meta(),
+        "meta": agent_sessions.session_meta(mcp.hooks()),
         "hook": f"http://127.0.0.1:{PORT}{HOOK_PATH}/{chat.token}",
         "kept": KEPT,
         "login": login,

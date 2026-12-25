@@ -24,14 +24,18 @@ COMPACT = Definition(
     "compact",
     "Compact this conversation: condense the history into a summary so the context window frees up."
     " Compaction starts as soon as the current turn ends, so call it and keep going — there is"
-    " nothing to wait for. Use it when the user asks you to compact, and only then. Whatever else"
-    " they asked for along with it goes in `instructions`.",
+    " nothing to wait for. Use it when the user asks you to compact, and only then. What they want"
+    " done once it is compacted goes in `then`, which gives you another turn for it.",
     {
         "type": "object",
         "properties": {
             "instructions": {
                 "type": "string",
-                "description": "What the user asked for along with the compaction, in their own words.",
+                "description": "What the user wants the summary to keep, in their own words.",
+            },
+            "then": {
+                "type": "string",
+                "description": "What to do after the compaction, whole: you start that turn with it and the summary.",
             },
         },
     },
@@ -296,8 +300,10 @@ def make_tools(context: dict) -> list:
     if request_compact is not None:
         @COMPACT
         async def compact(args):
-            request_compact(" ".join((args.get("instructions") or "").split()))
-            return reply("Compaction will start when this turn ends.")
+            then = str(args.get("then") or "").strip()
+            request_compact(" ".join((args.get("instructions") or "").split()), then)
+            after = ", and the one after it is for what you left: end this one now" if then else ""
+            return reply(f"Compaction will start when this turn ends{after}.")
 
         tools.append(compact)
 

@@ -100,10 +100,10 @@ class PersistentSession:
             return {"behavior": "deny", "message": UNATTENDED}
         return await turn.ask_user(payload)
 
-    def request_compact(self, reason: str) -> None:
+    def request_compact(self, instructions: str, then: str) -> None:
         turn = self.turn
         if turn is not None and turn.request_compact is not None:
-            turn.request_compact(reason)
+            turn.request_compact(instructions, then)
 
     async def reload_turn(self, kind: str) -> Optional[dict]:
         turn = self.turn

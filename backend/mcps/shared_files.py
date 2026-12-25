@@ -1,6 +1,7 @@
 """Handing a file to the user: puts it in the folder this backend serves and links it."""
 
 import asyncio
+import json
 import re
 import shutil
 from dataclasses import replace
@@ -13,8 +14,10 @@ from mcps import OFFERED
 from mcps.definition import Definition, reply
 from mcps.temp import TOOL as TEMP_TOOL
 from services import sessions, shared, shared_links, temp
+from services.blocks import FILES, OPENER
 
 TOOL = "share_files"
+CARDS = "media.files"
 SHARED_LINK = re.compile(rf"\[([^\]\n]+)\]\(({re.escape(SHARED_SCHEME)}[^)\s]*)\)")
 
 
@@ -29,12 +32,11 @@ def _files(args: dict, _result: str, project_key: str) -> list[dict]:
 
 _SHARING = (
     "Give the user a file to download. Write the file wherever you are working, pass its "
-    "path and this copies it into the folder this backend serves, then answers with a ready "
-    "link for each one. Use it whenever the user asks you to share, send, export or pass them "
-    "something. Always put each link it returns in your reply, in a `files` block where this client "
-    "draws one and as the plain markdown link it gives elsewhere: a terminal, a phone or another "
-    "agent may not show this call, inside any other code block a link cannot be tapped, and a "
-    "folder you write yourself only resolves on this machine. "
+    "path and this copies it into the folder this backend serves, then answers with the block or "
+    "the links that hand it over in this chat. Use it whenever the user asks you to share, send, "
+    "export or pass them something. Always put what it answers in your reply, as it is: a terminal, "
+    "a phone or another agent may not show this call, inside any other code block a link cannot be "
+    "tapped, and a folder you write yourself only resolves on this machine. "
     "One call takes every file you are handing over, however many there are: splitting "
     "them across calls only litters the chat with repeated blocks. "
     "Set link for a big file or one that lives in the project: it is referenced where it "
@@ -112,6 +114,15 @@ def listing(args: dict, project_key: str) -> list[dict]:
     return entries
 
 
+def _handover(delivered: list[dict], drawn: bool) -> str:
+    if drawn:
+        block = json.dumps({"type": FILES, "items": [{"url": item["url"]} for item in delivered]}, ensure_ascii=False)
+        what, given = "this block", f"{OPENER}\n{block}\n```"
+    else:
+        what, given = "these links", "\n".join(f"[{item['name']}]({item['url']})" for item in delivered)
+    return f"Shared. The user may not see this call, so put {what} in your reply:\n{given}"
+
+
 def needs_key(name: str, args: dict) -> bool:
     return name == TOOL and args.get("link") is True
 
@@ -119,6 +130,7 @@ def needs_key(name: str, args: dict) -> bool:
 def make_tools(context: dict) -> list:
     session_info = context.get("session_info")
     emit = context.get("emit")
+    drawn = CARDS in (context.get("capabilities") or ())
     offered = context.get(OFFERED)
     with_temp = offered is None or offered(TEMP_TOOL)
     definition = SHARE_FILES if with_temp else replace(SHARE_FILES, description=_SHARING, schema=_schema(_PROPERTIES))
@@ -156,7 +168,6 @@ def make_tools(context: dict) -> list:
 
         if emit is not None:
             await emit({"type": "shared", "files": delivered})
-        listed = "\n".join(f"[{item['name']}]({item['url']})" for item in delivered)
         lasting = ""
         if subfolder:
             for target in placed:
@@ -166,6 +177,6 @@ def make_tools(context: dict) -> list:
             if soonest is not None:
                 changed = f" unless the {TEMP_TOOL} tool changes it" if with_temp else ""
                 lasting = f"\nIn the {temp.FOLDER} folder, deleted at {temp.stamp(soonest)}{changed}."
-        return reply(f"Shared. Put these links in your reply: the user may not see this call.\n{listed}{lasting}")
+        return reply(f"{_handover(delivered, drawn)}{lasting}")
 
     return [share_files]

@@ -88,14 +88,14 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
     drain = session.drain
 
     def factory(ask_user, emit):
-        async def one(text, attachments, seed_id, drain, request_compact, adopted=False):
+        async def one(text, attachments, seed_id, drain, request_compact, adopted=False, synthetic=False):
             if state.media:
                 work = media_chats.Work()
                 on_transport(work)
                 async for event in media_chats.turn(state, text, attachments or [], work):
                     yield event
                 return
-            command = shell_commands.pending_command(text)
+            command = None if synthetic else shell_commands.pending_command(text)
             if command is not None:
                 text = await session.run_shell(command)
             fresh = state.session_id is None
@@ -143,6 +143,7 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                     on_transport=on_transport,
                     on_read=session.read_to,
                     adopt=adopted,
+                    synthetic=synthetic,
                     read_from=shown if adopted else None,
                     seen_notices=seen if adopted else None,
                     session_info=lambda: session_info(state),
@@ -158,7 +159,7 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
                         if resume_at and not event.get("is_error"):
                             rewind_service.clear_pending(resumed_sid)
                             chat_list.hub.refresh_session(resumed_sid)
-                        if state.cwd and not adopted:
+                        if state.cwd and not adopted and not synthetic:
                             sessions_service.record_prompt_history(state.cwd, state.session_id, prompt_text)
                     yield event
             finally:
@@ -206,21 +207,31 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
             return event if media is None else {**event, "media_bytes": media}
 
         async def gen():
-            pending: dict = {"compact": False, "instructions": ""}
+            asked: list[tuple[str, str]] = []
 
-            def request_compact(instructions: str = ""):
-                pending["compact"] = True
-                pending["instructions"] = instructions
+            def request_compact(instructions: str = "", then: str = ""):
+                asked[:] = [(instructions, then)]
 
-            async for event in one(text, attachments, seed_id, drain, request_compact, adopt):
-                yield sized(event)
-            if pending["compact"]:
-                async for event in one(f"/compact {pending['instructions']}".strip(), None, None, None, None):
+            async def answered(text, attachments, seed_id, adopted=False):
+                async for event in one(text, attachments, seed_id, drain, request_compact, adopted):
                     yield sized(event)
+                while asked and not session.stopping:
+                    instructions, then = asked.pop()
+                    failed = False
+                    async for event in one(f"/compact {instructions}".strip(), None, None, None, None):
+                        failed = failed or event.get("type") == "error"
+                        yield sized(event)
+                    if then and not failed and not session.stopping:
+                        async for event in one(then, None, None, drain, request_compact, synthetic=True):
+                            yield sized(event)
+                asked.clear()
+
+            async for event in answered(text, attachments, seed_id, adopt):
+                yield event
             while (item := await session.take_queued()) is not None:
                 await session.commit_user(item["id"], item["text"])
-                async for event in one(item["text"], item.get("attachments"), item["id"], drain, request_compact):
-                    yield sized(event)
+                async for event in answered(item["text"], item.get("attachments"), item["id"]):
+                    yield event
 
         return gen()
 

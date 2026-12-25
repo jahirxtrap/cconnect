@@ -6,12 +6,16 @@ import asyncio
 import hmac
 import secrets
 import sys
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from core import paths
 from core.config import PORT
 from mcps import build_cconnect_server
 from mcps.shared_files import TOOL as SHARE_TOOL
+from services import prompt_updates
 
 PATH = "/api/mcp/agent"
 NAME = "cconnect"
@@ -28,11 +32,13 @@ class AgentMcp:
         instructions: str,
         only: Optional[Iterable[str]] = (SHARE_TOOL,),
         exclude: Iterable[str] = (),
+        guides: Callable[[], dict[str, str]] = dict,
     ):
         from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
         server = build_cconnect_server(context, exclude=exclude, only=only)["instance"]
         server.instructions = instructions or None
+        self._guides = guides
         self.token = secrets.token_urlsafe(24)
         self._manager = StreamableHTTPSessionManager(app=server, stateless=True, json_response=True)
         self._stop = asyncio.Event()
@@ -69,8 +75,16 @@ class AgentMcp:
             "env": [{"name": URL_VARIABLE, "value": self.url}],
         }
 
+    def hooks(self) -> dict:
+        return prompt_updates.http_hooks(f"{self.url}/{prompt_updates.PATH}")
+
     async def handle(self, scope: dict, receive: Any, send: Any) -> None:
         await self._manager.handle_request(scope, receive, send)
+
+    async def tell(self, scope: dict, receive: Any, send: Any, part: str) -> None:
+        body = await Request(scope, receive).json()
+        told = await asyncio.to_thread(lambda: prompt_updates.answer(body.get("transcript_path"), self._guides(), int(part)))
+        await JSONResponse(told)(scope, receive, send)
 
 
 def _find(token: str) -> Optional[AgentMcp]:
@@ -80,10 +94,13 @@ def _find(token: str) -> Optional[AgentMcp]:
 async def asgi(scope: dict, receive: Any, send: Any) -> None:
     path = scope.get("path") or ""
     root = scope.get("root_path") or ""
-    token = (path[len(root):] if root and path.startswith(root) else path).strip("/").split("/", 1)[0]
+    token, *rest = (path[len(root):] if root and path.startswith(root) else path).strip("/").split("/")
     served = _find(token) if scope.get("type") == "http" else None
     if served is None:
         await send({"type": "http.response.start", "status": 404, "headers": []})
         await send({"type": "http.response.body", "body": b""})
+        return
+    if len(rest) == 2 and rest[0] == prompt_updates.PATH and rest[1] in map(str, prompt_updates.PARTS):
+        await served.tell(scope, receive, send, rest[1])
         return
     await served.handle({**scope, "path": "/", "raw_path": b"/"}, receive, send)
