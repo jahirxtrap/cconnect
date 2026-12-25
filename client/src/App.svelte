@@ -53,6 +53,7 @@
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
   import FindBar from "$lib/ui/FindBar.svelte";
   import FloatNoticeDock from "$lib/ui/FloatNoticeDock.svelte";
+  import PasswordPromptDialog from "$lib/ui/PasswordPromptDialog.svelte";
   import TransfersDialogs from "$lib/ui/TransfersDialogs.svelte";
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
@@ -258,6 +259,7 @@
     <TransfersPanel />
   {/if}
   <TransfersDialogs />
+  <PasswordPromptDialog />
 
   <FloatNoticeDock />
 

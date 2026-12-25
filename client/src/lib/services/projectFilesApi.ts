@@ -1,6 +1,8 @@
+import { toFileKind, type FileKind } from "$lib/data/previewKind";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { authHeadersOf, backend, baseUrlOf, servedBy, type Profile } from "./backend.svelte";
 import { createHttp } from "./http";
+import { archiveKey, LEFT_LOCKED, onArchive } from "./lockedArchives";
 import { isRemoteUrl } from "./remoteFileUrl";
 
 export interface ProjectEntry {
@@ -15,6 +17,7 @@ export interface ProjectEntry {
   repo: boolean;
   repoRoot: string;
   repoPath: string;
+  kind: FileKind | null;
 }
 
 export interface ProjectDiff {
@@ -43,6 +46,7 @@ const parseEntry = (raw: Wire): ProjectEntry => ({
   repo: raw.repo === true,
   repoRoot: raw.repo_root ?? "",
   repoPath: raw.repo_path ?? "",
+  kind: toFileKind(raw.kind),
 });
 
 const PROJECTS = "/projects";
@@ -64,8 +68,11 @@ export const projectArchiveFileUrl = (
   path: string,
   inner: string,
   profile: Profile = backend.active,
-) =>
-  `${baseUrlOf(profile)}${projectBase(projectKey)}/${ARCHIVE_FILE_ROUTE}?${PATH_PARAM}=${encodeURIComponent(path)}&inner=${encodeURIComponent(inner)}`;
+) => {
+  const root = projectBase(projectKey);
+  const query = new URLSearchParams({ [PATH_PARAM]: path, inner, key: archiveKey({ profile, root, path }) });
+  return `${baseUrlOf(profile)}${root}/${ARCHIVE_FILE_ROUTE}?${query}`;
+};
 
 const projectRouteOf = (url: string, profile: Profile): string | null => {
   const route = url.split("?")[0];
@@ -116,9 +123,12 @@ export const createProjectFilesApi = (profile: () => Profile) => {
       return listing;
     },
 
-    async archive(projectKey: string, path: string, inner = ""): Promise<ProjectEntry[] | null> {
-      const data = await client.get<Wire[]>(`${projectBase(projectKey)}/archive`, { path, inner });
-      return Array.isArray(data) ? data.map(parseEntry) : null;
+    async archive(projectKey: string, path: string, inner = ""): Promise<ProjectEntry[] | null | typeof LEFT_LOCKED> {
+      const root = projectBase(projectKey);
+      const data = await onArchive({ profile: profile(), root, path }, client, `${root}/archive-unlock`, (key) =>
+        client.call<Wire[]>("GET", `${root}/archive`, { path, inner, key }),
+      );
+      return Array.isArray(data) ? data.map(parseEntry) : data === LEFT_LOCKED ? data : null;
     },
 
     async search(projectKey: string, query: string): Promise<ProjectEntry[] | null> {

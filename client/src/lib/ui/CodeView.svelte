@@ -2,7 +2,9 @@
   import { untrack } from "svelte";
   import { contextSyntax } from "$lib/design/syntaxScope";
   import { VISIBLE_LINES, highlightSlices, resolveLang } from "$lib/markdown/highlighter";
+  import CodeLines from "./CodeLines.svelte";
   import { DIFF_LINE } from "./diffTones";
+  import { nearView } from "./nearView";
   import { viewportScrollbar } from "./scrollbar";
 
   interface Props {
@@ -27,13 +29,7 @@
     class: className = "",
   }: Props = $props();
 
-  const NUMBERED =
-    "pl-[calc(var(--gutter)+0.625rem)] before:absolute before:left-0 before:w-[var(--gutter)] " +
-    "before:pr-2 before:text-right before:text-on-surface-variant before:content-[attr(data-line)]";
-
-  const LINE_CLASS = $derived(
-    `relative border-l-2 py-px pr-2.5 break-all whitespace-pre-wrap ${numbers ? NUMBERED : "pl-2.5"}`,
-  );
+  const STRETCH_LINES = 200;
 
   const filled = (line: string) => line.replace(/\r$/, "") || " ";
 
@@ -42,26 +38,57 @@
   const marking = $derived(new Set(current));
 
   let scroller = $state<HTMLDivElement | null>(null);
-  let colored = $state<string[]>([]);
-  let coloredSource: string | null = null;
-  let coloredTheme: string | null = null;
+  let painted = $state.raw<string[][]>([]);
+  let paintedSource: string | null = null;
+  let paintedTheme: string | null = null;
   let sought: number | null = null;
+  let reached = 0;
+  let resume: (() => void) | null = null;
 
   const source = $derived(text.replace(/\r\n?/g, "\n"));
 
   const lines = $derived(source.split("\n").map(filled));
 
+  const stretches = $derived(
+    Array.from({ length: Math.ceil(lines.length / STRETCH_LINES) }, (_, index) =>
+      lines.slice(index * STRETCH_LINES, (index + 1) * STRETCH_LINES),
+    ),
+  );
+
+  const gone = $derived(
+    Object.fromEntries(Object.entries(removed).map(([number, texts]) => [number, texts.map(filled)])) as Record<number, string[]>,
+  );
+
   const trailing = $derived(
-    Object.entries(removed)
+    Object.entries(gone)
       .filter(([number]) => Number(number) > lines.length)
-      .flatMap(([, gone]) => gone),
+      .flatMap(([, texts]) => texts),
   );
 
   const gutter = $derived(`calc(${String(lines.length).length}ch + 1rem)`);
 
-  const uncolor = () => {
-    colored = [];
-    coloredSource = null;
+  const reach = (stretch: number) => {
+    reached = Math.max(reached, stretch);
+    resume?.();
+  };
+
+  const forget = () => {
+    painted = [];
+    paintedSource = null;
+  };
+
+  const paint = (at: number, html: string[]) => {
+    const next = painted.slice();
+    for (let from = 0; from < html.length; ) {
+      const stretch = Math.floor((at + from) / STRETCH_LINES);
+      const start = (at + from) % STRETCH_LINES;
+      const taken = html.slice(from, from + STRETCH_LINES - start);
+      const held = [...(next[stretch] ?? [])];
+      taken.forEach((line, offset) => (held[start + offset] = line));
+      next[stretch] = held;
+      from += taken.length;
+    }
+    painted = next;
   };
 
   const syntaxOf = contextSyntax();
@@ -70,7 +97,7 @@
     const body = source;
     const target = language;
     const syntax = syntaxOf();
-    if (coloredSource !== body || !target) uncolor();
+    if (paintedSource !== body || !target) forget();
     if (!target) return;
     const slices = highlightSlices(body, target, syntax, (untrack(() => anchor) ?? 0) + VISIBLE_LINES);
     let active = true;
@@ -79,21 +106,23 @@
       try {
         for await (const slice of slices) {
           if (!active) return;
-          const html = slice.map(filled);
-          if (coloredSource === body && coloredTheme === syntax) html.forEach((line, offset) => (colored[at + offset] = line));
-          else {
-            colored = html;
-            coloredSource = body;
-            coloredTheme = syntax;
+          if (at === 0 && (paintedSource !== body || paintedTheme !== syntax)) {
+            painted = [];
+            paintedSource = body;
+            paintedTheme = syntax;
           }
-          at += html.length;
+          paint(at, slice.map(filled));
+          at += slice.length;
+          while (active && at >= (reached + 1) * STRETCH_LINES) await new Promise<void>((resolve) => (resume = resolve));
+          if (!active) return;
         }
       } catch {
-        if (active) uncolor();
+        if (active) forget();
       }
     })();
     return () => {
       active = false;
+      resume?.();
       void slices.return(undefined);
     };
   });
@@ -117,28 +146,24 @@
   bind:this={scroller}
   use:viewportScrollbar
   style="--gutter-raw: {gutter}"
-  class="code-gutter overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
+  class="code-gutter {numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
 >
   <div class="relative min-h-full py-3">
-    {#each lines as line, index (index)}
-      {@const number = index + 1}
-      {@const here = marking.has(number)}
-      {#each removed[number] ?? [] as gone, at (at)}
-        <div
-          class="{LINE_CLASS} {DIFF_LINE.del} {number === anchor
-            ? 'border-accent'
-            : 'border-transparent'}"
-        >{filled(gone)}</div>
-      {/each}
-      <div
-        data-line={number}
-        class="{LINE_CLASS} {here ? 'border-accent' : 'border-transparent'} {marked.has(number)
-          ? DIFF_LINE.add
-          : ''}"
-      >{#if colored[index] === undefined}{line}{:else}{@html colored[index]}{/if}</div>
+    {#each stretches as stretch, index (index)}
+      <div use:nearView={() => reach(index)}>
+        <CodeLines
+          lines={stretch}
+          painted={painted[index]}
+          first={index * STRETCH_LINES + 1}
+          added={marked}
+          current={marking}
+          removed={gone}
+          {anchor}
+        />
+      </div>
     {/each}
-    {#each trailing as gone, at (at)}
-      <div class="{LINE_CLASS} border-transparent {DIFF_LINE.del}">{filled(gone)}</div>
+    {#each trailing as line, at (at)}
+      <div class="code-line {DIFF_LINE.del}">{line}</div>
     {/each}
   </div>
 </div>

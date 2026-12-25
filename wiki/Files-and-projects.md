@@ -6,8 +6,18 @@ rename, sort by name/date/type/size, and long-press (or right-click on desktop)
 to multi-select — then move, copy, share, delete, save to Downloads, mention
 the files in the chat, or copy a file's PC path. Open a file to preview it in
 place — images with zoom, video, audio, PDF, office documents, ebooks, SVG,
-Markdown, source code, HTML and database files — and delete it right from the
-preview if it's no longer needed.
+Markdown, source code and any other text, HTML and database files — and delete it
+right from the preview if it's no longer needed. A gallery, a PDF, a document and
+a presentation tell where you are and how many there are in the bar.
+
+What a file is comes from its name, and from its first bytes when the name leaves
+it open: a `.ts` opens as a video or as TypeScript, and a file without extension as
+the image or the document it holds. Text shows right whether it was saved as UTF-8,
+UTF-16 or the old Windows encoding.
+
+**Archives** open like folders: ZIP, 7z, RAR, TAR and what else 7-Zip reads, with a
+file inside previewed without extracting anything. One with a password asks for it
+once, also to extract it, and **Compress** takes a password for ZIP and 7z.
 
 **Images** open whatever wrote them: besides the usual formats, a phone's HEIC,
 TIFF, PSD, JPEG 2000, TGA, DDS and some thirty more, which the server turns into
@@ -17,8 +27,17 @@ one the app draws.
 `.ppt`, and OpenDocument — are drawn page by page, sheet by sheet and slide by
 slide, with nothing sent anywhere. The magnifier searches the whole document, the
 menu, Ctrl and the wheel or a pinch change its size, the text can be selected and
-the links work. One protected with a password asks for it. An old `.doc` with parts
-the preview cannot draw says so instead of showing half of it.
+the links work. One protected with a password asks for it, and so does a PDF; an old
+`.doc`, `.xls` or `.ppt` says it has one and opens in another app. An old `.doc` with
+parts the preview cannot draw says so instead of showing half of it. The apps leave
+this viewer out of the installer: the first document of each kind downloads the part
+it needs through your server, a few megabytes, and the device keeps it.
+
+**Markdown** draws tables, task lists, footnotes, alerts, folded details, emoji,
+formulas (`$…$`, `$$…$$` and `math` blocks) and Mermaid diagrams, here, in the notes
+and in the chat. A formula or a diagram with a mistake shows as it was written, a link
+to another file opens it in CConnect, and the data at the top of a document shows as a
+table.
 
 **Ebooks** — EPUB, Kindle's MOBI and AZW3, FB2 and comics in CBZ — open in a
 reader of their own: turn pages with the arrows, the wheel or a swipe, go to a
@@ -49,9 +68,8 @@ the viewer's menu.
 
 Each project keeps its own folder inside it: what you upload from a chat and what
 Claude writes for you land there, so with a project pinned you see that project's
-files and nothing else. The three-dot menu filters what to show — images, video,
-audio, PDF, documents, spreadsheets, presentations, books, Markdown, code,
-databases, archives, packs.
+files and nothing else. The three-dot menu filters what to show by kind: images,
+video, documents, code, archives and the rest.
 
 Its `temp` folder deletes what lands in it on its own, for mockups, captures and
 whatever is only worth keeping a while; Claude keeps those there too. Each item

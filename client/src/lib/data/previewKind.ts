@@ -1,22 +1,30 @@
 import catalog from "../../../../backend/core/databases/engines.json";
+import contents from "../../../../backend/core/files/contents.json";
 import { isPackFile } from "$lib/design/packs/schema";
-import { resolveLang } from "$lib/markdown/highlighter";
-import { isArchive } from "./format";
+import { languageOf } from "$lib/markdown/highlighter";
+import { isArchive } from "./archives";
 import { mediaExtensions } from "./mediaFormats";
 import { extensionOf } from "./paths";
 
 export type OfficeKind = "document" | "sheet" | "slides";
 
-type NamedKind = "image" | "video" | "audio" | "pdf" | OfficeKind | "book" | "markdown" | "database";
+const VIEWED_KINDS = ["image", "video", "audio", "pdf", "document", "sheet", "slides", "book", "markdown", "database"] as const;
 
-export type PreviewKind = NamedKind | "html" | "text" | "drawing";
+const CLOSED_KINDS = ["font", "model", "app", "archive", "pack"] as const;
 
-export type FileKind = NamedKind | "code" | "archive" | "pack" | "text";
+type ViewedKind = (typeof VIEWED_KINDS)[number];
+
+type ClosedKind = (typeof CLOSED_KINDS)[number];
+
+export type PreviewKind = ViewedKind | "html" | "text" | "drawing";
+
+export type FileKind = ViewedKind | ClosedKind | "code" | "subtitles" | "calendar" | "contact" | "certificate" | "text";
 
 export const FILE_KINDS: FileKind[] = [
   "image",
   "video",
   "audio",
+  "subtitles",
   "pdf",
   "document",
   "sheet",
@@ -25,25 +33,39 @@ export const FILE_KINDS: FileKind[] = [
   "markdown",
   "code",
   "database",
+  "calendar",
+  "contact",
+  "certificate",
+  "font",
+  "model",
+  "app",
   "archive",
   "pack",
   "text",
 ];
 
-const EXTENSIONS: Partial<Record<NamedKind, readonly string[]>> = {
+const EXTENSIONS: Partial<Record<FileKind, readonly string[]>> = {
   image: mediaExtensions("image"),
   video: mediaExtensions("video"),
   audio: mediaExtensions("audio"),
+  subtitles: ["srt", "vtt", "ass", "ssa", "sub", "sbv", "lrc"],
   pdf: ["pdf"],
-  document: ["docx", "docm", "dotx", "dotm", "doc", "odt", "ott"],
+  document: ["docx", "docm", "dotx", "dotm", "doc", "odt", "ott", "rtf"],
   sheet: ["xlsx", "xlsm", "xltx", "xltm", "xls", "xlt", "ods", "ots"],
   slides: ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "odp", "otp"],
   book: ["epub", "mobi", "azw", "azw3", "fb2", "fbz", "cbz"],
   markdown: ["md", "markdown"],
+  calendar: ["ics", "ical", "ifb"],
+  contact: ["vcf", "vcard"],
+  certificate: ["pem", "crt", "cer", "der", "csr", "crl", "key", "pub", "p7b", "p7c", "p8", "p12", "pfx", "jks", "keystore", "asc", "gpg"],
+  font: ["ttf", "otf", "ttc", "otc", "woff", "woff2", "eot"],
+  model: ["stl", "obj", "3mf", "glb", "gltf", "ply", "fbx", "dae", "step", "stp", "blend", "usdz", "3ds"],
+  text: ["txt", "text", "log"],
+  app: ["exe", "msi", "msix", "msixbundle", "appx", "apk", "apks", "xapk", "aab", "ipa", "dmg", "pkg", "deb", "rpm", "appimage", "flatpak", "snap"],
 };
 
 const KIND_BY_EXTENSION = new Map(
-  (Object.entries(EXTENSIONS) as [NamedKind, readonly string[]][]).flatMap(([kind, extensions]) =>
+  (Object.entries(EXTENSIONS) as [FileKind, readonly string[]][]).flatMap(([kind, extensions]) =>
     extensions.map((extension) => [extension, kind] as const),
   ),
 );
@@ -109,11 +131,16 @@ export const acceptsFile = (filename: string, accept: string): boolean => {
   );
 };
 
-const namedKindOf = (filename: string): NamedKind | null =>
+const namedKindOf = (filename: string): FileKind | null =>
   KIND_BY_EXTENSION.get(extensionOf(filename)) ?? (isDatabaseFile(filename) ? "database" : null);
 
-export const previewKindOf = (filename: string): PreviewKind =>
-  namedKindOf(filename) ?? (guessMimeType(filename) === "text/html" ? "html" : "text");
+const isViewed = (kind: FileKind | null): kind is ViewedKind => VIEWED_KINDS.includes(kind as ViewedKind);
+
+export const previewKindOf = (filename: string): PreviewKind => {
+  const kind = namedKindOf(filename);
+  if (isViewed(kind)) return kind;
+  return guessMimeType(filename) === "text/html" ? "html" : "text";
+};
 
 const TEXT_KINDS: PreviewKind[] = ["markdown", "text"];
 
@@ -123,13 +150,33 @@ const OFFICE_KINDS: (PreviewKind | null)[] = ["document", "sheet", "slides"];
 
 export const isOffice = (kind: PreviewKind | null): kind is OfficeKind => OFFICE_KINDS.includes(kind);
 
-export const isPreviewable = (filename: string): boolean =>
-  namedKindOf(filename) !== null || guessMimeType(filename) !== null;
-
 export const fileKindOf = (filename: string): FileKind => {
   if (isPackFile(filename)) return "pack";
   if (isArchive(filename)) return "archive";
   const kind = namedKindOf(filename);
   if (kind) return kind;
-  return previewKindOf(filename) === "html" || resolveLang(extensionOf(filename)) !== null ? "code" : "text";
+  return previewKindOf(filename) === "html" || languageOf(filename) !== null ? "code" : "text";
 };
+
+export const hasKnownEnding = (filename: string): boolean =>
+  namedKindOf(filename) !== null || fileKindOf(filename) !== "text";
+
+export const toFileKind = (told: unknown): FileKind | null => FILE_KINDS.find((kind) => kind === told) ?? null;
+
+export const viewedKind = (kind: FileKind | null): PreviewKind | null => (isViewed(kind) ? kind : null);
+
+interface NamedFile {
+  name: string;
+  kind: FileKind | null;
+}
+
+/** What a listed file is: what the server read in it when several formats share its extension. */
+export const listedKind = ({ name, kind }: NamedFile): FileKind => kind ?? fileKindOf(name);
+
+export const isPreviewable = (kind: FileKind): boolean => !CLOSED_KINDS.includes(kind as ClosedKind);
+
+const AMBIGUOUS_EXTENSIONS = new Set(contents.ambiguous);
+
+/** Whether a name leaves open what the file is, so its first bytes have to say it. */
+export const isUnsure = (filename: string): boolean =>
+  AMBIGUOUS_EXTENSIONS.has(extensionOf(filename)) || fileKindOf(filename) === "text";

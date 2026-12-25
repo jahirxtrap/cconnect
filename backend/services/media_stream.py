@@ -4,9 +4,9 @@ import io
 import secrets
 import threading
 from collections import OrderedDict
+from contextlib import suppress
 from dataclasses import dataclass
 from fractions import Fraction
-from itertools import islice
 from math import ceil
 from pathlib import PurePosixPath
 from typing import Any, Iterator, Optional
@@ -40,7 +40,11 @@ _TURNS = {90: "transpose=cclock", 180: "hflip,vflip", 270: "transpose=clock"}
 
 
 class NotPlayable(Exception):
-    """A file that holds neither audio nor video."""
+    """A file that holds neither audio nor video, or none this server knows."""
+
+
+class Damaged(Exception):
+    """A file whose audio and video cannot be read, though their formats are known."""
 
 
 @dataclass(frozen=True)
@@ -64,10 +68,30 @@ def _tracks(container) -> tuple[Any, Any]:
     return tuple(next((stream for stream in playable if stream.type == kind), None) for kind in ("video", "audio"))
 
 
-def _decodes(container, stream) -> bool:
-    """Whether a track gives a frame within its first packets."""
-    container.seek(0)
-    return any(_decoded(packet) for packet in islice(container.demux(stream), _TRIED_PACKETS))
+def _decoding(container, streams: list) -> list:
+    """The tracks that give a frame within their first packets."""
+    left = {stream.index: _TRIED_PACKETS for stream in streams}
+    found = []
+    for packet in container.demux(streams) if streams else ():
+        index = packet.stream.index
+        if index not in left:
+            continue
+        left[index] -= 1
+        if _decoded(packet):
+            found.append(index)
+        if index in found or not left[index]:
+            del left[index]
+        if not left:
+            break
+    return [stream for stream in streams if stream.index in found]
+
+
+def _seek(container, seconds: float) -> None:
+    """Goes to a moment, or stays where it is in a file that can only be read in order."""
+    import av
+
+    with suppress(av.FFmpegError):
+        container.seek(round(seconds * av.time_base))
 
 
 def _length(container, streams: list) -> float:
@@ -77,7 +101,7 @@ def _length(container, streams: list) -> float:
     if container.duration:
         return container.duration / av.time_base
     begin = (container.start_time or 0) / av.time_base
-    container.seek(0)
+    _seek(container, 0)
     ends = [float((packet.pts + (packet.duration or 0)) * packet.time_base) for packet in container.demux(streams) if packet.pts is not None]
     return max(ends, default=begin) - begin
 
@@ -86,10 +110,11 @@ def _described(source: StoredFile) -> _Media:
     import av
 
     with source.open("rb") as handle, av.open(handle) as container:
-        video, audio = (stream if stream and _decodes(container, stream) else None for stream in _tracks(container))
-        found = [stream for stream in (video, audio) if stream]
+        held = [stream for stream in _tracks(container) if stream]
+        found = _decoding(container, held)
         if not found:
-            raise NotPlayable(source.name)
+            raise (Damaged if any(stream.codec_context for stream in held) else NotPlayable)(source.name)
+        video, audio = (next((stream for stream in found if stream.type == kind), None) for kind in ("video", "audio"))
         origin = Fraction(container.start_time or 0, av.time_base)
         rate = Fraction(video.average_rate or video.guessed_rate or _RATE) if video else Fraction(_RATE)
         return _Media(
@@ -321,7 +346,7 @@ class MediaStream:
                 if stream.type == "video":
                     stream.thread_type = "AUTO"
             if start:
-                container.seek(round((start + float(tracks[0].origin)) * av.time_base))
+                _seek(container, start + float(tracks[0].origin))
             output = _Output(self._opened(run), media, number, self.count)
             makers = {
                 track.index: _Pictures(stream, track, media.rate, start) if stream.type == "video" else _Sound(stream, track, start)
@@ -362,11 +387,9 @@ def _decoded(packet) -> list:
 
 def _last_before(container, maker: _Pictures | _Sound, start: float) -> Any:
     """The last frame of a track that ends before `start`, looked for nearby and then from the beginning."""
-    import av
-
     origin = float(maker.track.origin)
     for back in (_NEARBY_SECONDS, start):
-        container.seek(round((max(0, start - back) + origin) * av.time_base))
+        _seek(container, max(0, start - back) + origin)
         last = None
         for packet in container.demux(maker.stream):
             last = next((frame for frame in reversed(_decoded(packet))), last)
@@ -487,14 +510,14 @@ class _Streams:
                 self.open.move_to_end(key)
             return self.open.get(key)
 
-    def playlist(self, source: StoredFile) -> Optional[str]:
-        """The segments a file is played in; None when it holds nothing to play."""
+    def playlist(self, source: StoredFile) -> str:
+        """The segments a file is played in."""
         import av
 
         try:
             key, stream = self.start(source)
-        except (av.FFmpegError, NotPlayable):
-            return None
+        except av.FFmpegError as exc:
+            raise Damaged(source.name) from exc
         return stream.playlist(f"{_ROUTE}/{key}")
 
     def stop(self, key: str) -> None:

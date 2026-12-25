@@ -1,0 +1,4 @@
+{
+  "tar": ["tar", "tar.gz", "tgz", "tar.bz2", "tbz2", "tbz", "tar.xz", "txz"],
+  "packed": ["zip", "7z", "rar", "gz", "bz2", "xz", "zst", "lzma", "lz", "z", "iso", "cab", "cpio", "wim", "arj", "lzh", "lha", "jar", "war", "whl", "nupkg", "vsix", "xpi", "cbr", "cb7"]
+}

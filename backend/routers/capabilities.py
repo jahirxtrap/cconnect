@@ -49,6 +49,7 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
         "git": git.available(),
         "video_stills": True,
         "audio_covers": True,
+        "media_streams": True,
         "file_info": True,
         "remote_files": True,
         "rendition_limit": attachments.RENDITION_LIMIT,

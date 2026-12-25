@@ -490,12 +490,12 @@ class Tabs {
     this.#persist();
   }
 
-  applyLiveSessions(sessions: SessionInfo[]) {
+  applyLiveSessions(environmentId: string | null, sessions: SessionInfo[]) {
     if (!sessions.length) return;
     const byId = new Map(sessions.map((session) => [session.sessionId, session]));
     let changed = false;
     const next = this.list.map((tab) => {
-      const session = tab.sessionId ? byId.get(tab.sessionId) : undefined;
+      const session = tab.sessionId && tab.environmentId === environmentId ? byId.get(tab.sessionId) : undefined;
       if (!session) return tab;
       const title = sessionLabel(session);
       if (tab.title === title && tab.color === session.color) return tab;

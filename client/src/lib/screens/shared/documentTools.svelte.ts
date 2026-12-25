@@ -1,3 +1,4 @@
+import type { PagePlace } from "$lib/platform/androidPdf";
 import type { FindResult } from "$lib/ui/FindBar.svelte";
 import { lastFind } from "$lib/ui/lastFind";
 import { zoomStep } from "$lib/ui/zoomLevels";
@@ -10,7 +11,12 @@ export interface DocumentHandle {
   fit: () => void;
 }
 
-/** What the preview's bar does to the document on show: search it and change its size. */
+export interface DocumentSheet {
+  name: string;
+  index: number;
+}
+
+/** What the preview's bar knows of the document on show: where it is, its index, search and size. */
 export class DocumentTools {
   finding = $state(false);
   request = $state(0);
@@ -18,6 +24,10 @@ export class DocumentTools {
   found = $state<FindResult | null>(null);
   scale = $state(1);
   home = $state(1);
+  place = $state.raw<PagePlace | null>(null);
+  progress = $state<number | null>(null);
+  contents = $state.raw<(() => void) | null>(null);
+  sheets = $state.raw<DocumentSheet[]>([]);
   #handle = $state.raw<DocumentHandle | null>(null);
   #search = 0;
 

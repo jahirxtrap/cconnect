@@ -105,8 +105,8 @@ webkit2gtk-sys = { version = "3.1", features = ["v2_24"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 discord-rich-presence = "1.1.0"
+drag = "2.2"
 notify = "9.0.0"
-tauri-plugin-drag = "2.2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"

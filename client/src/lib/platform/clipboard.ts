@@ -2,7 +2,7 @@ import { encodeBase64 } from "$lib/data/base64";
 import { pngOf } from "$lib/services/imageSize";
 import { androidDownloads } from "./androidDownloads";
 import { isDesktop, isTauri } from "./index";
-import { tightenSelection } from "./selection";
+import { copyAsWritten, selectedText, tightenSelection } from "./selection";
 
 const nativeCopy = async (text: string): Promise<boolean> => {
   if (!isTauri) return false;
@@ -86,11 +86,12 @@ const selectionText = (): string => {
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
     return field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
   }
-  return getSelection()?.toString() ?? "";
+  return selectedText();
 };
 
 export const mirrorNativeCopy = () => {
   tightenSelection();
+  copyAsWritten();
   if (!isDesktop) return;
   const text = selectionText();
   if (text) void nativeCopy(text);

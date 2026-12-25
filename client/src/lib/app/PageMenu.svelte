@@ -5,7 +5,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { copyText } from "$lib/platform/clipboard";
-  import { EDITABLE, matches, selectableElement, selectableRoot, selectContents, tightRange } from "$lib/platform/selection";
+  import { EDITABLE, matches, selectableElement, selectableRoot, selectContents, selectedText, tightRange } from "$lib/platform/selection";
   import { speech } from "$lib/platform/speech.svelte";
   import { capture } from "$lib/screens/chat/capture.svelte";
   import { focusedChatTitle, replyInChat } from "$lib/screens/chat/mention";
@@ -35,7 +35,8 @@
   const selectedIn = (region: Element) => {
     const selection = document.getSelection();
     if (!selection || selection.isCollapsed || selectableRoot(selection.anchorNode) !== region) return "";
-    return selection.toString().trim() ? selection.toString() : "";
+    const text = selectedText();
+    return text.trim() ? text : "";
   };
 
   const onMouseDown = (event: MouseEvent) => {

@@ -300,18 +300,11 @@ def server_file(path: str) -> Optional[Path]:
     return direct if direct.is_absolute() else located(None, path, True)
 
 
-def archive_listing(root: Path, relpath: str, inner: str = "", unlocked: bool = False) -> list[dict]:
+def archive_at(root: Path, relpath: str, unlocked: bool = False) -> Path:
     path = resolve_file(root, relpath, unlocked)
     if path is None:
         raise ValueError("file not found")
-    return shared.archive_entries_at(path, inner)
-
-
-def archive_member(root: Path, relpath: str, inner: str, unlocked: bool = False):
-    path = resolve_file(root, relpath, unlocked)
-    if path is None:
-        return None
-    return shared.archive_member_stream_at(path, inner)
+    return path
 
 
 def _line_count(path: Path) -> int:

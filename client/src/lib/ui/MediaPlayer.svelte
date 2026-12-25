@@ -16,7 +16,7 @@
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { mediaSource, nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
   import { mediaDuration } from "$lib/services/mediaDuration";
-  import { imageSrc } from "$lib/services/mediaSource";
+  import { imageSrc, type FileFailure } from "$lib/services/mediaSource";
   import { playedSrc } from "$lib/services/mediaStream";
   import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
   import CenteredProgress from "./CenteredProgress.svelte";
@@ -47,8 +47,9 @@
     active?: boolean;
     autoplay?: boolean;
     paused?: boolean;
+    proven?: boolean;
     tag?: string;
-    onerror?: () => void;
+    onerror?: (failure: FileFailure) => void;
     onPosterError?: () => void;
     onended?: () => void;
     class?: string;
@@ -69,6 +70,7 @@
     active = true,
     autoplay = false,
     paused = $bindable(true),
+    proven = $bindable(false),
     tag = "",
     onerror,
     onPosterError,
@@ -147,10 +149,38 @@
 
   const resume = untrack(() => takeHandoff(url));
   let ready = $state(false);
+  let fetched = false;
+  let pictured = $state<string | null>(null);
+
+  const offered = $derived(proven || preload === "none");
 
   const play = () => void media?.play().catch(() => {});
 
+  const prove = () => (proven = true);
+
+  const fetching = () => (fetched = true);
+
+  const idle = () => {
+    if (!fetched) prove();
+  };
+
+  const picture = () => {
+    pictured = poster;
+    prove();
+  };
+
+  const missPicture = () => {
+    pictured = null;
+    onPosterError?.();
+  };
+
+  const refuse = (failure: FileFailure) => {
+    prove();
+    onerror?.(failure);
+  };
+
   const begin = () => {
+    prove();
     if (ready) return;
     if (resume) current = resume.at;
     if (resume?.playing) play();
@@ -319,7 +349,7 @@
 {#if !video}
   <audio
     bind:this={media}
-    use:playedSrc={{ url, onerror }}
+    use:playedSrc={{ url, onerror: refuse }}
     {preload}
     bind:paused
     bind:currentTime={current}
@@ -329,6 +359,8 @@
     bind:muted={() => settings.mediaMuted, (value) => (settings.mediaMuted = value)}
     bind:playbackRate={rate}
     onloadedmetadata={begin}
+    onprogress={fetching}
+    onsuspend={idle}
     onwaiting={() => (waiting = true)}
     onplaying={settle}
     oncanplay={settle}
@@ -359,7 +391,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <video
         bind:this={media}
-        use:playedSrc={{ url, onerror }}
+        use:playedSrc={{ url, onerror: refuse }}
         {preload}
         playsinline
         bind:paused
@@ -370,6 +402,8 @@
         bind:muted={() => settings.mediaMuted, (value) => (settings.mediaMuted = value)}
         bind:playbackRate={rate}
         onloadedmetadata={begin}
+        onprogress={fetching}
+        onsuspend={idle}
         onplay={wake}
         onwaiting={() => (waiting = true)}
         onplaying={() => {
@@ -390,15 +424,15 @@
 
       {#if poster && !started}
         <img
-          use:imageSrc={{ url: poster, onerror: onPosterError }}
+          use:imageSrc={{ url: poster, onload: picture, onerror: missPicture }}
           alt=""
           draggable="false"
-          class="pointer-events-none absolute inset-0 size-full object-contain"
+          class="pointer-events-none absolute inset-0 size-full object-contain {pictured === poster ? '' : 'invisible'}"
         />
       {/if}
     </ZoomPane>
 
-    {#if waiting && !paused}
+    {#if !offered || (waiting && !paused)}
       <CenteredProgress class="pointer-events-none absolute inset-0" />
     {:else if paused}
       <button
@@ -412,9 +446,9 @@
     {/if}
 
     <div
-      class="absolute inset-x-0 bottom-0 flex flex-col px-2 pt-8 pb-1 transition-opacity {MEDIA_FADE_CLASS} {shown
+      class="absolute inset-x-0 bottom-0 flex flex-col px-2 pt-8 pb-1 transition-opacity {MEDIA_FADE_CLASS} {offered
         ? ''
-        : 'pointer-events-none opacity-0'}"
+        : 'invisible'} {shown ? '' : 'pointer-events-none opacity-0'}"
     >
       <div class="px-1">{@render seekBar()}</div>
       <div class="flex min-w-0 items-center gap-0.5">

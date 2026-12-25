@@ -12,7 +12,7 @@
     onDismiss: () => void;
     title?: string;
     confirmLabel?: string;
-    suffix?: string | null;
+    selected?: string;
     secret?: boolean;
     errorOf?: (value: string) => string | null;
   }
@@ -23,7 +23,7 @@
     onDismiss,
     title = t("RENAME"),
     confirmLabel = t("SAVE"),
-    suffix,
+    selected,
     secret = false,
     errorOf,
   }: Props = $props();
@@ -39,19 +39,7 @@
       {confirmLabel}
     </Button>
   {/snippet}
-  <InputField
-    value={text}
-    oninput={(value) => (text = value)}
-    {secret}
-    singleLine
-    autoselect
-  >
-    {#snippet trailing()}
-      {#if suffix}
-        <span class="text-body-md text-on-surface-variant">{suffix}</span>
-      {/if}
-    {/snippet}
-  </InputField>
+  <InputField value={text} oninput={(value) => (text = value)} {secret} singleLine autoselect={selected ?? true} />
   {#if error}
     <ErrorText text={error} class="mt-1.5" />
   {/if}

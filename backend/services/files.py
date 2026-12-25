@@ -2,11 +2,16 @@
 
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, BinaryIO, Protocol
+from typing import Any, BinaryIO, Optional, Protocol
+
+from services import file_kinds
 
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
+
+_REMEMBERED_KINDS = 8192
 
 
 class StoredStat(Protocol):
@@ -63,9 +68,31 @@ def count_children(path: Path) -> int:
         return 0
 
 
+def kind_of(source: StoredFile) -> Optional[str]:
+    """What a file is by its first bytes, None when they say nothing."""
+    with source.open("rb") as handle:
+        return file_kinds.told_by(handle.read(file_kinds.HEAD_BYTES), source.name)
+
+
+@lru_cache(maxsize=_REMEMBERED_KINDS)
+def _kind_of_version(path: Path, _modified: int, _size: int) -> Optional[str]:
+    return kind_of(path)
+
+
+def _shown_kind(path: Path, stat: os.stat_result) -> Optional[str]:
+    """What a file with an ambiguous extension is, read once for each version of it."""
+    if not file_kinds.is_ambiguous(path.name):
+        return None
+    try:
+        return _kind_of_version(path, stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None
+
+
 def listed(name: str, is_dir: bool, size: int, modified: float, items: int = 0) -> dict:
     return {"name": name, "is_dir": is_dir, "size": 0 if is_dir else size, "modified": modified, "items": items}
 
 
 def entry(path: Path, stat: os.stat_result, is_dir: bool, name: str = "") -> dict:
-    return listed(name or path.name, is_dir, stat.st_size, stat.st_mtime, count_children(path) if is_dir else 0)
+    kind = None if is_dir else _shown_kind(path, stat)
+    return {**listed(name or path.name, is_dir, stat.st_size, stat.st_mtime, count_children(path) if is_dir else 0), "kind": kind}

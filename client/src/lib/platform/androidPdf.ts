@@ -1,3 +1,8 @@
+export interface PagePlace {
+  at: number;
+  total: number;
+}
+
 interface AndroidPdfBridge {
   open: (url: string) => string;
   close: (id: string) => void;
@@ -34,16 +39,23 @@ interface AndroidPdfScreenBridge {
 const screen = (): AndroidPdfScreenBridge | undefined =>
   (window as unknown as { AndroidPdfScreen?: AndroidPdfScreenBridge }).AndroidPdfScreen;
 
+interface PdfScreenListeners {
+  __cconnectPdfScreen?: (state: { ready: boolean }) => void;
+  __cconnectPdfPlace?: (place: PagePlace) => void;
+}
+
+const listeners = window as unknown as PdfScreenListeners;
+
 let presented: ((ready: boolean) => void) | null = null;
 
-(window as unknown as { __cconnectPdfScreen?: (state: { ready: boolean }) => void }).__cconnectPdfScreen = ({ ready }) => {
+listeners.__cconnectPdfScreen = ({ ready }) => {
   presented?.(ready);
   presented = null;
 };
 
 export const pdfScreenAvailable = () => screen() !== undefined;
 
-export const presentPdfScreen = (url: string, background: string): Promise<boolean> =>
+export const presentPdfScreen = (url: string, background: string, onplace: (place: PagePlace) => void): Promise<boolean> =>
   new Promise((resolve) => {
     const native = screen();
     if (!native) {
@@ -51,6 +63,7 @@ export const presentPdfScreen = (url: string, background: string): Promise<boole
       return;
     }
     presented = resolve;
+    listeners.__cconnectPdfPlace = onplace;
     native.present(url, background);
   });
 

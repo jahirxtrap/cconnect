@@ -348,7 +348,7 @@
     const environmentIds = [...new Set(tabs.list.map((tab) => tab.environmentId))];
     for (const id of environmentIds) {
       const sessions = chatListFor(backend.find(id))?.sessions;
-      if (sessions?.length) tabs.applyLiveSessions(sessions);
+      if (sessions?.length) tabs.applyLiveSessions(id, sessions);
     }
   });
 

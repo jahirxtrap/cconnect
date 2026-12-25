@@ -105,7 +105,7 @@
       />
     </ScrollCard>
   {:else if failure?.reason === NOT_A_DATABASE}
-    <EmptyState icon={fileIcon(filename)} text={t("FILE_BINARY")} class="min-h-0 flex-1" />
+    <EmptyState icon={fileIcon(filename)} text={t("FILE_UNSUPPORTED")} class="min-h-0 flex-1" />
   {:else if failure?.reason === GONE}
     <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="min-h-0 flex-1" />
   {:else if failure}

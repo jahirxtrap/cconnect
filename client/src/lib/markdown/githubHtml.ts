@@ -16,18 +16,24 @@ const ATTRIBUTES = [
   "itemtype", "label", "lang", "longdesc", "maxlength", "media", "method", "multiple", "name", "nohref", "noshade",
   "nowrap", "open", "progress", "prompt", "readonly", "rel", "rev", "role", "rows", "rowspan", "rules", "scope",
   "selected", "shape", "size", "span", "src", "srcset", "start", "summary", "tabindex", "target", "title", "type",
-  "usemap", "valign", "value", "vspace", "width", "class", "data-alert", "data-marker", "data-pad",
+  "usemap", "valign", "value", "vspace", "width", "class", "data-alert", "data-marker", "data-pad", "data-anchor",
 ];
 
-const OWN_CLASS = /^(task|task-done|li-marker|li-body|md-alert|md-alert-[a-z]+)$/;
+const OWN_CLASS = /^(task|task-done|li-marker|li-body|md-math|md-alert|md-alert-[a-z]+)$/;
 const TEXT_ALIGN = /^text-align:\s*(left|right|center);?$/;
-const ABSOLUTE = /^([a-z][a-z\d+.-]*:|\/\/)/i;
 
-const PLAIN_TEXT = ["data-marker", "data-pad"];
+const PLAIN_TEXT = ["data-marker", "data-pad", "data-anchor"];
+const NAMES = ["id", "name"];
 
-export const RELATIVE_SRC = "data-relative-src";
+export const SOURCE = "data-source";
+export const SOURCE_SET = "data-source-set";
 
 const purifier = DOMPurify(window);
+
+purifier.addHook("beforeSanitizeAttributes", (node) => {
+  const name = NAMES.map((attribute) => node.getAttribute?.(attribute)).find(Boolean);
+  if (name && !node.hasAttribute("data-anchor")) node.setAttribute("data-anchor", name);
+});
 
 purifier.addHook("uponSanitizeAttribute", (_node, data) => {
   if (data.attrName === "class") {
@@ -39,14 +45,15 @@ purifier.addHook("uponSanitizeAttribute", (_node, data) => {
   }
 });
 
+const HELD: Record<string, string> = { src: SOURCE, srcset: SOURCE_SET };
+
 purifier.addHook("afterSanitizeAttributes", (node) => {
-  const source = node.getAttribute("src");
-  if (node.tagName === "IMG" && source && !ABSOLUTE.test(source)) {
-    node.setAttribute(RELATIVE_SRC, source);
-    node.removeAttribute("src");
+  for (const [attribute, holder] of Object.entries(HELD)) {
+    const value = node.getAttribute(attribute);
+    if (value === null) continue;
+    node.setAttribute(holder, value);
+    node.removeAttribute(attribute);
   }
-  const set = node.getAttribute("srcset");
-  if (node.tagName === "SOURCE" && set && !ABSOLUTE.test(set)) node.removeAttribute("srcset");
 });
 
 export const githubHtml = (html: string): string =>

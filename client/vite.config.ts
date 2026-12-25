@@ -3,7 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import Icons from "unplugin-icons/vite";
-import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
+import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from "vite";
+import { ENGINE_LIBRARIES, engines } from "./engines.ts";
 import { licenses } from "./licenses.ts";
 
 const SUPPORTED_SERVER = ">=2.6.1";
@@ -14,12 +15,21 @@ const builtinPacks = fileURLToPath(new URL("../backend/core/packs", import.meta.
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
+const OLD_FONT_FORMATS = /,\s*url\([^)]+\.(?:woff|ttf)\)\s*format\("[a-z]+"\)/g;
+
+const modernFonts = (): Plugin => ({
+  name: "modern-fonts",
+  enforce: "pre",
+  transform: (code, id) => (/\/katex(?:\.min)?\.css/.test(id) ? { code: code.replace(OLD_FONT_FORMATS, ""), map: null } : null),
+});
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "GOOGLE_");
-  const develop = process.env.TAURI_ENV_PLATFORM ? process.env.TAURI_ENV_DEBUG === "true" : command === "serve";
+  const packaged = !!process.env.TAURI_ENV_PLATFORM && process.env.TAURI_ENV_DEBUG !== "true";
+  const develop = process.env.TAURI_ENV_PLATFORM ? !packaged : command === "serve";
 
   return {
-    plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" }), licenses()],
+    plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" }), modernFonts(), engines(packaged), licenses(packaged ? ENGINE_LIBRARIES : [])],
     define: {
       __APP_VERSION__: JSON.stringify(version),
       __DEVELOP_BUILD__: JSON.stringify(develop),

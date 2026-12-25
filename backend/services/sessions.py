@@ -66,6 +66,7 @@ _normalized: "OrderedDict[tuple, tuple[tuple, list[dict], list[str], Optional[st
 _normalized_lock = threading.Lock()
 _normalizing: dict[tuple, tuple[tuple, Future]] = {}
 _CONVERSATIONS_KEPT = 2
+_FILE_MENTION_RE = re.compile(r'@"[^"\n]*[/\\]([^"/\\\n]+)"|@\S*[/\\]shared[/\\](?:[^\s/\\]+[/\\])*')
 _REPLY_RE = re.compile(r'<reply-to id="([\w-]+)"(?:/>|>[\s\S]*?</reply-to>)\s*')
 REPLY_EXCERPT = 300
 _MESSAGE_BLOCK = 1 << 24
@@ -816,7 +817,7 @@ def _session_meta(path: Path) -> tuple[Optional[str], Optional[str], Optional[st
             if not _COMMAND_META_RE.search(text):
                 has_content = True
                 if preview is None and text:
-                    preview = shown_prompt(text)[:120]
+                    preview = _with_file_names(shown_prompt(text))[:120]
     return cwd, preview, title or ai_title, color, entrypoint, has_content
 
 
@@ -1027,6 +1028,11 @@ def shown_prompt(text: str) -> str:
     text = text[replied.end():] if replied else text
     found = _SHELL_INPUT_RE.match(text)
     return f"!{found.group(1).strip()}" if found else text
+
+
+def _with_file_names(text: str) -> str:
+    """A prompt with the files attached to it named without their folders."""
+    return _FILE_MENTION_RE.sub(lambda mention: mention.group(1) or "", text)
 
 
 def export_filename(project_key: str, session_id: str) -> Optional[str]:

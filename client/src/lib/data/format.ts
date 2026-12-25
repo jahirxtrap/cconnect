@@ -14,19 +14,6 @@ import { plainFileName } from "./paths";
 const BYTES_PER_UNIT = 1024;
 const SIZE_UNITS = ["kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 
-const ARCHIVE_SUFFIXES = [
-  ".zip",
-  ".7z",
-  ".rar",
-  ".tar",
-  ".tar.gz",
-  ".tgz",
-  ".tar.bz2",
-  ".tbz2",
-  ".tar.xz",
-  ".txz",
-];
-
 export const SEPARATOR = " • ";
 
 const UNSAFE_NAME = /[^\p{L}\p{N}_.-]+/gu;
@@ -203,9 +190,4 @@ export const linkedFileName = (url: string): string => {
   } catch {
     return visibleName(plainFileName(raw));
   }
-};
-
-export const isArchive = (name: string): boolean => {
-  const lower = name.toLowerCase();
-  return ARCHIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix));
 };

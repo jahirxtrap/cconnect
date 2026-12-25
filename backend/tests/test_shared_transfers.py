@@ -4,7 +4,6 @@ import uuid
 import zipfile
 from contextlib import suppress
 
-import py7zr
 import pytest
 
 from core import db, paths
@@ -160,17 +159,12 @@ def test_a_forged_reference_is_kept_as_a_plain_file(root, forged):
     assert shared.resolve_file(f"{root}/a.txt").read_bytes() == forged
 
 
-@pytest.mark.parametrize("kind, name", [*(("zip", name) for name in FORGED), ("7z", FORGED[0])])
-def test_an_archive_never_brings_a_reference(root, forged, kind, name):
-    archive = paths.SHARED_DIR / root / f"pack.{kind}"
-    if kind == "zip":
-        with zipfile.ZipFile(archive, "w") as packed:
-            packed.writestr(f"in/{name}", forged)
-    else:
-        with py7zr.SevenZipFile(archive, "w") as packed:
-            packed.writestr(forged, f"in/{name}")
+@pytest.mark.parametrize("name", FORGED)
+def test_an_archive_never_brings_a_reference(root, forged, name):
+    with zipfile.ZipFile(paths.SHARED_DIR / root / "pack.zip", "w") as packed:
+        packed.writestr(f"in/{name}", forged)
     with suppress(OSError):
-        shared.extract_entry(f"{root}/pack.{kind}")
+        shared.extract_entry(f"{root}/pack.zip")
     assert leaks(f"{root}/pack", f"in/{name}") == []
 
 

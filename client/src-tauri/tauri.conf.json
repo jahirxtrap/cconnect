@@ -32,7 +32,7 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self' blob: 'wasm-unsafe-eval'",
+        "script-src": "'self' blob: http://127.0.0.1:* 'wasm-unsafe-eval'",
         "worker-src": "'self' blob:",
         "img-src": "'self' data: blob: http: https:",
         "media-src": "'self' data: blob: http: https:",

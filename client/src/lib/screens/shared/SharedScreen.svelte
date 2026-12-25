@@ -24,12 +24,14 @@
   import { navigation } from "$lib/app/navigation.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { projectNameOf } from "$lib/data/models";
-  import { compareNames, compareText, formatSize, isArchive, visibleName } from "$lib/data/format";
+  import { archiveStem, isArchive, stemOf } from "$lib/data/archives";
+  import { compareNames, compareText, formatSize, visibleName } from "$lib/data/format";
   import { fileNameOf, parentPath } from "$lib/data/paths";
   import {
     FILE_KINDS,
-    fileKindOf,
     isPreviewable,
+    listedKind,
+    viewedKind,
     type FileKind,
   } from "$lib/data/previewKind";
   import { settings } from "$lib/data/settings.svelte";
@@ -41,6 +43,9 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
   import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
+  import { kindAt } from "$lib/services/fileText";
+  import { LEFT_LOCKED } from "$lib/services/lockedArchives";
+  import { isServed } from "$lib/services/mediaSource";
   import {
     archiveFileUrl,
     sharedApi,
@@ -106,6 +111,7 @@
   import ExpiryDialog from "./ExpiryDialog.svelte";
   import { sharedStore, type FileStore } from "./fileStore.svelte";
   import SharedDialog from "$lib/screens/settings/SharedDialog.svelte";
+  import RenameFileDialog from "./RenameFileDialog.svelte";
   import { recallPlace, recallShared, rememberPlace, rememberShared } from "./sharedMemory";
   import { readSharedLocation, syncSharedLocation } from "./sharedUrl";
   import ToolbarAction from "./ToolbarAction.svelte";
@@ -174,18 +180,6 @@
     type: "SORT_TYPE",
     size: "SORT_SIZE",
   };
-  const ARCHIVE_SUFFIXES = [
-    ".tar.gz",
-    ".tar.bz2",
-    ".tar.xz",
-    ".zip",
-    ".7z",
-    ".rar",
-    ".tar",
-    ".tgz",
-    ".tbz2",
-    ".txz",
-  ];
 
   const watcher = store.watch;
   const initial = compact || !store.shared ? null : readSharedLocation();
@@ -335,32 +329,21 @@
 
   const innerChild = (name: string) => (archiveDir ? `${archiveDir}/${name}` : name);
 
-  const archiveStem = (name: string) => {
-    const lower = name.toLowerCase();
-    const suffix = [...ARCHIVE_SUFFIXES].sort((a, b) => b.length - a.length).find((item) => lower.endsWith(item));
-    return suffix ? name.slice(0, -suffix.length) : name;
-  };
-
   const extensionOf = (name: string) => {
     const index = name.lastIndexOf(".");
     return index <= 0 ? "" : name.slice(index + 1).toLowerCase();
   };
 
-  const splitName = (name: string, isDir: boolean) => {
-    const extension = isDir ? "" : extensionOf(name);
-    return { base: extension ? name.slice(0, -(extension.length + 1)) : name, extension };
-  };
-
   const archiveNameOf = (entry: SharedEntry) => {
     const label = pathLabel(child(entry.file));
-    return entry.isDir ? label : splitName(archiveStem(label), false).base;
+    return entry.isDir ? label : stemOf(label);
   };
 
   const ordered = $derived.by(() => {
     const all = searchResults ?? entries;
     const source = path || !hiddenKeys.size ? all : all.filter((entry) => !hiddenKeys.has(entry.name));
     const list = hiddenKinds.size
-      ? source.filter((entry) => entry.isDir || !hiddenKinds.has(fileKindOf(entry.name)))
+      ? source.filter((entry) => entry.isDir || !hiddenKinds.has(listedKind(entry)))
       : [...source];
     const direction = sortAscending ? 1 : -1;
     const compare = (a: SharedEntry, b: SharedEntry) => {
@@ -412,6 +395,11 @@
     selected = [];
   };
 
+  const leaveArchive = () => {
+    archive = null;
+    archiveDir = "";
+  };
+
   const reload = async () => {
     const current = archive;
     if (current === null) {
@@ -420,18 +408,29 @@
     }
     const inside = archiveDir;
     const members = await sharedApi.archiveList(current, inside);
+    const damaged = members === null && (await isServed(store.urlOf(current)));
     if (archive !== current || archiveDir !== inside) return;
+    if (members === LEFT_LOCKED) {
+      leaveArchive();
+      return;
+    }
     entries = members ?? [];
-    unlisted = members ? null : t("FILE_UNAVAILABLE");
+    unlisted = members ? null : t(damaged ? "FILE_DAMAGED" : "FILE_UNAVAILABLE");
     loaded = true;
+  };
+
+  const extractNow = async ({ archive: source, members, base }: ExtractRequest, intoFolder: boolean) => {
+    extractRequest = null;
+    if (!(await sharedApi.extract(source, { intoFolder, members, base }))) return;
+    exitSelection();
+    if (archive !== null) leaveArchive();
+    else void reload();
   };
 
   const goUp = () => {
     if (archive !== null && archiveDir) archiveDir = archiveDir.split("/").slice(0, -1).join("/");
-    else if (archive !== null) {
-      archive = null;
-      archiveDir = "";
-    } else if (!path) navigation.navigate("/");
+    else if (archive !== null) leaveArchive();
+    else if (!path) navigation.navigate("/");
     else path = path.split("/").slice(0, -1).join("/");
   };
 
@@ -440,8 +439,7 @@
     if (current !== null && (target === current || target.startsWith(`${current}/`))) {
       archiveDir = target.slice(current.length).replace(/^\/+/, "");
     } else {
-      archive = null;
-      archiveDir = "";
+      leaveArchive();
       path = target;
     }
   };
@@ -470,7 +468,7 @@
     toggle(entry.file);
   };
 
-  const openEntry = (entry: SharedEntry) => {
+  const openEntry = async (entry: SharedEntry) => {
     if (selecting) {
       toggle(entry.file);
       return;
@@ -485,7 +483,7 @@
       return;
     }
     if (archive !== null) {
-      if (isPreviewable(entry.name)) {
+      if (isPreviewable(listedKind(entry))) {
         openFilePreview({
           url: archiveFileUrl(archive, innerChild(entry.file)),
           name: entry.name,
@@ -511,18 +509,21 @@
       offerShared(store.urlOf(child(entry.file)), entry.name);
       return;
     }
-    if (store.shared && isArchive(entry.name)) {
-      archive = child(entry.file);
+    const relative = child(entry.file);
+    const url = store.urlOf(relative);
+    const kind = entry.kind ?? (await kindAt(url, entry.name));
+    if (store.shared && listedKind({ ...entry, kind }) === "archive") {
+      archive = relative;
       archiveDir = "";
       searching = false;
       searchQuery = "";
       return;
     }
-    if (isPreviewable(entry.name)) {
-      const relative = child(entry.file);
+    if (isPreviewable(listedKind(entry))) {
       openFilePreview({
-        url: store.urlOf(relative),
+        url,
         name: entry.name,
+        kind: viewedKind(kind),
         onDelete: () => void store.api.remove(relative).then(reload),
       });
       return;
@@ -640,6 +641,7 @@
     openFilePreview({
       url: sourceOf(entry).url,
       name: entry.name,
+      kind: viewedKind(entry.kind),
       onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
     });
     finishWith([entry]);
@@ -682,10 +684,10 @@
       offer("extract", () => extractMembers(items));
     } else {
       offer("bring", () => one && bringHere(one), store.shared && !!one?.link && !one.missing);
-      offer("extract", () => file && extractArchive(file), store.shared && !!file && isArchive(file.name));
+      offer("extract", () => file && extractArchive(file), store.shared && !!file && listedKind(file) === "archive");
       offer("install", () => file && offerShared(store.urlOf(child(file.file)), file.name), !!file && isPackFile(file.name));
     }
-    offer("view", () => file && viewEntry(file), !!file && isPreviewable(file.name));
+    offer("view", () => file && viewEntry(file), !!file && isPreviewable(listedKind(file)));
     offer("external", () => file && openExternally(file), !!file);
     offer("save", () => saveEntries(items), files);
     offer("saveAs", () => saveEntriesAs(items), files);
@@ -740,7 +742,7 @@
   };
 
   const iconOf = (entry: SharedEntry) =>
-    entryIcon(child(entry.name), entry.isDir, projectKeys, store.shared ? UPLOAD_DIR : "", entry.role);
+    entryIcon(child(entry.name), entry.isDir, projectKeys, store.shared ? UPLOAD_DIR : "", entry.role, entry.kind);
 
 
   const rowTone = (isSelected: boolean, dropping: boolean) =>
@@ -1621,22 +1623,14 @@
 
 {#if renaming}
   {@const entry = renaming}
-  {@const { base, extension } = splitName(entry.name, entry.isDir)}
-  <RenameDialog
-    initial={base}
-    suffix={extension ? `.${extension}` : null}
-    errorOf={(input) => {
-      const full = extension ? `${input.trim()}.${extension}` : input.trim();
-      return full !== entry.name && entries.some((item) => item.name.toLowerCase() === full.toLowerCase())
-        ? t("ALREADY_EXISTS")
-        : null;
-    }}
-    onConfirm={(input) => {
+  <RenameFileDialog
+    {entry}
+    siblings={entries}
+    onConfirm={(name) => {
       const target = entry;
-      const full = extension ? `${input.trim()}.${extension}` : input.trim();
       renaming = null;
       finishWith([target]);
-      void store.api.rename(child(target.file), full).then(reload);
+      void store.api.rename(child(target.file), name).then(reload);
     }}
     onDismiss={() => (renaming = null)}
   />
@@ -1684,10 +1678,10 @@
   {@const items = compressing}
   <CompressDialog
     defaultName={items.length === 1 ? archiveNameOf(items[0]) : pathLabel(path) || t("SHARED").toLowerCase()}
-    onConfirm={(name, format) => {
+    onConfirm={(name, format, password) => {
       const chosen = items;
       compressing = null;
-      void sharedApi.compress(chosen.map((entry) => child(entry.file)), format, name).then(() => {
+      void sharedApi.compress(chosen.map((entry) => child(entry.file)), format, name, password).then(() => {
         finishWith(chosen);
         return reload();
       });
@@ -1705,40 +1699,12 @@
     <DialogActionItem
       text={t("EXTRACT_TO_FOLDER", request.stem)}
       icon={Folder}
-      onclick={() => {
-        const target = request;
-        extractRequest = null;
-        void sharedApi
-          .extract(target.archive, { intoFolder: true, members: target.members, base: target.base })
-          .then(() => {
-            exitSelection();
-            if (archive !== null) {
-              archive = null;
-              archiveDir = "";
-            } else {
-              void reload();
-            }
-          });
-      }}
+      onclick={() => void extractNow(request, true)}
     />
     <DialogActionItem
       text={t("EXTRACT_HERE")}
       icon={PackageOpen}
-      onclick={() => {
-        const target = request;
-        extractRequest = null;
-        void sharedApi
-          .extract(target.archive, { intoFolder: false, members: target.members, base: target.base })
-          .then(() => {
-            exitSelection();
-            if (archive !== null) {
-              archive = null;
-              archiveDir = "";
-            } else {
-              void reload();
-            }
-          });
-      }}
+      onclick={() => void extractNow(request, false)}
     />
     <DialogActionItem
       text={t("EXTRACT_TO")}
@@ -1756,8 +1722,7 @@
         };
         if (archive !== null) {
           path = target.archive.split("/").slice(0, -1).join("/");
-          archive = null;
-          archiveDir = "";
+          leaveArchive();
         }
         exitSelection();
       }}

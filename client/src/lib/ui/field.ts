@@ -19,7 +19,7 @@ export const FIELD_WIDE_CLASS = "min-w-0 flex-1";
 
 export const FIELD_PORT_CLASS = "w-40 shrink-0";
 
-export const selectField = (field: HTMLInputElement | HTMLTextAreaElement) => {
+export const selectField = (field: HTMLInputElement | HTMLTextAreaElement, end = field.value.length) => {
   field.focus();
-  field.select();
+  field.setSelectionRange(0, end);
 };

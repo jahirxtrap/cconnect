@@ -1,27 +1,31 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { openLinkedFile } from "$lib/app/filePreview";
   import type { GalleryFile } from "$lib/data/chatModels";
   import { linkedFileName } from "$lib/data/format";
   import { isInstallLink } from "$lib/data/installRequest";
-  import { t } from "$lib/i18n/index.svelte";
+  import { theme } from "$lib/design/theme.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
-  import { RELATIVE_SRC } from "$lib/markdown/githubHtml";
-  import { createSegmenter, type MarkdownFlavor, type Segment } from "$lib/markdown/render";
+  import { noteAnchor } from "$lib/markdown/footnotes";
+  import { anchorName, createSegmenter, type MarkdownFlavor, type Segment } from "$lib/markdown/render";
   import { backend, sharedRootOf } from "$lib/services/backend.svelte";
   import { besideFile } from "$lib/services/fileLinks";
-  import { imageSrc } from "$lib/services/mediaSource";
-  import { contextServer } from "$lib/services/serverContext";
+  import { contextFileLinks, contextServer } from "$lib/services/serverContext";
   import CconnectBlockView from "./CconnectBlockView.svelte";
   import CodeBlock from "./CodeBlock.svelte";
+  import DiagramBlock from "./DiagramBlock.svelte";
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
+  import FormulaBlock from "./FormulaBlock.svelte";
+  import FrontMatter from "./FrontMatter.svelte";
   import { gridHeight } from "./gridHeight";
+  import InlineIcon from "./InlineIcon.svelte";
   import { chosen, linkOwner, OWN_LINKS } from "./linkOwner";
+  import { decorated, type LinkIcon } from "./markdownDecorations";
   import { linkIconTemplate, markTemplates } from "./markdownIcons";
   import MarkdownImage from "./MarkdownImage.svelte";
   import { MEDIA_ROW_CLASS } from "./mediaFrame";
   import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "./menuSurface";
-  import { hscrollbar } from "./scrollbar";
-  import { openWebLink } from "./webLink";
+  import { EXTERNAL_LINK, openWebLink, WEB_LINK } from "./webLink";
 
   interface Props {
     text: string;
@@ -47,23 +51,57 @@
     class: className = "",
   }: Props = $props();
 
-  const ALERT_KINDS = ["note", "tip", "important", "warning", "caution"];
+  const DIAGRAM_LANG = "mermaid";
+  const ANCHOR = "#";
 
   const segments = $derived(createSegmenter(flavor));
   const server = contextServer();
+  const projectFile = contextFileLinks();
   const sharedRoot = $derived(sharedRootOf(server()));
   const resolved = $derived(backend.resolveShared(text, server()));
   const parts = $derived(segments(resolved));
   const shared = (url: string) => url.startsWith(sharedRoot);
+  const fileAt = (href: string) => (fileUrl ? besideFile(fileUrl, href) : projectFile(href));
 
+  let root = $state<HTMLElement | null>(null);
   let externalLink = $state<string | null>(null);
 
-  const open =(url: string, filename = linkedFileName(url), gallery?: GalleryFile[], picked = false) => {
-    const target = linkTarget?.(url);
-    if (target) target();
-    else if (onSharedLink && shared(url)) onSharedLink(url, filename, gallery?.filter((file) => shared(file.url)));
-    else openWebLink(url, picked, (link) => (externalLink = link));
+  const decode = (name: string) => {
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name;
+    }
   };
+
+  const goTo = (name: string) => {
+    const wanted = decode(name);
+    const places = [...(root?.querySelectorAll<HTMLElement>("[data-anchor]") ?? [])];
+    const place = places.find((node) => node.dataset.anchor === wanted) ?? places.find((node) => node.dataset.anchor === anchorName(wanted));
+    if (!place) return;
+    for (let folded = place.closest("details"); folded; folded = folded.parentElement?.closest("details") ?? null) folded.open = true;
+    place.scrollIntoView({ block: "start" });
+  };
+
+  const open = (url: string, filename = linkedFileName(url), gallery?: GalleryFile[], picked = false) => {
+    const target = linkTarget?.(url);
+    if (target) return target();
+    if (url.startsWith(ANCHOR)) return goTo(url.slice(ANCHOR.length));
+    if (onSharedLink && shared(url)) return onSharedLink(url, filename, gallery?.filter((file) => shared(file.url)));
+    const file = fileAt(url);
+    if (file) return openLinkedFile(file);
+    if (isInstallLink(url) || EXTERNAL_LINK.test(url)) openWebLink(url, picked, (link) => (externalLink = link));
+  };
+
+  const linkIcon = (url: string): LinkIcon | null => {
+    if (!url || url.startsWith(ANCHOR)) return null;
+    if (isInstallLink(url)) return { icon: markTemplates().install, leads: true };
+    const file = linkTarget?.(url) || shared(url) ? url : fileAt(url);
+    if (file) return { icon: linkIconTemplate(file), leads: true };
+    return WEB_LINK.test(url) ? { icon: markTemplates().external, leads: false } : null;
+  };
+
+  const imageUrl = (source: string) => (EXTERNAL_LINK.test(source) || source.startsWith("data:") ? source : fileAt(source));
 
   const onClick = (event: MouseEvent) => {
     const anchor = (event.target as HTMLElement).closest("a");
@@ -81,85 +119,16 @@
     event.preventDefault();
     onSharedMenu(url, linkedFileName(url), menuPointOf(event));
   };
-
-  const decorate = (node: HTMLElement) => {
-    const bars = new Map<HTMLElement, { destroy: () => void }>();
-    const images = new Map<HTMLImageElement, { destroy: () => void }>();
-    const prune = <T extends Element>(held: Map<T, { destroy: () => void }>) => {
-      for (const [element, handle] of held) {
-        if (element.isConnected) continue;
-        handle.destroy();
-        held.delete(element);
-      }
-    };
-    const apply = (root: Element) => {
-      const within = <T extends Element>(selector: string): T[] => [
-        ...(root.matches(selector) ? [root as T] : []),
-        ...root.querySelectorAll<T>(selector),
-      ];
-      for (const scroller of within<HTMLElement>("table, pre")) {
-        if (bars.has(scroller)) continue;
-        bars.set(scroller, hscrollbar(scroller, { touchIndicator: true }));
-      }
-      for (const image of fileUrl ? within<HTMLImageElement>(`img[${RELATIVE_SRC}]`) : []) {
-        const url = images.has(image) ? null : besideFile(fileUrl ?? "", image.getAttribute(RELATIVE_SRC) ?? "");
-        if (url) images.set(image, imageSrc(image, { url }));
-      }
-      const [external, install, ...alerts] = markTemplates();
-      for (const quote of within<HTMLElement>("blockquote.md-alert")) {
-        if (quote.dataset.decorated) continue;
-        quote.dataset.decorated = "true";
-        const kind = quote.dataset.alert ?? "note";
-        const title = document.createElement("p");
-        title.className = "md-alert-title";
-        title.append(alerts[ALERT_KINDS.indexOf(kind)].cloneNode(true), t(`ALERT_${kind.toUpperCase()}`));
-        quote.prepend(title);
-      }
-      for (const anchor of within<HTMLAnchorElement>("a")) {
-        if (anchor.dataset.decorated || linkOwner(anchor) !== node) continue;
-        anchor.dataset.decorated = "true";
-        anchor.dataset.press = "off";
-        const url = anchor.getAttribute("href") ?? "";
-        const installing = isInstallLink(url);
-        const own = installing || shared(url) || !!linkTarget?.(url);
-        const source = installing ? install : own ? linkIconTemplate(url) : external;
-        if (!source) continue;
-        const icon = source.cloneNode(true) as SVGElement;
-        icon.classList.add("md-link-icon");
-        if (own) anchor.prepend(icon);
-        else anchor.append(icon);
-      }
-    };
-    apply(node);
-    const observer = new MutationObserver((records) => {
-      if (records.some((record) => record.removedNodes.length)) {
-        prune(bars);
-        prune(images);
-      }
-      for (const record of records) {
-        for (const added of record.addedNodes) if (added instanceof Element) apply(added);
-      }
-    });
-    observer.observe(node, { childList: true, subtree: true });
-    return {
-      destroy: () => {
-        observer.disconnect();
-        bars.forEach((bar) => bar.destroy());
-        bars.clear();
-        images.forEach((image) => image.destroy());
-        images.clear();
-      },
-    };
-  };
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   {...OWN_LINKS}
+  bind:this={root}
   class="markdown chat-gap flex w-full flex-col {dense ? 'markdown-dense' : ''} {flavor === 'chat' ? '' : 'markdown-document'} {className}"
   onclickcapture={onClick}
   oncontextmenu={onContextMenu}
-  use:decorate
+  use:decorated={{ dark: theme.dark, linkIcon, imageUrl }}
 >
   {@render blocks(parts)}
 </div>
@@ -167,7 +136,13 @@
 {#snippet blocks(list: Segment[])}
   {#each list as part, index (index)}
     {#if part.kind === "code"}
-      <CodeBlock code={part.code} lang={part.lang} />
+      {#if part.lang === DIAGRAM_LANG && part.closed}
+        <DiagramBlock source={part.code} lang={part.lang} />
+      {:else}
+        <CodeBlock code={part.code} lang={part.lang} />
+      {/if}
+    {:else if part.kind === "math"}
+      <FormulaBlock source={part.source} />
     {:else if part.kind === "images"}
       <div use:gridHeight class={MEDIA_ROW_CLASS}>
         {#each part.items as image, at (at)}
@@ -177,14 +152,9 @@
     {:else if part.kind === "block"}
       <CconnectBlockView data={part.data} onOpen={open} {onSuggest} />
     {:else if part.kind === "details"}
-      <details class="w-full">
-        <summary
-          class="flex cursor-pointer list-none items-center gap-1.5 text-label-lg text-on-surface-variant select-none"
-        >
-          <ChevronRight size={12} class="shrink-0" />
-          {@html part.summary}
-        </summary>
-        <div class="chat-gap flex flex-col pt-1 pl-2">
+      <details class="w-full" open={part.open}>
+        <summary class="cursor-pointer select-none"><InlineIcon icon={ChevronRight} />{@html part.summary}</summary>
+        <div class="chat-gap flex flex-col pt-1 pl-4">
           {@render blocks(part.children)}
         </div>
       </details>
@@ -203,6 +173,21 @@
           </li>
         {/each}
       </svelte:element>
+    {:else if part.kind === "front"}
+      {#if part.rows}
+        <FrontMatter rows={part.rows} />
+      {/if}
+    {:else if part.kind === "notes"}
+      <ol class="md-notes">
+        {#each part.items as note (note.number)}
+          <li data-marker="{note.number}." data-anchor={noteAnchor(note.number)}>
+            <div class="li-body chat-gap flex flex-col">
+              <span class="li-marker">{note.number}.&nbsp;</span>
+              {@render blocks(note.children)}
+            </div>
+          </li>
+        {/each}
+      </ol>
     {:else}
       {@html part.html}
     {/if}

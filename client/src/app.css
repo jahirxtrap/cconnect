@@ -478,6 +478,22 @@ html.collapsed .companion-bubble {
   }
 }
 
+.sheet-viewer {
+  --sheet-frame: rgb(from var(--c-surface-variant) r g b / 1);
+  --ooxml-xlsx-chrome-surface: var(--sheet-frame);
+  --ooxml-xlsx-chrome-surface-muted: color-mix(in srgb, var(--c-on-background) 9%, var(--sheet-frame));
+  --ooxml-xlsx-chrome-selection-background: color-mix(in srgb, var(--c-accent) 35%, var(--sheet-frame));
+  --ooxml-xlsx-chrome-background: var(--sheet-frame);
+  --ooxml-xlsx-chrome-border: color-mix(in srgb, var(--c-on-background) 16%, var(--sheet-frame));
+  --ooxml-xlsx-chrome-accent: var(--c-accent);
+  --ooxml-xlsx-chrome-text: var(--c-on-surface-variant);
+  --ooxml-xlsx-chrome-text-muted: var(--c-faint);
+}
+
+.page-viewer div:has(> canvas) {
+  background: white;
+}
+
 .pdfViewer .page {
   --page-bg-color: transparent !important;
 }
@@ -680,6 +696,10 @@ textarea,
   textarea[readonly] {
     cursor: text;
   }
+
+  input::-ms-reveal {
+    display: none;
+  }
 }
 
 .no-callout {
@@ -782,6 +802,31 @@ textarea:placeholder-shown::selection {
   --md-heading: calc(var(--text-title-md) * var(--md-scale));
 }
 
+.markdown-document h1 {
+  --md-heading: calc(var(--text-body-md) * 1.6);
+}
+
+.markdown-document h2 {
+  --md-heading: calc(var(--text-body-md) * 1.35);
+}
+
+.markdown-document h3 {
+  --md-heading: calc(var(--text-body-md) * 1.15);
+}
+
+.markdown-document h5 {
+  --md-heading: calc(var(--text-body-md) * 0.9);
+}
+
+.markdown-document h6 {
+  --md-heading: calc(var(--text-body-md) * 0.85);
+  color: var(--c-on-surface-variant);
+}
+
+.markdown-document :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+  margin-top: 0.75rem;
+}
+
 @supports (width: round(1px, 1px)) {
   .markdown h1,
   .markdown h2,
@@ -864,27 +909,144 @@ textarea:placeholder-shown::selection {
   }
 }
 
-.md-link-icon {
+.icon-mark {
+  white-space: nowrap;
+}
+
+.inline-icon {
+  position: relative;
   display: inline-block;
+  width: 1.2em;
+  overflow-x: clip;
+  white-space: pre;
+}
+
+.inline-icon > svg {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
   width: 1.05em;
   height: 1.05em;
-  vertical-align: -0.18em;
+  translate: 0 -50%;
 }
 
-:is(a, .inline-link) > .md-link-icon:first-child {
-  margin-inline-end: 0.15em;
+.inline-icon-after > svg {
+  inset-inline: auto 0;
 }
 
-:is(a, .inline-link) > .md-link-icon:last-child {
-  margin-inline-start: 0.15em;
+:root[data-as-written] .icon-mark {
+  user-select: none;
 }
 
-.markdown details > summary::-webkit-details-marker {
+.markdown summary {
+  list-style: none;
+}
+
+.markdown summary::-webkit-details-marker {
   display: none;
 }
 
-.markdown details[open] > summary svg {
-  transform: rotate(90deg);
+.markdown summary > :is(h1, h2, h3, h4, h5, h6, p, div) {
+  display: inline;
+}
+
+.markdown details[open] > summary > .icon-mark svg {
+  rotate: 90deg;
+}
+
+.markdown .md-math {
+  display: inline-block;
+  max-width: 100%;
+  overflow: auto hidden;
+  vertical-align: bottom;
+  scrollbar-width: none;
+}
+
+.markdown .md-math .katex {
+  font-size: 1.1em;
+}
+
+.markdown .md-math-wide {
+  display: block;
+  text-align: center;
+}
+
+.markdown .md-math-wide .katex-display {
+  margin: 0.25em 0;
+}
+
+.md-math-source {
+  display: none;
+}
+
+:root[data-as-written] :is(.md-math, .md-math-source) {
+  display: inline;
+}
+
+:root[data-as-written] .md-math > :is(.katex, .katex-display) {
+  display: none;
+}
+
+@supports (height: calc-size(auto, round(up, size, 1px))) {
+  .markdown p:has(.md-math) {
+    height: calc-size(auto, round(up, size, var(--px-grid, 1px)));
+  }
+}
+
+.markdown [data-anchor] {
+  scroll-margin-top: 0.75rem;
+}
+
+.markdown sup {
+  line-height: 0;
+}
+
+.markdown sup > a[data-anchor],
+.markdown .md-return {
+  text-decoration: none;
+}
+
+.markdown .md-notes {
+  padding-top: var(--chat-gap-sm);
+  border-top: 1px solid var(--c-outline-variant);
+  color: var(--c-on-surface-variant);
+  font-size: calc(var(--text-body-sm) * var(--md-scale));
+}
+
+.markdown .md-missing {
+  color: var(--c-on-surface-variant);
+  font-style: italic;
+}
+
+.markdown .md-hidden {
+  display: none;
+}
+
+.markdown kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--c-outline-variant);
+  border-radius: var(--radius-sm);
+  background: var(--c-code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.markdown mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--c-yellow) 35%, transparent);
+  color: inherit;
+}
+
+.markdown dl {
+  margin: 0;
+}
+
+.markdown dt {
+  font-weight: 600;
+}
+
+.markdown dd {
+  margin-inline-start: 1.25rem;
 }
 
 .markdown code {
@@ -1008,17 +1170,58 @@ textarea:placeholder-shown::selection {
   border-bottom: 1px solid var(--c-outline-variant);
   min-width: 140px;
   padding: var(--chat-gap-sm);
-  text-align: start;
   vertical-align: top;
   font-size: calc(var(--text-body-sm) * var(--md-scale));
+}
+
+.markdown :is(th, td):not([align]) {
+  text-align: start;
 }
 
 .markdown th {
   font-weight: 700;
 }
 
+.markdown .md-front :is(th, td) {
+  min-width: 0;
+  padding-block: calc(var(--chat-gap-sm) / 2);
+}
+
+.markdown .md-front th {
+  color: var(--c-on-surface-variant);
+  font-weight: 600;
+}
+
+.markdown .md-front .md-front :is(tr:last-child > *) {
+  border-bottom: none;
+}
+
 .code-gutter {
   --gutter: var(--gutter-raw);
+}
+
+@layer components {
+  .code-line {
+    position: relative;
+    border-left: 2px solid transparent;
+    padding: 1px 0.625rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .code-numbers .code-line {
+    padding-left: calc(var(--gutter) + 0.625rem);
+  }
+
+  .code-numbers .code-line::before {
+    content: attr(data-line);
+    position: absolute;
+    left: 0;
+    width: var(--gutter);
+    padding-right: 0.5rem;
+    text-align: right;
+    color: var(--c-on-surface-variant);
+  }
 }
 
 @supports (width: round(1px, 1px)) {

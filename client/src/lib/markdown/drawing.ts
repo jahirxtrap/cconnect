@@ -8,26 +8,33 @@ export interface DrawingSource {
   folder: string;
 }
 
-const OUTSIDE = /url\(\s*['"]?\s*(?!#)|@import/i;
 const EXPORT_SCALE = 2;
 const REFERENCE = /url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g;
 const PIXELS = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/;
 const LINKS = new Set(["href", "xlink:href"]);
+const LOADS_OUTSIDE = /(?:url|src)\(\s*['"]?\s*(?!#)|image(?:-set)?\(|@import|\\/i;
 
 const purifier = DOMPurify(window);
 
 purifier.addHook("uponSanitizeAttribute", (_node, data) => {
-  data.keepAttr = LINKS.has(data.attrName) ? data.attrValue.trim().startsWith("#") : !OUTSIDE.test(data.attrValue);
+  data.keepAttr = LINKS.has(data.attrName) ? data.attrValue.trim().startsWith("#") : !LOADS_OUTSIDE.test(data.attrValue);
 });
 
 const SANITIZE: Config & { RETURN_DOM_FRAGMENT: true } = {
   USE_PROFILES: { svg: true, svgFilters: true },
   ADD_TAGS: ["use"],
-  FORBID_TAGS: ["a", "image", "style"],
+  FORBID_TAGS: ["a", "image", "feImage"],
   RETURN_DOM_FRAGMENT: true,
 };
 
 let drawn = 0;
+
+/** A drawing that asks for nothing outside itself, with the style sheets that do not either. */
+export const cleanDrawing = (source: string): SVGSVGElement | null => {
+  const svg = purifier.sanitize(source, SANITIZE)?.querySelector("svg") ?? null;
+  for (const style of svg?.querySelectorAll("style") ?? []) if (LOADS_OUTSIDE.test(style.textContent ?? "")) style.remove();
+  return svg;
+};
 
 const scoped = (svg: SVGSVGElement) => {
   const prefix = `drawing-${++drawn}-`;
@@ -79,11 +86,12 @@ const named = (svg: SVGSVGElement) => {
 };
 
 export const drawInto = (host: HTMLElement, source: string): SVGSVGElement | null => {
-  const svg = purifier.sanitize(source, SANITIZE)?.querySelector("svg");
+  const svg = cleanDrawing(source);
   if (!svg) {
     host.replaceChildren();
     return null;
   }
+  svg.querySelectorAll("style").forEach((style) => style.remove());
   scoped(svg);
   named(svg);
   host.replaceChildren(svg);

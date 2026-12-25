@@ -1,10 +1,12 @@
 import type Hls from "hls.js/light";
 import { needsConversion } from "$lib/data/mediaFormats";
+import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { servedPath, withQuery } from "$lib/data/url";
 import { backend, servedBy } from "./backend.svelte";
 import { loadFileInfo } from "./fileInfo";
-import { fetchFile, servedSrc, type SourceOptions } from "./mediaSource";
+import { fetchFile, servedSrc, type FileFailure, type SourceOptions } from "./mediaSource";
 import { fileHeaders } from "./projectFilesApi";
+import { mediaConverted } from "./sharedApi";
 
 const STREAM_PARAM = "stream";
 const SEGMENT_NAME = /\/\d+\.ts$/;
@@ -20,7 +22,12 @@ interface Resume {
   playing: boolean;
 }
 
-const streamable = (url: string) => servedBy(url, backend.profileOf(url));
+const UNPLAYABLE = 415;
+
+const streamable = (url: string) => servedBy(url, backend.profileOf(url)) && mediaConverted(url) !== false;
+
+/** Why a file does not play; only a server that converts tells a damaged one from an unknown one. */
+const failureOf = (url: string): FileFailure => (mediaConverted(url) ? "damaged" : "unsupported");
 
 /** Whether the server has to turn this file into something the webview plays. */
 export const converted = (url: string): boolean => streamable(url) && needsConversion(servedPath(url));
@@ -33,10 +40,13 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
   let recovered = false;
 
   const open = async () => {
-    const { default: Player, ErrorTypes, Events } = await import("hls.js/light");
+    const [{ default: Player, ErrorTypes, Events }, capabilities] = await Promise.all([
+      import("hls.js/light"),
+      serverSettings.settledCapabilitiesFor(profile),
+    ]);
     if (closing.signal.aborted) return;
-    if (!Player.isSupported()) {
-      onerror?.();
+    if (!Player.isSupported() || capabilities?.mediaStreams === false) {
+      onerror?.("unsupported");
       return;
     }
     const hls = new Player({
@@ -56,12 +66,12 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
     hls.on(Events.LEVEL_LOADED, (_event, { details }) => {
       segments = details.fragments[0]?.url.replace(SEGMENT_NAME, "") ?? null;
     });
-    hls.on(Events.ERROR, (_event, { fatal, type }) => {
+    hls.on(Events.ERROR, (_event, { fatal, type, response }) => {
       if (!fatal) return;
       if (type === ErrorTypes.MEDIA_ERROR && !recovered) {
         recovered = true;
         hls.recoverMediaError();
-      } else onerror?.();
+      } else onerror?.(response?.code === UNPLAYABLE ? "unsupported" : "damaged");
     });
     hls.attachMedia(node);
     const load = () => hls.loadSource(withQuery(url, STREAM_PARAM, 1));
@@ -70,7 +80,7 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
     if (resume?.playing) void node.play().catch(() => undefined);
   };
 
-  void open().catch(() => onerror?.());
+  void open().catch(() => onerror?.("unsupported"));
 
   return {
     destroy() {
@@ -107,7 +117,7 @@ export function playedSrc(node: HTMLMediaElement, options: SourceOptions) {
   };
 
   const onFailure = () => {
-    if (!streaming && !convert()) shown.onerror?.();
+    if (!streaming && !convert()) shown.onerror?.(failureOf(shown.url));
   };
 
   const onMetadata = async () => {

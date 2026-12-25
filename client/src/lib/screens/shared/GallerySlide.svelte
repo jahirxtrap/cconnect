@@ -8,9 +8,8 @@
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
   import { previewKindOf } from "$lib/data/previewKind";
   import { fallbackOf, revised, withoutFallback } from "$lib/data/url";
-  import { t } from "$lib/i18n/index.svelte";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
-  import { imageSrc } from "$lib/services/mediaSource";
+  import { imageSrc, type FileFailure } from "$lib/services/mediaSource";
   import { videoStillOf } from "$lib/services/sharedApi";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
@@ -18,6 +17,7 @@
   import AudioStage from "$lib/ui/AudioStage.svelte";
   import MediaPlayer from "$lib/ui/MediaPlayer.svelte";
   import ZoomPane from "$lib/ui/ZoomPane.svelte";
+  import UnshownFile from "./UnshownFile.svelte";
 
   interface Props {
     item: PreviewRequest;
@@ -39,10 +39,11 @@
 
   let height = $state(0);
   let loadedFor = $state<string | null>(null);
-  let failedFor = $state<string | null>(null);
+  let failed = $state.raw<{ source: string; failure: FileFailure } | null>(null);
 
   const loaded = $derived(loadedFor === source);
-  const failed = $derived(failedFor === source);
+  const failure = $derived(failed?.source === source ? failed.failure : null);
+  const fail = (reason: FileFailure = "damaged") => (failed = { source, failure: reason });
   const served = $derived(item.poster ? null : videoStillOf(base));
   const frame = $derived(
     item.poster ?? (served && height ? sizedImage(served, devicePixels(height)) : null),
@@ -50,23 +51,23 @@
 </script>
 
 <div bind:clientHeight={height} class="relative flex min-h-0 flex-1 flex-col">
-  {#if kind === "image"}
+  {#if failure}
+    <UnshownFile url={base} filename={item.name} {failure} class="flex-1" />
+  {:else if kind === "image"}
     <ZoomPane class="min-h-0 flex-1" {active}>
       <img
         use:imageSrc={{
           url: source,
           fallback,
           onload: () => (loadedFor = source),
-          onerror: () => (failedFor = source),
+          onerror: fail,
         }}
         alt={item.name}
         draggable="false"
         oncontextmenu={onmenu}
-        class="h-full w-full object-contain {failed ? 'invisible' : ''}"
+        class="h-full w-full object-contain"
       />
-      {#if failed}
-        <EmptyState icon={fileIcon(item.name)} text={t("FILE_UNAVAILABLE")} class="absolute inset-0" />
-      {:else if !loaded}
+      {#if !loaded}
         <CenteredProgress class="absolute inset-0" />
       {/if}
     </ZoomPane>
@@ -79,6 +80,7 @@
       onnext={onNext}
       poster={frame}
       zoomable
+      onerror={fail}
       class="min-h-0 flex-1"
     />
   {:else if kind === "video"}
@@ -87,8 +89,6 @@
         <img use:imageSrc={{ url: frame }} alt="" draggable="false" class="h-full w-full object-contain" />
       {/if}
     </div>
-  {:else if kind === "audio" && failed}
-    <EmptyState icon={fileIcon(item.name)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
   {:else if kind === "audio"}
     <AudioStage
       url={source}
@@ -96,7 +96,7 @@
       filename={item.name}
       {active}
       {autoplay}
-      onerror={() => (failedFor = source)}
+      onerror={fail}
       onended={onEnded}
       onprevious={onPrevious}
       onnext={onNext}

@@ -1,32 +1,19 @@
 """File serving from the shared drop folder (PC <-> phone), with subfolders."""
 
 import asyncio
-import functools
 import os
 import re
 import shutil
-import subprocess
-import tarfile
 import tempfile
-import time
-import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Optional
 
-import py7zr
-import rarfile
-from py7zr.io import BytesIOFactory
-from py7zz.core import find_7z_binary
-
 from core import paths
-from services import file_tree, files, shared_links, temp
+from services import archives, file_tree, files, shared_links, temp
 
-COMPRESS_FORMATS = {"zip": ".zip", "7z": ".7z", "rar": ".rar", "tar.gz": ".tar.gz", "tar.xz": ".tar.xz"}
-_ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
-_CHUNK_BYTES = 64 * 1024
 DEVICES_FOLDER = "devices"
 DEVICES_ROLE = "devices"
 HOSTS_FOLDER = "hosts"
@@ -99,7 +86,7 @@ def _entry_for(path: Path) -> dict:
     reachable = target.is_file() if target else False
     stat = target.stat() if reachable else path.stat()
     return {
-        **files.entry(path, stat, False, name),
+        **files.entry(target if reachable else path, stat, False, name),
         "size": stat.st_size if reachable else 0,
         "file": path.name,
         "link": str(target) if target else "",
@@ -369,66 +356,13 @@ def delete_entry(relpath: str) -> bool:
     return True
 
 
-def archive_kind(name: str) -> Optional[str]:
-    low = name.lower()
-    if low.endswith(".zip"):
-        return "zip"
-    if low.endswith(".7z"):
-        return "7z"
-    if low.endswith(".rar"):
-        return "rar"
-    if low.endswith((".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")):
-        return "tar"
-    return None
-
-
-def _archive_stem(name: str) -> str:
-    low = name.lower()
-    for suffix in sorted(_ARCHIVE_SUFFIXES, key=len, reverse=True):
-        if low.endswith(suffix):
-            return name[: -len(suffix)]
-    return Path(name).stem
-
-
-def _rar_tool() -> Optional[str]:
-    tool = shutil.which("rar")
-    if tool:
-        return tool
-    candidates = (r"C:\Program Files\WinRAR\Rar.exe", r"C:\Program Files (x86)\WinRAR\Rar.exe")
-    return next((c for c in candidates if Path(c).exists()), None)
-
-
 def capabilities() -> dict:
-    formats = ["zip", "7z"]
-    if _rar_tool() is not None:
-        formats.append("rar")
-    formats += ["tar.gz", "tar.xz"]
-    return {"compress_formats": formats}
+    return {"compress_formats": archives.made_formats(), "password_formats": list(archives.LOCKABLE)}
 
 
-@functools.cache
-def _rar_reader() -> None:
-    os.environ.setdefault("PY7ZZ_NO_AUTODOWNLOAD", "1")
-    with suppress(RuntimeError):
-        rarfile.SEVENZIP2_TOOL = find_7z_binary()
-    with suppress(rarfile.RarCannotExec):
-        rarfile.tool_setup(force=True)
-
-
-def _staged(src: Path, dest: Path) -> Path:
-    """A file under the name the archive has to store it with, without copying when the volume allows it."""
-    try:
-        dest.hardlink_to(src)
-    except OSError:
-        shutil.copy2(src, dest)
-    return dest
-
-
-def compress_entries(relpaths: list[str], fmt: str = "zip", name: Optional[str] = None) -> Optional[str]:
-    if fmt not in COMPRESS_FORMATS:
+def compress_entries(relpaths: list[str], fmt: str = "zip", name: Optional[str] = None, password: Optional[str] = None) -> Optional[str]:
+    if fmt not in archives.made_formats():
         raise ValueError("unsupported format")
-    if fmt == "rar" and _rar_tool() is None:
-        raise ValueError("rar compression requires the rar CLI (RARLAB)")
     sources = [p for p in (_resolve(rel) for rel in relpaths) if p.exists() and p != _base().resolve()]
     if not sources:
         return None
@@ -439,146 +373,13 @@ def compress_entries(relpaths: list[str], fmt: str = "zip", name: Optional[str] 
     packed = [(content_path(src), shared_links.visible_name(src.name)) for src in sources]
     if not base_name:
         base_name = Path(packed[0][1]).stem if len(sources) == 1 else parent.name or "shared"
-    target = _dedup_target(parent, base_name + COMPRESS_FORMATS[fmt])
-    if fmt == "zip":
-        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
-            for src, arcname in packed:
-                if src.is_dir():
-                    for child in sorted(src.rglob("*")):
-                        if child.is_file():
-                            archive.write(child, Path(arcname) / child.relative_to(src))
-                else:
-                    archive.write(src, arcname)
-    elif fmt == "7z":
-        with py7zr.SevenZipFile(target, "w") as archive:
-            for src, arcname in packed:
-                if src.is_dir():
-                    archive.writeall(src, arcname)
-                else:
-                    archive.write(src, arcname)
-    elif fmt == "rar":
-        with tempfile.TemporaryDirectory(dir=str(parent), prefix=".rar-", ignore_cleanup_errors=True) as staging:
-            listed = [
-                _staged(src, Path(staging) / arcname) if src.name != arcname else src
-                for src, arcname in packed
-            ]
-            result = subprocess.run(
-                [_rar_tool(), "a", "-ep1", "-idq", str(target), *[str(item) for item in listed]],
-                cwd=str(parent), capture_output=True, text=True, encoding="utf-8", errors="replace",
-            )
-        if result.returncode != 0:
-            target.unlink(missing_ok=True)
-            raise ValueError(f"rar failed: {result.stderr.strip() or result.returncode}")
-    else:
-        with tarfile.open(target, "w:gz" if fmt == "tar.gz" else "w:xz") as archive:
-            for src, arcname in packed:
-                archive.add(src, arcname=arcname)
+    target = _dedup_target(parent, base_name + archives.MADE[fmt])
+    archives.pack(target, packed, fmt, password)
     return str(target.relative_to(_base().resolve())).replace("\\", "/")
 
 
-def _member_path(name: str) -> str:
-    return name.replace("\\", "/").strip("/")
-
-
-def _tar_path(name: str) -> str:
-    return name.lstrip("./").strip("/")
-
-
-def _open_zip(src: Path, kind: str):
-    if kind == "zip":
-        return zipfile.ZipFile(src)
-    _rar_reader()
-    return rarfile.RarFile(src)
-
-
-def _archive_members(src: Path, kind: str) -> list[tuple[str, bool, int, float]]:
-    members: list[tuple[str, bool, int, float]] = []
-    if kind == "zip" or kind == "rar":
-        with _open_zip(src, kind) as archive:
-            for info in archive.infolist():
-                mtime = time.mktime(info.date_time + (0, 0, -1)) if info.date_time else 0.0
-                members.append((_member_path(info.filename), info.is_dir(), info.file_size or 0, mtime))
-    elif kind == "tar":
-        with tarfile.open(src) as archive:
-            for info in archive.getmembers():
-                if info.isfile() or info.isdir():
-                    members.append((_tar_path(info.name), info.isdir(), info.size, float(info.mtime)))
-    elif kind == "7z":
-        with py7zr.SevenZipFile(src) as archive:
-            for info in archive.list():
-                mtime = info.creationtime.timestamp() if info.creationtime else 0.0
-                members.append((_member_path(info.filename), info.is_directory, info.uncompressed or 0, mtime))
-    return [m for m in members if m[0]]
-
-
-def archive_entries(relpath: str, inner: str = "") -> list[dict]:
-    return archive_entries_at(content_path(_resolve(relpath)), inner)
-
-
-def archive_entries_at(src: Path, inner: str = "") -> list[dict]:
-    kind = archive_kind(src.name) if src.is_file() else None
-    if kind is None:
-        raise ValueError("not a supported archive")
-    prefix = inner.strip("/")
-    prefix = f"{prefix}/" if prefix else ""
-    children: dict[str, dict] = {}
-    counts: dict[str, set] = {}
-    for path, is_dir, size, mtime in _archive_members(src, kind):
-        if not path.startswith(prefix) or path == prefix.rstrip("/"):
-            continue
-        head, sep, tail = path[len(prefix):].partition("/")
-        if not head:
-            continue
-        if sep or is_dir:
-            entry = children.setdefault(head, {"name": head, "is_dir": True, "size": 0, "modified": 0.0, "items": 0})
-            entry["modified"] = max(entry["modified"], mtime)
-            if sep and tail:
-                counts.setdefault(head, set()).add(tail.split("/", 1)[0])
-        else:
-            children[head] = {"name": head, "is_dir": False, "size": size, "modified": mtime, "items": None}
-    for name, kids in counts.items():
-        children[name]["items"] = len(kids)
-    entries = sorted(children.values(), key=lambda f: (not f["is_dir"], -f["modified"]))
-    return entries
-
-
-def archive_member_stream(relpath: str, inner: str):
-    return archive_member_stream_at(content_path(_resolve(relpath)), inner)
-
-
-def archive_member_stream_at(src: Path, inner: str):
-    kind = archive_kind(src.name) if src.is_file() else None
-    if kind is None:
-        return None
-    target = inner.strip("/")
-    match = next((m for m in _archive_members(src, kind) if m[0] == target and not m[1]), None)
-    if match is None:
-        return None
-
-    def chunks():
-        if kind == "zip" or kind == "rar":
-            with _open_zip(src, kind) as archive:
-                inner_name = next(i.filename for i in archive.infolist() if _member_path(i.filename) == target)
-                with archive.open(inner_name) as fh:
-                    while chunk := fh.read(_CHUNK_BYTES):
-                        yield chunk
-        elif kind == "tar":
-            with tarfile.open(src) as archive:
-                info = next(i for i in archive.getmembers() if _tar_path(i.name) == target)
-                fh = archive.extractfile(info)
-                while chunk := fh.read(_CHUNK_BYTES):
-                    yield chunk
-        else:
-            with py7zr.SevenZipFile(src) as archive:
-                inner_name = next(i.filename for i in archive.list() if _member_path(i.filename) == target)
-                unpacked = BytesIOFactory(max(match[2], 1))
-                archive.extract(targets=[inner_name], factory=unpacked)
-                buffer = unpacked.products[inner_name]
-                buffer.seek(0)
-                while chunk := buffer.read(_CHUNK_BYTES):
-                    yield chunk
-
-    return chunks(), Path(target).name, match[2] or None
+def archive_at(relpath: str) -> Path:
+    return content_path(_resolve(relpath))
 
 
 def extract_entry(
@@ -587,80 +388,38 @@ def extract_entry(
     into_folder: bool = True,
     members: Optional[list[str]] = None,
     base: str = "",
+    password: Optional[str] = None,
 ) -> Optional[str]:
     entry = _resolve(relpath)
     src = content_path(entry)
-    kind = archive_kind(src.name) if src.is_file() else None
-    if kind is None:
+    if not src.is_file() or archives.kind_of(src) is None:
         return None
     dest_dir = _resolve(dest) if dest else entry.parent
     if not dest_dir.is_dir():
         raise ValueError("destination is not a folder")
-    out = dest_dir
-    if into_folder:
-        out = _dedup_target(dest_dir, _archive_stem(shared_links.visible_name(entry.name)) or "extracted")
-        out.mkdir(parents=True)
-    out_res = out.resolve()
-    base_prefix = base.strip("/")
-    base_prefix = f"{base_prefix}/" if base_prefix else ""
-    selected = [m.strip("/") for m in members if m.strip("/")] if members else None
-
-    def wanted(path: str) -> bool:
-        return selected is None or any(path == s or path.startswith(f"{s}/") for s in selected)
-
-    def out_path(path: str, is_dir: bool) -> Optional[Path]:
-        rel = path[len(base_prefix):] if base_prefix and path.startswith(base_prefix) else path
-        target = out / rel
-        if not target.resolve().is_relative_to(out_res):
-            return None
-        if is_dir:
-            return target
-        target = target.with_name(shared_links.plain_name(target.name))
-        return _dedup_target(target.parent, target.name) if target.exists() else target
-
-    def place(path: str, is_dir: bool, opener) -> None:
-        target = out_path(path, is_dir)
-        if target is None:
-            return
-        if is_dir:
-            target.mkdir(parents=True, exist_ok=True)
-            return
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with opener() as fh, target.open("wb") as o:
-            shutil.copyfileobj(fh, o)
-
-    if kind == "zip" or kind == "rar":
-        with _open_zip(src, kind) as archive:
-            for info in archive.infolist():
-                path = _member_path(info.filename)
-                if path and wanted(path):
-                    place(path, info.is_dir(), lambda i=info: archive.open(i))
-    elif kind == "tar":
-        with tarfile.open(src) as archive:
-            for info in archive.getmembers():
-                path = _tar_path(info.name)
-                if path and wanted(path) and (info.isfile() or info.isdir()):
-                    place(path, info.isdir(), lambda i=info: archive.extractfile(i))
-    else:
-        with py7zr.SevenZipFile(src) as archive:
-            names = [i.filename for i in archive.list()]
-            targets = [n for n in names if wanted(_member_path(n))] if selected else None
-            with tempfile.TemporaryDirectory(dir=str(dest_dir)) as tmp:
-                if targets is None:
-                    archive.extractall(path=tmp)
-                else:
-                    archive.extract(path=tmp, targets=targets)
-                for child in sorted(Path(tmp).rglob("*")):
-                    rel = child.relative_to(tmp).as_posix()
-                    target = out_path(rel, child.is_dir())
-                    if target is None:
-                        continue
-                    if child.is_dir():
-                        target.mkdir(parents=True, exist_ok=True)
-                    else:
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(child), str(target))
+    inside = base.strip("/")
+    chosen = [name.strip("/") for name in members or [] if name.strip("/")] or None
+    with tempfile.TemporaryDirectory(dir=dest_dir, prefix=".extract-", ignore_cleanup_errors=True) as staging:
+        unpacked = Path(staging)
+        archives.unpack(src, unpacked, chosen, password)
+        out = _dedup_target(dest_dir, archives.stem_of(shared_links.visible_name(entry.name)) or "extracted") if into_folder else dest_dir
+        out.mkdir(parents=True, exist_ok=True)
+        _place_unpacked(unpacked / inside, out)
     return str(out.relative_to(_base().resolve())).replace("\\", "/") or "/"
+
+
+def _place_unpacked(source: Path, out: Path) -> None:
+    """Moves what an archive held next to what is already there, never through a link it brought."""
+    for folder, folders, names in os.walk(source):
+        here = out / Path(folder).relative_to(source)
+        here.mkdir(parents=True, exist_ok=True)
+        folders[:] = [name for name in folders if not paths.is_link(Path(folder, name))]
+        for name in names:
+            found = Path(folder, name)
+            if paths.is_link(found):
+                continue
+            target = here / shared_links.plain_name(name)
+            shutil.move(found, _dedup_target(here, target.name) if target.exists() else target)
 
 
 def _children(folder: Path) -> list[tuple[Path, bool]]:

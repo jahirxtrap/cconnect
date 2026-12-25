@@ -4,6 +4,8 @@ import carlito from "@fontsource/carlito/unicode.json";
 import cousine from "@fontsource/cousine/unicode.json";
 import tinos from "@fontsource/tinos/unicode.json";
 import type { FontFaceDeclaration, FontSubstitution } from "@silurus/ooxml/docx";
+import files from "virtual:office-fonts";
+import { engineUrl } from "$lib/services/engines";
 
 const FAMILIES: Record<string, { name: string; ranges: Record<string, string> }> = {
   arimo: { name: "Arimo", ranges: arimo },
@@ -15,18 +17,15 @@ const FAMILIES: Record<string, { name: string; ranges: Record<string, string> }>
 
 const FILE = /\/([a-z]+)-([a-z-]+)-(\d+)-(normal|italic)\.woff2$/;
 
-const files = import.meta.glob<string>(
-  "/node_modules/@fontsource/{arimo,caladea,carlito,cousine,tinos}/files/*-{latin,latin-ext,cyrillic,greek}-{400,700}-{normal,italic}.woff2",
-  { query: "?url&no-inline", import: "default", eager: true },
-);
+const faceOf = async (path: string, address: string): Promise<FontFaceDeclaration> => {
+  const [, family, subset, weight, style] = FILE.exec(path) as RegExpExecArray;
+  const { name, ranges } = FAMILIES[family];
+  return { family: name, url: await engineUrl(address), weight, style, unicodeRange: ranges[subset] };
+};
 
 /** Free fonts with the widths of Office's own, for a machine that has none of those. */
-export const OFFICE_FACES: FontFaceDeclaration[] = Object.entries(files).flatMap(([path, url]) => {
-  const [, family, subset, weight, style] = FILE.exec(path) ?? [];
-  if (!family) return [];
-  const { name, ranges } = FAMILIES[family];
-  return [{ family: name, url: new URL(url, location.href).href, weight, style, unicodeRange: ranges[subset] }];
-});
+export const officeFaces = (): Promise<FontFaceDeclaration[]> =>
+  Promise.all(Object.entries(files).map(([path, address]) => faceOf(path, address)));
 
 export const PLAIN_SUBSTITUTIONS: FontSubstitution[] = [
   { for: "Arial", use: "Arimo" },

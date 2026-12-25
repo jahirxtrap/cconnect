@@ -1,5 +1,8 @@
 <script lang="ts">
+  import Type from "@lucide/svelte/icons/type";
+  import type { Snippet } from "svelte";
   import { contextSyntax } from "$lib/design/syntaxScope";
+  import { t } from "$lib/i18n/index.svelte";
   import { highlight, resolveLang } from "$lib/markdown/highlighter";
   import { windowBackdrop } from "$lib/screens/chat/backdrop.svelte";
   import HeadVeil from "$lib/screens/chat/blocks/HeadVeil.svelte";
@@ -7,14 +10,18 @@
   import CopyButton from "./CopyButton.svelte";
   import { gridHeight } from "./gridHeight";
   import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
+  import TooltipIconButton from "./TooltipIconButton.svelte";
 
   interface Props {
     code: string;
     lang?: string | null;
     capped?: boolean;
+    drawn?: Snippet | null;
   }
 
-  const { code, lang, capped = false }: Props = $props();
+  const { code, lang, capped = false, drawn = null }: Props = $props();
+
+  let drawing = $state(true);
 
   const PRE_CLASS = "selectable px-2.5 py-2 font-mono text-body-sm";
   const CAPPED_CLASS = "max-h-72 overflow-y-auto";
@@ -69,14 +76,33 @@
       <HeadVeil {fills} />
     {/if}
     <span class="flex-1 text-label-md text-on-surface-variant select-none">{lang || "text"}</span>
+    {#if drawn}
+      <TooltipIconButton
+        label={t("FORMATTED_VIEW")}
+        active={drawing}
+        aria-pressed={drawing}
+        onclick={() => (drawing = !drawing)}
+        class="size-7 [&_svg]:size-3.5"
+      >
+        <Type />
+      </TooltipIconButton>
+    {/if}
     <CopyButton copy={body} tooltip={false} class="size-7 [&_svg]:size-3.5" />
   </div>
   <div data-block-body>
-    <pre
-      use:hscrollbar={{ touchIndicator: true }}
-      style={LINE_STYLE}
-      class="{HSCROLL_CLASS} {PRE_CLASS} {capped ? CAPPED_CLASS : ''}">{@render source()}</pre>
+    {#if drawn && drawing}
+      {@render drawn()}
+    {:else}
+      {@render written()}
+    {/if}
   </div>
 </div>
+
+{#snippet written()}
+  <pre
+    use:hscrollbar={{ touchIndicator: true }}
+    style={LINE_STYLE}
+    class="{HSCROLL_CLASS} {PRE_CLASS} {capped ? CAPPED_CLASS : ''}">{@render source()}</pre>
+{/snippet}
 
 {#snippet source()}<code>{#if html}{@html html}{:else}{body}{/if}</code>{/snippet}

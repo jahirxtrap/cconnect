@@ -11,10 +11,10 @@ from pydantic import BaseModel
 from core.access import key_matches
 from core.responses import api_response, file_response
 from core.ws import stream_watch
-from services import attachments, file_info, temp
+from services import archives, attachments, file_info, temp
 from services import shared as shared_service
 from services.shared_watch import hub as watch_hub
-from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody
+from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody, UnlockBody
 
 router = APIRouter(tags=["Shared"])
 
@@ -136,6 +136,7 @@ class CompressBody(BaseModel):
     paths: list[str]
     format: str = "zip"
     name: str | None = None
+    password: str | None = None
 
 
 class ExtractBody(BaseModel):
@@ -144,6 +145,7 @@ class ExtractBody(BaseModel):
     into_folder: bool = True
     members: list[str] | None = None
     base: str = ""
+    key: str = ""
 
 
 @router.get("/shared-capabilities")
@@ -154,7 +156,7 @@ def shared_capabilities():
 @router.post("/shared/compress")
 def compress_shared(body: CompressBody):
     try:
-        rel = shared_service.compress_entries(body.paths, body.format, body.name)
+        rel = shared_service.compress_entries(body.paths, body.format, body.name, body.password)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if rel is None:
@@ -164,10 +166,9 @@ def compress_shared(body: CompressBody):
 
 @router.post("/shared/extract")
 def extract_shared(body: ExtractBody):
-    try:
-        rel = shared_service.extract_entry(body.path, body.dest, body.into_folder, body.members, body.base)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    with attachments.archive_errors():
+        password = archives.password_for(shared_service.archive_at(body.path), body.key)
+        rel = shared_service.extract_entry(body.path, body.dest, body.into_folder, body.members, body.base, password)
     if rel is None:
         raise HTTPException(status_code=400, detail="not a supported archive")
     return api_response(data={"path": rel})
@@ -186,19 +187,23 @@ def shared_info(path: str):
 
 
 @router.get("/shared-archive")
-def list_archive(path: str, inner: str = ""):
-    try:
-        return api_response(data=shared_service.archive_entries(path, inner))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+def list_archive(path: str, inner: str = "", key: str = ""):
+    with attachments.archive_errors():
+        src = shared_service.archive_at(path)
+        return api_response(data=archives.entries(src, inner, archives.password_for(src, key)))
+
+
+@router.post("/shared-archive-unlock")
+def unlock_archive(body: UnlockBody):
+    with attachments.archive_errors():
+        return api_response(data={"key": archives.unlock(shared_service.archive_at(body.path), body.password)})
 
 
 @router.get("/shared-archive-file")
-def archive_file(path: str, inner: str, view: bool = False):
-    try:
-        member = shared_service.archive_member_stream(path, inner)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+def archive_file(path: str, inner: str, key: str = "", view: bool = False):
+    with attachments.archive_errors():
+        src = shared_service.archive_at(path)
+        member = archives.member_stream(src, inner, archives.password_for(src, key))
     return attachments.member_response(member, view, "attachment")
 
 

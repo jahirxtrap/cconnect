@@ -1,6 +1,6 @@
 import { plainLines, webLinks } from "$lib/markdown/render";
 import { fileNameOf } from "./paths";
-import { previewKindOf } from "./previewKind";
+import { hasKnownEnding, previewKindOf } from "./previewKind";
 import { readableText, splitElements, type PickedElement } from "./pickedElements";
 import { unwrapPastes } from "./pastedText";
 import { splitReply, type ReplyExcerpt, type ReplyMark } from "./replyTo";
@@ -33,6 +33,9 @@ const IMAGE_MARKER_RE = /\[Image #\d+\]/g;
 const SHARED_RE = /[/\\]shared[/\\](.+)$/;
 const TOKEN_RE = /@"[^"]+"|\S+/g;
 const QUOTED_RE = /^@"(.+)"$/;
+const NEXT_MENTION_RE = /\s(?=@)/;
+const FILE_END_RE = /\.\w+(?=[.,;:!?)]*(?:\s|$))/g;
+const PUNCTUATION_RE = /[.,;:!?)]+$/;
 const SPACE_RE = /\s/;
 
 export const mentionToken = (path: string) => (SPACE_RE.test(path) ? `@"${path}"` : `@${path}`);
@@ -43,15 +46,56 @@ const mentionedPath = (token: string): string | null => {
   return match ? match[1].replace(/\\/g, "/") : null;
 };
 
-const shownToken = (token: string): string => {
-  const path = mentionedPath(token);
-  return path ? fileNameOf(path) : token;
+interface Token {
+  text: string;
+  at: number;
+}
+
+/** A mention without quotes up to the end of its file name, which may hold spaces. */
+const wholeMention = (word: string, line: string): string => {
+  if (QUOTED_RE.test(word) || mentionedPath(word) === null) return word;
+  const own = line.split(NEXT_MENTION_RE)[0];
+  const least = word.replace(PUNCTUATION_RE, "").length;
+  const names = [...own.matchAll(FILE_END_RE)].map((end) => own.slice(0, end.index + end[0].length)).filter((name) => name.length >= least);
+  return names.find(hasKnownEnding) ?? (names.at(-1) === own ? own : word);
+};
+
+const tokensOf = (text: string): Token[] => {
+  const tokens: Token[] = [];
+  const words = new RegExp(TOKEN_RE);
+  for (let word = words.exec(text); word; word = words.exec(text)) {
+    const token = wholeMention(word[0], text.slice(word.index).split("\n", 1)[0]);
+    tokens.push({ text: token, at: word.index });
+    words.lastIndex = word.index + token.length;
+  }
+  return tokens;
+};
+
+interface Mention {
+  path: string;
+  at: number;
+  end: number;
+}
+
+const mentionsIn = (text: string): Mention[] =>
+  tokensOf(text).flatMap((token) => {
+    const path = mentionedPath(token.text);
+    return path === null ? [] : [{ path, at: token.at, end: token.at + token.text.length }];
+  });
+
+const withNames = (text: string): string => {
+  let shown = "";
+  let from = 0;
+  for (const { path, at, end } of mentionsIn(text)) {
+    shown += text.slice(from, at) + fileNameOf(path);
+    from = end;
+  }
+  return shown + text.slice(from);
 };
 
 const attachedPaths = (line: string): string[] | null => {
-  const tokens = [...line.matchAll(TOKEN_RE)];
-  const paths = tokens.flatMap((token) => mentionedPath(token[0]) ?? []);
-  return tokens.length && paths.length === tokens.length ? paths : null;
+  const paths = mentionsIn(line).map((mention) => mention.path);
+  return paths.length && paths.length === tokensOf(line).length ? paths : null;
 };
 
 const withoutAttached = (text: string): { paths: string[]; text: string } => {
@@ -81,7 +125,7 @@ export const userParts = (message: Pick<ChatMessage, "text" | "attachments">): U
     if (!paths.some((other) => other.endsWith(path) || path.endsWith(other))) paths.push(path);
   }
   const draft = attached.text.replace(IMAGE_MARKER_RE, "").trim();
-  return { body: draft.replace(TOKEN_RE, shownToken), draft, paths, elements: split.elements, reply: replied.reply };
+  return { body: withNames(draft), draft, paths, elements: split.elements, reply: replied.reply };
 };
 
 const linkRuns = (text: string): UserRun[] => {
@@ -99,13 +143,12 @@ const linkRuns = (text: string): UserRun[] => {
 const runsOf = (text: string, profile: Profile): UserRun[] => {
   const runs: UserRun[] = [];
   let at = 0;
-  for (const token of text.matchAll(TOKEN_RE)) {
-    const path = mentionedPath(token[0]);
-    if (path === null) continue;
-    runs.push(...linkRuns(text.slice(at, token.index)));
+  for (const mention of mentionsIn(text)) {
+    const { path } = mention;
+    runs.push(...linkRuns(text.slice(at, mention.at)));
     const name = fileNameOf(path);
     runs.push({ kind: "file", text: name, file: { path, url: downloadUrl(path, profile), name } });
-    at = token.index + token[0].length;
+    at = mention.end;
   }
   runs.push(...linkRuns(text.slice(at)));
   return runs;
@@ -160,11 +203,10 @@ export const userContent = (
 const CUT_ELEMENT = "<browser-element ";
 
 const promptBody = (text: string) =>
-  withoutAttached(readableText(text).split(CUT_ELEMENT)[0])
-    .text.split("\n")
+  withNames(withoutAttached(readableText(text).split(CUT_ELEMENT)[0]).text)
+    .split("\n")
     .join(" ")
     .replace(IMAGE_MARKER_RE, "")
-    .replace(TOKEN_RE, shownToken)
     .trim();
 
 export const replyText = (reply: ReplyMark, excerpt: ReplyExcerpt): string =>

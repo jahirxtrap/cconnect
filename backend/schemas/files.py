@@ -22,3 +22,8 @@ class TransferBody(BaseModel):
 
 class PathsBody(BaseModel):
     paths: list[str]
+
+
+class UnlockBody(BaseModel):
+    path: str
+    password: str

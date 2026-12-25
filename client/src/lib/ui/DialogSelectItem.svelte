@@ -11,6 +11,7 @@
     enabled?: boolean;
     mono?: boolean;
     labelFont?: string | null;
+    depth?: number;
     trailing?: Snippet;
   }
 
@@ -22,11 +23,18 @@
     enabled = true,
     mono = false,
     labelFont = null,
+    depth = 0,
     trailing,
   }: Props = $props();
+
+  const DEPTH_INDENT = 16;
+
+  const reveal = (row: HTMLElement) => {
+    if (selected) row.scrollIntoView({ block: "center" });
+  };
 </script>
 
-<div>
+<div use:reveal style={depth ? `padding-left: ${depth * DEPTH_INDENT}px` : undefined}>
   <Pressable
     {onclick}
     {enabled}

@@ -9,10 +9,13 @@
   import { OWN_LINKS } from "$lib/ui/linkOwner";
   import { EXTERNAL_LINK } from "$lib/ui/webLink";
   import { wheelZoomFactor } from "$lib/ui/wheelZoom";
+  import type { DocumentTools } from "./documentTools.svelte";
   import { nativePages, paintless, type Gesture } from "./pdfNativePages";
+  import UnlockView from "./UnlockView.svelte";
 
   interface Props {
     url: string;
+    tools: DocumentTools;
     onerror: (missing: boolean) => void;
     zoomable?: boolean;
   }
@@ -22,6 +25,12 @@
     view: PDFViewer;
     links: PDFLinkService;
     eventBus: EventBus;
+  }
+
+  interface Lock {
+    wrong: boolean;
+    checking: boolean;
+    answer: (password: string) => void;
   }
 
   interface Pinch {
@@ -36,7 +45,7 @@
     dy: number;
   }
 
-  const { url, onerror, zoomable = true }: Props = $props();
+  const { url, tools, onerror, zoomable = true }: Props = $props();
 
   const MIN_ZOOM = 1;
   const MAX_ZOOM = 5;
@@ -54,6 +63,8 @@
   let loading = $state(true);
   let zoom = $state(MIN_ZOOM);
   let engine = $state.raw<Engine | null>(null);
+  let locked = $state.raw<Lock | null>(null);
+  let password = "";
 
   const zoomed = $derived(zoom > MIN_ZOOM);
 
@@ -296,6 +307,10 @@
         const scale = target();
         if (scale !== null) apply(view, scale);
         loading = false;
+        tools.place = { at: view.currentPageNumber, total: view.pagesCount };
+      });
+      eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => {
+        tools.place = { at: pageNumber, total: view.pagesCount };
       });
       eventBus.on("pagerendered", () => {
         const scale = target();
@@ -326,6 +341,7 @@
       visibility.disconnect();
       if (settleTimer !== null) clearTimeout(settleTimer);
       engine = null;
+      tools.place = null;
     };
   });
 
@@ -352,8 +368,19 @@
         return;
       }
       task = current.pdfjs.getDocument({ url: native?.file ?? file.src });
+      task.onPassword = (answer: (password: string) => void, reason: number) => {
+        const wrong = reason === current.pdfjs.PasswordResponses.INCORRECT_PASSWORD;
+        const unlock = (typed: string) => {
+          password = typed;
+          if (locked) locked = { ...locked, checking: true };
+          answer(typed);
+        };
+        if (password && !wrong) unlock(password);
+        else locked = { wrong, checking: false, answer: unlock };
+      };
       const document_ = await task.promise;
       if (cancelled) return;
+      locked = null;
       if (native && pages && container) {
         paintless(document_);
         painter = nativePages(native, current.view, current.eventBus, container, pages);
@@ -381,7 +408,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     bind:this={container}
-    class="absolute inset-0 touch-pan-x touch-pan-y overscroll-contain {zoomed
+    class="absolute inset-0 touch-pan-x touch-pan-y overscroll-contain {loading ? '' : 'bg-surface-variant'} {zoomed
       ? 'overflow-auto'
       : 'overflow-x-hidden overflow-y-auto'}"
     onpointerdown={onPointerDown}
@@ -394,7 +421,9 @@
   >
     <div bind:this={pages} class="pdfViewer"></div>
   </div>
-  {#if loading}
+  {#if locked}
+    <UnlockView wrong={locked.wrong} checking={locked.checking} onUnlock={locked.answer} />
+  {:else if loading}
     <CenteredProgress class="absolute inset-0" />
   {/if}
 </div>

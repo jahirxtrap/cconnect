@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -110,9 +111,25 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
             pdf.pdfDocument = opened
             pdf.fastScrollVisibility = PdfView.FastScrollVisibility.ALWAYS_HIDE
             if (pageWidth != null && pageWidth > 0) fitWidth(pdf, pageWidth)
+            followPage(pdf, opened.pageCount)
             pdf.visibility = View.VISIBLE
             report(true)
         }
+    }
+
+    private fun followPage(pdf: PdfView, total: Int) {
+        var shown = -1
+        pdf.addOnViewportChangedListener(object : PdfView.OnViewportChangedListener {
+            override fun onViewportChanged(firstVisiblePage: Int, visiblePagesCount: Int, pageLocations: SparseArray<RectF>, zoomLevel: Float) {
+                val page = (firstVisiblePage until firstVisiblePage + visiblePagesCount).maxByOrNull { index ->
+                    pageLocations[index]?.let { minOf(it.bottom, pdf.height.toFloat()) - maxOf(it.top, 0f) } ?: 0f
+                }
+                if (page != null && page != shown) {
+                    shown = page
+                    tell("__cconnectPdfPlace", JSONObject().put("at", page + 1).put("total", total))
+                }
+            }
+        })
     }
 
     private fun fitWidth(pdf: PdfView, pageWidth: Int) {
@@ -172,7 +189,9 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
         touching = false
     }
 
-    private fun report(ready: Boolean) {
-        content()?.evaluateJavascript("window.__cconnectPdfScreen && window.__cconnectPdfScreen(${JSONObject().put("ready", ready)})", null)
+    private fun report(ready: Boolean) = tell("__cconnectPdfScreen", JSONObject().put("ready", ready))
+
+    private fun tell(listener: String, state: JSONObject) {
+        content()?.evaluateJavascript("window.$listener && window.$listener($state)", null)
     }
 }

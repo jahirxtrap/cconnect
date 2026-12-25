@@ -1,10 +1,16 @@
 import { mount } from "svelte";
-import { linkedFileName } from "$lib/data/format";
+import { servedFileName } from "$lib/services/fileLinks";
 import { FILE_ICONS, fileIcon } from "./fileIcons";
 import MarkdownIcons from "./MarkdownIcons.svelte";
 
+interface Marks {
+  external: Element;
+  install: Element;
+  alerts: Element[];
+}
+
 interface IconTemplates {
-  marks: SVGElement[];
+  marks: Marks;
   files: Element[];
 }
 
@@ -14,13 +20,14 @@ const iconTemplates = (): IconTemplates => {
   if (templates) return templates;
   const host = document.createElement("div");
   mount(MarkdownIcons, { target: host });
+  const [external, install, ...alerts] = host.querySelectorAll("[data-marks] > svg");
   templates = {
-    marks: [...host.querySelectorAll<SVGElement>("[data-marks] > svg")],
+    marks: { external, install, alerts },
     files: [...(host.querySelector("[data-files]")?.children ?? [])],
   };
   return templates;
 };
 
-export const markTemplates = (): SVGElement[] => iconTemplates().marks;
+export const markTemplates = (): Marks => iconTemplates().marks;
 
-export const linkIconTemplate = (url: string): Element | undefined => iconTemplates().files[FILE_ICONS.indexOf(fileIcon(linkedFileName(url)))];
+export const linkIconTemplate = (url: string): Element => iconTemplates().files[FILE_ICONS.indexOf(fileIcon(servedFileName(url)))];

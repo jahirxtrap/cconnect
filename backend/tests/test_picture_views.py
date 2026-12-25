@@ -1,5 +1,6 @@
 import base64
 import io
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -89,5 +90,5 @@ def test_what_a_browser_draws_is_served_as_it_is(tmp_path):
 
 def test_the_kinds_follow_the_table_the_apps_share():
     assert media_formats.is_image("A.HEIC") and media_formats.is_image("a.avif") and not media_formats.is_image("a.svg")
-    assert media_formats.is_video("a.WMV") and media_formats.is_video("a.mkv") and not media_formats.is_video("a.wma")
+    assert [media_formats.kind_of(Path(name)) for name in ("a.WMV", "a.mkv", "a.wma", "a.jxl")] == ["video", "video", "audio", "image"]
     assert media_formats.is_audio("a.ape") and not media_formats.is_audio("a")

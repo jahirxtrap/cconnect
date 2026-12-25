@@ -1,10 +1,15 @@
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type Env, type Token } from "markdown-it";
 import cjkFriendly from "markdown-it-cjk-friendly";
 import { extensionOf } from "$lib/data/paths";
 import { CCONNECT_LANG, parseCconnectBlock, type CconnectBlock } from "./cconnectBlock";
+import { splitDetails } from "./details";
+import { contextOf, copyContext, needed, newContext, type DocumentContext } from "./documentContext";
+import { emojiRule } from "./emoji";
+import { definedNotes, footnoteRules, returnLinks } from "./footnotes";
+import { frontRows, splitFront, yaml, type FrontRow } from "./frontMatter";
 import { githubHtml } from "./githubHtml";
-
-type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
+import { drawFormulas, holdsFormula, katex, mathRules } from "./math";
+import { proseLines } from "./proseLines";
 
 export interface MarkdownImage {
   url: string;
@@ -18,20 +23,34 @@ export interface ListItem {
   children: Segment[];
 }
 
+export interface NoteItem {
+  number: number;
+  children: Segment[];
+}
+
 export type Segment =
   | { kind: "html"; html: string }
-  | { kind: "code"; code: string; lang: string | null }
+  | { kind: "code"; code: string; lang: string | null; closed: boolean }
+  | { kind: "math"; source: string }
   | { kind: "images"; items: MarkdownImage[] }
   | { kind: "block"; data: CconnectBlock }
-  | { kind: "details"; summary: string; children: Segment[] }
+  | { kind: "details"; open: boolean; summary: string; children: Segment[] }
   | { kind: "quote"; className: string; alert: string | null; children: Segment[] }
-  | { kind: "list"; ordered: boolean; items: ListItem[] };
+  | { kind: "list"; ordered: boolean; items: ListItem[] }
+  | { kind: "front"; source: string; rows: FrontRow[] | null }
+  | { kind: "notes"; items: NoteItem[] };
 
-const DETAILS_RE = /<details\b[^>]*>([\s\S]*?)<\/details>/i;
-const SUMMARY_RE = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i;
 const TASK_RE = /^\[([ xX])\]\s+/;
 const ALERT_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)]\s*$/i;
-const DEFAULT_SUMMARY = "Details";
+const SINGLE_STRIKE_RE = /^~(?![~\s])[^~\n]*[^~\s]~(?![~\p{L}\p{N}/])/u;
+const STRIKE_BEFORE_RE = /[~\p{L}\p{N}/]/u;
+const WEB_ADDRESS_RE = /^[\w-]+(\.[\w-]+)+(:\d+)?([/?#][^\s<>"']*[^\s<>"'.,;:!?)])?/;
+const ANCHOR_DROPPED_RE = /[^\p{L}\p{N}\s_-]/gu;
+const LINK_DEFINITION_RE = /^ {0,3}\[(?!\^)[^\]]+\]:\s*\S/;
+const QUOTE_MARK_RE = /^[\s>]*/;
+const LAST_PARAGRAPH_RE = /<\/p>\s*$/;
+const DEFINITION_MARK = "]:";
+const MATH_LANG = "math";
 const ITEM_LOOKAHEAD = 3;
 const ALERT_LOOKAHEAD = 2;
 
@@ -52,14 +71,45 @@ const MARKER_PAD = "0";
 
 const digits = (value: number) => String(value).length;
 
+export const anchorName = (text: string): string =>
+  text.trim().toLowerCase().replace(ANCHOR_DROPPED_RE, "").replace(/\s/g, "-");
+
 const isTask = (token: Token) => String(token.attrGet("class") ?? "").includes("task");
 
 const markerOf = (token: Token): string => String(token.attrGet("data-marker") ?? "");
 
 const padOf = (token: Token): string => String(token.attrGet("data-pad") ?? "");
 
-const engine = (html: boolean, breaks: boolean) => {
-  const instance = new MarkdownIt({ html, linkify: true, breaks }).use(cjkFriendly);
+const engine = (html: boolean, breaks: boolean, slashedMath: boolean) => {
+  const instance = new MarkdownIt({ html, linkify: true, breaks })
+    .use(cjkFriendly)
+    .use(mathRules, slashedMath)
+    .use(footnoteRules);
+
+  instance.linkify.add("www.", {
+    validate: (text, at) => WEB_ADDRESS_RE.exec(text.slice(at))?.[0].length ?? 0,
+    normalize: (match) => {
+      match.url = `http://${match.url}`;
+    },
+  });
+
+  instance.inline.ruler.before("strikethrough", "single_strike", (state, silent) => {
+    if (state.pos > 0 && STRIKE_BEFORE_RE.test(state.src[state.pos - 1])) return false;
+    const match = SINGLE_STRIKE_RE.exec(state.src.slice(state.pos, state.posMax));
+    if (!match) return false;
+    const end = state.pos + match[0].length;
+    if (!silent) {
+      const limit = state.posMax;
+      state.push("s_open", "s", 1);
+      state.pos++;
+      state.posMax = end - 1;
+      state.md.inline.tokenize(state);
+      state.push("s_close", "s", -1);
+      state.posMax = limit;
+    }
+    state.pos = end;
+    return true;
+  });
 
   instance.inline.ruler.before("escape", "windows_path", (state, silent) => {
     if (state.src.charCodeAt(state.pos) !== BACKSLASH) return false;
@@ -155,6 +205,30 @@ const engine = (html: boolean, breaks: boolean) => {
     return true;
   });
 
+  instance.core.ruler.push("heading_anchors", (state) => {
+    const anchors = contextOf(state.env)?.anchors;
+    if (!anchors) return;
+    state.tokens.forEach((token, index) => {
+      if (token.type !== "heading_open") return;
+      const name = anchorName(plainInline(state.tokens[index + 1]));
+      const seen = anchors.get(name) ?? 0;
+      anchors.set(name, seen + 1);
+      token.attrSet("data-anchor", seen ? `${name}-${seen}` : name);
+    });
+  });
+
+  instance.core.ruler.push("closed_fences", (state) => {
+    let lines: string[] | null = null;
+    for (const token of state.tokens) {
+      if (token.type !== "fence" || !token.map) continue;
+      lines ??= state.src.split("\n");
+      const last = lines[token.map[1] - 1]?.replace(QUOTE_MARK_RE, "") ?? "";
+      token.meta = { closed: token.map[1] - token.map[0] > 1 && last.startsWith(token.markup) };
+    }
+  });
+
+  instance.use(emojiRule);
+
   instance.renderer.rules.list_item_open = (tokens, index, options, _env, self) => {
     const pad = padOf(tokens[index]);
     const padding = pad ? ` data-pad="${pad}"` : "";
@@ -169,17 +243,18 @@ const engine = (html: boolean, breaks: boolean) => {
 
 export type MarkdownFlavor = "chat" | "note" | "document";
 
-const md = engine(false, true);
+const md = engine(false, true, true);
 
 const ENGINES: Record<MarkdownFlavor, InstanceType<typeof MarkdownIt>> = {
   chat: md,
-  note: engine(true, true),
-  document: engine(true, false),
+  note: engine(true, true, true),
+  document: engine(true, false, false),
 };
 
-const cleaned = (flavor: MarkdownFlavor, html: string): string => (flavor === "chat" ? html : githubHtml(html));
-
-export const renderInline = (markdown: string): string => md.renderInline(markdown);
+const finished = (flavor: MarkdownFlavor, html: string, context: DocumentContext): string => {
+  const clean = flavor === "chat" ? html : githubHtml(html);
+  return holdsFormula(clean) ? drawFormulas(needed(katex, context), clean) : clean;
+};
 
 export const webLinks = (text: string) => md.linkify.match(text) ?? [];
 
@@ -248,9 +323,11 @@ export const withoutBlocks = (markdown: string): string => {
     .trim();
 };
 
-const PLAIN_TEXT = new Set(["text", "text_special", "code_inline"]);
+const PLAIN_TEXT = new Set(["text", "text_special", "code_inline", "math_inline"]);
 const LINE_BREAKS = new Set(["softbreak", "hardbreak"]);
 const CODE_BLOCKS = new Set(["fence", "code_block"]);
+const MATH_BLOCK = "math_block";
+const STANDALONE = new Set([...CODE_BLOCKS, MATH_BLOCK]);
 
 const plainInline = (token: Token): string =>
   (token.children ?? [])
@@ -269,7 +346,7 @@ export const plainLines = (markdown: string): string[] => {
       blocks.push(row.join(", "));
       row = null;
     } else if (token.type === "inline") (row ?? blocks).push(plainInline(token));
-    else if (CODE_BLOCKS.has(token.type) && fenceLang(token) !== CCONNECT_LANG) blocks.push(token.content);
+    else if (STANDALONE.has(token.type) && fenceLang(token) !== CCONNECT_LANG) blocks.push(token.content);
     else if (token.type === "html_block") blocks.push(htmlText(token.content));
   }
   return blocks
@@ -278,12 +355,13 @@ export const plainLines = (markdown: string): string[] => {
     .filter(Boolean);
 };
 
-const renderRun = (run: Token[]): string => md.renderer.renderInline(run, md.options, {}).trim();
+const renderRun = (run: Token[], context: DocumentContext): string =>
+  finished("chat", md.renderer.renderInline(run, md.options, context).trim(), context);
 
 const blankInline = (child: Token): boolean =>
   LINE_BREAKS.has(child.type) || (child.type === "text" && !child.content.trim());
 
-const inlineSegments = (token: Token): Segment[] => {
+const inlineSegments = (token: Token, context: DocumentContext): Segment[] => {
   const children = token.children ?? [];
   if (!children.some((child) => child.type === "image")) return [];
   const result: Segment[] = [];
@@ -291,7 +369,7 @@ const inlineSegments = (token: Token): Segment[] => {
 
   const flush = () => {
     const start = run.findIndex((child) => !blankInline(child));
-    const html = start < 0 ? "" : renderRun(run.slice(start, run.findLastIndex((child) => !blankInline(child)) + 1));
+    const html = start < 0 ? "" : renderRun(run.slice(start, run.findLastIndex((child) => !blankInline(child)) + 1), context);
     if (html) result.push({ kind: "html", html: `<p>${html}</p>` });
     run = [];
   };
@@ -337,7 +415,7 @@ const blockTightParagraphs = (tokens: Token[], level: number): Token[] => {
   return tokens;
 };
 
-const listSegment = (open: Token, inner: Token[], flavor: MarkdownFlavor): Segment => {
+const listSegment = (open: Token, inner: Token[], flavor: MarkdownFlavor, context: DocumentContext): Segment => {
   const items: ListItem[] = [];
   for (let at = 0; at < inner.length; at++) {
     const token = inner[at];
@@ -348,38 +426,46 @@ const listSegment = (open: Token, inner: Token[], flavor: MarkdownFlavor): Segme
       marker: markerOf(token),
       pad: padOf(token),
       className: String(token.attrGet("class") ?? ""),
-      children: fromTokens(blockTightParagraphs(inner.slice(at + 1, end), body), flavor, body),
+      children: fromTokens(blockTightParagraphs(inner.slice(at + 1, end), body), flavor, context, body),
     });
     at = end;
   }
   return { kind: "list", ordered: open.type === "ordered_list_open", items };
 };
 
-const fromTokens = (tokens: Token[], flavor: MarkdownFlavor, level = 0): Segment[] => {
+const standaloneSegment = (token: Token): Segment => {
+  if (token.type === MATH_BLOCK) return { kind: "math", source: token.content };
+  const block = fenceBlock(token);
+  if (block) return { kind: "block", data: block };
+  const lang = fenceLang(token);
+  const closed = token.meta?.closed === true;
+  return lang === MATH_LANG && closed ? { kind: "math", source: `$$\n${token.content}$$` } : { kind: "code", code: token.content, lang, closed };
+};
+
+const fromTokens = (tokens: Token[], flavor: MarkdownFlavor, context: DocumentContext, level = 0): Segment[] => {
   const result: Segment[] = [];
-  const renderer = ENGINES[flavor];
+  const { renderer, options } = ENGINES[flavor];
   let buffer: Token[] = [];
 
   const flush = () => {
     if (!buffer.length) return;
-    result.push({ kind: "html", html: cleaned(flavor, renderer.renderer.render(buffer, renderer.options, {})) });
+    result.push({ kind: "html", html: finished(flavor, renderer.render(buffer, options, context), context) });
     buffer = [];
   };
 
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
-    if (CODE_BLOCKS.has(token.type) && token.level === level) {
+    if (STANDALONE.has(token.type) && token.level === level) {
       flush();
-      const block = fenceBlock(token);
-      result.push(block ? { kind: "block", data: block } : { kind: "code", code: token.content, lang: fenceLang(token) });
+      result.push(standaloneSegment(token));
       continue;
     }
     if (LIST_OPEN.has(token.type) && token.level === level) {
       const end = closing(tokens, index);
       const inner = tokens.slice(index + 1, end);
-      if (inner.some((item) => CODE_BLOCKS.has(item.type) || (flavor === "chat" && holdsImage(item)))) {
+      if (inner.some((item) => STANDALONE.has(item.type) || (flavor === "chat" && holdsImage(item)))) {
         flush();
-        result.push(listSegment(token, inner, flavor));
+        result.push(listSegment(token, inner, flavor, context));
         index = end;
         continue;
       }
@@ -387,20 +473,20 @@ const fromTokens = (tokens: Token[], flavor: MarkdownFlavor, level = 0): Segment
     if (token.type === "blockquote_open" && token.level === level) {
       const end = closing(tokens, index);
       const inner = tokens.slice(index + 1, end);
-      if (inner.some((item) => CODE_BLOCKS.has(item.type))) {
+      if (inner.some((item) => STANDALONE.has(item.type))) {
         flush();
         result.push({
           kind: "quote",
           className: String(token.attrGet("class") ?? ""),
           alert: token.attrGet("data-alert") as string | null,
-          children: fromTokens(inner, flavor, level + 1),
+          children: fromTokens(inner, flavor, context, level + 1),
         });
         index = end;
         continue;
       }
     }
     const inline = token.type === "paragraph_open" && token.level === level ? tokens[index + 1] : undefined;
-    const images = flavor === "chat" && inline?.type === "inline" ? inlineSegments(inline) : [];
+    const images = flavor === "chat" && inline?.type === "inline" ? inlineSegments(inline, context) : [];
     if (images.length) {
       flush();
       result.push(...images);
@@ -413,73 +499,103 @@ const fromTokens = (tokens: Token[], flavor: MarkdownFlavor, level = 0): Segment
   return merged(result);
 };
 
-export const segments = (markdown: string, flavor: MarkdownFlavor = "chat"): Segment[] => {
-  const match = DETAILS_RE.exec(markdown);
-  if (!match) return fromTokens(ENGINES[flavor].parse(markdown, {}), flavor);
-  const body = match[1];
-  const summary = cleaned(flavor, ENGINES[flavor].renderInline(SUMMARY_RE.exec(body)?.[1]?.trim() || DEFAULT_SUMMARY));
-  const start = match.index;
-  return [
-    ...segments(markdown.slice(0, start), flavor),
-    { kind: "details", summary, children: segments(body.replace(SUMMARY_RE, "").trim(), flavor) },
-    ...segments(markdown.slice(start + match[0].length), flavor),
-  ];
+const segments = (markdown: string, flavor: MarkdownFlavor, context: DocumentContext): Segment[] =>
+  splitDetails(markdown).flatMap((part): Segment[] => {
+    if (part.kind === "text") return fromTokens(ENGINES[flavor].parse(part.text, context), flavor, context);
+    const summary = finished(flavor, ENGINES[flavor].renderInline(part.summary, context), context);
+    return [{ kind: "details", open: part.open, summary, children: segments(part.body, flavor, context) }];
+  });
+
+const noteSegments = (flavor: MarkdownFlavor, context: DocumentContext): Segment[] => {
+  const { numbers, uses, bodies } = context.notes;
+  const items: NoteItem[] = [];
+  for (const [label, number] of numbers) {
+    const children = segments(bodies.get(label) ?? "", flavor, context);
+    const links = returnLinks(number, uses.get(label) ?? 0);
+    const last = children.at(-1);
+    if (last?.kind === "html" && LAST_PARAGRAPH_RE.test(last.html)) last.html = last.html.replace(LAST_PARAGRAPH_RE, `${links}</p>`);
+    else children.push({ kind: "html", html: `<p>${links}</p>` });
+    items.push({ number, children });
+  }
+  return items.length ? [{ kind: "notes", items }] : [];
 };
 
-const BLANK_LINE_RE = /\n[ \t]*\r?\n/g;
-const CONTINUATION_RE = /[ \t>]/;
-const OPEN_ITEM_RE = /^\s*(?:[-*+]|\d+[.)])\s|^\s*>/;
-const FENCE = "```";
+const CONTINUATION_RE = /^[ \t>]/;
+const OPEN_ITEM_RE = /^(?:[-*+]|\d+[.)])\s/;
 const DETAILS_OPEN = "<details";
 const DETAILS_CLOSE = "</details>";
 
 const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
 
-const endsBlock = (chunk: string) => {
-  const lines = chunk.split("\n").filter((line) => line.trim());
-  return !OPEN_ITEM_RE.test(lines[lines.length - 1] ?? "");
+/** How much of a text is over: nothing written after it can change how that part reads. */
+const settledLength = (markdown: string): number => {
+  let cut = 0;
+  let details = 0;
+  let last = "";
+  let blank = false;
+  for (const { text, start } of proseLines(markdown)) {
+    if (!text.trim()) {
+      blank = true;
+      continue;
+    }
+    const open = CONTINUATION_RE.test(text) || CONTINUATION_RE.test(last) || OPEN_ITEM_RE.test(last);
+    if (blank && !details && !open) cut = start;
+    details += occurrences(text, DETAILS_OPEN) - occurrences(text, DETAILS_CLOSE);
+    last = text;
+    blank = false;
+  }
+  return cut;
+};
+
+interface Definitions {
+  links: string;
+  notes: Set<string>;
+}
+
+const definitionsIn = (markdown: string): Definitions => {
+  if (!markdown.includes(DEFINITION_MARK)) return { links: "", notes: new Set() };
+  const lines = [...proseLines(markdown)].map(({ text }) => text);
+  return { links: lines.filter((line) => LINK_DEFINITION_RE.test(line)).join("\n"), notes: definedNotes(lines) };
+};
+
+const frontSegment = (markdown: string, context: DocumentContext): { segment: Segment; length: number } | null => {
+  const front = splitFront(markdown);
+  if (!front) return null;
+  const read = needed(yaml, context);
+  const rows = read && frontRows(read, front.source);
+  if (read && !rows) return null;
+  return { segment: { kind: "front", source: front.source, rows }, length: markdown.length - front.rest.length };
 };
 
 export const createSegmenter = (flavor: MarkdownFlavor = "chat") => {
+  let definitions = "";
   let prefix = "";
   let head: Segment[] = [];
-  let fences = 0;
-  let details = 0;
+  let context = newContext(new Set(), {});
+
+  const startOver = (markdown: string, { links, notes }: Definitions) => {
+    const env: Env = {};
+    if (links) ENGINES[flavor].parse(links, env);
+    context = newContext(notes, env.references);
+    const front = flavor === "chat" ? null : frontSegment(markdown, context);
+    head = front ? [front.segment] : [];
+    prefix = markdown.slice(0, front?.length ?? 0);
+  };
 
   return (markdown: string): Segment[] => {
-    if (!markdown.startsWith(prefix)) {
-      prefix = "";
-      head = [];
-      fences = 0;
-      details = 0;
+    const defined = definitionsIn(markdown);
+    const names = [defined.links, ...defined.notes].join("\n");
+    const arrived = [...context.waiting].filter((library) => library.value !== null);
+    if (!prefix || names !== definitions || arrived.length || !markdown.startsWith(prefix)) startOver(markdown, defined);
+    definitions = names;
+    const cut = prefix.length + settledLength(markdown.slice(prefix.length));
+    if (cut > prefix.length) {
+      head = [...head, ...segments(markdown.slice(prefix.length, cut), flavor, context)];
+      prefix = markdown.slice(0, cut);
     }
-    const tail = markdown.slice(prefix.length);
-    let cut = 0;
-    let cutFences = fences;
-    let cutDetails = details;
-    let seenFences = fences;
-    let seenDetails = details;
-    let from = 0;
-    BLANK_LINE_RE.lastIndex = 0;
-    for (let match = BLANK_LINE_RE.exec(tail); match; match = BLANK_LINE_RE.exec(tail)) {
-      const chunk = tail.slice(from, match.index);
-      seenFences += occurrences(chunk, FENCE);
-      seenDetails += occurrences(chunk, DETAILS_OPEN) - occurrences(chunk, DETAILS_CLOSE);
-      from = match.index + match[0].length;
-      const settled = seenFences % 2 === 0 && seenDetails === 0 && endsBlock(chunk);
-      if (settled && from < tail.length && !CONTINUATION_RE.test(tail[from])) {
-        cut = from;
-        cutFences = seenFences;
-        cutDetails = seenDetails;
-      }
-    }
-    if (cut > 0) {
-      head = [...head, ...segments(tail.slice(0, cut), flavor)];
-      prefix = markdown.slice(0, prefix.length + cut);
-      fences = cutFences;
-      details = cutDetails;
-    }
-    const pending = segments(markdown.slice(prefix.length), flavor);
-    return head.length ? merged([...head, ...pending], false) : pending;
+    const last = copyContext(context);
+    const pending = segments(markdown.slice(prefix.length), flavor, last);
+    const notes = noteSegments(flavor, last);
+    return head.length || notes.length ? merged([...head, ...pending, ...notes], false) : pending;
   };
 };

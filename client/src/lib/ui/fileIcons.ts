@@ -1,15 +1,19 @@
 import Ban from "@lucide/svelte/icons/ban";
 import BookOpen from "@lucide/svelte/icons/book-open";
+import CalendarDays from "@lucide/svelte/icons/calendar-days";
+import Captions from "@lucide/svelte/icons/captions";
 import File from "@lucide/svelte/icons/file";
 import FileArchive from "@lucide/svelte/icons/file-archive";
+import FileBox from "@lucide/svelte/icons/file-box";
 import FileCode from "@lucide/svelte/icons/file-code";
+import FileCog from "@lucide/svelte/icons/file-cog";
 import FileDatabase from "@lucide/svelte/icons/file-database";
 import FileImage from "@lucide/svelte/icons/file-image";
+import FileKey from "@lucide/svelte/icons/file-key";
 import FileMusic from "@lucide/svelte/icons/file-music";
-import FilePen from "@lucide/svelte/icons/file-pen";
-import FileSpreadsheet from "@lucide/svelte/icons/file-spreadsheet";
 import FileText from "@lucide/svelte/icons/file-text";
 import FileType from "@lucide/svelte/icons/file-type";
+import FileUser from "@lucide/svelte/icons/file-user";
 import FileVideoCamera from "@lucide/svelte/icons/file-video-camera";
 import Folder from "@lucide/svelte/icons/folder";
 import FolderClock from "@lucide/svelte/icons/folder-clock";
@@ -18,9 +22,13 @@ import FolderGit from "@lucide/svelte/icons/folder-git";
 import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
 import FolderUp from "@lucide/svelte/icons/folder-up";
 import Package from "@lucide/svelte/icons/package";
-import Presentation from "@lucide/svelte/icons/presentation";
-import { fileKindOf, type FileKind } from "$lib/data/previewKind";
+import { hasKnownEnding, listedKind, type FileKind } from "$lib/data/previewKind";
 import { TEMP_ROLE } from "$lib/services/sharedApi";
+import FileExcelIcon from "./FileExcelIcon.svelte";
+import FileMarkdownIcon from "./FileMarkdownIcon.svelte";
+import FilePdfIcon from "./FilePdfIcon.svelte";
+import FilePowerPointIcon from "./FilePowerPointIcon.svelte";
+import FileWordIcon from "./FileWordIcon.svelte";
 import FolderDatabasesIcon from "./FolderDatabasesIcon.svelte";
 import FolderDevicesIcon from "./FolderDevicesIcon.svelte";
 import FolderGenerationsIcon from "./FolderGenerationsIcon.svelte";
@@ -31,14 +39,21 @@ const KIND_ICONS: Record<FileKind, IconSource> = {
   image: FileImage,
   video: FileVideoCamera,
   audio: FileMusic,
-  pdf: FileText,
-  document: FilePen,
-  sheet: FileSpreadsheet,
-  slides: Presentation,
+  pdf: FilePdfIcon,
+  document: FileWordIcon,
+  sheet: FileExcelIcon,
+  slides: FilePowerPointIcon,
   book: BookOpen,
-  markdown: FileType,
+  markdown: FileMarkdownIcon,
   code: FileCode,
   database: FileDatabase,
+  subtitles: Captions,
+  calendar: CalendarDays,
+  contact: FileUser,
+  certificate: FileKey,
+  font: FileType,
+  model: FileBox,
+  app: FileCog,
   archive: FileArchive,
   pack: Package,
   text: File,
@@ -56,6 +71,13 @@ const KIND_LABELS: Record<FileKind, string> = {
   markdown: "KIND_MARKDOWN",
   code: "KIND_CODE",
   database: "KIND_DATABASE",
+  subtitles: "KIND_SUBTITLES",
+  calendar: "KIND_CALENDAR",
+  contact: "KIND_CONTACT",
+  certificate: "KIND_CERTIFICATE",
+  font: "KIND_FONT",
+  model: "KIND_MODEL",
+  app: "KIND_APP",
   archive: "KIND_ARCHIVE",
   pack: "KIND_PACK",
   text: "KIND_TEXT",
@@ -67,10 +89,13 @@ export const kindLabel = (kind: FileKind): string => KIND_LABELS[kind];
 
 const GITIGNORE = ".gitignore";
 
-export const fileIcon = (name: string): IconSource =>
-  name.split("/").pop() === GITIGNORE ? Ban : KIND_ICONS[fileKindOf(name)];
+export const fileIcon = (name: string, kind: FileKind | null = null): IconSource => {
+  if (name.split("/").pop() === GITIGNORE) return Ban;
+  const shown = listedKind({ name, kind });
+  return shown === "text" && hasKnownEnding(name) ? FileText : KIND_ICONS[shown];
+};
 
-export const FILE_ICONS: IconSource[] = [...new Set([Ban, ...Object.values(KIND_ICONS)])];
+export const FILE_ICONS: IconSource[] = [...new Set([Ban, FileText, ...Object.values(KIND_ICONS)])];
 
 export const folderIcon = (path: string, projectKeys: ReadonlySet<string>, uploadDir: string): IconSource => {
   const segments = path.split("/").filter(Boolean);
@@ -81,8 +106,8 @@ export const folderIcon = (path: string, projectKeys: ReadonlySet<string>, uploa
 
 const GIT_DIR = ".git";
 
-export const projectIcon = (path: string, isDir: boolean, isRepo: boolean): IconSource => {
-  if (!isDir) return fileIcon(path);
+export const projectIcon = (path: string, isDir: boolean, isRepo: boolean, kind: FileKind | null = null): IconSource => {
+  if (!isDir) return fileIcon(path, kind);
   if (isRepo) return FolderGit2;
   return path.split("/").pop() === GIT_DIR ? FolderGit : Folder;
 };
@@ -101,4 +126,5 @@ export const entryIcon = (
   projectKeys: ReadonlySet<string>,
   uploadDir: string,
   role = "",
-): IconSource => ROLE_ICONS[role] ?? (isDir ? folderIcon(path, projectKeys, uploadDir) : fileIcon(path));
+  kind: FileKind | null = null,
+): IconSource => ROLE_ICONS[role] ?? (isDir ? folderIcon(path, projectKeys, uploadDir) : fileIcon(path, kind));

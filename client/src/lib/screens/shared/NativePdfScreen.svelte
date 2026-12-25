@@ -5,13 +5,15 @@
   import type { DeviceBounds } from "$lib/screens/browser/deviceBrowser.svelte";
   import { arrivesLater, serveFile, type ServedFile } from "$lib/services/mediaSource";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
+  import type { DocumentTools } from "./documentTools.svelte";
 
   interface Props {
     url: string;
+    tools: DocumentTools;
     onerror: (missing: boolean) => void;
   }
 
-  const { url, onerror }: Props = $props();
+  const { url, tools, onerror }: Props = $props();
 
   const SEE_THROUGH = "pdf-screen";
 
@@ -27,7 +29,9 @@
       .then(async (file) => {
         served = file;
         if (cancelled) return;
-        const shown = await presentPdfScreen(file.src, theme.current.colors.background);
+        const shown = await presentPdfScreen(file.src, theme.current.colors["surface-variant"], (place) => {
+          if (!cancelled) tools.place = place;
+        });
         if (cancelled) return;
         if (shown) ready = true;
         else onerror(false);
@@ -39,6 +43,7 @@
       cancelled = true;
       dismissPdfScreen();
       served?.close();
+      tools.place = null;
     };
   });
 

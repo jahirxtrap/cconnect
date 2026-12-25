@@ -1,19 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
+import { needsUnpacking } from "$lib/data/mediaFormats";
+import { isUnsure } from "$lib/data/previewKind";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
-import { withQuery } from "$lib/data/url";
+import { servedPath, withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
 import { backend, baseUrlOf, servedBy, tokenOf, withToken, type Profile } from "./backend.svelte";
 import { coversIn, drawableImage, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
+import { isJxl, JXL_HEAD_BYTES, unpackJxl } from "./jxl";
 import { fileHeaders } from "./projectFilesApi";
 import { servedProfileOf } from "./sharedApi";
 import { awaitSharedFile, followSharedFile } from "./sharedArrival.svelte";
+
+/** Why a file that is there cannot be shown. */
+export type FileFailure = "damaged" | "unsupported" | "large";
 
 export interface SourceOptions {
   url: string;
   borrow?: boolean;
   fallback?: string | null;
   transform?: (file: Blob) => Promise<Blob>;
-  onerror?: () => void;
+  onerror?: (failure: FileFailure) => void;
   onload?: () => void;
 }
 
@@ -29,6 +35,7 @@ export const fetchFile = (url: string, init: RequestInit = {}, extra: Record<str
 const NOT_FOUND = 404;
 const RANGE_NOT_SATISFIABLE = 416;
 const FIRST_BYTE = { Range: "bytes=0-0" };
+const FIRST_KILOBYTE = { Range: "bytes=0-1023" };
 const VERSION_HEADERS = ["etag", "last-modified"];
 const AUTHORIZATION = "Authorization";
 const IMAGE_FAILED = "image failed to load";
@@ -62,6 +69,23 @@ const probeFile = async (url: string) => {
   if (!response.ok) throw new Error(String(response.status));
   return VERSION_HEADERS.map((name) => response.headers.get(name)).find(Boolean) ?? crypto.randomUUID();
 };
+
+/** Whether a mark appears where a file begins; a file that cannot be read now counts as having it. */
+export const startsAs = async (url: string, mark: string): Promise<boolean> => {
+  try {
+    const response = await fetchFile(url, {}, FIRST_KILOBYTE);
+    return !response.ok || (await response.text()).includes(mark);
+  } catch {
+    return true;
+  }
+};
+
+/** Whether the file can be had now, whatever it holds. */
+export const isServed = (url: string): Promise<boolean> =>
+  probeFile(url).then(
+    () => true,
+    (error: unknown) => !arrivesLater(error),
+  );
 
 const versioned = (url: string, version: string) => withQuery(url, "v", version);
 
@@ -157,10 +181,35 @@ const serveRecalled = (url: string, _options: SourceOptions, fresh: boolean) => 
 
 export const drawableUrl = (url: string) => (servedBy(url, backend.profileOf(url)) ? drawableImage(url) : url);
 
-const serveDrawable = async (url: string, _options: SourceOptions, fresh: boolean): Promise<ServedFile> => ({
-  ...(await serveFile(drawableUrl(url), fresh)),
-  url,
-});
+const mayBeJxl = (url: string) => {
+  const path = servedPath(url);
+  return needsUnpacking(path) || (servedFile(url) && isUnsure(path));
+};
+
+const unpacked = async (served: ServedFile): Promise<ServedFile> => {
+  const file = await (await fetch(served.src)).arrayBuffer();
+  if (!isJxl(new Uint8Array(file).subarray(0, JXL_HEAD_BYTES))) return served;
+  const src = URL.createObjectURL(await unpackJxl(file));
+  return {
+    ...served,
+    src,
+    close: () => {
+      revoke(src);
+      served.close();
+    },
+  };
+};
+
+const serveDrawable = async (url: string, _options: SourceOptions, fresh: boolean): Promise<ServedFile> => {
+  const served = { ...(await serveFile(drawableUrl(url), fresh)), url };
+  if (!mayBeJxl(url)) return served;
+  try {
+    return await unpacked(served);
+  } catch (error) {
+    served.close();
+    throw error;
+  }
+};
 
 const freshnessOf = (served: ServedFile) => served.freshness;
 
@@ -277,7 +326,7 @@ export const sourceAction = <O extends SourceOptions, T>(
       }
     }
     if (attempt !== token) return;
-    options.onerror?.();
+    options.onerror?.("damaged");
     if (later) waiting = awaitSharedFile(options.url, () => void apply());
   };
 

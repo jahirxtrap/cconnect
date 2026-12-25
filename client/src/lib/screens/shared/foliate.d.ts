@@ -26,6 +26,7 @@ declare module "foliate-js/view.js" {
 
   export interface BookRenderer extends HTMLElement {
     setStyles?: (css: string) => void;
+    getContents: () => { doc: Document | null }[];
   }
 
   export interface BookHits {

@@ -1,5 +1,6 @@
 import type { Book, BookEntry, BookLocation, View } from "foliate-js/view.js";
 import { openExternal } from "$lib/platform";
+import type { PagePlace } from "$lib/platform/androidPdf";
 import { EXTERNAL_LINK } from "$lib/ui/webLink";
 import { sealedPage } from "./bookPage";
 import type { DocumentHandle } from "./documentTools.svelte";
@@ -14,6 +15,7 @@ export interface BookSpot {
   fraction: number;
   cfi: string;
   chapter: string | null;
+  page: PagePlace | null;
 }
 
 export interface BookLook {
@@ -52,6 +54,7 @@ export interface OpenedBook extends DocumentHandle {
 
 const LAYOUT = { margin: "36px", gap: "6%", "max-inline-size": "680px", animated: "" };
 const FIT = "fit-page";
+const NAVIGATED = "navigation";
 
 const seal = (book: Book) => {
   for (const section of book.sections) {
@@ -77,10 +80,11 @@ const chaptersOf = (entries: BookEntry[] | null | undefined, depth = 0): Chapter
     ...chaptersOf(subitems, depth + 1),
   ]);
 
-const spotOf = ({ fraction, cfi, tocItem }: BookLocation): BookSpot => ({
+const spotOf = ({ fraction, cfi, tocItem }: BookLocation, page: PagePlace | null): BookSpot => ({
   fraction: fraction ?? 0,
   cfi,
   chapter: tocItem?.label?.trim() || null,
+  page,
 });
 
 const styleOf = ({ dark, scheme, ink, link }: BookLook, scale: number) => `
@@ -124,14 +128,26 @@ export const openBook = async (host: HTMLElement, file: File, options: BookOptio
     if (!host.dispatchEvent(passed)) event.preventDefault();
   };
 
-  view.addEventListener("relocate", (event) => options.onmove(spotOf((event as CustomEvent<BookLocation>).detail)));
+  const numbers = new WeakMap<Document, number>();
+
+  /** The last page on show of a book whose pages are fixed, such as a comic. */
+  const pageShown = (): PagePlace | null => {
+    if (!view.isFixedLayout) return null;
+    const shown = view.renderer
+      .getContents()
+      .map(({ doc }) => (doc?.defaultView?.frameElement?.getClientRects().length ? (numbers.get(doc) ?? 0) : 0));
+    return { at: Math.max(1, ...shown), total: book.sections.length };
+  };
+
+  view.addEventListener("relocate", (event) => options.onmove(spotOf((event as CustomEvent<BookLocation>).detail, pageShown())));
   view.addEventListener("external-link", (event) => {
     event.preventDefault();
     const { href } = (event as CustomEvent<{ href: string }>).detail;
     if (EXTERNAL_LINK.test(href)) openExternal(href);
   });
   view.addEventListener("load", (event) => {
-    const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
+    const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
+    numbers.set(doc, index + 1);
     doc.addEventListener("keydown", options.onkey);
     doc.addEventListener("wheel", passWheel, { passive: false });
   });
@@ -145,6 +161,9 @@ export const openBook = async (host: HTMLElement, file: File, options: BookOptio
 
   try {
     await view.open(book);
+    view.renderer.addEventListener("relocate", (event) => {
+      if ((event as CustomEvent<{ reason?: string }>).detail.reason === NAVIGATED) view.deselect();
+    });
     for (const [name, value] of Object.entries(LAYOUT)) view.renderer.setAttribute(name, value);
     resize(view.isFixedLayout ? 1 : scale);
     await view.init({ lastLocation: options.place });

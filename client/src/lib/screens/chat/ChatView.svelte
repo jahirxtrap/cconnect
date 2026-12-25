@@ -27,9 +27,11 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { provideMediaSource } from "$lib/platform/nowPlaying";
   import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
+  import { selectedText } from "$lib/platform/selection";
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
   import { notifier } from "$lib/services/notifier.svelte";
-  import { provideServer, provideSharedFolder } from "$lib/services/serverContext";
+  import { projectLink } from "$lib/services/fileLinks";
+  import { provideFileLinks, provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
   import { systemApi } from "$lib/services/systemApi";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
@@ -133,6 +135,7 @@
 
   provideServer(() => chat.environment);
   provideSharedFolder(() => chat.workingProject ?? "");
+  provideFileLinks((href) => (chat.workingProject ? projectLink(chat.workingProject, chat.workingPath, href, chat.environment) : null));
   provideMediaSource(() => notifier.activate(chat));
   providePeerChats((sessionId) => {
     const session = heldChatList(chat.environment)?.sessions.find((item) => item.sessionId === sessionId);
@@ -477,7 +480,7 @@
   const composerFree = () => !chat.sideOpen && !chat.viewOnly && !dialogOpen;
 
   const onselectionchange = () => {
-    const text = window.getSelection()?.toString() ?? "";
+    const text = selectedText();
     if (text.trim()) lastSelection = text;
   };
 

@@ -1,0 +1,22 @@
+{
+  "ambiguous": ["ts", "mts", "key", "mod", "pub", "prc", "m", "sub", "dot", "pot"],
+  "signatures": [
+    { "kind": "pdf", "mark": "^%PDF-" },
+    { "kind": "database", "mark": "^SQLite format 3\\x00" },
+    { "kind": "image", "mark": "^(?:\\x89PNG|\\xff\\xd8\\xff|\\xff\\x0a|\\xffO\\xffQ|\\x00\\x00[\\x01\\x02]\\x00|\\x00{3}\\x0c(?:JXL |jP  )|v/1\\x01|#\\?R(?:ADIANCE|GBE)\\n)" },
+    { "kind": "image", "mark": "^(?=[\\s\\S]*\\x00)(?:GIF8|BM[\\s\\S]{4}\\x00{4}|II[*U]\\x00|MM\\x00\\*|IIRO|8BPS|qoif|DDS |FUJIFILMCCD-RAW|RIFF[\\s\\S]{4}WEBP|[\\s\\S]{4}ftyp(?:avi[fs]|hei[cxms]|hev[cxms]|mif1|msf1|crx ))" },
+    { "kind": "video", "mark": "^OggS[\\s\\S]*\\x80theora" },
+    { "kind": "audio", "mark": "^(?:\\xff[\\xf1-\\xf3\\xf9-\\xfb]|\\x0bw|\\x7f\\xfe\\x80\\x01)" },
+    { "kind": "audio", "mark": "^(?=[\\s\\S]*\\x00)(?:RIFF[\\s\\S]{4}WAVE|FORM[\\s\\S]{4}AIF[FC]|OggS|fLaC|ID3|#!AMR|wvpk|TTA1|MAC |caff|\\.snd|[\\s\\S]{4}ftypM4[ABP] )" },
+    { "kind": "video", "mark": "^(?:\\x1aE\\xdf\\xa3|\\x00\\x00\\x01[\\xb3\\xba]|0&\\xb2u\\x8ef\\xcf\\x11|FLV\\x01|\\x06\\x0e\\+4\\x02\\x05\\x01\\x01)" },
+    { "kind": "video", "mark": "^(?=[\\s\\S]*\\x00)(?:RIFF[\\s\\S]{4}AVI |\\.RMF|[\\s\\S]{4}(?:ftyp|moov|wide)|G[\\s\\S]{187}G[\\s\\S]{187}G|[\\s\\S]{4}G[\\s\\S]{191}G[\\s\\S]{191}G)" },
+    { "kind": "book", "mark": "^(?:[\\s\\S]{60}BOOKMOBI|PK\\x03\\x04[\\s\\S]{26}mimetypeapplication/epub\\+zip|(?:\\xef\\xbb\\xbf)?\\s*<\\?xml[\\s\\S]*<FictionBook)" },
+    { "kind": "slides", "mark": "^\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1", "extension": "pot" },
+    { "kind": "document", "mark": "^(?:\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1|\\{\\\\rtf)" },
+    { "kind": "sheet", "mark": "^PK\\x03\\x04(?:[\\s\\S]{26}mimetypeapplication/vnd\\.oasis\\.opendocument\\.spreadsheet|[\\s\\S]*\\[Content_Types\\]\\.xml[\\s\\S]*xl/)" },
+    { "kind": "slides", "mark": "^PK\\x03\\x04(?:[\\s\\S]{26}mimetypeapplication/vnd\\.oasis\\.opendocument\\.presentation|[\\s\\S]*\\[Content_Types\\]\\.xml[\\s\\S]*ppt/)" },
+    { "kind": "document", "mark": "^PK\\x03\\x04(?:[\\s\\S]{26}mimetypeapplication/vnd\\.oasis\\.opendocument\\.text|[\\s\\S]*\\[Content_Types\\]\\.xml)" },
+    { "kind": "app", "mark": "^PK\\x03\\x04[\\s\\S]*AndroidManifest\\.xml" },
+    { "kind": "archive", "mark": "^(?:PK(?:\\x03\\x04|\\x05\\x06)|Rar!\\x1a|7z\\xbc\\xaf\\x27\\x1c|\\x1f\\x8b|\\xfd7zXZ\\x00|BZh[1-9]1AY&SY|\\(\\xb5/\\xfd|MSCF\\x00|[\\s\\S]{257}ustar)" }
+  ]
+}

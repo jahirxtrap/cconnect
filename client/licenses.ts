@@ -129,7 +129,7 @@ const addNative = (notices: Notices) => {
 };
 
 /** Serves the licenses of everything the app ships, read from the packages themselves. */
-export const licenses = (): Plugin => ({
+export const licenses = (carried: string[]): Plugin => ({
   name: "licenses",
   configureServer(server) {
     server.middlewares.use(`/${FILE}`, (_request, response) => {
@@ -144,6 +144,7 @@ export const licenses = (): Plugin => ({
     const notices = new Notices();
     const bundled = new Set([...this.getModuleIds()].map(moduleOf).filter((name) => name !== null));
     for (const name of bundled) addModule(notices, name);
+    addDeclared(notices, carried);
     addNative(notices);
     this.emitFile({ type: "asset", fileName: FILE, source: JSON.stringify(notices) });
   },

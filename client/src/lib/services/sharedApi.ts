@@ -1,10 +1,12 @@
 import { decodePath, encodePath } from "$lib/data/paths";
+import { toFileKind, type FileKind } from "$lib/data/previewKind";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { backend, baseUrlOf, type Profile } from "./backend.svelte";
 import type { Capabilities } from "./capabilitiesApi";
-import { createHttp, http, type HttpClient } from "./http";
+import { createHttp, http, type HttpClient, type HttpResult } from "./http";
 import { fittedImage } from "./imageSize";
+import { archiveKey, LEFT_LOCKED, onArchive, type ArchivePlace } from "./lockedArchives";
 import { projectFileOf } from "./projectFilesApi";
 import { remoteFileOf } from "./remoteFileUrl";
 
@@ -19,6 +21,7 @@ export interface SharedEntry {
   missing: boolean;
   role: string;
   expiresAt: number | null;
+  kind: FileKind | null;
 }
 
 export interface TempHolder {
@@ -27,6 +30,8 @@ export interface TempHolder {
 }
 
 export const TEMP_ROLE = "temp";
+
+const SHARED_ARCHIVE = "/shared-archive";
 
 export type ClashPolicy = "keep" | "replace" | "skip";
 
@@ -43,6 +48,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   missing: raw.missing === true,
   role: raw.role ?? "",
   expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : null,
+  kind: toFileKind(raw.kind),
 });
 
 export const parseHolder = (raw: Wire | null | undefined): TempHolder | null =>
@@ -79,6 +85,12 @@ export const videoStillOf = (url: string): string | null | undefined => {
   return capabilities?.videoStills ? url : null;
 };
 
+/** Whether its server turns what no webview plays or draws into something it does, once known. */
+export const mediaConverted = (url: string): boolean | undefined => {
+  const profile = servedProfileOf(url);
+  return profile ? serverSettings.capabilitiesFor(profile)?.mediaStreams : false;
+};
+
 export const audioCoverOf = (url: string): string | null | undefined => {
   const capabilities = servedCapabilitiesOf(url);
   if (capabilities === undefined) return undefined;
@@ -102,8 +114,12 @@ export const sharedFolderUrl = (url: string, profile: Profile = backend.profileO
   return route.startsWith(sharedPrefix(profile)) ? route.slice(0, route.lastIndexOf("/") + 1) : null;
 };
 
-export const archiveFileUrl = (path: string, inner: string, profile: Profile = backend.active) =>
-  `${baseUrlOf(profile)}/shared-archive-file?path=${encodeURIComponent(path)}&inner=${encodeURIComponent(inner)}`;
+const sharedArchive = (path: string, profile: Profile): ArchivePlace => ({ profile, root: SHARED_ARCHIVE, path });
+
+export const archiveFileUrl = (path: string, inner: string, profile: Profile = backend.active) => {
+  const query = new URLSearchParams({ path, inner, key: archiveKey(sharedArchive(path, profile)) });
+  return `${baseUrlOf(profile)}${SHARED_ARCHIVE}-file?${query}`;
+};
 
 const machine = createHttp(
   () => backend.active,
@@ -151,12 +167,15 @@ export const fileApiAt = (client: HttpClient, root: string) => ({
 
 export type FileApi = ReturnType<typeof fileApiAt>;
 
+const openedArchive = <T>(client: HttpClient, path: string, run: (key: string) => Promise<HttpResult<T>>) =>
+  onArchive(sharedArchive(path, backend.active), client, `${SHARED_ARCHIVE}-unlock`, run);
+
 export const createSharedApi = (client: HttpClient) => ({
   ...fileApiAt(client, "/shared"),
 
-  async archiveList(path: string, inner = ""): Promise<SharedEntry[] | null> {
-    const data = await client.get<Wire[]>("/shared-archive", { path, inner });
-    return Array.isArray(data) ? data.map(parseEntry) : null;
+  async archiveList(path: string, inner = ""): Promise<SharedEntry[] | null | typeof LEFT_LOCKED> {
+    const data = await openedArchive(client, path, (key) => client.call<Wire[]>("GET", SHARED_ARCHIVE, { path, inner, key }));
+    return Array.isArray(data) ? data.map(parseEntry) : data === LEFT_LOCKED ? data : null;
   },
 
   async link(source: string, dest = ""): Promise<string | null> {
@@ -173,30 +192,30 @@ export const createSharedApi = (client: HttpClient) => ({
     return (await client.post("/shared/expiry", { path, expires_at: expiresAt })) !== null;
   },
 
-  async compressFormats(): Promise<string[] | null> {
+  async compressFormats(): Promise<{ all: string[]; locked: string[] } | null> {
     const data = await client.get<Wire>("/shared-capabilities");
-    return data?.compress_formats ?? null;
+    return data ? { all: data.compress_formats ?? [], locked: data.password_formats ?? [] } : null;
   },
 
-  async compress(paths: string[], format = "zip", name: string | null = null): Promise<boolean> {
-    return (
-      (await client.post("/shared/compress", { paths, format, ...(name ? { name } : {}) })) !== null
-    );
+  async compress(paths: string[], format: string, name: string, password: string): Promise<boolean> {
+    return (await client.post("/shared/compress", { paths, format, name, ...(password ? { password } : {}) })) !== null;
   },
 
   async extract(
     path: string,
     options: { dest?: string; intoFolder?: boolean; members?: string[] | null; base?: string } = {},
   ): Promise<boolean> {
-    return (
-      (await client.post("/shared/extract", {
+    const done = await openedArchive(client, path, (key) =>
+      client.call("POST", "/shared/extract", undefined, {
         path,
+        key,
         ...(options.dest === undefined ? {} : { dest: options.dest }),
         into_folder: options.intoFolder ?? true,
         ...(options.members ? { members: options.members } : {}),
         ...(options.base ? { base: options.base } : {}),
-      })) !== null
+      }),
     );
+    return done !== null && done !== LEFT_LOCKED;
   },
 });
 

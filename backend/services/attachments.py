@@ -5,20 +5,23 @@ can see them."""
 import base64
 import io
 import mimetypes
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from math import ceil
 from pathlib import Path
-from typing import Annotated, Iterable
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
 from core.responses import LIVE_HEADERS, Rendering, rendition_response
+from services import archives
 from services import shared as shared_service
 from services.files import StoredFile
-from services.media_formats import is_audio, is_image, is_video, needs_rendering, open_picture
-from services.media_stream import PLAYLIST_TYPE, streams
+from services.media_formats import AUDIO, IMAGE, VIDEO, is_audio, is_drawn, is_image, kind_of, needs_rendering, open_picture
+from services.media_stream import PLAYLIST_TYPE, Damaged, NotPlayable, streams
 
 _MAX_DIMENSION = 1568
 _VIEW_DIMENSION = 8192
@@ -84,9 +87,11 @@ def shrunk(
     cover: bool = False,
     stills_only: bool = False,
     reduce_only: bool = False,
+    name: str = "",
 ) -> tuple[str, bytes] | None:
+    known = name if isinstance(source, bytes) else source.name
     try:
-        with io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as handle, open_picture(handle) as img:
+        with io.BytesIO(source) if isinstance(source, bytes) else source.open("rb") as handle, open_picture(handle, known) as img:
             if stills_only and getattr(img, "is_animated", False):
                 return None
             if reduce_only and _side(img, cover) <= limit:
@@ -105,8 +110,10 @@ def video_still(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
         with source.open("rb") as handle, av.open(handle) as container:
             stream = container.streams.video[0]
             target = (stream.start_time or 0) + int((stream.duration or 0) * _STILL_AT)
-            if target:
+            try:
                 container.seek(target, stream=stream)
+            except av.FFmpegError:
+                target = 0
             still = None
             for frame in container.decode(stream):
                 still = frame
@@ -132,16 +139,17 @@ def audio_cover(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
 def rendering(source: StoredFile, asked: Asked) -> Rendering | None:
     """What an app gets when it asks for more than the file itself; None serves the file."""
     limit = thumbnail_size(asked.size or asked.fit)
-    foreign = needs_rendering(source.name)
-    if not limit:
-        return ("view", lambda: shrunk(source, _VIEW_DIMENSION), False) if asked.view and foreign else None
-    cover = asked.size is not None
-    if is_image(source.name):
+    kind = kind_of(source) if limit or asked.view else None
+    if kind == IMAGE:
+        drawn = is_drawn(source)
+        if not limit:
+            return None if drawn else ("view", lambda: shrunk(source, _VIEW_DIMENSION), False)
+        cover = asked.size is not None
         variant = f"side{limit}" if cover else f"long{limit}"
-        return variant, lambda: shrunk(source, limit, cover=cover, stills_only=not foreign, reduce_only=not foreign), not foreign
-    if cover and is_video(source.name):
+        return variant, lambda: shrunk(source, limit, cover=cover, stills_only=drawn, reduce_only=drawn), drawn
+    if asked.size and kind == VIDEO:
         return f"still{limit}", lambda: video_still(source, limit), False
-    if cover and is_audio(source.name):
+    if asked.size and kind == AUDIO:
         return f"cover{limit}", lambda: audio_cover(source, limit), False
     return None
 
@@ -150,18 +158,32 @@ def asked_response(request: Request, source: StoredFile, asked: Asked) -> Respon
     """The answer to what an app asked of a file; None serves the file itself."""
     if not asked.stream:
         return rendition_response(request, source, rendering(source, asked))
-    playlist = streams.playlist(source)
-    if playlist is None:
-        raise HTTPException(status_code=415, detail="nothing to play in this file")
+    try:
+        playlist = streams.playlist(source)
+    except NotPlayable as exc:
+        raise HTTPException(status_code=415, detail="nothing to play in this file") from exc
+    except Damaged as exc:
+        raise HTTPException(status_code=422, detail="this file is damaged") from exc
     return Response(playlist, media_type=PLAYLIST_TYPE, headers=LIVE_HEADERS)
 
 
-def member_response(member: tuple[Iterable[bytes], str, int] | None, view: bool, disposition: str) -> Response:
+@contextmanager
+def archive_errors() -> Iterator[None]:
+    """Turns what an archive refuses into its answer, telling apart the one that asks for a password."""
+    try:
+        yield
+    except archives.Locked as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def member_response(member: tuple[Iterable[bytes], str, int | None] | None, view: bool, disposition: str) -> Response:
     """A file inside an archive, a picture as the app draws it when it asks to view one."""
     if member is None:
         raise HTTPException(status_code=404, detail="member not found")
     chunks, name, size = member
-    drawn = shrunk(b"".join(chunks), _VIEW_DIMENSION) if view and needs_rendering(name) else None
+    drawn = shrunk(b"".join(chunks), _VIEW_DIMENSION, name=name) if view and needs_rendering(name) else None
     if drawn is not None:
         return Response(drawn[1], media_type=drawn[0])
     headers = {"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name)}"}

@@ -5,9 +5,10 @@
   import type { GalleryFile } from "$lib/data/chatModels";
   import { extensionOf } from "$lib/data/paths";
   import { isOffice, previewKindOf } from "$lib/data/previewKind";
+  import { revised } from "$lib/data/url";
   import type { CconnectBlock, GalleryItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { layout } from "$lib/platform/layout.svelte";
-  import { awaitSharedFile } from "$lib/services/sharedArrival.svelte";
+  import { awaitSharedFile, followSharedFile } from "$lib/services/sharedArrival.svelte";
   import InstallCards from "$lib/screens/install/InstallCards.svelte";
   import BookView from "$lib/screens/shared/BookView.svelte";
   import { DocumentTools } from "$lib/screens/shared/documentTools.svelte";
@@ -57,15 +58,26 @@
   let page = $state(0);
   let failed = $state<"missing" | "broken" | null>(null);
   let near = $state(false);
+  let version = $state(0);
 
   const tools = new DocumentTools();
   const awaited = $derived(data.type === "pdf" || data.type === "document" ? data.url : null);
+  const followed = $derived(awaited ?? (data.type === "html" ? data.url : null));
+  const source = $derived(revised(followed ?? "", version));
   const documentKind = $derived(data.type === "document" ? previewKindOf(fileName(data.url)) : null);
   const drawable = $derived(!failed && (data.type !== "document" || documentKind === "book" || isOffice(documentKind)));
 
   $effect(() => {
     if (awaited === null || failed !== "missing") return;
     return awaitSharedFile(awaited, () => (failed = null));
+  });
+
+  $effect(() => {
+    if (followed === null) return;
+    return followSharedFile(followed, () => {
+      version++;
+      failed = null;
+    });
   });
 
   const goto = (index: number) => {
@@ -97,7 +109,9 @@
         {@render view()}
       </div>
       <ExpandButton label={title ?? fileName(url)} onclick={() => onOpen(url, fileName(url))} />
-      <ExtensionTag name={extensionOf(fileName(url)) ? fileName(url) : (title ?? "")} class={TAG_CORNER_CLASS} />
+      {#if tools.sheets.length < 2}
+        <ExtensionTag name={extensionOf(fileName(url)) ? fileName(url) : (title ?? "")} class={TAG_CORNER_CLASS} />
+      {/if}
     </div>
   </div>
 {/snippet}
@@ -178,7 +192,7 @@
   </a>
 {:else if data.type === "pdf"}
   {#snippet view()}
-    <PdfView url={data.url} zoomable={!layout.mobile} onerror={(missing) => (failed = missing ? "missing" : "broken")} />
+    <PdfView url={source} {tools} zoomable={!layout.mobile} onerror={(missing) => (failed = missing ? "missing" : "broken")} />
   {/snippet}
   {@render framed(data.url, data.title, view)}
 {:else if data.type === "document"}
@@ -188,7 +202,7 @@
         <CenteredProgress class="flex-1" />
       {:else if documentKind && isOffice(documentKind)}
         <OfficeView
-          url={data.url}
+          url={source}
           filename={fileName(data.url)}
           kind={documentKind}
           {tools}
@@ -197,7 +211,7 @@
         />
       {:else}
         <BookView
-          url={data.url}
+          url={source}
           base={data.url}
           filename={fileName(data.url)}
           {tools}
@@ -212,7 +226,7 @@
 {:else}
   {#snippet view()}
     <PageFrame
-      url={data.url}
+      url={source}
       name={fileName(data.url)}
       title={data.title ?? fileName(data.url)}
       class="size-full"

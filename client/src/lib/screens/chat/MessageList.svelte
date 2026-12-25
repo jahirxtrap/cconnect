@@ -15,7 +15,7 @@
   import { dayIndex } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import { copyText } from "$lib/platform/clipboard";
-  import { findText, rangeOver, selectRange, tightRange } from "$lib/platform/selection";
+  import { findText, rangeOver, selectedText, selectRange, tightRange } from "$lib/platform/selection";
   import { speech, speechKey } from "$lib/platform/speech.svelte";
   import { plainTextSharing, sharePlainText } from "$lib/services/sharedFiles";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
@@ -206,7 +206,7 @@
 
   const onselectionchange = () => {
     const selection = window.getSelection();
-    const text = selection?.toString() ?? "";
+    const text = selectedText();
     const range = selection && !selection.isCollapsed && selection.rangeCount && text.trim() ? tightRange(selection.getRangeAt(0)) : null;
     if (!range || !scroller?.holds(range.commonAncestorContainer)) {
       picked = null;

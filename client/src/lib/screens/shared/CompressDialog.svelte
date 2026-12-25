@@ -9,19 +9,30 @@
 
   interface Props {
     defaultName: string;
-    onConfirm: (name: string, format: string) => void;
+    onConfirm: (name: string, format: string, password: string) => void;
     onDismiss: () => void;
   }
 
   const { defaultName, onConfirm, onDismiss }: Props = $props();
 
+  const ZIP = "zip";
+  const PLAIN_SIGNS = /^[ -~]*$/;
+
   let name = $state(untrack(() => defaultName));
-  let format = $state("zip");
-  let formats = $state(["zip"]);
+  let format = $state(ZIP);
+  let formats = $state([ZIP]);
+  let lockable = $state<string[]>([]);
+  let typed = $state("");
+
+  const locks = $derived(lockable.includes(format));
+  const password = $derived(locks ? typed : "");
+  const refused = $derived(format === ZIP && !PLAIN_SIGNS.test(password));
 
   $effect(() => {
     void sharedApi.compressFormats().then((result) => {
-      if (result?.length) formats = result;
+      if (!result) return;
+      if (result.all.length) formats = result.all;
+      lockable = result.locked;
     });
   });
 </script>
@@ -29,7 +40,7 @@
 <CompactDialog title={t("COMPRESS")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => onConfirm(name.trim(), format)} enabled={!!name.trim()}>
+    <Button onclick={() => onConfirm(name.trim(), format, password)} enabled={!!name.trim() && !refused}>
       {t("COMPRESS")}
     </Button>
   {/snippet}
@@ -41,5 +52,16 @@
       options={formats.map((value) => ({ value, label: value.toUpperCase() }))}
       onSelect={(value) => (format = value)}
     />
+    {#if locks}
+      <InputField
+        value={typed}
+        oninput={(value) => (typed = value)}
+        label={t("PASSWORD")}
+        error={refused ? t("ZIP_PASSWORD_SIGNS") : null}
+        singleLine
+        secret
+        optional
+      />
+    {/if}
   </div>
 </CompactDialog>

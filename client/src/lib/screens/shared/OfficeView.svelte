@@ -1,22 +1,24 @@
 <script lang="ts">
-  import ExternalLink from "@lucide/svelte/icons/external-link";
   import Lock from "@lucide/svelte/icons/lock";
   import { untrack } from "svelte";
   import type { OfficeKind } from "$lib/data/previewKind";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { arrivesLater, fetchBlob } from "$lib/services/mediaSource";
-  import { openSharedExternally } from "$lib/services/sharedFiles";
-  import Button from "$lib/ui/Button.svelte";
+  import { animateScrollLeft } from "$lib/ui/animateScroll";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
-  import { fileIcon } from "$lib/ui/fileIcons";
-  import InputField from "$lib/ui/InputField.svelte";
+  import ExtensionTag from "$lib/ui/ExtensionTag.svelte";
   import { OWN_LINKS } from "$lib/ui/linkOwner";
   import { pinchWheel } from "$lib/ui/pinchWheel";
+  import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
+  import SelectChip from "$lib/ui/SelectChip.svelte";
   import DocumentFind from "./DocumentFind.svelte";
   import type { DocumentTools } from "./documentTools.svelte";
   import { officeFailure, openOffice, type OfficeDocument, type OfficeFailure } from "./officeEngine";
+  import OpenExternally from "./OpenExternally.svelte";
+  import UnlockView from "./UnlockView.svelte";
+  import UnshownFile from "./UnshownFile.svelte";
 
   interface Props {
     url: string;
@@ -41,9 +43,11 @@
   let loading = $state(true);
   let failure = $state<OfficeFailure | null>(null);
   let password = $state("");
-  let typed = $state("");
+  let sheet = $state(0);
+  let row = $state<HTMLDivElement | null>(null);
   let shown: Shown | null = null;
 
+  const tabbed = $derived(tools.sheets.length > 1);
   const asking = $derived(failure === "locked" || failure === "rejected");
 
   const discard = ({ document: opened, layer, detach }: Shown) => {
@@ -56,6 +60,7 @@
     const previous = shown;
     layer.classList.remove("invisible");
     shown = { document: opened, layer, detach: tools.attach(opened) };
+    tools.sheets = opened.sheets ?? [];
     tools.scale = opened.scale();
     if (previous) discard(previous);
     else tools.home = tools.scale;
@@ -63,7 +68,7 @@
 
   const load = async (box: HTMLElement, source: string, secret: string, stopped: () => boolean) => {
     const layer = document.createElement("div");
-    layer.className = "invisible absolute inset-0";
+    layer.className = `invisible absolute inset-0 ${kind === "sheet" ? "sheet-viewer" : "page-viewer"}`;
     box.append(layer);
     let opened: OfficeDocument | null = null;
     const drop = () => {
@@ -75,10 +80,15 @@
       if (stopped()) return drop();
       opened = await openOffice(kind, layer, bytes, {
         password: secret || undefined,
-        inline,
         zoomable,
         onscale: (scale) => {
           if (shown?.document === opened) tools.scale = scale;
+        },
+        onplace: (place) => {
+          if (!stopped()) tools.place = place;
+        },
+        onsheet: (index) => {
+          if (!stopped()) sheet = index;
         },
       });
       if (stopped()) return drop();
@@ -108,52 +118,47 @@
     };
   });
 
+  $effect(() => {
+    const chip = row?.children[tools.sheets.findIndex(({ index }) => index === sheet)];
+    if (row && chip instanceof HTMLElement) void animateScrollLeft(row, chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2);
+  });
+
   $effect(() => () => {
     if (shown) discard(shown);
     shown = null;
+    tools.place = null;
+    tools.sheets = [];
   });
-
-  const unlock = () => {
-    if (typed) password = typed;
-  };
 </script>
 
-<div class="relative min-h-0 flex-1 overflow-hidden">
+<div class="relative min-h-0 flex-1 overflow-hidden {tabbed ? 'rounded-b-panel' : ''}">
   <div {...OWN_LINKS} bind:this={host} use:pinchWheel={zoomable} class="selectable absolute inset-0"></div>
   {#if tools.finding}
     <DocumentFind {tools} />
   {/if}
-  {#if loading}
+  {#if asking}
+    <UnlockView wrong={failure === "rejected"} checking={loading} onUnlock={(typed) => (password = typed)} />
+  {:else if loading}
     <CenteredProgress class="absolute inset-0" />
-  {:else if asking}
-    <div class="absolute inset-0 flex flex-col items-center justify-center">
-      <EmptyState icon={Lock} text={t("DOCUMENT_LOCKED")}>
-        {#snippet action()}
-          <InputField
-            value={typed}
-            oninput={(value) => (typed = value)}
-            placeholder={t("PASSWORD")}
-            error={failure === "rejected" ? t("PASSWORD_WRONG") : null}
-            onkeydown={(event) => {
-              if (event.key === "Enter") unlock();
-            }}
-            singleLine
-            secret
-            autofocus
-            class="w-64"
-          />
-          <Button enabled={typed !== ""} onclick={unlock}>{t("UNLOCK")}</Button>
-        {/snippet}
-      </EmptyState>
-    </div>
-  {:else if failure}
-    <EmptyState icon={fileIcon(filename)} text={t("DOCUMENT_UNSUPPORTED")} class="absolute inset-0">
+  {:else if failure === "sealed"}
+    <EmptyState icon={Lock} text={t("DOCUMENT_LOCKED")} class="absolute inset-0">
       {#snippet action()}
-        <Button variant="outlined" onclick={() => openSharedExternally(url, filename)}>
-          <ExternalLink size={15} />
-          {t("OPEN_EXTERNALLY")}
-        </Button>
+        <OpenExternally {url} {filename} />
       {/snippet}
     </EmptyState>
+  {:else if failure === "damaged" || failure === "unsupported"}
+    <UnshownFile {url} {filename} {failure} class="absolute inset-0" />
   {/if}
 </div>
+{#if tabbed}
+  <div class="flex shrink-0 items-center gap-2 p-2">
+    <div bind:this={row} use:hscrollbar={{ wheel: true }} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
+      {#each tools.sheets as { name, index } (index)}
+        <SelectChip label={name} selected={index === sheet} onclick={() => void shown?.document.openSheet?.(index)} />
+      {/each}
+    </div>
+    {#if inline}
+      <ExtensionTag name={filename} />
+    {/if}
+  </div>
+{/if}

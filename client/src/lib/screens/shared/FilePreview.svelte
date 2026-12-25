@@ -3,13 +3,16 @@
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Search from "@lucide/svelte/icons/search";
+  import TableOfContents from "@lucide/svelte/icons/table-of-contents";
   import Type from "@lucide/svelte/icons/type";
   import type { Snippet } from "svelte";
   import type { PreviewLinks, PreviewRequest } from "$lib/app/navigation.svelte";
   import type { DatabaseFileSource } from "$lib/data/databaseModels";
   import type { DrawingSource } from "$lib/markdown/drawing";
-  import { extensionOf, fileNameOf, parentPath } from "$lib/data/paths";
+  import { formatPercent } from "$lib/data/format";
+  import { fileNameOf, parentPath } from "$lib/data/paths";
   import { isOffice, previewKindOf, readsAsText, type PreviewKind } from "$lib/data/previewKind";
+  import { languageOf } from "$lib/markdown/highlighter";
   import { wikiLinks } from "$lib/markdown/render";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { settings } from "$lib/data/settings.svelte";
@@ -19,7 +22,8 @@
   import { fileInfoAvailable } from "$lib/services/fileInfo";
   import { createHttp } from "$lib/services/http";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
-  import { fetchFile, imageSrc, reloadFrame, servedSrc } from "$lib/services/mediaSource";
+  import { readText } from "$lib/services/fileText";
+  import { imageSrc, reloadFrame, servedSrc, startsAs, type FileFailure } from "$lib/services/mediaSource";
   import { createRemoteFilesApi } from "$lib/services/remoteFilesApi";
   import { remoteFileOf } from "$lib/services/remoteFileUrl";
   import { createSharedApi, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
@@ -40,8 +44,6 @@
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import { drawingActions } from "$lib/ui/drawingActions";
   import DrawingView from "$lib/ui/DrawingView.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import { fileIcon } from "$lib/ui/fileIcons";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import { coverTitleBar } from "$lib/app/titleBarCover.svelte";
@@ -71,6 +73,7 @@
   import NativePdfScreen from "./NativePdfScreen.svelte";
   import OfficeView from "./OfficeView.svelte";
   import PdfView from "./PdfView.svelte";
+  import UnshownFile from "./UnshownFile.svelte";
 
   interface Props {
     url: string;
@@ -101,7 +104,8 @@
   interface Shown {
     base: string;
     name: string;
-    body: string;
+    body: string | null;
+    large: boolean;
     added: number[];
     removed: Record<number, string[]>;
     current: number[];
@@ -134,10 +138,10 @@
     facts = [],
   }: Props = $props();
 
-  const NUL = String.fromCharCode(0);
   const SERVED_KINDS: PreviewKind[] = ["html", "database"];
   const PLAYED_KINDS: PreviewKind[] = ["audio", "video"];
   const PDF_RESIZE_SETTLE_MS = 300;
+  const PDF_MARK = "%PDF-";
 
   const centered = paneRole() === "center";
   const nativePdf = $derived((!embedded || centered) && !isMobile && !layout.mobile);
@@ -168,10 +172,12 @@
     };
   };
 
-  let arrived = $state<{ base: string; name: string; body: string } | null>(null);
+  let told = $state.raw<{ base: string; kind: PreviewKind } | null>(null);
+  let arrived = $state.raw<Pick<Shown, "base" | "name" | "body" | "large"> | null>(null);
   let shown = $state<Shown | null>(null);
-  let failed = $state(false);
+  let failure = $state<FileFailure | null>(null);
   let loadedFor = $state<string | null>(null);
+  let refusedFor = $state<string | null>(null);
   let version = $state(0);
   let formatted = $state(settings.markdownPreviewFormatted);
   let menu = $state(false);
@@ -182,6 +188,8 @@
   let stageHeight = $state(0);
   let drawn = $state<SVGSVGElement | null>(null);
 
+  const fail = (reason: FileFailure = "damaged") => (failure = reason);
+
   const BODY_CLASS = "flex min-h-0 flex-1 flex-col";
   const FRAME_CLASS = `${BODY_CLASS} overflow-hidden rounded-panel`;
   const PANE_SIDES_CLASS = `${FRAME_CLASS} mx-(--page-inset)`;
@@ -189,7 +197,7 @@
   const TEXT_SCROLL_CLASS = `${TEXT_VIEWPORT_CLASS} selectable min-h-0 flex-1`;
 
   const kind = $derived.by(() => {
-    const own = forcedKind ?? previewKindOf(filename);
+    const own = forcedKind ?? (told?.base === base ? told.kind : previewKindOf(filename));
     return file && SERVED_KINDS.includes(own) ? "text" : own;
   });
 
@@ -215,6 +223,12 @@
       : null,
   );
 
+  const whereabouts = $derived.by(() => {
+    const place = strip ? { at: strip.index + 1, total: strip.items.length } : tools.place;
+    if (place && place.total > 1) return `${place.at} / ${place.total}`;
+    return tools.progress === null ? null : formatPercent(tools.progress);
+  });
+
   const pickPage = (index: number, carry = false) => {
     if (!strip || index === strip.index || index < 0 || index >= strip.items.length) return;
     continuing = carry;
@@ -238,9 +252,8 @@
     strip && position === strip.index && playsAt(position + step) ? () => pickPage(position + step, true) : null;
   const paneClass = $derived(strip ? PANE_SIDES_CLASS : PANE_FRAME_CLASS);
   const bodyClass = $derived(readsAsText(kind) || kind === "database" ? BODY_CLASS : embedded ? paneClass : FRAME_CLASS);
-  const binary = $derived(shown !== null && shown.body.includes(NUL));
   const prose = $derived(shown !== null && previewKindOf(shown.name) === "markdown" && formatted);
-  const lined = $derived(readsAsText(kind) && !failed && shown !== null && !binary && !prose);
+  const lined = $derived(readsAsText(kind) && !failure && typeof shown?.body === "string" && !prose);
   const owner = $derived(backend.profileOf(url));
   const shared = createSharedApi(createHttp(() => owner));
   const chatReads = $derived(owner?.id === panes.focusedChat.environment?.id);
@@ -326,19 +339,30 @@
       shown = null;
       return;
     }
-    failed = false;
-    let active = true;
-    void fetchFile(target)
-      .then(async (response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        const body = await response.text();
-        if (active) arrived = { base: requested, name, body };
+    failure = null;
+    const leaving = new AbortController();
+    void readText(target, name, leaving.signal)
+      .then((contents) => {
+        if (leaving.signal.aborted) return;
+        if (contents.kind === null || contents.kind === "text") {
+          arrived = { base: requested, name, body: contents.kind && contents.text, large: contents.large === true };
+        } else told = { base: requested, kind: contents.kind };
       })
       .catch(() => {
-        if (active) failed = true;
+        if (!leaving.signal.aborted) fail();
       });
+    return () => leaving.abort();
+  });
+
+  $effect(() => {
+    const target = source;
+    if (kind !== "pdf" || !nativePdf) return;
+    let current = true;
+    void startsAs(target, PDF_MARK).then((readable) => {
+      if (current && !readable) fail();
+    });
     return () => {
-      active = false;
+      current = false;
     };
   });
 
@@ -349,7 +373,7 @@
 
   $effect(() => {
     void url;
-    failed = false;
+    failure = null;
     version = 0;
   });
 
@@ -373,7 +397,7 @@
         else if (signature !== next) {
           signature = next;
           version++;
-          failed = false;
+          failure = null;
         }
       });
     });
@@ -385,6 +409,9 @@
 </script>
 
 {#snippet toolbar()}
+  {#if whereabouts}
+    <span class="px-1.5 text-label-sm whitespace-nowrap text-on-surface-variant tabular-nums">{whereabouts}</span>
+  {/if}
   {@render actions?.(lined)}
   {#if centered}
     <CenterViewToggle />
@@ -404,6 +431,11 @@
       }}
     >
       <Type />
+    </TooltipIconButton>
+  {/if}
+  {#if tools.contents}
+    <TooltipIconButton label={t("BOOK_CONTENTS")} onclick={tools.contents}>
+      <TableOfContents />
     </TooltipIconButton>
   {/if}
   {#if tools.ready}
@@ -433,6 +465,8 @@
     <ZoomPane class="min-h-0 flex-1">
       <DrawingView svg={drawing.svg()} bind:drawn class="size-full select-none *:size-full" />
     </ZoomPane>
+  {:else if failure}
+    <UnshownFile url={base} {filename} {failure} class="flex-1" />
   {:else if kind === "image"}
     <ZoomPane class="min-h-0 flex-1">
       <img
@@ -440,82 +474,60 @@
           url: source,
           fallback,
           onload: () => (loadedFor = source),
-          onerror: () => (failed = true),
+          onerror: fail,
         }}
         alt={filename}
         draggable="false"
         oncontextmenu={imageMenu}
-        class="h-full w-full object-contain {failed ? 'invisible' : ''}"
+        class="h-full w-full object-contain"
       />
-      {#if failed}
-        <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="absolute inset-0" />
-      {:else if !loaded}
+      {#if !loaded}
         <CenteredProgress class="absolute inset-0" />
       {/if}
     </ZoomPane>
   {:else if kind === "video"}
-    {#if failed}
-      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
-    {:else}
-      <div bind:clientHeight={stageHeight} class="flex min-h-0 flex-1 flex-col">
-        <MediaPlayer
-          url={source}
-          kind="video"
-          title={filename}
-          poster={videoPoster}
-          zoomable
-          onerror={() => (failed = true)}
-          class="min-h-0 flex-1"
-        />
-      </div>
-    {/if}
+    <div bind:clientHeight={stageHeight} class="flex min-h-0 flex-1 flex-col">
+      <MediaPlayer
+        url={source}
+        kind="video"
+        title={filename}
+        poster={videoPoster}
+        zoomable
+        onerror={fail}
+        class="min-h-0 flex-1"
+      />
+    </div>
   {:else if kind === "audio"}
-    {#if failed}
-      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
-    {:else}
-      <AudioStage url={source} {base} {filename} onerror={() => (failed = true)} />
-    {/if}
+    <AudioStage url={source} {base} {filename} onerror={fail} />
   {:else if kind === "pdf"}
-    {#if failed}
-      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
-    {:else if nativePdf}
+    {#if nativePdf}
       <iframe
-        use:servedSrc={{ url: source, onerror: () => (failed = true) }}
+        use:servedSrc={{ url: source, onerror: fail }}
         use:refitOnResize
         title={filename}
         class="min-h-0 w-full flex-1 border-0"
       ></iframe>
-    {:else if androidPdf}
-      <NativePdfScreen url={source} onerror={() => (failed = true)} />
+    {:else if androidPdf && refusedFor !== source}
+      <NativePdfScreen url={source} {tools} onerror={(missing) => (missing ? fail() : (refusedFor = source))} />
     {:else}
-      <PdfView url={source} onerror={() => (failed = true)} />
+      <PdfView url={source} {tools} onerror={() => fail()} />
     {/if}
   {:else if isOffice(kind)}
-    {#if failed}
-      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
-    {:else}
-      <OfficeView url={source} {filename} {kind} {tools} onerror={() => (failed = true)} />
-    {/if}
+    <OfficeView url={source} {filename} {kind} {tools} onerror={fail} />
   {:else if kind === "book"}
-    {#if failed}
-      <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
-    {:else}
-      <BookView url={source} {base} {filename} {tools} remembered={!file} onerror={() => (failed = true)} />
-    {/if}
+    <BookView url={source} {base} {filename} {tools} remembered={!file} onerror={() => fail()} />
   {:else if kind === "database"}
     {#if databaseSource}
       <DatabaseFile source={databaseSource} {filename} {embedded} revision={stamp} {onExpand} />
     {:else}
-      <EmptyState icon={fileIcon(filename)} text={t("FILE_BINARY")} class="flex-1" />
+      <UnshownFile url={base} {filename} failure="unsupported" class="flex-1" />
     {/if}
   {:else if kind === "html"}
     <PageFrame url={source} name={filename} title={filename} zoomable class="min-h-0 w-full flex-1" />
-  {:else if failed}
-    <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="flex-1" />
   {:else if shown === null}
     <CenteredProgress class="flex-1" />
-  {:else if binary}
-    <EmptyState icon={fileIcon(filename)} text={t("FILE_BINARY")} class="flex-1" />
+  {:else if shown.body === null}
+    <UnshownFile url={base} {filename} failure={shown.large ? "large" : "unsupported"} class="flex-1" />
   {:else if prose}
     {#key shown.base}
       <div use:viewportScrollbar class="{TEXT_SCROLL_CLASS} overflow-y-auto px-2.5 py-3">
@@ -531,7 +543,7 @@
     {#key shown.base}
       <CodeView
         text={shown.body}
-        lang={extensionOf(shown.name)}
+        lang={languageOf(shown.name)}
         added={shown.added}
         removed={shown.removed}
         current={shown.current}

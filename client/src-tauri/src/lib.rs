@@ -10,6 +10,9 @@ mod clipboard;
 mod companion;
 #[cfg(desktop)]
 mod download;
+mod engines;
+#[cfg(desktop)]
+mod file_drag;
 mod local_server;
 mod media;
 #[cfg(target_os = "macos")]
@@ -247,7 +250,6 @@ pub fn run() {
                 .with_denylist(&[screen::CROP_WINDOW, companion::NOTICE_WINDOW])
                 .build(),
         );
-        builder = builder.plugin(tauri_plugin_drag::init());
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
         builder = builder.manage(update::Updates::default());
         builder = builder.manage(browser::BrowserKeys::default());
@@ -339,6 +341,9 @@ pub fn run() {
             preview::preview_close,
             media::media_open,
             media::media_close,
+            engines::engines_open,
+            #[cfg(desktop)]
+            file_drag::drag_file,
             #[cfg(target_os = "android")]
             companion::companion_keep,
             #[cfg(desktop)]

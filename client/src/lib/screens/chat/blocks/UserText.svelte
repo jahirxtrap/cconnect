@@ -3,9 +3,10 @@
   import { runLines, type UserRun } from "$lib/data/userContent";
   import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
   import { fileIcon } from "$lib/ui/fileIcons";
+  import InlineIcon from "$lib/ui/InlineIcon.svelte";
   import { chosen, OWN_LINKS } from "$lib/ui/linkOwner";
   import { menuPointOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
-  import { openWebLink } from "$lib/ui/webLink";
+  import { openWebLink, WEB_LINK } from "$lib/ui/webLink";
 
   interface Props {
     runs: UserRun[];
@@ -33,15 +34,15 @@
 
 <span {...OWN_LINKS} class="block"
   >{#each lines as line, row (row)}<span class="block"
-      >{#each line as run, index (index)}{#if run.kind === "file"}{@const file = run.file}{@const Icon = fileIcon(file.name)}<button
+      >{#each line as run, index (index)}{#if run.kind === "file"}{@const file = run.file}<button
             type="button"
             data-shared={file.url}
             onclick={() => onOpen?.(file.url, file.name)}
             oncontextmenu={(event) => menu(event, file.url, file.name)}
             class="inline-link"
-            ><Icon class="md-link-icon" />{run.text}</button
+            ><InlineIcon icon={fileIcon(file.name)} />{run.text}</button
           >{:else if run.kind === "link"}{@const url = run.url}<a href={url} onclick={(event) => follow(event, url)} class="inline-link"
-            >{run.text}<ExternalLink class="md-link-icon" /></a
+            >{run.text}{#if WEB_LINK.test(url)}<InlineIcon icon={ExternalLink} leads={false} />{/if}</a
           >{:else}{run.text}{/if}{:else}<br />{/each}</span
     >{/each}{#if asked}<ExternalLinkDialog url={asked} onDismiss={() => (asked = null)} />{/if}</span
 >

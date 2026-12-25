@@ -8,6 +8,18 @@ const SPACE = /\s/;
 const SPACES = /\s+/g;
 const SOLID = /\S/;
 
+/** The room an icon takes in a line of text, so the selection is painted over it. */
+export const ICON_SPACE = "\u2003\u2009";
+
+/** Keeps an icon on the same line as the word it goes with. */
+export const ICON_GLUE = "\u2060";
+
+const withoutIcons = (text: string): string => text.replaceAll(ICON_SPACE, "").replaceAll(ICON_GLUE, "");
+
+export const FORMULA_SOURCE_CLASS = "md-math-source";
+
+const AS_WRITTEN = "data-as-written";
+
 export const matches = (target: EventTarget | null, selector: string) =>
   target instanceof Element && target.closest(selector) !== null;
 
@@ -29,6 +41,31 @@ export const rangeOver = (node: Node) => {
 };
 
 export const selectContents = (node: Node) => selectRange(rangeOver(node));
+
+const showAsWritten = (written: boolean) => document.documentElement.toggleAttribute(AS_WRITTEN, written);
+
+/** Leaves the icons out of what a copy takes, and each formula as it was written. */
+export const copyAsWritten = () => {
+  showAsWritten(true);
+  setTimeout(() => showAsWritten(false));
+};
+
+const holdsFormula = (selection: Selection): boolean => {
+  if (!selection.rangeCount) return false;
+  const { commonAncestorContainer: node } = selection.getRangeAt(0);
+  const host = node instanceof Element ? node : node.parentElement;
+  return !!host?.closest(`:has(> .${FORMULA_SOURCE_CLASS})`) || !!host?.querySelector(`.${FORMULA_SOURCE_CLASS}`);
+};
+
+export const selectedText = (): string => {
+  const selection = document.getSelection();
+  if (!selection || selection.isCollapsed) return "";
+  if (!holdsFormula(selection)) return withoutIcons(selection.toString());
+  showAsWritten(true);
+  const text = withoutIcons(selection.toString());
+  showAsWritten(false);
+  return text;
+};
 
 export const userSelectOf = (element: Element): string => {
   const style = getComputedStyle(element);

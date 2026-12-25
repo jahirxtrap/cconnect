@@ -11,6 +11,7 @@
     label: string;
     subtitle?: string | null;
     font?: string | null;
+    depth?: number;
   }
 
   interface Props {
@@ -42,6 +43,7 @@
       label: option.label,
       subtitle: option.subtitle,
       labelFont: option.font,
+      depth: option.depth,
       selected: option.value === (onConfirm ? choice : selected),
       onclick: () => {
         choice = option.value;

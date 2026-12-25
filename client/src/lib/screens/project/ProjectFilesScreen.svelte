@@ -10,13 +10,15 @@
   import Lock from "@lucide/svelte/icons/lock";
   import Search from "@lucide/svelte/icons/search";
   import { untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { activeScope } from "$lib/app/activeScope.svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
   import { navigation } from "$lib/app/navigation.svelte";
   import { isEditing, paneFocus } from "$lib/data/paneFocus.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
-  import { compareText, isArchive, joined } from "$lib/data/format";
+  import { listedKind } from "$lib/data/previewKind";
+  import { compareText, joined } from "$lib/data/format";
   import { parentPath } from "$lib/data/paths";
   import { keepUnchanged } from "$lib/data/stableList";
   import { openFilePreview } from "$lib/app/filePreview";
@@ -30,6 +32,8 @@
   import { copyText } from "$lib/platform/clipboard";
   import { layout } from "$lib/platform/layout.svelte";
   import { backend } from "$lib/services/backend.svelte";
+  import { kindAt } from "$lib/services/fileText";
+  import { LEFT_LOCKED } from "$lib/services/lockedArchives";
   import { projectArchiveFileUrl, projectFilesApi, projectFileUrl, type ProjectEntry } from "$lib/services/projectFilesApi";
   import { sharedApi } from "$lib/services/sharedApi";
   import { gitApi, type GitCommit, type GitRepo } from "$lib/services/gitApi";
@@ -97,6 +101,7 @@
   const projects = $derived(list?.visibleProjects ?? []);
 
   let children = $state.raw<Record<string, ProjectEntry[]>>({});
+  const unnamedArchives = new SvelteSet<string>();
   let listedWith: string | null = null;
   let listingRun = 0;
   const listingRuns: Record<string, number> = {};
@@ -364,7 +369,7 @@
     const walk = (path: string, depth: number) => {
       for (const entry of children[path] ?? []) {
         listed.push({ entry, depth });
-        if (entry.isDir && expanded[entry.path]) walk(entry.path, depth + 1);
+        if (expanded[entry.path]) walk(entry.path, depth + 1);
       }
     };
     walk("", 0);
@@ -385,6 +390,7 @@
     repo: false,
     repoRoot: "",
     repoPath: "",
+    kind: null,
   });
 
   interface Branch {
@@ -462,12 +468,16 @@
   const archiveOf = (path: string) => path.split(ARCHIVE_MARK)[0];
   const innerOf = (path: string) => path.split(ARCHIVE_MARK).slice(1).join(ARCHIVE_MARK);
   const insideArchive = (path: string) => path.includes(ARCHIVE_MARK);
-  const opensArchive = (entry: ProjectEntry) => !entry.isDir && isArchive(entry.name);
+  const opensArchive = (entry: ProjectEntry) =>
+    !entry.isDir && (listedKind(entry) === "archive" || unnamedArchives.has(`${projectKey}|${entry.path}`));
+  const isFolder = (path: string) =>
+    !insideArchive(path) && !children[parentPath(path)]?.some((entry) => entry.path === path && opensArchive(entry));
 
   const archiveChildren = async (key: string, path: string): Promise<ProjectEntry[] | null> => {
     const inner = innerOf(path);
     const found = await projectFilesApi.archive(key, archiveOf(path), inner);
-    if (!found) return null;
+    if (found === LEFT_LOCKED && projectKey === key) expanded = { ...expanded, [path]: false };
+    if (!found || found === LEFT_LOCKED) return null;
     const base = inner ? `${path}/` : `${path}${ARCHIVE_MARK}`;
     return found.map((entry) => ({ ...entry, path: `${base}${entry.name}` }));
   };
@@ -498,7 +508,11 @@
     openProjectFile(projectKey, entry.path, entry.status);
   };
 
-  const activate = (entry: ProjectEntry) => {
+  const activate = async (entry: ProjectEntry) => {
+    const key = projectKey;
+    if (key && !entry.isDir && !insideArchive(entry.path) && (await kindAt(projectFileUrl(key, entry.path), entry.name)) === "archive") {
+      unnamedArchives.add(`${key}|${entry.path}`);
+    }
     if (entry.isDir || opensArchive(entry)) void toggle(entry);
     else open(entry);
   };
@@ -577,7 +591,7 @@
     const environment = backend.activeId;
     const secret = securityKeys.current;
     const burst = watch.burst;
-    const known = untrack(() => Object.keys(children)).filter((path) => !insideArchive(path) && !isArchive(path));
+    const known = untrack(() => Object.keys(children).filter(isFolder));
     if (!key) {
       loading = false;
       return;
@@ -856,7 +870,7 @@
 {/snippet}
 
 {#snippet pathRow(entry: ProjectEntry)}
-  {@const Icon = fileIcon(entry.path)}
+  {@const Icon = fileIcon(entry.path, entry.kind)}
   {@const current = entry.path === opened.path}
   {@const folder = parentPath(entry.path)}
   <Pressable
@@ -928,7 +942,7 @@
 {/snippet}
 
 {#snippet rowLabel(entry: ProjectEntry, depth: number, open: boolean)}
-  {@const Icon = projectIcon(entry.path, entry.isDir, entry.repo)}
+  {@const Icon = projectIcon(entry.path, entry.isDir, entry.repo, entry.kind)}
   <span style="margin-left: {depth * INDENT}px" class="flex size-4 shrink-0 items-center justify-center">
     {#if entry.isDir || opensArchive(entry)}
       <ChevronRight size={14} class="text-on-surface-variant {open ? 'rotate-90' : ''}" />

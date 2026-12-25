@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, BinaryIO, Optional
 
 from services.files import StoredFile
-from services.media_formats import is_audio, is_common_sound, is_video, open_picture
+from services.media_formats import AUDIO, VIDEO, is_common_sound, kind_of, open_picture
 
 _PDF_MAGIC = b"%PDF-"
 _TAGS = ("title", "artist", "album", "album_artist", "genre", "date", "track", "composer")
@@ -29,8 +29,8 @@ def describe(source: StoredFile) -> dict:
         if is_pdf:
             info["pdf"] = _pdf(handle)
         else:
-            info["image"] = _image(handle)
-            if info["image"] is None and (not info["mime"] or is_audio(source.name) or is_video(source.name)):
+            info["image"] = _image(handle, source.name)
+            if info["image"] is None and kind_of(source) in (AUDIO, VIDEO):
                 handle.seek(0)
                 info["media"] = _media(handle)
     return _present(info)
@@ -55,9 +55,9 @@ def _number(value: Any) -> Optional[float]:
         return None
 
 
-def _image(handle: BinaryIO) -> Optional[dict]:
+def _image(handle: BinaryIO, name: str) -> Optional[dict]:
     try:
-        with open_picture(handle) as img:
+        with open_picture(handle, name) as img:
             frames = getattr(img, "n_frames", 1)
             return _present({
                 "format": img.format,

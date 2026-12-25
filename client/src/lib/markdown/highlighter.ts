@@ -1,5 +1,6 @@
 import { bundledLanguages } from "shiki/langs";
 import type { GrammarState, HighlighterCore, ThemeRegistrationAny } from "shiki/core";
+import { extensionOf, fileNameOf } from "$lib/data/paths";
 import { packs } from "$lib/design/packs/registry.svelte";
 
 interface Highlighter {
@@ -16,20 +17,50 @@ const ALIASES: Record<string, string> = {
   bashrc: "bash",
   cmd: "bat",
   conf: "ini",
+  csproj: "xml",
   cxx: "cpp",
+  dockerignore: "properties",
+  editorconfig: "ini",
   ejs: "html",
   env: "dotenv",
+  geojson: "json",
   gitattributes: "properties",
   gitconfig: "ini",
   gitignore: "properties",
+  gradle: "groovy",
   h: "c",
   hh: "cpp",
   hpp: "cpp",
   htm: "html",
+  ipynb: "json",
+  kml: "xml",
   m: "objective-c",
   make: "makefile",
+  mk: "makefile",
+  npmrc: "ini",
+  plist: "xml",
   pyi: "python",
   tex: "latex",
+  webmanifest: "json",
+  xsd: "xml",
+};
+
+const LANGUAGE_BY_NAME: Record<string, string> = {
+  caddyfile: "nginx",
+  "cargo.lock": "toml",
+  "cmakelists.txt": "cmake",
+  containerfile: "docker",
+  dockerfile: "docker",
+  gemfile: "ruby",
+  gnumakefile: "makefile",
+  jenkinsfile: "groovy",
+  justfile: "just",
+  makefile: "makefile",
+  "nginx.conf": "nginx",
+  podfile: "ruby",
+  procfile: "yaml",
+  rakefile: "ruby",
+  vagrantfile: "ruby",
 };
 
 let pending: Promise<Highlighter> | null = null;
@@ -83,6 +114,10 @@ export const resolveLang = (lang: string | null | undefined): string | null => {
   const resolved = ALIASES[normalized] ?? normalized;
   return resolved in bundledLanguages ? resolved : null;
 };
+
+/** The language a file is written in, by its whole name when that says more than its extension. */
+export const languageOf = (filename: string): string | null =>
+  resolveLang(LANGUAGE_BY_NAME[fileNameOf(filename).toLowerCase()] ?? extensionOf(filename));
 
 const prepared = async (lang: string, theme: string): Promise<Highlighter> => {
   const ready = await highlighter();

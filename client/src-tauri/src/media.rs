@@ -1,5 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
+use std::future::Future;
 use std::io::SeekFrom;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -8,7 +9,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::stream;
 use http_body_util::combinators::UnsyncBoxBody;
-use http_body_util::{BodyExt, Empty, StreamBody};
+use http_body_util::{BodyExt, Empty, Full, StreamBody};
 use hyper::body::{Frame, Incoming};
 use hyper::header::{HeaderName, HeaderValue};
 use hyper::server::conn::http1;
@@ -24,7 +25,7 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 
-const LOOPBACK: &str = "127.0.0.1";
+pub(crate) const LOOPBACK: &str = "127.0.0.1";
 const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 const HEAD_WAIT: Duration = Duration::from_secs(10);
 const IDLE_LIMIT: usize = 256;
@@ -47,7 +48,7 @@ const PREFLIGHT: [(&str, &str); 3] = [
     ("access-control-max-age", "600"),
 ];
 
-type Body = UnsyncBoxBody<Bytes, std::io::Error>;
+pub(crate) type Body = UnsyncBoxBody<Bytes, std::io::Error>;
 type Headers = Vec<(HeaderName, HeaderValue)>;
 
 struct Meta {
@@ -318,17 +319,34 @@ fn respond(status: StatusCode, headers: Headers, body: Body) -> Response<Body> {
     response
 }
 
-async fn listen(listener: TcpListener, source: Arc<Source>, client: reqwest::Client) {
+pub(crate) fn refused(status: StatusCode) -> Response<Body> {
+    respond(status, Vec::new(), empty())
+}
+
+pub(crate) fn preflight() -> Response<Body> {
+    respond(StatusCode::NO_CONTENT, fixed(&PREFLIGHT), empty())
+}
+
+pub(crate) fn whole(kind: &'static str, bytes: Vec<u8>) -> Response<Body> {
+    let body = Full::new(Bytes::from(bytes)).map_err(|never| match never {}).boxed_unsync();
+    respond(StatusCode::OK, fixed(&[("content-type", kind)]), body)
+}
+
+pub(crate) async fn listen<F, R>(listener: TcpListener, reply: F)
+where
+    F: Fn(Request<Incoming>) -> R + Clone + Send + Sync + 'static,
+    R: Future<Output = Response<Body>> + Send + 'static,
+{
     loop {
         let Ok((socket, _)) = listener.accept().await else {
             sleep(ACCEPT_RETRY).await;
             continue;
         };
-        let (source, client) = (source.clone(), client.clone());
+        let reply = reply.clone();
         tauri::async_runtime::spawn(async move {
             let service = service_fn(move |request| {
-                let (source, client) = (source.clone(), client.clone());
-                async move { Ok::<_, Infallible>(serve(request, source, client).await) }
+                let answer = reply(request);
+                async move { Ok::<_, Infallible>(answer.await) }
             });
             let _ = http1::Builder::new()
                 .timer(TokioTimer::new())
@@ -343,10 +361,10 @@ async fn listen(listener: TcpListener, source: Arc<Source>, client: reqwest::Cli
 
 async fn serve(request: Request<Incoming>, source: Arc<Source>, client: reqwest::Client) -> Response<Body> {
     if request.method() == Method::OPTIONS {
-        return respond(StatusCode::NO_CONTENT, fixed(&PREFLIGHT), empty());
+        return preflight();
     }
     if request.uri().path().trim_start_matches('/') != source.id {
-        return respond(StatusCode::NOT_FOUND, Vec::new(), empty());
+        return refused(StatusCode::NOT_FOUND);
     }
     let forwarded: Vec<(String, String)> = request
         .headers()
@@ -430,7 +448,7 @@ async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Sour
     let Some(mut wanted) = wanted(forwarded).filter(|_| *method == Method::GET) else {
         return match upstream(&client, &source, forwarded).send().await {
             Ok(response) => forward(method, response),
-            Err(_) => respond(StatusCode::BAD_GATEWAY, Vec::new(), empty()),
+            Err(_) => refused(StatusCode::BAD_GATEWAY),
         };
     };
     let generation = source.generation();
@@ -447,7 +465,7 @@ async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Sour
         }
         None => {
             let Ok(response) = upstream(&client, &source, forwarded).send().await else {
-                return respond(StatusCode::BAD_GATEWAY, Vec::new(), empty());
+                return refused(StatusCode::BAD_GATEWAY);
             };
             let asked = match wanted {
                 Wanted::Whole => 0,
@@ -575,7 +593,8 @@ pub async fn media_open(
         folder: media.folder.get().cloned(),
         stored: Mutex::default(),
     });
-    let task = tauri::async_runtime::spawn(listen(listener, source.clone(), media.client.clone()));
+    let (played, client) = (source.clone(), media.client.clone());
+    let task = tauri::async_runtime::spawn(listen(listener, move |request| serve(request, played.clone(), client.clone())));
     let mut servers = media.servers.lock().map_err(|error| error.to_string())?;
     if let Some(src) = reuse(&mut servers, &key, &id) {
         task.abort();
@@ -617,7 +636,6 @@ pub fn media_close(media: State<'_, Media>, id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use http_body_util::Full;
 
     const CONTENT: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
     const ETAG: &str = "\"v1\"";
@@ -674,7 +692,8 @@ mod tests {
         });
         let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
         let address = format!("http://{LOOPBACK}:{}/clip", listener.local_addr().unwrap().port());
-        tokio::spawn(listen(listener, source, Media::default().client));
+        let client = Media::default().client;
+        tokio::spawn(listen(listener, move |request| serve(request, source.clone(), client.clone())));
         address
     }
 

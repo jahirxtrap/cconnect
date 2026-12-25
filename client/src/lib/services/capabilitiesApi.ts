@@ -83,6 +83,7 @@ export interface Capabilities extends VersionInfo {
   packSchema: number | null;
   git: boolean;
   videoStills: boolean;
+  mediaStreams: boolean;
   audioCovers: boolean;
   fileInfo: boolean;
   remoteFiles: boolean;
@@ -153,6 +154,7 @@ interface CapabilitiesWire extends VersionWire {
   pack_schema?: number;
   git?: boolean;
   video_stills?: boolean;
+  media_streams?: boolean;
   audio_covers?: boolean;
   file_info?: boolean;
   remote_files?: boolean;
@@ -283,6 +285,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
       packSchema: data.pack_schema ?? null,
       git: data.git !== false,
       videoStills: data.video_stills === true,
+      mediaStreams: data.media_streams === true,
       audioCovers: data.audio_covers === true,
       fileInfo: data.file_info === true,
       remoteFiles: data.remote_files === true,

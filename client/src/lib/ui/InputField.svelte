@@ -28,7 +28,7 @@
     minLines?: number;
     maxLines?: number;
     autofocus?: boolean;
-    autoselect?: boolean;
+    autoselect?: boolean | string;
     numeric?: boolean;
     integer?: boolean;
     url?: boolean;
@@ -99,10 +99,10 @@
 
   $effect(() => {
     if (!field) return;
-    if (autoselect && !selected) {
+    if (autoselect !== false && !selected) {
       selected = true;
-      selectField(field);
-    } else if (autofocus || autoselect) {
+      selectField(field, autoselect === true ? undefined : autoselect.length);
+    } else if (autofocus || autoselect !== false) {
       field.focus();
     }
   });

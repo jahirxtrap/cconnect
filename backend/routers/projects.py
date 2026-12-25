@@ -9,7 +9,8 @@ from loguru import logger
 from core.access import key_matches
 from core.responses import api_response, file_response
 from core.ws import accept_authorized, send_event
-from services import attachments, file_info, project_files, project_watch
+from schemas.files import UnlockBody
+from services import archives, attachments, file_info, project_files, project_watch
 
 router = APIRouter()
 
@@ -81,21 +82,24 @@ async def projects_ws(ws: WebSocket):
 
 
 @router.get("/projects/{project_key}/archive")
-def project_archive(project_key: str, path: str, inner: str = Query(""), x_security_key: str = Header("")):
-    try:
-        return api_response(
-            data=project_files.archive_listing(_root(project_key), path, inner, key_matches(x_security_key))
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+def project_archive(project_key: str, path: str, inner: str = "", key: str = "", x_security_key: str = Header("")):
+    with attachments.archive_errors():
+        src = project_files.archive_at(_root(project_key), path, key_matches(x_security_key))
+        return api_response(data=archives.entries(src, inner, archives.password_for(src, key)))
+
+
+@router.post("/projects/{project_key}/archive-unlock")
+def unlock_project_archive(project_key: str, body: UnlockBody, x_security_key: str = Header("")):
+    with attachments.archive_errors():
+        src = project_files.archive_at(_root(project_key), body.path, key_matches(x_security_key))
+        return api_response(data={"key": archives.unlock(src, body.password)})
 
 
 @router.get("/projects/{project_key}/archive-file")
-def project_archive_file(project_key: str, path: str, inner: str, view: bool = False, x_security_key: str = Header("")):
-    try:
-        member = project_files.archive_member(_root(project_key), path, inner, key_matches(x_security_key))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+def project_archive_file(project_key: str, path: str, inner: str, key: str = "", view: bool = False, x_security_key: str = Header("")):
+    with attachments.archive_errors():
+        src = project_files.archive_at(_root(project_key), path, key_matches(x_security_key))
+        member = archives.member_stream(src, inner, archives.password_for(src, key))
     return attachments.member_response(member, view, "inline")
 
 

@@ -5,8 +5,8 @@ import av
 import pytest
 from PIL import Image
 
-from services import file_info
-from services.media_stream import SEGMENT_SECONDS, MediaStream, streams
+from services import attachments, file_info
+from services.media_stream import SEGMENT_SECONDS, Damaged, MediaStream, NotPlayable, streams
 
 RATE = 10
 SAMPLE_RATE = 44100
@@ -119,10 +119,43 @@ def test_a_stream_is_listed_whole_and_stops_when_told(tmp_path):
     assert streams.get(key) is None
 
 
-def test_a_file_with_nothing_to_play_is_refused(tmp_path):
-    path = tmp_path / "notes.avi"
-    path.write_text("not a video")
-    assert streams.playlist(path) is None
+def test_a_damaged_file_is_told_from_one_with_nothing_to_play(tmp_path):
+    damaged = tmp_path / "notes.avi"
+    damaged.write_text("not a video")
+    with pytest.raises(Damaged):
+        streams.playlist(damaged)
+    subtitles = tmp_path / "words.srt"
+    subtitles.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
+    with pytest.raises(NotPlayable):
+        streams.playlist(subtitles)
+
+
+class _InOrder:
+    """A file that can only be read from beginning to end, such as an old Flash video."""
+
+    def __init__(self, container):
+        self.container = container
+
+    def __getattr__(self, name):
+        return getattr(self.container, name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        self.container.close()
+
+    def seek(self, *_args, **_options):
+        raise av.error.PermissionError(1, "Operation not permitted")
+
+
+def test_a_video_that_can_only_be_read_in_order_is_played_and_pictured(tmp_path, playing, monkeypatch):
+    path = _clip(tmp_path / "old.flv", 14, "flv", None)
+    opened = av.open
+    monkeypatch.setattr(av, "open", lambda *args, **options: opened(*args, **options) if "w" in args else _InOrder(opened(*args, **options)))
+    stream = playing(path)
+    assert abs(_spans(stream.segment(2))["video"][0] - 2 * SEGMENT_SECONDS) < 0.15
+    assert attachments.video_still(path, 64) is not None
 
 
 def test_a_video_tells_whether_every_browser_plays_its_sound(tmp_path):

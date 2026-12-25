@@ -2,7 +2,9 @@
   import { formatSize, joined } from "$lib/data/format";
   import { extensionOf } from "$lib/data/paths";
   import { fileInfoAvailable, loadFileInfo, type FileInfo } from "$lib/services/fileInfo";
+  import type { FileFailure } from "$lib/services/mediaSource";
   import AudioCover from "./AudioCover.svelte";
+  import CenteredProgress from "./CenteredProgress.svelte";
   import { middleEllipsis } from "./ellipsis";
   import ExtensionTag, { TAG_CORNER_CLASS } from "./ExtensionTag.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
@@ -15,7 +17,7 @@
     mini?: boolean;
     active?: boolean;
     autoplay?: boolean;
-    onerror?: () => void;
+    onerror?: (failure: FileFailure) => void;
     onended?: () => void;
     onprevious?: (() => void) | null;
     onnext?: (() => void) | null;
@@ -37,9 +39,11 @@
 
   let info = $state<FileInfo | null | undefined>(undefined);
   let player = $state<MediaPlayer | null>(null);
+  let proven = $state(false);
 
   export const handOff = () => player?.handOff();
 
+  const veil = $derived(proven ? "" : "invisible");
   const available = $derived(fileInfoAvailable(base));
   const tags = $derived(info?.media?.tags ?? {});
   const byline = $derived(
@@ -66,8 +70,13 @@
   });
 </script>
 
-<div class="flex min-h-0 flex-col items-center justify-center {mini ? 'size-full gap-3 p-3' : 'flex-1 gap-6 p-6'}">
-  <div class="flex aspect-square min-h-0 w-full max-w-lg shrink items-center justify-center [container-type:size]">
+<div
+  class="relative flex min-h-0 flex-col items-center justify-center {mini ? 'size-full gap-3 p-3' : 'flex-1 gap-6 p-6'}"
+>
+  {#if !proven}
+    <CenteredProgress class="absolute inset-0" />
+  {/if}
+  <div class="flex aspect-square min-h-0 w-full max-w-lg shrink items-center justify-center [container-type:size] {veil}">
     <div class="relative">
       <AudioCover url={base} cover={info === undefined ? null : (info?.media?.cover ?? true)} class="w-[min(100cqw,100cqh)] rounded-panel" />
       {#if mini}
@@ -75,7 +84,7 @@
       {/if}
     </div>
   </div>
-  <div class="flex w-full max-w-lg min-w-0 shrink-0 flex-col items-center gap-3">
+  <div class="flex w-full max-w-lg min-w-0 shrink-0 flex-col items-center gap-3 {veil}">
     <div class="flex w-full min-w-0 flex-col items-center text-center {info === undefined ? 'invisible' : ''}">
       {#if tags.title ?? title}
         <p class="max-w-full truncate text-title-md">{tags.title ?? title}</p>
@@ -86,6 +95,7 @@
     </div>
     <MediaPlayer
       bind:this={player}
+      bind:proven
       {url}
       kind="audio"
       title={tags.title ?? title ?? filename}
