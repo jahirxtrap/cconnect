@@ -35,8 +35,10 @@ import {
   shareShared,
 } from "$lib/services/sharedFiles";
 import type { IconSource } from "./icons";
+import { TEXT_ACTION_ICONS } from "./textActions";
 
 export const FILE_ACTION_ORDER = [
+  "reply",
   "newTab",
   "copyLink",
   "copyImage",
@@ -70,6 +72,7 @@ export const FILE_ACTION_ORDER = [
 export type FileActionId = (typeof FILE_ACTION_ORDER)[number];
 
 export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconSource }> = {
+  reply: { label: "REPLY", icon: TEXT_ACTION_ICONS.reply },
   newTab: { label: "OPEN_IN_NEW_TAB", icon: AppWindow },
   copyLink: { label: "COPY_LINK", icon: Link2 },
   copyImage: { label: "COPY_IMAGE", icon: Copy },

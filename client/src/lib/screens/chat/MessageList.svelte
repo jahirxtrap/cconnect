@@ -7,10 +7,12 @@
     WAITING_STATUS as WAITING,
     type BackgroundTask,
     type ChatMessage,
+    type GalleryFile,
     type InteractionData,
     type LiveCalls,
     type Resume,
   } from "$lib/data/chatModels";
+  import { fileOfPart, sameFile, type ReplyFile } from "$lib/data/replyFile";
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
@@ -21,7 +23,8 @@
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { withoutBlocks } from "$lib/markdown/render";
   import ModInline from "$lib/screens/mods/ModInline.svelte";
-  import type { SharedMenuHandler } from "$lib/ui/menuSurface";
+  import { contextServer } from "$lib/services/serverContext";
+  import { holderUrl, SHARED_HOLDER, type MenuPoint } from "$lib/ui/menuSurface";
   import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
   import type { ModPlaced } from "$lib/data/modModels";
   import type { BlockExpansion } from "./blockExpansion.svelte";
@@ -74,8 +77,8 @@
     onEarlier?: (() => void) | null;
     earlierLoading?: boolean;
     follow?: boolean;
-    onSharedLink: (url: string, filename: string) => void;
-    onSharedMenu?: SharedMenuHandler | null;
+    onSharedLink: (url: string, filename: string, gallery: GalleryFile[] | undefined, answered: string | null) => void;
+    onSharedMenu: (url: string, filename: string, at: MenuPoint | null, answered: string | null) => void;
     onSuggest?: SuggestionPicker | null;
     sessionId: string | null;
     expansion: BlockExpansion;
@@ -117,7 +120,7 @@
     earlierLoading = false,
     follow = $bindable(true),
     onSharedLink,
-    onSharedMenu = null,
+    onSharedMenu,
     onSuggest = null,
     sessionId,
     expansion,
@@ -371,19 +374,44 @@
   };
 
   let scroller = $state<ChatScroller | null>(null);
+  const server = contextServer();
 
   const rowOf = (item: ChatMessage) => scroller?.find(`[data-mid="${item.id}"]`) ?? null;
 
   const bodyOf = (row: HTMLElement) => row.lastElementChild ?? row;
 
+  const turnEnd = (index: number) => {
+    const next = visible.findIndex((item, at) => at > index && item.role === "user");
+    return next < 0 ? visible.length : next;
+  };
+
   const responseRows = (index: number) => {
     const start = turnStart(index);
     const from = visible[start].role === "user" ? start + 1 : start;
-    const next = visible.findIndex((item, at) => at > index && item.role === "user");
     return visible
-      .slice(from, next < 0 ? undefined : next)
+      .slice(from, turnEnd(index))
       .map(rowOf)
       .filter((row) => row !== null);
+  };
+
+  const replyIdOf = (item: ChatMessage) => (replies && REPLYABLE.includes(item.role) && !item.ephemeral ? item.uuid : null);
+
+  const answeredAt = (index: number): string | null => {
+    const after = visible.slice(index, turnEnd(index));
+    const before = visible.slice(turnStart(index), index).reverse();
+    return [...after, ...before].map(replyIdOf).find((id) => id !== null) ?? null;
+  };
+
+  const filesAt = (index: number) => ({
+    open: (url: string, filename: string, gallery?: GalleryFile[]) => onSharedLink(url, filename, gallery, answeredAt(index)),
+    menu: (url: string, filename: string, at: MenuPoint | null) => onSharedMenu(url, filename, at, answeredAt(index)),
+  });
+
+  const fileIn = (rows: HTMLElement[], file: ReplyFile) => {
+    const held = rows
+      .flatMap((row) => [...row.querySelectorAll<HTMLElement>(SHARED_HOLDER)])
+      .find((node) => sameFile(holderUrl(node) ?? "", file, server()));
+    return held?.getClientRects().length ? held : (held?.firstElementChild ?? null);
   };
 
   const partIn = (index: number, row: HTMLElement, part: string) =>
@@ -420,6 +448,8 @@
     await tick();
     const { index, row } = shownRow(id);
     if (!scroller || !row) return;
+    const file = fileOfPart(part, server());
+    if (file) return scroller.bringToTop(fileIn([row, ...responseRows(index)], file) ?? bodyOf(row));
     const text = textOf(row);
     const range = part === null ? text && rangeOver(text) : partIn(index, row, part);
     const chip =
@@ -518,6 +548,7 @@
 {/snippet}
 
 {#snippet row(item: ChatMessage, index: number, separated: boolean)}
+  {@const files = filesAt(index)}
   <MessageItem
     message={item}
     prevRole={visible[index - 1]?.role ?? null}
@@ -530,8 +561,8 @@
     onToggle={() => scroller?.toggleBlock(item.id, expansion)}
     onGrow={grow}
     {onAnswer}
-    {onSharedLink}
-    {onSharedMenu}
+    onSharedLink={files.open}
+    onSharedMenu={files.menu}
     onSuggest={index > lastUserAt ? onSuggest : null}
     {component}
     {mods}
@@ -544,6 +575,7 @@
 {/snippet}
 
 {#snippet runBlock(run: ToolRun, index: number, separated: boolean)}
+  {@const files = filesAt(index)}
   {@const before = visible[index - 1]?.role ?? null}
   {@const last = visible.findIndex((member) => member.id === run.members.at(-1))}
   <div
@@ -558,8 +590,8 @@
       onToggle={() => scroller?.toggleBlock(run.anchor, expansion, run.id, runOpen(run))}
       onRowToggle={() => expansion.hold(run.id, runOpen(run))}
       labelMode={(role) => modeFor(role) === "label"}
-      {onSharedLink}
-      {onSharedMenu}
+      onSharedLink={files.open}
+      onSharedMenu={files.menu}
     />
   </div>
 {/snippet}
@@ -586,7 +618,7 @@
         {@const separated = dated || earlier !== null}
         <div
           data-mid={item.id}
-          data-reply={replies && REPLYABLE.includes(item.role) && !item.ephemeral ? item.uuid : null}
+          data-reply={replyIdOf(item)}
           data-speech={selectionSpeech[index]}
         >
           {#if separated}

@@ -41,13 +41,15 @@ interface SharedLinkUse {
   preview: PreviewRequest;
   attach?: ((relative: string) => void) | null;
   mention?: ((path: string) => void) | null;
+  reply?: (() => void) | null;
 }
 
-export const sharedLinkActions = ({ preview, attach = null, mention = null }: SharedLinkUse): FileActionEntry[] => {
+export const sharedLinkActions = ({ preview, attach = null, mention = null, reply = null }: SharedLinkUse): FileActionEntry[] => {
   const { url, name, file } = preview;
   const relative = relativeFromUrl(url);
   const actions = [...copyImageEntries(url, name), ...fileEntries(FILE_ACTIONS, file ? { blob: file } : { url }, name)];
   if (isPreviewable(fileKindOf(name))) actions.push({ id: "view", run: () => openFilePreview(preview) });
+  if (reply) actions.push({ id: "reply", run: reply });
   if (!relative) return actions;
   const absolute = (then: (path: string) => unknown) => () =>
     void sharedApi.absolutePaths([relative]).then((paths) => paths && then(paths[0]));

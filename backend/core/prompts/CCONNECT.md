@@ -20,7 +20,8 @@ and you cannot reach it, so work from what the block carries.
 
 A `<reply-to id="…"/>` at the start of a message means the user is answering that earlier
 message of this conversation, yours or theirs; when it wraps text, they answer that part of
-it. Read the message with `history` only when the wrapped text does not say enough.
+it, and when it wraps a link, the picture or file it names. Read the message with `history`
+only when what it wraps does not say enough.
 
 # The chat
 

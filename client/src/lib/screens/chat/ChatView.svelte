@@ -103,6 +103,7 @@
   import { leavingTab } from "./leavingTab.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import { elementLabel } from "$lib/data/pickedElements";
+  import { partOfFile } from "$lib/data/replyFile";
   import type { ReplyMark } from "$lib/data/replyTo";
 
   interface Props {
@@ -153,7 +154,7 @@
   const permissionGate = new KeyGate();
   let queuedId = $state<string | null>(null);
   let viewedReply = $state<ReplyMark | null>(null);
-  let sharedLink = $state<{ url: string; filename: string; at: MenuPoint | null } | null>(null);
+  let sharedLink = $state<{ url: string; filename: string; at: MenuPoint | null; answered?: string | null } | null>(null);
   let visibilityOpen = $state(false);
   let sideHeight = $state(SIDE_PEEK);
   let sideDragging = $state(false);
@@ -307,14 +308,16 @@
   const linkActions = $derived.by((): FileActionEntry[] => {
     const target = sharedLink;
     if (!target) return [];
+    const { url, filename: name, answered } = target;
     return sharedLinkActions({
       preview: sharedPreview(target.url, target.filename),
       attach: chat.takesAttachments ? (relative) => chat.addSharedAttachments([{ path: relative, name: target.filename }]) : null,
       mention: chat.media ? null : (path) => mentionIn(chat, path),
+      reply: answered && replyCommands ? () => replyCommands.reply(answered, partOfFile({ url, name }, chat.environment)) : null,
     });
   });
 
-  const openShared = (url: string, filename: string, gallery?: GalleryFile[]) =>
+  const openShared = (url: string, filename: string, gallery?: GalleryFile[], answered: string | null = null) =>
     openSharedLink(
       {
         ...sharedPreview(url, filename),
@@ -323,7 +326,7 @@
             ? gallery.map((file) => ({ ...sharedPreview(file.url, file.name), poster: file.poster }))
             : null,
       },
-      () => (sharedLink = { url, filename, at: null }),
+      () => (sharedLink = { url, filename, at: null, answered }),
     );
 
   const activity = $derived(chat.liveActivity);
@@ -728,7 +731,7 @@
           earlierLoading={chat.transcriptPaging}
           bind:follow={chat.followBottom}
           onSharedLink={openShared}
-          onSharedMenu={(url, filename, at) => (sharedLink = { url, filename, at })}
+          onSharedMenu={(url, filename, at, answered) => (sharedLink = { url, filename, at, answered })}
           onSuggest={pickSuggestion}
           sessionId={chat.sessionId}
           timestamps={!chat.agent}

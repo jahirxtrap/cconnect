@@ -7,6 +7,7 @@
 
   interface Props {
     name: string;
+    url?: string;
     file?: boolean;
     icon?: IconSource;
     onclick?: () => void;
@@ -14,7 +15,7 @@
     trailing?: Snippet;
   }
 
-  const { name, file = false, icon: IconComponent, onclick, onmenu = null, trailing }: Props = $props();
+  const { name, url, file = false, icon: IconComponent, onclick, onmenu = null, trailing }: Props = $props();
 
   const contextMenu = (event: MouseEvent) => {
     if (!onmenu) return;
@@ -50,7 +51,7 @@
     <span class="relative flex">{@render trailing()}</span>
   </div>
 {:else if onclick || onmenu}
-  <button type="button" onclick={() => onclick?.()} oncontextmenu={contextMenu} class="{BASE_CLASS} {pressClass}">
+  <button type="button" data-shared={url} onclick={() => onclick?.()} oncontextmenu={contextMenu} class="{BASE_CLASS} {pressClass}">
     {@render body()}
   </button>
 {:else}

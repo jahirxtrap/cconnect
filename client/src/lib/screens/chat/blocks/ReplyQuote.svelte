@@ -13,10 +13,13 @@
 <script lang="ts">
   import X from "@lucide/svelte/icons/x";
   import { SEPARATOR } from "$lib/data/format";
+  import { fileOfPart } from "$lib/data/replyFile";
   import { replyTime } from "$lib/data/replyTo";
   import { replyText } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
+  import { contextServer } from "$lib/services/serverContext";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
+  import FileThumb from "$lib/ui/FileThumb.svelte";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { REMOVE_CLASS } from "../Composer.svelte";
 
@@ -42,6 +45,8 @@
 
   const ICON_SIZE = 14;
 
+  const server = contextServer();
+  const file = $derived(fileOfPart(reply.part, server()));
   const seekable = $derived(!!excerpt && !!onSeek);
 
   const openView = (event: MouseEvent) => {
@@ -52,14 +57,17 @@
   };
 </script>
 
-<div class="relative flex min-w-0 items-start gap-2 rounded-md p-1.5 select-none {className}">
+<div class="relative flex min-w-0 gap-2 rounded-md p-1.5 select-none {file ? 'items-center' : 'items-start'} {className}">
+  {#if file}
+    <FileThumb url={file.url} name={file.name} class="size-9 shrink-0 rounded-md" />
+  {/if}
   <div class="quote-line min-w-0 flex-1 {excerpt ? '' : 'quote-line-muted'}">
     {#if excerpt}
       <p class="truncate text-body-sm text-faint">
         <span class="text-label-md text-on-surface">{t(excerpt.role === "user" ? "YOU" : "CLAUDE")}</span
         >{#if excerpt.timestamp !== null}{SEPARATOR}{replyTime(excerpt.timestamp)}{/if}
       </p>
-      <p class="line-clamp-2 text-body-sm wrap-anywhere text-on-surface-variant">{replyText(reply, excerpt)}</p>
+      <p class="line-clamp-2 text-body-sm wrap-anywhere text-on-surface-variant">{file?.name ?? replyText(reply, excerpt)}</p>
     {:else}
       <p class="text-body-sm text-faint">{t("MESSAGE_UNAVAILABLE")}</p>
     {/if}

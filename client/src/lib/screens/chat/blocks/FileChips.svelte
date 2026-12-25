@@ -16,6 +16,7 @@
 {#each files as file (file.url)}
   <Chip
     name={file.name}
+    url={file.url}
     file
     icon={fileIcon(file.name)}
     onclick={() => onSharedLink?.(file.url, file.name)}
