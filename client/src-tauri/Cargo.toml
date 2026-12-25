@@ -1,6 +1,6 @@
 [package]
 name = "cconnect"
-version = "2.6.2"
+version = "2.6.3"
 description = "CConnect"
 authors = ["jahirtrap"]
 edition = "2021"
