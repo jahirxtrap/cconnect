@@ -50,7 +50,10 @@ SSH_RUN = Definition(
     RUN,
     "Run a command on one of the saved SSH hosts and wait for it: its exit status and the end of what it printed."
     " The server signs in with the host's own password or key, through its VPN when it has one, so it works where"
-    " your shell has no credentials. Use it for remote work; a terminal the user watches is opened from the panel.",
+    " your shell has no credentials. Use it for remote work; a terminal the user watches is opened from the panel."
+    " On a host that runs CConnect, `cconnect list chats`, `list projects` and `list accounts` tell what it has, and"
+    ' `cconnect send "<chat>" "<message>" --from "<this chat>"` writes to one of its Claude chats and prints the answer;'
+    " `cconnect send --help` tells how to start a new one and pick its project, account and model.",
     {
         "type": "object",
         "properties": {

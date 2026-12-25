@@ -44,6 +44,7 @@ class StartMessage(BaseModel):
     agent: Optional[str] = None
     terminal: bool = False
     locale: Optional[str] = None
+    locked_project: Optional[str] = None
     side_channel: Optional[str] = None
     side_resume: Optional[str] = None
     side_last_seq: int = 0
@@ -58,6 +59,7 @@ class PromptMessage(BaseModel):
     id: Optional[str] = None
     channel: Optional[str] = None
     security_key: Optional[str] = None
+    locked_project: Optional[str] = None
 
 
 class SetGenerationMessage(BaseModel):

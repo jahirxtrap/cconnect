@@ -1144,6 +1144,8 @@
   "PEER_HELD": "許可するまで Claude には表示されません",
   "PEER_HELD_MODE": "相手のセッションは別の権限モードで動作しているため、許可するまで Claude には表示されません",
   "PEER_GONE": "保留中ではなくなりました",
+  "PEER_GRANTS": "常に許可するメッセージ",
+  "PEER_GRANT_FROM": "{1} からのメッセージを受け取ります",
   "PLUGIN_MESSAGE": "Mod からのメッセージ",
   "SCHEDULED_MESSAGE": "予定されたメッセージ",
   "SCHEDULED_TASKS": "予定",

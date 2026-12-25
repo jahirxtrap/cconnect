@@ -1144,6 +1144,8 @@
   "PEER_HELD": "Claude sieht sie erst, wenn du sie erlaubst",
   "PEER_HELD_MODE": "Die andere Sitzung nutzt einen anderen Berechtigungsmodus, daher sieht Claude sie erst, wenn du sie erlaubst",
   "PEER_GONE": "Nicht mehr ausstehend",
+  "PEER_GRANTS": "Immer erlaubte Nachrichten",
+  "PEER_GRANT_FROM": "Erhält Nachrichten von {1}",
   "PLUGIN_MESSAGE": "Nachricht einer Mod",
   "SCHEDULED_MESSAGE": "Geplante Nachricht",
   "SCHEDULED_TASKS": "Geplant",

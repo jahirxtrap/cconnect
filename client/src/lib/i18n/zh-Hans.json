@@ -1144,6 +1144,8 @@
   "PEER_HELD": "在你允许之前，Claude 不会看到它",
   "PEER_HELD_MODE": "另一个会话使用不同的权限模式，因此在你允许之前，Claude 不会看到它",
   "PEER_GONE": "已不再等待处理",
+  "PEER_GRANTS": "始终允许的消息",
+  "PEER_GRANT_FROM": "接收来自 {1} 的消息",
   "PLUGIN_MESSAGE": "来自模组的消息",
   "SCHEDULED_MESSAGE": "定时消息",
   "SCHEDULED_TASKS": "定时任务",

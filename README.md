@@ -61,6 +61,8 @@ once: **More info** on Windows, **Privacy & Security → Open anyway** on macOS.
 | `cconnect -v` | Print the version |
 | `cconnect update` | Upgrade to the latest release |
 | `cconnect key` | Print the security key, `--rotate` to replace it |
+| `cconnect list`, `cconnect list projects` | The chats, projects or accounts of this server |
+| `cconnect send "Chat" "Message"` | Write to a chat and print its answer, `--new --project <name>` to open one |
 
 </details>
 
@@ -97,6 +99,8 @@ with the tailnet mode or a public one.
 - **Shell commands.** A message that starts with `!` runs on the server with the terminal's shell,
   and Claude reads the output and answers.
 - **Subagents.** `@` lists your subagents and hands the message to one of them.
+- **Chats that write to each other.** Claude messages another chat by its name, also a closed one,
+  which starts in the background, and `cconnect send` does it from a terminal or over SSH.
 - **Questions as forms.** Claude asks with choices, fields and toggles, and answers with galleries,
   audio, PDFs, live previews and drawings.
 - **Attachments.** Files, photos and captures of your screen, whole or cropped, land on the server

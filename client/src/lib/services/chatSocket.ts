@@ -62,7 +62,7 @@ import { flag, list, number, strings, text, type Wire } from "$lib/data/wire";
 import type * as Contract from "$lib/contract/chatEvents";
 import { describeSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
 import type { TerminalInfo } from "./terminalApi";
-import { backend, baseUrlOf, socketUrlOf, type Profile } from "./backend.svelte";
+import { backend, baseUrlOf, lockedProjectOf, socketUrlOf, type Profile } from "./backend.svelte";
 import { toCommands, type CommandOption, type CommandWire } from "./capabilitiesApi";
 import { Redial } from "./socket";
 import type { VisibilityPrefs } from "$lib/data/settings.svelte";
@@ -121,6 +121,7 @@ export type ServerEvent =
       ms: number | null;
       query: QueryCall | null;
       statements: QueryStatement[] | null;
+      chat: string | null;
     }
   | { type: "calls"; calls: LiveCalls }
   | { type: "scheduled"; items: ScheduledPrompt[] }
@@ -133,6 +134,7 @@ export type ServerEvent =
       statements: QueryStatement[] | null;
       failed: boolean;
       blockedBy: string | null;
+      chat: string | null;
     }
   | {
       type: "file_change";
@@ -615,6 +617,7 @@ export class ChatSocket {
       last_seq: this.#lastSeq,
       capabilities: CLIENT_CAPABILITIES,
       security_key: this.#startKey || undefined,
+      locked_project: lockedProjectOf(this.profile()) || undefined,
       ...(this.#sideChannel ? { side_channel: this.#sideChannel, side_last_seq: this.#sideLastSeq } : {}),
       ...(this.#sideResume ? { side_resume: this.#sideResume } : {}),
     });
@@ -633,6 +636,7 @@ export class ChatSocket {
       ...(id ? { id } : {}),
       ...(channel ? { channel } : {}),
       security_key: securityKeys.keyFor(this.profile()) || undefined,
+      locked_project: lockedProjectOf(this.profile()) || undefined,
     });
   }
 
@@ -906,6 +910,7 @@ export class ChatSocket {
           ms: event.ms ?? null,
           query: queryOf(wire),
           statements: statementsOf(wire),
+          chat: event.chat ?? null,
         };
       case "calls":
         return { type: "calls", calls: { running: event.running, waiting: event.waiting } };
@@ -921,6 +926,7 @@ export class ChatSocket {
           statements: statementsOf(wire),
           failed: event.is_error === true,
           blockedBy: event.blocked_by ?? null,
+          chat: event.chat ?? null,
         };
       case "file_change":
         return {

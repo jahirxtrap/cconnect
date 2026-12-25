@@ -7,6 +7,8 @@ import shutil
 import sys
 import time
 from datetime import date, datetime
+from typing import Any, Optional
+from urllib.parse import urlencode
 
 import httpx2
 import psutil
@@ -19,6 +21,7 @@ from core.cli import (
     TOKEN_VAR,
     UPGRADED,
     abort,
+    add_chat_commands,
     invocation,
     port_taken,
     print_rows,
@@ -42,24 +45,116 @@ def _client_row(client: dict) -> tuple[str, str]:
     return name, ", ".join(filter(None, details))
 
 
-def _print_clients() -> None:
+def _ask_backend(method: str, path: str, body: Optional[dict] = None, timeout: Optional[float] = _ANSWER_TIMEOUT) -> httpx2.Response:
+    """The running backend's answer to a route, as the owner of this machine asks it."""
     live = detached.runtime()
     if not live:
         abort("No backend is running.")
     token = os.environ.get(TOKEN_VAR)
     key = os.environ.get(SECURITY_KEY_VAR)
     try:
-        answer = httpx2.get(
-            f"http://127.0.0.1:{live['PORT']}/api/clients",
+        return httpx2.request(
+            method,
+            f"http://127.0.0.1:{live['PORT']}/api{path}",
             headers={**({"Authorization": f"Bearer {token}"} if token else {}), **({KEY_HEADER: key} if key else {})},
-            timeout=_ANSWER_TIMEOUT,
+            json=body,
+            timeout=timeout,
         )
-        answer.raise_for_status()
-    except httpx2.HTTPStatusError as exc:
-        abort(f"the backend answered {exc.response.status_code} {exc.response.reason_phrase}.")
     except httpx2.HTTPError as exc:
         abort(f"the backend did not answer: {str(exc) or type(exc).__name__}")
-    connected = answer.json()["data"]
+
+
+def _refused(answer: httpx2.Response) -> None:
+    """Stop with what the backend says it cannot do, and the names it offers instead."""
+    try:
+        told = answer.json()
+    except ValueError:
+        told = {}
+    reason = told.get("message") or f"the backend answered {answer.status_code} {answer.reason_phrase}."
+    abort("\n".join([reason, *map(_choice_line, (told.get("data") or {}).get("choices") or [])]))
+
+
+def _data_of(path: str, **params: str) -> Any:
+    query = urlencode({name: value for name, value in params.items() if value})
+    answer = _ask_backend("GET", f"{path}?{query}" if query else path)
+    if answer.is_error:
+        _refused(answer)
+    return answer.json()["data"]
+
+
+def _used(at: float) -> str:
+    return datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M")
+
+
+def _choice_line(item: dict) -> str:
+    facts = [
+        item.get("folder"),
+        "running" if item.get("running") else "",
+        f"last used {_used(item['used_at'])}" if item.get("used_at") else "",
+        f'started with "{item["first"]}"' if item.get("first") else "",
+        f'last asked "{item["last"]}"' if item.get("last") else "",
+        f"id {item['id']}" if item.get("id") else "",
+    ]
+    return f"- {item.get('name') or 'Untitled'}: {', '.join(fact for fact in facts if fact)}".rstrip(": ")
+
+
+def _print_list(args: argparse.Namespace) -> None:
+    if args.what == "accounts":
+        items = [
+            {"name": item["label"], "id": item["id"], "default": item["id"] == found["default"], "signed_in": item["logged_in"]}
+            for found in [_data_of("/accounts")] for item in found["accounts"]
+        ]
+    else:
+        items = _data_of("/peers", project=args.project)[args.what]
+    if args.json:
+        print(json.dumps(items, ensure_ascii=False))
+    elif not items:
+        print(f"No {args.what}.")
+    elif args.what == "accounts":
+        for item in items:
+            notes = [f"id {item['id']}", "the default one" if item["default"] else "", "" if item["signed_in"] else "not signed in"]
+            print(f"- {item['name']}: {', '.join(note for note in notes if note)}")
+    else:
+        print("\n".join(_choice_line(item) for item in items))
+
+
+def _send(args: argparse.Namespace) -> None:
+    text = args.chat if args.new else args.text
+    if text == "-" or not text and not sys.stdin.isatty():
+        text = sys.stdin.read()
+    if not text.strip():
+        abort("There is no message to send.")
+    answer = _ask_backend("POST", "/peers/messages", {
+        "text": text,
+        "chat": None if args.new else args.chat,
+        "project": args.project or None,
+        "sender": args.sender or None,
+        "account": args.account or None,
+        "model": args.model or None,
+        "effort": args.effort or None,
+        "permission_mode": args.permission_mode or None,
+        "wait": not args.no_wait,
+    }, timeout=None)
+    if answer.is_error and not args.json:
+        _refused(answer)
+    told = answer.json()
+    data = told.get("data") or {}
+    if args.json:
+        print(json.dumps({"message": told.get("message"), **data}, ensure_ascii=False))
+        sys.exit(1 if answer.is_error or data.get("status") == "failed" else 0)
+    where = f"{data['name']} (id {data['chat']})"
+    if data["status"] == "answered":
+        print(data["answer"])
+    elif data["status"] == "sent":
+        print(f"{where} has the message.")
+    elif data["status"] == "asking":
+        print(f"{where} waits for someone to answer it in the app: {data['detail']}")
+    else:
+        abort(f"{where} failed: {data['detail']}")
+
+
+def _print_clients() -> None:
+    connected = _data_of("/clients")
     if not connected:
         print("No app is connected.")
         return
@@ -157,6 +252,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor").add_argument("--port", type=int, required=True)
     commands.add_parser("clients")
+    add_chat_commands(commands)
     commands.add_parser("update").add_argument("--plan", action="store_true")
     commands.add_parser("upgrade-here")
     return parser
@@ -168,6 +264,10 @@ def main() -> None:
         _doctor(args.port)
     elif args.command == "clients":
         _print_clients()
+    elif args.command == "list":
+        _print_list(args)
+    elif args.command == "send":
+        _send(args)
     elif args.command == "update":
         _update(args.plan)
     elif _upgrade_here():

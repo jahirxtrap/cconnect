@@ -27,9 +27,18 @@ message you send while Claude works goes into the chat at once, and Claude
 answers it right away in a line under it without stopping the task; it acts on
 what you asked at its next step. Claude Code gives no quick replies while a mod
 is enabled or with a model provider's account, so messages wait in the queue as
-if it were off. A message another
-Claude session sends while it runs in a different permission mode waits in the
-chat until you allow it.
+if it were off.
+
+**Chats write to each other.** Ask Claude to tell another chat something, by its
+name, and it does, also when that chat is closed: CConnect starts it in the
+background with the account, model and permission mode of the one that writes. When
+several chats share the name, Claude sees what each one is about and picks the one
+that fits, or asks you which. The **Send message** row has a button that opens the
+chat in a tab. A message from a chat in a different permission mode waits in the
+other one until you allow it, once or with **Always allow**, which Settings →
+Server → Sessions lists and takes back. With a project locked, only its own chats
+are in reach. From a terminal, or over SSH from another machine, `cconnect send`
+does the same: see [[Getting started]].
 
 **Questions come as forms.** When Claude needs something from you it asks in
 the chat itself — choices, text fields, toggles and a note kept apart from the

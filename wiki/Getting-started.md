@@ -60,6 +60,14 @@ behind **More info** in the SmartScreen notice. Only the first time.
 | `cconnect -v` | Print the version |
 | `cconnect update` | Upgrade to the latest release |
 | `cconnect key` | Print the security key, `--rotate` to replace it |
+| `cconnect list` | The chats, or the `projects` or `accounts`; `--project` narrows it, `--json` for scripts |
+| `cconnect send "Chat" "Message"` | Write to a chat, by its name or id, and print what it answers |
+
+`cconnect send` starts the chat when it is closed. `--new --project <name or folder>`
+opens one, `--account`, `--model`, `--effort` and `--permission-mode` pick what it runs
+with, `--from` says who writes, `--no-wait` returns at once and `-` in place of the
+message reads it from the input. When a name fits several chats or projects it lists
+them with what each is about instead of guessing.
 
 ## Run the backend from the desktop app
 

@@ -49,6 +49,12 @@ export interface RewindPreview {
   skippedForFailedBackup: number;
 }
 
+/** A chat the user always lets write to another one. */
+export interface PeerGrant {
+  sender: { id: string; name: string };
+  receiver: { id: string; name: string };
+}
+
 interface RewindWire {
   can_rewind?: boolean;
   error?: string;
@@ -177,6 +183,14 @@ export const createSessionsApi = (http: HttpClient) => ({
 
   async closeResident(sessionId: string): Promise<boolean> {
     return (await http.post(`/sessions/${sessionId}/resident/close`, {})) !== null;
+  },
+
+  async peerGrants(): Promise<PeerGrant[]> {
+    return (await http.get<PeerGrant[]>("/peers/grants")) ?? [];
+  },
+
+  async withdrawPeerGrant({ sender, receiver }: PeerGrant): Promise<boolean> {
+    return (await http.delete(`/peers/grants/${sender.id}/${receiver.id}`)) !== null;
   },
 
   async cancelScheduled(sessionId: string, id: string): Promise<boolean> {

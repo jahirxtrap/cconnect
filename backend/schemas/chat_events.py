@@ -273,6 +273,7 @@ class ToolUse(Event):
     ms: Optional[int] = None
     query: Optional[QueryCall] = None
     statements: Optional[list[QueryStatement]] = None
+    chat: Optional[str] = None
 
 
 class Calls(Event):
@@ -305,6 +306,7 @@ class ToolResult(Event):
     is_error: Optional[bool] = None
     blocked_by: Optional[str] = None
     statements: Optional[list[QueryStatement]] = None
+    chat: Optional[str] = None
 
 
 class FileChange(Event):

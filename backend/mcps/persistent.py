@@ -2,6 +2,7 @@ import asyncio
 
 from mcps.definition import Definition, reply
 from services import persistent_sessions as standing
+from services import sessions
 from services.chat_list import hub
 from services.live_sessions import registry
 
@@ -47,8 +48,12 @@ def needs_key(name: str, args: dict) -> bool:
     return name == TOOL and args.get("action") != LIST and bool(args.get("chat"))
 
 
-def _holding() -> list:
-    return [chat for chat in registry.live() if chat.holds_process]
+def _holding(own) -> list:
+    locked = own.state.locked_project if own is not None else None
+    return [
+        chat for chat in registry.live()
+        if chat.holds_process and (chat is own or locked in (None, sessions.project_key_for(chat.state.cwd or "")))
+    ]
 
 
 def _titles() -> dict[str, str]:
@@ -64,11 +69,11 @@ def _targets(given: str, own, titles: dict[str, str]) -> list | str:
     """The chats a call names, or why there are none."""
     if not given:
         return [own] if own is not None and own.holds_process else "This chat keeps no process running."
-    others = [chat for chat in _holding() if chat is not own]
+    others = [chat for chat in _holding(own) if chat is not own]
     if given == OTHERS:
         return others or "No other chat keeps a process running."
     words = given.lower().split()
-    found = [chat for chat in _holding() if chat.state.session_id == given] or [
+    found = [chat for chat in _holding(own) if chat.state.session_id == given] or [
         chat for chat in others if all(word in titles.get(chat.state.session_id, "").lower() for word in words)
     ]
     if len(found) > 1:
@@ -104,7 +109,7 @@ async def _memory() -> dict[str, int]:
 
 
 async def _listing(own) -> str:
-    chats, titles, memory = _holding(), _titles(), await _memory()
+    chats, titles, memory = _holding(own), _titles(), await _memory()
     lines = []
     for chat in chats:
         taken = memory.get(chat.state.session_id)

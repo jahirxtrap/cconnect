@@ -306,6 +306,7 @@
       took={message.durationMs}
       failed={message.toolFailed}
       blockedBy={message.toolBlockedBy}
+      chat={message.toolChat}
       {running}
       {expanded}
       {onToggle}

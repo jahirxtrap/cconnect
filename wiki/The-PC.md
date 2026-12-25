@@ -153,4 +153,6 @@ terminal. Tap a section's title to fold it; each device remembers which ones you
   refused: reaching it from outside is what [[Run modes]] are for.
 
 With the key, Claude lists them (`connection_list`), runs commands on a host
-(`ssh_run`) and adds hosts, keys, VPNs and tunnels (`connection_manage`).
+(`ssh_run`) and adds hosts, keys, VPNs and tunnels (`connection_manage`). On a host
+that runs CConnect too, `ssh_run` also writes to its chats: `cconnect list` shows its
+chats, projects and accounts, and `cconnect send` picks among them.

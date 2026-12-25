@@ -7,7 +7,7 @@ from typing import Optional
 from mcps.components import CAPABILITY as COMPONENTS
 from mcps.definition import Definition, reply
 from services import sessions, todos
-from services.chat_list import hub
+from services.chat_list import LOCKED, hub
 from services.live_sessions import RELOAD_COUNTS
 
 SESSION_KIND = "session"
@@ -197,19 +197,19 @@ def _history_text(rows: list[dict], shown: list[int], lead: str, whole: bool, wo
     return "\n\n".join(blocks) or "No messages match."
 
 
-def _chat_of(reference: str) -> Optional[tuple[str, Optional[str]]]:
+def _chat_of(reference: str, locked: Optional[str]) -> Optional[tuple[str, Optional[str]]]:
     """The project and, when a chat title matched, the chat a reference names."""
     needle = reference.strip().lower()
     if not needle:
         return None
-    projects = hub.projects()
+    projects = hub.projects(locked)
     for project in projects:
         if (project.get("project_key") or "").lower() == needle:
             return project["project_key"], None
     for project in projects:
         if needle in (project.get("path") or "").lower():
             return project["project_key"], None
-    titled = [chat for chat in hub.sessions() if needle in (chat.get("title") or "").lower()]
+    titled = [chat for chat in hub.sessions(locked) if needle in (chat.get("title") or "").lower()]
     if not titled:
         return None
     best = max(titled, key=lambda chat: chat.get("last_active") or 0)
@@ -218,14 +218,18 @@ def _chat_of(reference: str) -> Optional[tuple[str, Optional[str]]]:
 
 def _target(args: dict, current: dict) -> tuple[str, str] | str:
     """The project and chat a history call reads, or why there is none."""
+    locked = current.get("locked_project")
     if args.get("project"):
-        found = _chat_of(str(args["project"]))
+        found = _chat_of(str(args["project"]), locked)
         session = (found[1] or sessions.latest_session(found[0], current.get("session_id"))) if found else None
-        return (found[0], session) if found and session else f"No project or chat matches '{args['project']}'."
+        limits = f" {LOCKED}" if locked else ""
+        return (found[0], session) if found and session else f"No project or chat matches '{args['project']}'.{limits}"
     session = args.get("session") or current.get("session_id")
     if not session or not current.get("cwd"):
         return "No conversation yet."
     listed = next((chat for chat in hub.sessions() if chat.get("session_id") == session), None)
+    if locked and session != current.get("session_id") and (listed or {}).get("project_key") != locked:
+        return f"That chat is not of this project. {LOCKED}"
     return (listed["project_key"] if listed else sessions.project_key_for(current["cwd"])), session
 
 

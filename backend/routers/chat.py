@@ -25,15 +25,12 @@ from schemas.chat_events import CHAT_EVENT
 from services import accounts
 from services import agent_sessions
 from services import blocks
-from services import chat_list
 from services import cli_info
-from services import media_chats
-from services import rewind as rewind_service
 from services import sessions as sessions_service
 from services import chat_terminal, settings_store, shell_commands, visibility
 from services import todos as todos_store
 from services import usage
-from services.claude_runtime import run_prompt
+from services.chat_turns import ChatState, committed_index, media_choice, resolve_model, session_info, start_turn
 from services.event_rows import page, visible_rows
 from services.live_sessions import registry
 
@@ -56,315 +53,13 @@ async def answer_interaction(body: InteractionAnswer):
     return api_response()
 
 
-def _resolve_model(model: str | None) -> str:
-    """The model named to the CLI, its own default when the chat has none."""
-    return model or "default"
-
-
-CHOSEN_FIELDS = ("account", "model", "effort", "ultracode", "permission_mode")
-
-
-class _Session:
-    def __init__(self):
-        self.cwd: str = DEFAULT_CWD
-        self.permission_mode: str = "default"
-        self.session_id: str | None = None
-        self.fork: bool = False
-        self.account: str | None = None
-        self.model: str | None = None
-        self.effort: str = "max"
-        self.ultracode: bool = False
-        self.partial: bool = False
-        self.agent: str | None = None
-        self.locale: str | None = None
-        self.side_of: str | None = None
-        self.media: Optional[str] = None
-        self.media_options: dict[str, str] = {}
-        self.chosen: set[str] = set()
-
-    def make(self, kind: Optional[str], options: dict[str, str]) -> None:
-        """Make this a chat that generates that kind of media, with the options its next prompt uses."""
-        self.media, self.media_options = kind or None, dict(options) if kind else {}
-
-    def recall(self, choice: dict) -> None:
-        """Go on with a media chat the way its last prompt left it."""
-        self.make(choice.get("kind"), choice.get("options") or {})
-        self.account, self.model = choice.get("account"), choice.get("model")
-        self.chosen |= {"account", "model"}
-
-    def choose(self, said: object, fields: tuple[str, ...] = CHOSEN_FIELDS) -> None:
-        """Remember which generation fields a client picked by hand, not left to the server."""
-        self.chosen |= {name for name in fields if getattr(said, name, None) not in (None, "")}
-
-
-def _build_turn_runner(session, text: str, attachments: list[str] | None = None, seed_id: str | None = None, capabilities=None, on_transport=None, adopt=False, shown=None, seen=None):
-    """Build the async-gen factory the LiveSession runs for one prompt. It wraps
-    the run_prompt loop plus the post-turn session bookkeeping; the LiveSession
-    appends the trailing ``done`` event itself."""
-    state: _Session = session.state
-    drain = session.drain
-
-    def factory(ask_user, emit):
-        async def one(text, attachments, seed_id, drain, request_compact, adopted=False):
-            if state.media:
-                work = media_chats.Work()
-                on_transport(work)
-                async for event in media_chats.turn(state, text, attachments or [], work):
-                    yield event
-                return
-            command = shell_commands.pending_command(text)
-            if command is not None:
-                text = await session.run_shell(command)
-            fresh = state.session_id is None
-            compacted = False
-            is_compact_cmd = text.strip() == "/compact" or text.strip().startswith("/compact ")
-            is_local_cmd = text.strip().startswith("/") and not is_compact_cmd
-            prompt_text, prompt_images = text, None
-            if attachments:
-                from services import attachments as attachments_service
-                prompt_text, prompt_images = attachments_service.compose_prompt(text, attachments)
-            resumed_sid = state.session_id
-            written_from = (
-                sessions_service.session_size(sessions_service.project_key_for(state.cwd), resumed_sid)
-                if state.cwd and resumed_sid else 0
-            )
-            resume_at = rewind_service.get_pending(resumed_sid)
-            resident = await session.resident(keep=adopted)
-            try:
-                async for event in run_prompt(
-                    resident=resident,
-                    tasks_alive=session.tasks_alive,
-                    channel=session.channel,
-                    unlocked=lambda: session.unlocked,
-                    yolo=lambda: session.yolo,
-                    prompt=prompt_text,
-                    images=prompt_images,
-                    cwd=state.cwd,
-                    permission_mode=state.permission_mode,
-                    resume=state.session_id,
-                    resume_at=resume_at,
-                    fork=state.fork,
-                    model=_resolve_model(state.model),
-                    account=accounts.resolve(state.account),
-                    effort=state.effort,
-                    ultracode=state.ultracode,
-                    partial=state.partial,
-                    ask_user=ask_user,
-                    emit=emit,
-                    drain=drain() if drain else None,
-                    seed_id=seed_id,
-                    request_compact=request_compact,
-                    reload=lambda kind: session.reload(f"reload-{kind}"),
-                    capabilities=capabilities,
-                    locale=state.locale,
-                    on_transport=on_transport,
-                    adopt=adopted,
-                    read_from=shown if adopted else None,
-                    seen_notices=seen if adopted else None,
-                    session_info=lambda: _session_info(state),
-                ):
-                    if event.get("type") == "session_started":
-                        state.session_id = event["session_id"]
-                        state.fork = False
-                    if event.get("type") == "compact":
-                        compacted = True
-                    if event.get("type") == "result" and event.get("session_id"):
-                        state.session_id = event["session_id"]
-                        state.fork = False
-                        if resume_at and not event.get("is_error"):
-                            rewind_service.clear_pending(resumed_sid)
-                            chat_list.hub.refresh_session(resumed_sid)
-                        if state.cwd and not adopted:
-                            sessions_service.record_prompt_history(state.cwd, state.session_id, prompt_text)
-                    yield event
-            finally:
-                since = written_from if state.session_id == resumed_sid else 0
-                if state.cwd and state.session_id:
-                    await asyncio.to_thread(
-                        sessions_service.normalize_session_entrypoint,
-                        state.cwd,
-                        state.session_id,
-                        since,
-                    )
-            if state.cwd and state.session_id:
-                if fresh and not adopted and not is_local_cmd and not is_compact_cmd:
-                    asyncio.get_running_loop().create_task(
-                        sessions_service.name_untitled(
-                            sessions_service.project_key_for(state.cwd),
-                            state.session_id,
-                            accounts.resolve(state.account),
-                        )
-                    )
-                if is_compact_cmd:
-                    if await asyncio.to_thread(sessions_service.compacted_since, state.cwd, state.session_id, since):
-                        data = await asyncio.to_thread(sessions_service.latest_compact, state.cwd, state.session_id)
-                        if data:
-                            yield {"type": "compact", **data}
-                            if data.get("post_tokens"):
-                                yield {"type": "context", "context_tokens": data["post_tokens"]}
-                elif compacted:
-                    data = await asyncio.to_thread(sessions_service.latest_compact, state.cwd, state.session_id)
-                    if data:
-                        yield {"type": "compact_summary", **data}
-                elif is_local_cmd:
-                    md = await asyncio.to_thread(
-                        sessions_service.local_command_since, state.cwd, state.session_id, since
-                    )
-                    if md:
-                        yield {"type": "command", "markdown": md}
-
-        def sized(event: dict) -> dict:
-            if event.get("type") != "context" or not (state.cwd and state.session_id):
-                return event
-            media = sessions_service.carried_media(
-                sessions_service.project_key_for(state.cwd), state.session_id
-            )
-            return event if media is None else {**event, "media_bytes": media}
-
-        async def gen():
-            pending: dict = {"compact": False, "instructions": ""}
-
-            def request_compact(instructions: str = ""):
-                pending["compact"] = True
-                pending["instructions"] = instructions
-
-            async for event in one(text, attachments, seed_id, drain, request_compact, adopt):
-                yield sized(event)
-            if pending["compact"]:
-                async for event in one(f"/compact {pending['instructions']}".strip(), None, None, None, None):
-                    yield sized(event)
-            while (item := await session.take_queued()) is not None:
-                await session.commit_user(item["id"], item["text"])
-                async for event in one(item["text"], item.get("attachments"), item["id"], drain, request_compact):
-                    yield sized(event)
-
-        return gen()
-
-    return factory
-
-
-def _media_choice(state: _Session) -> dict | None:
-    return media_chats.choice_of(sessions_service.project_key_for(state.cwd), state.session_id)
-
-
-async def _turn_start(state: _Session):
-    if not (state.session_id and state.cwd):
-        return None
-    return await asyncio.to_thread(sessions_service.turn_start, sessions_service.project_key_for(state.cwd), state.session_id)
-
-
-def _committed_index(session, prefs: dict) -> int | None:
-    state = session.state
-    if not session.running or session.agent is not None or not (state.session_id and state.cwd):
-        return None
-    try:
-        items = sessions_service.get_session_messages(sessions_service.project_key_for(state.cwd), state.session_id, prefs)
-        return sessions_service.committed_index(items, prefs, session.turn_start, session.turn_split)
-    except Exception:
-        return None
-
-
-async def _start_turn(session, mid, text, attachments, capabilities=None):
-    session.resumer = lambda: _resume_queue(session, capabilities)
-    if session.agent is not None:
-        if not session.start(agent_sessions.runner(session, session.agent, text, attachments or [], mid), seed_id=mid):
-            return False
-        if mid:
-            await session.commit_user(mid, text)
-        return True
-    turn_start = await _turn_start(session.state)
-    if not session.start(
-        _build_turn_runner(session, text, attachments, seed_id=mid, capabilities=capabilities, on_transport=session.set_transport),
-        seed_id=mid,
-        compacting=(text or "").strip().startswith("/compact"),
-    ):
-        return False
-    session.turn_start = turn_start
-    session.adopter = lambda: _adopt_turn(session, capabilities)
-    session.warmer = lambda: _warm_resident(session, capabilities)
-    if mid:
-        await session.commit_user(mid, text)
-    return True
-
-
-async def _resume_queue(session, capabilities=None):
-    if session.running:
-        return
-    item = await session.take_queued()
-    if item is not None and not await _start_turn(session, item["id"], item["text"], item.get("attachments"), capabilities):
-        await session.enqueue(item["id"], item["text"], item.get("attachments"), again=True)
-
-
-async def _warm_resident(session, capabilities=None):
-    state: _Session = session.state
-    if state.media:
-        return
-    resident = await session.resident()
-    if resident is None:
-        return
-    async for _ in run_prompt(
-        resident=resident,
-        warm=True,
-        tasks_alive=session.tasks_alive,
-        channel=session.channel,
-        unlocked=lambda: session.unlocked,
-        prompt="",
-        cwd=state.cwd,
-        permission_mode=state.permission_mode,
-        resume=state.session_id,
-        model=_resolve_model(state.model),
-        account=accounts.resolve(state.account),
-        effort=state.effort,
-        ultracode=state.ultracode,
-        partial=state.partial,
-        reload=lambda kind: session.reload(f"reload-{kind}"),
-        capabilities=capabilities,
-        locale=state.locale,
-        session_info=lambda: _session_info(state),
-    ):
-        pass
-
-
-async def _adopt_turn(session, capabilities=None):
-    """Show a turn the CLI started on its own, such as a prompt a mod submitted, as it runs."""
-    turn_start = await _turn_start(session.state)
-    if session.start(
-        _build_turn_runner(
-            session, "", capabilities=capabilities,
-            on_transport=session.set_transport, adopt=True, shown=session.shown_size, seen=set(session.shown_notices),
-        ),
-    ):
-        session.turn_start = turn_start
-
-
-def _effort_sent(state: _Session) -> str:
-    if not accounts.provider_for(accounts.resolve(state.account)):
-        return state.effort
-    levels = cli_info.effort_levels_for(_resolve_model(state.model), state.account)
-    return state.effort if state.effort in levels else ""
-
-
-def _session_info(state: _Session) -> dict:
-    account = accounts.resolve(state.account)
-    return {
-        "session_id": state.session_id,
-        "cwd": state.cwd,
-        "account": account,
-        **accounts.signed_in_as(account),
-        "model": state.model or None,
-        "effort": _effort_sent(state),
-        "ultracode": state.ultracode and cli_info.ultracode_offered(_resolve_model(state.model), state.account),
-        "permission_mode": state.permission_mode,
-    }
-
-
-def _side_model(state: _Session) -> str | None:
+def _side_model(state: ChatState) -> str | None:
     if not accounts.provider_for(accounts.resolve(state.account)):
         return None
-    return _resolve_model(state.model)
+    return resolve_model(state.model)
 
 
-def _build_side_runner(session, side_state: _Session, question: str, history: list[dict], resume_id: str | None, capabilities: list[str], channel: str):
+def _build_side_runner(session, side_state: ChatState, question: str, history: list[dict], resume_id: str | None, capabilities: list[str], channel: str):
     """One quick-chat turn: the chat's own CLI answers it, else an isolated, resumable side session."""
     main_state = session.state
 
@@ -531,7 +226,7 @@ async def chat_ws(ws: WebSocket):
                 if existing is not None:
                     session = existing
                 elif msg.agent:
-                    state = _Session()
+                    state = ChatState()
                     state.agent = msg.agent
                     state.cwd = msg.cwd or DEFAULT_CWD
                     state.session_id = msg.resume
@@ -549,7 +244,7 @@ async def chat_ws(ws: WebSocket):
                 else:
                     if msg.permission_mode == YOLO_MODE and not key_matches(msg.security_key or ""):
                         msg = msg.model_copy(update={"permission_mode": None})
-                    state = _Session()
+                    state = ChatState()
                     resumed_cwd = await asyncio.to_thread(sessions_service.find_session_cwd, msg.resume) if msg.resume else None
                     state.cwd = resumed_cwd or msg.cwd or DEFAULT_CWD
                     requested = msg.permission_mode or settings_store.get("permission_mode")
@@ -562,17 +257,18 @@ async def chat_ws(ws: WebSocket):
                     state.ultracode = msg.ultracode if msg.ultracode is not None else settings_store.get("ultracode")
                     state.choose(msg)
                     state.partial = msg.partial if msg.partial is not None else settings_store.get("streaming")
-                    left = await asyncio.to_thread(_media_choice, state) if msg.resume else None
+                    left = await asyncio.to_thread(media_choice, state) if msg.resume else None
                     if left is not None:
                         state.recall(left)
                     elif msg.media and not msg.resume:
                         state.make(msg.media, msg.media_options)
                     session = registry.create(state)
                 session.state.locale = msg.locale or session.state.locale
+                session.state.locked_project = msg.locked_project
                 session.terminal_view = msg.terminal
                 if previous is not None and previous is not session:
                     await previous.detach(sink)
-                committed = await asyncio.to_thread(_committed_index, session, seen["prefs"]) if by_session else None
+                committed = await asyncio.to_thread(committed_index, session, seen["prefs"]) if by_session else None
                 await send({
                     "type": "ready",
                     "session_id": session.state.session_id,
@@ -628,13 +324,14 @@ async def chat_ws(ws: WebSocket):
                     continue
                 await chat_terminal.close_held(target.state.session_id, target.state.agent)
                 target.unlocked = unlocked
+                target.state.locked_project = msg.locked_project
                 seen["capabilities"] = authorize(seen["offered"], msg.security_key)
                 if target.running:
                     if not await target.enqueue(msg.id, msg.text, msg.attachments) and msg.id and target.already_consumed(msg.id):
                         await target.consumed(msg.id)
                 elif msg.id and target.already_consumed(msg.id):
                     await target.consumed(msg.id)
-                elif not await _start_turn(target, msg.id, msg.text, msg.attachments, seen["capabilities"]):
+                elif not await start_turn(target, msg.id, msg.text, msg.attachments, seen["capabilities"]):
                     await target.enqueue(msg.id, msg.text, msg.attachments)
 
             elif mtype == "unqueue":
@@ -657,7 +354,7 @@ async def chat_ws(ws: WebSocket):
                     if msg.model is not None:
                         session.state.model = msg.model
                         if not session.state.media:
-                            await session.set_model(_resolve_model(msg.model))
+                            await session.set_model(resolve_model(msg.model))
                     if msg.effort is not None:
                         session.state.effort = msg.effort
                     if msg.ultracode is not None:
@@ -672,7 +369,7 @@ async def chat_ws(ws: WebSocket):
                         state = session.state
                         info = await cli_info.cached_info(state.account)
                         await session.set_effort(*cli_info.effort_settings(
-                            info, _resolve_model(state.model), state.effort, state.ultracode, state.account,
+                            info, resolve_model(state.model), state.effort, state.ultracode, state.account,
                         ))
                     if retuned or msg.model is not None or msg.account is not None:
                         await session.announce_generation()
@@ -750,7 +447,7 @@ async def chat_ws(ws: WebSocket):
                 if question and session is not None:
                     resume_id = msg.resume
                     if side_session is None:
-                        side_state = _Session()
+                        side_state = ChatState()
                         side_state.cwd = session.state.cwd
                         side_state.session_id = resume_id
                         side_state.side_of = session.channel
@@ -770,7 +467,7 @@ async def chat_ws(ws: WebSocket):
 
             elif mtype == "session_info":
                 if session is not None and session.agent is None:
-                    await send({"type": "session_info", **_session_info(session.state)})
+                    await send({"type": "session_info", **session_info(session.state)})
 
 
             elif mtype == "reload":
@@ -784,7 +481,7 @@ async def chat_ws(ws: WebSocket):
                     if target is session:
                         item = session.peek_queued()
                         if item is not None:
-                            await _start_turn(session, item["id"], item["text"], item["attachments"], seen["capabilities"])
+                            await start_turn(session, item["id"], item["text"], item["attachments"], seen["capabilities"])
 
             elif mtype == "stop_task":
                 if session is not None:

@@ -1144,6 +1144,8 @@
   "PEER_HELD": "Claude ne le verra pas tant que vous ne l’autorisez pas",
   "PEER_HELD_MODE": "L’autre session utilise un autre mode d’autorisation, donc Claude ne le verra pas tant que vous ne l’autorisez pas",
   "PEER_GONE": "N’est plus en attente",
+  "PEER_GRANTS": "Messages toujours autorisés",
+  "PEER_GRANT_FROM": "Reçoit les messages de {1}",
   "PLUGIN_MESSAGE": "Message d’un mod",
   "SCHEDULED_MESSAGE": "Message programmé",
   "SCHEDULED_TASKS": "Programmées",

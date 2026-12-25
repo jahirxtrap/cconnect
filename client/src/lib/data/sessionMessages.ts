@@ -37,6 +37,7 @@ type MessageFields =
   | "durationMs"
   | "toolFailed"
   | "toolBlockedBy"
+  | "toolChat"
   | "labelOnly"
   | "rawOutput"
   | "result"
@@ -213,6 +214,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     timestamp: number(raw, "ts"),
     parent: text(raw, "parent"),
     toolUseId: text(raw, "id"),
+    toolChat: text(raw, "chat"),
     uuid: text(raw, "uuid"),
     reply: excerptFrom(raw.reply),
     quickReply: text(raw, "quick_reply"),

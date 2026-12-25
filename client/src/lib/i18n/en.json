@@ -1144,6 +1144,8 @@
   "PEER_HELD": "Claude won't see it until you allow it",
   "PEER_HELD_MODE": "The other session runs in a different permission mode, so Claude won't see it until you allow it",
   "PEER_GONE": "No longer pending",
+  "PEER_GRANTS": "Messages always allowed",
+  "PEER_GRANT_FROM": "Gets messages from {1}",
   "PLUGIN_MESSAGE": "Message from a mod",
   "SCHEDULED_MESSAGE": "Scheduled message",
   "SCHEDULED_TASKS": "Scheduled",

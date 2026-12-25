@@ -21,7 +21,7 @@ from mcps import databases as database_tools
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
+from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, peer_links, persistent_sessions, plugin_secrets, prompt_cache, providers, settings_store, tool_calls, visibility
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
@@ -296,9 +296,16 @@ def _edits(tool_use_id: Any) -> bool:
     return _called(tool_use_id).get("tool") in _FILE_EDIT_TOOLS
 
 
+def sent_to(name: str, tool_use_id: Any) -> dict:
+    """The chat a message went to, for its row to open it."""
+    receiver = peer_links.receiver_of(tool_use_id) if name in _OUTBOUND_TOOLS and isinstance(tool_use_id, str) else None
+    return {"chat": receiver} if receiver else {}
+
+
 def _result_view(tool_use_id: Any, content: str) -> dict:
     call = _called(tool_use_id)
-    return database_tools.result_view(str(call.get("tool") or ""), content, call.get("input"))
+    name = str(call.get("tool") or "")
+    return {**database_tools.result_view(name, content, call.get("input")), **sent_to(name, tool_use_id)}
 
 
 _FENCE_LINE = re.compile(r"^[ \t]*(`{3,})([^\n]*)\n", re.MULTILINE)
@@ -1568,6 +1575,10 @@ async def run_prompt(
     if turn_emit is not None:
         hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_start_report(turn_emit)]))
         hooks_map["PostToolUse"] = [HookMatcher(matcher=control_requests.SHELL_TOOLS, hooks=[_shell_moved])]
+    if turn_info is not None:
+        from services import chat_peers
+        for hook_event, tool, hook in chat_peers.Mailroom(turn_info).hooks():
+            hooks_map.setdefault(hook_event, []).append(HookMatcher(matcher=tool, hooks=[hook]))
 
     async def _render_site(component: str, instance_id: str, props: dict) -> Optional[dict]:
         if resident is None or not resident.connected or not mods.enabled():

@@ -66,6 +66,7 @@ def _touched(changed: Iterable[tuple[str, ...]]) -> dict[str, Optional[set[str]]
     return touched
 
 
+LOCKED = "The user has locked this environment to one project, so this chat only reaches the chats of that project."
 SESSION_ID_PREVIEW = 8
 BUSY_ACTIVITIES = frozenset({"working", "waiting", "background", "compacting", "retrying"})
 PASSING_ACTIVITIES = frozenset({"renaming"})
@@ -135,13 +136,15 @@ class ChatListHub:
     def publish(self, events: list[dict]):
         self._emit(events)
 
-    def projects(self) -> list[dict]:
+    def projects(self, locked: Optional[str] = None) -> list[dict]:
+        """The projects a chat sees: every one, or only the one its environment is locked to."""
         with self._lock:
-            return list(self._projects.values())
+            return [item for item in self._projects.values() if locked in (None, item.get("project_key"))]
 
-    def sessions(self) -> list[dict]:
+    def sessions(self, locked: Optional[str] = None) -> list[dict]:
+        """The chats another chat sees: every one, or only those of the project its environment is locked to."""
         with self._lock:
-            return list(self._sessions.values())
+            return [item for item in self._sessions.values() if locked in (None, item.get("project_key"))]
 
     def hide(self, session_id: str):
         with self._lock:

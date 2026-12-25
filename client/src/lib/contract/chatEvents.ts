@@ -347,6 +347,7 @@ export interface ToolUse {
   ms?: number | null;
   query?: QueryCall | null;
   statements?: QueryStatement[] | null;
+  chat?: string | null;
 }
 export interface ResultMedia {
   ref: string;
@@ -442,6 +443,7 @@ export interface ToolResult {
   is_error?: boolean | null;
   blocked_by?: string | null;
   statements?: QueryStatement[] | null;
+  chat?: string | null;
 }
 export interface FileChange {
   seq?: number | null;

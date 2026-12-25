@@ -49,7 +49,7 @@ _STARTING = ("", "NoState")
 _APP = "core.app:app"
 _TOOLS_MODULE = "core.cli_tools"
 UPGRADED = 3
-_COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "logs", "doctor", "update", "key")
+_COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "list", "send", "logs", "doctor", "update", "key")
 _TOP_FLAGS = ("-h", "--help", "-v", "--version")
 
 
@@ -490,6 +490,27 @@ def _flag_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def add_chat_commands(commands) -> None:
+    """The commands that reach the running backend's chats, parsed the same here and in cli_tools."""
+    listing = commands.add_parser("list", help="What a message can name on this machine: its chats, projects or accounts.")
+    listing.add_argument("what", nargs="?", choices=("chats", "projects", "accounts"), default="chats")
+    listing.add_argument("--project", default="", help="Only the chats of this project, by its name or folder.")
+    listing.add_argument("--json", action="store_true", help="Print it as JSON, for other programs.")
+
+    send = commands.add_parser("send", help="Write to a Claude chat of this machine and print what it answers.")
+    send.add_argument("chat", help="The chat, by its title or id; with --new, the message itself.")
+    send.add_argument("text", nargs="?", default="", help="The message, or - to read it from standard input.")
+    send.add_argument("--new", action="store_true", help="Start a chat in --project instead of writing to one.")
+    send.add_argument("--project", default="", help="Its project, by name or folder: tells chats with one title apart, and where a new one starts.")
+    send.add_argument("--account", default="", help="The Claude account it runs on, by name or id. The default one when left out.")
+    send.add_argument("--model", default="", help="The model it runs, instead of the one in Settings.")
+    send.add_argument("--effort", default="", help="The effort it runs at, instead of the one in Settings.")
+    send.add_argument("--permission-mode", default="", help="Its permission mode, instead of the one in Settings.")
+    send.add_argument("--from", dest="sender", default="", help="Who writes, so the chat shows it as another chat's message and not as yours.")
+    send.add_argument("--no-wait", action="store_true", help="Leave once the chat has the message, without its answer.")
+    send.add_argument("--json", action="store_true", help="Print the outcome as JSON, for other programs.")
+
+
 def _command_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cconnect", description="CConnect backend.")
     parser.add_argument("-v", "--version", action="version", version=f"cconnect {release.VERSION}")
@@ -521,6 +542,8 @@ def _command_parser() -> argparse.ArgumentParser:
     status.add_argument("--json", action="store_true", help="Print it as JSON, for other programs.")
 
     commands.add_parser("clients", help="The apps connected to the running backend.")
+
+    add_chat_commands(commands)
 
     logs = commands.add_parser("logs", help="Print the server log.")
     logs.add_argument("-f", "--follow", action="store_true", help="Keep printing new entries as they arrive.")
@@ -712,8 +735,8 @@ def main():
         _print_status(args.json)
         return
 
-    if args.command == "clients":
-        sys.exit(_run_tools("clients"))
+    if args.command in ("clients", "list", "send"):
+        sys.exit(_run_tools(*sys.argv[1:]))
 
     if args.command == "logs":
         _print_logs(args.follow)

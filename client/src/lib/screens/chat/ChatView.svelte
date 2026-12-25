@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppWindow from "@lucide/svelte/icons/app-window";
   import History from "@lucide/svelte/icons/history";
   import Power from "@lucide/svelte/icons/power";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -11,6 +12,7 @@
   import { screenFor } from "$lib/app/screens";
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
+  import { heldChatList } from "$lib/data/chatList.svelte";
   import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, joined } from "$lib/data/format";
   import { generatedSections, KIND_PROMPTS } from "$lib/data/mediaModels";
@@ -65,6 +67,7 @@
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { MOD_BACKGROUND } from "$lib/design/backgrounds";
   import ComponentBlock from "./blocks/ComponentBlock.svelte";
+  import { providePeerChats } from "./blocks/peerChats";
   import ReplyMessageDialog from "./blocks/ReplyMessageDialog.svelte";
   import ReplyQuote from "./blocks/ReplyQuote.svelte";
   import { RESUME_LOOK } from "./blocks/resume";
@@ -131,6 +134,12 @@
   provideServer(() => chat.environment);
   provideSharedFolder(() => chat.workingProject ?? "");
   provideMediaSource(() => notifier.activate(chat));
+  providePeerChats((sessionId) => {
+    const session = heldChatList(chat.environment)?.sessions.find((item) => item.sessionId === sessionId);
+    if (!session || !chat.opens(session.projectKey)) return null;
+    const run = () => panes.revealSession(session, chat.environment?.id ?? null);
+    return { label: t("OPEN_IN_NEW_TAB"), icon: AppWindow, active: false, run };
+  });
 
   let confirmCommand = $state<CommandOption | null>(null);
   let rewindOpen = $state(false);

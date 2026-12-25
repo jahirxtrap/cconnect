@@ -16,6 +16,7 @@
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
   import { headStatusOf } from "./headTones";
+  import { peerChats } from "./peerChats";
 
   interface Props {
     name: string | null;
@@ -26,6 +27,7 @@
     took?: number | null;
     failed?: boolean;
     blockedBy?: string | null;
+    chat?: string | null;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
     resultView?: Snippet<[string]>;
@@ -43,6 +45,7 @@
     took = null,
     failed = false,
     blockedBy = null,
+    chat = null,
     expanded = null,
     onToggle = null,
     resultView,
@@ -50,6 +53,8 @@
     onMedia = null,
     onImageMenu = null,
   }: Props = $props();
+
+  const openPeer = peerChats();
 
   const headed = $derived(toolHeadline(input, name));
   const headline = $derived(headed.text);
@@ -84,6 +89,7 @@
   stat={running ? null : elapsed}
   status={headStatusOf(failed, blockedBy)}
   labelOnly={empty}
+  action={chat ? openPeer(chat) : null}
   {running}
   {expanded}
   {onToggle}

@@ -1144,6 +1144,8 @@
   "PEER_HELD": "O Claude só verá a mensagem depois de permitida",
   "PEER_HELD_MODE": "A outra sessão usa outro modo de permissão, então o Claude só verá a mensagem depois de permitida",
   "PEER_GONE": "Não está mais pendente",
+  "PEER_GRANTS": "Mensagens sempre permitidas",
+  "PEER_GRANT_FROM": "Recebe mensagens de {1}",
   "PLUGIN_MESSAGE": "Mensagem de um mod",
   "SCHEDULED_MESSAGE": "Mensagem agendada",
   "SCHEDULED_TASKS": "Agendadas",

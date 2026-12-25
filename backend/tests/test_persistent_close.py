@@ -13,7 +13,7 @@ SETTLE = 0.06
 
 
 def _chat(session_id: str, holds: bool = True) -> live_sessions.LiveSession:
-    chat = live_sessions.LiveSession(f"channel-{session_id}", SimpleNamespace(session_id=session_id, cwd=None, account=None, agent=None))
+    chat = live_sessions.LiveSession(f"channel-{session_id}", SimpleNamespace(session_id=session_id, cwd=None, account=None, agent=None, locked_project=None))
     chat._resident = SimpleNamespace(connected=holds, restart_pending=False, unread=False)
     return chat
 
@@ -129,6 +129,15 @@ async def test_others_are_every_chat_but_this_one(chats):
     await _call(action="close", chat="others")
     await asyncio.sleep(SETTLE)
     assert [key for key, chat in chats.items() if chat.resident_alive] == ["mine"]
+
+
+async def test_a_locked_project_hides_the_chats_of_the_others(chats, monkeypatch):
+    monkeypatch.setattr(persistent.sessions, "project_key_for", lambda cwd: cwd)
+    chats["mine"].state.locked_project = chats["mine"].state.cwd = chats["other"].state.cwd = "home"
+    chats["third"].state.cwd = "away"
+    listed = await _call(action="list")
+    assert "Weekly report" in listed and "Report drafts" not in listed
+    assert "No chat that keeps a process running matches 'drafts'." in await _call(action="close", chat="drafts")
 
 
 async def test_a_chat_is_named_by_its_id_or_its_title(chats):

@@ -326,6 +326,41 @@ class SessionTodos(Base):
     )
 
 
+class PeerMessage(Base):
+    __tablename__ = "peer_messages"
+    __table_args__ = {"comment": "Which chat each message between chats went to, so its row opens that chat"}
+
+    tool_use_id: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="SendMessage call that sent it, as the sender's transcript names it",
+    )
+    sender: Mapped[str] = mapped_column(
+        comment="Transcript id of the chat that wrote it",
+    )
+    receiver: Mapped[str] = mapped_column(
+        comment="Transcript id of the chat it went to, which the transcript names only by a title that can change",
+    )
+
+
+class PeerGrant(Base):
+    __tablename__ = "peer_grants"
+    __table_args__ = {"comment": "Pairs of chats the user always lets message each other's way, although their permission modes differ"}
+
+    sender: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Transcript id of the chat whose messages are let through",
+    )
+    receiver: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Transcript id of the chat that gets them without asking",
+    )
+    granted_at: Mapped[datetime] = mapped_column(
+        Timestamp,
+        server_default=text(NOW),
+        comment="When the user allowed it, in UTC",
+    )
+
+
 class AgentKnownSession(Base):
     __tablename__ = "agent_known_sessions"
     __table_args__ = {"comment": "Sessions of agents that cannot list their own, so their chats can be reopened"}

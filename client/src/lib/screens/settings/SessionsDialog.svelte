@@ -1,11 +1,16 @@
 <script lang="ts">
+  import Trash from "@lucide/svelte/icons/trash";
   import { untrack } from "svelte";
   import { SECONDS_PER_HOUR } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
+  import { sessionsApi, type PeerGrant } from "$lib/services/sessionsApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import InputField from "$lib/ui/InputField.svelte";
+  import ListRow from "$lib/ui/ListRow.svelte";
+  import SectionHeader from "$lib/ui/SectionHeader.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
+  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   interface Props {
     persistent: boolean;
@@ -26,6 +31,13 @@
   let seconds = $state(untrack(() => String(grace)));
   let count = $state(untrack(() => String(limit)));
   let megabytes = $state(untrack(() => String(reserve)));
+  let grants = $state.raw<PeerGrant[]>([]);
+
+  void sessionsApi.peerGrants().then((listed) => (grants = listed));
+
+  const withdraw = async (grant: PeerGrant) => {
+    if (await sessionsApi.withdrawPeerGrant(grant)) grants = grants.filter((item) => item !== grant);
+  };
 
   const parsedGrace = $derived(Number(seconds));
   const parsedLimit = $derived(Number(count));
@@ -85,5 +97,19 @@
       />
       <p class="text-body-sm text-on-surface-variant">{t("MEMORY_RESERVE_HINT")}</p>
     </div>
+    {#if grants.length}
+      <div>
+        <SectionHeader label={t("PEER_GRANTS")} divider />
+        {#each grants as grant (`${grant.sender.id}/${grant.receiver.id}`)}
+          <ListRow title={grant.receiver.name} subtitle={t("PEER_GRANT_FROM", grant.sender.name)}>
+            {#snippet trailing()}
+              <TooltipIconButton label={t("DELETE")} onclick={() => void withdraw(grant)}>
+                <Trash />
+              </TooltipIconButton>
+            {/snippet}
+          </ListRow>
+        {/each}
+      </div>
+    {/if}
   </div>
 </CompactDialog>

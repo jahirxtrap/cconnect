@@ -10175,6 +10175,17 @@
             }
           ],
           "default": null
+        },
+        "chat": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -10358,6 +10369,17 @@
                 "$ref": "#/$defs/QueryStatement"
               },
               "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "chat": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"

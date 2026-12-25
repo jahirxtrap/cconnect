@@ -19,7 +19,7 @@ import orjson
 
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
-from services import claude_assets, delegate_runs, delegates, hook_events, mods, prompt_cache, rewind, tool_calls, visibility
+from services import claude_assets, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, tool_calls, visibility
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
@@ -1056,6 +1056,12 @@ def _clean_title(raw: str) -> str:
     return raw.replace("\n", " ").strip().strip("\"'").strip().rstrip(".")[:80]
 
 
+def forget_records(session_id: str) -> None:
+    """Drop what the database keeps of a chat that is gone for good."""
+    delegate_runs.forget(session_id)
+    peer_links.forget(session_id)
+
+
 def delete_session(project_key: str, session_id: str) -> bool:
     from services import categories, trash
 
@@ -1079,7 +1085,7 @@ def delete_session(project_key: str, session_id: str) -> bool:
         extras = file.parent / session_id
         if extras.is_dir():
             shutil.rmtree(extras, ignore_errors=True)
-        delegate_runs.forget(session_id)
+        forget_records(session_id)
     forget_pinned(session_id)
     categories.forget_session(session_id)
     return True
@@ -1953,7 +1959,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
     from mcps import databases as database_tools
     from services.claude_runtime import (
         _FILE_EDIT_TOOLS, _build_file_diff, _errored, _format_tool_input,
-        _notebook_cell, _tool_naming, _shown_result,
+        _notebook_cell, _tool_naming, _shown_result, sent_to,
     )
     located = [line for line in _located_lines(sub_file) if line[2].get("type") in _SUBAGENT_TYPES]
     lines = [line for line in located if line[2].get("type") in _TRAVELLING_TYPES]
@@ -2024,7 +2030,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                 continue
             ev = {
                 "type": "tool_use", **_tool_naming(name), "text": _format_tool_input(inp), "id": bid, "parent": parent_id,
-                **database_tools.query_view(name, inp), **sub_errors.get(bid or "", {}),
+                **database_tools.query_view(name, inp), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
             }
             took = sub_ms.get(bid or "") if vis.get("timings") else None
             if took is not None:
@@ -2662,7 +2668,7 @@ def _normalize(
             elif btype == "tool_use":
                 import mcps
                 from mcps import databases as database_tools
-                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _format_tool_input, _notebook_cell, _shown_result, _tool_naming
+                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _format_tool_input, _notebook_cell, _shown_result, _tool_naming, sent_to
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
@@ -2822,7 +2828,7 @@ def _normalize(
                 else:
                     ev = {
                         "type": "tool_use", **_tool_naming(name), "text": _format_tool_input(inp), "id": bid,
-                        **database_tools.query_view(name, inp), **tool_errors.get(bid or "", {}),
+                        **database_tools.query_view(name, inp), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
                     }
                     took = tool_ms.get(bid or "") if vis.get("timings") else None
                     if took is not None:

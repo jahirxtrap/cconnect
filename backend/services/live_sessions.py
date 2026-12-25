@@ -21,6 +21,7 @@ from services import (
     control_requests,
     mcp_lazy,
     mods,
+    peer_links,
     persistent_sessions,
     scheduled_prompts,
     settings_store,
@@ -55,7 +56,11 @@ AGENT_EVENTS = ("agent_state", "history")
 
 PEER_KIND = "peer"
 
-PEER_CHOICES = ("deliver", "drop")
+PEER_DELIVER = "deliver"
+
+PEER_DROP = "drop"
+
+ALWAYS = "allow_always"
 
 PEER_GONE = "gone"
 
@@ -141,6 +146,7 @@ class LiveSession:
         self.adopter = None
         self.warmer = None
         self.resumer = None
+        self.capabilities = None
         self._cooldown = None
         self.closing = None
         self._ending = False
@@ -582,6 +588,10 @@ class LiveSession:
         if self._cooldown is not None:
             self._cooldown.cancel()
             self._cooldown = None
+
+    def rest(self):
+        """Count the grace from now, for a process started with nobody attached."""
+        self._schedule_cooldown()
 
     def _schedule_cooldown(self):
         if not self.holds_process or self._sinks or self.keeps_process:
@@ -1039,7 +1049,7 @@ class LiveSession:
     def _peer_hold(self, event):
         hold = event["hold"]
         if event["state"] != control_requests.PEER_HELD:
-            settled = "deliver" if event["state"] == control_requests.PEER_RELEASED else "drop" if event.get("outcome") == control_requests.PEER_DENIED else PEER_GONE
+            settled = PEER_DELIVER if event["state"] == control_requests.PEER_RELEASED else PEER_DROP if event.get("outcome") == control_requests.PEER_DENIED else PEER_GONE
             asyncio.get_running_loop().create_task(self._settle_hold(hold, settled))
         elif hold not in self._held:
             rid = self._held[hold] = uuid.uuid4().hex
@@ -1047,9 +1057,21 @@ class LiveSession:
 
     async def _ask_peer(self, hold, rid, event):
         """Ask the person whether a message another session sent, which Claude Code holds, may reach Claude."""
+        from services import chat_peers
+
         if self._held.get(hold) != rid:
             return
-        choices = PEER_CHOICES if event["can_deliver"] else PEER_CHOICES[1:]
+        own = self.state.session_id
+        sender = chat_peers.sender_of(own, event.get("text")) if event["can_deliver"] else None
+        if sender and await asyncio.to_thread(peer_links.allowed, sender, own):
+            self._held.pop(hold, None)
+            await self._tell_cli(control_requests.PEER_DECISION, hold_id=hold, decision=PEER_DELIVER)
+            return
+        choices = [
+            *([PEER_DELIVER] if event["can_deliver"] else []),
+            *([ALWAYS] if sender else []),
+            PEER_DROP,
+        ]
         answer = await self._ask(
             {
                 "kind": PEER_KIND,
@@ -1060,8 +1082,12 @@ class LiveSession:
             },
             rid,
         )
-        if self._held.pop(hold, None) is not None and answer.get("option_id") in choices:
-            await self._tell_cli(control_requests.PEER_DECISION, hold_id=hold, decision=answer["option_id"])
+        chosen = answer.get("option_id")
+        if self._held.pop(hold, None) is None or chosen not in choices:
+            return
+        if chosen == ALWAYS:
+            await asyncio.to_thread(peer_links.allow, sender, own)
+        await self._tell_cli(control_requests.PEER_DECISION, hold_id=hold, decision=PEER_DROP if chosen == PEER_DROP else PEER_DELIVER)
 
     async def _settle_hold(self, hold, outcome):
         rid = self._held.pop(hold, None)

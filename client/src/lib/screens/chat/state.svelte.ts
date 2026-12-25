@@ -127,6 +127,7 @@ const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   result: event.result,
   query: event.query,
   statements: event.statements,
+  toolChat: event.chat,
 });
 
 const fileChangeFields = (event: EventOf<"file_change">): Partial<ChatMessage> => ({
@@ -2770,6 +2771,7 @@ export class ChatState {
         toolName: item.name,
         toolMcp: item.mcp,
         toolStandalone: item.standalone,
+        toolChat: item.toolChat,
         toolUseId: item.toolUseId,
         path: item.path,
         interaction: item.interaction,
@@ -2886,6 +2888,7 @@ export class ChatState {
                     statements: event.statements ?? kid.statements,
                     toolFailed: event.failed || kid.toolFailed,
                     toolBlockedBy: event.blockedBy ?? kid.toolBlockedBy,
+                    toolChat: event.chat ?? kid.toolChat,
                   }
                 : kid,
             )
@@ -3483,6 +3486,7 @@ export class ChatState {
                     durationMs: event.ms ?? item.durationMs,
                     toolFailed: event.failed || item.toolFailed,
                     toolBlockedBy: event.blockedBy ?? item.toolBlockedBy,
+                    toolChat: event.chat ?? item.toolChat,
                   }
                 : item,
             );

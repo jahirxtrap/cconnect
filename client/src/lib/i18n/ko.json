@@ -1144,6 +1144,8 @@
   "PEER_HELD": "허용할 때까지 Claude는 이 메시지를 볼 수 없습니다",
   "PEER_HELD_MODE": "다른 세션이 다른 권한 모드로 실행 중이어서 허용할 때까지 Claude는 이 메시지를 볼 수 없습니다",
   "PEER_GONE": "더 이상 대기 중이 아닙니다",
+  "PEER_GRANTS": "항상 허용되는 메시지",
+  "PEER_GRANT_FROM": "{1}의 메시지를 받음",
   "PLUGIN_MESSAGE": "Mod의 메시지",
   "SCHEDULED_MESSAGE": "예약된 메시지",
   "SCHEDULED_TASKS": "예약됨",

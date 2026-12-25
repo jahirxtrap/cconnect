@@ -9,7 +9,7 @@ from core import paths
 from core.config import CLAUDE_PROJECTS_DIR
 from core.db import Session
 from core.models import TrashedSession
-from services import delegate_runs
+from services import sessions as sessions_service
 
 
 def trash_root() -> Path:
@@ -105,7 +105,7 @@ def _erase(session_id: str, project_key: str) -> None:
     extras = directory / session_id
     if extras.is_dir():
         shutil.rmtree(extras, ignore_errors=True)
-    delegate_runs.forget(session_id)
+    sessions_service.forget_records(session_id)
 
 
 def purge(session_id: str) -> bool:
