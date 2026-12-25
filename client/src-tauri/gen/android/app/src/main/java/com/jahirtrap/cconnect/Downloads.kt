@@ -21,9 +21,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 
 private const val BUFFER_SIZE = 64 * 1024
 
@@ -55,7 +55,6 @@ class Downloads(
     private val transfers = ConcurrentHashMap<String, Progress>()
     private val saved = ConcurrentHashMap<String, String>()
     private val folders = ConcurrentHashMap<String, Uri>()
-    private val counter = AtomicInteger()
 
     @JavascriptInterface
     fun enqueue(url: String, filename: String, headersJson: String): String =
@@ -81,6 +80,11 @@ class Downloads(
     fun saveInto(folder: String, url: String, filename: String, headersJson: String): String =
         start { progress -> fetchInto(url, headersJson, progress) { copy -> writeToFolder(folders.getValue(folder), filename, copy) } }
 
+    @JavascriptInterface
+    fun forgetFolder(folder: String) {
+        folders.remove(folder)
+    }
+
     fun receive(filename: String, input: InputStream, total: Long): String =
         start { progress ->
             progress.total = total
@@ -96,7 +100,7 @@ class Downloads(
         startPicked(filename) { _, target -> writeToUri(target) { out -> out.write(Base64.decode(base64, Base64.NO_WRAP)) } }
 
     private fun track(): Progress {
-        val progress = Progress(counter.incrementAndGet().toString())
+        val progress = Progress(UUID.randomUUID().toString())
         transfers[progress.id] = progress
         return progress
     }

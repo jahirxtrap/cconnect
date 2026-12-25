@@ -17,20 +17,20 @@ fn text(env: &Env, value: &JString) -> String {
     value.try_to_string(env).unwrap_or_default()
 }
 
-fn kind_of(url: &str, accept: &str) -> &'static str {
+fn kinds_of(url: &str, accept: &str) -> &'static [&'static str] {
     let path = url.split(['?', '#']).next().unwrap_or_default();
     let name = path.rsplit('/').next().unwrap_or_default();
     let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
     match extension.as_str() {
-        "js" | "mjs" => "script",
-        "css" => "stylesheet",
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "ico" | "avif" | "bmp" => "image",
-        "woff" | "woff2" | "ttf" | "otf" | "eot" => "font",
-        "mp4" | "webm" | "mp3" | "m4a" | "ogg" | "wav" | "m3u8" => "media",
-        _ if accept.starts_with("text/css") => "stylesheet",
-        _ if accept.starts_with("image/") => "image",
-        _ if accept.contains("text/html") => "subdocument",
-        _ => "other",
+        "js" | "mjs" => &["script"],
+        "css" => &["stylesheet"],
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "ico" | "avif" | "bmp" => &["image"],
+        "woff" | "woff2" | "ttf" | "otf" | "eot" => &["font"],
+        "mp4" | "webm" | "mp3" | "m4a" | "ogg" | "wav" | "m3u8" => &["media"],
+        _ if accept.starts_with("text/css") => &["stylesheet"],
+        _ if accept.starts_with("image/") => &["image"],
+        _ if accept.contains("text/html") => &["subdocument"],
+        _ => &["script", "xmlhttprequest", "other"],
     }
 }
 
@@ -47,7 +47,7 @@ pub extern "system" fn Java_com_jahirtrap_cconnect_BrowserNative_blocks<'local>(
             return Ok(false);
         };
         let (url, source, accept) = (text(env, &url), text(env, &source), text(env, &accept));
-        Ok(app.state::<Shield>().blocks(&url, &source, kind_of(&url, &accept)))
+        Ok(app.state::<Shield>().blocks(&url, &source, kinds_of(&url, &accept)))
     })
     .resolve::<LogErrorAndDefault>()
 }

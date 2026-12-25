@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Masque les bannières de cookies",
   "BROWSER_SHIELD_UPDATE": "Mettre à jour les listes",
   "BROWSER_SHIELD_UPDATED": "Listes du {1}",
-  "BROWSER_SHIELD_PENDING": "Les listes se téléchargent à l’activation",
+  "BROWSER_SHIELD_PENDING": "Les listes se téléchargent à l’ouverture du navigateur",
   "BROWSER_SHIELD_FAILED": "Impossible de télécharger les listes",
   "BROWSER_SHIELD_ALLOWED": "Sites sans bloqueur",
   "BROWSER_PROXY": "Proxy",

@@ -45,13 +45,17 @@ impl Shield {
         self.current()
     }
 
-    pub fn blocks(&self, url: &str, source: &str, kind: &str) -> bool {
+    pub fn blocks(&self, url: &str, source: &str, kinds: &[&str]) -> bool {
         let Some(engine) = self.guards(source) else {
             return false;
         };
-        Request::new(url, source, kind, "GET")
-            .map(|request| engine.check_network_request(&request).should_block())
-            .unwrap_or(false)
+        let answers: Vec<_> = kinds
+            .iter()
+            .filter_map(|kind| Request::new(url, source, kind, "GET").ok())
+            .map(|request| engine.check_network_request_subset(&request, false, kinds.len() > 1))
+            .collect();
+        answers.iter().any(|answer| answer.important)
+            || (answers.iter().any(|answer| answer.filter.is_some()) && answers.iter().all(|answer| answer.exception.is_none()))
     }
 
     pub fn hiding(&self, url: &str) -> Option<String> {
@@ -68,5 +72,27 @@ impl Shield {
             "(() => {{ const sheet = new CSSStyleSheet(); sheet.replaceSync({}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; }})()",
             serde_json::to_string(&rules).unwrap_or_default()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+
+    use super::*;
+
+    #[test]
+    fn a_request_is_judged_as_each_type_it_may_be() {
+        let rules = "||ads.test^$script\n||api.test^$xhr\n@@||api.test/allowed$script\n||shop.test^$image";
+        let shield = Shield::default();
+        shield.enabled.store(true, Ordering::Relaxed);
+        *shield.filters.write().unwrap() = Some(Arc::new(build(vec![rules.to_string()])));
+        let unknown = ["script", "xmlhttprequest", "other"];
+        let blocks = |url: &str, kinds: &[&str]| shield.blocks(url, "https://page.test/", kinds);
+        assert!(blocks("https://ads.test/run", &unknown));
+        assert!(blocks("https://api.test/track", &unknown));
+        assert!(!blocks("https://api.test/allowed", &unknown));
+        assert!(!blocks("https://shop.test/photo", &unknown));
+        assert!(!blocks("https://ads.test/run", &["other"]));
     }
 }

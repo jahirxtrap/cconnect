@@ -1,6 +1,6 @@
 import type { WriteFileOptions } from "@tauri-apps/plugin-fs";
 import { blobBase64 } from "$lib/data/base64";
-import { numberedName, plainFileName } from "$lib/data/paths";
+import { downloadName, numberedName, plainFileName } from "$lib/data/paths";
 import { transfers, type TransferTurn } from "$lib/data/transfers.svelte";
 import { isDesktop, isTauri, openExternal } from "$lib/platform";
 import { androidDownloads, trackAndroidDownload, type AndroidDownloadsBridge } from "$lib/platform/androidDownloads";
@@ -164,7 +164,11 @@ const pickSaveFolder = async (): Promise<FileSystemDirectoryHandle | null | unde
 const isTaken = (folder: FileSystemDirectoryHandle, name: string): Promise<boolean> =>
   folder.getFileHandle(name).then(
     () => true,
-    (error: DOMException) => error.name !== "NotFoundError",
+    (error: DOMException) => {
+      if (error.name === "NotFoundError") return false;
+      if (error.name === "TypeMismatchError") return true;
+      throw error;
+    },
   );
 
 const claimHandle = async (folder: FileSystemDirectoryHandle, filename: string): Promise<FileSystemFileHandle> => {
@@ -357,12 +361,14 @@ const savingWith =
   ({ url, name }) =>
     saveLoaded(name, fromUrl(url), url, (blob) => write(name, blob), "queue");
 
-const intoAndroidFolder = async (bridge: AndroidDownloadsBridge): Promise<SaveItem | null> => {
+const saveIntoAndroidFolder = async (bridge: AndroidDownloadsBridge, items: SharedItem[]) => {
   const folder = bridge.pickFolder();
   const picked = await trackAndroidDownload(bridge, folder, () => undefined, new AbortController().signal);
-  if (!picked) return null;
-  return ({ url, name }) =>
+  if (!picked) return;
+  const save: SaveItem = ({ url, name }) =>
     androidTransfer(bridge, name, url, () => bridge.saveInto(folder, url, name, headersJson(url)), "queue");
+  await Promise.all(items.map(save));
+  bridge.forgetFolder(folder);
 };
 
 const intoDesktopFolder = async (): Promise<SaveItem | null> => {
@@ -376,7 +382,7 @@ const intoWebFolder = async (): Promise<SaveItem | null> => {
   if (folder === undefined) return ({ url, name }) => downloadShared(url, name);
   if (folder === null) return null;
   return savingWith(async (name, blob) => {
-    await writeHandle(await claimHandle(folder, name), blob);
+    await writeHandle(await claimHandle(folder, downloadName("", "", "", name)), blob);
     return "";
   });
 };
@@ -387,7 +393,11 @@ export const saveSharedItemsAs = async (items: SharedItem[]) => {
     return;
   }
   const bridge = androidDownloads();
-  const save = await (bridge ? intoAndroidFolder(bridge) : isTauri ? intoDesktopFolder() : intoWebFolder());
+  if (bridge) {
+    await saveIntoAndroidFolder(bridge, items);
+    return;
+  }
+  const save = await (isTauri ? intoDesktopFolder() : intoWebFolder());
   if (save) await Promise.all(items.map(save));
 };
 

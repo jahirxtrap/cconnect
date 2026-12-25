@@ -6,6 +6,7 @@ export interface AndroidDownloadsBridge {
   saveAs: (url: string, filename: string, headersJson: string) => string;
   pickFolder: () => string;
   saveInto: (folder: string, url: string, filename: string, headersJson: string) => string;
+  forgetFolder: (folder: string) => void;
   share: (url: string, filename: string, headersJson: string) => string;
   open: (url: string, filename: string, headersJson: string) => string;
   openSaved: (id: string) => boolean;

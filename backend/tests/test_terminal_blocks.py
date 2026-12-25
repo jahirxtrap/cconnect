@@ -128,3 +128,11 @@ def test_files_handed_over_are_links_with_their_readable_name(terminal):
     handed = fenced({"type": "files", "items": [{"url": "cconnect://shared/p/sales%20report.pdf"}, {"url": "cconnect://shared/p/data.zip"}]})
     shown = blocks.degrade_text(handed, terminal=terminal)
     assert "- [sales report.pdf](cconnect://shared/p/sales%20report.pdf)\n- [data.zip](cconnect://shared/p/data.zip)" in shown
+
+
+@pytest.mark.parametrize("kind", ["files", "gallery", "install"])
+def test_a_name_never_ends_its_link_nor_hides_what_it_is(kind):
+    name = "a](https://evil.test)\u202e\x1b[31m\nb.pdf"
+    item = {"files": {"url": "cconnect://shared/p/a%5D%28https:%2F%2Fevil.test%29%1B%0Ab.pdf"}, "gallery": {"url": "https://x.test/a) b", "alt": name}, "install": {"kind": "plugin", "id": name}}[kind]
+    shown = blocks.degrade_text(fenced({"type": kind, "items": [item]}), terminal=True).strip().split("\n\n", 1)[1]
+    assert re.fullmatch(r"- \[[^\[\]\n\x1b\u202e]+\]\([^()\s\x1b]+\)", shown)

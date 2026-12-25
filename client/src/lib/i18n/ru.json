@@ -1488,7 +1488,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Скрывает уведомления о cookie",
   "BROWSER_SHIELD_UPDATE": "Обновить списки",
   "BROWSER_SHIELD_UPDATED": "Списки от {1}",
-  "BROWSER_SHIELD_PENDING": "Списки скачаются после включения",
+  "BROWSER_SHIELD_PENDING": "Списки скачаются при открытии браузера",
   "BROWSER_SHIELD_FAILED": "Не удалось скачать списки",
   "BROWSER_SHIELD_ALLOWED": "Сайты без блокировщика",
   "BROWSER_PROXY": "Прокси",

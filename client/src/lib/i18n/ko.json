@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "쿠키 알림을 숨깁니다",
   "BROWSER_SHIELD_UPDATE": "목록 업데이트",
   "BROWSER_SHIELD_UPDATED": "{1} 기준 목록",
-  "BROWSER_SHIELD_PENDING": "켜면 목록을 다운로드합니다",
+  "BROWSER_SHIELD_PENDING": "브라우저를 열면 목록을 다운로드합니다",
   "BROWSER_SHIELD_FAILED": "목록을 다운로드하지 못했습니다",
   "BROWSER_SHIELD_ALLOWED": "차단하지 않는 사이트",
   "BROWSER_PROXY": "프록시",

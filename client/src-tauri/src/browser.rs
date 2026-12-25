@@ -490,7 +490,7 @@ fn guard<R: Runtime>(target: &Webview<R>, core: &webview2_com::Microsoft::Web::W
             return Ok(());
         }
         let shield = request_target.app_handle().state::<crate::shield::Shield>();
-        if !shield.blocks(&url, &source_of(&core), kind_of(context)) {
+        if !shield.blocks(&url, &source_of(&core), &[kind_of(context)]) {
             return Ok(());
         }
         let response = unsafe {

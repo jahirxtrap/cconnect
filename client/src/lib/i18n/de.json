@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Blendet Cookie-Hinweise aus",
   "BROWSER_SHIELD_UPDATE": "Listen aktualisieren",
   "BROWSER_SHIELD_UPDATED": "Listen vom {1}",
-  "BROWSER_SHIELD_PENDING": "Die Listen werden beim Aktivieren heruntergeladen",
+  "BROWSER_SHIELD_PENDING": "Die Listen werden beim Öffnen des Browsers heruntergeladen",
   "BROWSER_SHIELD_FAILED": "Die Listen konnten nicht heruntergeladen werden",
   "BROWSER_SHIELD_ALLOWED": "Websites ohne Blocker",
   "BROWSER_PROXY": "Proxy",

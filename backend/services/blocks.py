@@ -11,6 +11,7 @@ UNFINISHED = "…"
 MAX_SUGGESTIONS = 3
 HARD_BREAK = "  \n"
 LINK_LABEL = str.maketrans("[]\n", "() ")
+LINK_ADDRESS = str.maketrans({" ": "%20", "\n": None, "(": "%28", ")": "%29", "<": "%3C", ">": "%3E"})
 INVISIBLE = re.compile(
     "[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u2028-\u202e"
     "\u2060-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e0fff]"
@@ -25,10 +26,14 @@ CLOSER_RE = re.compile(r"\n[ \t]*```[ \t]*(?=\n)")
 MEDIA_CAPABILITY = "media.blocks"
 
 
-def _link(item: dict, url_key: str = "url", label_key: str = "title") -> str:
-    url = item.get(url_key)
-    label = item.get(label_key) or unquote((url or "").split("?")[0].split("#")[0].rsplit("/", 1)[-1])
-    return f"[{label}]({url})"
+def _markdown_link(label: object, url: object) -> str:
+    shown = INVISIBLE.sub("", str(label)).translate(LINK_LABEL)
+    return f"[{shown}]({INVISIBLE.sub('', str(url)).translate(LINK_ADDRESS)})"
+
+
+def _link(item: dict, label_key: str = "title") -> str:
+    url = str(item["url"])
+    return _markdown_link(item.get(label_key) or unquote(url.split("?")[0].split("#")[0].rsplit("/", 1)[-1]), url)
 
 
 def _install_link(item: dict) -> str:
@@ -40,7 +45,7 @@ def _install_link(item: dict) -> str:
     else:
         query = [(key, str(value)) for key, value in fields.items() if isinstance(value, str)]
     label = next((str(item[key]) for key in INSTALL_LABELS if item.get(key)), kind)
-    return f"[{label}]({INSTALL_SCHEME}{quote(kind)}?{urlencode(query)})"
+    return _markdown_link(label, f"{INSTALL_SCHEME}{quote(kind)}?{urlencode(query)}")
 
 
 def _suggestion_link(item: object) -> str | None:
@@ -51,7 +56,7 @@ def _suggestion_link(item: object) -> str | None:
         return None
     mode = DRAFT if entry.get("mode") == DRAFT else SEND
     label = text.removesuffix(UNFINISHED) + UNFINISHED if mode == DRAFT else text
-    return f"[{label.translate(LINK_LABEL)}]({SUGGEST_SCHEME}{mode}?{urlencode({'text': text}, quote_via=quote)})"
+    return _markdown_link(label, f"{SUGGEST_SCHEME}{mode}?{urlencode({'text': text}, quote_via=quote)}")
 
 
 def _degrade(payload: dict, terminal: bool) -> str | None:
@@ -64,7 +69,7 @@ def _degrade(payload: dict, terminal: bool) -> str | None:
         return "\n".join(f"- {_install_link(item)}" for item in offered) or None
     items = [it for it in (payload.get("items") or []) if isinstance(it, dict) and it.get("url")]
     if kind == "gallery" and not terminal:
-        return "\n".join(f"![{it.get('alt') or ''}]({it['url']})" for it in items) or None
+        return "\n".join(f"!{_markdown_link(it.get('alt') or '', it['url'])}" for it in items) or None
     if kind == "gallery":
         return "\n".join(f"- {_link(it, label_key='alt')}" for it in items) or None
     if kind in ("playlist", "files"):

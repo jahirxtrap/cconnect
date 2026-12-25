@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Nasconde gli avvisi sui cookie",
   "BROWSER_SHIELD_UPDATE": "Aggiorna elenchi",
   "BROWSER_SHIELD_UPDATED": "Elenchi del {1}",
-  "BROWSER_SHIELD_PENDING": "Gli elenchi si scaricano quando lo attivi",
+  "BROWSER_SHIELD_PENDING": "Gli elenchi si scaricano quando apri il browser",
   "BROWSER_SHIELD_FAILED": "Impossibile scaricare gli elenchi",
   "BROWSER_SHIELD_ALLOWED": "Siti senza blocco",
   "BROWSER_PROXY": "Proxy",

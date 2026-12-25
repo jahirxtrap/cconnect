@@ -4,8 +4,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use futures_util::future::try_join_all;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_http::reqwest::{Client, Response};
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod engine;
@@ -31,7 +33,13 @@ const LISTS: &[(&str, &[&str])] = &[
     ("annoyances", &["https://easylist.to/easylist/fanboy-annoyance.txt"]),
     ("cookies", &["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"]),
 ];
-const LIST_TRAITS: &[&str] = &["ext_ublock", "env_chromium", "cap_user_stylesheet"];
+const LIST_TRAITS: &[&str] = &[
+    "ext_ublock",
+    "env_chromium",
+    "cap_user_stylesheet",
+    #[cfg(target_os = "android")]
+    "env_mobile",
+];
 const PRIVATE_SITES: &[&str] = &[
     "^https?://localhost[:/]",
     "^https?://[^/]*\\.localhost[:/]",
@@ -51,11 +59,13 @@ const PRIVATE_SITES: &[&str] = &[
 ];
 const CACHE_DIR: &str = "Browser Shield";
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+const SILENCE_LIMIT: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct Shield {
     filters: RwLock<Option<Arc<filters::Compiled>>>,
     loaded: RwLock<Vec<String>>,
+    wanted: RwLock<Vec<String>>,
     enabled: AtomicBool,
     allowed: RwLock<HashSet<String>>,
 }
@@ -134,23 +144,19 @@ fn applicable(list: &str) -> String {
     kept
 }
 
-async fn compile(lists: Vec<String>) -> Result<filters::Compiled, String> {
-    let client = tauri_plugin_http::reqwest::Client::new();
-    let mut texts = Vec::new();
-    for (_, sources) in LISTS.iter().filter(|(id, _)| lists.iter().any(|item| item == id)) {
-        for source in sources.iter() {
-            let text = client
-                .get(*source)
-                .send()
-                .await
-                .and_then(|response| response.error_for_status())
-                .map_err(|error| error.to_string())?
-                .text()
-                .await
-                .map_err(|error| error.to_string())?;
-            texts.push(applicable(&text));
-        }
-    }
+async fn download(client: &Client, source: &str) -> Result<String, String> {
+    let response = client.get(source).send().await.and_then(Response::error_for_status).map_err(|error| error.to_string())?;
+    response.text().await.map(|list| applicable(&list)).map_err(|error| error.to_string())
+}
+
+async fn compile(lists: &[String]) -> Result<filters::Compiled, String> {
+    let client = Client::builder()
+        .connect_timeout(SILENCE_LIMIT)
+        .read_timeout(SILENCE_LIMIT)
+        .build()
+        .map_err(|error| error.to_string())?;
+    let sources = LISTS.iter().filter(|(id, _)| lists.iter().any(|item| item == id)).flat_map(|(_, sources)| sources.iter());
+    let texts = try_join_all(sources.map(|source| download(&client, source))).await?;
     tauri::async_runtime::spawn_blocking(move || filters::build(texts))
         .await
         .map_err(|error| error.to_string())
@@ -165,12 +171,14 @@ fn install<R: Runtime>(app: &AppHandle<R>, compiled: filters::Compiled, lists: V
 
 async fn refresh<R: Runtime>(app: &AppHandle<R>, lists: Vec<String>) -> Result<Option<u64>, String> {
     let path = cache_of(app, &lists)?;
-    let compiled = compile(lists.clone()).await?;
+    let compiled = compile(&lists).await?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
     std::fs::write(&path, filters::encode(&compiled)).map_err(|error| error.to_string())?;
-    install(app, compiled, lists);
+    if *app.state::<Shield>().wanted.read().map_err(|error| error.to_string())? == lists {
+        install(app, compiled, lists);
+    }
     Ok(age_of(&path))
 }
 
@@ -207,21 +215,18 @@ pub async fn browser_shield<R: Runtime>(
     *shield.allowed.write().map_err(|error| error.to_string())? =
         allowed.iter().map(|host| host.trim_start_matches("www.").to_lowercase()).collect();
     let lists = chosen(&lists);
+    *shield.wanted.write().map_err(|error| error.to_string())? = lists.clone();
     if !enabled || lists.is_empty() {
         applied(&app);
         return Ok(ShieldState { ready: false, updated: None });
     }
     let current = shield.loaded.read().map_err(|error| error.to_string())?.clone();
     let loaded = current == lists && shield.filters.read().map(|filters| filters.is_some()).unwrap_or(false);
-    let updated = if loaded {
-        age_of(&cache_of(&app, &lists)?)
-    } else {
-        match restore(&app, &lists) {
-            Some(updated) => Some(updated),
-            None => refresh(&app, lists.clone()).await?,
-        }
-    };
+    let updated = if loaded { age_of(&cache_of(&app, &lists)?) } else { restore(&app, &lists) };
     applied(&app);
+    if !loaded && updated.is_none() {
+        return Ok(ShieldState { ready: false, updated });
+    }
     if stale(updated) {
         let (app, lists) = (app.clone(), lists.clone());
         tauri::async_runtime::spawn(async move {
@@ -236,6 +241,7 @@ pub async fn browser_shield<R: Runtime>(
 #[tauri::command]
 pub async fn browser_shield_update<R: Runtime>(app: AppHandle<R>, lists: Vec<String>) -> Result<ShieldState, String> {
     let lists = chosen(&lists);
+    *app.state::<Shield>().wanted.write().map_err(|error| error.to_string())? = lists.clone();
     if lists.is_empty() {
         return Ok(ShieldState { ready: false, updated: None });
     }
@@ -250,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_list_keeps_only_the_branches_of_this_browser() {
-        let list = "always\n!#if env_chromium\nchromium\n!#if env_mobile\nnested\n!#endif\n!#else\nother\n!#endif\n\
+        let list = "always\n!#if env_chromium\nchromium\n!#if ext_ubol\nnested\n!#endif\n!#else\nother\n!#endif\n\
                     !#if env_firefox\nfirefox\n!#else\nnot-firefox\n!#endif\n!#if env_safari || !cap_html_filtering\neither\n!#endif\n\
                     !#if env_chromium && ext_ubol\nboth\n!#endif\nlast";
         assert_eq!(applicable(list), "always\nchromium\nnot-firefox\neither\nlast\n");

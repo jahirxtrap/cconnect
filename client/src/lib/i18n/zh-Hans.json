@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "隐藏 Cookie 提示",
   "BROWSER_SHIELD_UPDATE": "更新列表",
   "BROWSER_SHIELD_UPDATED": "列表更新于 {1}",
-  "BROWSER_SHIELD_PENDING": "开启后将下载列表",
+  "BROWSER_SHIELD_PENDING": "打开浏览器时将下载列表",
   "BROWSER_SHIELD_FAILED": "无法下载列表",
   "BROWSER_SHIELD_ALLOWED": "不拦截的网站",
   "BROWSER_PROXY": "代理",

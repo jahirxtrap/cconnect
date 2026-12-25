@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Cookie の通知を非表示にします",
   "BROWSER_SHIELD_UPDATE": "リストを更新",
   "BROWSER_SHIELD_UPDATED": "{1} 時点のリスト",
-  "BROWSER_SHIELD_PENDING": "オンにするとリストがダウンロードされます",
+  "BROWSER_SHIELD_PENDING": "ブラウザーを開くとリストがダウンロードされます",
   "BROWSER_SHIELD_FAILED": "リストをダウンロードできませんでした",
   "BROWSER_SHIELD_ALLOWED": "ブロッカーを使用しないサイト",
   "BROWSER_PROXY": "プロキシ",

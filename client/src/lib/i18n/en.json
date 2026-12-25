@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Hides cookie notices",
   "BROWSER_SHIELD_UPDATE": "Update lists",
   "BROWSER_SHIELD_UPDATED": "Lists from {1}",
-  "BROWSER_SHIELD_PENDING": "The lists download when it is turned on",
+  "BROWSER_SHIELD_PENDING": "The lists download when the browser opens",
   "BROWSER_SHIELD_FAILED": "The lists could not be downloaded",
   "BROWSER_SHIELD_ALLOWED": "Sites without the blocker",
   "BROWSER_PROXY": "Proxy",

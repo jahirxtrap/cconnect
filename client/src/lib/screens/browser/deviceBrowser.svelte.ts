@@ -281,6 +281,7 @@ class DeviceBrowser {
       ready: false,
       updated: null,
     }));
+    if (enabled && lists.length && !this.shield.ready) void this.refreshLists().catch(() => undefined);
   }
 
   async refreshLists() {

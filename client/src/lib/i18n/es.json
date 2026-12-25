@@ -1410,7 +1410,7 @@
   "BROWSER_LIST_COOKIES_SUMMARY": "Oculta los avisos de cookies",
   "BROWSER_SHIELD_UPDATE": "Actualizar listas",
   "BROWSER_SHIELD_UPDATED": "Listas del {1}",
-  "BROWSER_SHIELD_PENDING": "Las listas se descargan al activarlo",
+  "BROWSER_SHIELD_PENDING": "Las listas se descargan al abrir el navegador",
   "BROWSER_SHIELD_FAILED": "No se pudieron descargar las listas",
   "BROWSER_SHIELD_ALLOWED": "Sitios sin bloqueador",
   "BROWSER_PROXY": "Proxy",
