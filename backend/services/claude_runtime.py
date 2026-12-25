@@ -1538,7 +1538,7 @@ async def run_prompt(
         model=model,
         effort=effort_level,
         system_prompt=system_prompt,
-        setting_sources=["user", "project"] if scope["project_files"] else [],
+        setting_sources=cli_settings.SOURCES if scope["project_files"] else [],
         thinking={"type": "adaptive", "display": "summarized"},
         include_partial_messages=partial,
         include_hook_events=True,

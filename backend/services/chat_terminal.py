@@ -56,7 +56,6 @@ CHANNEL_PREFIX = "terminal:"
 REDRAW_KEY = b"\x0c"
 CLI_TEMP_DIR = "claude"
 IMAGES_DIR = "images"
-SETTING_SOURCES = ["user", "project"]
 MOD_FOLDER = "mod"
 HOOK_ROUTE = "/terminal/hook"
 HOOK_PATH = f"/api{HOOK_ROUTE}"
@@ -603,7 +602,7 @@ async def open_chat(
         hooks[event] = [*hooks.get(event, []), *entries]
     channel = channel_of(session_id)
     env[claude_runtime.CHANNEL_ENV] = channel
-    lazy = await mcp_lazy.open_for(SimpleNamespace(setting_sources=SETTING_SOURCES, cwd=folder_of_chat, env=env), lambda: session_id)
+    lazy = await mcp_lazy.open_for(SimpleNamespace(setting_sources=cli_settings.SOURCES, cwd=folder_of_chat, env=env), lambda: session_id)
     relay = await adb_relay.open_for(env, lambda: session_id)
     if relay is not None:
         env = relay.env(env)

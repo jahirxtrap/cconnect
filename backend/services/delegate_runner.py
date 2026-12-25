@@ -10,7 +10,7 @@ from typing import Any, Awaitable, Callable, NamedTuple, Optional
 
 from core import cli_manager
 from core.config import BYPASS_MODE, YOLO_ENV, YOLO_MODE, cli_permission_mode
-from services import accounts, agent_sessions, agents, cli_info, delegates, sessions, settings_store
+from services import accounts, agent_sessions, agents, cli_info, cli_settings, delegates, sessions, settings_store
 from services.acp_events import TOOL_NAMES
 from services.claude_runtime import (
     _blocks_to_events,
@@ -143,7 +143,7 @@ async def _claude(destination: dict, task: str, turn: Turn) -> str:
         destination,
         turn,
         system_prompt={"type": "preset", "preset": "claude_code"},
-        setting_sources=["project"],
+        setting_sources=cli_settings.PROJECT_SOURCES,
         permission_mode=cli_permission_mode(turn.mode),
         allowed_tools=READ_TOOLS,
         can_use_tool=_build_can_use_tool(_asking_as(destination["name"], turn.ask)) if turn.ask else None,

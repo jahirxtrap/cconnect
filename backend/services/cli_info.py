@@ -120,7 +120,7 @@ def _options(account: Optional[str] = None, own: bool = False):
     return ClaudeAgentOptions(
         cwd=DEFAULT_CWD,
         cli_path=cli_manager.resolve_cli_path(),
-        setting_sources=[] if own else ["user", "project"],
+        setting_sources=[] if own else cli_settings.SOURCES,
         strict_mcp_config=True,
         env={**cli_settings.env(), **login} if own else accounts.env_for(target),
         max_turns=1,

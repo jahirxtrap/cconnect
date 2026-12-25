@@ -30,6 +30,8 @@ _AGENTS_MD_OPTION = "pluginConfigs.cc-plugin-agents-md@builtin.options.instructi
 _INSTRUCTION_FILES = ("claude-md-or-agents-md", "claude-md-and-agents-md", "claude-md", "managed-only")
 _DEFAULT_STYLE = "default"
 
+PROJECT_SOURCES = ["project", "local"]
+SOURCES = ["user", *PROJECT_SOURCES]
 DATA_SHARING_LEVELS = ("full", "no_telemetry", "essential")
 MAX_SAFE_INTEGER = 9007199254740991
 
