@@ -14,14 +14,24 @@ crate-type = ["cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-adblock = { version = "0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+adblock = { version = "0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 base64 = "0.23.1"
 bytes = "1.12.2"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 regex = "1"
-russh = { version = "0.66.1", default-features = false, features = ["flate2", "ring"] }
+russh = { version = "0.67.1", default-features = false, features = [
+    "flate2",
+    "ring",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-rsa",
+] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon", "unstable", "image-png", "linux-ksni", "macos-private-api"] }
@@ -53,7 +63,7 @@ windows-sys = { version = "0.101.0", features = [
 xcap = "0.10.1"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
-adblock = { version = "0.13.7", default-features = false, features = ["content-blocking"] }
+adblock = { version = "0.14.0", default-features = false, features = ["content-blocking"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"

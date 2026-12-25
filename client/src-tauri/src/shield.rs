@@ -24,13 +24,14 @@ const LISTS: &[(&str, &[&str])] = &[
     (
         "ublock",
         &[
-            "https://ublockorigin.github.io/uAssets/filters/filters.txt",
-            "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+            "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+            "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
         ],
     ),
     ("annoyances", &["https://easylist.to/easylist/fanboy-annoyance.txt"]),
     ("cookies", &["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"]),
 ];
+const LIST_TRAITS: &[&str] = &["ext_ublock", "env_chromium", "cap_user_stylesheet"];
 const PRIVATE_SITES: &[&str] = &[
     "^https?://localhost[:/]",
     "^https?://[^/]*\\.localhost[:/]",
@@ -104,6 +105,35 @@ fn age_of(path: &PathBuf) -> Option<u64> {
     modified.duration_since(UNIX_EPOCH).ok().map(|since| since.as_secs())
 }
 
+fn holds(condition: &str) -> bool {
+    condition.split("||").any(|side| {
+        side.split("&&").map(str::trim).all(|name| match name.strip_prefix('!') {
+            Some(name) => !LIST_TRAITS.contains(&name),
+            None => LIST_TRAITS.contains(&name),
+        })
+    })
+}
+
+fn applicable(list: &str) -> String {
+    let mut branches: Vec<bool> = Vec::new();
+    let mut kept = String::with_capacity(list.len());
+    for line in list.lines() {
+        if let Some(condition) = line.strip_prefix("!#if ") {
+            branches.push(holds(condition));
+        } else if line.starts_with("!#else") {
+            if let Some(branch) = branches.last_mut() {
+                *branch = !*branch;
+            }
+        } else if line.starts_with("!#endif") {
+            branches.pop();
+        } else if branches.iter().all(|branch| *branch) {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
+}
+
 async fn compile(lists: Vec<String>) -> Result<filters::Compiled, String> {
     let client = tauri_plugin_http::reqwest::Client::new();
     let mut texts = Vec::new();
@@ -118,7 +148,7 @@ async fn compile(lists: Vec<String>) -> Result<filters::Compiled, String> {
                 .text()
                 .await
                 .map_err(|error| error.to_string())?;
-            texts.push(text);
+            texts.push(applicable(&text));
         }
     }
     tauri::async_runtime::spawn_blocking(move || filters::build(texts))
@@ -212,4 +242,17 @@ pub async fn browser_shield_update<R: Runtime>(app: AppHandle<R>, lists: Vec<Str
     let updated = refresh(&app, lists).await?;
     applied(&app);
     Ok(ShieldState { ready: true, updated })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_keeps_only_the_branches_of_this_browser() {
+        let list = "always\n!#if env_chromium\nchromium\n!#if env_mobile\nnested\n!#endif\n!#else\nother\n!#endif\n\
+                    !#if env_firefox\nfirefox\n!#else\nnot-firefox\n!#endif\n!#if env_safari || !cap_html_filtering\neither\n!#endif\n\
+                    !#if env_chromium && ext_ubol\nboth\n!#endif\nlast";
+        assert_eq!(applicable(list), "always\nchromium\nnot-firefox\neither\nlast\n");
+    }
 }

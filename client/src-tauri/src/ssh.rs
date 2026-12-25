@@ -7,7 +7,7 @@ use russh::client::{self, Config, Handle, Handler, Session as ClientSession};
 use russh::keys::ssh_key::{HashAlg, PublicKey};
 use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
 use russh::keys::PublicKeyOrCertificate;
-use russh::{ChannelMsg, Disconnect, Names};
+use russh::{kex, ChannelMsg, Disconnect, Names};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
@@ -15,6 +15,8 @@ use tokio::sync::Mutex;
 
 const TERM: &str = "xterm-256color";
 const KEEPALIVE_SECS: u64 = 15;
+const FALLBACK_KEX: [kex::Name; 4] =
+    [kex::ECDH_SHA2_NISTP256, kex::ECDH_SHA2_NISTP384, kex::ECDH_SHA2_NISTP521, kex::DH_G16_SHA512];
 const KNOWN_HOSTS: &str = "known_hosts";
 const DEFAULT_PORT: u16 = 22;
 const KEY_CHANGED: &str = "hostkey_changed:";
@@ -178,11 +180,14 @@ fn closed_event(id: &str) -> String {
     format!("ssh://closed/{id}")
 }
 
+fn config() -> Config {
+    let mut config = Config::default();
+    config.keepalive_interval = Some(std::time::Duration::from_secs(KEEPALIVE_SECS));
+    config.preferred.kex.to_mut().extend(FALLBACK_KEX);
+    config
+}
+
 async fn open(app: &AppHandle, profile: &SshProfile, trusted: Option<&str>) -> Result<(Handle<Client>, String), String> {
-    let config = Arc::new(Config {
-        keepalive_interval: Some(std::time::Duration::from_secs(KEEPALIVE_SECS)),
-        ..Config::default()
-    });
     let changed = Arc::new(std::sync::Mutex::new(None));
     let banner = Arc::new(std::sync::Mutex::new(String::new()));
     let client = Client {
@@ -193,7 +198,7 @@ async fn open(app: &AppHandle, profile: &SshProfile, trusted: Option<&str>) -> R
         changed: changed.clone(),
         banner: banner.clone(),
     };
-    let mut handle = client::connect(config, (profile.host.as_str(), profile.port), client)
+    let mut handle = client::connect(Arc::new(config()), (profile.host.as_str(), profile.port), client)
         .await
         .map_err(|error| match changed.lock().unwrap().take() {
             Some(fingerprint) => format!("{KEY_CHANGED}{fingerprint}"),
