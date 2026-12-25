@@ -86,7 +86,7 @@ export const createDevicesApi = (profile: () => Profile) => {
 
     forget: (id: string, key: string) => changed(key, "DELETE", saved(id)),
 
-    connectSaved: (id: string, key: string) => changed(key, "POST", `${saved(id)}/connect`),
+    connectSaved: (id: string, address: string | null, key: string) => changed(key, "POST", `${saved(id)}/connect`, { address }),
 
     startEmulator: (name: string, key: string) => changed(key, "POST", `${emulator(name)}/start`),
 

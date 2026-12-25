@@ -18,6 +18,7 @@
   import Unplug from "@lucide/svelte/icons/unplug";
   import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { navigation } from "$lib/app/navigation.svelte";
   import {
     DEVICE_CONTROL,
@@ -34,6 +35,7 @@
     deviceVersionText,
     emulatorCopyText,
     type CopySize,
+    type DeviceFailure,
     type DeviceInfo,
     type DevicePlatform,
     type DevicesState,
@@ -121,7 +123,8 @@
   const api = createDevicesApi(own);
   const gate = new KeyGate();
 
-  let pairing = $state(false);
+  let pairing = $state<{ saved: SavedDevice | null; failure: DeviceFailure | null } | null>(null);
+  const reaching = new SvelteSet<string>();
   let creatingOpen = $state(false);
   let signingOpen = $state(false);
   let failed = $state<{ text: string; on: DevicesState | null } | null>(null);
@@ -339,9 +342,24 @@
       workingText(device.workingChats),
     );
 
-  const savedKind = (entry: SavedDevice) => (!entry.address ? "usb" : entry.platform === "ios" ? "network" : "wifi");
+  const reachable = (entry: SavedDevice) => entry.platform === "android" || !!entry.address;
 
-  const savedSubtitle = (entry: SavedDevice) => joined(entry.model, deviceKindText(savedKind(entry)), t("DEVICE_DISCONNECTED"));
+  const savedSubtitle = (entry: SavedDevice) =>
+    joined(entry.model !== entry.name && entry.model, t(reaching.has(entry.id) ? "CONNECTING" : "DEVICE_DISCONNECTED"));
+
+  const openPairing = (saved: SavedDevice | null = null, failure: DeviceFailure | null = null) => {
+    pairing = { saved, failure };
+  };
+
+  const reach = async (entry: SavedDevice) => {
+    if (reaching.has(entry.id)) return;
+    if (entry.platform === "android" && !entry.found) return openPairing(entry);
+    reaching.add(entry.id);
+    const result = await gate.run((key) => api.connectSaved(entry.id, null, key), profile);
+    reaching.delete(entry.id);
+    if (result.ok) devices.adopt(profile, result.value);
+    else if (!keyRefused(result) && !pairing) openPairing(entry, result.failure);
+  };
 
   const emulatorSubtitle = (emulator: EmulatorInfo) =>
     joined(
@@ -363,7 +381,7 @@
           <Plus />
         </TooltipIconButton>
       {/snippet}
-      <MenuItem icon={Smartphone} text={t("DEVICE_PAIR")} onclick={unlocked(() => ((menuId = null), (pairing = true)))} />
+      <MenuItem icon={Smartphone} text={t("DEVICE_PAIR")} onclick={unlocked(() => ((menuId = null), openPairing()))} />
       <MenuItem
         icon={MonitorSmartphone}
         text={t("EMULATOR_CREATE")}
@@ -384,7 +402,7 @@
 
 {#snippet pairAction()}
   <div class="flex flex-wrap justify-center gap-2">
-    <ActionButton text={t("DEVICE_PAIR")} onclick={() => (pairing = true)} />
+    <ActionButton text={t("DEVICE_PAIR")} onclick={() => openPairing()} />
     <ActionButton text={t("EMULATOR_CREATE")} onclick={() => (creatingOpen = true)} />
   </div>
 {/snippet}
@@ -576,8 +594,8 @@
                     iconBadge={PLATFORM_ICONS[entry.platform]}
                     title={entry.name}
                     subtitle={savedSubtitle(entry)}
-                    dim={!entry.address}
-                    onclick={entry.address ? () => void change((key) => api.connectSaved(entry.id, key)) : undefined}
+                    dim={!reachable(entry)}
+                    onclick={reachable(entry) ? () => void reach(entry) : undefined}
                   >
                     {#snippet trailing()}
                       {@render savedMenu(entry)}
@@ -646,7 +664,7 @@
 {/if}
 
 {#if pairing}
-  <PairDialog {gate} {api} pairing={snapshot?.pairing ?? null} onDismiss={() => (pairing = false)} />
+  <PairDialog {gate} {api} pairing={snapshot?.pairing ?? null} saved={pairing?.saved} failure={pairing?.failure} onDismiss={() => (pairing = null)} />
 {/if}
 
 {#if renaming}

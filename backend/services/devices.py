@@ -29,6 +29,8 @@ MISSING = "missing"
 INVALID = "invalid"
 PAIR_FAILED = "pair"
 CONNECT_FAILED = "connect"
+UNPAIRED = "unpaired"
+OTHER = "other"
 EMULATOR_FAILED = "emulator"
 SCREENSHOT_FAILED = "screenshot"
 SCREENSHOT_COMMAND = "screencap -p"
@@ -70,6 +72,7 @@ _PASSWORD_LENGTH = 12
 _PASSWORD_ALPHABET = string.ascii_letters + string.digits
 _PAIRED_REPLY = "Successfully paired"
 _CONNECTED_REPLIES = ("connected to", "already connected to")
+_REFUSED_REPLY = "failed to"
 _RECONNECT_SECONDS = 2
 _ADDRESS = re.compile(r"^(?:[\w.-]+|\[[\w:.%-]+\]):\d{1,5}$")
 _API_LEVEL = re.compile(r"android-(\d+)")
@@ -156,6 +159,8 @@ def remember(
     serial: str, name: str, model: str, address: Optional[str], platform: str = ANDROID, token: Optional[str] = None, certificate: Optional[str] = None,
 ) -> dict:
     with Session() as session:
+        if address and platform == ANDROID:
+            session.query(Device).filter(Device.address == address, Device.serial != serial, Device.platform == ANDROID).update({Device.address: None})
         row = session.query(Device).filter(Device.serial == serial).one_or_none()
         if row is None:
             taken = {ident for (ident,) in session.query(Device.id)}
@@ -246,6 +251,12 @@ def credentials_at(address: str) -> tuple[Optional[str], Optional[str]]:
         return (row.token, row.certificate) if row is not None else (None, None)
 
 
+def credentials_of(device_id: str) -> tuple[Optional[str], Optional[str]]:
+    with Session() as session:
+        row = _required(session.get(Device, device_id), device_id)
+        return (row.token, row.certificate) if row.platform == IOS and row.address is not None else (None, None)
+
+
 def kind_of(serial: str) -> str:
     if serial.startswith(_EMULATOR_PREFIX):
         return EMULATOR
@@ -272,6 +283,10 @@ def _hardware_of(instance: str) -> str:
 
 def _host_of(address: str) -> str:
     return address.rpartition(":")[0]
+
+
+def _own_name(info: dict[str, str]) -> str:
+    return info.get(MARKET_NAME) or info.get(MODEL) or ""
 
 
 def _label(words: str) -> str:
@@ -486,11 +501,27 @@ async def connect(address: str) -> str:
         if hub.holds_stale(target):
             await adb.disconnect(target)
         answer = await adb.connect(target)
+        if answer.startswith(_REFUSED_REPLY):
+            await adb.disconnect(target)
+            raise DeviceError(UNPAIRED, answer.strip())
     except adb.AdbError as exc:
         raise DeviceError(CONNECT_FAILED, exc.detail) from exc
     if not answer.startswith(_CONNECTED_REPLIES):
         raise DeviceError(CONNECT_FAILED, answer.strip())
     return answer.strip()
+
+
+def expect(entry: dict, serial: str, name: str) -> None:
+    """Fails with the name of the device that answered when it is not the saved one."""
+    if serial != entry["serial"]:
+        raise DeviceError(OTHER, (hub.saved_for(serial) or {}).get("name") or name)
+
+
+async def connect_saved(entry: dict, address: str) -> None:
+    target = checked_address(address)
+    await connect(target)
+    info = await adb.properties(target, (SERIAL, MARKET_NAME, MODEL))
+    expect(entry, info[SERIAL], _own_name(info) or target)
 
 
 async def disconnect(serial: str) -> None:
@@ -611,11 +642,14 @@ class DevicesHub:
         self._paired_hosts.add(_host_of(address))
         self._auto_connect()
 
-    def address_for(self, entry: dict) -> Optional[str]:
+    def _found_at(self, entry: dict) -> Optional[str]:
         return next(
             (item["address"] for item in self._services if item["service"] == CONNECT_SERVICE and _hardware_of(item["instance"]) == entry["serial"]),
-            entry["address"],
+            None,
         )
+
+    def address_for(self, entry: dict) -> Optional[str]:
+        return self._found_at(entry) or entry["address"]
 
     def reload_saved(self) -> None:
         self._saved = saved()
@@ -798,7 +832,10 @@ class DevicesHub:
             "ios_signing": next((found for source in self._sources if (found := source.signing())), None),
             "scanning": not self._listed.is_set(),
             "devices": devices,
-            "saved": [{**entry, "address": self.address_for(entry), "connected": entry["id"] in listed} for entry in self._saved],
+            "saved": [
+                {**entry, "address": self.address_for(entry), "found": self._found_at(entry) is not None, "connected": entry["id"] in listed}
+                for entry in self._saved
+            ],
             "emulators": [
                 {**item, "serial": running.get(item["name"]), "size": self._size(item["name"], running.get(item["name"]))}
                 for item in emulators
@@ -810,12 +847,17 @@ class DevicesHub:
     def saved_for(self, hardware: str) -> Optional[dict]:
         return next((entry for entry in self._saved if entry["serial"] == hardware), None) if hardware else None
 
+    def _hardware(self, row: dict, info: dict) -> str:
+        found = next((item["instance"] for item in self._services if item["service"] == CONNECT_SERVICE and item["address"] == row["serial"]), None)
+        return info.get(SERIAL) or _hardware_of(found or row["serial"].removesuffix(_CONNECT_SUFFIX)) or row["serial"]
+
     def _kept(self, row: dict, info: dict) -> Optional[dict]:
-        kept = self.saved_for(info.get(SERIAL, ""))
-        address = self._address_of(row["serial"]) if kept is None and row["kind"] == WIFI else None
+        kept = self.saved_for(self._hardware(row, info))
+        address = self._address_of(row["serial"]) if kept is None and row["kind"] == WIFI and not info.get(SERIAL) else None
         if not address:
             return kept
-        return next((entry for entry in self._saved if entry["address"] and _host_of(entry["address"]) == _host_of(address)), None)
+        there = [entry for entry in self._saved if entry["address"] and _host_of(entry["address"]) == _host_of(address)]
+        return next((entry for entry in there if entry["address"] == address), there[0] if len(there) == 1 else None)
 
     def _address_of(self, serial: str) -> Optional[str]:
         if ":" in serial and not serial.endswith(_CONNECT_SUFFIX):
@@ -951,8 +993,7 @@ class DevicesHub:
         if info.get(BOOTED) != "1":
             self._describing[serial] = asyncio.create_task(self._await_boot(serial))
         elif kind_of(serial) != EMULATOR and info.get(SERIAL):
-            name = info.get(MARKET_NAME) or info.get(MODEL) or serial
-            await asyncio.to_thread(remember, info[SERIAL], name, info.get(MODEL, ""), self._address_of(serial))
+            await asyncio.to_thread(remember, info[SERIAL], _own_name(info) or serial, info.get(MODEL, ""), self._address_of(serial))
             self._saved = await asyncio.to_thread(saved)
         self._publish()
 

@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "アドレス",
   "DEVICE_CONNECT_HINT": "tailnet 上のものなど。Android：ワイヤレス デバッグの IP アドレスとポート。iPhone：「ネットワーク接続を許可」のアドレス。",
   "DEVICE_CONNECT_DESCRIPTION": "ペア設定済みで、サーバーが自動で見つけられない Android または iPhone。",
+  "DEVICE_CONNECT_TO": "「{1}」を接続",
+  "DEVICE_ANSWERED_OTHER": "そのアドレスは「{2}」ではなく「{1}」のものです",
   "CONNECT": "接続",
   "DISCONNECT": "切断",
   "START": "起動",

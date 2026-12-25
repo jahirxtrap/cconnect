@@ -50,6 +50,10 @@ class AddressRequest(BaseModel):
     address: str = Field(min_length=1, max_length=255)
 
 
+class SavedConnectRequest(BaseModel):
+    address: Optional[str] = Field(None, min_length=1, max_length=255)
+
+
 class NameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
@@ -119,18 +123,28 @@ async def _pair(address: str, code: str) -> None:
         await devices.pair(address, code)
 
 
-async def _connect_saved(device_id: str) -> None:
+async def _connect_saved(device_id: str, written: Optional[str]) -> None:
     entry = await asyncio.to_thread(devices.find_saved, device_id)
-    address = hub.address_for(entry)
+    address = written or hub.address_for(entry)
     if not address:
         raise devices.DeviceError(devices.INVALID, device_id)
     if entry["platform"] == devices.IOS:
         try:
-            await iphones.connect(address)
+            await iphones.connect_saved(entry, address)
         except NotIphone as exc:
-            raise devices.DeviceError(devices.CONNECT_FAILED, str(exc)) from exc
-    else:
-        await devices.connect(address)
+            if not written:
+                raise devices.DeviceError(devices.CONNECT_FAILED, str(exc)) from exc
+            await devices.connect_saved(entry, address)
+        return
+    try:
+        await devices.connect_saved(entry, address)
+    except devices.DeviceError as exc:
+        if exc.reason != devices.UNPAIRED:
+            raise
+        try:
+            await iphones.connect_saved(entry, address)
+        except NotIphone:
+            raise exc from None
 
 
 async def _disconnect(serial: str) -> None:
@@ -259,8 +273,8 @@ async def forget_device(device_id: str, x_security_key: str = Header("")):
 
 
 @router.post("/devices/saved/{device_id}/connect")
-async def connect_saved(device_id: str, x_security_key: str = Header("")):
-    return await _keyed(x_security_key, lambda: _changed(_connect_saved(device_id)))
+async def connect_saved(device_id: str, body: SavedConnectRequest, x_security_key: str = Header("")):
+    return await _keyed(x_security_key, lambda: _changed(_connect_saved(device_id, body.address)))
 
 
 def _archive(body: PackageRequest) -> Path:

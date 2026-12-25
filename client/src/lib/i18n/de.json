@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "Adresse",
   "DEVICE_CONNECT_HINT": "Etwa eines in deinem Tailnet. Android: die IP-Adresse und der Port unter Debugging über WLAN. iPhone: die Adresse unter „Netzwerkverbindungen erlauben“.",
   "DEVICE_CONNECT_DESCRIPTION": "Ein bereits gekoppeltes Android-Gerät oder iPhone, das der Server nicht von selbst findet.",
+  "DEVICE_CONNECT_TO": "„{1}“ verbinden",
+  "DEVICE_ANSWERED_OTHER": "Diese Adresse gehört zu „{1}“, nicht zu „{2}“",
   "CONNECT": "Verbinden",
   "DISCONNECT": "Trennen",
   "START": "Starten",

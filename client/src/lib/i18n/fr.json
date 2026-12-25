@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "Adresse",
   "DEVICE_CONNECT_HINT": "Par exemple sur votre tailnet. Android : l’adresse IP et le port sous Débogage sans fil. iPhone : l’adresse sous « Autoriser les connexions réseau ».",
   "DEVICE_CONNECT_DESCRIPTION": "Un Android ou un iPhone déjà associé que le serveur ne trouve pas seul.",
+  "DEVICE_CONNECT_TO": "Connecter «\u00a0{1}\u00a0»",
+  "DEVICE_ANSWERED_OTHER": "Cette adresse est celle de «\u00a0{1}\u00a0», pas de «\u00a0{2}\u00a0»",
   "CONNECT": "Connecter",
   "DISCONNECT": "Déconnecter",
   "START": "Démarrer",

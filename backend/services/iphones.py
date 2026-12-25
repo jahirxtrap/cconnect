@@ -22,7 +22,7 @@ import httpx2
 from core import paths
 from core.packages import NO_WINDOW
 from services import app_store_connect, bridge_pairing, bridge_tls, device_tools, devices, frames, usbmux, wda
-from services.devices import DeviceError, hub
+from services.devices import UNPAIRED, DeviceError, hub
 from services.device_screen import FRAME, STATE
 from services.iphone_screen import SIZE_PARAM, IphoneScreen
 
@@ -34,7 +34,6 @@ TOOLS = "tools"
 INSTALLING = "installing"
 GO_IOS_FAILED = "go-ios"
 WDA_FAILED = "wda"
-UNPAIRED = "unpaired"
 SIGNING_FAILED = "signing"
 
 WDA_PORT = 8100
@@ -817,10 +816,18 @@ class Iphones:
             raise DeviceError(devices.PAIR_FAILED, target)
         return token, certificate
 
-    async def connect(self, address: str, token: str = "", certificate: str = "") -> None:
+    async def connect_saved(self, entry: dict, address: str) -> None:
+        held = await asyncio.to_thread(devices.credentials_at, devices.checked_address(address))
+        if not all(held):
+            held = await asyncio.to_thread(devices.credentials_of, entry["id"])
+        remote = await self.connect(address, held[0] or "", held[1] or "")
+        devices.expect(entry, remote.udid, remote.name)
+
+    async def connect(self, address: str, token: str = "", certificate: str = "") -> Remote:
         target = devices.checked_address(address)
-        if any(remote.address == target for remote in self._remotes.values()):
-            return
+        connected = next((remote for remote in self._remotes.values() if remote.address == target), None)
+        if connected is not None:
+            return connected
         if not (token and certificate):
             saved_token, saved_certificate = await asyncio.to_thread(devices.credentials_at, target)
             token, certificate = saved_token or "", saved_certificate or ""
@@ -833,6 +840,7 @@ class Iphones:
         remote.task = task
         await asyncio.to_thread(devices.remember, udid, remote.name, remote.model, target, devices.IOS, token, certificate)
         hub.reload_saved()
+        return remote
 
     async def _unpaired(self, address: str) -> NoReturn:
         try:

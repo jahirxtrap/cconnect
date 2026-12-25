@@ -1778,6 +1778,8 @@
   "DEVICE_CONNECT_ADDRESS": "Адрес",
   "DEVICE_CONNECT_HINT": "Например, в вашей tailnet. Android: IP-адрес и порт из раздела «Отладка по Wi‑Fi». iPhone: адрес из пункта «Разрешить подключения по сети».",
   "DEVICE_CONNECT_DESCRIPTION": "Уже сопряжённый Android или iPhone, который сервер не находит сам.",
+  "DEVICE_CONNECT_TO": "Подключить «{1}»",
+  "DEVICE_ANSWERED_OTHER": "Этот адрес принадлежит «{1}», а не «{2}»",
   "CONNECT": "Подключить",
   "DISCONNECT": "Отключить",
   "START": "Запустить",

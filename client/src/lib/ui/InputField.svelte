@@ -28,7 +28,7 @@
     minLines?: number;
     maxLines?: number;
     autofocus?: boolean;
-    autoselect?: boolean | string;
+    autoselect?: boolean | string | number;
     numeric?: boolean;
     integer?: boolean;
     url?: boolean;
@@ -101,7 +101,8 @@
     if (!field) return;
     if (autoselect !== false && !selected) {
       selected = true;
-      selectField(field, autoselect === true ? undefined : autoselect.length);
+      const end = typeof autoselect === "string" ? autoselect.length : undefined;
+      selectField(field, end, typeof autoselect === "number" ? autoselect : undefined);
     } else if (autofocus || autoselect !== false) {
       field.focus();
     }

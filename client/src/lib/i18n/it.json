@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "Indirizzo",
   "DEVICE_CONNECT_HINT": "Come uno nella tua tailnet. Android: l’indirizzo IP e la porta in Debug wireless. iPhone: l’indirizzo in «Consenti connessioni di rete».",
   "DEVICE_CONNECT_DESCRIPTION": "Un Android o un iPhone già accoppiato che il server non trova da solo.",
+  "DEVICE_CONNECT_TO": "Connetti «{1}»",
+  "DEVICE_ANSWERED_OTHER": "Quell’indirizzo è di «{1}», non di «{2}»",
   "CONNECT": "Connetti",
   "DISCONNECT": "Disconnetti",
   "START": "Avvia",

@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "Endereço",
   "DEVICE_CONNECT_HINT": "Como um na sua tailnet. Android: o endereço IP e a porta de Depuração por Wi‑Fi. iPhone: o endereço de “Permitir conexões pela rede”.",
   "DEVICE_CONNECT_DESCRIPTION": "Um Android ou um iPhone já pareado que o servidor não encontra sozinho.",
+  "DEVICE_CONNECT_TO": "Conectar “{1}”",
+  "DEVICE_ANSWERED_OTHER": "Esse endereço é de “{1}”, não de “{2}”",
   "CONNECT": "Conectar",
   "DISCONNECT": "Desconectar",
   "START": "Iniciar",

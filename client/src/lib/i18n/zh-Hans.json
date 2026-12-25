@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "地址",
   "DEVICE_CONNECT_HINT": "例如 tailnet 中的设备。Android：“无线调试”中的 IP 地址和端口。iPhone：“允许网络连接”中的地址。",
   "DEVICE_CONNECT_DESCRIPTION": "已配对但服务器无法自行找到的 Android 或 iPhone。",
+  "DEVICE_CONNECT_TO": "连接“{1}”",
+  "DEVICE_ANSWERED_OTHER": "该地址属于“{1}”，而不是“{2}”",
   "CONNECT": "连接",
   "DISCONNECT": "断开连接",
   "START": "启动",

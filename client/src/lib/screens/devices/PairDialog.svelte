@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { deviceFailureText, type DevicesState, type PairingState } from "$lib/data/deviceModels";
+  import { untrack } from "svelte";
+  import { deviceFailureText, type DeviceFailure, type DevicesState, type PairingState, type SavedDevice } from "$lib/data/deviceModels";
   import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -18,10 +19,12 @@
     gate: KeyGate;
     api: DevicesApi;
     pairing: PairingState | null;
+    saved?: SavedDevice | null;
+    failure?: DeviceFailure | null;
     onDismiss: () => void;
   }
 
-  const { gate, api, pairing, onDismiss }: Props = $props();
+  const { gate, api, pairing, saved = null, failure = null, onDismiss }: Props = $props();
 
   const QR = 0;
   const CODE = 1;
@@ -31,21 +34,28 @@
   const CODE_HINT = "123456";
   const PORT_SUFFIX = /:\d+$/;
 
-  let selected = $state(QR);
+  const reasonOf = (found: DeviceFailure | null) =>
+    saved && found?.reason === "other" ? t("DEVICE_ANSWERED_OTHER", found.detail, saved.name) : deviceFailureText(found);
+
+  let selected = $state(untrack(() => (saved ? ADDRESS : QR)));
   let qrText = $state<string | null>(null);
   let offered = $state<string | null>(null);
-  let address = $state("");
+  let address = $state(untrack(() => saved?.address ?? ""));
   let code = $state("");
   let busy = $state(false);
-  let failed = $state<string | null>(null);
+  let failed = $state(untrack(() => failure && reasonOf(failure)));
   let paired = $state<string | null>(null);
 
+  const typedFrom = untrack(() => (saved?.platform === "android" && saved.address ? saved.address.search(PORT_SUFFIX) + 1 : !!saved));
   const profile = $derived(backend.active);
   const options = $derived([t("QR_CODE"), t("DEVICE_PAIR_CODE"), t("DEVICE_CONNECT_ADDRESS")]);
   const waiting = $derived(busy || (selected === QR && pairing?.status === "pairing"));
   const complete = $derived(selected === ADDRESS ? address.trim() !== "" : address.trim() !== "" && code.trim() !== "");
+  const snapshot = $derived(devices.stateOf(profile));
   const landed = $derived(
-    paired !== null && (devices.stateOf(profile)?.devices.some((device) => device.address?.startsWith(`${paired}:`)) ?? false),
+    saved
+      ? !!snapshot?.saved.find((entry) => entry.id === saved.id)?.connected
+      : paired !== null && !!snapshot?.devices.some((device) => device.address?.startsWith(`${paired}:`)),
   );
 
   $effect(() => {
@@ -88,13 +98,13 @@
     if (result.ok) {
       devices.adopt(profile, result.value);
       done();
-    } else if (!keyRefused(result)) failed = deviceFailureText(result.failure);
+    } else if (!keyRefused(result)) failed = reasonOf(result.failure);
   };
 
   const submit = () => {
     if (!complete || waiting) return;
     const at = address.trim();
-    if (selected === ADDRESS) void finish((key) => api.connect(at, key), onDismiss);
+    if (selected === ADDRESS) void finish((key) => (saved ? api.connectSaved(saved.id, at, key) : api.connect(at, key)), onDismiss);
     else void finish((key) => api.pair(at, code.trim(), key), () => land(at));
   };
 
@@ -108,7 +118,7 @@
 {/snippet}
 
 <CompactDialog
-  title={t("DEVICE_PAIR")}
+  title={saved && selected === ADDRESS ? t("DEVICE_CONNECT_TO", saved.name) : t("DEVICE_PAIR")}
   description={t(DESCRIPTIONS[selected])}
   header={waiting ? progress : undefined}
   {onDismiss}
@@ -141,6 +151,7 @@
           mono
           singleLine
           autofocus
+          autoselect={typedFrom}
           enterKeyHint={selected === ADDRESS ? "go" : "next"}
           onkeydown={selected === ADDRESS ? onEnter : undefined}
         />

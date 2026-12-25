@@ -1684,6 +1684,8 @@
   "DEVICE_CONNECT_ADDRESS": "주소",
   "DEVICE_CONNECT_HINT": "예: tailnet의 기기. Android: 무선 디버깅의 IP 주소와 포트. iPhone: ‘네트워크 연결 허용’의 주소.",
   "DEVICE_CONNECT_DESCRIPTION": "이미 페어링되었지만 서버가 스스로 찾지 못하는 Android 또는 iPhone.",
+  "DEVICE_CONNECT_TO": "‘{1}’ 연결",
+  "DEVICE_ANSWERED_OTHER": "이 주소는 ‘{2}’이(가) 아니라 ‘{1}’의 주소입니다",
   "CONNECT": "연결",
   "DISCONNECT": "연결 해제",
   "START": "시작",

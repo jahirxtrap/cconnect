@@ -56,6 +56,7 @@ export interface SavedDevice {
   address: string | null;
   platform: DevicePlatform;
   seenAt: number | null;
+  found: boolean;
   connected: boolean;
 }
 
@@ -192,6 +193,7 @@ const toSaved = (raw: Wire): SavedDevice => ({
   address: text(raw, "address"),
   platform: toPlatform(raw),
   seenAt: number(raw, "seen_at"),
+  found: flag(raw, "found"),
   connected: flag(raw, "connected"),
 });
 
