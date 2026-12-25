@@ -114,10 +114,10 @@ def _usage_context(usage: Optional[dict]) -> Optional[int]:
     return prompt_cache.input_tokens(usage) or None
 
 
-def _blocks_guide(capabilities: list[str]) -> str:
+def _blocks_guide(capabilities: list[str], in_app: bool) -> str:
     if "media.blocks" not in capabilities:
         return ""
-    types = block_types(capabilities)
+    types = block_types(capabilities, in_app)
     if not types:
         return ""
     try:
@@ -174,7 +174,7 @@ def _join(text: str, block: str) -> str:
 def _extra_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> list[str]:
     caps = list(capabilities or ())
     guides = [
-        _blocks_guide(caps),
+        _blocks_guide(caps, scope.get("chat", True)),
         _tools_guide(caps, cwd) if scope["cconnect"] else "",
         _browser_guide(caps) if scope["cconnect"] else "",
         _suggestions_guide(),

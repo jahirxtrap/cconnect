@@ -121,3 +121,10 @@ def test_a_gallery_is_drawn_where_images_are_and_linked_in_a_terminal():
     gallery = fenced({"type": "gallery", "items": [{"url": "cconnect://shared/a.png", "alt": "Shot"}]})
     assert "![Shot](cconnect://shared/a.png)" in blocks.degrade_text(gallery)
     assert "- [Shot](cconnect://shared/a.png)" in blocks.degrade_text(gallery, terminal=True)
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+def test_files_handed_over_are_links_with_their_readable_name(terminal):
+    handed = fenced({"type": "files", "items": [{"url": "cconnect://shared/p/sales%20report.pdf"}, {"url": "cconnect://shared/p/data.zip"}]})
+    shown = blocks.degrade_text(handed, terminal=terminal)
+    assert "- [sales report.pdf](cconnect://shared/p/sales%20report.pdf)\n- [data.zip](cconnect://shared/p/data.zip)" in shown

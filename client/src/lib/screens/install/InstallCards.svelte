@@ -15,7 +15,7 @@
   const { items }: Props = $props();
 </script>
 
-<div class="grid w-full grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-1 rounded-panel bg-card p-1">
+<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-1 rounded-panel bg-card p-1">
   {#each items as item, index (index)}
     {@const name = installName(item)}
     {@const target = installTarget(item)}

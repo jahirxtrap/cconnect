@@ -49,7 +49,8 @@ EXTENSION_MANAGE = Definition(
     "marketplace's latest version, and reloads the chats once at the end if any changed; marketplace update without "
     "names refreshes every marketplace's catalog. Plugin updates run one after another in the "
     "server's queue, which the Claude screen shows as it goes. Running chats reload their plugins and skills once "
-    "their turn ends; an MCP server reaches a chat when its Claude Code process starts again.",
+    "their turn ends; an MCP server just added reaches this chat with reload, and the others when their Claude Code "
+    "process starts again.",
     {
         "type": "object",
         "properties": {

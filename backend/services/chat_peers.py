@@ -25,6 +25,10 @@ _LISTED = 20
 _ABOUT = 160
 _MATCHED = 120
 _KEPT = 200
+_WHICH = (
+    f"{SEND} takes the id as `to`: choose the one the user or your message is clearly about,"
+    " else ask the user which, telling them what each is about"
+)
 
 _sent: deque[tuple[str, Optional[str], str]] = deque(maxlen=_KEPT)
 
@@ -159,10 +163,8 @@ def _refused(reason: str) -> dict:
 
 def _choices(given: str, found: list[Peer]) -> str:
     return (
-        f'{len(found)} chats are called "{given}", so nothing was sent. What each one is about:\n'
+        f'{len(found)} chats are called "{given}", so nothing was sent. {_WHICH}:\n'
         + "\n".join(_line(peer) for peer in found)
-        + f"\nIf what the user asked, or what you are writing, makes clear which one it is, call {SEND} again with its id as `to`."
-        " Otherwise ask the user which one, telling them in a few words what each is about."
     )
 
 
@@ -184,8 +186,7 @@ def _roster(own: Optional[str], locked: Optional[str]) -> str:
         )
     for name in shared:
         parts.append(
-            f'Several chats are called "{name}". {SEND} takes the id as `to`: choose the one the user or your message is clearly about,'
-            " else ask the user which, telling them what each is about:\n"
+            f'Several chats are called "{name}". {_WHICH}:\n'
             + "\n".join(_line(peer) for peer in known if peer.name.casefold() == name.casefold())
         )
     if len(stopped) > _LISTED:

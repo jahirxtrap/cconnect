@@ -31,9 +31,10 @@ _SHARING = (
     "Give the user a file to download. Write the file wherever you are working, pass its "
     "path and this copies it into the folder this backend serves, then answers with a ready "
     "link for each one. Use it whenever the user asks you to share, send, export or pass them "
-    "something. Always put each link it returns in your reply, as the plain markdown link it gives: "
-    "a terminal, a phone or another agent may not show this call, inside a code block a link "
-    "cannot be tapped, and a folder you write yourself only resolves on this machine. "
+    "something. Always put each link it returns in your reply, in a `files` block where this client "
+    "draws one and as the plain markdown link it gives elsewhere: a terminal, a phone or another "
+    "agent may not show this call, inside any other code block a link cannot be tapped, and a "
+    "folder you write yourself only resolves on this machine. "
     "One call takes every file you are handing over, however many there are: splitting "
     "them across calls only litters the chat with repeated blocks. "
     "Set link for a big file or one that lives in the project: it is referenced where it "
@@ -165,6 +166,6 @@ def make_tools(context: dict) -> list:
             if soonest is not None:
                 changed = f" unless the {TEMP_TOOL} tool changes it" if with_temp else ""
                 lasting = f"\nIn the {temp.FOLDER} folder, deleted at {temp.stamp(soonest)}{changed}."
-        return reply(f"Shared. Put these links in your reply, as they are: the user may not see this call.\n{listed}{lasting}")
+        return reply(f"Shared. Put these links in your reply: the user may not see this call.\n{listed}{lasting}")
 
     return [share_files]

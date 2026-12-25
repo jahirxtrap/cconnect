@@ -121,6 +121,8 @@ def test_the_roster_names_the_stopped_chats_and_describes_the_ones_that_share_a_
     rooms.chats.append(_listed("55555555-0000-4000-8000-000000000000", "Pear", preview="another one"))
     text = chat_peers._roster(OWN, None)
     assert 'Several chats are called "Pear"' in text and "buy fruit" in text and "another one" in text
+    refused = _send("Pear")["permissionDecisionReason"]
+    assert "nothing was sent" in refused and chat_peers._WHICH in refused and chat_peers._WHICH in text
 
 
 def test_ids_and_names_are_matched_whole():

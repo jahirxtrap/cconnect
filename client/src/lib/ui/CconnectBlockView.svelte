@@ -2,7 +2,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { Snippet } from "svelte";
-  import type { GalleryFile } from "$lib/data/chatModels";
+  import { mediaKindOf, type GalleryFile } from "$lib/data/chatModels";
   import { extensionOf } from "$lib/data/paths";
   import { isOffice, previewKindOf } from "$lib/data/previewKind";
   import { revised } from "$lib/data/url";
@@ -21,7 +21,9 @@
   import MarkdownImage from "./MarkdownImage.svelte";
   import PageFrame from "./PageFrame.svelte";
   import ExpandButton from "./ExpandButton.svelte";
+  import FileCards from "./FileCards.svelte";
   import { documentFrame, MEDIA_FRAME_CLASS, pictureFrame, upTo } from "./mediaFrame";
+  import type { SharedMenuHandler } from "./menuSurface";
   import { nearView } from "./nearView";
   import { ROUND_ARROW_CLASS, ROUND_ICON_SIZE } from "./roundButton";
   import SuggestionChips from "./SuggestionChips.svelte";
@@ -29,11 +31,12 @@
   interface Props {
     data: CconnectBlock;
     onOpen: (url: string, filename: string, gallery?: GalleryFile[]) => void;
+    onMenu?: SharedMenuHandler | null;
     compact?: boolean;
     onSuggest?: SuggestionPicker | null;
   }
 
-  const { data, onOpen, compact = false, onSuggest = null }: Props = $props();
+  const { data, onOpen, onMenu = null, compact = false, onSuggest = null }: Props = $props();
 
   const DRAWING_SIZE = $derived(`calc(var(--spacing) * ${compact ? 48 : 96})`);
   const ARROW_CLASS = `${ROUND_ARROW_CLASS} pointer-events-auto`;
@@ -48,10 +51,15 @@
     return decodeURIComponent(clean.slice(clean.lastIndexOf("/") + 1)) || clean;
   };
 
+  const isMedia = (url: string) => mediaKindOf(previewKindOf(fileName(url))) !== null;
+
   const openInGallery = $derived.by(() => {
-    if (data.type !== "gallery" || data.items.length < 2) return onOpen;
-    const gallery = data.items.map((item) => ({ url: item.url, name: fileName(item.url), poster: item.poster }));
-    return (url: string, filename: string) => onOpen(url, filename, gallery);
+    const media: GalleryItem[] =
+      data.type === "gallery" ? data.items : data.type === "files" ? data.items.filter(({ url }) => isMedia(url)) : [];
+    if (media.length < 2) return onOpen;
+    const gallery = media.map((item) => ({ url: item.url, name: fileName(item.url), poster: item.poster }));
+    return (url: string, filename: string) =>
+      onOpen(url, filename, gallery.some((file) => file.url === url) ? gallery : undefined);
   });
 
   let track = $state<HTMLDivElement | null>(null);
@@ -180,6 +188,8 @@
   <div class="flex w-full justify-center">
     <AudioCard tracks={data.items.map((item) => ({ ...item, name: fileName(item.url) }))} {onOpen} {compact} />
   </div>
+{:else if data.type === "files"}
+  <FileCards urls={data.items.map((item) => item.url)} onOpen={openInGallery} {onMenu} />
 {:else if data.type === "suggestions"}
   <SuggestionChips items={data.items} onSelect={onSuggest} />
 {:else if data.type === "install"}

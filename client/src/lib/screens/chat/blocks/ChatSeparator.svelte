@@ -2,6 +2,7 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import { formatDay } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
+  import { PILL_BUTTON_CLASS, PILL_CLASS, PILL_GLYPH_CLASS } from "$lib/ui/chatPill";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
 
   interface Props {
@@ -11,9 +12,6 @@
   }
 
   const { millis = null, onEarlier = null, loading = false }: Props = $props();
-
-  const PILL_CLASS = "flex h-(--chat-pill) items-center rounded-full bg-surface-variant px-3 text-label-sm text-on-surface-variant";
-  const GLYPH_CLASS = "size-(--chat-glyph) shrink-0";
 </script>
 
 <div class="flex w-full justify-center gap-2 px-(--page-inset) py-(--chat-gap-sm) select-none">
@@ -21,16 +19,11 @@
     <span class={PILL_CLASS}>{formatDay(millis)}</span>
   {/if}
   {#if onEarlier}
-    <button
-      type="button"
-      disabled={loading}
-      onclick={onEarlier}
-      class="{PILL_CLASS} ripple cursor-pointer gap-1.5 transition-colors hover:text-on-surface disabled:cursor-default"
-    >
+    <button type="button" disabled={loading} onclick={onEarlier} class={PILL_BUTTON_CLASS}>
       {#if loading}
-        <LoadingIndicator class="{GLYPH_CLASS} text-accent" />
+        <LoadingIndicator class="{PILL_GLYPH_CLASS} text-accent" />
       {:else}
-        <ArrowUp class={GLYPH_CLASS} />
+        <ArrowUp class={PILL_GLYPH_CLASS} />
       {/if}
       {t("EARLIER_MESSAGES")}
     </button>

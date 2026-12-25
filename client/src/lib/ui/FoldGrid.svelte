@@ -4,16 +4,30 @@
   interface Props {
     items: readonly T[];
     keyOf: (item: T) => string;
-    selected: string | null;
+    selected?: string | null;
     cell: number;
     gap: number;
     rows?: number;
     stretch?: boolean;
+    centered?: boolean;
     item: Snippet<[T]>;
     more: Snippet<[expanded: boolean, hidden: number, toggle: () => void]>;
+    foot?: Snippet;
   }
 
-  const { items, keyOf, selected, cell, gap, rows = 1, stretch = false, item, more }: Props = $props();
+  const {
+    items,
+    keyOf,
+    selected = null,
+    cell,
+    gap,
+    rows = 1,
+    stretch = false,
+    centered = false,
+    item,
+    more,
+    foot,
+  }: Props = $props();
 
   const MIN_COLUMNS = 2;
 
@@ -31,12 +45,14 @@
     const chosen = items.find((entry) => keyOf(entry) === selected);
     return chosen ? [...first.slice(0, -1), chosen] : first;
   });
+
+  const tracks = $derived(centered ? Math.min(columns, items.length) : columns);
 </script>
 
 <div
   bind:clientWidth={width}
-  style="grid-template-columns: repeat({columns}, {stretch ? 'minmax(0, 1fr)' : `${cell}px`}); gap: {gap}px"
-  class="grid"
+  style="grid-template-columns: repeat({tracks}, minmax(0, {stretch ? '1fr' : `${cell}px`})); gap: {gap}px"
+  class="grid {centered ? 'justify-center' : ''}"
 >
   {#each shown as entry (keyOf(entry))}
     {@render item(entry)}
@@ -44,4 +60,5 @@
   {#if folds}
     {@render more(expanded, items.length - shown.length, () => (expanded = !expanded))}
   {/if}
+  {@render foot?.()}
 </div>

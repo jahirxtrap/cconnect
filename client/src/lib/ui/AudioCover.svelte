@@ -3,6 +3,7 @@
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { imageSrc } from "$lib/services/mediaSource";
   import { audioCoverOf } from "$lib/services/sharedApi";
+  import { NO_PICTURE_CLASS } from "./mediaFrame";
 
   interface Props {
     url: string;
@@ -21,10 +22,10 @@
   const missing = $derived(served === null || (source !== null && failedFor === source));
 </script>
 
-<div bind:clientWidth={side} class="relative aspect-square overflow-hidden bg-card {className}">
+<div bind:clientWidth={side} class="relative aspect-square overflow-hidden {className}">
   {#if missing}
-    <div class="flex size-full items-center justify-center bg-accent-soft text-accent">
-      <Music class="size-1/3 [&>circle]:fill-current" />
+    <div class={NO_PICTURE_CLASS}>
+      <Music class="[&>circle]:fill-current" />
     </div>
   {:else if source}
     {#key source}

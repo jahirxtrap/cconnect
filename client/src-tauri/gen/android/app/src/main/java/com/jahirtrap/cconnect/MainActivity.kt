@@ -126,21 +126,32 @@ open class MainActivity : TauriActivity() {
 
   private val createDocument = registerForActivityResult(object : ActivityResultContracts.CreateDocument("*/*") {
     override fun createIntent(context: Context, input: String): Intent = super.createIntent(context, input).setType(mimeOf(input))
-  }) { uri: Uri? ->
-    val write = pendingSave ?: return@registerForActivityResult
+  }) { uri: Uri? -> picked(uri) }
+
+  private val openFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> picked(uri) }
+
+  private fun picked(uri: Uri?) {
+    val write = pendingSave ?: return
     pendingSave = null
     write(uri)
+  }
+
+  private fun <T> pick(picker: ActivityResultLauncher<T>, input: T, write: (Uri?) -> Unit) {
+    pendingSave?.invoke(null)
+    pendingSave = write
+    picker.launch(input)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     if (!bubble) dropWebViewExperiments()
     enableEdgeToEdge()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
-    downloads = Downloads(this, { content }) { filename, write ->
-      pendingSave?.invoke(null)
-      pendingSave = write
-      createDocument.launch(filename)
-    }
+    downloads = Downloads(
+      this,
+      { content },
+      { filename, write -> pick(createDocument, filename, write) },
+      { write -> pick(openFolder, null, write) },
+    )
     super.onCreate(savedInstanceState)
     onBackPressedDispatcher.addCallback(this, backCallback)
     trackWindowInsets()

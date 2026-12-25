@@ -4,11 +4,10 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { contextServer } from "$lib/services/serverContext";
-  import { downloadAllShared, saveSharedItemsAs } from "$lib/services/sharedFiles";
-  import Button from "$lib/ui/Button.svelte";
   import Chip from "$lib/ui/Chip.svelte";
   import { fileIcon } from "$lib/ui/fileIcons";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
+  import SaveFilesButtons from "$lib/ui/SaveFilesButtons.svelte";
   import Collapsible from "./Collapsible.svelte";
 
   interface Props {
@@ -50,12 +49,7 @@
       />
     {/each}
   </div>
-  <div class="mt-2.5 flex flex-wrap gap-2">
-    <Button variant="outlined" small onclick={() => void downloadAllShared(listed)}>
-      {t("SAVE")}
-    </Button>
-    <Button variant="outlined" small onclick={() => void saveSharedItemsAs(listed)}>
-      {t("SAVE_AS")}
-    </Button>
+  <div class="mt-2.5">
+    <SaveFilesButtons files={listed} />
   </div>
 </Collapsible>

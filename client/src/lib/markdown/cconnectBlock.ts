@@ -24,6 +24,8 @@ export interface PlaylistItem {
   duration?: number;
 }
 
+export type FileItem = Pick<GalleryItem, "url">;
+
 export type SuggestionMode = "send" | "draft";
 
 export interface SuggestionItem {
@@ -42,6 +44,7 @@ export type CconnectBlock =
   | { type: "gallery"; items: GalleryItem[] }
   | { type: "playlist"; items: PlaylistItem[] }
   | { type: SheetType; url: string; title?: string }
+  | { type: "files"; items: FileItem[] }
   | { type: "suggestions"; items: SuggestionItem[] }
   | { type: "install"; items: InstallRequest[] }
   | { type: "drawing"; svg: string };
@@ -93,6 +96,13 @@ export function parseCconnectBlock(source: string): CconnectBlock | null {
     case "document": {
       const url = str(data.url);
       return url ? { type: data.type, url, title: str(data.title) } : null;
+    }
+    case "files": {
+      const list = items(data.items).flatMap<FileItem>((item) => {
+        const url = str(item.url);
+        return url ? [{ url }] : [];
+      });
+      return list.length ? { type: "files", items: list } : null;
     }
     case "suggestions": {
       const list = Array.isArray(data.items)

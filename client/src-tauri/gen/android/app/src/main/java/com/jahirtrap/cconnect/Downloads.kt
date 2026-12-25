@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -48,10 +49,12 @@ class Downloads(
     private val activity: Activity,
     private val webView: () -> WebView?,
     private val onSaveAs: (String, (Uri?) -> Unit) -> Unit,
+    private val onPickFolder: ((Uri?) -> Unit) -> Unit,
 ) {
     private val workers = Executors.newCachedThreadPool()
     private val transfers = ConcurrentHashMap<String, Progress>()
     private val saved = ConcurrentHashMap<String, String>()
+    private val folders = ConcurrentHashMap<String, Uri>()
     private val counter = AtomicInteger()
 
     @JavascriptInterface
@@ -61,6 +64,22 @@ class Downloads(
     @JavascriptInterface
     fun saveAs(url: String, filename: String, headersJson: String): String =
         startPicked(filename) { progress, target -> fetchInto(url, headersJson, progress) { copy -> writeToUri(target, copy) } }
+
+    @JavascriptInterface
+    fun pickFolder(): String {
+        val progress = track()
+        activity.runOnUiThread {
+            onPickFolder { folder ->
+                if (folder != null) folders[progress.id] = folder
+                settle(progress, if (folder != null) "done" else "cancelled")
+            }
+        }
+        return progress.id
+    }
+
+    @JavascriptInterface
+    fun saveInto(folder: String, url: String, filename: String, headersJson: String): String =
+        start { progress -> fetchInto(url, headersJson, progress) { copy -> writeToFolder(folders.getValue(folder), filename, copy) } }
 
     fun receive(filename: String, input: InputStream, total: Long): String =
         start { progress ->
@@ -184,6 +203,18 @@ class Downloads(
             copy(out)
             target.toString()
         }
+
+    private fun writeToFolder(folder: Uri, filename: String, copy: (OutputStream) -> Unit): String? {
+        val resolver = activity.contentResolver
+        val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        val target = DocumentsContract.createDocument(resolver, parent, mimeOf(filename), filename) ?: return null
+        return try {
+            writeToUri(target, copy)
+        } catch (error: Throwable) {
+            DocumentsContract.deleteDocument(resolver, target)
+            throw error
+        }
+    }
 
     private fun fetchInto(
         url: String,

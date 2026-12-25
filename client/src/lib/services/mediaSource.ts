@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { needsUnpacking } from "$lib/data/mediaFormats";
-import { isUnsure } from "$lib/data/previewKind";
+import { isUnsure, previewKindOf } from "$lib/data/previewKind";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { servedPath, withQuery } from "$lib/data/url";
 import { isTauri } from "$lib/platform";
 import { backend, baseUrlOf, servedBy, tokenOf, withToken, type Profile } from "./backend.svelte";
 import { coversIn, drawableImage, fitsIn, originalImage, reducedIn, renditionOf } from "./imageSize";
 import { isJxl, JXL_HEAD_BYTES, unpackJxl } from "./jxl";
+import { firstPage } from "./pdfPages";
 import { fileHeaders } from "./projectFilesApi";
 import { servedProfileOf } from "./sharedApi";
 import { awaitSharedFile, followSharedFile } from "./sharedArrival.svelte";
@@ -25,12 +26,23 @@ export interface SourceOptions {
 
 type Sourced = HTMLImageElement | HTMLMediaElement | HTMLIFrameElement | HTMLEmbedElement;
 
+const reached = (url: string, response: Promise<Response>) =>
+  response.catch((error: unknown) => {
+    throw error instanceof TypeError ? new UnreachableFile(url) : error;
+  });
+
 export const fetchFile = (url: string, init: RequestInit = {}, extra: Record<string, string> = {}) =>
-  fetch(url, { ...init, cache: "no-cache", headers: { ...fileHeaders(url, backend.profileOf(url)), ...extra } }).catch(
-    (error: unknown) => {
-      throw error instanceof TypeError ? new UnreachableFile(url) : error;
-    },
-  );
+  reached(url, fetch(url, { ...init, cache: "no-cache", headers: { ...fileHeaders(url, backend.profileOf(url)), ...extra } }));
+
+export const readFile = async <T>(url: string, read: (response: Response) => Promise<T>, init: RequestInit = {}): Promise<T> => {
+  if (servedBy(url, backend.profileOf(url))) return read(await fetchFile(url, init));
+  const served = await serveRemote(url);
+  try {
+    return await read(await reached(url, fetch(served.src, init)));
+  } finally {
+    served.close();
+  }
+};
 
 const NOT_FOUND = 404;
 const RANGE_NOT_SATISFIABLE = 416;
@@ -46,14 +58,14 @@ export class UnreachableFile extends Error {}
 
 export const arrivesLater = (error: unknown) => error instanceof MissingFile || error instanceof UnreachableFile;
 
-export const fetchBlob = async (url: string) => {
-  const response = await fetchFile(url);
-  if (response.status === NOT_FOUND) throw new MissingFile(url);
-  if (!response.ok) throw new Error(String(response.status));
-  const file = await response.blob();
-  if (!file.size) throw new MissingFile(url);
-  return file;
-};
+export const fetchBlob = (url: string) =>
+  readFile(url, async (response) => {
+    if (response.status === NOT_FOUND) throw new MissingFile(url);
+    if (!response.ok) throw new Error(String(response.status));
+    const file = await response.blob();
+    if (!file.size) throw new MissingFile(url);
+    return file;
+  });
 
 export const fetchObjectUrl = async (url: string, transform?: (file: Blob) => Promise<Blob>) => {
   const file = await fetchBlob(url);
@@ -186,25 +198,32 @@ const mayBeJxl = (url: string) => {
   return needsUnpacking(path) || (servedFile(url) && isUnsure(path));
 };
 
-const unpacked = async (served: ServedFile): Promise<ServedFile> => {
+const isPdf = (url: string) => previewKindOf(servedPath(url)) === "pdf";
+
+const unpacked = async (served: ServedFile): Promise<Blob | null> => {
   const file = await (await fetch(served.src)).arrayBuffer();
-  if (!isJxl(new Uint8Array(file).subarray(0, JXL_HEAD_BYTES))) return served;
-  const src = URL.createObjectURL(await unpackJxl(file));
-  return {
-    ...served,
-    src,
-    close: () => {
-      revoke(src);
-      served.close();
-    },
-  };
+  return isJxl(new Uint8Array(file).subarray(0, JXL_HEAD_BYTES)) ? unpackJxl(file) : null;
+};
+
+const pictureOf = (served: ServedFile): Promise<Blob | null> | null => {
+  if (isPdf(served.url)) return firstPage(served.src, renditionOf(served.url));
+  return mayBeJxl(served.url) ? unpacked(served) : null;
 };
 
 const serveDrawable = async (url: string, _options: SourceOptions, fresh: boolean): Promise<ServedFile> => {
-  const served = { ...(await serveFile(drawableUrl(url), fresh)), url };
-  if (!mayBeJxl(url)) return served;
+  const served = { ...(await serveFile(isPdf(url) ? fileOf(url) : drawableUrl(url), fresh)), url };
   try {
-    return await unpacked(served);
+    const picture = await pictureOf(served);
+    if (!picture) return served;
+    const src = URL.createObjectURL(picture);
+    return {
+      ...served,
+      src,
+      close: () => {
+        revoke(src);
+        served.close();
+      },
+    };
   } catch (error) {
     served.close();
     throw error;

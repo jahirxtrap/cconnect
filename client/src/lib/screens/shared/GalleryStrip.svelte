@@ -3,16 +3,11 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
   import { isEditing } from "$lib/data/paneFocus.svelte";
-  import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { previewKindOf } from "$lib/data/previewKind";
   import { formatMediaTime } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
-  import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { mediaDuration } from "$lib/services/mediaDuration";
-  import { imageSrc, servedSrc } from "$lib/services/mediaSource";
-  import { videoStillOf } from "$lib/services/sharedApi";
-  import AudioCover from "$lib/ui/AudioCover.svelte";
-  import { fileIcon } from "$lib/ui/fileIcons";
+  import FileThumb from "$lib/ui/FileThumb.svelte";
   import { MEDIA_SCRIM_CLASS, ON_MEDIA_CLASS } from "$lib/ui/mediaFrame";
   import { ROUND_ARROW_CLASS, ROUND_ICON_SIZE } from "$lib/ui/roundButton";
   import { nearView } from "$lib/ui/nearView";
@@ -30,14 +25,8 @@
 
   const STEP_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
-  $effect(() => serverSettings.ensure());
-
   let strip = $state<HTMLDivElement | null>(null);
-  let tileSize = $state(0);
   let shown = $state<boolean[]>([]);
-  let stillMissing = $state<Record<string, true>>({});
-
-  const pixels = $derived(devicePixels(tileSize));
 
   $effect(() => {
     const child = strip?.children[index] as HTMLElement | undefined;
@@ -62,21 +51,11 @@
   </button>
   <div
     bind:this={strip}
-    bind:clientHeight={tileSize}
     use:hscrollbar={{ wheel: true }}
     class="{HSCROLL_CLASS} flex min-w-0 flex-1 gap-1.5 rounded-lg"
   >
     {#each items as item, position (item.url)}
-      {@const Icon = fileIcon(item.name)}
       {@const active = position === index}
-      {@const kind = previewKindOf(item.name)}
-      {@const still =
-        kind === "image"
-          ? item.url
-          : stillMissing[item.url]
-            ? null
-            : (item.poster ?? (kind === "video" ? videoStillOf(item.url) : null))}
-      {@const ready = shown[position] && pixels > 0}
       <button
         type="button"
         title={item.name}
@@ -85,33 +64,8 @@
         onclick={() => onPick(position)}
         class="{TILE_FRAME_CLASS} size-14 shrink-0 cursor-pointer"
       >
-        {#if kind === "audio"}
-          {#if ready}
-            <AudioCover url={item.url} class="size-full" />
-          {/if}
-        {:else if still}
-          {#if ready}
-            <img
-              use:imageSrc={{
-                url: sizedImage(still, pixels),
-                borrow: true,
-                onerror: () => {
-                  if (kind !== "image") stillMissing[item.url] = true;
-                },
-              }}
-              alt=""
-              draggable="false"
-              class="size-full object-cover"
-            />
-          {/if}
-        {:else if kind === "video"}
-          {#if ready && still === null}
-            <video use:servedSrc={{ url: item.url }} preload="metadata" muted class="size-full object-cover"></video>
-          {/if}
-        {:else}
-          <Icon size={20} class="absolute inset-0 m-auto text-on-surface-variant" />
-        {/if}
-        {#if kind === "video" && ready}
+        <FileThumb url={item.url} name={item.name} poster={item.poster} class="size-full" />
+        {#if shown[position] && previewKindOf(item.name) === "video"}
           {#await mediaDuration(item.url) then seconds}
             {#if seconds !== null}
               <span

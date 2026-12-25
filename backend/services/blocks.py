@@ -1,6 +1,6 @@
 import json
 import re
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 OPENER = "```cconnect"
 SUGGESTIONS = "suggestions"
@@ -27,7 +27,7 @@ MEDIA_CAPABILITY = "media.blocks"
 
 def _link(item: dict, url_key: str = "url", label_key: str = "title") -> str:
     url = item.get(url_key)
-    label = item.get(label_key) or (url or "").split("?")[0].split("#")[0].rsplit("/", 1)[-1]
+    label = item.get(label_key) or unquote((url or "").split("?")[0].split("#")[0].rsplit("/", 1)[-1])
     return f"[{label}]({url})"
 
 
@@ -67,7 +67,7 @@ def _degrade(payload: dict, terminal: bool) -> str | None:
         return "\n".join(f"![{it.get('alt') or ''}]({it['url']})" for it in items) or None
     if kind == "gallery":
         return "\n".join(f"- {_link(it, label_key='alt')}" for it in items) or None
-    if kind == "playlist":
+    if kind in ("playlist", "files"):
         return "\n".join(f"- {_link(it)}" for it in items) or None
     if kind in ("pdf", "html", "document"):
         return _link(payload) if payload.get("url") else None

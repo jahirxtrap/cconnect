@@ -70,17 +70,20 @@ SSH_RUN = Definition(
 
 SSH_COPY = Definition(
     COPY,
-    "Copy files and whole folders between the server and one of the saved SSH hosts, whatever they hold and however"
-    f" big they are: {ssh_copy.UPLOAD} takes them from the server to the host, {ssh_copy.DOWNLOAD} brings them from the"
-    " host to the server. It signs in as ssh_run does, so it works where your shell has no credentials. A folder goes"
-    " with everything inside, hidden files too, and joins the one of its name when there is one; links to folders are"
-    " left out and named. When a file is already there nothing is copied and the answer names it, unless if_exists says"
-    " what to do. It answers where each thing landed. To give the user a file of a host, bring it to the shared folder.",
+    "Copy files and folders between the server and one of the saved SSH hosts. The server signs in as for ssh_run, so"
+    " it works where your shell has no credentials. A folder goes with everything inside, hidden files too, and joins"
+    " the one of its name when there is one; links to folders are left out and named. When a file is already there"
+    " nothing is copied and the answer names it, unless if_exists says what to do. To give the user a file of a host,"
+    " bring it to the shared folder.",
     {
         "type": "object",
         "properties": {
             "host": HOST,
-            "direction": {"type": "string", "enum": ssh_copy.DIRECTIONS},
+            "direction": {
+                "type": "string",
+                "enum": ssh_copy.DIRECTIONS,
+                "description": f"{ssh_copy.UPLOAD}: from the server to the host; {ssh_copy.DOWNLOAD}: from the host to the server.",
+            },
             "paths": {
                 "type": "array",
                 "items": {"type": "string"},

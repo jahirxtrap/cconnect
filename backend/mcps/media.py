@@ -27,6 +27,11 @@ MEDIA = (
         "single": "audio file",
     },
     {
+        "capability": "media.any_format",
+        "block": "images, video and audio in formats browsers do not play, such as HEIC, camera raw, PSD, TIFF, "
+        "AVI, WMV and AIFF, so no file needs converting first",
+    },
+    {
         "capability": "media.pdf",
         "inline": "a pdf",
         "outside": "a pdf",
@@ -43,8 +48,18 @@ MEDIA = (
         "capability": "media.document",
         "inline": "an office document or an ebook",
         "outside": "an office document",
-        "block": "`document` — takes `url` and `title`; a Word, Excel, PowerPoint or OpenDocument file, or an "
-        "ebook (`epub`, `mobi`, `azw3`, `fb2`, `cbz`)",
+        "block": "`document` — takes `url` and `title`; a Word, Excel, PowerPoint, OpenDocument or RTF file, or "
+        "an ebook (`epub`, `mobi`, `azw3`, `fb2`, `cbz`)",
+    },
+    {
+        "capability": "media.files",
+        "block": "`files` — files of any kind handed over as small cards to open or save, each with `url`",
+    },
+    {
+        "capability": "media.markdown_extended",
+        "app_only": True,
+        "block": "in the text itself, formulas (`$…$`, `$$…$$`), footnotes (`[^1]`) and a `mermaid` code block as "
+        "its diagram, with the labels in quotes, since a bare parenthesis breaks it",
     },
     {
         "capability": "media.drawing",
@@ -73,11 +88,14 @@ def _offered(entry: dict) -> bool:
     return "setting" not in entry or bool(settings_store.get(entry["setting"]))
 
 
-def _picked(capabilities, key: str, supported: bool) -> list[str]:
+def _picked(capabilities, key: str, supported: bool, in_app: bool = True) -> list[str]:
     return [
         entry[key]
         for entry in MEDIA
-        if key in entry and _offered(entry) and (entry["capability"] in capabilities) is supported
+        if key in entry
+        and _offered(entry)
+        and (in_app or not entry.get("app_only"))
+        and (entry["capability"] in capabilities) is supported
     ]
 
 
@@ -96,8 +114,8 @@ def single_media(capabilities) -> str:
     return _listed(["image", *_picked(capabilities, "single", True)], "or")
 
 
-def block_types(capabilities) -> str:
-    lines = [f"- {entry}" for entry in _picked(capabilities, "block", True)]
+def block_types(capabilities, in_app: bool = True) -> str:
+    lines = [f"- {entry}" for entry in _picked(capabilities, "block", True, in_app)]
     missing = _picked(capabilities, "outside", False)
     if lines and missing:
         lines.append(f"\nThis client opens {_listed(missing)} outside the app, so link those instead.")

@@ -15,10 +15,16 @@ interface Follower {
   changed: () => void;
 }
 
+interface Reader {
+  name: string;
+  listed: (entry: SharedEntry | null) => void;
+}
+
 interface Folder {
   watch: SharedWatch;
   waiters: Set<Waiter>;
   followers: Set<Follower>;
+  readers: Set<Reader>;
   stop: () => void;
 }
 
@@ -31,8 +37,13 @@ interface Spot {
 
 const folders = new Map<string, Folder>();
 
-const fileOf = (entries: SharedEntry[], name: string) =>
-  entries.find((entry) => entry.name === name && !entry.isDir && !entry.missing && entry.size > 0);
+const entryOf = (entries: SharedEntry[], name: string) =>
+  entries.find((entry) => entry.name === name && !entry.isDir && !entry.missing) ?? null;
+
+const fileOf = (entries: SharedEntry[], name: string) => {
+  const entry = entryOf(entries, name);
+  return entry?.size ? entry : null;
+};
 
 const signatureOf = (entries: SharedEntry[], name: string) => {
   const entry = fileOf(entries, name);
@@ -41,7 +52,7 @@ const signatureOf = (entries: SharedEntry[], name: string) => {
 
 const close = (key: string) => {
   const folder = folders.get(key);
-  if (!folder || folder.waiters.size || folder.followers.size) return;
+  if (!folder || folder.waiters.size || folder.followers.size || folder.readers.size) return;
   folders.delete(key);
   folder.stop();
   folder.watch.close();
@@ -57,9 +68,11 @@ const settle = (key: string, entries: SharedEntry[]) => {
     follower.seen = signatureOf(entries, follower.name);
     return before !== undefined && follower.seen !== null && follower.seen !== before;
   });
+  const readers = [...folder.readers];
   close(key);
   for (const waiter of ready) waiter.arrive();
   for (const follower of changed) follower.changed();
+  for (const reader of readers) reader.listed(entryOf(entries, reader.name));
 };
 
 const open = ({ key, folder, profile }: Spot): Folder => {
@@ -70,7 +83,7 @@ const open = ({ key, folder, profile }: Spot): Folder => {
       if (entries) untrack(() => settle(key, entries));
     });
   });
-  const opened = { watch, waiters: new Set<Waiter>(), followers: new Set<Follower>(), stop };
+  const opened = { watch, waiters: new Set<Waiter>(), followers: new Set<Follower>(), readers: new Set<Reader>(), stop };
   folders.set(key, opened);
   watch.connect();
   watch.watch(folder);
@@ -85,26 +98,33 @@ const locate = (url: string): Spot | null => {
   return { key: `${profile?.id ?? ""}|${folder}`, folder, name: fileNameOf(path), profile };
 };
 
-export const awaitSharedFile = (url: string, arrive: () => void): (() => void) => {
-  const spot = locate(url);
-  if (!spot) return () => undefined;
-  const waiter = { name: spot.name, arrive };
-  (folders.get(spot.key) ?? open(spot)).waiters.add(waiter);
-  return () => {
-    folders.get(spot.key)?.waiters.delete(waiter);
-    close(spot.key);
-  };
-};
+type Watching = "waiters" | "followers" | "readers";
+type Watcher<K extends Watching> = Folder[K] extends Set<infer Member> ? Member : never;
 
-export const followSharedFile = (url: string, changed: () => void): (() => void) => {
+const join = <K extends Watching>(
+  url: string,
+  group: K,
+  watcherOf: (name: string, entries: SharedEntry[] | null) => Watcher<K>,
+): (() => void) => {
   const spot = locate(url);
   if (!spot) return () => undefined;
   const folder = folders.get(spot.key) ?? open(spot);
-  const entries = folder.watch.entries;
-  const follower: Follower = { name: spot.name, seen: entries ? signatureOf(entries, spot.name) : undefined, changed };
-  folder.followers.add(follower);
+  const members = folder[group] as Set<Watcher<K>>;
+  const watcher = watcherOf(spot.name, untrack(() => folder.watch.entries));
+  members.add(watcher);
   return () => {
-    folders.get(spot.key)?.followers.delete(follower);
-    close(spot.key);
+    members.delete(watcher);
+    if (folders.get(spot.key) === folder) close(spot.key);
   };
 };
+
+export const awaitSharedFile = (url: string, arrive: () => void) => join(url, "waiters", (name) => ({ name, arrive }));
+
+export const followSharedFile = (url: string, changed: () => void) =>
+  join(url, "followers", (name, entries) => ({ name, seen: entries ? signatureOf(entries, name) : undefined, changed }));
+
+export const readSharedFile = (url: string, listed: Reader["listed"]) =>
+  join(url, "readers", (name, entries) => {
+    if (entries) listed(entryOf(entries, name));
+    return { name, listed };
+  });

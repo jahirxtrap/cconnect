@@ -12,6 +12,8 @@ export const documentFrame = (compact: boolean) => frame(compact ? 57 : 96);
 
 export const upTo = (width: string) => `min(100%, ${width})`;
 
+export const NO_PICTURE_CLASS = "flex size-full items-center justify-center bg-accent-soft text-accent [&>svg]:size-1/3";
+
 export const AUDIO_BAR_CLASS = "flex min-w-0 items-center gap-2 rounded-full bg-surface-variant p-1";
 
 export const MEDIA_TIME_CLASS = "shrink-0 text-body-sm tabular-nums";

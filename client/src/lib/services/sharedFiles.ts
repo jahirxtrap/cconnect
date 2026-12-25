@@ -6,7 +6,7 @@ import { isDesktop, isTauri, openExternal } from "$lib/platform";
 import { androidDownloads, trackAndroidDownload, type AndroidDownloadsBridge } from "$lib/platform/androidDownloads";
 import { copyText } from "$lib/platform/clipboard";
 import { backend } from "./backend.svelte";
-import { fetchFile } from "./mediaSource";
+import { readFile } from "./mediaSource";
 import { HTML_TYPE, pageSandbox } from "./pageSource";
 import { fileHeaders } from "./projectFilesApi";
 
@@ -15,31 +15,25 @@ export interface SharedItem {
   name: string;
 }
 
-const fetchTracked = async (
-  url: string,
-  onProgress: (value: number) => void,
-  signal: AbortSignal,
-): Promise<Blob | null> => {
-  try {
-    const response = await fetchFile(url, { signal });
-    if (!response.ok) return null;
-    const total = Number(response.headers.get("content-length")) || 0;
-    if (!response.body || !total) return await response.blob();
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let received = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.length;
-      onProgress(Math.min(1, received / total));
-    }
-    return new Blob(chunks as BlobPart[], { type: response.headers.get("content-type") ?? "" });
-  } catch {
-    return null;
+const readTracked = async (response: Response, onProgress: (value: number) => void): Promise<Blob | null> => {
+  if (!response.ok) return null;
+  const total = Number(response.headers.get("content-length")) || 0;
+  if (!response.body || !total) return response.blob();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    onProgress(Math.min(1, received / total));
   }
+  return new Blob(chunks as BlobPart[], { type: response.headers.get("content-type") ?? "" });
 };
+
+const fetchTracked = (url: string, onProgress: (value: number) => void, signal: AbortSignal): Promise<Blob | null> =>
+  readFile(url, (response) => readTracked(response, onProgress), { signal }).catch(() => null);
 
 export const fetchShared = (url: string): Promise<Blob | null> => fetchTracked(url, () => {}, new AbortController().signal);
 
@@ -154,16 +148,29 @@ const saveLoaded = (
     turn,
   );
 
-type SavePicker = (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+interface Pickers {
+  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+  showDirectoryPicker?: (options: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
+}
 
-const pickSaveTarget = async (filename: string): Promise<FileSystemFileHandle | null | undefined> => {
-  const host = window as unknown as { showSaveFilePicker?: SavePicker };
-  if (!host.showSaveFilePicker) return undefined;
-  try {
-    return await host.showSaveFilePicker({ suggestedName: filename });
-  } catch {
-    return null;
-  }
+const pickers = () => window as unknown as Pickers;
+
+const pickSaveTarget = async (filename: string): Promise<FileSystemFileHandle | null | undefined> =>
+  pickers().showSaveFilePicker?.({ suggestedName: filename }).catch(() => null);
+
+const pickSaveFolder = async (): Promise<FileSystemDirectoryHandle | null | undefined> =>
+  pickers().showDirectoryPicker?.({ mode: "readwrite" }).catch(() => null);
+
+const isTaken = (folder: FileSystemDirectoryHandle, name: string): Promise<boolean> =>
+  folder.getFileHandle(name).then(
+    () => true,
+    (error: DOMException) => error.name !== "NotFoundError",
+  );
+
+const claimHandle = async (folder: FileSystemDirectoryHandle, filename: string): Promise<FileSystemFileHandle> => {
+  let copy = 0;
+  while (await isTaken(folder, numberedName(filename, copy))) copy++;
+  return folder.getFileHandle(numberedName(filename, copy), { create: true });
 };
 
 const writeHandle = async (handle: FileSystemFileHandle, blob: Blob) => {
@@ -343,18 +350,45 @@ export const downloadAllShared = async (items: SharedItem[]) => {
   await Promise.all(items.map(({ url, name }) => downloadShared(url, name)));
 };
 
+type SaveItem = (item: SharedItem) => Promise<unknown>;
+
+const savingWith =
+  (write: (name: string, blob: Blob) => Promise<string | null>): SaveItem =>
+  ({ url, name }) =>
+    saveLoaded(name, fromUrl(url), url, (blob) => write(name, blob), "queue");
+
+const intoAndroidFolder = async (bridge: AndroidDownloadsBridge): Promise<SaveItem | null> => {
+  const folder = bridge.pickFolder();
+  const picked = await trackAndroidDownload(bridge, folder, () => undefined, new AbortController().signal);
+  if (!picked) return null;
+  return ({ url, name }) =>
+    androidTransfer(bridge, name, url, () => bridge.saveInto(folder, url, name, headersJson(url)), "queue");
+};
+
+const intoDesktopFolder = async (): Promise<SaveItem | null> => {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const folder = await open({ directory: true, multiple: false });
+  return typeof folder === "string" ? savingWith((name, blob) => writeInto(folder, name, blob)) : null;
+};
+
+const intoWebFolder = async (): Promise<SaveItem | null> => {
+  const folder = await pickSaveFolder();
+  if (folder === undefined) return ({ url, name }) => downloadShared(url, name);
+  if (folder === null) return null;
+  return savingWith(async (name, blob) => {
+    await writeHandle(await claimHandle(folder, name), blob);
+    return "";
+  });
+};
+
 export const saveSharedItemsAs = async (items: SharedItem[]) => {
   if (items.length === 1) {
     await saveSharedAs(items[0].url, items[0].name);
     return;
   }
-  if (androidDownloads() || !isTauri) return downloadAllShared(items);
-  const { open } = await import("@tauri-apps/plugin-dialog");
-  const directory = await open({ directory: true, multiple: false });
-  if (typeof directory !== "string") return;
-  const save = ({ url, name }: SharedItem) =>
-    saveLoaded(name, fromUrl(url), url, (blob) => writeInto(directory, name, blob), "queue");
-  await Promise.all(items.map(save));
+  const bridge = androidDownloads();
+  const save = await (bridge ? intoAndroidFolder(bridge) : isTauri ? intoDesktopFolder() : intoWebFolder());
+  if (save) await Promise.all(items.map(save));
 };
 
 export const shareAllShared = async (items: SharedItem[]) => {

@@ -150,7 +150,7 @@
         {/each}
       </div>
     {:else if part.kind === "block"}
-      <CconnectBlockView data={part.data} onOpen={open} {onSuggest} />
+      <CconnectBlockView data={part.data} onOpen={open} onMenu={onSharedMenu} {onSuggest} />
     {:else if part.kind === "details"}
       <details class="w-full" open={part.open}>
         <summary class="cursor-pointer select-none"><InlineIcon icon={ChevronRight} />{@html part.summary}</summary>
