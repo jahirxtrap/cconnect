@@ -7,7 +7,7 @@ import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from "vite
 import { ENGINE_LIBRARIES, engines } from "./engines.ts";
 import { licenses } from "./licenses.ts";
 
-const SUPPORTED_SERVER = ">=2.6.1";
+const SUPPORTED_SERVER = ">=2.6.2";
 
 const mobileHost = process.env.TAURI_DEV_HOST;
 
