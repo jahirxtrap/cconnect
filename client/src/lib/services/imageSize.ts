@@ -48,6 +48,9 @@ export const fitsIn = (rendition: Rendition | null, width: number, height: numbe
 export const coversIn = (rendition: Rendition | null, width: number, height: number) =>
   rendition !== null && sideIn(rendition.side, width, height) >= rendition.limit;
 
+export const scaleIn = (rendition: Rendition | null, width: number, height: number) =>
+  rendition === null ? 1 : rendition.limit / sideIn(rendition.side, width, height);
+
 export const isVector = (file: Blob) => file.type === VECTOR_TYPE;
 
 export const vectorBlob = (source: string) => new Blob([source], { type: VECTOR_TYPE });

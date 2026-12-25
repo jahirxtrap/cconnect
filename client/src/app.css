@@ -490,8 +490,26 @@ html.collapsed .companion-bubble {
   --ooxml-xlsx-chrome-text-muted: var(--c-faint);
 }
 
+.sheet-cover {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  background: white;
+
+  > * {
+    position: absolute;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+}
+
 .page-viewer div:has(> canvas) {
   background: white;
+}
+
+.page-viewer [data-stretched] [data-overlay="text"] {
+  display: none;
 }
 
 .pdfViewer .page {

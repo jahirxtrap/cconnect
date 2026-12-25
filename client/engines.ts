@@ -21,7 +21,26 @@ const DRAWING_WORKER = /\/assets\/render-worker-/;
 const DRAWN_APART = "DOCX";
 const OWN_CANVAS = { from: "this.free.push(t)", to: "t.canvas.width=0" };
 const PAGES_AHEAD = { from: ".options().overscan??1", to: ".options().ahead?.()??1" };
-const VIEWER_CHANGES = [OWN_CANVAS, PAGES_AHEAD];
+const KEPT_PIXELS = 32_000_000;
+const KEPT_PAGES = {
+  from: "let r=this.unitsIn(n);for(let[e,t]of[...this.slots])r.has(e)||this.recycleSlot(e,t);",
+  to:
+    "let far=e=>Math.abs(e-n.topIndex),nearest=(e,t)=>far(e)-far(t),room=" +
+    `${KEPT_PIXELS},r=new Set([...this.unitsIn(n)].sort(nearest));` +
+    "for(let[e,s]of[...this.slots].sort(([e],[t])=>nearest(e,t))){" +
+    "room-=s.canvas.width*s.canvas.height;if(r.has(e))continue;" +
+    "room>0&&this.hooks.renderedScale(s)>0&&e<this.hooks.count()?t&&this.hooks.positionSlot(e,s,n):this.recycleSlot(e,s)}",
+};
+const WANTED_PAGES = {
+  from: 'J(this._doc,t,e,"worker",{width:n',
+  to: 'J(this._doc,t,e,"worker",{wanted:()=>this._slots.get(e)?.canvas===t,width:n',
+};
+const ZOOM_POINT = [
+  { from: "setScale(e){this._zoom.setScale(e)}", to: "setScale(e,t){this._zoom.pendingAnchor=t??null,this._zoom.setScale(e)}" },
+  { from: "setScale(e){this.assertOpen(),this.engine.setScale(e),", to: "setScale(e,t){this.assertOpen(),this.engine.setScale(e,t)," },
+  { from: "setScale(e){let t=this.opts.zoomMin??.1,", to: "setScale(e,at){at&&(this._pendingZoomAnchor=at);let t=this.opts.zoomMin??.1," },
+];
+const VIEWER_CHANGES = [OWN_CANVAS, PAGES_AHEAD, KEPT_PAGES, WANTED_PAGES, ...ZOOM_POINT];
 const OFFICE_FONT = /^files\/[a-z]+-(?:latin|latin-ext|cyrillic|greek)-(?:400|700)-(?:normal|italic)\.woff2$/;
 const SCRIPT = /\.m?js$/;
 const NAMED_IMPORT = /\bfrom\s*"([^"./][^"]*)"/g;
@@ -57,7 +76,6 @@ const scriptOf = (path: string): string => readFileSync(join(MODULES, path), "ut
 /** Whether a file of theirs is ever run: a worker draws the documents, never the slides or sheets. */
 const runs = (path: string): boolean => !DRAWING_WORKER.test(path) || scriptOf(path).includes(DRAWN_APART);
 
-/** A script of the office viewer, each page on a canvas of its own and as many ahead as the app says. */
 const changed = (code: string): string => VIEWER_CHANGES.reduce((script, { from, to }) => script.replace(from, to), code);
 
 const checkViewer = () => {

@@ -5,8 +5,10 @@
   import { openExternal } from "$lib/platform";
   import { nativePdfAvailable, openNativePdf, type NativePdf } from "$lib/platform/androidPdf";
   import { arrivesLater, serveFile, type ServedFile } from "$lib/services/mediaSource";
+  import { loadPdfjs } from "$lib/services/pdfPages";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import { OWN_LINKS } from "$lib/ui/linkOwner";
+  import { heldIn, touchZoom } from "$lib/ui/touchZoom";
   import { EXTERNAL_LINK } from "$lib/ui/webLink";
   import { wheelZoomFactor } from "$lib/ui/wheelZoom";
   import type { DocumentTools } from "./documentTools.svelte";
@@ -34,15 +36,14 @@
   }
 
   interface Pinch {
-    distance: number;
     zoom: number;
     factor: number;
     x: number;
     y: number;
-    startX: number;
-    startY: number;
     dx: number;
     dy: number;
+    across: (dx: number, factor: number) => number;
+    down: (dy: number, factor: number) => number;
   }
 
   const { url, tools, onerror, zoomable = true }: Props = $props();
@@ -56,7 +57,6 @@
   const MAX_ROUND_UNIT = 8;
   const ALIGN_SLACK = 0.01;
   const HALF = 2;
-  const MOUSE = "mouse";
 
   let container = $state<HTMLDivElement | null>(null);
   let pages = $state<HTMLDivElement | null>(null);
@@ -74,8 +74,6 @@
   let sharpened = 0;
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const points = new Map<number, { x: number; y: number }>();
-  let pointer = MOUSE;
   let pinch: Pinch | null = null;
   let painter: ReturnType<typeof nativePages> | null = null;
 
@@ -160,33 +158,22 @@
     zoomTo(next, [clientX - rect.left, clientY - rect.top]);
   };
 
-  const spread = () => {
-    const [first, second] = [...points.values()];
-    return first && second ? Math.hypot(first.x - second.x, first.y - second.y) : 0;
-  };
-
-  const centre = () => {
-    const [first, second] = [...points.values()];
-    return { x: (first.x + second.x) / HALF, y: (first.y + second.y) / HALF };
-  };
-
-  const grip = () => {
+  const grip = (x: number, y: number) => {
     const box = container;
     const host = pages;
-    const distance = spread();
-    if (!zoomable || !box || !host || pinch || points.size < 2 || distance <= 0) return;
-    const focus = centre();
+    if (!box || !host) return;
     const rect = box.getBoundingClientRect();
+    const content = host.getBoundingClientRect();
     pinch = {
-      distance,
       zoom,
       factor: 1,
-      x: box.scrollLeft + focus.x - rect.left,
-      y: box.scrollTop + focus.y - rect.top,
-      startX: focus.x,
-      startY: focus.y,
+      x: box.scrollLeft + x - rect.left,
+      y: box.scrollTop + y - rect.top,
       dx: 0,
       dy: 0,
+      across: (dx, factor) =>
+        heldIn(dx, x, factor, [content.left, content.right], [rect.left, rect.left + box.clientWidth], 1 / HALF),
+      down: (dy, factor) => heldIn(dy, y, factor, [content.top, content.bottom], [rect.top, rect.top + box.clientHeight]),
     };
     host.style.transformOrigin = `${pinch.x}px ${pinch.y}px`;
     painter?.follow(gestureOf(pinch));
@@ -234,40 +221,21 @@
     painter?.follow(null);
   };
 
-  const onPointerDown = (event: PointerEvent) => {
-    pointer = event.pointerType;
-    if (event.isPrimary) points.clear();
-    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    grip();
-  };
-
-  const onPointerMove = (event: PointerEvent) => {
-    if (!points.has(event.pointerId)) return;
-    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (!pinch || !pages || points.size < 2) return;
-    event.preventDefault();
-    const focus = centre();
-    pinch.factor = clamp((pinch.zoom * spread()) / pinch.distance) / pinch.zoom;
-    pinch.dx = focus.x - pinch.startX;
-    pinch.dy = focus.y - pinch.startY;
+  const stretch = (ratio: number, dx: number, dy: number) => {
+    if (!pinch || !pages) return;
+    pinch.factor = clamp(pinch.zoom * ratio) / pinch.zoom;
+    pinch.dx = pinch.across(dx, pinch.factor);
+    pinch.dy = pinch.down(dy, pinch.factor);
     pages.style.transform = `translate(${pinch.dx}px, ${pinch.dy}px) scale(${pinch.factor})`;
     painter?.follow(gestureOf(pinch));
   };
 
-  const onPointerUp = (event: PointerEvent) => {
-    points.delete(event.pointerId);
-    if (points.size < 2) release();
-  };
+  const toggleZoom = (x: number, y: number) => zoomAt(zoomed ? MIN_ZOOM : DOUBLE_TAP_ZOOM, x, y);
 
   const onWheel = (event: WheelEvent) => {
     if (!zoomable || !event.ctrlKey) return;
     event.preventDefault();
     zoomAt(zoom * wheelZoomFactor(event), event.clientX, event.clientY);
-  };
-
-  const onDoubleClick = (event: MouseEvent) => {
-    if (!zoomable || pointer === MOUSE) return;
-    zoomAt(zoomed ? MIN_ZOOM : DOUBLE_TAP_ZOOM, event.clientX, event.clientY);
   };
 
   const onClick = (event: MouseEvent) => {
@@ -284,8 +252,7 @@
     let cancelled = false;
 
     const start = async () => {
-      const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.mjs", import.meta.url).href;
+      const pdfjs = await loadPdfjs();
       const { EventBus, LinkTarget, PDFLinkService, PDFViewer } = await import("pdfjs-dist/web/pdf_viewer.mjs");
       if (cancelled) return;
       const eventBus = new EventBus();
@@ -329,14 +296,11 @@
       onscreen = entry.isIntersecting;
     });
     visibility.observe(box);
-    const holdPinch = (event: TouchEvent) => {
-      if (zoomable && event.touches.length > 1 && event.cancelable) event.preventDefault();
-    };
-    box.addEventListener("touchmove", holdPinch, { passive: false });
+    const stopZoom = zoomable ? touchZoom(box, { begin: grip, move: stretch, end: release, toggle: toggleZoom }) : null;
 
     return () => {
       cancelled = true;
-      box.removeEventListener("touchmove", holdPinch);
+      stopZoom?.();
       observer.disconnect();
       visibility.disconnect();
       if (settleTimer !== null) clearTimeout(settleTimer);
@@ -411,12 +375,7 @@
     class="absolute inset-0 touch-pan-x touch-pan-y overscroll-contain {loading ? '' : 'bg-surface-variant'} {zoomed
       ? 'overflow-auto'
       : 'overflow-x-hidden overflow-y-auto'}"
-    onpointerdown={onPointerDown}
-    onpointermove={onPointerMove}
-    onpointerup={onPointerUp}
-    onpointercancel={onPointerUp}
     onwheel={onWheel}
-    ondblclick={onDoubleClick}
     onclick={onClick}
   >
     <div bind:this={pages} class="pdfViewer"></div>

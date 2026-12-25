@@ -7,6 +7,8 @@ import { EXTERNAL_LINK } from "$lib/ui/webLink";
 import type { PagePlace } from "$lib/platform/androidPdf";
 import type { DocumentHandle, DocumentSheet } from "./documentTools.svelte";
 import { officeFaces, PLAIN_SUBSTITUTIONS } from "./officeFonts";
+import { zoomPages, zoomSheet, type Pinned } from "./officeZoom";
+import { drawInTurns } from "./pageTurns";
 import { isRtf, rtfToDocx } from "./rtfToDocx";
 
 export interface OfficeDocument extends DocumentHandle {
@@ -21,6 +23,7 @@ export interface OfficeDocument extends DocumentHandle {
 export interface OfficeOptions {
   password: string | undefined;
   zoomable: boolean;
+  shrinks: boolean;
   onscale: (scale: number) => void;
   onplace: (place: PagePlace) => void;
   onsheet: (index: number) => void;
@@ -33,8 +36,10 @@ type Opener = (host: HTMLElement, bytes: ArrayBuffer, options: OfficeOptions) =>
 const NATURAL_SCALE = 1;
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 5;
+const PIXELS_PER_POINT = 96 / 72;
+const SHEET_HEADER = { width: 50, height: 22 };
 const DENSE_SCALE = 2;
-const PAGES_AHEAD = 3;
+const PAGES_AHEAD = 6;
 const PAGES = {
   gap: 8,
   paddingTop: 0,
@@ -79,25 +84,37 @@ const handleOf = (viewer: Viewer): DocumentHandle & Pick<OfficeDocument, "scale"
 });
 
 const scrollerIn = (host: HTMLElement) =>
-  [...host.querySelectorAll<HTMLElement>("*")].find((node) => /auto|scroll/.test(getComputedStyle(node).overflowY));
+  [...host.querySelectorAll<HTMLElement>("*")].find((node) => /auto|scroll/.test(getComputedStyle(node).overflowY)) ?? host;
+
+const between = (scale: number, least: number, most: number) => Math.min(most, Math.max(least, scale));
 
 const scrolledPages = (
-  host: HTMLElement,
+  box: HTMLElement,
   viewer: DocxScrollViewer | PptxScrollViewer,
-  fit: () => void,
+  fitted: () => number,
+  { zoomable, shrinks }: OfficeOptions,
   close: () => void,
 ): OfficeDocument => {
+  const within = (scale: number) =>
+    shrinks ? between(scale, ZOOM_MIN, ZOOM_MAX) : between(scale, fitted(), fitted() * ZOOM_MAX);
+  const resize = (scale: number) => viewer.setScale(within(scale));
+  const fit = () => viewer.setScale(fitted());
+  const stopZoom = zoomable ? zoomPages(box, viewer, fitted, within) : null;
   fit();
   return {
     ...handleOf(viewer),
+    resize,
     fit,
-    place: () => [viewer.getScale(), scrollerIn(host)?.scrollTop ?? 0, scrollerIn(host)?.scrollLeft ?? 0],
+    place: () => [viewer.getScale(), box.scrollTop, box.scrollLeft],
     restore: async ([scale, top, left]) => {
       viewer.setScale(scale);
       await viewer.waitUntilLayoutComplete();
-      scrollerIn(host)?.scrollTo({ top, left });
+      box.scrollTo({ top, left });
     },
-    close,
+    close: () => {
+      stopZoom?.();
+      close();
+    },
   };
 };
 
@@ -115,9 +132,10 @@ const followPlace = (host: HTMLElement, onplace: OfficeOptions["onplace"]) => {
   };
   host.addEventListener("scroll", scrolled, { capture: true, passive: true });
   return {
-    moved: (index: number, count: number) => {
+    page: () => page,
+    moved: (index: number, count: number, counted: boolean) => {
       page = index;
-      total = count;
+      total = counted ? count : 0;
       tell();
     },
     stop: () => host.removeEventListener("scroll", scrolled, { capture: true }),
@@ -143,7 +161,8 @@ const sealedWord = (bytes: ArrayBuffer): boolean => {
   return false;
 };
 
-const openDocument: Opener = async (host, bytes, { password, zoomable, onscale, onplace }) => {
+const openDocument: Opener = async (host, bytes, options) => {
+  const { password, zoomable, onscale, onplace } = options;
   if (sealedWord(bytes)) throw Object.assign(new Error(SEALED), { code: SEALED });
   const [engine, { legacyDoc }, { odt }, extras] = await Promise.all([
     import("@silurus/ooxml/docx"),
@@ -161,34 +180,33 @@ const openDocument: Opener = async (host, bytes, { password, zoomable, onscale, 
     progressiveLayout: true,
   });
   const place = followPlace(host, onplace);
-  let shownScale = 0;
-  const ahead = { ahead: () => (shownScale * devicePixelRatio > DENSE_SCALE ? 1 : PAGES_AHEAD) };
+  drawInTurns(source, place.page);
+  let shown: Pick<DocxScrollViewer, "getScale"> | null = null;
+  const ahead = { ahead: () => ((shown?.getScale() ?? 0) * devicePixelRatio > DENSE_SCALE ? 1 : PAGES_AHEAD) };
   const viewer = engine.DocxScrollViewer.fromDocument(host, source, {
     ...PAGES,
     ...ahead,
     enableZoom: zoomable,
-    onScaleChange: (scale) => {
-      shownScale = scale;
-      onscale(scale);
-    },
+    onScaleChange: onscale,
     onVisiblePageChange: place.moved,
     onHyperlinkClick: following(({ ref }) => {
       const page = source.getBookmarkPage(ref);
       if (page !== undefined) viewer.scrollToPage(page);
     }),
   }) as DocxScrollViewer;
-  const fit = () => {
-    viewer.fitWidth();
-    if (viewer.getScale() > NATURAL_SCALE) viewer.setScale(NATURAL_SCALE);
-  };
-  return scrolledPages(host, viewer, fit, () => {
+  shown = viewer;
+  const box = scrollerIn(host);
+  const widest = () => Math.max(...Array.from({ length: source.pageCount }, (_, page) => source.pageSize(page).widthPt));
+  const fitted = () => Math.min(NATURAL_SCALE, box.clientWidth / (widest() * PIXELS_PER_POINT));
+  return scrolledPages(box, viewer, fitted, options, () => {
     place.stop();
     viewer.destroy();
     source.destroy();
   });
 };
 
-const openSlides: Opener = async (host, bytes, { password, zoomable, onscale, onplace }) => {
+const openSlides: Opener = async (host, bytes, options) => {
+  const { password, zoomable, onscale, onplace } = options;
   const [engine, { legacyPpt }, { odp }, extras] = await Promise.all([
     import("@silurus/ooxml/pptx"),
     import("@silurus/ooxml-legacy-office/ppt"),
@@ -213,13 +231,13 @@ const openSlides: Opener = async (host, bytes, { password, zoomable, onscale, on
     }),
   });
   await viewer.load(bytes);
-  const fit = () => {
-    viewer.fitWidth();
-    const wide = viewer.getScale();
-    viewer.fitPage();
-    if (viewer.getScale() > wide) viewer.fitWidth();
-  };
-  return scrolledPages(host, viewer, fit, () => {
+  const box = scrollerIn(host);
+  viewer.fitWidth();
+  const width = box.clientWidth / viewer.getScale();
+  viewer.fitPage();
+  const height = box.clientHeight / viewer.getScale();
+  const fitted = () => Math.min(box.clientWidth / width, box.clientHeight / height);
+  return scrolledPages(box, viewer, fitted, options, () => {
     place.stop();
     viewer.destroy();
   });
@@ -234,7 +252,7 @@ const cellOf = async (workbook: XlsxWorkbook, sheet: number, ref: string) => {
   return target < 0 ? null : { sheet: target, cell: cell.replaceAll("$", "") };
 };
 
-const openSheet: Opener = async (host, bytes, { password, onscale, onsheet }) => {
+const openSheet: Opener = async (host, bytes, { password, zoomable, onscale, onsheet }) => {
   const [engine, { legacyXls }, { ods }, extras] = await Promise.all([
     import("@silurus/ooxml/xlsx"),
     import("@silurus/ooxml-legacy-office/xls"),
@@ -251,13 +269,18 @@ const openSheet: Opener = async (host, bytes, { password, onscale, onsheet }) =>
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "width: 100%; height: 100%";
   host.append(canvas);
+  let frozen: Pick<Awaited<ReturnType<XlsxWorkbook["getWorksheet"]>>, "freezeRows" | "freezeCols"> | null = null;
+  const follow = async (index: number) => (frozen = await workbook.getWorksheet(index));
   const viewer = engine.XlsxSheetViewer.fromWorkbook(canvas, workbook, {
     hiddenSheetMode: "skip",
     selectionColor: "var(--c-accent)",
     zoomMin: ZOOM_MIN,
     zoomMax: ZOOM_MAX,
     onScaleChange: onscale,
-    onSheetChange: onsheet,
+    onSheetChange: (index) => {
+      void follow(index);
+      onsheet(index);
+    },
     onHyperlinkClick: following(({ ref }) => {
       void cellOf(workbook, viewer.sheetIndex, ref).then(async (target) => {
         if (!target) return;
@@ -267,6 +290,20 @@ const openSheet: Opener = async (host, bytes, { password, onscale, onsheet }) =>
     }),
   }) as XlsxSheetViewer;
   await viewer.goToSheet(viewer.sheetIndex);
+  await follow(viewer.sheetIndex);
+  const pinned = (): Pinned => {
+    const scale = viewer.getScale();
+    const { freezeRows = 0, freezeCols = 0 } = frozen ?? {};
+    const { left, top } = canvas.getBoundingClientRect();
+    const last = viewer.getCellViewportRect({ row: freezeRows || 1, col: freezeCols || 1 });
+    const header = { width: SHEET_HEADER.width * scale, height: SHEET_HEADER.height * scale };
+    return {
+      header,
+      width: freezeCols && last ? last.x + last.width - left : header.width,
+      height: freezeRows && last ? last.y + last.height - top : header.height,
+    };
+  };
+  const stopZoom = zoomable ? zoomSheet(host, canvas, viewer, (scale) => between(scale, ZOOM_MIN, ZOOM_MAX), pinned) : null;
   return {
     ...handleOf(viewer),
     sheets: workbook.sheetNames.map((name, index) => ({ name, index })).filter(({ index }) => !workbook.isHidden(index)),
@@ -282,6 +319,7 @@ const openSheet: Opener = async (host, bytes, { password, onscale, onsheet }) =>
       await viewer.setViewportOffset({ x, y });
     },
     close: () => {
+      stopZoom?.();
       viewer.destroy();
       workbook.destroy();
     },

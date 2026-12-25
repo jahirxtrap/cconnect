@@ -10,7 +10,6 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ExtensionTag from "$lib/ui/ExtensionTag.svelte";
   import { OWN_LINKS } from "$lib/ui/linkOwner";
-  import { pinchWheel } from "$lib/ui/pinchWheel";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import SelectChip from "$lib/ui/SelectChip.svelte";
   import DocumentFind from "./DocumentFind.svelte";
@@ -81,6 +80,7 @@
       opened = await openOffice(kind, layer, bytes, {
         password: secret || undefined,
         zoomable,
+        shrinks: !layout.mobile,
         onscale: (scale) => {
           if (shown?.document === opened) tools.scale = scale;
         },
@@ -132,7 +132,7 @@
 </script>
 
 <div class="relative min-h-0 flex-1 overflow-hidden {tabbed ? 'rounded-b-panel' : ''}">
-  <div {...OWN_LINKS} bind:this={host} use:pinchWheel={zoomable} class="selectable absolute inset-0"></div>
+  <div {...OWN_LINKS} bind:this={host} class="selectable absolute inset-0"></div>
   {#if tools.finding}
     <DocumentFind {tools} />
   {/if}
