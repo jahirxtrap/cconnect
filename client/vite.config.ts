@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import Icons from "unplugin-icons/vite";
 import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
+import { licenses } from "./licenses.ts";
 
 const SUPPORTED_SERVER = ">=2.6.1";
 
@@ -18,7 +19,7 @@ export default defineConfig(({ command, mode }) => {
   const develop = process.env.TAURI_ENV_PLATFORM ? process.env.TAURI_ENV_DEBUG === "true" : command === "serve";
 
   return {
-    plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" })],
+    plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" }), licenses()],
     define: {
       __APP_VERSION__: JSON.stringify(version),
       __DEVELOP_BUILD__: JSON.stringify(develop),

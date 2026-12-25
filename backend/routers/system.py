@@ -10,7 +10,7 @@ from core.access import key_matches
 from core.config import RESTART_EXIT_CODE
 from core.responses import api_response
 from core.ws import accept_authorized, send_event
-from services import directories, live_sessions, processes, repo, system_monitor, system_watch
+from services import directories, licenses, live_sessions, processes, repo, system_monitor, system_watch
 
 router = APIRouter(tags=["system"])
 
@@ -38,6 +38,11 @@ def get_system():
 @router.get("/system/logs")
 def get_system_logs(after: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=500)):
     return api_response(data=system_monitor.logs(after, limit))
+
+
+@router.get("/system/licenses")
+def get_licenses():
+    return api_response(data=licenses.installed())
 
 
 def _exit_after(code: int) -> None:

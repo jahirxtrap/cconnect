@@ -12,6 +12,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["unplugin-icons/types/svelte", "vite/client"],
     "paths": { "$lib/*": ["./src/lib/*"] }
   },

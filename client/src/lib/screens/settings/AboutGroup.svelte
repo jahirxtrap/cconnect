@@ -4,6 +4,7 @@
 
   import FileText from "@lucide/svelte/icons/file-text";
   import MonitorDown from "@lucide/svelte/icons/monitor-down";
+  import Scale from "@lucide/svelte/icons/scale";
   import ScrollText from "@lucide/svelte/icons/scroll-text";
   import Share from "@lucide/svelte/icons/share";
   import ShieldCheck from "@lucide/svelte/icons/shield-check";
@@ -42,6 +43,7 @@
   import Pressable from "$lib/ui/Pressable.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import LicensesDialog from "./LicensesDialog.svelte";
 
   interface Props {
     flash?: boolean;
@@ -53,6 +55,7 @@
   const TERMS_URL = "https://cconnect.dev/terms";
 
   let changelogOpen = $state(false);
+  let licensesOpen = $state(false);
   let homeScreenOpen = $state(false);
   let owner = $state<Profile | null>(null);
   let contributor = $state<Profile | null>(null);
@@ -207,7 +210,18 @@
       <ExternalIndicator />
     {/snippet}
   </PreferenceRow>
+
+  <PreferenceRow
+    icon={Scale}
+    title={t("LICENSES")}
+    summary={t("LICENSES_SUMMARY")}
+    onclick={() => (licensesOpen = true)}
+  />
 </SettingsGroup>
+
+{#if licensesOpen}
+  <LicensesDialog onDismiss={() => (licensesOpen = false)} />
+{/if}
 
 {#if homeScreenOpen}
   <CompactDialog title={t("ADD_TO_HOME")} onDismiss={() => (homeScreenOpen = false)}>
