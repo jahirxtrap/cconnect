@@ -14,13 +14,11 @@ import mcps
 from core.config import PORT
 from services import acp_events, agent_sessions, agents, blocks, sessions
 from services.acp_peer import INTERNAL_ERROR, AcpError
-from services.agent_connections import AgentConnection, pool
+from services.agent_connections import NEW, OPENING, AgentConnection, pool
 
 PATH = "/api/agents/link"
 JSONRPC = "2.0"
 INITIALIZE = "initialize"
-NEW = "session/new"
-OPENING = ("session/load", "session/resume")
 UPDATE = "session/update"
 SET_OPTION = "session/set_config_option"
 SET_TITLE = "session/set_title"

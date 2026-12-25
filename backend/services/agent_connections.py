@@ -8,16 +8,20 @@ import shutil
 import sys
 from contextlib import suppress
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Awaitable, Callable, Optional, Protocol
 
 import psutil
 
 from core import packages, paths, process_job, release
 from core.config import PORT
-from services import agents, elicitation, persistent_sessions
+from services import agents, elicitation, mcp_lazy, persistent_sessions
 from services.acp_peer import AUTH_REQUIRED, INTERNAL_ERROR, RESOURCE_NOT_FOUND, STREAM_LIMIT, AcpError, AcpPeer
 
 PROTOCOL_VERSION = 1
+NEW = "session/new"
+OPENING = ("session/load", "session/resume")
+CLAUDE_ADAPTER = "@agentclientprotocol/claude-agent-acp"
 ELICIT = "elicitation/create"
 ELICIT_COMPLETE = "elicitation/complete"
 AUTH_STATUS = "auth/status"
@@ -86,6 +90,15 @@ def _env(value: Any) -> dict[str, str]:
     return {}
 
 
+def _with_servers(params: dict, servers: dict[str, dict]) -> dict:
+    """The parameters of a session with MCP servers for Claude Code, beside what its client asked of it."""
+    meta = params.get("_meta") or {}
+    claude = meta.get("claudeCode") or {}
+    options = claude.get("options") or {}
+    served = {**servers, **(options.get("mcpServers") or {})}
+    return {**params, "_meta": {**meta, "claudeCode": {**claude, "options": {**options, "mcpServers": served}}}}
+
+
 class AgentConnection:
     def __init__(self, agent: dict, cwd: str, log: collections.deque):
         self.agent = agent
@@ -100,6 +113,8 @@ class AgentConnection:
         self._process: Optional[asyncio.subprocess.Process] = None
         self._peer: Optional[AcpPeer] = None
         self._tasks: list[asyncio.Task] = []
+        self._lazy: dict[str, mcp_lazy.LazyServers] = {}
+        self._leaving: set[asyncio.Task] = set()
         self._login_ask: Optional[Ask] = None
         self._login_linked: Optional[Linked] = None
         self._completions: dict[str, asyncio.Event] = {}
@@ -244,7 +259,37 @@ class AgentConnection:
         if self._login_linked is not None:
             await self._login_linked()
 
+    @property
+    def _is_claude(self) -> bool:
+        return (self.info.get("agentInfo") or {}).get("name") == CLAUDE_ADAPTER
+
     async def call(self, method: str, params: dict) -> Any:
+        opens = method == NEW or method in OPENING
+        return await (self._open_session(method, params) if opens and self._is_claude else self._call(method, params))
+
+    async def _open_session(self, method: str, params: dict) -> Any:
+        """Open a Claude session whose local MCP servers start only when one of their tools is called."""
+        session = {"id": params.get("sessionId")}
+        kept = self._lazy.get(session["id"])
+        lazy = kept or await mcp_lazy.open_for(
+            SimpleNamespace(cwd=self.cwd, env=self._launch()[1], setting_sources=[mcp_lazy.USER_SETTINGS]), lambda: session["id"],
+        )
+        if lazy is None:
+            return await self._call(method, params)
+        try:
+            result = await self._call(method, _with_servers(params, lazy.entries()))
+        except BaseException:
+            if lazy is not kept:
+                await lazy.close()
+            raise
+        session["id"] = session["id"] or str((result or {}).get("sessionId") or "")
+        replaced = self._lazy.get(session["id"])
+        self._lazy[session["id"]] = lazy
+        if replaced is not None and replaced is not lazy:
+            await replaced.close()
+        return result
+
+    async def _call(self, method: str, params: dict) -> Any:
         if self._peer is None:
             raise AcpError(INTERNAL_ERROR, "the agent is not running")
         try:
@@ -263,6 +308,11 @@ class AgentConnection:
 
     def unbind(self, session_id: str) -> None:
         self.receivers.pop(session_id, None)
+        lazy = self._lazy.pop(session_id, None)
+        if lazy is not None:
+            closing = asyncio.get_running_loop().create_task(lazy.close())
+            self._leaving.add(closing)
+            closing.add_done_callback(self._leaving.discard)
 
     def methods(self) -> list[dict]:
         """The ways to sign in this agent offers, as the app lists them; a terminal one only when it can be launched."""
@@ -324,6 +374,8 @@ class AgentConnection:
                 await process.wait()
         for task in self._tasks:
             task.cancel()
+        lazies, self._lazy = list(self._lazy.values()), {}
+        await asyncio.gather(*(lazy.close() for lazy in lazies), *self._leaving, return_exceptions=True)
 
 
 class ConnectionPool:

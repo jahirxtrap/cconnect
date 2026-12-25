@@ -45,10 +45,10 @@ PATH = "/api/mcp/lazy"
 CONFIGS_DIR = paths.STATE_DIR / "mcp-configs"
 SPAWN_MARKER = "CCONNECT_MCP_SPAWN"
 SPAWN_NAME = "CCONNECT_MCP_NAME"
+USER_SETTINGS = "user"
 
 _SOURCES = frozenset({"user", "local", "plugin"})
 _USER_CONFIG = "user_config."
-_USER_SETTINGS = "user"
 _CONFIG_FLAG = "mcp-config"
 _PLACEHOLDER = re.compile(r"\$\{([^}]*)\}")
 _FALLBACK = ":-"
@@ -907,7 +907,7 @@ async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Opt
             item = _Served(spec, base, cwd, session_id)
             await item.start()
             served.append(item)
-    handed = None if _USER_SETTINGS in (options.setting_sources or []) else await asyncio.to_thread(_handed, cwd, base)
+    handed = None if USER_SETTINGS in (options.setting_sources or []) else await asyncio.to_thread(_handed, cwd, base)
     return LazyServers(served, handed, cwd, base) if served or handed else None
 
 
