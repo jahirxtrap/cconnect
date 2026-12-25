@@ -304,11 +304,11 @@ class Settings {
     this.#write("show_last_used", value);
   }
 
-  get showScriptEdits() {
-    return this.#read<boolean>("show_script_edits");
+  get showScriptActions() {
+    return this.#read<boolean>("show_script_actions");
   }
-  set showScriptEdits(value: boolean) {
-    this.#write("show_script_edits", value);
+  set showScriptActions(value: boolean) {
+    this.#write("show_script_actions", value);
   }
 
   get confirmExternalLinks() {

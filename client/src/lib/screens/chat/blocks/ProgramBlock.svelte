@@ -1,5 +1,5 @@
 <script lang="ts">
-  import FileDiff from "@lucide/svelte/icons/file-diff";
+  import ListTree from "@lucide/svelte/icons/list-tree";
   import type { ChatMessage } from "$lib/data/chatModels";
   import { slowDuration } from "$lib/data/format";
   import { settings } from "$lib/data/settings.svelte";
@@ -7,7 +7,7 @@
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
-  import { besideScript, callSummary, currentStep, rowRunning } from "../toolRuns";
+  import { besideScript, callSummary, rowRunning, scriptStep } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
   import { headStatusOf, type HeadAction, type HeadStatus } from "./headTones";
   import { liveCalls } from "./liveCalls";
@@ -52,14 +52,15 @@
     !nested && !described && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children,
   );
   const beside = $derived(besideScript(message.children));
+  const doing = $derived(running && !expanded && scriptStep(message.text, live));
 
   const visibility = $derived<HeadAction | null>(
     beside.length && !expanded
       ? {
-          label: t("FILE_CHANGES"),
-          icon: FileDiff,
-          active: settings.showScriptEdits,
-          run: () => (settings.showScriptEdits = !settings.showScriptEdits),
+          label: t("ACTIONS"),
+          icon: ListTree,
+          active: settings.showScriptActions,
+          run: () => (settings.showScriptActions = !settings.showScriptActions),
         }
       : null,
   );
@@ -72,7 +73,7 @@
 <Collapsible
   label={step ? message.text : (message.toolName ?? t("TOOLS"))}
   icon={toolIcon(message.toolName, false)}
-  preview={step ? "" : (running && !expanded && (message.text || currentStep(live))) || callSummary(message.children, timings())}
+  preview={step ? "" : doing || callSummary(message.children, timings()) || message.text}
   previewOpen
   stat={running ? null : slowDuration(message.durationMs)}
   labelOnly={!rows.length}
@@ -82,7 +83,7 @@
   {expanded}
   action={visibility}
   {onToggle}
-  attached={beside.length && settings.showScriptEdits ? attached : undefined}
+  attached={beside.length && settings.showScriptActions ? attached : undefined}
 >
   <NestedRows {rows} active={working} {onSharedLink} {onSharedMenu} />
 </Collapsible>

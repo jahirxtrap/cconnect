@@ -68,8 +68,7 @@ const edits = (message: ChatMessage) => isCall(message) && kindOf(message) === "
 
 const standsAlone = (message: ChatMessage): boolean => edits(message) || (isCall(message) && message.toolStandalone);
 
-/** What a closed script leaves in sight once it edits a file. */
-export const besideScript = (rows: ChatMessage[]): ChatMessage[] => (rows.some(edits) ? rows.filter(standsAlone) : []);
+export const besideScript = (rows: ChatMessage[]): ChatMessage[] => rows.filter(standsAlone);
 
 const stepKind = (message: ChatMessage): ToolRunKind | null => {
   if (message.role === "program") return "scripts";
@@ -170,6 +169,11 @@ export const currentStep = (rows: ChatMessage[]): string | null => {
   if (last.role === "file_change") return named(last.toolName, last.path ? lastPart(last.path) : "");
   if (last.role === "program") return last.text || null;
   return stepLabel(last.toolName, last.text);
+};
+
+export const scriptStep = (title: string, rows: ChatMessage[]): string | null => {
+  const last = rows.findLast((row) => row.role !== "tool_result");
+  return last?.role === "thinking" && !thought(last) ? t("THINKING") : title || currentStep(rows);
 };
 
 export const workingLabel = (step: WorkingStep | null): string | null => {

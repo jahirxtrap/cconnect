@@ -68,11 +68,10 @@
         : [...(row.text || !row.children.length ? [{ ...row, children: [] }] : []), ...row.children],
     );
     const { calls: now, backgroundIds } = calls();
-    const last = run.rows.at(-1);
-    const current = run.calls.findLast((call) => runningIn([call], now, backgroundIds) === true) ?? last;
+    const current = run.calls.findLast((call) => runningIn([call], now, backgroundIds) === true) ?? run.calls.at(-1);
     return {
       ...run.calls[0],
-      text: last?.role === "program" ? (current?.text ?? "") : "",
+      text: current?.text ?? "",
       children: run.calls.length > 1 || steps.some((row) => row.role !== "program") ? steps : [],
       durationMs: timed ? run.rows.reduce((total, row) => total + spent(row), 0) : null,
     };
