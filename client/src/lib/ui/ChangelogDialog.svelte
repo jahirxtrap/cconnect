@@ -3,7 +3,7 @@
   import type { ReleaseNotes } from "$lib/services/githubApi";
   import Button from "./Button.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
-  import CompactDialog from "./CompactDialog.svelte";
+  import CompactDialog, { DIALOG_STATE_CLASS } from "./CompactDialog.svelte";
   import EmptyState from "./EmptyState.svelte";
   import MarkdownText from "./MarkdownText.svelte";
   import { nearView } from "./nearView";
@@ -38,10 +38,10 @@
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
   {#if failed}
-    <EmptyState text={t("UPDATE_CHECK_FAILED")} class="py-6" />
+    <EmptyState text={t("UPDATE_CHECK_FAILED")} class={DIALOG_STATE_CLASS} />
   {:else if !notes}
     <div use:nearView={() => (painted = true)} class="w-full">
-      <CenteredProgress class="w-full py-6" />
+      <CenteredProgress class={DIALOG_STATE_CLASS} />
     </div>
   {:else}
     <div class="selectable flex flex-col gap-4 {limitHeight ? 'max-h-[420px]' : ''}">

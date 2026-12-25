@@ -498,6 +498,7 @@
         {:else if shownTab}
           <ChatView
             chat={tabs.stateFor(shownTab)}
+            title={shownTab.title}
             viewKey={shownTab.id}
             primary
             focused={chatFocused}

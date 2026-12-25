@@ -4,13 +4,13 @@ import type { BlockExpansion, BlockKey } from "../blockExpansion.svelte";
 const ROW_EXPANSION = Symbol("row-expansion");
 
 export interface RowExpansion {
-  isOpen: (key: BlockKey, unset?: boolean) => boolean;
-  toggle: (key: BlockKey, unset?: boolean) => void;
+  isOpen: (key: BlockKey) => boolean;
+  toggle: (key: BlockKey) => void;
 }
 
 export const rowsOf = (expansion: () => BlockExpansion, grow: (change: () => void) => void): RowExpansion => ({
-  isOpen: (key, unset) => expansion().isOpen(key, unset),
-  toggle: (key, unset) => grow(() => expansion().set(key, !expansion().isOpen(key, unset))),
+  isOpen: (key) => expansion().isOpen(key),
+  toggle: (key) => grow(() => expansion().set(key, !expansion().isOpen(key))),
 });
 
 export const provideRowExpansion = (rows: RowExpansion) => setContext(ROW_EXPANSION, rows);

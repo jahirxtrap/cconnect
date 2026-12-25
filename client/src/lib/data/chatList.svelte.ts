@@ -388,6 +388,10 @@ export const holdChatList = (profile: Profile): (() => void) => {
     });
 };
 
+/** The list of an environment while something holds it, null when nothing keeps it connected. */
+export const heldChatList = (profile: Profile): ChatListStore | null =>
+  holders.has(profileKey(profile)) ? chatListFor(profile) : null;
+
 export const openChatList = (profile: Profile): ChatListStore | null =>
   isConfigured(profile) ? (stores.get(profileKey(profile)) ?? null) : null;
 

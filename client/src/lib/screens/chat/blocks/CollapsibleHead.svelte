@@ -1,8 +1,6 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import ListChevronsDownUp from "@lucide/svelte/icons/list-chevrons-down-up";
-  import ListChevronsUpDown from "@lucide/svelte/icons/list-chevrons-up-down";
   import type { Snippet } from "svelte";
   import type { IconSource } from "$lib/ui/icons";
   import { t } from "$lib/i18n/index.svelte";
@@ -11,7 +9,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { START_ELLIPSIS_CLASS } from "$lib/ui/ellipsis";
   import { runningTone, WAITING_TURN, type Running } from "../activityLook";
-  import { HEAD_BUTTON_CLASS, HEAD_STATUS, HEAD_TONES, type HeadStatus, type HeadTone } from "./headTones";
+  import { HEAD_BUTTON_CLASS, HEAD_STATUS, HEAD_TONES, type HeadAction, type HeadStatus, type HeadTone } from "./headTones";
 
   interface Props {
     label: string;
@@ -25,12 +23,11 @@
     running?: Running;
     status?: HeadStatus | null;
     expanded?: boolean;
-    whole?: boolean;
     expandable?: boolean;
     rounded?: boolean;
     tone?: HeadTone;
+    action?: HeadAction | null;
     onclick?: (() => void) | null;
-    onWhole?: (() => void) | null;
   }
 
   const {
@@ -45,12 +42,11 @@
     running = false,
     status = null,
     expanded = false,
-    whole = false,
     expandable = true,
     rounded = false,
     tone = "process",
+    action = null,
     onclick = null,
-    onWhole = null,
   }: Props = $props();
 
   const GLYPH = "size-(--chat-glyph) shrink-0 self-start mt-(--chat-glyph-top)";
@@ -101,17 +97,17 @@
       aria-label={t(mark.label)}
     />
   {/if}
-  {#if onWhole}
+  {#if action}
     <span class="w-(--chat-glyph) shrink-0"></span>
   {/if}
   {#if !labelOnly && expandable}
     <CachedIcon icon={expanded ? ChevronDown : ChevronRight} class="{GLYPH} text-faint" />
   {/if}
 </button>
-{#if onWhole}
+{#if action}
   <span class="absolute inset-y-0 right-[calc((var(--spacing)+var(--chat-glyph))*1.5)] flex items-center">
-    <TooltipIconButton label={t(whole ? "HIDE_DETAILS" : "SHOW_DETAILS")} class={HEAD_BUTTON_CLASS} onclick={onWhole}>
-      <CachedIcon icon={whole ? ListChevronsDownUp : ListChevronsUpDown} />
+    <TooltipIconButton label={action.label} active={action.active} class={HEAD_BUTTON_CLASS} onclick={action.run}>
+      <CachedIcon icon={action.icon} />
     </TooltipIconButton>
   </span>
 {/if}

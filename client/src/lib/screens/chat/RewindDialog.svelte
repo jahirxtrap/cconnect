@@ -19,7 +19,7 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
@@ -138,10 +138,10 @@
     {/snippet}
 
     {#if loading}
-      <CenteredProgress class="py-6" />
+      <CenteredProgress class={DIALOG_STATE_CLASS} />
     {:else}
       {#if !points.length}
-        <EmptyState text={t("REWIND_EMPTY")} />
+        <EmptyState text={t("REWIND_EMPTY")} class={DIALOG_STATE_CLASS} />
       {/if}
       {#if points.length || earlier}
         <div class="flex flex-col gap-2 pb-2">

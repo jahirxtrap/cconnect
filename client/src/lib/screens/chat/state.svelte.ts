@@ -510,6 +510,10 @@ export class ChatState {
     return this.agent ? this.agentName : t("CLAUDE");
   }
 
+  get untitledName(): string {
+    return this.agent ? this.agentName : t("APP_NAME");
+  }
+
   get agentTitle(): string | null {
     const opening = this.messages.find((item) => item.role === "user")?.text.slice(0, PREVIEW_LENGTH);
     return this.agentState?.title || opening || null;

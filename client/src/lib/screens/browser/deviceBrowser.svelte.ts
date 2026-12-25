@@ -528,7 +528,7 @@ class DeviceBrowser {
 
   switchTab(id: string) {
     if (!this.tabs.some((tab) => tab.id === id)) return;
-    if (id !== this.activeId) this.#openers.picked();
+    this.#openers.picked(id, this.activeId);
     this.#show(id);
   }
 

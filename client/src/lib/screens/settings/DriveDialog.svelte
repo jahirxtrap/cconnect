@@ -14,7 +14,7 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
-  import CompactDialog, { DIALOG_LIST_CLASS, DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_HEADED_STATE_CLASS, DIALOG_LIST_CLASS, DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import { viewportScrollbar } from "$lib/ui/scrollbar";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
@@ -129,7 +129,7 @@
       />
     </div>
     {#if googleSession.connecting}
-      <CenteredProgress class={DIALOG_STATE_CLASS} />
+      <CenteredProgress class={DIALOG_HEADED_STATE_CLASS} />
     {/if}
   {:else}
     <div use:viewportScrollbar class="{DIALOG_LIST_CLASS} gap-1">

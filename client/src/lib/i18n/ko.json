@@ -981,8 +981,6 @@
   "ITEM_COUNT_OTHER": "항목 {1}개",
   "SHOW_MORE": "더 보기",
   "SHOW_LESS": "접기",
-  "SHOW_DETAILS": "세부 정보 표시",
-  "HIDE_DETAILS": "세부 정보 숨기기",
   "ATTACH_TO_CHAT": "채팅에 첨부",
   "COPY_PATH": "경로 복사",
   "COPY_SESSION_ID": "세션 ID 복사",

@@ -24,7 +24,7 @@
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
   import type { ModPlaced } from "$lib/data/modModels";
-  import { wholeKey, type BlockExpansion } from "./blockExpansion.svelte";
+  import type { BlockExpansion } from "./blockExpansion.svelte";
   import ChatScroller from "./ChatScroller.svelte";
   import { capture } from "./capture.svelte";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
@@ -317,7 +317,7 @@
     return running === WAITING_TURN ? running : runActive(run) || running;
   };
 
-  const runOpen = (run: ToolRun) => expansion.isOpen(run.id, run.rows.some((row) => expansion.shows(row)));
+  const runOpen = (run: ToolRun) => expansion.isOpen(run.id, run.rows.some((row) => expansion.isOpen(row.id)));
 
   const groupProps = (run: ToolRun) => ({
     calls: run.calls.map((call) => ({
@@ -404,10 +404,7 @@
   export const showBlock = async (target: number, call: string | null = null) => {
     const id = shownRowOf(target);
     const run = runOf.get(target);
-    const grouped = run?.anchor === id;
-    const holder = grouped ? run.calls[0] : visible.find((item) => item.id === id);
-    expansion.set(grouped ? run.id : id, true);
-    if (holder?.role === "program") expansion.set(wholeKey(holder), true);
+    expansion.set(run?.anchor === id ? run.id : id, true);
     await tick();
     const { row } = shownRow(id);
     if (!scroller || !row) return;
@@ -529,8 +526,8 @@
     gluedTop={separated}
     spaced={spacedAt(index)}
     labelMode={modeFor(item.role) === "label"}
-    expanded={expansion.shows(item)}
-    onToggle={() => scroller?.toggleBlock(item.id, expansion, item.id, expansion.shows(item))}
+    expanded={expansion.isOpen(item.id)}
+    onToggle={() => scroller?.toggleBlock(item.id, expansion)}
     onGrow={grow}
     {onAnswer}
     {onSharedLink}

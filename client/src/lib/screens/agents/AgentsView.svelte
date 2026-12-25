@@ -184,7 +184,7 @@
     {#if settings.chatOpenMode === "terminal"}
       <SessionTerminal {tab} {chat} {layers} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
     {:else}
-      <ChatView {chat} viewKey={tab.id} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
+      <ChatView {chat} title={tab.title} viewKey={tab.id} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
     {/if}
     {#if history}
       <AgentChats {chat} {focused} {role} />

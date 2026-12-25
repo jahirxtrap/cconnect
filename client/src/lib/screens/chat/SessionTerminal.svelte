@@ -162,7 +162,7 @@
   />
 {/snippet}
 
-<AppTopBar title={chat.agent ? chat.agentName : t("APP_NAME")} subtitle={status.text} subtitleCopy={sessionCopy} {navigationIcon}>
+<AppTopBar title={tab.title ?? chat.untitledName} subtitle={status.text} subtitleCopy={sessionCopy} {navigationIcon}>
   {#snippet subtitleLeading()}
     <span class="flex" title={status.ring ? t("PERSISTENT_ALIVE") : undefined}>
       <StatusDot class={status.dot} loading={status.spinner} spinnerClass={status.tone} ring={status.ring} />

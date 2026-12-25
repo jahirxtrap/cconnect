@@ -7,8 +7,8 @@
   import CollapsibleHead from "./CollapsibleHead.svelte";
   import HeadVeil from "./HeadVeil.svelte";
   import type { Running } from "../activityLook";
-  import type { HeadStatus, HeadTone } from "./headTones";
-  import { collapseInPlace, provideStickyHeads, stickyHeads } from "./stickyHeads";
+  import type { HeadAction, HeadStatus, HeadTone } from "./headTones";
+  import { changeInPlace, provideStickyHeads, stickyHeads } from "./stickyHeads";
 
   interface Props {
     label: string;
@@ -25,8 +25,8 @@
     tone?: HeadTone;
     bodyClass?: string;
     expanded?: boolean | null;
+    action?: HeadAction | null;
     onToggle?: (() => void) | null;
-    onWhole?: (() => void) | null;
     onOpen?: (() => void) | null;
     attached?: Snippet;
     children?: Snippet;
@@ -47,8 +47,8 @@
     tone = "process",
     bodyClass = "pt-1",
     expanded = null,
+    action = null,
     onToggle = null,
-    onWhole = null,
     onOpen = null,
     attached,
     children,
@@ -79,7 +79,7 @@
 
   const summary = $derived(isExpanded && label && !previewOpen ? "" : (preview ?? "").replace(/\s+/g, " ").trim());
 
-  const inPlace = collapseInPlace();
+  const inPlace = changeInPlace();
   let block = $state<HTMLDivElement | null>(null);
 
   const flip = () => {
@@ -88,13 +88,14 @@
   };
 
   const change = (apply: () => void) => {
-    if (opened && inPlace && block) void inPlace(block, apply);
+    if (inPlace && block) void inPlace(block, apply);
     else apply();
   };
 
   const toggle = () => {
     if (onOpen) onOpen();
-    else change(flip);
+    else if (opened) change(flip);
+    else flip();
   };
 </script>
 
@@ -115,12 +116,11 @@
       {running}
       {status}
       {tone}
-      expanded={opened}
-      whole={isExpanded}
+      expanded={isExpanded}
       expandable={!onOpen}
       rounded={backed && !joins}
+      action={action && { ...action, run: () => change(action.run) }}
       onclick={toggle}
-      onWhole={onWhole && (() => change(onWhole))}
     />
   </div>
   {#if isExpanded && children && !labelOnly}

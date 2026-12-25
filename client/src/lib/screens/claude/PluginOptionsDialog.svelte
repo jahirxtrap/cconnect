@@ -3,7 +3,7 @@
   import type { ClaudeApi, PluginOption } from "$lib/services/claudeApi";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
@@ -134,7 +134,7 @@
         {/if}
       {/each}
     {:else if !error}
-      <CenteredProgress class="py-6" />
+      <CenteredProgress class={DIALOG_STATE_CLASS} />
     {/if}
   </div>
 </CompactDialog>

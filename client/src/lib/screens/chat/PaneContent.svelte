@@ -143,7 +143,7 @@
         {#if tabs.inTerminal(shownTab)}
           <ChatTerminal tab={shownTab} {focused} />
         {:else}
-          <ChatView chat={tabs.stateFor(shownTab)} viewKey={shownTab.id} {focused} />
+          <ChatView chat={tabs.stateFor(shownTab)} title={shownTab.title} viewKey={shownTab.id} {focused} />
         {/if}
         {#if history}
           <ChatChats chat={tabs.stateFor(shownTab)} {focused} {role} />

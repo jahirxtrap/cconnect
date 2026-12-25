@@ -3,7 +3,7 @@
   import type { ChatMessage, Role } from "$lib/data/chatModels";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import type { Running } from "../activityLook";
-  import { rowRunning, startsOpen } from "../toolRuns";
+  import { rowRunning } from "../toolRuns";
   import { cardFrame, provideCardFrame } from "./cards";
   import { liveCalls } from "./liveCalls";
   import MessageItem from "./MessageItem.svelte";
@@ -40,8 +40,8 @@
       nextRole={rows[index + 1]?.role ?? null}
       running={runningRow(row, index === rows.length - 1)}
       nested
-      expanded={expansion ? expansion.isOpen(row.id, startsOpen(row)) : null}
-      onToggle={expansion ? () => expansion.toggle(row.id, startsOpen(row)) : null}
+      expanded={expansion ? expansion.isOpen(row.id) : null}
+      onToggle={expansion ? () => expansion.toggle(row.id) : null}
       labelMode={labelMode?.(row.role) ?? false}
       {onSharedLink}
       {onSharedMenu}

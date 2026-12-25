@@ -150,11 +150,11 @@ adds to the status under the chat's title how long it has been working, and
 
 **Code mode**, in Settings → Generation, has Claude write a short program that
 calls its tools, MCP ones included, instead of calling them one by one. Each
-program shows as a **Script** row that opens to its edits, the messages it sent
-and its queries, and starts open once it edits a file. **Show details**, beside
-its arrow, lists everything it did in order, starting with what Claude said the
-program does, and pressed again leaves the row as it was. Not every model
-supports it.
+program shows as a **Script** row that opens to everything it did in order,
+starting with what Claude said the program does. Closed, a program that edited a
+file keeps its edits in sight under the row, with the messages it sent and its
+queries. **Edits**, beside its arrow, hides or shows them in every script at
+once, and is remembered. Not every model supports it.
 
 **Open chats in** Settings → Interface chooses between **CConnect** and
 **Terminal**, where each chat tab runs Claude Code itself in a terminal on the
@@ -180,7 +180,8 @@ switcher does the same. Open any chat or session in a new tab, reorder them, and
 on desktop reach for the keyboard (Ctrl+T to open, Ctrl+W to close, Ctrl+Tab to
 cycle, Ctrl+1–8 for a tab by its place and Ctrl+9 for the last), the same keys on
 chat, ACP agent, terminal, browser and mod tabs. A middle click or Ctrl+click on a chat
-of the list opens it in a tab without leaving the one you are in. A new tab starts with the model,
+of the list opens it in a tab without leaving the one you are in. Closing a tab
+goes back to the one you were in before it. A new tab starts with the model,
 effort and permission mode of the tab shown in its panel. Chats and ACP agents open in either panel, each panel with its own
 tabs: a tab drags from one bar to the other, **Swap panels** in the panel menu
 trades the two, and the list on the left shows the chats of the panel you are

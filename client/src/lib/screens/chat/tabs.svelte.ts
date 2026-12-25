@@ -1,6 +1,6 @@
 import { untrack } from "svelte";
 import { navigation, ROUTES } from "$lib/app/navigation.svelte";
-import { chatListFor, onSessionForgotten } from "$lib/data/chatList.svelte";
+import { heldChatList, holdChatList, onSessionForgotten } from "$lib/data/chatList.svelte";
 import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
 import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { restoredTabs } from "$lib/data/restoredTabs";
@@ -123,6 +123,10 @@ class Tabs {
     keep: storedOf,
     blank: () => [{ ...this.#default(null), id: "tab0" }],
   });
+  readonly #environments = $derived(
+    [...new Set(this.list.flatMap((tab) => (tab.sessionId && tab.environmentId ? [tab.environmentId] : [])))].join(),
+  );
+  readonly #lists = $derived(new Map(this.#environments.split(",").map((id) => [id, heldChatList(backend.find(id))])));
   readonly center = $derived(this.list.filter((tab) => tab.pane === "center"));
   readonly right = $derived(this.list.filter((tab) => tab.pane === "right"));
   readonly active = $derived.by(() => {
@@ -239,6 +243,11 @@ class Tabs {
 
     $effect(() => onSessionForgotten((sessionId) => this.#forget(sessionId)));
 
+    $effect(() => {
+      const held = this.#environments.split(",").filter(Boolean).map((id) => holdChatList(backend.find(id)));
+      return () => held.forEach((release) => release());
+    });
+
     this.#shared.follow(() => this.#followStore());
   }
 
@@ -330,7 +339,7 @@ class Tabs {
 
   /** The chat of a tab as its server lists it. */
   listed(tab: Tab): SessionInfo | null {
-    const sessions = tab.sessionId ? chatListFor(backend.find(tab.environmentId))?.sessions : undefined;
+    const sessions = tab.sessionId && tab.environmentId ? this.#lists.get(tab.environmentId)?.sessions : undefined;
     return sessions?.find((session) => session.sessionId === tab.sessionId) ?? null;
   }
 
@@ -500,14 +509,14 @@ class Tabs {
 
   select(id: string) {
     if (id === this.activeId || !this.center.some((tab) => tab.id === id)) return;
-    this.#openers.picked();
+    this.picked(id, this.activeId);
     this.activeId = id;
     this.#syncEnvironment();
     this.#persist();
   }
 
-  picked() {
-    this.#openers.picked();
+  picked(id: string, left: string | null | undefined) {
+    this.#openers.picked(id, left);
   }
 
   /** Closes a tab and tells which one of its pane comes next. */

@@ -3,7 +3,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { claudeApi } from "$lib/services/claudeApi";
   import Button from "$lib/ui/Button.svelte";
-  import CompactDialog, { DIALOG_PAGE_CLASS, DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_HEADED_STATE_CLASS, DIALOG_PAGE_CLASS, DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import MetricBar from "$lib/ui/MetricBar.svelte";
   import { viewportScrollbar } from "$lib/ui/scrollbar";
@@ -45,7 +45,7 @@
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
   {#if !sources}
-    <EmptyState loading={sources === undefined} text={t("USAGE_FAILED")} class={DIALOG_STATE_CLASS} />
+    <EmptyState loading={sources === undefined} text={t("USAGE_FAILED")} class={DIALOG_HEADED_STATE_CLASS} />
   {:else}
     {@const found = sources}
     <TabPager selected={span} onSelect={(index) => (span = index)} class="mt-3 min-h-0">

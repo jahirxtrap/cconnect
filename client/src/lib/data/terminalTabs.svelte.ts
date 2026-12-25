@@ -121,7 +121,7 @@ class TerminalTabs {
   }
 
   select(id: string) {
-    if (id !== this.activeId) this.#openers.picked();
+    this.#openers.picked(id, this.activeId);
     this.#activeId = id;
   }
 

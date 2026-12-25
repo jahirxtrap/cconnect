@@ -66,10 +66,10 @@ const isCall = (message: ChatMessage) => message.role === "tool" || message.role
 
 const edits = (message: ChatMessage) => isCall(message) && kindOf(message) === "edits";
 
-export const standsAlone = (message: ChatMessage): boolean => edits(message) || (isCall(message) && message.toolStandalone);
+const standsAlone = (message: ChatMessage): boolean => edits(message) || (isCall(message) && message.toolStandalone);
 
-/** A script that edited a file starts open, its edits in sight. */
-export const startsOpen = (message: ChatMessage): boolean => message.role === "program" && message.children.some(edits);
+/** What a closed script leaves in sight once it edits a file. */
+export const besideScript = (rows: ChatMessage[]): ChatMessage[] => (rows.some(edits) ? rows.filter(standsAlone) : []);
 
 const stepKind = (message: ChatMessage): ToolRunKind | null => {
   if (message.role === "program") return "scripts";

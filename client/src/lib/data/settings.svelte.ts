@@ -304,6 +304,13 @@ class Settings {
     this.#write("show_last_used", value);
   }
 
+  get showScriptEdits() {
+    return this.#read<boolean>("show_script_edits");
+  }
+  set showScriptEdits(value: boolean) {
+    this.#write("show_script_edits", value);
+  }
+
   get confirmExternalLinks() {
     return this.#read<boolean>("confirm_external_links");
   }

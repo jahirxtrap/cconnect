@@ -604,8 +604,10 @@ class Panes {
     if (!tab || tab.pane === role) return;
     const shown = id === this.rightTab?.id;
     const next = tabs.moveToPane(id, role);
-    if (role === "right") this.rightTabId = id;
-    else if (shown) this.rightTabId = next;
+    if (role === "right") {
+      tabs.picked(id, this.rightTab?.id);
+      this.rightTabId = id;
+    } else if (shown) this.rightTabId = next;
     this.#bring(role);
     this.#settleChats();
     this.focus(role);
@@ -663,7 +665,7 @@ class Panes {
   }
 
   showTab(id: string) {
-    if (id !== this.rightTab?.id) tabs.picked();
+    tabs.picked(id, this.rightTab?.id);
     this.rightTabId = id;
     this.focus(this.#bring("right"));
     this.commit();

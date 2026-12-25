@@ -7,7 +7,7 @@
   import { LOAD_MORE_PX } from "$lib/ui/paging";
   import { scrollbarWidth, viewportScrollbar } from "$lib/ui/scrollbar";
   import type { BlockExpansion } from "./blockExpansion.svelte";
-  import { provideCollapseInPlace, provideColumnShift, provideStickyHeads } from "./blocks/stickyHeads";
+  import { provideChangeInPlace, provideColumnShift, provideStickyHeads } from "./blocks/stickyHeads";
 
   interface Props {
     follow?: boolean;
@@ -127,17 +127,19 @@
     scrollToEnd();
   };
 
-  const collapseInPlace = async (block: HTMLElement, collapse: () => void) => {
+  const changeInPlace = async (block: HTMLElement, change: () => void) => {
+    if (!container) return change();
     const head = block.querySelector<HTMLElement>(":scope > [data-block-head]");
     const line = head ? Number.parseFloat(getComputedStyle(head).top) || 0 : 0;
-    const stuck = !!container && block.getBoundingClientRect().top < container.getBoundingClientRect().top + line;
-    collapse();
-    if (!stuck) return;
+    const below = block.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    const held = below < line || !atBottom();
+    change();
+    if (!held) return;
     await tick();
-    bringToTop(block, line);
+    bringToTop(block, Math.max(below, line));
   };
 
-  provideCollapseInPlace(collapseInPlace);
+  provideChangeInPlace(changeInPlace);
 
   export const toggleBlock = (id: number, expansion: BlockExpansion, key: number | string = id, shown = expansion.isOpen(key)) =>
     grow(() => expansion.set(key, !shown));

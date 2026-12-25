@@ -5,6 +5,13 @@ import { WaitingIcon, type IconSource } from "$lib/ui/icons";
 /** A button inside a head, its circle clear of the edges and its touch area as tall as the head. */
 export const HEAD_BUTTON_CLASS = "relative size-6 after:absolute after:-inset-0.5 [&_svg]:size-(--chat-glyph)";
 
+export interface HeadAction {
+  label: string;
+  icon: IconSource;
+  active: boolean;
+  run: () => void;
+}
+
 export type HeadTone ="process" | "quiet" | "action" | "warning";
 
 export const HEAD_TONES: Record<HeadTone, { icon: string; label: string; preview: string }> = {

@@ -236,7 +236,7 @@ class AgentTabs {
   }
 
   select(pane: PaneRole, id: string) {
-    if (id !== this.activeIn(pane)?.id) this.#openers.picked();
+    this.#openers.picked(id, this.activeIn(pane)?.id);
     this.#choose(pane, id);
     settings.agentLast = this.list.find((tab) => tab.id === id)?.agent ?? settings.agentLast;
   }
@@ -274,6 +274,7 @@ class AgentTabs {
     const tab = this.list.find((item) => item.id === id);
     if (!tab || tab.pane === pane) return;
     this.#leave(tab, [...this.list.filter((item) => item.id !== id), { ...tab, pane }]);
+    this.#openers.picked(id, this.activeIn(pane)?.id);
     this.#choose(pane, id);
     this.#shared.save();
   }

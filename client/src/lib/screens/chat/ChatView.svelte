@@ -101,6 +101,7 @@
 
   interface Props {
     chat: ChatState;
+    title: string | null;
     viewKey: string;
     primary?: boolean;
     focused?: boolean;
@@ -113,6 +114,7 @@
 
   const {
     chat,
+    title,
     viewKey,
     primary = false,
     focused = true,
@@ -575,7 +577,7 @@
 <svelte:document {onselectionchange} />
 
 <AppTopBar
-  title={chat.agent ? chat.agentName : t("APP_NAME")}
+  title={title ?? chat.untitledName}
   subtitle={status.text}
   subtitleCopy={sessionCopy}
   style={lookCss || undefined}

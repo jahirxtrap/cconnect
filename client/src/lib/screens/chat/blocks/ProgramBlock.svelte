@@ -1,17 +1,17 @@
 <script lang="ts">
+  import FileDiff from "@lucide/svelte/icons/file-diff";
   import type { ChatMessage } from "$lib/data/chatModels";
   import { slowDuration } from "$lib/data/format";
+  import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
-  import { wholeKey } from "../blockExpansion.svelte";
-  import { callSummary, currentStep, rowRunning, standsAlone } from "../toolRuns";
+  import { besideScript, callSummary, currentStep, rowRunning } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
-  import { headStatusOf, type HeadStatus } from "./headTones";
+  import { headStatusOf, type HeadAction, type HeadStatus } from "./headTones";
   import { liveCalls } from "./liveCalls";
   import NestedRows from "./NestedRows.svelte";
-  import { rowExpansion } from "./rowExpansion";
   import { timingsShown } from "./timings";
 
   interface Props {
@@ -51,20 +51,18 @@
   const rows = $derived(
     !nested && !described && message.text && message.children.length ? [{ ...message, children: [] }, ...message.children] : message.children,
   );
-  const beside = $derived(rows.filter(standsAlone));
+  const beside = $derived(besideScript(message.children));
 
-  const opened = rowExpansion();
-  const mixed = $derived(beside.length > 0 && beside.length < rows.length);
-  const detailed = $derived(mixed && !!opened?.isOpen(wholeKey(message)));
-  const whole = $derived(detailed || (!!expanded && !beside.length));
-
-  const toggleDetail = () => opened?.toggle(wholeKey(message));
-
-  const toggle = () => {
-    const [wasDetailed, wasExpanded] = [detailed, expanded];
-    if (wasDetailed) toggleDetail();
-    if (wasExpanded || !wasDetailed) onToggle?.();
-  };
+  const visibility = $derived<HeadAction | null>(
+    beside.length && !expanded
+      ? {
+          label: t("FILE_CHANGES"),
+          icon: FileDiff,
+          active: settings.showScriptEdits,
+          run: () => (settings.showScriptEdits = !settings.showScriptEdits),
+        }
+      : null,
+  );
 </script>
 
 {#snippet attached()}
@@ -74,17 +72,17 @@
 <Collapsible
   label={step ? message.text : (message.toolName ?? t("TOOLS"))}
   icon={toolIcon(message.toolName, false)}
-  preview={step ? "" : (running && !whole && (message.text || currentStep(live))) || callSummary(message.children, timings())}
+  preview={step ? "" : (running && !expanded && (message.text || currentStep(live))) || callSummary(message.children, timings())}
   previewOpen
   stat={running ? null : slowDuration(message.durationMs)}
   labelOnly={!rows.length}
   tone={step ? "quiet" : "process"}
   status={status ?? headStatusOf(message.toolFailed)}
   {running}
-  expanded={whole}
-  onToggle={toggle}
-  onWhole={mixed && opened ? toggleDetail : null}
-  attached={expanded && !whole ? attached : undefined}
+  {expanded}
+  action={visibility}
+  {onToggle}
+  attached={beside.length && settings.showScriptEdits ? attached : undefined}
 >
   <NestedRows {rows} active={working} {onSharedLink} {onSharedMenu} />
 </Collapsible>

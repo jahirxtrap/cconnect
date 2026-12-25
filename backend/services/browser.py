@@ -390,6 +390,7 @@ class _Tab:
     favicon: str = ""
     opener: str = ""
     blank: bool = False
+    left: str = ""
 
 
 def _with_opener(tabs: dict[str, _Tab], tab: _Tab, opener: str, blank: bool) -> dict[str, _Tab]:
@@ -400,12 +401,21 @@ def _with_opener(tabs: dict[str, _Tab], tab: _Tab, opener: str, blank: bool) -> 
     return {item.id: item for item in [*others[:at], tab, *others[at:]]}
 
 
+def _pick(tabs: dict[str, _Tab], watched: str, picked: str) -> None:
+    """Going to another tab keeps a single step back and ends the opener of the blank ones."""
+    for tab in tabs.values():
+        if tab.blank and tab.id != picked:
+            tab.opener, tab.blank = "", False
+    if watched in tabs:
+        tabs[watched].left = ""
+        tabs[picked].left = watched
+
+
 def _after(tabs: dict[str, _Tab], gone: _Tab) -> str:
-    """The tab to show once `gone` closes: the one it was opened from, else the one beside it."""
+    """The tab to show once `gone` closes: the one left for it, its opener or the one beside it."""
     ids = list(tabs)
     at = ids.index(gone.id)
-    beside = [*ids[at + 1:at + 2], *reversed(ids[:at])]
-    return gone.opener if gone.opener in tabs else next(iter(beside), "")
+    return next((tab for tab in (gone.left, gone.opener, *ids[at + 1:], *reversed(ids[:at])) if tab in tabs), "")
 
 
 class _Cdp:
@@ -702,9 +712,7 @@ class BrowserSession:
     async def switch_tab(self, tab_id: str):
         if tab_id not in self._tabs or tab_id == self._active:
             return
-        for tab in self._tabs.values():
-            if tab.blank and tab.id != tab_id:
-                tab.opener, tab.blank = "", False
+        _pick(self._tabs, self._active, tab_id)
         async with self._lock:
             await self._stop_stream()
             self._active = tab_id

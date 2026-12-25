@@ -172,7 +172,7 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
-  import CompactDialog from "$lib/ui/CompactDialog.svelte";
+  import CompactDialog, { DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
@@ -1377,7 +1377,7 @@
 
 {#snippet skillBody(skill: Skill)}
   {#if !skillFiles}
-    <CenteredProgress class="py-6" />
+    <CenteredProgress class={DIALOG_STATE_CLASS} />
   {:else}
     {@const references = skillFiles.filter((file) => file !== SKILL_FILE)}
     <div>
@@ -1523,7 +1523,7 @@
 
 {#snippet pluginBody(plugin: Plugin)}
   {#if plugin.mod && !pluginReview}
-    <CenteredProgress class="py-6" />
+    <CenteredProgress class={DIALOG_STATE_CLASS} />
   {:else}
     {@const rows = [
       { label: t("MARKETPLACE"), text: plugin.local ? t("PLUGIN_LOCAL") : plugin.marketplace },

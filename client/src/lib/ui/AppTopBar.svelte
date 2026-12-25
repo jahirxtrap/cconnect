@@ -122,7 +122,7 @@
       <div class="min-w-0 flex-1"></div>
     {/if}
     {#if search || controls || actions}
-      <div class="flex min-w-0 items-center gap-2">
+      <div class="flex items-center gap-2 {search || controls ? 'min-w-0' : 'shrink-0'}">
         {@render search?.()}
         {#if controls}
           <div bind:this={strip} class="{SCROLL_ROW_CLASS} flex min-w-0 items-center gap-2">

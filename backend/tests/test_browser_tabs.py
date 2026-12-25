@@ -1,4 +1,4 @@
-from services.browser import _after, _Tab, _with_opener
+from services.browser import _after, _pick, _Tab, _with_opener
 
 
 def _tabs(*ids: str) -> dict[str, _Tab]:
@@ -22,3 +22,16 @@ def test_closing_a_tab_goes_back_to_its_opener_or_to_the_one_beside_it():
     tabs["d"].opener = ""
     assert _after(tabs, tabs["d"]) == "c"
     assert _after(_tabs("a"), _Tab("a", "a", "s")) == ""
+
+
+def test_closing_a_tab_goes_back_a_single_step_to_the_one_watched_before():
+    tabs = _tabs("a", "b", "c", "d")
+    _pick(tabs, "a", "c")
+    assert _after(tabs, tabs["c"]) == "a"
+    assert _after(tabs, tabs["a"]) == "b"
+    _pick(tabs, "c", "b")
+    assert _after(tabs, tabs["b"]) == "c"
+    assert _after(tabs, tabs["c"]) == "d"
+    gone = tabs.pop("c")
+    assert _after(tabs, tabs["b"]) == "d"
+    assert gone.left == ""

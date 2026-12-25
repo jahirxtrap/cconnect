@@ -2,7 +2,6 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import { formatDay } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
-  import { RULE_CLASS } from "$lib/ui/divider";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
 
   interface Props {
@@ -17,8 +16,7 @@
   const GLYPH_CLASS = "size-(--chat-glyph) shrink-0";
 </script>
 
-<div class="flex w-full items-center gap-2 px-(--page-inset) py-(--chat-gap-sm) select-none">
-  <span class={RULE_CLASS}></span>
+<div class="flex w-full justify-center gap-2 px-(--page-inset) py-(--chat-gap-sm) select-none">
   {#if millis !== null}
     <span class={PILL_CLASS}>{formatDay(millis)}</span>
   {/if}
@@ -37,5 +35,4 @@
       {t("EARLIER_MESSAGES")}
     </button>
   {/if}
-  <span class={RULE_CLASS}></span>
 </div>

@@ -3,7 +3,9 @@
 
   export const DIALOG_LIST_CLASS = "scrollbar-thin flex max-h-[420px] flex-col overflow-x-hidden overflow-y-auto";
 
-  export const DIALOG_STATE_CLASS = "h-18";
+  export const DIALOG_STATE_CLASS = "mt-1 h-18";
+
+  export const DIALOG_HEADED_STATE_CLASS = "mt-3.5 h-18";
 
   export const DIALOG_SECTIONS_CLASS = "flex min-h-full w-full flex-col [--page-inset:0px]";
 
