@@ -182,10 +182,10 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
     private fun close() {
         loading?.cancel()
         loading = null
-        view?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        view = null
         document?.let { opened -> runCatching { opened.close() } }
         document = null
+        view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        view = null
         touching = false
     }
 

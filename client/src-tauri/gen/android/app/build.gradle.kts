@@ -39,6 +39,7 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -49,6 +50,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+    androidResources {
+        localeFilters += listOf("en", "de", "es", "fr", "it", "ja", "ko", "pt-rBR", "ru", "zh-rCN")
     }
     buildFeatures {
         buildConfig = true

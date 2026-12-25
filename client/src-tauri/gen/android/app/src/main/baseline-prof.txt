@@ -1,0 +1,2 @@
+HSPLcom/jahirtrap/cconnect/**;->**(**)**
+Lcom/jahirtrap/cconnect/**;
