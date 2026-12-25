@@ -3,16 +3,17 @@ from typing import Awaitable, Callable, Optional
 
 from core.pinned_tools import ToolsError
 from mcps.definition import Definition, reply
-from services import databases, public_tunnels, ssh_hosts, ssh_keys, vpns
+from services import cli_settings, databases, file_tree, public_tunnels, sessions, shared, ssh_copy, ssh_hosts, ssh_keys, vpns
 from services.connections import hub
 from services.ssh import DEFAULT_PORT, INVALID, MISSING, NOT_ALLOWED, NOT_KEY, PASSPHRASE, SshError
 
 CAPABILITY = "connections"
 GROUP = "connections"
-GROUP_SUMMARY = "Reach the SSH hosts and VPNs of the app's Connections panel: run commands, open tunnels, add hosts."
+GROUP_SUMMARY = "Reach the SSH hosts and VPNs of the app's Connections panel: run commands, copy files, open tunnels, add hosts."
 PREFIXES = ("connection_", "ssh_")
 LIST = "connection_list"
 RUN = "ssh_run"
+COPY = "ssh_copy"
 MANAGE = "connection_manage"
 
 ADD_HOST = "add_host"
@@ -34,6 +35,7 @@ TOOLS = {tool.name: tool for tool in (vpns.TOOL, public_tunnels.TOOL)}
 
 DEFAULT_TIMEOUT = 60
 MAX_TIMEOUT = 600
+LISTED_PATHS = 20
 FAILURES = (SshError, vpns.VpnError, public_tunnels.TunnelError, ToolsError)
 
 HOST = {"type": "string", "description": f"The host's id or name, from {LIST}."}
@@ -43,7 +45,7 @@ CONNECTION_LIST = Definition(
     "The SSH hosts, SSH keys, VPNs and open tunnels of the user's Connections panel, saved on the server: each host"
     " with its id, address, how it signs in, the VPN it goes through and whether the user lets you use it; each VPN"
     " with whether it is connected and the SOCKS5 proxy that reaches its network; each key with its public half."
-    f" Call it first, to know which host to pass to {RUN} or {MANAGE}.",
+    f" Call it first, to know which host to pass to {RUN}, {COPY} or {MANAGE}.",
 )
 
 SSH_RUN = Definition(
@@ -51,6 +53,7 @@ SSH_RUN = Definition(
     "Run a command on one of the saved SSH hosts and wait for it: its exit status and the end of what it printed."
     " The server signs in with the host's own password or key, through its VPN when it has one, so it works where"
     " your shell has no credentials. Use it for remote work; a terminal the user watches is opened from the panel."
+    f" To bring files or take them there, use {COPY}."
     " On a host that runs CConnect, `cconnect list chats`, `list projects` and `list accounts` tell what it has, and"
     ' `cconnect send "<chat>" "<message>" --from "<this chat>"` writes to one of its Claude chats and prints the answer;'
     " `cconnect send --help` tells how to start a new one and pick its project, account and model.",
@@ -62,6 +65,38 @@ SSH_RUN = Definition(
             "timeout": {"type": "integer", "description": f"Seconds to wait, {DEFAULT_TIMEOUT} by default and at most {MAX_TIMEOUT}."},
         },
         "required": ["host", "command"],
+    },
+)
+
+SSH_COPY = Definition(
+    COPY,
+    "Copy files and whole folders between the server and one of the saved SSH hosts, whatever they hold and however"
+    f" big they are: {ssh_copy.UPLOAD} takes them from the server to the host, {ssh_copy.DOWNLOAD} brings them from the"
+    " host to the server. It signs in as ssh_run does, so it works where your shell has no credentials. A folder goes"
+    " with everything inside, hidden files too, and joins the one of its name when there is one; links to folders are"
+    " left out and named. When a file is already there nothing is copied and the answer names it, unless if_exists says"
+    " what to do. It answers where each thing landed. To give the user a file of a host, bring it to the shared folder.",
+    {
+        "type": "object",
+        "properties": {
+            "host": HOST,
+            "direction": {"type": "string", "enum": ssh_copy.DIRECTIONS},
+            "paths": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Files and folders to copy, as the side that has them writes them: absolute, or ~/…; a relative"
+                " one starts at the project on the server and at the user's home on the host.",
+            },
+            "folder": {"type": "string", "description": "The folder of the other side they go inside, written the same way and made when missing."},
+            "name": {"type": "string", "description": "Name it takes there. Only with a single path."},
+            "if_exists": {
+                "type": "string",
+                "enum": ssh_copy.POLICIES,
+                "description": f"For the files already there: {file_tree.REPLACE} them, {file_tree.KEEP} both, the new one"
+                f" with a number, or {file_tree.SKIP} them.",
+            },
+        },
+        "required": ["host", "direction", "paths", "folder"],
     },
 )
 
@@ -124,14 +159,17 @@ def _failure(exc: Exception) -> str:
         return "That key has a passphrase; the user imports it from the Connections panel, where they type it."
     if exc.reason == NOT_KEY:
         return "That file holds no SSH private key."
+    if exc.reason == ssh_copy.OUTSIDE:
+        return f"The user lets Claude write only inside the working folders: {exc.detail}."
     return f"Failed ({exc.reason}){f': {exc.detail}' if exc.detail else ''}"
 
 
-async def _answer(work: Callable[[], Awaitable[str]]) -> dict:
+async def _answer(work: Callable[[], Awaitable[str | dict]]) -> dict:
     try:
-        return reply(await work())
+        done = await work()
     except FAILURES as exc:
         return reply(_failure(exc), error=True)
+    return done if isinstance(done, dict) else reply(done)
 
 
 def _found(items: list[dict], given: str, kind: str) -> dict:
@@ -200,6 +238,36 @@ def _run_text(result: dict) -> str:
     return "\n".join(parts)
 
 
+def _paths(title: str, found: list[str]) -> list[str]:
+    if not found:
+        return []
+    more = len(found) - LISTED_PATHS
+    return [title, *(f"- {path}" for path in found[:LISTED_PATHS]), *([f"- and {more} more"] if more > 0 else [])]
+
+
+def _copied(report: ssh_copy.Report, dest: str) -> dict:
+    blocked = [
+        *_paths("Nothing was copied: these are already there, and if_exists says what to do with them.", report.clashes),
+        *_paths("Nothing was copied: each of these is a folder on one side and a file on the other, which is never replaced.", report.mismatched),
+    ]
+    if blocked:
+        return reply("\n".join(blocked), error=True)
+    lines = [
+        *_paths(f"Copied {report.files} {'file' if report.files == 1 else 'files'}, {report.size:,} bytes, to {dest}:", report.landed),
+        *_paths("Already there and left as they were:", report.skipped),
+        *_paths("Left out, for being links to folders, broken links or not files:", report.passed),
+        *_paths("Could not be copied:", report.failed),
+    ]
+    return reply("\n".join(lines) or f"Nothing was copied to {dest}.", error=bool(report.failed))
+
+
+def _write_limits(cwd: str) -> Optional[list[str]]:
+    """The folders Claude may write in, None when the user does not hold it to them."""
+    if not cli_settings.get("block_outside_writes"):
+        return None
+    return [*([cwd] if cwd else []), str(shared.project_dir(sessions.project_key_for(cwd) if cwd else ""))]
+
+
 def _allowed(item: dict) -> dict:
     if not item["claude"]:
         raise SshError(NOT_ALLOWED, item["name"])
@@ -247,11 +315,29 @@ def _fields(args: dict, base: dict) -> dict:
 def make_tools(context: dict) -> list:
     if CAPABILITY not in (context.get("capabilities") or ()):
         return []
+    session_info = context.get("session_info")
 
     async def run_command(args: dict) -> str:
         host = await asyncio.to_thread(_host, str(args.get("host") or ""))
         timeout = min(max(int(args.get("timeout") or DEFAULT_TIMEOUT), 1), MAX_TIMEOUT)
         return _run_text(await ssh_hosts.run(host["id"], str(args.get("command") or ""), timeout))
+
+    async def copy_files(args: dict) -> dict:
+        direction, policy, name = (str(args.get(field) or "") for field in ("direction", "if_exists", "name"))
+        given = [str(item) for item in args.get("paths") or []]
+        if direction not in ssh_copy.DIRECTIONS:
+            return reply(f"direction is one of {', '.join(ssh_copy.DIRECTIONS)}.", error=True)
+        if policy and policy not in ssh_copy.POLICIES:
+            return reply(f"if_exists is one of {', '.join(ssh_copy.POLICIES)}.", error=True)
+        if not given:
+            return reply("Pass at least one path.", error=True)
+        if name and len(given) > 1:
+            return reply("A name can only be given with a single path.", error=True)
+        host = await asyncio.to_thread(_host, str(args.get("host") or ""))
+        cwd = ((session_info() or {}).get("cwd") if session_info else None) or ""
+        limits = await asyncio.to_thread(_write_limits, cwd)
+        report = await ssh_copy.copy(host["id"], direction, given, str(args.get("folder") or ""), name, policy or None, cwd, limits)
+        return _copied(report, host["name"] if direction == ssh_copy.UPLOAD else "the server")
 
     async def vpn_change(action: str, given: str) -> str:
         found = await asyncio.to_thread(_vpn, given)
@@ -320,8 +406,12 @@ def make_tools(context: dict) -> list:
     async def ssh_run(args):
         return await _answer(lambda: run_command(args))
 
+    @SSH_COPY
+    async def ssh_copy_files(args):
+        return await _answer(lambda: copy_files(args))
+
     @CONNECTION_MANAGE
     async def connection_manage(args):
         return await _answer(lambda: manage(args))
 
-    return [connection_list, ssh_run, connection_manage]
+    return [connection_list, ssh_run, ssh_copy_files, connection_manage]

@@ -17,7 +17,7 @@ FAILED = "files"
 DENIED = "denied"
 SHARED_FOLDER = shared.HOSTS_FOLDER
 
-_BLOCK = 4 * 1024 * 1024
+BLOCK = 4 * 1024 * 1024
 _ROOT = "/"
 _DRIVE = re.compile(r"[A-Za-z]:")
 _LISTED = (asyncssh.FILEXFER_TYPE_DIRECTORY, asyncssh.FILEXFER_TYPE_REGULAR)
@@ -52,7 +52,7 @@ def _named(relative: str) -> str:
     return path
 
 
-def _failure(exc: Exception) -> SshError:
+def failure(exc: Exception) -> SshError:
     if isinstance(exc, (asyncssh.SFTPNoSuchFile, asyncssh.SFTPNoSuchPath)):
         return SshError(MISSING, str(exc))
     if isinstance(exc, asyncssh.SFTPPermissionDenied):
@@ -61,8 +61,8 @@ def _failure(exc: Exception) -> SshError:
     return SshError(CONNECT_FAILED if lost else FAILED, str(exc) or type(exc).__name__)
 
 
-async def _session(host_id: str) -> asyncssh.SFTPClient:
-    connection = await ssh_hosts.connection(host_id, False)
+async def _client(host_id: str, for_claude: bool) -> asyncssh.SFTPClient:
+    connection = await ssh_hosts.connection(host_id, for_claude)
     async with _locks.setdefault(host_id, asyncio.Lock()):
         held = _sessions.get(host_id)
         if held is not None and held[0] is connection:
@@ -73,15 +73,15 @@ async def _session(host_id: str) -> asyncssh.SFTPClient:
 
 
 @asynccontextmanager
-async def _sftp(host_id: str) -> AsyncIterator[asyncssh.SFTPClient]:
+async def session(host_id: str, for_claude: bool = False) -> AsyncIterator[asyncssh.SFTPClient]:
     """The host's SFTP session, one per connection, opened again after one that failed for good."""
     try:
-        yield await _session(host_id)
+        yield await _client(host_id, for_claude)
     except (OSError, asyncssh.Error) as exc:
-        failure = _failure(exc)
-        if failure.reason == CONNECT_FAILED:
+        failed = failure(exc)
+        if failed.reason == CONNECT_FAILED:
             _sessions.pop(host_id, None)
-        raise failure from exc
+        raise failed from exc
 
 
 async def _attrs(sftp: asyncssh.SFTPClient, path: str) -> Optional[asyncssh.SFTPAttrs]:
@@ -164,13 +164,13 @@ async def _entries(sftp: asyncssh.SFTPClient, found: list[tuple[str, str, asyncs
 
 async def home(host_id: str) -> str:
     """The folder a session starts in, seen from the root."""
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         return _relative(await sftp.realpath("."))
 
 
 async def listing(host_id: str, relative: str) -> list[dict]:
     path = located(relative)
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         found = [
             (posixpath.join(path, row.filename), row.filename, row.attrs)
             for row in await sftp.readdir(path)
@@ -241,7 +241,7 @@ async def _found_by_walking(sftp: asyncssh.SFTPClient, base: str, query: str) ->
 
 async def search(host_id: str, relative: str, query: str) -> list[dict]:
     base, wanted = located(relative), query.strip()
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         paths = await _found_by_shell(host_id, base, wanted)
         if paths is None:
             paths = await _found_by_walking(sftp, base, wanted)
@@ -257,7 +257,7 @@ async def search(host_id: str, relative: str, query: str) -> list[dict]:
 
 async def stored(host_id: str, relative: str) -> RemoteFile:
     path = located(relative)
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         attrs = await sftp.stat(path)
     if attrs.type != asyncssh.FILEXFER_TYPE_REGULAR:
         raise SshError(MISSING, relative)
@@ -268,13 +268,18 @@ async def stored(host_id: str, relative: str) -> RemoteFile:
     return RemoteFile(posixpath.basename(path), attrs.size or 0, int(attrs.mtime or 0), ranged)
 
 
+async def reading(sftp: asyncssh.SFTPClient, path: str, start: int = 0, length: int = sys.maxsize) -> AsyncIterator[bytes]:
+    async with sftp.open(path, "rb") as handle:
+        at, end = start, start + length
+        while at < end and (chunk := await handle.read(min(BLOCK, end - at), at)):
+            yield chunk
+            at += len(chunk)
+
+
 async def read_range(host_id: str, relative: str, start: int, length: int) -> AsyncIterator[bytes]:
-    async with _sftp(host_id) as sftp:
-        async with sftp.open(located(relative), "rb") as handle:
-            at, end = start, start + length
-            while at < end and (chunk := await handle.read(min(_BLOCK, end - at), at)):
-                yield chunk
-                at += len(chunk)
+    async with session(host_id) as sftp:
+        async for chunk in reading(sftp, located(relative), start, length):
+            yield chunk
 
 
 def read(host_id: str, relative: str) -> AsyncIterator[bytes]:
@@ -286,35 +291,39 @@ async def _blocks(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
     held = bytearray()
     async for chunk in chunks:
         held += chunk
-        if len(held) >= _BLOCK:
+        if len(held) >= BLOCK:
             yield bytes(held)
             held.clear()
     if held:
         yield bytes(held)
 
 
+async def write(sftp: asyncssh.SFTPClient, path: str, chunks: AsyncIterator[bytes], fresh: bool, mode: Optional[int] = None) -> None:
+    """Fills a file, one the host did not have taking the mode and going away when it breaks."""
+    try:
+        async with sftp.open(path, "wb", asyncssh.SFTPAttrs(permissions=mode)) as handle:
+            async for block in _blocks(chunks):
+                await handle.write(block)
+    except BaseException:
+        if fresh:
+            with suppress(asyncssh.Error, OSError):
+                await sftp.remove(path)
+        raise
+
+
 async def save_upload(host_id: str, relative: str, chunks: AsyncIterator[bytes], policy: str = file_tree.KEEP) -> str:
     target = _named(relative)
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         landed = await remote_storage.landing(_Host(sftp), target, policy)
         if landed is None:
             return _relative(target)
-        fresh = await _attrs(sftp, landed) is None
-        try:
-            async with sftp.open(landed, "wb") as handle:
-                async for block in _blocks(chunks):
-                    await handle.write(block)
-        except BaseException:
-            if fresh:
-                with suppress(asyncssh.Error, OSError):
-                    await sftp.remove(landed)
-            raise
+        await write(sftp, landed, chunks, await _attrs(sftp, landed) is None)
     return _relative(landed)
 
 
 async def create_folder(host_id: str, relative: str) -> None:
     path = _named(relative)
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         await remote_storage.ensure_free(_Host(sftp), path)
         await sftp.mkdir(path)
 
@@ -322,7 +331,7 @@ async def create_folder(host_id: str, relative: str) -> None:
 async def rename(host_id: str, relative: str, name: str) -> None:
     path = _named(relative)
     target = _named(posixpath.join(posixpath.dirname(path), name))
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         host = _Host(sftp)
         await remote_storage.ensure_present(host, path)
         if target.lower() != path.lower():
@@ -330,18 +339,18 @@ async def rename(host_id: str, relative: str, name: str) -> None:
         await sftp.rename(path, target)
 
 
-def _shown(relative: str) -> str:
+def shown(relative: str) -> str:
     path = located(relative)
     return path[1:].replace("/", "\\") if _DRIVE.fullmatch(path[1:3]) else path
 
 
 def absolute_paths(relatives: list[str]) -> list[str]:
-    return [_shown(relative) for relative in relatives]
+    return [shown(relative) for relative in relatives]
 
 
 async def delete(host_id: str, relatives: list[str]) -> None:
     targets = [_named(relative) for relative in relatives]
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         host = _Host(sftp)
         for target in targets:
             await host.remove(target)
@@ -355,10 +364,10 @@ async def _sources(sftp: asyncssh.SFTPClient, relatives: list[str], dest: str) -
 
 
 async def transfer_clashes(host_id: str, relatives: list[str], dest: str) -> list[str]:
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         return await file_tree.transfer_clashes(*await _sources(sftp, relatives, dest))
 
 
 async def transfer(host_id: str, relatives: list[str], dest: str, policy: str, move: bool) -> int:
-    async with _sftp(host_id) as sftp:
+    async with session(host_id) as sftp:
         return await file_tree.transfer(*await _sources(sftp, relatives, dest), policy, move)

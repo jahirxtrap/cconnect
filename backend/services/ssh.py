@@ -31,6 +31,7 @@ HOST_KEY_CHANGED = "host_key"
 PROXY_FAILED = "proxy"
 
 WINDOWS = "windows"
+MACOS = "macos"
 
 _PROBE_PASSPHRASE = "probe"
 _PROBE_COMMAND = "sh -c 'uname -s 2>/dev/null; cat /etc/os-release /etc/lsb-release /etc/system-release 2>/dev/null'"
@@ -120,7 +121,7 @@ def _os_of(text: str) -> Optional[str]:
         return WINDOWS
     upper = text.upper()
     if "DARWIN" in upper:
-        return "macos"
+        return MACOS
     if any(marker in upper for marker in ("MINGW", "MSYS", "CYGWIN")):
         return WINDOWS
     for line in text.splitlines():

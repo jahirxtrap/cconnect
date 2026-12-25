@@ -191,7 +191,7 @@ with the tailnet mode or a public one.
   through a WireGuard VPN when they need one, each with its terminal and its files in the same file
   manager as Shared, and the machines of your tailnet. The ports your chats and terminals have
   listening on the server are listed too: tap one to open it on your device, or open it to the
-  internet on an address you can share. Claude runs commands on the hosts you allow.
+  internet on an address you can share. Claude runs commands and copies files on the hosts you allow.
 - **Browser.** Pages on this device or on the server, with an ad blocker, a menu on links and
   pictures, and downloads that land on your device. Claude can open, read and capture pages on the
   server to check its own work.
