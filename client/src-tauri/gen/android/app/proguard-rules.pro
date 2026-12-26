@@ -23,3 +23,7 @@
 -keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
     <init>();
 }
+
+-keep class com.jahirtrap.cconnect.SelectionHandle {
+    <init>();
+}

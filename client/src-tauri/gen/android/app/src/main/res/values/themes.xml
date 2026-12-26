@@ -1,6 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.cconnect" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <item name="android:textSelectHandle">@drawable/selection_handle</item>
+        <item name="android:textSelectHandleLeft">@drawable/selection_handle_left</item>
+        <item name="android:textSelectHandleRight">@drawable/selection_handle_right</item>
     </style>
 </resources>

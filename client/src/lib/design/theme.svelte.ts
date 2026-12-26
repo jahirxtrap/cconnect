@@ -1,6 +1,6 @@
 import { untrack } from "svelte";
 import { devicePixelRatio } from "svelte/reactivity/window";
-import { DEFAULT_ACCENT, DYNAMIC_ACCENT, THEME_ACCENT, withAlpha } from "./accents";
+import { channelsOf, DEFAULT_ACCENT, DYNAMIC_ACCENT, THEME_ACCENT, withAlpha } from "./accents";
 import { textOn } from "./contrast";
 import { DEFAULT_FONTS } from "./fonts";
 import { loadFace } from "./packs/faces";
@@ -70,9 +70,22 @@ export const accentProperties = (color: string, colors: Readonly<Record<string, 
 
 export const ringVars = (color: string): string => `--c-accent-ring: ${withAlpha(color, ACCENT_ALPHAS.ring)};`;
 
-const androidSystemBars = () =>
-  (window as unknown as { AndroidSystemBars?: { setAppearance: (dark: boolean) => void; accent: () => string } })
-    .AndroidSystemBars;
+interface AndroidSystemBars {
+  setAppearance: (dark: boolean) => void;
+  tintHandles: (red: number, green: number, blue: number) => void;
+  accent: () => string;
+}
+
+const androidSystemBars = () => (window as unknown as { AndroidSystemBars?: AndroidSystemBars }).AndroidSystemBars;
+
+const tintHandles = (accent: string) => {
+  const channels = channelsOf(accent);
+  if (channels) androidSystemBars()?.tintHandles(...channels);
+};
+
+const tintHandlesAt = ({ target }: PointerEvent) => {
+  if (target instanceof Element) tintHandles(getComputedStyle(target).getPropertyValue("--c-accent"));
+};
 
 class Theme {
   readonly mode = $derived(store.get<ThemeMode>(MODE_KEY, "system"));
@@ -134,12 +147,14 @@ class Theme {
       root.style.setProperty(`--family-${kind}`, font.family);
     }
     androidSystemBars()?.setAppearance(this.kind === "dark");
+    tintHandles(this.accent);
     untrack(() => this.painted++);
   }
 
   start() {
     prefersDark().addEventListener("change", (event) => (this.systemDark = event.matches));
     void this.#loadSystemAccent();
+    if (androidSystemBars()) window.addEventListener("pointerdown", tintHandlesAt, { capture: true });
     const zoom = textZoom();
     $effect(() => {
       const scale = devicePixelRatio.current || 1;

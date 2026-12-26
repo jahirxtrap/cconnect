@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -62,6 +63,7 @@ open class MainActivity : TauriActivity() {
   private var content: WebView? = null
   private var pendingCall: Pair<String, String>? = null
   private var shareAttempts = 0
+  private var accent: Int? = null
   @Volatile private var safeArea: Insets = Insets.NONE
   @Volatile private var keyboard = 0
 
@@ -308,6 +310,11 @@ open class MainActivity : TauriActivity() {
     browser.pause()
   }
 
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) SelectionHandle.color = accent
+  }
+
   override fun onDestroy() {
     link.closeAll()
     browser.closeAll()
@@ -462,6 +469,14 @@ open class MainActivity : TauriActivity() {
     fun accent(): String {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ""
       return String.format("#%06X", 0xFFFFFF and getColor(android.R.color.system_accent1_500))
+    }
+
+    @JavascriptInterface
+    fun tintHandles(red: Int, green: Int, blue: Int) {
+      runOnUiThread {
+        accent = Color.rgb(red, green, blue)
+        if (hasWindowFocus()) SelectionHandle.color = accent
+      }
     }
 
     @JavascriptInterface
