@@ -1,3 +1,4 @@
+import ctypes
 import os
 
 import pytest
@@ -81,9 +82,39 @@ async def test_another_name_of_the_same_file_is_the_same_secret(tmp_path, monkey
     assert upper.exists() is bool(claude_runtime.needs_key_to_send("read @.ENV", str(tmp_path)))
 
 
+@pytest.fixture
+def secret(tmp_path, monkeypatch):
+    path = tmp_path / ".env"
+    path.write_text("KEY=1", encoding="utf-8")
+    monkeypatch.setattr(claude_runtime.paths, "SECRET_ENV_FILES", (path,))
+    return path
+
+
+async def test_a_name_that_does_not_look_like_it_is_known_too(secret):
+    os.link(secret, secret.parent / "notes.md")
+    (secret.parent / "other.md").write_text("x", encoding="utf-8")
+    assert _denied(await _check("Read", {"file_path": str(secret.parent / "notes.md")}, secret.parent))
+    assert not _denied(await _check("Read", {"file_path": "other.md"}, secret.parent))
+    barred = ["@notes.md", "@notes.md.", "@notes.md)", "@notes.md?!", "@notes.md#L1", '@"notes.md"', '@"a b/../notes.md#L1']
+    assert [text for text in barred if not claude_runtime.needs_key_to_send(f"see {text}", str(secret.parent))] == []
+    assert not claude_runtime.needs_key_to_send("see @other.md, not notes.md", str(secret.parent))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="short names are Windows' own")
+async def test_the_short_name_windows_gives_it_is_known(secret):
+    short =ctypes.create_unicode_buffer(260)
+    ctypes.windll.kernel32.GetShortPathNameW(str(secret), short, len(short))
+    name = os.path.basename(short.value)
+    if name == secret.name:
+        pytest.skip("this volume gives no short names")
+    assert claude_runtime.needs_key_to_send(f"see @{name}, now", str(secret.parent))
+    assert _denied(await _check("Bash", {"command": f"echo $(cat {name})"}, secret.parent))
+
+
 def test_a_prompt_without_the_key_neither_runs_a_command_nor_attaches_it():
     folder = str(SERVER_ENV.parent)
     barred = [
+        'read @"a b/../.env#L1', f'read @"a b/../.env#L1\n@"{SERVER_ENV.parent}/my file.txt"',
         "<bash-input>ls</bash-input>", "read @.env", f'read @"{SERVER_ENV}"', "read @.env#L1-9", "read @.env#.env", 'read @".env#x/.env"',
         'read @"a\n/../.env"', 'read @"a\n@.env b"', 'read @"a @.env b"', f'read @"a\n@"../{SERVER_ENV.parent.name}/.env"',
         "read @a\x1f/../.env", "read @a\x85/../.env", "read @a\ufeff@.env", "read @.env.",

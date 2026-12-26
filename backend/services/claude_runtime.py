@@ -10,7 +10,7 @@ import time
 import uuid
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Iterator, Optional
 from urllib.parse import quote
 
 from loguru import logger
@@ -1269,18 +1269,25 @@ _ENV_KEYS = {os.path.normcase(str(path.resolve())) for path in paths.SECRET_ENV_
 _TOKEN_BREAK = re.compile(r"[\s\ufeff\"';|&<>]+")
 _QUOTED = re.compile(r"\"[^\"\n]+\"|'[^'\n]+'")
 _MENTIONS = (
-    re.compile(r"(?=(@\"[^\"]+\"))"),
+    re.compile(r"(?=(@\"[^\"]+))"),
     re.compile("@[^\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+"),
 )
 _AROUND_PATH = "@\"' \t\r\n"
 _ENV_END = re.compile(r"\.env(?![\w-]|\.+[\w-])", re.IGNORECASE)
+_SHORT_NAME_END = re.compile(r"~\d+(?!\w)")
+_LAST_LETTER = re.compile(r"\w(?=\W*\Z)")
 _SHARED_SEGMENT = re.compile(r"[/\\]shared[/\\]")
 
 
-def _env_paths(text: str) -> Iterator[str]:
-    for token in (text, *_QUOTED.findall(text), *_TOKEN_BREAK.split(text)):
-        for found in _ENV_END.finditer(token):
-            yield token[: found.end()].strip(_AROUND_PATH)
+def _cuts(pieces: Iterable[str], end: re.Pattern[str]) -> Iterator[str]:
+    return (piece[: found.end()] for piece in pieces for found in end.finditer(piece))
+
+
+def _env_paths(text: str) -> set[str]:
+    wholes = (text, text.partition("#")[0])
+    pieces = {*_QUOTED.findall(text), *_TOKEN_BREAK.split(text)}
+    paths_in = (*wholes, *_cuts(wholes, _LAST_LETTER), *_cuts({text, *pieces}, _ENV_END), *_cuts(pieces, _SHORT_NAME_END))
+    return {path.strip(_AROUND_PATH) for path in paths_in}
 
 
 def _shared_paths(text: str) -> Iterator[str]:
@@ -1330,7 +1337,7 @@ def _mentions_env_file(value: Any, cwd: str) -> bool:
 def needs_key_to_send(text: str, cwd: str) -> Optional[str]:
     if shell_commands.pending_command(text) is not None:
         return "a ! command needs the security key"
-    if any(_mentions_env_file(mention, cwd) for written in _MENTIONS for mention in written.findall(text)):
+    if any(_mentions_env_file(mention, cwd) for mention in {found for written in _MENTIONS for found in written.findall(text)}):
         return "the server's .env needs the security key"
     return None
 

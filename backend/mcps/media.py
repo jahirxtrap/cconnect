@@ -53,7 +53,9 @@ MEDIA = (
     },
     {
         "capability": "media.files",
-        "block": "`files` — files of any kind handed over as small cards to open or save, each with `url`",
+        "block": "`files` — files of any kind handed over as small cards to open or save, each with `url`; an image, "
+        "a video or a pdf is seen on its card, and one shown any other way opens and saves from there too, so "
+        "each file appears once in a reply",
     },
     {
         "capability": "media.markdown_extended",

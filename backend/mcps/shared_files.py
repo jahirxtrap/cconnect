@@ -34,9 +34,10 @@ _SHARING = (
     "Give the user a file to download. Write the file wherever you are working, pass its "
     "path and this copies it into the folder this backend serves, then answers with the block or "
     "the links that hand it over in this chat. Use it whenever the user asks you to share, send, "
-    "export or pass them something. Always put what it answers in your reply, as it is: a terminal, "
-    "a phone or another agent may not show this call, inside any other code block a link cannot be "
-    "tapped, and a folder you write yourself only resolves on this machine. "
+    "export or pass them something. Always put what it answers in your reply, as it is, without the "
+    "files the reply already shows: a terminal, a phone or another agent may not show this call, inside "
+    "any other code block a link cannot be tapped, and a folder you write yourself only resolves on this "
+    "machine. "
     "One call takes every file you are handing over, however many there are: splitting "
     "them across calls only litters the chat with repeated blocks. "
     "Set link for a big file or one that lives in the project: it is referenced where it "
@@ -117,10 +118,15 @@ def listing(args: dict, project_key: str) -> list[dict]:
 def _handover(delivered: list[dict], drawn: bool) -> str:
     if drawn:
         block = json.dumps({"type": FILES, "items": [{"url": item["url"]} for item in delivered]}, ensure_ascii=False)
-        what, given = "this block", f"{OPENER}\n{block}\n```"
+        what = (
+            "this block in your reply. A file you show there another way already opens and saves from it, "
+            "so leave it out"
+        )
+        given = f"{OPENER}\n{block}\n```"
     else:
-        what, given = "these links", "\n".join(f"[{item['name']}]({item['url']})" for item in delivered)
-    return f"Shared. The user may not see this call, so put {what} in your reply:\n{given}"
+        what = "these links in your reply"
+        given = "\n".join(f"[{item['name']}]({item['url']})" for item in delivered)
+    return f"Shared. The user may not see this call, so put {what}:\n{given}"
 
 
 def needs_key(name: str, args: dict) -> bool:
