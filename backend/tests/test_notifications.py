@@ -100,7 +100,7 @@ def test_a_permission_says_what_it_would_do(name, given, told, whole):
     ({"summary": None}, []),
 ])
 def test_a_notification_allows_only_what_it_shows_whole(told, offered):
-    options = [{"id": "allow"}, {"id": "deny"}, {"id": "no", "kind": "reject_once"}]
+    options = [{"id": "allow"}, {"id": "allow_always"}, {"id": "keep", "kind": "allow_always"}, {"id": "deny"}, {"id": "no", "kind": "reject_once"}]
     assert [option["id"] for option in questions.with_quick({**told, "options": options}) if option["quick"]] == offered
 
 

@@ -70,10 +70,25 @@ async def test_it_is_known_however_its_path_is_written(written, tmp_path, monkey
     assert _denied(await _check("mcp__cconnect__chat_send", {"files": [written]}, tmp_path))
 
 
+async def test_another_name_of_the_same_file_is_the_same_secret(tmp_path, monkeypatch):
+    secret, other = tmp_path / ".env", tmp_path / "copy.env"
+    secret.write_text("KEY=1", encoding="utf-8")
+    os.link(secret, other)
+    monkeypatch.setattr(claude_runtime.paths, "SECRET_ENV_FILES", (tmp_path / "gone.env", secret))
+    assert _denied(await _check("Read", {"file_path": str(other)}, tmp_path))
+    assert claude_runtime.needs_key_to_send("read @copy.env", str(tmp_path))
+    upper = tmp_path / ".ENV"
+    assert upper.exists() is bool(claude_runtime.needs_key_to_send("read @.ENV", str(tmp_path)))
+
+
 def test_a_prompt_without_the_key_neither_runs_a_command_nor_attaches_it():
     folder = str(SERVER_ENV.parent)
-    barred = ["<bash-input>ls</bash-input>", "read @.env", f'read @"{SERVER_ENV}"', "read @.env#L1-9", "read @.env#.env", 'read @".env#x/.env"']
-    assert all(claude_runtime.needs_key_to_send(text, folder) for text in barred)
+    barred = [
+        "<bash-input>ls</bash-input>", "read @.env", f'read @"{SERVER_ENV}"', "read @.env#L1-9", "read @.env#.env", 'read @".env#x/.env"',
+        'read @"a\n/../.env"', 'read @"a\n@.env b"', 'read @"a @.env b"', f'read @"a\n@"../{SERVER_ENV.parent.name}/.env"',
+        "read @a\x1f/../.env", "read @a\x85/../.env", "read @a\ufeff@.env", "read @.env.",
+    ]
+    assert [text for text in barred if not claude_runtime.needs_key_to_send(text, folder)] == []
     assert not any(claude_runtime.needs_key_to_send(text, folder) for text in ("what is .env for?", "mail me@example.com", "see @notes.md"))
 
 

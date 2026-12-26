@@ -35,7 +35,7 @@ from services import (
 )
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
-from services.questions import DENY_OPTION, PEER_DROP, PERMISSION_KIND, summarized, with_quick
+from services.questions import ALWAYS_OPTION, DENY_OPTION, PEER_DROP, PERMISSION_KIND, summarized, with_quick
 from services.scheduled_close import ScheduledClose
 
 OUTBOX_MAX = 5000
@@ -59,8 +59,6 @@ AGENT_EVENTS = ("agent_state", "history")
 PEER_KIND = "peer"
 
 PEER_DELIVER = "deliver"
-
-ALWAYS = "allow_always"
 
 PEER_GONE = "gone"
 
@@ -1138,7 +1136,7 @@ class LiveSession:
             return
         choices = [
             *([PEER_DELIVER] if event["can_deliver"] else []),
-            *([ALWAYS] if sender else []),
+            *([ALWAYS_OPTION] if sender else []),
             PEER_DROP,
         ]
         answer = await self._ask(
@@ -1155,7 +1153,7 @@ class LiveSession:
         chosen = answer.get("option_id")
         if self._held.pop(hold, None) is None or chosen not in choices:
             return
-        if chosen == ALWAYS:
+        if chosen == ALWAYS_OPTION:
             await asyncio.to_thread(peer_links.allow, sender, own)
         await self._tell_cli(control_requests.PEER_DECISION, hold_id=hold, decision=PEER_DROP if chosen == PEER_DROP else PEER_DELIVER)
 

@@ -4,14 +4,14 @@ from typing import Optional
 
 _TAG = "cross-session-message"
 _CLOSING = f"\n</{_TAG}>"
-_SAFE_NAME = str.maketrans({'"': "'", "<": "(", ">": ")", "\n": " "})
+_SAFE_NAME = str.maketrans({'"': "'", "<": "(", ">": ")", "\n": " ", "@": None})
 
 FRAME = re.compile(rf"<{_TAG}\b([^>]*)>(.*?)</{_TAG}>", re.DOTALL)
 ATTRIBUTE = re.compile(r'(?<![\w-])([\w-]+)="([^"]*)"')
 
 
 def framed(text: str, name: str, address: Optional[str] = None) -> str:
-    reply_to = f' from="{address}"' if address else ""
+    reply_to = f' from="{address.translate(_SAFE_NAME)}"' if address else ""
     body = text.replace(f"</{_TAG}", f"< /{_TAG}")
     return f'<{_TAG}{reply_to} from-name="{name.translate(_SAFE_NAME)}">\n{body}{_CLOSING}'
 

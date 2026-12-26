@@ -25,7 +25,7 @@ from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
 from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, notifications, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, tool_calls, tool_views, visibility, workflows
 from services.api_errors import api_error
-from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks, summarized
+from services.questions import ALLOW_OPTION, ALWAYS_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks, summarized
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
 from services.thinking import Thoughts, reported_tokens
 from services.usage import limits_event
@@ -1081,7 +1081,7 @@ def _build_can_use_tool(
             suggestion for suggestion in (getattr(ctx, "suggestions", []) or [])
             if getattr(suggestion, "destination", None) == "localSettings"
         ]
-        always = [{"id": "allow_always"}] if persist and tool_name != "ExitPlanMode" else []
+        always = [{"id": ALWAYS_OPTION}] if persist and tool_name != "ExitPlanMode" else []
         response = await ask({
             "kind": PERMISSION_KIND,
             "tool_name": _display_tool_name(tool_name),
@@ -1093,9 +1093,9 @@ def _build_can_use_tool(
             "free_text": "off",
         })
         option = response.get("option_id")
-        if option in (ALLOW_OPTION, "allow_always"):
+        if option in (ALLOW_OPTION, ALWAYS_OPTION):
             tool_calls.allowed(getattr(ctx, "tool_use_id", None))
-        if option == "allow_always":
+        if option == ALWAYS_OPTION:
             return PermissionResultAllow(updated_input=tool_input, updated_permissions=persist)
         if option == ALLOW_OPTION:
             return PermissionResultAllow(updated_input=tool_input)
@@ -1266,11 +1266,14 @@ _OTHER_SHARED = (
 )
 
 _ENV_KEYS = {os.path.normcase(str(path.resolve())) for path in paths.SECRET_ENV_FILES}
-_TOKEN_BREAK = re.compile(r"[\s\"';|&<>]+")
+_TOKEN_BREAK = re.compile(r"[\s\ufeff\"';|&<>]+")
 _QUOTED = re.compile(r"\"[^\"\n]+\"|'[^'\n]+'")
-_MENTION = re.compile(r"@\"[^\"\n]+\"|@\S+")
+_MENTIONS = (
+    re.compile(r"(?=(@\"[^\"]+\"))"),
+    re.compile("@[^\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+"),
+)
 _AROUND_PATH = "@\"' \t\r\n"
-_ENV_END = re.compile(r"\.env(?![\w.-])")
+_ENV_END = re.compile(r"\.env(?![\w-]|\.+[\w-])", re.IGNORECASE)
 _SHARED_SEGMENT = re.compile(r"[/\\]shared[/\\]")
 
 
@@ -1286,8 +1289,16 @@ def _shared_paths(text: str) -> Iterator[str]:
 
 def _is_env_file(candidate: str, cwd: str) -> bool:
     try:
-        return os.path.normcase(str(Path(cwd, Path(candidate).expanduser()).resolve())) in _ENV_KEYS
+        path = Path(cwd, Path(candidate).expanduser()).resolve()
     except (OSError, ValueError, RuntimeError):
+        return False
+    return os.path.normcase(str(path)) in _ENV_KEYS or any(_same_file(path, secret) for secret in paths.SECRET_ENV_FILES)
+
+
+def _same_file(path: Path, other: Path) -> bool:
+    try:
+        return path.samefile(other)
+    except (OSError, ValueError):
         return False
 
 
@@ -1319,7 +1330,7 @@ def _mentions_env_file(value: Any, cwd: str) -> bool:
 def needs_key_to_send(text: str, cwd: str) -> Optional[str]:
     if shell_commands.pending_command(text) is not None:
         return "a ! command needs the security key"
-    if any(_mentions_env_file(mention, cwd) for mention in _MENTION.findall(text)):
+    if any(_mentions_env_file(mention, cwd) for written in _MENTIONS for mention in written.findall(text)):
         return "the server's .env needs the security key"
     return None
 

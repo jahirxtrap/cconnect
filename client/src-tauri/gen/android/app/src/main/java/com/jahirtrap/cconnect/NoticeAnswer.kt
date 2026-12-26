@@ -1,5 +1,6 @@
 package com.jahirtrap.cconnect
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -7,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import java.io.IOException
 import okhttp3.Call
 import okhttp3.Callback
@@ -51,7 +53,9 @@ internal class NoticeRequest(val id: String, val summary: String, private val op
       answer,
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
-    return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_notification), label, sent).build()
+    val built = Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_notification), label, sent)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) built.setAuthenticationRequired(true)
+    return built.build()
   }
 
   companion object {
@@ -67,6 +71,10 @@ internal class NoticeRequest(val id: String, val summary: String, private val op
 class NoticeAnswer : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val url = intent.getStringExtra(EXTRA_URL) ?: return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+      context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      return
+    }
     val body = JSONObject()
       .put("id", intent.getStringExtra(EXTRA_REQUEST))
       .put("option_id", intent.getStringExtra(EXTRA_OPTION))

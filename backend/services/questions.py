@@ -6,6 +6,7 @@ NOTES_SUFFIX = "_notes"
 SUBMIT_KEY = "submit"
 PERMISSION_KIND = "permission"
 ALLOW_OPTION = "allow"
+ALWAYS_OPTION = "allow_always"
 DENY_OPTION = "deny"
 PEER_DROP = "drop"
 _SUMMARY_CHARS = 300
@@ -26,7 +27,11 @@ def summarized(text: str) -> dict:
 
 def with_quick(payload: dict) -> list[dict]:
     told, whole = bool(payload.get("summary")), payload.get("summary_whole") is True
-    return [{**option, "quick": told and (whole or _refuses(option))} for option in payload.get("options") or []]
+    return [{**option, "quick": told and (_refuses(option) or (whole and not _lasts(option)))} for option in payload.get("options") or []]
+
+
+def _lasts(option: dict) -> bool:
+    return ALWAYS_OPTION in (option["id"], option.get("kind"))
 
 
 def _refuses(option: dict) -> bool:

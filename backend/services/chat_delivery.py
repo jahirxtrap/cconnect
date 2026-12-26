@@ -195,11 +195,11 @@ async def deliveries(order: Order, unlocked: bool, wait: bool, writer: Optional[
     if missing := await asyncio.to_thread(_missing, order.files):
         raise NotDelivered(404, f"Not a file that exists: {', '.join(missing)}.")
     session = await _session(order, unlocked, writer)
-    if not unlocked and (barred := claude_runtime.needs_key_to_send(order.text, session.state.cwd)):
+    text = cross_messages.framed(order.text, order.sender, order.address) if order.sender else order.text
+    if not unlocked and (barred := claude_runtime.needs_key_to_send(text, session.state.cwd)):
         raise NotDelivered(403, barred)
     project_key = sessions_service.project_key_for(session.state.cwd)
     attached = [await asyncio.to_thread(shared.attach, Path(path), project_key) for path in order.files]
-    text = cross_messages.framed(order.text, order.sender, order.address) if order.sender else order.text
     message_id = uuid.uuid4().hex
     has_it, over = asyncio.Event(), asyncio.Event()
     seen: dict[str, Any] = {"taken": False, "asks": "", "error": ""}
