@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from core import paths
-from services import chat_delivery, chat_peers, chat_terminal, chat_turns, cli_info
+from services import chat_delivery, chat_peers, chat_terminal, chat_turns, cli_info, cross_messages, peer_links
 from services.chat_delivery import Like, NotDelivered, Order, deliveries, last
 from services.chat_list import LOCKED, hub
 from services.chat_turns import ChatState
@@ -115,6 +115,16 @@ def test_who_signs_a_message_mentions_no_file(office):
 def test_an_answer_goes_to_the_address_the_writer_gives(office):
     _deliver(sender="Boss", address=TWIN)
     assert office.session.sent == [f'<cross-session-message from="{TWIN}" from-name="Boss">\nhello\n</cross-session-message>']
+
+
+def test_a_message_from_a_chat_carries_the_id_its_writer_is_known_by(office, monkeypatch):
+    signed = []
+    monkeypatch.setattr(peer_links, "sign", lambda message_id, sender: signed.append((message_id, sender)))
+    _deliver(sender="Boss", writer=_writer())
+    message = cross_messages.read(office.session.sent[0])
+    assert signed == [(message[cross_messages.ORIGIN]["id"], TWIN)]
+    _deliver(writer=_writer())
+    assert office.session.sent[1] == "hello" and len(signed) == 1
 
 
 def test_a_message_is_told_when_it_arrives_and_when_it_is_answered(office):

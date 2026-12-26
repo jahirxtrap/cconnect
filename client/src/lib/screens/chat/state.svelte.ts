@@ -131,6 +131,7 @@ const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   query: event.query,
   statements: event.statements,
   findings: event.findings,
+  sent: event.sent,
   toolChat: event.chat,
 });
 
@@ -2811,6 +2812,7 @@ export class ChatState {
         query: item.query,
         statements: item.statements,
         findings: item.findings,
+        sent: item.sent,
         workflow: item.workflow,
         compact: item.compact,
         agentRun: item.agentRun,
@@ -2931,6 +2933,7 @@ export class ChatState {
             toolBlockedBy: event.blockedBy ?? row.toolBlockedBy,
             toolStopped: event.stopped ?? row.toolStopped,
             toolChat: chat ?? row.toolChat,
+            sent: row.sent && { ...row.sent, to: event.to ?? row.sent.to },
           }
         : row,
     );
@@ -3418,7 +3421,7 @@ export class ChatState {
       case "session_message":
       case "plugin_message":
         this.#breakStream();
-        this.#append(this.#fromEvent(event.type, { text: event.text, toolName: event.name }));
+        this.#append(this.#fromEvent(event.type, { text: event.text, toolName: event.name, toolChat: event.chat }));
         break;
       case "scheduled_message":
         this.#breakStream();

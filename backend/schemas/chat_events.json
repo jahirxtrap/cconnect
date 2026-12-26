@@ -8070,6 +8070,56 @@
       "title": "ScheduledPrompt",
       "type": "object"
     },
+    "SentMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "agent": {
+          "type": "boolean"
+        },
+        "new": {
+          "type": "boolean"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "agent",
+        "new",
+        "text",
+        "files"
+      ],
+      "title": "SentMessage",
+      "type": "object"
+    },
     "SessionInfo": {
       "additionalProperties": false,
       "properties": {
@@ -8335,6 +8385,17 @@
         },
         "text": {
           "type": "string"
+        },
+        "chat": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -10375,6 +10436,17 @@
             }
           ],
           "default": null
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -10572,6 +10644,17 @@
                 "$ref": "#/$defs/Finding"
               },
               "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SentMessage"
             },
             {
               "type": "null"

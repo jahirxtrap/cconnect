@@ -39,6 +39,7 @@ import { findingsOf, type Finding } from "$lib/data/findings";
 import type { Reload } from "$lib/data/reload";
 import { promptCacheOf, type PromptCache } from "$lib/data/promptCache";
 import { excerptFrom, type ReplyExcerpt } from "$lib/data/replyTo";
+import { sentMessageOf, type SentMessage } from "$lib/data/sentMessage";
 import { usageOf, type LimitWindow, type Usage } from "$lib/data/usageWindows";
 import {
   toModComponent,
@@ -124,6 +125,7 @@ export type ServerEvent =
       query: QueryCall | null;
       statements: QueryStatement[] | null;
       findings: Finding[] | null;
+      sent: SentMessage | null;
       chat: string | null;
     }
   | { type: "workflow"; id: string; run: WorkflowRun }
@@ -140,6 +142,7 @@ export type ServerEvent =
       blockedBy: string | null;
       stopped: string | null;
       chat: string | null;
+      to: string | null;
     }
   | {
       type: "file_change";
@@ -214,8 +217,7 @@ export type ServerEvent =
   | { type: "mod_request"; request: ModRequest }
   | { type: "mod_focus"; component: ModComponent; instanceId: string; plugin: string; key: string }
   | { type: "mod_scroll"; component: ModComponent; instanceId: string; offset: number; followEnd: boolean }
-  | { type: "session_message"; name: string | null; text: string }
-  | { type: "plugin_message"; name: string | null; text: string }
+  | { type: "session_message" | "plugin_message"; name: string | null; text: string; chat: string | null }
   | { type: "scheduled_message"; text: string }
   | { type: "agent_report"; name: string | null; text: string }
   | { type: "todos"; items: TodoItem[] }
@@ -924,6 +926,7 @@ export class ChatSocket {
           query: queryOf(wire),
           statements: statementsOf(wire),
           findings: findingsOf(wire),
+          sent: sentMessageOf(wire),
           chat: event.chat ?? null,
         };
       case "workflow": {
@@ -946,6 +949,7 @@ export class ChatSocket {
           blockedBy: event.blocked_by ?? null,
           stopped: event.stopped ?? null,
           chat: event.chat ?? null,
+          to: event.to ?? null,
         };
       case "file_change":
         return {
@@ -1137,7 +1141,7 @@ export class ChatSocket {
         };
       case "session_message":
       case "plugin_message":
-        return { type: event.type, name: event.name ?? null, text: event.text ?? "" };
+        return { type: event.type, name: event.name ?? null, text: event.text ?? "", chat: ("chat" in event && event.chat) || null };
       case "scheduled_message":
         return { type: "scheduled_message", text: event.text ?? "" };
       case "agent_report":

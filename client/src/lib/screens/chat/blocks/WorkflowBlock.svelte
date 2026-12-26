@@ -2,6 +2,7 @@
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { agentsByPhase, type WorkflowAgent, type WorkflowRun } from "$lib/data/workflowRun";
   import { plural, t } from "$lib/i18n/index.svelte";
+  import { inOneLine } from "$lib/markdown/render";
   import AgentIcon from "$lib/screens/agents/AgentIcon.svelte";
   import { agents } from "$lib/services/agents.svelte";
   import { contextServer } from "$lib/services/serverContext";
@@ -104,7 +105,7 @@
           <Collapsible
             label={agent.label || t("AGENT")}
             leading={logo}
-            preview={agent.state === "running" ? agent.step : agent.result}
+            preview={agent.state === "running" ? agent.step : inOneLine(agent.result ?? "")}
             stat={agentStat(agent)}
             status={agentStatus(agent)}
             labelOnly={!agent.prompt && !agent.result}

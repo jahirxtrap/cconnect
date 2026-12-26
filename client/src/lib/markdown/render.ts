@@ -355,6 +355,8 @@ export const plainLines = (markdown: string): string[] => {
     .filter(Boolean);
 };
 
+export const inOneLine = (markdown: string): string => plainLines(markdown).join(" ");
+
 const renderRun = (run: Token[], context: DocumentContext): string =>
   finished("chat", md.renderer.renderInline(run, md.options, context).trim(), context);
 

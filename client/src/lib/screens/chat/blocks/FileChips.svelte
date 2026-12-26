@@ -1,11 +1,10 @@
 <script lang="ts">
-  import type { SharedFile } from "$lib/data/chatModels";
   import Chip from "$lib/ui/Chip.svelte";
   import { fileIcon } from "$lib/ui/fileIcons";
   import type { SharedMenuHandler } from "$lib/ui/menuSurface";
 
   interface Props {
-    files: SharedFile[];
+    files: { name: string; url: string | null }[];
     onSharedLink?: ((url: string, filename: string) => void) | null;
     onSharedMenu?: SharedMenuHandler | null;
   }
@@ -13,13 +12,13 @@
   const { files, onSharedLink = null, onSharedMenu = null }: Props = $props();
 </script>
 
-{#each files as file (file.url)}
+{#each files as { name, url }, index (index)}
   <Chip
-    name={file.name}
-    url={file.url}
+    {name}
+    url={url ?? undefined}
     file
-    icon={fileIcon(file.name)}
-    onclick={() => onSharedLink?.(file.url, file.name)}
-    onmenu={onSharedMenu ? (at) => onSharedMenu(file.url, file.name, at) : null}
+    icon={fileIcon(name)}
+    onclick={url ? () => onSharedLink?.(url, name) : undefined}
+    onmenu={url && onSharedMenu ? (at) => onSharedMenu(url, name, at) : null}
   />
 {/each}

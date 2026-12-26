@@ -3,6 +3,7 @@ import type { ColumnShape } from "./databaseModels";
 import type { Finding } from "./findings";
 import type { ModDrawn } from "./modModels";
 import type { ReplyExcerpt } from "./replyTo";
+import type { SentMessage } from "./sentMessage";
 import type { ShellRun } from "./shellPrompt";
 import type { Usage } from "./usageWindows";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
@@ -351,6 +352,7 @@ export interface ChatMessage {
   query: QueryCall | null;
   statements: QueryStatement[] | null;
   findings: Finding[] | null;
+  sent: SentMessage | null;
   workflow: WorkflowRun | null;
   compact: CompactData | null;
   agentRun: AgentRun | null;
@@ -643,6 +645,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   query: null,
   statements: null,
   findings: null,
+  sent: null,
   workflow: null,
   compact: null,
   agentRun: null,

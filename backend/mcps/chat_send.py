@@ -92,8 +92,8 @@ def needs_key(name: str, args: dict) -> bool:
 def _outcome(told: dict, where: str) -> str:
     chat = f'"{told["name"]}" (id {told["chat"]}){where}'
     return {
-        SENT: f"{chat} has the message.",
-        ANSWERED: f"{chat} answered:\n{told['answer']}",
+        SENT: cross_messages.delivered(chat),
+        ANSWERED: cross_messages.answered(chat, told["answer"]),
         ASKING: f"{chat} waits for the user to answer it in the app: {told['detail']}",
         FAILED: f"{chat} could not answer: {told['detail']}",
     }[told["status"]]

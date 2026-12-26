@@ -342,6 +342,19 @@ class PeerMessage(Base):
     )
 
 
+class PeerWriter(Base):
+    __tablename__ = "peer_writers"
+    __table_args__ = {"comment": "Which chat wrote each message between chats, so the row of the one that got it opens that chat"}
+
+    message_id: Mapped[str] = mapped_column(
+        primary_key=True,
+        comment="Id the message carries, the same in the transcript of the chat that got it",
+    )
+    sender: Mapped[str] = mapped_column(
+        comment="Transcript id of the chat that wrote it",
+    )
+
+
 class PeerGrant(Base):
     __tablename__ = "peer_grants"
     __table_args__ = {"comment": "Pairs of chats the user always lets message each other's way, although their permission modes differ"}

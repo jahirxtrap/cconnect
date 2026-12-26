@@ -271,6 +271,13 @@ class Mailroom:
         await self._delivered(peer.session_id, text, tool_use_id)
         return {} if name == to else {"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {**given, "to": name}}}
 
+    async def posted(self, input_data: Any, tool_use_id: Any, context: Any) -> dict:
+        told, (own, _) = input_data.get("tool_response"), self._own()
+        message_id = told.get("msg_id") if isinstance(told, dict) else None
+        if own and message_id:
+            await asyncio.to_thread(peer_links.sign, message_id, own)
+        return {}
+
     async def handed(self, input_data: Any, tool_use_id: Any, context: Any) -> dict:
         given, own = input_data.get("tool_input") or {}, self._session_info()
         mode, to = given.get("permission_mode"), "" if given.get("server") else str(given.get("to") or "")
@@ -294,5 +301,5 @@ class Mailroom:
     def hooks(self) -> list[tuple[str, str, Callable]]:
         return [
             ("PreToolUse", SEND, self.send), ("PreToolUse", HAND, self.handed), ("PreToolUse", SPAWN, self.spawned),
-            ("PostToolUse", LIST, self.listed),
+            ("PostToolUse", LIST, self.listed), ("PostToolUse", SEND, self.posted),
         ]

@@ -1999,7 +1999,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
     from services import tool_views
     from services.claude_runtime import (
         _FILE_EDIT_TOOLS, _build_file_diff, _errored,
-        _notebook_cell, _tool_naming, _shown_result, sent_to, shown_input,
+        _notebook_cell, _tool_naming, _shown_result, sent_view, shown_input,
     )
     located = [line for line in _located_lines(sub_file) if line[2].get("type") in _SUBAGENT_TYPES]
     lines = [line for line in located if line[2].get("type") in _TRAVELLING_TYPES]
@@ -2071,13 +2071,13 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                 continue
             ev = {
                 "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid, "parent": parent_id,
-                **tool_views.of_call(name, inp, folder), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
+                **tool_views.of_call(name, inp, folder), **sub_errors.get(bid or "", {}), **sent_view(name, bid, inp),
             }
             took = sub_ms.get(bid or "") if vis.get("timings") else None
             if took is not None:
                 ev["ms"] = took
             if shown == "full":
-                result = _shown_result(sub_results.get(bid or ""), sub_errors.get(bid or "", {})).strip()
+                result = _shown_result(sub_results.get(bid or ""), sub_errors.get(bid or "", {}), name).strip()
                 if result:
                     ev["result"] = result
                     ev.update(database_tools.result_view(name, result, inp))
@@ -2123,7 +2123,7 @@ def _peer_message(entry: dict) -> dict | None:
     origin = entry.get("origin")
     if not isinstance(origin, dict) or origin.get("kind") != _PEER_ORIGIN:
         return None
-    return {"type": "session_message", "name": str(origin.get("name") or ""), "text": str(origin.get("body") or "").strip()}
+    return cross_messages.received(origin.get("name"), origin.get("body"), origin.get("msg_id"), origin.get("from"))
 
 
 def _scheduled_message(entry: dict) -> dict | None:
@@ -2712,7 +2712,7 @@ def _normalize(
                 import mcps
                 from mcps import databases as database_tools
                 from services import tool_views
-                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _notebook_cell, _shown_result, _tool_naming, sent_to, shown_input
+                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _notebook_cell, _shown_result, _tool_naming, sent_view, shown_input
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
@@ -2872,13 +2872,13 @@ def _normalize(
                 else:
                     ev = {
                         "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid,
-                        **tool_views.of_call(name, inp, folder), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
+                        **tool_views.of_call(name, inp, folder), **tool_errors.get(bid or "", {}), **sent_view(name, bid, inp),
                     }
                     took = tool_ms.get(bid or "") if vis.get("timings") else None
                     if took is not None:
                         ev["ms"] = took
                     if shown == "full":
-                        result = _shown_result(tool_result_by_id.get(bid or ""), tool_errors.get(bid or "", {})).strip()
+                        result = _shown_result(tool_result_by_id.get(bid or ""), tool_errors.get(bid or "", {}), name).strip()
                         if result:
                             ev["result"] = result
                             ev.update(database_tools.result_view(name, result, inp))
@@ -2891,6 +2891,7 @@ def _normalize(
                     messages.append({"type": "shared", "files": handed})
         if user_images:
             messages.append({"type": "text", "role": role, "text": "", "images": user_images})
+    peer_links.credit(messages)
     for item in messages:
         reply = quick_replies.get(sources.get(item.get("uuid"), item.get("uuid"))) if item.get("role") == "user" else None
         if reply:

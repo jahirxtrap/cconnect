@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from core import db
-from services import chat_peers, claude_runtime, peer_links, persistent_sessions
+from services import chat_peers, claude_runtime, cross_messages, peer_links, persistent_sessions
 from services.chat_list import LOCKED, hub
 from services.chat_peers import Mailroom, Peer
 
@@ -90,6 +90,44 @@ def test_an_answer_to_an_address_shows_and_opens_the_chat_behind_it(rooms, monke
     assert claude_runtime.sent_to("SendMessage", "call-answer") == {"chat": FRUIT}
     assert claude_runtime.shown_input("SendMessage", "call-answer", given) == "to: Pear\nmessage: hello"
     assert claude_runtime.shown_input("SendMessage", "another", given) == "to: uds:/run/pear.sock\nmessage: hello"
+
+
+def _received(message_id: str | None = None, address: str | None = None) -> dict:
+    row = cross_messages.received("Pear", "hello", message_id, address)
+    peer_links.credit([row])
+    return row
+
+
+def test_a_received_message_opens_the_chat_that_wrote_it_also_once_it_closed(rooms):
+    rooms.running[FRUIT] = {"name": "Pear", "sessionId": FRUIT, "messagingSocketPath": "/run/pear.sock"}
+    assert _received("early", "uds:/run/pear.sock") == {"type": "session_message", "name": "Pear", "text": "hello", "chat": FRUIT}
+    mail = Mailroom(lambda: {"session_id": FRUIT})
+    asyncio.run(mail.posted({"tool_response": {"success": True, "msg_id": "note"}}, "call", None))
+    asyncio.run(mail.posted({"tool_response": "no id"}, "call", None))
+    rooms.running.clear()
+    assert _received("note", "uds:/run/pear.sock")["chat"] == FRUIT
+    assert "chat" not in _received("early", "uds:/run/pear.sock") and "chat" not in _received()
+    peer_links.forget(FRUIT)
+    assert "chat" not in _received("note")
+
+
+def test_a_sent_message_is_shown_without_what_the_cli_adds(rooms, monkeypatch):
+    monkeypatch.setattr(hub, "label_of", lambda session_id: next(item["title"] for item in rooms.chats if item["session_id"] == session_id))
+    echoed = {"type": "message", "recipient": "Pear", "recipient_kind": "session", "content": "hel…"}
+    given = {"to": "Pear", "summary": "greets", "message": " hello\n", **echoed}
+    assert claude_runtime.sent_view("SendMessage", "unknown", given) == {
+        "sent": {"to": "Pear", "agent": False, "new": False, "server": None, "text": "hello", "files": []},
+    }
+    assert claude_runtime.shown_input("SendMessage", "unknown", given) == "to: Pear\nsummary: greets\nmessage:  hello\n"
+    peer_links.record("call-new", OWN, FRUIT)
+    opened = claude_runtime.sent_view("mcp__cconnect__chat_send", "call-new", {"new": True, "message": "hello", "files": ["a.txt"], "server": "far"})
+    assert opened == {"sent": {"to": "Pear", "agent": False, "new": True, "server": "far", "text": "hello", "files": ["a.txt"]}, "chat": FRUIT}
+    monkeypatch.setattr(hub, "label_of", lambda session_id: session_id[:8])
+    assert claude_runtime.sent_view("mcp__cconnect__chat_send", "call-new", {"new": True, "message": "hello"})["sent"]["to"] is None
+    assert claude_runtime.sent_view("SendMessage", "unknown", {"to": "uds:/run/gone.sock", "message": "hello"})["sent"]["to"] is None
+    assert claude_runtime.sent_view("SendMessage", "unknown", {"to": "a6befa59bc79840ea", "message": "go on"})["sent"]["agent"]
+    assert claude_runtime.sent_view("SendMessage", "unknown", {"to": "Pear", "message": {"type": "shutdown_request"}}) == {}
+    assert claude_runtime.sent_view("Bash", "unknown", {"command": "ls"}) == {}
 
 
 def test_a_locked_project_reaches_only_its_own_chats(rooms):

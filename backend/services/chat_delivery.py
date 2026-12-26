@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from core.access import KEYED_CAPABILITIES
 from core.config import YOLO_MODE, permission_modes, resolve_permission_mode
-from services import accounts, chat_peers, chat_terminal, chat_turns, claude_runtime, cli_info, cross_messages, shared, shell_commands
+from services import accounts, chat_peers, chat_terminal, chat_turns, claude_runtime, cli_info, cross_messages, peer_links, shared, shell_commands
 from services import sessions as sessions_service
 from services.chat_list import LOCKED, hub
 from services.live_sessions import LiveSession, registry
@@ -195,12 +195,15 @@ async def deliveries(order: Order, unlocked: bool, wait: bool, writer: Optional[
     if missing := await asyncio.to_thread(_missing, order.files):
         raise NotDelivered(404, f"Not a file that exists: {', '.join(missing)}.")
     session = await _session(order, unlocked, writer)
-    text = cross_messages.framed(order.text, order.sender, order.address) if order.sender else order.text
+    message_id = uuid.uuid4().hex
+    own = writer.state.session_id if writer is not None else None
+    text = cross_messages.framed(order.text, order.sender, order.address, message_id if own else None) if order.sender else order.text
     if not unlocked and (barred := claude_runtime.needs_key_to_send(text, session.state.cwd)):
         raise NotDelivered(403, barred)
     project_key = sessions_service.project_key_for(session.state.cwd)
     attached = [await asyncio.to_thread(shared.attach, Path(path), project_key) for path in order.files]
-    message_id = uuid.uuid4().hex
+    if own and order.sender:
+        await asyncio.to_thread(peer_links.sign, message_id, own)
     has_it, over = asyncio.Event(), asyncio.Event()
     seen: dict[str, Any] = {"taken": False, "asks": "", "error": ""}
 

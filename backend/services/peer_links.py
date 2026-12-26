@@ -9,7 +9,8 @@ from sqlalchemy import or_
 
 from core import paths
 from core.db import Session
-from core.models import PeerGrant, PeerMessage
+from core.models import PeerGrant, PeerMessage, PeerWriter
+from services.cross_messages import ORIGIN
 
 _CHANNEL_RE = re.compile(r"uds:", re.IGNORECASE)
 _ADDRESS_RE = re.compile(r"[a-z][a-z0-9+.-]*:|[/\\]", re.IGNORECASE)
@@ -76,8 +77,32 @@ def receiver_of(tool_use_id: str) -> str | None:
     return row.receiver if row is not None else None
 
 
+def sign(message_id: str, sender: str) -> None:
+    with Session() as session:
+        session.merge(PeerWriter(message_id=message_id, sender=sender))
+        session.commit()
+
+
+def credit(rows: list[dict]) -> None:
+    received = [(row, row.pop(ORIGIN)) for row in rows if ORIGIN in row]
+    if not received:
+        return
+    with Session() as session:
+        signed = session.query(PeerWriter).filter(PeerWriter.message_id.in_([origin["id"] for _, origin in received if origin["id"]]))
+        writers = {row.message_id: row.sender for row in signed}
+    cards: dict[str, dict] | None = None
+    for row, origin in received:
+        writer = writers.get(origin["id"])
+        if writer is None and origin["address"]:
+            cards = running() if cards is None else cards
+            writer = owner_of(origin["address"], cards)
+        if writer:
+            row["chat"] = writer
+
+
 def forget(session_id: str) -> None:
     with Session() as session:
         for table in (PeerGrant, PeerMessage):
             session.query(table).filter(or_(table.sender == session_id, table.receiver == session_id)).delete()
+        session.query(PeerWriter).filter(PeerWriter.sender == session_id).delete()
         session.commit()

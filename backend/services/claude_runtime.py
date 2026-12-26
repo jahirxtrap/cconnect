@@ -33,6 +33,8 @@ from services.usage import limits_event
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _TODO_TOOL = "TodoWrite"
 _OUTBOUND_TOOLS = frozenset({"SendMessage"})
+_ECHOED = frozenset({"type", "recipient", "recipient_kind", "content"})
+_AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 _MCP_PREFIX = "mcp__"
 _SHARE_RULE = f"{_MCP_PREFIX}cconnect__{SHARE_TOOL}"
 _LEAN_TOOLS = {"exclude": (RELOAD.name,), "eager": (SHARE_TOOL, HISTORY.name)}
@@ -325,21 +327,49 @@ def sent_to(name: str, tool_use_id: Any) -> dict:
     return {"chat": receiver} if receiver else {}
 
 
+def _addressed(name: str, tool_use_id: Any, inp: Any) -> Any:
+    if not (_outbound(name) and isinstance(inp, dict)):
+        return inp
+    from services.chat_list import hub
+
+    given = {key: value for key, value in inp.items() if key not in _ECHOED}
+    to = str(given.get("to") or "")
+    receiver = sent_to(name, tool_use_id).get("chat") or (peer_links.owner_of(to) if peer_links.is_address(to) else None)
+    if receiver and (peer_links.is_address(to) or receiver.startswith(to)):
+        label = " ".join(hub.label_of(receiver).split())
+        if not receiver.startswith(label):
+            given["to"] = label
+    return given
+
+
+def sent_view(name: str, tool_use_id: Any, inp: Any) -> dict:
+    given = _addressed(name, tool_use_id, inp)
+    if not _outbound(name) or not isinstance(given, dict) or not isinstance(given.get("message"), str):
+        return {}
+    to, files = str(given.get("to") or ""), given.get("files")
+    agent = _AGENT_ID.fullmatch(to) is not None
+    sent = {
+        "to": None if agent or peer_links.is_address(to) else to or None,
+        "agent": agent,
+        "new": given.get("new") is True,
+        "server": str(given.get("server") or "") or None,
+        "text": given["message"].strip(),
+        "files": [str(path) for path in files] if isinstance(files, list) else [],
+    }
+    return {"sent": sent, **sent_to(name, tool_use_id)}
+
+
 def shown_input(name: str, tool_use_id: Any, inp: Any) -> str:
     """What a call was given; a message that answers an address shows the name of its chat."""
-    if _outbound(name) and isinstance(inp, dict) and peer_links.is_address(inp.get("to")):
-        from services.chat_list import hub
-
-        receiver = sent_to(name, tool_use_id).get("chat") or peer_links.owner_of(inp["to"])
-        if receiver:
-            inp = {**inp, "to": " ".join(hub.label_of(receiver).split())}
-    return _format_tool_input(shown_args(name, inp))
+    return _format_tool_input(shown_args(name, _addressed(name, tool_use_id, inp)))
 
 
 def _result_view(tool_use_id: Any, content: str) -> dict:
     call = _called(tool_use_id)
     name = str(call.get("tool") or "")
-    return {**database_tools.result_view(name, content, call.get("input")), **sent_to(name, tool_use_id)}
+    receiver = sent_to(name, tool_use_id)
+    to = {"to": _addressed(name, tool_use_id, call.get("input")).get("to")} if receiver and call.get("input") else {}
+    return {**database_tools.result_view(name, content, call.get("input")), **receiver, **to}
 
 
 _FENCE_LINE = re.compile(r"^[ \t]*(`{3,})([^\n]*)\n", re.MULTILINE)
@@ -599,11 +629,13 @@ def _refused_here(text: str) -> bool:
     return text.startswith((_DECLINED, _KEY_REQUIRED, _NO_BACKGROUND, _NO_SECRETS)) or _OTHER_SHARED.partition("{shared}")[0].removeprefix("{stale}") in text
 
 
-def _shown_result(content: Any, flags: dict) -> str:
+def _shown_result(content: Any, flags: dict, name: str = "") -> str:
     if flags.get("stopped") == stopped_calls.INTERRUPTED:
         return ""
     text = _flatten_result_content(content)
-    return hook_events.reason(text) if flags.get("blocked_by") else text
+    if flags.get("blocked_by"):
+        return hook_events.reason(text)
+    return cross_messages.brought_back(text) if _outbound(name) and not flags.get("is_error") else text
 
 
 def _notebook_cell(name: str, raw_input: dict) -> dict[str, str]:
@@ -687,6 +719,7 @@ def _blocks_to_events(
                     **_tool_naming(name),
                     "input": shown_input(name, getattr(block, "id", None), raw_input),
                     **tool_views.of_call(name, raw_input, cwd),
+                    **sent_view(name, getattr(block, "id", None), raw_input),
                 })
         elif kind == "ToolResultBlock":
             tuid = getattr(block, "tool_use_id", None)
@@ -696,7 +729,7 @@ def _blocks_to_events(
             if _edits(tuid):
                 ev["content"] = ""
             else:
-                ev["content"] = _shown_result(getattr(block, "content", None), ev).strip()
+                ev["content"] = _shown_result(getattr(block, "content", None), ev, str(_called(tuid).get("tool") or "")).strip()
                 ev.update(_result_view(tuid, ev["content"]))
             events.append(ev)
     return events
@@ -1923,7 +1956,8 @@ async def run_prompt(
                 seen_users.add(uid)
                 if carried["type"] == "notification" and carried.get("text") in shown_notices:
                     continue
-                key = json.dumps(carried, sort_keys=True)
+                peer_links.credit([carried])
+                key = json.dumps({**carried, "chat": None}, sort_keys=True)
                 if key not in carried_seen:
                     carried_seen.add(key)
                     events.append(carried)
@@ -2212,7 +2246,7 @@ async def run_prompt(
                     if _edits(tuid):
                         ev["content"] = ""
                     else:
-                        ev["content"] = _shown_result(getattr(block, "content", None), ev)
+                        ev["content"] = _shown_result(getattr(block, "content", None), ev, str(_called(tuid).get("tool") or ""))
                         ev.update(_result_view(tuid, ev["content"]))
                     media = tool_calls.result_media(
                         getattr(message, "uuid", None), index, getattr(block, "content", None), getattr(message, "tool_use_result", None)

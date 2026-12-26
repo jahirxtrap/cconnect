@@ -105,6 +105,15 @@ class Finding(Shape):
     outcome: Optional[str] = None
 
 
+class SentMessage(Shape):
+    to: Optional[str] = None
+    agent: bool
+    new: bool
+    server: Optional[str] = None
+    text: str
+    files: list[str]
+
+
 class WorkflowPhase(Shape):
     index: int
     title: str
@@ -324,6 +333,7 @@ class ToolUse(Event):
     query: Optional[QueryCall] = None
     statements: Optional[list[QueryStatement]] = None
     findings: Optional[list[Finding]] = None
+    sent: Optional[SentMessage] = None
     chat: Optional[str] = None
 
 
@@ -365,6 +375,7 @@ class ToolResult(Event):
     stopped: Optional[Literal["interrupted", "denied"]] = None
     statements: Optional[list[QueryStatement]] = None
     chat: Optional[str] = None
+    to: Optional[str] = None
 
 
 class FileChange(Event):
@@ -682,6 +693,7 @@ class SessionMessage(Event):
     type: Literal["session_message"]
     name: Optional[str] = None
     text: str
+    chat: Optional[str] = None
 
 
 class PluginMessage(Event):

@@ -359,6 +359,7 @@ export interface ToolUse {
   query?: QueryCall | null;
   statements?: QueryStatement[] | null;
   findings?: Finding[] | null;
+  sent?: SentMessage | null;
   chat?: string | null;
 }
 export interface ResultMedia {
@@ -414,6 +415,14 @@ export interface Finding {
   severity?: string | null;
   verdict?: string | null;
   outcome?: string | null;
+}
+export interface SentMessage {
+  to?: string | null;
+  agent: boolean;
+  new: boolean;
+  server?: string | null;
+  text: string;
+  files: string[];
 }
 export interface Workflow {
   seq?: number | null;
@@ -501,6 +510,7 @@ export interface ToolResult {
   stopped?: ("interrupted" | "denied") | null;
   statements?: QueryStatement[] | null;
   chat?: string | null;
+  to?: string | null;
 }
 export interface FileChange {
   seq?: number | null;
@@ -1033,6 +1043,7 @@ export interface SessionMessage {
   type: "session_message";
   name?: string | null;
   text: string;
+  chat?: string | null;
 }
 export interface PluginMessage {
   seq?: number | null;

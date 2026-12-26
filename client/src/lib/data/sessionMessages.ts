@@ -18,6 +18,7 @@ import {
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import { findingsOf } from "./findings";
 import { excerptFrom } from "./replyTo";
+import { sentMessageOf } from "./sentMessage";
 import { list, number, text, type Wire } from "./wire";
 import { workflowRunIn } from "./workflowRun";
 
@@ -33,6 +34,7 @@ type MessageFields =
   | "query"
   | "statements"
   | "findings"
+  | "sent"
   | "workflow"
   | "compact"
   | "agentRun"
@@ -185,6 +187,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     query: queryOf(raw),
     statements: statementsOf(raw),
     findings: findingsOf(raw),
+    sent: sentMessageOf(raw),
     workflow: workflowRunIn(raw, "workflow"),
     compact:
       type === "compact"

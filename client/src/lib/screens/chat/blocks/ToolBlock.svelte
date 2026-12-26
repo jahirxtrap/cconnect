@@ -7,12 +7,11 @@
   import { gridHeight } from "$lib/ui/gridHeight";
   import { t } from "$lib/i18n/index.svelte";
   import CconnectBlockView from "$lib/ui/CconnectBlockView.svelte";
-  import CodeBlock from "$lib/ui/CodeBlock.svelte";
   import MarkdownImage from "$lib/ui/MarkdownImage.svelte";
-  import PlainText from "$lib/ui/PlainText.svelte";
   import { MEDIA_ROW_CLASS } from "$lib/ui/mediaFrame";
   import { holderUrl, menuPointOf, sharedHolderOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import { toolIcon } from "$lib/ui/toolIcons";
+  import CallOutcome from "./CallOutcome.svelte";
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
   import type { HeadStatus } from "./headTones";
@@ -97,22 +96,7 @@
   {#if input.trim()}
     <p class="font-mono text-body-sm wrap-anywhere whitespace-pre-wrap text-on-surface-variant">{input}</p>
   {/if}
-  {#if blockedBy}
-    <div class="chat-gap mt-1.5 flex flex-col">
-      <PlainText text={t("HOOK_BLOCKED", blockedBy)} class="font-bold text-on-surface-variant" />
-      {#if result?.trim()}
-        <PlainText text={result.trim()} class="text-on-surface-variant" />
-      {/if}
-    </div>
-  {:else if result?.trim()}
-    <div class="mt-1.5">
-      {#if resultView}
-        {@render resultView(result)}
-      {:else}
-        <CodeBlock code={result} lang={t("RESULT")} />
-      {/if}
-    </div>
-  {/if}
+  <CallOutcome {result} {blockedBy} {resultView} />
   {#if !blockedBy && media?.length}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="contents" oncontextmenu={mediaMenu}>

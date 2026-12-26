@@ -1,4 +1,4 @@
-import { plainLines, webLinks } from "$lib/markdown/render";
+import { inOneLine, webLinks } from "$lib/markdown/render";
 import { fileNameOf } from "./paths";
 import { hasKnownEnding, previewKindOf } from "./previewKind";
 import { readableText, splitElements, type PickedElement } from "./pickedElements";
@@ -40,11 +40,10 @@ const SPACE_RE = /\s/;
 
 export const mentionToken = (path: string) => (SPACE_RE.test(path) ? `@"${path}"` : `@${path}`);
 
-const mentionedPath = (token: string): string | null => {
-  if (!token.startsWith("@")) return null;
-  const match = SHARED_RE.exec(QUOTED_RE.exec(token)?.[1] ?? token.slice(1));
-  return match ? match[1].replace(/\\/g, "/") : null;
-};
+export const sharedPathIn = (path: string): string | null => SHARED_RE.exec(path)?.[1].replace(/\\/g, "/") ?? null;
+
+const mentionedPath = (token: string): string | null =>
+  token.startsWith("@") ? sharedPathIn(QUOTED_RE.exec(token)?.[1] ?? token.slice(1)) : null;
 
 interface Token {
   text: string;
@@ -210,4 +209,4 @@ const promptBody = (text: string) =>
     .trim();
 
 export const replyText = (reply: ReplyMark, excerpt: ReplyExcerpt): string =>
-  reply.part ?? (excerpt.role === "user" ? promptBody(excerpt.text) : plainLines(excerpt.text).join(" "));
+  reply.part ?? (excerpt.role === "user" ? promptBody(excerpt.text) : inOneLine(excerpt.text));

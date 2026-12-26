@@ -21,12 +21,16 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { formatClock } from "$lib/data/time";
   import { usageErrorText } from "$lib/data/usageWindows";
-  import { userContent } from "$lib/data/userContent";
+  import { fileNameOf } from "$lib/data/paths";
+  import { receiverName } from "$lib/data/sentMessage";
+  import { sharedPathIn, userContent } from "$lib/data/userContent";
   import { elementLabel } from "$lib/data/pickedElements";
   import { shellRunOf } from "$lib/data/shellPrompt";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
+  import { inOneLine } from "$lib/markdown/render";
   import { agentFieldsOf, diffLinesOf } from "$lib/services/chatSocket";
-  import { contextServer } from "$lib/services/serverContext";
+  import { contextFileLinks, contextServer } from "$lib/services/serverContext";
+  import { downloadUrl } from "$lib/services/sharedApi";
   import Chip from "$lib/ui/Chip.svelte";
   import ModInline from "$lib/screens/mods/ModInline.svelte";
   import { CLAUDE_ICONS } from "$lib/screens/claude/ClaudeDetail.svelte";
@@ -53,6 +57,7 @@
   import FindingsBlock from "./FindingsBlock.svelte";
   import InteractionBlock from "./InteractionBlock.svelte";
   import NoticeCard from "./NoticeCard.svelte";
+  import PeerMessageBlock from "./PeerMessageBlock.svelte";
   import PlanBlock from "./PlanBlock.svelte";
   import QueryBlock from "./QueryBlock.svelte";
   import ReplyActions, { type ReplyHandlers } from "./ReplyActions.svelte";
@@ -128,7 +133,13 @@
   );
 
   const server = contextServer();
+  const fileLink = contextFileLinks();
   const timings = timingsShown();
+
+  const fileAt = (path: string): string | null => {
+    const shared = sharedPathIn(path);
+    return shared === null ? fileLink(path) : downloadUrl(shared, server());
+  };
 
   const rowId = $derived(String(message.id));
   const status = $derived(callStatusOf(message));
@@ -280,6 +291,14 @@
   </div>
 {/snippet}
 
+{#snippet sentFiles()}
+  <FileChips files={(message.sent?.files ?? []).map((path) => ({ name: fileNameOf(path), url: fileAt(path) }))} {onSharedLink} {onSharedMenu} />
+{/snippet}
+
+{#snippet receivedFiles()}
+  <FileChips files={userContent(message, server()).attachments} {onSharedLink} {onSharedMenu} />
+{/snippet}
+
 {#snippet toolRow(props: Record<string, unknown>)}
   {#if message.query}
     <QueryBlock
@@ -296,6 +315,21 @@
       name={message.toolName ?? t("TOOLS")}
       call={message.toolUseId}
       findings={message.findings}
+      {status}
+      {running}
+      {expanded}
+      {onToggle}
+    />
+  {:else if message.sent}
+    <PeerMessageBlock
+      name={receiverName(message.sent, message.toolName ?? t("TOOLS"))}
+      icon={toolIcon(message.toolName, message.toolMcp)}
+      text={message.sent.text}
+      chat={message.toolChat}
+      files={message.sent.files.length ? sentFiles : null}
+      result={typeof props.output === "string" ? props.output : message.result}
+      blockedBy={message.toolBlockedBy}
+      resultView={toolResult}
       {status}
       {running}
       {expanded}
@@ -570,35 +604,25 @@
     <Collapsible
       label={message.toolName || t("AGENT_REPORT")}
       icon={Bot}
-      preview={message.text}
+      preview={inOneLine(message.text)}
       labelOnly={labelMode || !message.text.trim()}
       {expanded}
       {onToggle}
     >
       <MarkdownText text={message.text} dense {onSharedLink} {onSharedMenu} />
     </Collapsible>
-  {:else if message.role === "session_message" || message.role === "plugin_message"}
-    {@const fromPlugin = message.role === "plugin_message"}
-    {@const content = fromPlugin ? null : userContent(message, server())}
-    <Collapsible
-      label={message.toolName || t(fromPlugin ? "PLUGIN_MESSAGE" : "SESSION_MESSAGE")}
-      icon={fromPlugin ? Puzzle : Inbox}
-      preview={content?.body ?? message.text}
+  {:else if message.role === "session_message"}
+    {@const content = userContent(message, server())}
+    <PeerMessageBlock
+      name={message.toolName || t("SESSION_MESSAGE")}
+      icon={Inbox}
+      text={content.body}
+      chat={message.toolChat}
+      files={content.attachments.length ? receivedFiles : null}
       labelOnly={labelMode || !message.text.trim()}
       {expanded}
       {onToggle}
-    >
-      {#if content}
-        <MarkdownText text={content.body} dense />
-        {#if content.attachments.length}
-          <div use:hscrollbar class="{SCROLL_ROW_CLASS} mt-1.5 flex min-w-0 gap-1.5">
-            <FileChips files={content.attachments} {onSharedLink} {onSharedMenu} />
-          </div>
-        {/if}
-      {:else}
-        <PlainText text={message.text} class="text-on-surface-variant" />
-      {/if}
-    </Collapsible>
+    />
   {:else if message.role === "scheduled_message"}
     <Collapsible
       label={t("SCHEDULED_MESSAGE")}
@@ -626,10 +650,11 @@
         <SessionFacts session={message.currentSession} />
       </CardPanel>
     </div>
-  {:else if message.role === "notification"}
+  {:else if message.role === "notification" || message.role === "plugin_message"}
+    {@const fromPlugin = message.role === "plugin_message"}
     <Collapsible
-      label={t("NOTIFICATION")}
-      icon={Bell}
+      label={fromPlugin ? message.toolName || t("PLUGIN_MESSAGE") : t("NOTIFICATION")}
+      icon={fromPlugin ? Puzzle : Bell}
       preview={message.text}
       labelOnly={labelMode || !message.text.trim()}
       {expanded}
