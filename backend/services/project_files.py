@@ -95,6 +95,15 @@ def index_of(repo: Path) -> Optional[set[str]]:
     return _cached(_indexes, repo, _build_index)
 
 
+def unignored(folders: list[Path]) -> list[Path]:
+    kept = []
+    for repo in {repo_of(folder.parent) for folder in folders} - {None}:
+        named = {f"{_relative(repo, folder)}/": folder for folder in folders if repo_of(folder.parent) == repo}
+        ignored = git.names(_git(repo, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", *named))
+        kept += [folder for name, folder in named.items() if not any(name.startswith(top) for top in ignored)]
+    return kept
+
+
 def _build_status(repo: Path) -> dict[str, str]:
     reported = _git(repo, "status", "--porcelain", "-z", "--untracked-files=all")
     if not reported:

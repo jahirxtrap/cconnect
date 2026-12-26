@@ -303,6 +303,7 @@ class ChatListHub:
                     debounce=_DEBOUNCE_MS,
                     stop_event=self._stop,
                     raise_interrupt=False,
+                    force_polling=False,
                     ignore_permission_denied=True,
                 ):
                     touched = _touched(_parts(base, path) for _change, path in changes)

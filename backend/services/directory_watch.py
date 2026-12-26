@@ -91,6 +91,7 @@ class DirectoryWatchHub:
                     debounce=_DEBOUNCE_MS,
                     stop_event=halted,
                     raise_interrupt=False,
+                    force_polling=False,
                     ignore_permission_denied=True,
                 ):
                     self._broadcast()

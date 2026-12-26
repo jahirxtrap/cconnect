@@ -2,15 +2,17 @@
 
 One watcher per project a client is looking at, started on the first subscriber and stopped
 with the last, so nothing runs while the explorer is closed. It never recurses: it watches the
-folders the clients have open, the folders git tracks and the `.git` of each repository, and
-starts again when that set changes. A burst drops the git caches of the repositories it
-touched, every one of them once it is truncated past `_MAX_PATHS`, and carries the paths.
+folders the clients have open, the ones made meanwhile, the folders git tracks and the `.git` of
+each repository, and starts again when that set changes. A burst drops the git caches of the
+repositories it touched, every one of them once it is truncated past `_MAX_PATHS`, and carries the paths.
 """
 
 import asyncio
+import os
 import threading
+from itertools import islice
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 
 from loguru import logger
 from watchfiles import Change, watch
@@ -52,22 +54,32 @@ def _tracked(path: str) -> bool:
     return folder in ("", ".") or f"{folder}/" in index
 
 
-def _targets(root: Path, folders: frozenset[str]) -> tuple[str, ...]:
-    """What to watch without recursion: the open folders, the ones git tracks and the .git of each repository."""
-    wanted = {root}
+def _existing(folders: Iterable[Path]) -> tuple[str, ...]:
+    return tuple(sorted(str(folder) for folder in folders if folder.is_dir()))
+
+
+def _targets(root: Path, folders: frozenset[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """What to watch without recursion, and the part of it that is kept when the system cannot take it all."""
+    needed = {root}
     for folder in folders:
         try:
             files.resolve(root, folder)
         except (OSError, ValueError):
             continue
-        wanted.add(root / folder)
-    repos = {repo for repo in map(project_files.repo_of, list(wanted)) if repo} | set(project_files._repos_under(root))
-    own = project_files.repo_of(root)
-    if own is not None:
-        tracked = (own / name for name in project_files.index_of(own) or () if name.endswith("/"))
-        wanted.update(folder for folder in tracked if folder == root or root in folder.parents)
-    wanted.update(repo / _GIT_FOLDER for repo in repos)
-    return tuple(sorted(str(folder) for folder in wanted if folder.is_dir()))
+        needed.add(root / folder)
+    repos = {repo for repo in map(project_files.repo_of, list(needed)) if repo} | set(project_files._repos_under(root))
+    needed.update(repo / _GIT_FOLDER for repo in repos)
+    wanted = set(needed)
+    for repo in repos:
+        tracked = (repo / name for name in project_files.index_of(repo) or () if name.endswith("/"))
+        wanted.update(folder for folder in (repo, *tracked) if folder.is_relative_to(root))
+    return _existing(wanted), _existing(needed)
+
+
+def _made(root: Path, changes: set[tuple[Change, str]]) -> set[str]:
+    added = [Path(path) for change, path in changes if change == Change.added and _tracked(path)]
+    found = (Path(place) for folder in added if folder.is_dir() for place, _, _ in os.walk(folder))
+    return {_inside(root, str(folder)) for folder in project_files.unignored(list(islice(found, _MAX_PATHS)))} - {""}
 
 
 def _folders(root: Path, appeared: list[str]) -> list[str]:
@@ -84,6 +96,7 @@ class ProjectWatchHub:
         self._subscribers: dict[asyncio.Queue, tuple[str, frozenset[str]]] = {}
         self._stops: dict[str, threading.Event] = {}
         self._watching: dict[str, tuple[str, ...]] = {}
+        self._made: dict[str, set[str]] = {}
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._lock = threading.Lock()
         self._lifecycle = threading.Lock()
@@ -132,11 +145,14 @@ class ProjectWatchHub:
         folders = self._open_folders(project_key)
         root = project_files.root_for(project_key) if folders is not None else None
         if root is None:
+            self._made.pop(project_key, None)
             self._release(project_key)
             return
         if project_key not in self._stops:
             project_files.forget(root)
-        targets = _targets(root, folders)
+        made = {folder for folder in self._made.get(project_key, ()) if (root / folder).is_dir()}
+        self._made[project_key] = made
+        targets, needed = _targets(root, folders | made)
         if self._watching.get(project_key) == targets:
             return
         self._release(project_key)
@@ -145,7 +161,7 @@ class ProjectWatchHub:
             self._stops[project_key] = stop
             self._watching[project_key] = targets
         threading.Thread(
-            target=self._watch, args=(project_key, root, targets, stop), name=f"project-{root.name}", daemon=True
+            target=self._watch, args=(project_key, root, targets, needed, stop), name=f"project-{root.name}", daemon=True
         ).start()
 
     def _release(self, project_key: str):
@@ -155,25 +171,34 @@ class ProjectWatchHub:
         if stop is not None:
             stop.set()
 
-    def _watch(self, project_key: str, root: Path, targets: tuple[str, ...], stop: threading.Event):
+    def _watch(self, project_key: str, root: Path, targets: tuple[str, ...], needed: tuple[str, ...], stop: threading.Event):
         try:
-            for changes in watch(
-                *targets,
-                watch_filter=None,
-                debounce=_DEBOUNCE_MS,
-                stop_event=stop,
-                raise_interrupt=False,
-                recursive=False,
-                ignore_permission_denied=True,
-            ):
-                tracked = [path for _, path in changes if _tracked(path)]
-                appeared = [path for change, path in changes if change in _STRUCTURE and not _tracked(path)]
-                self._publish(project_key, root, tracked, _folders(root, appeared))
-                with self._lifecycle:
-                    if not stop.is_set():
-                        self._sync(project_key)
-        except Exception as exc:
-            logger.info(f"project_watch: {root} cannot be watched ({exc}); the tree needs a refresh")
+            self._follow(project_key, root, targets, stop)
+        except Exception:
+            try:
+                self._follow(project_key, root, needed, stop)
+            except Exception as exc:
+                logger.info(f"project_watch: {root} cannot be watched ({exc}); the tree needs a refresh")
+
+    def _follow(self, project_key: str, root: Path, targets: tuple[str, ...], stop: threading.Event):
+        for changes in watch(
+            *targets,
+            watch_filter=None,
+            debounce=_DEBOUNCE_MS,
+            stop_event=stop,
+            raise_interrupt=False,
+            recursive=False,
+            force_polling=False,
+            ignore_permission_denied=True,
+        ):
+            tracked = [path for _, path in changes if _tracked(path)]
+            appeared = [path for change, path in changes if change in _STRUCTURE and not _tracked(path)]
+            made = _made(root, changes)
+            self._publish(project_key, root, tracked, _folders(root, appeared))
+            with self._lifecycle:
+                if not stop.is_set():
+                    self._made.setdefault(project_key, set()).update(made)
+                    self._sync(project_key)
 
     def _publish(self, project_key: str, root: Path, changed: list[str], folders: list[str]):
         if not changed and not folders:
