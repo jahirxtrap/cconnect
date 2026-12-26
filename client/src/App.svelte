@@ -88,7 +88,12 @@
     });
     $effect(() => {
       const chats = navigation.route === "/" ? panes.chatsInView() : [];
-      notifier.look(chats.map(({ tabId, sessionId, environmentId }) => ({ tabId, sessionId, environmentId })));
+      notifier.look(
+        chats.map(({ tabId, sessionId, environmentId }) => {
+          const connected = heldChatList(backend.find(environmentId))?.connected === true;
+          return { tabId, sessionId, environmentId, connected };
+        }),
+      );
     });
     void companion.returns((tabId) => panes.reveal(tabId));
     $effect(() => publishNotificationTitles());

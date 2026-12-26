@@ -35,6 +35,7 @@ interface LookedChat {
   tabId: string;
   sessionId: string | null;
   environmentId: string | null;
+  connected: boolean;
 }
 
 interface Raised {
@@ -97,11 +98,9 @@ class Notifier {
     if (this.#foreground) this.#see();
   }
 
-  withdraw(chat: string): boolean {
-    const native = nativeWithdraw(chat);
-    const own = [...this.#raised].filter(([, raised]) => raised.chat === chat);
-    for (const [key] of own) this.#drop(key);
-    return native || own.length > 0;
+  withdraw(chat: string) {
+    nativeWithdraw(chat);
+    for (const [key, raised] of [...this.#raised]) if (raised.chat === chat) this.#drop(key);
   }
 
   #drop(key: string) {
@@ -120,9 +119,11 @@ class Notifier {
 
   #see() {
     this.withdraw(APP);
-    for (const { tabId, sessionId, environmentId } of this.#looked) {
-      const seen = this.withdraw(tabId);
-      if (sessionId && (this.withdraw(sessionId) || seen)) this.#host?.read(sessionId, environmentId);
+    for (const { tabId, sessionId, environmentId, connected } of this.#looked) {
+      this.withdraw(tabId);
+      if (!sessionId) continue;
+      this.withdraw(sessionId);
+      if (connected) this.#host?.read(sessionId, environmentId);
     }
   }
 
@@ -135,17 +136,19 @@ class Notifier {
     if (this.#foreground || companion.focused) return;
     if (source && !openableIn(source.environment, source.projectKey)) return;
     const tabId = source?.tabId ?? null;
-    const open = () => this.#open(tabId, () => source && this.activate(source));
-    const chat = source?.sessionId ?? tabId ?? APP;
     const profile = source?.environment ?? null;
+    const sessionId = source?.sessionId ?? null;
+    const open = () => this.#open(tabId, sessionId, profile?.id ?? null, () => source && this.activate(source));
+    const chat = sessionId ?? tabId ?? APP;
     await this.#raise(chat, title, body, tabId, { chat, open, profile, actions: actions.slice(0, MAX_ACTIONS) });
   }
 
   async deliver(title: string, body: string, session: SessionInfo | null, environmentId: string | null) {
     if (!can.services && !companion.serving) return;
     const tabId = session && (this.#host?.tabOf(session) ?? null);
-    const open = () => this.#open(tabId, () => session && this.reveal(session, environmentId));
-    const chat = session?.sessionId ?? APP;
+    const sessionId = session?.sessionId ?? null;
+    const open = () => this.#open(tabId, sessionId, environmentId, () => session && this.reveal(session, environmentId));
+    const chat = sessionId ?? APP;
     if (!(await this.#raise(`${chat}#${++this.#sent}`, title, body, tabId, { chat, open, profile: null, actions: [] }))) {
       floatNotice.tell(joined(title, body), { label: t("OPEN"), run: open });
     }
@@ -238,7 +241,8 @@ class Notifier {
     else if (Notification.permission !== "denied") this.granted = (await Notification.requestPermission()) === "granted";
   }
 
-  #open(tabId: string | null, show: () => unknown) {
+  #open(tabId: string | null, sessionId: string | null, environmentId: string | null, show: () => unknown) {
+    if (sessionId) this.#host?.read(sessionId, environmentId);
     if (tabId && companion.open(tabId)) return;
     void this.#focusWindow();
     show();

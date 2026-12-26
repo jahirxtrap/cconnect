@@ -148,11 +148,11 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   }
 
   @JavascriptInterface
-  fun withdraw(chat: String): Boolean {
-    val bubbled = Bubble.read(context, chat)
-    val shown = manager.activeNotifications.filter { it.tag == chat }
-    for (notification in shown) manager.cancel(notification.tag, notification.id)
-    return bubbled || shown.isNotEmpty()
+  fun withdraw(chat: String) {
+    Bubble.read(context, chat)
+    for (notification in manager.activeNotifications) {
+      if (notification.tag == chat) manager.cancel(notification.tag, notification.id)
+    }
   }
 
   @JavascriptInterface

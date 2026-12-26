@@ -14,7 +14,7 @@ interface LinkBridge {
     optionLabels: string,
   ) => void;
   watched: (ids: string) => void;
-  withdraw: (chat: string) => boolean;
+  withdraw: (chat: string) => void;
 }
 
 interface Frame {
@@ -109,7 +109,7 @@ export const nativeNotifications = (...shown: Parameters<LinkBridge["notificatio
   bridge()?.notifications(...shown);
 };
 
-export const nativeWithdraw = (chat: string): boolean => bridge()?.withdraw(chat) ?? false;
+export const nativeWithdraw = (chat: string) => bridge()?.withdraw(chat);
 
 export const nativeWatched =(sessionIds: string[]) => {
   bridge()?.watched(JSON.stringify(sessionIds));

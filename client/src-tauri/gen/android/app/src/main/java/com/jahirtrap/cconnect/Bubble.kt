@@ -87,10 +87,9 @@ object Bubble {
     return true
   }
 
-  fun read(context: Context, chat: String): Boolean {
+  fun read(context: Context, chat: String) {
     val removed = synchronized(notices) { notices.values.removeAll { it.chat == chat } }
     if (removed && available() && shown(context)) post(context, alert = false)
-    return removed
   }
 
   fun expanded(context: Context): String? {
