@@ -1,8 +1,9 @@
 import asyncio
+from types import SimpleNamespace
 
 import claude_agent_sdk
 import pytest
-from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UserMessage
+from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, SystemMessage, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UserMessage
 
 from services import claude_runtime, cli_settings, sessions
 from services.chat_list import hub
@@ -168,6 +169,14 @@ async def test_a_script_that_asks_for_a_permission_shows_its_call_inside_and_an_
     script = claude_runtime.program_id("script")
     assert [(event["type"], event.get("parent")) for event in told] == [("program", None), ("file_change", script), ("tool_result", None)]
     assert (told[-1]["tool_use_id"], told[-1]["is_error"]) == (script, True)
+
+
+@pytest.mark.parametrize("free, lost, told", [(0, True, 1), (1 << 40, True, 1), (0, False, 1), (1 << 40, False, 0)])
+async def test_a_full_disk_is_told_once(ask, monkeypatch, free, lost, told):
+    monkeypatch.setattr(claude_runtime.shutil, "disk_usage", lambda _path: SimpleNamespace(free=free))
+    left = SystemMessage("session_writes_lost", {"error_code": "ENOSPC", "lost": ["transcript"]})
+    events = await ask([*TURN, *([left] if lost else [])])
+    assert [event["key"] for event in events if event["type"] == "notice"] == ["disk_full"] * told
 
 
 async def test_text_streams_past_each_reply_and_keeps_agents_apart(ask):

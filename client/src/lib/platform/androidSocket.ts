@@ -4,8 +4,17 @@ interface LinkBridge {
   describe: (id: string, subject: string) => void;
   close: (id: string) => void;
   reset: () => void;
-  notifications: (done: string, waitingTitles: string, claude: string, batteryTitles: string, channel: string) => void;
+  notifications: (
+    done: string,
+    waitingTitles: string,
+    claude: string,
+    batteryTitles: string,
+    channel: string,
+    sent: boolean,
+    optionLabels: string,
+  ) => void;
   watched: (ids: string) => void;
+  withdraw: (chat: string) => boolean;
 }
 
 interface Frame {
@@ -96,16 +105,12 @@ export const onSocketTap = (socket: WebSocket, onTap: (session: string) => void)
   if (socket instanceof NativeSocket) socket.ontap = onTap;
 };
 
-export const nativeNotifications = (
-  done: string,
-  waitingTitles: string,
-  claude: string,
-  batteryTitles: string,
-  channel: string,
-) => {
-  bridge()?.notifications(done, waitingTitles, claude, batteryTitles, channel);
+export const nativeNotifications = (...shown: Parameters<LinkBridge["notifications"]>) => {
+  bridge()?.notifications(...shown);
 };
 
-export const nativeWatched = (sessionIds: string[]) => {
+export const nativeWithdraw = (chat: string): boolean => bridge()?.withdraw(chat) ?? false;
+
+export const nativeWatched =(sessionIds: string[]) => {
   bridge()?.watched(JSON.stringify(sessionIds));
 };

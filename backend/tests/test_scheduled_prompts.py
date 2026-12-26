@@ -44,7 +44,7 @@ class _Cli:
 @pytest.fixture
 def make(monkeypatch):
     shown = {}
-    monkeypatch.setattr(hub, "set_activity", lambda chat, activity, resident=None, awaiting=None, kept=None: shown.update({chat: kept}))
+    monkeypatch.setattr(hub, "set_activity", lambda chat, activity, resident=None, awaiting=None, kept=None, request=None: shown.update({chat: kept}))
     monkeypatch.setattr(live_sessions.accounts, "resolve", lambda account: account)
     monkeypatch.setattr(persistent_sessions, "grace", lambda: SHORT)
     monkeypatch.setattr(scheduled_prompts, "_last", {})

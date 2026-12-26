@@ -17,6 +17,8 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
     "core:window:allow-set-focus",
+    "core:window:allow-set-badge-count",
+    "core:window:allow-set-overlay-icon",
     "opener:default",
     {
       "identifier": "http:default",

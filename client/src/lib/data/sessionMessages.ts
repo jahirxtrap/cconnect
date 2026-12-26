@@ -16,8 +16,10 @@ import {
   type Role,
 } from "./chatModels";
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
+import { findingsOf } from "./findings";
 import { excerptFrom } from "./replyTo";
 import { list, number, text, type Wire } from "./wire";
+import { workflowRunIn } from "./workflowRun";
 
 type MessageFields =
   | "role"
@@ -30,6 +32,8 @@ type MessageFields =
   | "generated"
   | "query"
   | "statements"
+  | "findings"
+  | "workflow"
   | "compact"
   | "agentRun"
   | "agentResult"
@@ -121,7 +125,7 @@ const parseInteraction = (raw: Wire): InteractionData => {
   return {
     ...emptyInteraction("resumed", kind),
     resolved,
-    options: [{ id: resolved, label: null, description: null, preview: null }],
+    options: [{ id: resolved, label: null, description: null, preview: null, quick: false }],
   };
 };
 
@@ -179,6 +183,8 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     generated: type === "media" ? generatedOf(raw) : null,
     query: queryOf(raw),
     statements: statementsOf(raw),
+    findings: findingsOf(raw),
+    workflow: workflowRunIn(raw, "workflow"),
     compact:
       type === "compact"
         ? {

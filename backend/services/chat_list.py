@@ -80,6 +80,7 @@ class ChatListHub:
         self._since: dict[str, float] = {}
         self._paused: dict[str, float] = {}
         self._awaiting: dict[str, str] = {}
+        self._requests: dict[str, dict] = {}
         self._resident: set[str] = set()
         self._kept: set[str] = set()
         self._hidden: set[str] = set()
@@ -165,6 +166,7 @@ class ChatListHub:
         resident: Optional[bool] = None,
         awaiting: Optional[str] = None,
         kept: Optional[bool] = None,
+        request: Optional[dict] = None,
     ):
         """Store a chat's live state; `kept` means its process holds work that waits its turn."""
         if not session_id:
@@ -184,10 +186,11 @@ class ChatListHub:
             elif activity not in PASSING_ACTIVITIES:
                 self._since.pop(session_id, None)
                 self._paused.pop(session_id, None)
-            if awaiting:
-                self._awaiting[session_id] = awaiting
-            else:
-                self._awaiting.pop(session_id, None)
+            for asked, told in ((self._awaiting, awaiting), (self._requests, request)):
+                if told:
+                    asked[session_id] = told
+                else:
+                    asked.pop(session_id, None)
             for marked, held in ((self._resident, resident), (self._kept, kept)):
                 if held is True:
                     marked.add(session_id)
@@ -227,7 +230,7 @@ class ChatListHub:
         updated = {
             key: value
             for key, value in entry.items()
-            if key not in ("activity", "activity_since", "awaiting", "resident", "kept", "terminal", "rewind")
+            if key not in ("activity", "activity_since", "awaiting", "request", "resident", "kept", "terminal", "rewind")
         }
         if chat_terminal.holds(session_id):
             updated["terminal"] = True
@@ -237,9 +240,9 @@ class ChatListHub:
         since = self._since.get(session_id)
         if activity and since:
             updated["activity_since"] = since
-        awaiting = self._awaiting.get(session_id)
-        if awaiting:
-            updated["awaiting"] = awaiting
+        for field, asked in (("awaiting", self._awaiting), ("request", self._requests)):
+            if session_id in asked:
+                updated[field] = asked[session_id]
         if session_id in self._resident:
             updated["resident"] = True
         if session_id in self._kept:
@@ -265,6 +268,7 @@ class ChatListHub:
             live.resident_alive if live else False,
             live.awaiting if live else None,
             bool(live.scheduled_tasks) if live else False,
+            live.request if live else None,
         )
 
     async def resync(self):

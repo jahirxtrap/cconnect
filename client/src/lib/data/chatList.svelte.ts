@@ -117,6 +117,10 @@ export class ChatListStore {
     linked.delete(profileKey(this.#profile));
   }
 
+  read(sessionId: string) {
+    this.#socket.send({ type: NOTIFICATION_READ, session_id: sessionId });
+  }
+
   tell(presence: Presence) {
     const told = JSON.stringify(presence);
     if (!can.services || told === this.#told) return;
@@ -317,6 +321,15 @@ export class ChatListStore {
         if (notice) void notifier.notify(notice.title, notice.body);
         break;
       }
+      case "notification": {
+        if (!settings.notifyClaude) break;
+        const session = this.sessions.find((item) => item.sessionId === message.session_id) ?? null;
+        void notifier.deliver(message.title as string, message.text as string, session, this.#profile?.id ?? null);
+        break;
+      }
+      case NOTIFICATION_READ:
+        notifier.withdraw(message.session_id as string);
+        break;
     }
   }
 }
@@ -326,6 +339,7 @@ const linked = new SvelteMap<string, ChatListStore>();
 const holders = new SvelteMap<string, number>();
 const PRESENCE = "presence";
 const KEY = "key";
+const NOTIFICATION_READ = "notification_read";
 
 export interface ChatActivity {
   chats: number;

@@ -38,6 +38,7 @@ from services import (
     media_formats,
     live_sessions,
     mcp_lazy,
+    notifications,
     persistent_sessions,
     prompt_updates,
     providers,
@@ -91,11 +92,13 @@ KEPT = (
     "This chat is open in CConnect, which gives each chat its own tab: "
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
 )
+PROMPT_HOOK = "UserPromptSubmit"
+TYPED = (None, "user")
 PERMISSION_HOOK = "PermissionRequest"
 REST_HOOK = "Stop"
 GUARD_EVENT = "PreToolUse"
 _HOOKED: dict[str, Optional[str]] = {
-    "UserPromptSubmit": None,
+    PROMPT_HOOK: None,
     "PostToolUse": None,
     "PostToolUseFailure": None,
     "PreToolUse": "AskUserQuestion",
@@ -105,7 +108,7 @@ _HOOKED: dict[str, Optional[str]] = {
     MODEL_HOOK: None,
 }
 _STATES: dict[str, tuple[str, Optional[str]]] = {
-    "UserPromptSubmit": (WORKING, None),
+    PROMPT_HOOK: (WORKING, None),
     "PostToolUse": (WORKING, None),
     "PostToolUseFailure": (WORKING, None),
     "PreToolUse": (WAITING, "question"),
@@ -174,9 +177,12 @@ class _Chat:
             return
         if activity == IDLE and self.activity != IDLE:
             self.idle_at = time.monotonic()
+        answered = self.activity == WAITING != activity
         self.activity, self.awaiting, self.kept = activity, awaiting, kept
         if self.session_id:
             self.publish(self.session_id, activity, awaiting, kept)
+        if answered:
+            notifications.read(self.session_id)
         self.changed.set()
 
     def adopt(self, session_id: str) -> None:
@@ -211,8 +217,9 @@ def _hooks(url: str, yolo: bool) -> dict:
 
     hooks = {event: [entry(matcher)] for event, matcher in _HOOKED.items() if not (yolo and event == PERMISSION_HOOK)}
     hooks[GUARD_EVENT] = [*hooks.get(GUARD_EVENT, []), {"hooks": [{"type": "http", "url": f"{url}/{GUARD_PATH}", "timeout": HOOK_TIMEOUT}]}]
-    for event, entries in prompt_updates.http_hooks(f"{url}/{prompt_updates.PATH}").items():
-        hooks[event] = [*hooks.get(event, []), *entries]
+    for own in (prompt_updates, notifications):
+        for event, entries in own.http_hooks(f"{url}/{own.PATH}").items():
+            hooks[event] = [*hooks.get(event, []), *entries]
     return hooks
 
 
@@ -235,6 +242,8 @@ def hook_event(token: str, body: dict, client: tuple[str, int]) -> bool:
         event = str(body.get("hook_event_name") or "")
         if event in _STATES:
             chat.move(*_STATES[event], _left_waiting(chat, body) if event == REST_HOOK else None)
+        if event == PROMPT_HOOK and body.get("source") in TYPED:
+            notifications.read(chat.session_id)
         chat.tuned(body, client)
         return True
     session = body.get("session")
@@ -273,6 +282,10 @@ def tool_markdown(token: str, tool: str, args: dict, result: str) -> Optional[st
 async def guard(token: str, body: dict) -> Optional[dict]:
     """CConnect's own tool guard for a call a terminal chat makes."""
     return await claude_runtime.block_stale_shared(body, None, None) if _by_token(token) else None
+
+
+async def notification(token: str, body: dict) -> Optional[dict]:
+    return await notifications.shown(body) if _by_token(token) else None
 
 
 async def instructions(token: str, body: dict, part: int) -> Optional[dict]:

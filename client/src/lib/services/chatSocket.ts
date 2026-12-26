@@ -35,6 +35,7 @@ import {
 import { toAgentState, type AgentState } from "$lib/data/agentModels";
 import type { ApiRetry } from "$lib/data/apiRetry";
 import { CLIENT_CAPABILITIES } from "$lib/data/clientCapabilities";
+import { findingsOf, type Finding } from "$lib/data/findings";
 import type { Reload } from "$lib/data/reload";
 import { promptCacheOf, type PromptCache } from "$lib/data/promptCache";
 import { excerptFrom, type ReplyExcerpt } from "$lib/data/replyTo";
@@ -58,6 +59,7 @@ import {
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { transfers } from "$lib/data/transfers.svelte";
+import { workflowRunIn, type WorkflowRun } from "$lib/data/workflowRun";
 import { flag, list, number, strings, text, type Wire } from "$lib/data/wire";
 import type * as Contract from "$lib/contract/chatEvents";
 import { describeSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
@@ -121,8 +123,10 @@ export type ServerEvent =
       ms: number | null;
       query: QueryCall | null;
       statements: QueryStatement[] | null;
+      findings: Finding[] | null;
       chat: string | null;
     }
+  | { type: "workflow"; id: string; run: WorkflowRun }
   | { type: "calls"; calls: LiveCalls }
   | { type: "scheduled"; items: ScheduledPrompt[] }
   | {
@@ -197,7 +201,7 @@ export type ServerEvent =
   | { type: "thinking_time"; ms: number }
   | { type: "hook"; event: string | null; matcher: string | null; text: string; level: string | null; raw: boolean }
   | { type: "notification"; summary: string; status: string | null }
-  | { type: "notice"; name: string | null; text: string; level: string | null }
+  | { type: "notice"; name: string | null; text: string; key: Contract.Notice["key"] | null; level: string | null }
   | { type: "mods"; state: ModState }
   | { type: "commands"; commands: CommandOption[] }
   | { type: "mod_toast"; plugin: string | null; text: string; timeoutMs: number | null }
@@ -268,6 +272,7 @@ export type ServerEvent =
       toolName: string | null;
       toolUseId: string | null;
       input: string | null;
+      summary: string | null;
     } & InteractionRequest)
   | {
       type: "interaction_resolved";
@@ -364,6 +369,7 @@ const toOption = (option: Contract.InteractionOption): InteractionOption => ({
   label: option.label ?? null,
   description: option.description ?? null,
   preview: option.preview ?? null,
+  quick: option.quick === true,
 });
 
 const toInteractionMod = (raw: unknown): InteractionMod | null => {
@@ -916,8 +922,13 @@ export class ChatSocket {
           ms: event.ms ?? null,
           query: queryOf(wire),
           statements: statementsOf(wire),
+          findings: findingsOf(wire),
           chat: event.chat ?? null,
         };
+      case "workflow": {
+        const run = workflowRunIn(wire, "run");
+        return run && { type: "workflow", id: event.id, run };
+      }
       case "calls":
         return { type: "calls", calls: { running: event.running, waiting: event.waiting } };
       case "scheduled":
@@ -1062,7 +1073,7 @@ export class ChatSocket {
       case "notification":
         return { type: "notification", summary: event.text ?? "", status: event.result ?? null };
       case "notice":
-        return { type: "notice", name: event.name ?? null, text: event.text ?? "", level: event.level ?? null };
+        return { type: "notice", name: event.name ?? null, text: event.text ?? "", key: event.key ?? null, level: event.level ?? null };
       case "mods":
         return { type: "mods", state: toModState(wire) };
       case "commands":
@@ -1290,6 +1301,7 @@ export class ChatSocket {
           toolName: event.tool_name ?? null,
           toolUseId: event.tool_use_id ?? null,
           input: event.input ?? null,
+          summary: event.summary ?? null,
           reason: event.reason ?? null,
           title: event.title ?? null,
           titleKey: event.title_key ?? null,

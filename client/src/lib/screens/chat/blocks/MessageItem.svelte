@@ -50,6 +50,7 @@
   import SharedBlock from "./SharedBlock.svelte";
   import FileChangeBlock from "./FileChangeBlock.svelte";
   import FileChips from "./FileChips.svelte";
+  import FindingsBlock from "./FindingsBlock.svelte";
   import InteractionBlock from "./InteractionBlock.svelte";
   import NoticeCard from "./NoticeCard.svelte";
   import PlanBlock from "./PlanBlock.svelte";
@@ -68,6 +69,7 @@
   import { TINT_CLASS } from "./tint";
   import { timingsShown } from "./timings";
   import UserText from "./UserText.svelte";
+  import WorkflowBlock from "./WorkflowBlock.svelte";
 
   interface Props {
     message: ChatMessage;
@@ -283,6 +285,28 @@
       query={message.query}
       statements={message.statements}
       result={typeof props.output === "string" ? props.output : message.result}
+      failed={message.toolFailed}
+      blockedBy={message.toolBlockedBy}
+      {running}
+      {expanded}
+      {onToggle}
+    />
+  {:else if message.findings}
+    <FindingsBlock
+      name={message.toolName ?? t("TOOLS")}
+      findings={message.findings}
+      failed={message.toolFailed}
+      blockedBy={message.toolBlockedBy}
+      {running}
+      {expanded}
+      {onToggle}
+    />
+  {:else if message.workflow}
+    <WorkflowBlock
+      name={message.toolName ?? t("TOOLS")}
+      run={message.workflow}
+      script={message.text}
+      rowKey={message.toolUseId ?? rowId}
       failed={message.toolFailed}
       blockedBy={message.toolBlockedBy}
       {running}
@@ -659,7 +683,8 @@
     </div>
   {:else if message.role === "info"}
     {@const [title, ...detail] = message.text.split("\n")}
-    <NoticeCard tone="blue" icon={Info} {title} detail={detail.join("\n") || null} />
+    {@const failure = message.result === "error"}
+    <NoticeCard tone={failure ? "red" : "blue"} icon={failure ? TriangleAlert : Info} {title} detail={detail.join("\n") || null} />
   {:else if message.role === "interrupted"}
     <div class="w-full px-(--page-inset)">
       <div class="flex h-(--chat-head) items-center gap-2 rounded-panel px-2.5 {TINT_CLASS.orange}">

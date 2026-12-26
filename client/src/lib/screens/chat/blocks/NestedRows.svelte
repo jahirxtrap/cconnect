@@ -7,7 +7,7 @@
   import { cardFrame, provideCardFrame } from "./cards";
   import { liveCalls } from "./liveCalls";
   import MessageItem from "./MessageItem.svelte";
-  import { rowExpansion } from "./rowExpansion";
+  import { rowExpansion, startsOpen } from "./rowExpansion";
   import { provideStickyHeads, stickyHeads } from "./stickyHeads";
 
   interface Props {
@@ -40,8 +40,8 @@
       nextRole={rows[index + 1]?.role ?? null}
       running={runningRow(row, index === rows.length - 1)}
       nested
-      expanded={expansion ? expansion.isOpen(row.id) : null}
-      onToggle={expansion ? () => expansion.toggle(row.id) : null}
+      expanded={expansion ? expansion.isOpen(row.id, startsOpen(row)) : null}
+      onToggle={expansion ? () => expansion.toggle(row.id, startsOpen(row)) : null}
       labelMode={labelMode?.(row.role) ?? false}
       {onSharedLink}
       {onSharedMenu}

@@ -13,6 +13,7 @@ export type ChatEvent =
   | Thinking
   | Working
   | ToolUse
+  | Workflow
   | Calls
   | Scheduled
   | ToolResult
@@ -177,7 +178,17 @@ export interface Activity {
   state: string;
   resident: boolean;
   awaiting?: ("permission" | "question" | "component") | null;
+  request?: PermissionRequest | null;
   account?: string | null;
+}
+export interface PermissionRequest {
+  id: string;
+  summary: string;
+  options: RequestOption[];
+}
+export interface RequestOption {
+  id: string;
+  label?: string | null;
 }
 export interface AgentState {
   seq?: number | null;
@@ -347,6 +358,7 @@ export interface ToolUse {
   ms?: number | null;
   query?: QueryCall | null;
   statements?: QueryStatement[] | null;
+  findings?: Finding[] | null;
   chat?: string | null;
 }
 export interface ResultMedia {
@@ -393,6 +405,50 @@ export interface QueryEffect {
   object: string;
   schema?: string | null;
   name: string;
+}
+export interface Finding {
+  file?: string | null;
+  line?: number | null;
+  summary?: string | null;
+  failure_scenario?: string | null;
+  severity?: string | null;
+  verdict?: string | null;
+  outcome?: string | null;
+}
+export interface Workflow {
+  seq?: number | null;
+  ts?: number | null;
+  channel?: string | null;
+  parent?: string | null;
+  before?: string | null;
+  replay?: boolean | null;
+  type: "workflow";
+  id: string;
+  run: WorkflowRun;
+}
+export interface WorkflowRun {
+  name?: string | null;
+  description?: string | null;
+  status?: string | null;
+  duration_ms?: number | null;
+  phases: WorkflowPhase[];
+  agents: WorkflowAgent[];
+}
+export interface WorkflowPhase {
+  index: number;
+  title: string;
+}
+export interface WorkflowAgent {
+  index: number;
+  label: string;
+  phase?: number | null;
+  state: "waiting" | "running" | "done" | "failed";
+  model?: string | null;
+  tokens?: number | null;
+  duration_ms?: number | null;
+  step?: string | null;
+  prompt?: string | null;
+  result?: string | null;
 }
 /**
  * The calls the chat runs now and the ones held until their turn comes, whole each time.
@@ -790,6 +846,7 @@ export interface Notice {
   type: "notice";
   name?: string | null;
   text: string;
+  key?: "disk_full" | null;
   level?: string | null;
   uuid?: string | null;
   mod_row?: string | null;
@@ -1332,6 +1389,7 @@ export interface InteractionRequest {
   tool_kind?: string | null;
   tool_use_id?: string | null;
   input?: string | null;
+  summary?: string | null;
   reason?: string | null;
   options?: InteractionOption[];
   free_text?: unknown;
@@ -1359,6 +1417,7 @@ export interface InteractionOption {
   description?: string | null;
   preview?: string | null;
   kind?: string | null;
+  quick?: boolean;
 }
 export interface InteractionResolved {
   seq?: number | null;

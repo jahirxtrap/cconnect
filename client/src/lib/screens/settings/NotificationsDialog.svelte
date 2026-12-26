@@ -48,6 +48,12 @@
         enabled={notifier.granted}
         onChange={(value) => (settings.notifyTaskDone = value)}
       />
+      <SwitchRow
+        title={t("NOTIFY_CLAUDE")}
+        summary={t("NOTIFY_CLAUDE_SUMMARY")}
+        checked={settings.notifyClaude}
+        onChange={(value) => (settings.notifyClaude = value)}
+      />
       <SectionHeader label={t("SERVER_BATTERY")} />
       <SwitchRow
         title={t("NOTIFY_BATTERY")}

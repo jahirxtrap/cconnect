@@ -9,6 +9,7 @@ import mcps
 from mcps import databases as database_tools
 from services import diffs
 from services.claude_runtime import _format_tool_input, _tool_naming
+from services.questions import summarized
 
 TOOL_NAMES = {
     "read": "Read",
@@ -292,12 +293,14 @@ def permission(params: dict, tools: dict[str, dict]) -> dict:
         if isinstance(item, dict) and item.get("type") == "diff" and item.get("path")
         for line in diffs.unified(str(item.get("oldText") or ""), str(item.get("newText") or ""), str(item["path"]))
     ]
+    shown = tool_input(title, raw, kind, locations)
     return {
         "kind": "permission",
         "tool_name": next(iter(_tool_names(call)), None) or record.get("name") or TOOL_NAMES.get(kind) or title,
         "tool_kind": kind,
         "tool_use_id": call.get("toolCallId"),
-        "input": "\n".join([title, *previews]) if previews else tool_input(title, raw, kind, locations),
+        "input": "\n".join([title, *previews]) if previews else shown,
+        **summarized(title if previews else shown),
         "options": [
             {"id": str(option.get("optionId")), "label": str(option.get("name") or ""), "kind": option.get("kind")}
             for option in params.get("options") or []

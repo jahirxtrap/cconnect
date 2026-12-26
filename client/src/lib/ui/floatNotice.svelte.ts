@@ -1,11 +1,17 @@
 import { MILLIS_PER_SECOND } from "$lib/data/time";
+import { t } from "$lib/i18n/index.svelte";
 
 export const NOTICE_SHOWN_MS = 6 * MILLIS_PER_SECOND;
+
+interface FloatAction {
+  label: string;
+  run: () => unknown;
+}
 
 interface FloatOffer {
   id: number;
   text: string;
-  undo: (() => unknown) | null;
+  action: FloatAction | null;
 }
 
 class FloatNotice {
@@ -13,29 +19,25 @@ class FloatNotice {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #next = 0;
 
-  tell(text: string) {
-    this.#show(text, null);
+  tell(text: string, action: FloatAction | null = null) {
+    this.#stop();
+    this.current = { id: ++this.#next, text, action };
+    this.#timer = setTimeout(() => this.dismiss(), NOTICE_SHOWN_MS);
   }
 
   undoable(text: string, undo: () => unknown) {
-    this.#show(text, undo);
+    this.tell(text, { label: t("UNDO"), run: undo });
   }
 
-  undo() {
+  act() {
     const offer = this.current;
     this.dismiss();
-    offer?.undo?.();
+    offer?.action?.run();
   }
 
   dismiss() {
     this.#stop();
     this.current = null;
-  }
-
-  #show(text: string, undo: (() => unknown) | null) {
-    this.#stop();
-    this.current = { id: ++this.#next, text, undo };
-    this.#timer = setTimeout(() => this.dismiss(), NOTICE_SHOWN_MS);
   }
 
   #stop() {

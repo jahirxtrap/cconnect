@@ -36,6 +36,7 @@ NETWORK_LAN = "lan"
 NETWORK_INTERNET = "internet"
 
 CLIENTS = "clients"
+NOTIFICATION = "notification"
 
 _connected: dict[int, dict] = {}
 _unlocked: set[int] = set()
@@ -117,8 +118,19 @@ def unlock(key: int, candidate: str) -> None:
         _unlocked.discard(key)
 
 
-def seen_by(key: int, event: dict) -> dict:
+def opens(key: int, project_key: str) -> bool:
+    client = _connected.get(key)
+    return client is not None and client["project"] in (None, _label(project_key))
+
+
+def reached(project_key: str) -> int:
+    return len({client["id"] or key for key, client in _connected.items() if opens(key, project_key)})
+
+
+def seen_by(key: int, event: dict) -> dict | None:
     """A list socket's event as its app may see it: without the security key, only that app itself."""
+    if event.get("type") == NOTIFICATION:
+        return event if opens(key, event["project_key"]) else None
     if event.get("type") != CLIENTS:
         return event
     if not gated() or key in _unlocked:

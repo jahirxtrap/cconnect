@@ -1,10 +1,12 @@
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import type { ColumnShape } from "./databaseModels";
+import type { Finding } from "./findings";
 import type { ModDrawn } from "./modModels";
 import type { ReplyExcerpt } from "./replyTo";
 import type { ShellRun } from "./shellPrompt";
 import type { Usage } from "./usageWindows";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
+import type { WorkflowRun } from "./workflowRun";
 
 export type Role =
   | "user"
@@ -152,6 +154,7 @@ export interface InteractionOption {
   label: string | null;
   description: string | null;
   preview: string | null;
+  quick: boolean;
 }
 
 export const OPTION_LABEL_KEYS: Record<string, string> = {
@@ -347,6 +350,8 @@ export interface ChatMessage {
   generated: Generated | null;
   query: QueryCall | null;
   statements: QueryStatement[] | null;
+  findings: Finding[] | null;
+  workflow: WorkflowRun | null;
   compact: CompactData | null;
   agentRun: AgentRun | null;
   agentResult: AgentResult | null;
@@ -636,6 +641,8 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   generated: null,
   query: null,
   statements: null,
+  findings: null,
+  workflow: null,
   compact: null,
   agentRun: null,
   agentResult: null,

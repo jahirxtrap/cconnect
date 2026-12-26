@@ -4,7 +4,7 @@ import { t } from "$lib/i18n/index.svelte";
 import type { IconSource } from "$lib/ui/icons";
 import PictureReturnIcon from "$lib/ui/PictureReturnIcon.svelte";
 import { can, COMPANION_WINDOW } from "./appWindow";
-import { isDesktop, isTauri } from "./index";
+import { inFront, isDesktop, isTauri } from "./index";
 import { store } from "./storage";
 import { onWake } from "./wake";
 import { revealWindow } from "./windowReveal";
@@ -240,7 +240,7 @@ class Companion {
   }
 
   #reportFocus() {
-    store.set(FOCUSED_KEY, document.visibilityState === "visible" && document.hasFocus() && !this.collapsed);
+    store.set(FOCUSED_KEY, inFront() && !this.collapsed);
   }
 
   async #open(tabId: string) {

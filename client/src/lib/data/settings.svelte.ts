@@ -157,6 +157,13 @@ class Settings {
     this.#write("notify_interaction", value);
   }
 
+  get notifyClaude() {
+    return this.#read<boolean>("notify_claude");
+  }
+  set notifyClaude(value: boolean) {
+    this.#write("notify_claude", value);
+  }
+
   get notifyBattery() {
     return this.#read<boolean>("notify_battery");
   }

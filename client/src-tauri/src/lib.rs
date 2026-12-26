@@ -17,6 +17,8 @@ mod local_server;
 mod media;
 #[cfg(target_os = "macos")]
 mod minimize;
+#[cfg(desktop)]
+mod notices;
 mod oauth;
 #[cfg(desktop)]
 mod opened;
@@ -255,6 +257,7 @@ pub fn run() {
         builder = builder.manage(browser::BrowserKeys::default());
         builder = builder.manage(browser::BrowserDownloads::default());
         builder = builder.manage(browser::BrowserPosts::default());
+        builder = builder.manage(notices::Notices::default());
         builder = builder.on_page_load(|webview, payload| {
             use tauri::Manager;
             if webview.label() == MAIN_WINDOW && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
@@ -296,6 +299,8 @@ pub fn run() {
             browser::hold_keyboard(_app.handle());
             #[cfg(desktop)]
             opened::take(_app.handle(), std::env::args().skip(1).collect());
+            #[cfg(desktop)]
+            notices::listen(_app.handle());
             #[cfg(target_os = "android")]
             android::install(_app.handle());
             Ok(())
@@ -360,6 +365,10 @@ pub fn run() {
             companion::companion_notice_ready,
             #[cfg(desktop)]
             companion::companion_notice_close,
+            #[cfg(desktop)]
+            notices::notice_show,
+            #[cfg(desktop)]
+            notices::notice_close,
             #[cfg(desktop)]
             screen::screen_capture,
             #[cfg(desktop)]

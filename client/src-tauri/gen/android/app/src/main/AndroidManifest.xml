@@ -148,6 +148,7 @@
             </intent-filter>
         </service>
         <receiver android:name=".BubbleClosed" android:exported="false" />
+        <receiver android:name=".NoticeAnswer" android:exported="false" />
         <receiver android:name=".InstallStatus" android:exported="false" />
         <receiver android:name=".Updated" android:exported="false">
             <intent-filter>

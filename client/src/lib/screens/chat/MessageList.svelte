@@ -43,7 +43,7 @@
   import WaitingBlock from "./blocks/WaitingBlock.svelte";
   import { WAITING_TURN, type Running } from "./activityLook";
   import { foldedRuns, runningIn, runningOf, runSummary, stepRuns, thought, type ToolRun } from "./toolRuns";
-  import { provideRowExpansion, rowsOf } from "./blocks/rowExpansion";
+  import { provideRowExpansion, rowsOf, startsOpen } from "./blocks/rowExpansion";
   import { provideLiveCalls } from "./blocks/liveCalls";
   import { provideTimings } from "./blocks/timings";
 
@@ -153,7 +153,9 @@
             ? visibility.compact
             : "full";
 
-  const visible = $derived(messages.filter((item) => modeFor(item.role) !== "off"));
+  const alwaysShown = (item: ChatMessage) => item.query !== null || item.findings !== null;
+
+  const visible = $derived(messages.filter((item) => alwaysShown(item) || modeFor(item.role) !== "off"));
 
   const backgroundIds = $derived(backgroundTasks.map((task) => task.id));
 
@@ -319,6 +321,8 @@
     const running = runningIn(run.rows, calls, backgroundIds);
     return running === WAITING_TURN ? running : runActive(run) || running;
   };
+
+  const rowOpen = (item: ChatMessage) => expansion.isOpen(item.id, startsOpen(item));
 
   const runOpen = (run: ToolRun) => expansion.isOpen(run.id, run.rows.some((row) => expansion.isOpen(row.id)));
 
@@ -557,8 +561,8 @@
     gluedTop={separated}
     spaced={spacedAt(index)}
     labelMode={modeFor(item.role) === "label"}
-    expanded={expansion.isOpen(item.id)}
-    onToggle={() => scroller?.toggleBlock(item.id, expansion)}
+    expanded={rowOpen(item)}
+    onToggle={() => scroller?.toggleBlock(item.id, expansion, item.id, rowOpen(item))}
     onGrow={grow}
     {onAnswer}
     onSharedLink={files.open}

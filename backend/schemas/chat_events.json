@@ -96,6 +96,17 @@
           ],
           "default": null
         },
+        "request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "account": {
           "anyOf": [
             {
@@ -3040,6 +3051,90 @@
       "title": "FileChange",
       "type": "object"
     },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "failure_scenario": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Finding",
+      "type": "object"
+    },
     "Generation": {
       "additionalProperties": false,
       "properties": {
@@ -3585,6 +3680,10 @@
             }
           ],
           "default": null
+        },
+        "quick": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -3714,6 +3813,17 @@
           "default": null
         },
         "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "summary": {
           "anyOf": [
             {
               "type": "string"
@@ -5529,6 +5639,18 @@
         "text": {
           "type": "string"
         },
+        "key": {
+          "anyOf": [
+            {
+              "const": "disk_full",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "level": {
           "anyOf": [
             {
@@ -5747,6 +5869,30 @@
         "mode"
       ],
       "title": "PermissionMode",
+      "type": "object"
+    },
+    "PermissionRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/RequestOption"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "summary",
+        "options"
+      ],
+      "title": "PermissionRequest",
       "type": "object"
     },
     "PlacedRow": {
@@ -7374,6 +7520,30 @@
         "text"
       ],
       "title": "ReplyExcerpt",
+      "type": "object"
+    },
+    "RequestOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "RequestOption",
       "type": "object"
     },
     "Requeued": {
@@ -10380,6 +10550,20 @@
           ],
           "default": null
         },
+        "findings": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Finding"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "chat": {
           "anyOf": [
             {
@@ -10546,6 +10730,282 @@
         "type"
       ],
       "title": "Usage",
+      "type": "object"
+    },
+    "Workflow": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "workflow",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/$defs/WorkflowRun"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "run"
+      ],
+      "title": "Workflow",
+      "type": "object"
+    },
+    "WorkflowAgent": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "state": {
+          "enum": [
+            "waiting",
+            "running",
+            "done",
+            "failed"
+          ],
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "index",
+        "label",
+        "state"
+      ],
+      "title": "WorkflowAgent",
+      "type": "object"
+    },
+    "WorkflowPhase": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "title"
+      ],
+      "title": "WorkflowPhase",
+      "type": "object"
+    },
+    "WorkflowRun": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "phases": {
+          "items": {
+            "$ref": "#/$defs/WorkflowPhase"
+          },
+          "type": "array"
+        },
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/WorkflowAgent"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "phases",
+        "agents"
+      ],
+      "title": "WorkflowRun",
       "type": "object"
     },
     "Working": {
@@ -10759,6 +11219,7 @@
       "tool_result": "#/$defs/ToolResult",
       "tool_use": "#/$defs/ToolUse",
       "usage": "#/$defs/Usage",
+      "workflow": "#/$defs/Workflow",
       "working": "#/$defs/Working"
     },
     "propertyName": "type"
@@ -10805,6 +11266,9 @@
     },
     {
       "$ref": "#/$defs/ToolUse"
+    },
+    {
+      "$ref": "#/$defs/Workflow"
     },
     {
       "$ref": "#/$defs/Calls"

@@ -27,7 +27,7 @@ from services import agent_sessions
 from services import blocks
 from services import cli_info
 from services import sessions as sessions_service
-from services import chat_terminal, settings_store, visibility
+from services import chat_terminal, notifications, settings_store, visibility
 from services import todos as todos_store
 from services import usage
 from services.chat_turns import ChatState, committed_index, media_choice, resolve_model, session_info, start_turn
@@ -325,6 +325,7 @@ async def chat_ws(ws: WebSocket):
                 if barred:
                     await send(_rejected(raw, barred))
                     continue
+                notifications.read(target.state.session_id)
                 await chat_terminal.close_held(target.state.session_id, target.state.agent)
                 target.unlocked = unlocked
                 target.state.locked_project = msg.locked_project

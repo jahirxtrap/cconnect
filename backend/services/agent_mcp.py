@@ -15,7 +15,7 @@ from core import paths
 from core.config import PORT
 from mcps import build_cconnect_server
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import prompt_updates
+from services import notifications, prompt_updates
 
 PATH = "/api/mcp/agent"
 NAME = "cconnect"
@@ -76,7 +76,10 @@ class AgentMcp:
         }
 
     def hooks(self) -> dict:
-        return prompt_updates.http_hooks(f"{self.url}/{prompt_updates.PATH}")
+        return {
+            **prompt_updates.http_hooks(f"{self.url}/{prompt_updates.PATH}"),
+            **notifications.http_hooks(f"{self.url}/{notifications.PATH}"),
+        }
 
     async def handle(self, scope: dict, receive: Any, send: Any) -> None:
         await self._manager.handle_request(scope, receive, send)
@@ -102,5 +105,8 @@ async def asgi(scope: dict, receive: Any, send: Any) -> None:
         return
     if len(rest) == 2 and rest[0] == prompt_updates.PATH and rest[1] in map(str, prompt_updates.PARTS):
         await served.tell(scope, receive, send, rest[1])
+        return
+    if rest == [notifications.PATH]:
+        await JSONResponse(await notifications.shown(await Request(scope, receive).json()))(scope, receive, send)
         return
     await served.handle({**scope, "path": "/", "raw_path": b"/"}, receive, send)

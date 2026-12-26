@@ -3,7 +3,7 @@
 import uuid
 from typing import Any, Callable
 
-from services import hook_events, settings_store
+from services import hook_events, settings_store, workflows
 from services.event_rows import HISTORY_PAGE, notice_hidden, page_start, visible_rows
 
 TYPES = ("thinking", "tool_use", "file_change", "hooks", "notices", "compact")
@@ -42,6 +42,10 @@ _CLOSERS = frozenset({
 def is_call(event: dict) -> bool:
     """Whether a row is a tool call or its result, the only rows a script holds."""
     return event.get("type") in _CALLS
+
+
+def whole(event: dict) -> bool:
+    return any(event.get(key) is not None for key in ("query", "statements", "findings"))
 
 
 def defaults() -> dict:
@@ -154,9 +158,12 @@ def shrink(event: dict, prefs: dict, carry: dict) -> dict | list[dict] | None:
         carry["thinking"] = True
         return event
 
-    if kind in ("tool_use", "tool_result") and (event.get("query") or event.get("statements") is not None):
+    if kind in ("tool_use", "tool_result") and whole(event):
         _reset(carry)
         return event
+
+    if kind == "workflow":
+        return None if prefs["tool_use"] == "off" else {**event, "run": workflows.trimmed(event["run"], prefs)}
 
     if kind in ("tool_use", "tool_result", "agent", "program"):
         mode = prefs["tool_use"]

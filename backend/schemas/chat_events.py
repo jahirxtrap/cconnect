@@ -95,6 +95,43 @@ class QueryStatement(Shape):
     effect: Optional[QueryEffect] = None
 
 
+class Finding(Shape):
+    file: Optional[str] = None
+    line: Optional[int] = None
+    summary: Optional[str] = None
+    failure_scenario: Optional[str] = None
+    severity: Optional[str] = None
+    verdict: Optional[str] = None
+    outcome: Optional[str] = None
+
+
+class WorkflowPhase(Shape):
+    index: int
+    title: str
+
+
+class WorkflowAgent(Shape):
+    index: int
+    label: str
+    phase: Optional[int] = None
+    state: Literal["waiting", "running", "done", "failed"]
+    model: Optional[str] = None
+    tokens: Optional[int] = None
+    duration_ms: Optional[int] = None
+    step: Optional[str] = None
+    prompt: Optional[str] = None
+    result: Optional[str] = None
+
+
+class WorkflowRun(Shape):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    duration_ms: Optional[int] = None
+    phases: list[WorkflowPhase]
+    agents: list[WorkflowAgent]
+
+
 class TodoItem(Shape):
     content: str
     status: str
@@ -131,6 +168,7 @@ class InteractionOption(Shape):
     description: Optional[str] = None
     preview: Optional[str] = None
     kind: Optional[str] = None
+    quick: bool = False
 
 
 class AgentAccount(Shape):
@@ -184,11 +222,23 @@ class Rejected(Event):
     message: str
 
 
+class RequestOption(Shape):
+    id: str
+    label: Optional[str] = None
+
+
+class PermissionRequest(Shape):
+    id: str
+    summary: str
+    options: list[RequestOption]
+
+
 class Activity(Event):
     type: Literal["activity"]
     state: str
     resident: bool
     awaiting: Optional[Awaiting] = None
+    request: Optional[PermissionRequest] = None
     account: Optional[str] = None
 
 
@@ -273,7 +323,14 @@ class ToolUse(Event):
     ms: Optional[int] = None
     query: Optional[QueryCall] = None
     statements: Optional[list[QueryStatement]] = None
+    findings: Optional[list[Finding]] = None
     chat: Optional[str] = None
+
+
+class Workflow(Event):
+    type: Literal["workflow"]
+    id: str
+    run: WorkflowRun
 
 
 class Calls(Event):
@@ -524,6 +581,7 @@ class Notice(Event):
     type: Literal["notice"]
     name: Optional[str] = None
     text: str
+    key: Optional[Literal["disk_full"]] = None
     level: Optional[str] = None
     uuid: Optional[str] = None
     mod_row: Optional[str] = None
@@ -810,6 +868,7 @@ class InteractionRequest(Event):
     tool_kind: Optional[str] = None
     tool_use_id: Optional[str] = None
     input: Optional[str] = None
+    summary: Optional[str] = None
     reason: Optional[str] = None
     options: list[InteractionOption] = []
     free_text: Unknown = None
@@ -842,7 +901,7 @@ class Pong(Event):
 ChatEvent = Annotated[
     Union[
         Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
-        AssistantText, Media, Thinking, Working, ToolUse, Calls, Scheduled, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
+        AssistantText, Media, Thinking, Working, ToolUse, Workflow, Calls, Scheduled, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
         Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
         Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
         ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,

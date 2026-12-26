@@ -66,8 +66,11 @@ import { readsNow, speech, speechKey } from "$lib/platform/speech.svelte";
 import { terminalTabs } from "$lib/data/terminalTabs.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { promptLine, shellInput, shellRunOf } from "$lib/data/shellPrompt";
+import { grownRun, type WorkflowRun } from "$lib/data/workflowRun";
 
-const PREFILLED_TYPES = new Set<ComponentType>(["input", "notes", "path", "file", "color"]);
+const NOTICE_TEXTS: Record<NonNullable<EventOf<"notice">["key"]>, string> = { disk_full: "NOTICE_DISK_FULL" };
+
+const PREFILLED_TYPES =new Set<ComponentType>(["input", "notes", "path", "file", "color"]);
 
 const componentDefaults = (blocks: ComponentElement[]): Record<string, string> =>
   Object.fromEntries(
@@ -127,6 +130,7 @@ const toolFields = (event: EventOf<"tool_use">): Partial<ChatMessage> => ({
   result: event.result,
   query: event.query,
   statements: event.statements,
+  findings: event.findings,
   toolChat: event.chat,
 });
 
@@ -355,6 +359,7 @@ export class ChatState {
   promptCache = $state<PromptCache | null>(null);
   autoCompact = $state(true);
   readonly taskTools = new Map<string, string>();
+  readonly #flows = new Map<string, WorkflowRun>();
   compactWindow = $state<number | null>(null);
   compactNoticeAnswered = $state(true);
   mediaBytes = $state<number | null>(null);
@@ -2632,6 +2637,7 @@ export class ChatState {
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
     this.#shownChips.clear();
+    this.#flows.clear();
     this.#interrupting = false;
     this.#pendingTrim = null;
     this.#frozen = null;
@@ -2798,6 +2804,8 @@ export class ChatState {
         generated: item.generated,
         query: item.query,
         statements: item.statements,
+        findings: item.findings,
+        workflow: item.workflow,
         compact: item.compact,
         agentRun: item.agentRun,
         agentResult: item.agentResult,
@@ -2888,7 +2896,7 @@ export class ChatState {
           ? [...children.slice(0, -1), { ...last, durationMs: (last.durationMs ?? 0) + event.ms }]
           : children;
       case "tool_use":
-        return [...children, this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms })];
+        return [...children, this.#toolRow(event)];
       case "file_change":
         return [...children, this.#fromEvent("file_change", fileChangeFields(event))];
       case "hook":
@@ -2917,6 +2925,19 @@ export class ChatState {
             toolChat: chat ?? row.toolChat,
           }
         : row,
+    );
+  }
+
+  #toolRow(event: EventOf<"tool_use">): ChatMessage {
+    const workflow = event.id ? (this.#flows.get(event.id) ?? null) : null;
+    return this.#fromEvent("tool", { ...toolFields(event), workflow, durationMs: event.ms });
+  }
+
+  #onWorkflow(id: string, run: WorkflowRun) {
+    this.#flows.set(id, grownRun(this.#flows.get(id) ?? null, run));
+    const grown = (row: ChatMessage) => (row.toolUseId === id ? { ...row, workflow: grownRun(row.workflow, run) } : row);
+    this.messages = this.messages.map((item) =>
+      item.children.some((child) => child.toolUseId === id) ? { ...item, children: item.children.map(grown) } : grown(item),
     );
   }
 
@@ -3158,7 +3179,9 @@ export class ChatState {
     toolName: string | null,
     input: string | null,
     title: string | null,
+    summary: string | null,
   ): string | null {
+    if (summary) return summary;
     if (kind === "component") {
       return (title ?? this.#componentHeadline(blocks))?.slice(0, NOTIFICATION_BODY_LENGTH) ?? null;
     }
@@ -3344,6 +3367,10 @@ export class ChatState {
         break;
       case "notice":
         this.#breakStream();
+        if (event.key) {
+          this.#append(this.#fromEvent("info", { text: t(NOTICE_TEXTS[event.key]), result: event.level, ephemeral: true }));
+          break;
+        }
         this.#append(this.#fromEvent("notice", { text: event.text, toolName: event.name, result: event.level }));
         break;
       case "mods":
@@ -3474,7 +3501,10 @@ export class ChatState {
         break;
       case "tool_use":
         this.#breakStream();
-        this.#append(this.#fromEvent("tool", { ...toolFields(event), durationMs: event.ms }));
+        this.#append(this.#toolRow(event));
+        break;
+      case "workflow":
+        this.#onWorkflow(event.id, event.run);
         break;
       case "calls":
         this.calls = event.calls;
@@ -3761,23 +3791,17 @@ export class ChatState {
             asked,
           ];
           const askTitle = t(AWAITING_TITLES[event.awaiting], this.assistantName);
-          const askBody = this.#notificationBody(event.kind, event.blocks, event.toolName, event.input, data.title);
+          const askBody = this.#notificationBody(event.kind, event.blocks, event.toolName, event.input, data.title, event.summary);
           if (!event.replay) this.#announceAsk(asked.id, askTitle);
           if (settings.notifyInteraction && !event.replay) {
-            const kind = event.kind;
-            const silentActions = kind === "component";
             void notifier.notify(
               askTitle,
               askBody,
               this,
-              silentActions
-                ? []
-                : event.options
-                    .map((option) => {
-                      const label = optionNotificationLabel(option);
-                      return label === null ? null : { label, requestId: event.requestId, optionId: option.id };
-                    })
-                    .filter((action) => action !== null),
+              event.options.flatMap((option) => {
+                const label = option.quick ? optionNotificationLabel(option) : null;
+                return label === null ? [] : [{ label, requestId: event.requestId, optionId: option.id }];
+              }),
             );
           }
         }

@@ -22,6 +22,7 @@ from services import (
     cross_messages,
     mcp_lazy,
     mods,
+    notifications,
     peer_links,
     persistent_sessions,
     scheduled_prompts,
@@ -34,7 +35,7 @@ from services import (
 )
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
-from services.questions import DENY_OPTION, PERMISSION_KIND
+from services.questions import DENY_OPTION, PEER_DROP, PERMISSION_KIND, summarized, with_quick
 from services.scheduled_close import ScheduledClose
 
 OUTBOX_MAX = 5000
@@ -58,8 +59,6 @@ AGENT_EVENTS = ("agent_state", "history")
 PEER_KIND = "peer"
 
 PEER_DELIVER = "deliver"
-
-PEER_DROP = "drop"
 
 ALWAYS = "allow_always"
 
@@ -279,6 +278,14 @@ class LiveSession:
     @property
     def awaiting(self):
         return next((entry["awaiting"] for entry in reversed(self._pending.values())), None)
+
+    @property
+    def request(self):
+        rid, entry = next(reversed(self._pending.items()), (None, None))
+        if entry is None or not entry["payload"].get("summary"):
+            return None
+        options = [{"id": option["id"], "label": option.get("label")} for option in entry["payload"]["options"] if option["quick"]]
+        return {"id": rid, "summary": entry["payload"]["summary"], "options": options}
 
     async def attach(self, sink, last_seq=0, since_committed=False, prefs=None):
         """Bind the socket and replay what it missed, then re-emit any still-pending
@@ -972,10 +979,10 @@ class LiveSession:
             if agent is not None:
                 agent_watch.activity(agent.agent_id, agent.cwd, self._published_id, None)
         self._published_id = session_id
-        hub.set_activity(session_id, activity, resident, awaiting, bool(self._scheduled))
+        hub.set_activity(session_id, activity, resident, awaiting, bool(self._scheduled), self.request)
         if agent is not None and session_id:
             agent_watch.activity(agent.agent_id, agent.cwd, session_id, activity)
-        announced = (activity, resident, awaiting)
+        announced = (activity, resident, awaiting, self.request)
         if announced == self._announced:
             return
         self._announced = announced
@@ -990,6 +997,7 @@ class LiveSession:
             "state": activity or "idle",
             "resident": resident,
             "awaiting": awaiting,
+            "request": self.request,
             "account": None if self.agent is not None else accounts.resolve(self.state.account),
             "channel": self.channel,
         }
@@ -1076,7 +1084,9 @@ class LiveSession:
         rid = rid or uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         awaiting = _awaiting_of(payload)
-        self._pending[rid] = {"future": future, "event": None, "awaiting": awaiting}
+        if awaiting == PERMISSION_KIND:
+            payload = {key: value for key, value in payload.items() if key != "summary_whole"} | {"options": with_quick(payload)}
+        self._pending[rid] = {"future": future, "event": None, "awaiting": awaiting, "payload": payload}
         self._publish_activity("waiting")
         try:
             self._pending[rid]["event"] = await self._emit(
@@ -1086,6 +1096,8 @@ class LiveSession:
         finally:
             self._pending.pop(rid, None)
             self._publish_activity(self.activity)
+            if not self._pending:
+                notifications.read(self.state.session_id)
 
     def resolve(self, rid, response):
         entry = self._pending.get(rid)
@@ -1134,6 +1146,7 @@ class LiveSession:
                 "kind": PEER_KIND,
                 "title": event.get("sender"),
                 "input": event.get("text") or "",
+                **summarized(": ".join(filter(None, (event.get("sender"), event.get("text"))))),
                 "variant": event.get("cause"),
                 "options": [{"id": choice} for choice in choices],
             },

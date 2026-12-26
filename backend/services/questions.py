@@ -7,6 +7,8 @@ SUBMIT_KEY = "submit"
 PERMISSION_KIND = "permission"
 ALLOW_OPTION = "allow"
 DENY_OPTION = "deny"
+PEER_DROP = "drop"
+_SUMMARY_CHARS = 300
 DISMISS = {"label_key": "chat", "icon": "message-square"}
 
 DECLINE_MARK = "declined the questions"
@@ -14,6 +16,21 @@ DECLINE_MESSAGE = (
     "The user declined the questions and wants to discuss this instead."
     " Ask them how they'd like to proceed."
 )
+
+
+def summarized(text: str) -> dict:
+    flat = " ".join(text.split())
+    whole = len(flat) <= _SUMMARY_CHARS
+    return {"summary": flat if whole else f"{flat[:_SUMMARY_CHARS]}…", "summary_whole": whole}
+
+
+def with_quick(payload: dict) -> list[dict]:
+    told, whole = bool(payload.get("summary")), payload.get("summary_whole") is True
+    return [{**option, "quick": told and (whole or _refuses(option))} for option in payload.get("options") or []]
+
+
+def _refuses(option: dict) -> bool:
+    return option["id"] in (DENY_OPTION, PEER_DROP) or str(option.get("kind") or "").startswith("reject")
 
 
 def _options(index: int, question: dict) -> list[dict]:

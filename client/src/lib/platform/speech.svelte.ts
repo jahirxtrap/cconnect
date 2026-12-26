@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { settings } from "$lib/data/settings.svelte";
 import { i18n } from "$lib/i18n/index.svelte";
 import { speakableParagraphs } from "$lib/markdown/render";
-import { isTauri, systemName } from "$lib/platform";
+import { inFront, isTauri, systemName } from "$lib/platform";
 
 interface AndroidSpeech {
   isAvailable: () => boolean;
@@ -34,7 +34,7 @@ export const AUTO_READ_BACKGROUND = "background";
 export const AUTO_READ_MODES = [AUTO_READ_OFF, AUTO_READ_ALWAYS, AUTO_READ_BACKGROUND];
 
 export const readsNow = (mode: string): boolean =>
-  mode === AUTO_READ_ALWAYS || (mode === AUTO_READ_BACKGROUND && (document.hidden || !document.hasFocus()));
+  mode === AUTO_READ_ALWAYS || (mode === AUTO_READ_BACKGROUND && !inFront());
 
 const CHUNK_LENGTH = 220;
 const SYSTEM_EVENT = "speech";

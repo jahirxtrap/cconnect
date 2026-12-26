@@ -324,6 +324,11 @@ class Panes {
     return this.shownAt(role) && this.viewAt(role) === AGENTS ? agentTabs.usableState(agentTabs.activeIn(role)) : null;
   }
 
+  chatsInView() {
+    const roles: PaneRole[] = !this.open ? ["center"] : layout.mobile ? ["right"] : ["center", "right"];
+    return roles.flatMap((role) => this.chatAt(role) ?? []);
+  }
+
   environmentAt(role: PaneRole): string | null {
     if (this.groupAt(role) !== null) return this.tabAt(role)?.environmentId ?? null;
     if (this.shownAt(role) && this.viewAt(role) === AGENTS) return agentTabs.activeIn(role)?.environmentId ?? null;

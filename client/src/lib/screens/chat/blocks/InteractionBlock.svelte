@@ -151,7 +151,7 @@
     <SummaryLine
       icon={Play}
       fill
-      text={optionLabel(chosen ?? { id: data.resolved ?? "", label: null, description: null, preview: null })}
+      text={optionLabel(chosen ?? { id: data.resolved ?? "", label: null, description: null, preview: null, quick: false })}
       class="mt-1"
     />
   {/if}

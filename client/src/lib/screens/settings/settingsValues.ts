@@ -153,7 +153,13 @@ export const agentsValue = (): string => {
 };
 
 export const notificationsValue = (): string => {
-  const chosen = [settings.notifyInteraction, settings.notifyTaskDone, settings.notifyBattery, settings.notifyUnplugged];
+  const chosen = [
+    settings.notifyInteraction,
+    settings.notifyTaskDone,
+    settings.notifyClaude,
+    settings.notifyBattery,
+    settings.notifyUnplugged,
+  ];
   return notifier.granted
     ? t("NOTIFICATIONS_STATE", chosen.filter(Boolean).length, chosen.length)
     : t("NOTIFICATIONS_DISABLED");

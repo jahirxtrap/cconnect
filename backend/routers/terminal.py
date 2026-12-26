@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from core.access import key_matches
 from core.responses import api_response, file_response, lines_response
 from core.ws import keyed_opening, refuse, send_event
-from services import chat_terminal, prompt_updates, terminal
+from services import chat_terminal, notifications, prompt_updates, terminal
 
 router = APIRouter(tags=["terminal"])
 
@@ -133,6 +133,12 @@ async def chat_ask(token: str, request: Request, body: dict = Body(default={})):
 async def chat_guard(token: str, body: dict = Body(default={})):
     decision = await chat_terminal.guard(token, body)
     return JSONResponse(decision) if decision is not None else api_response(status=404)
+
+
+@router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{notifications.PATH}")
+async def chat_notification(token: str, body: dict = Body(default={})):
+    answer = await chat_terminal.notification(token, body)
+    return JSONResponse(answer) if answer is not None else api_response(status=404)
 
 
 @router.post(f"{chat_terminal.HOOK_ROUTE}/{{token}}/{prompt_updates.PATH}/{{part}}")

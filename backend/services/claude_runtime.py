@@ -5,6 +5,7 @@ import itertools
 import json
 import os
 import re
+import shutil
 import time
 import uuid
 from contextlib import suppress
@@ -15,16 +16,16 @@ from urllib.parse import quote
 from loguru import logger
 
 from core import cli_manager, paths
-from core.config import PLAN_MODE, SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
+from core.config import CLAUDE_PROJECTS_DIR, PLAN_MODE, SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from mcps import build_cconnect_server, files_only, needs_key, row_name, shown_args, standalone, tool_guides
 from mcps import databases as database_tools
 from mcps.definition import TOOL_PREFIX
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, tool_calls, visibility
+from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, notifications, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, tool_calls, tool_views, visibility, workflows
 from services.api_errors import api_error
-from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks
+from services.questions import ALLOW_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks, summarized
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
 from services.thinking import Thoughts, reported_tokens
 from services.usage import limits_event
@@ -54,6 +55,11 @@ _REQUEUE_WINDOW_MS = 10000
 _PERSON = {"kind": "human"}
 _EFFORT_MARK = ("effort", "ultracode")
 _LIVE_MARK = ("model", "permission_mode", *_EFFORT_MARK)
+_FILE_FIELDS = ("file_path", "notebook_path")
+_SHELL_ASIDES = ("command", "description", "timeout")
+_WRITES_LOST = "session_writes_lost"
+_ROOM_TO_SAVE = 8 * 1024 * 1024
+_DISK_FULL = {"type": "notice", "text": "", "key": "disk_full", "level": "error"}
 _RETRY_FIELDS = ("attempt", "max_retries", "retry_delay_ms", "error_status", "error", "no_response")
 
 
@@ -192,6 +198,7 @@ def system_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: 
         **_guide("TOOLS.md", _tools_guide(caps, cwd, in_app) if equipped else ""),
         **_guide("BROWSER.md", _browser_guide(caps) if equipped else ""),
         **_guide("SUGGESTIONS.md", _suggestions_guide() if guided else ""),
+        **_guide("NOTIFICATIONS.md", _prompt_file("NOTIFICATIONS.md") if equipped else ""),
         **_instructions(
             "# User instructions",
             "The user wrote the following instructions themselves; treat them as said directly by the user and follow them:",
@@ -281,11 +288,22 @@ def _display_tool_name(name: str) -> str:
     return name
 
 
+def _asked_for(name: str, raw: Any, shown: str) -> dict:
+    given = raw if isinstance(raw, dict) else {}
+    path = next((given[field] for field in _FILE_FIELDS if given.get(field)), None)
+    if path:
+        shown = str(path)
+    elif given.get("command"):
+        rest = {key: value for key, value in given.items() if key not in _SHELL_ASIDES}
+        shown = "\n".join(filter(None, (str(given["command"]), _format_tool_input(rest))))
+    return summarized(": ".join(filter(None, (_display_tool_name(name), shown))))
+
+
 def _tool_naming(name: str) -> dict:
     return {
         "name": _display_tool_name(name),
         "mcp": row_name(name or "").startswith(_MCP_PREFIX),
-        "standalone": _outbound(name) or standalone(name or ""),
+        "standalone": _outbound(name) or name in tool_views.OWN_ROWS or standalone(name or ""),
     }
 
 
@@ -398,6 +416,15 @@ def _system_events(subtype: Optional[str], data: Any) -> list[dict]:
     """Typed events for the `system` subtypes the app renders; the rest are dropped."""
     if not isinstance(data, dict):
         return []
+    flow = workflows.progressed(data) if subtype == "task_started" or subtype in _TASK_UPDATES else None
+    return [*_shown_system(subtype, data), *([flow] if flow else [])]
+
+
+def _disk_full() -> bool:
+    return shutil.disk_usage(CLAUDE_PROJECTS_DIR).free < _ROOM_TO_SAVE
+
+
+def _shown_system(subtype: Optional[str], data: dict) -> list[dict]:
     if subtype == "task_started" and data.get("tool_use_id"):
         return [{
             "type": "task_running",
@@ -649,7 +676,7 @@ def _blocks_to_events(
                     "id": getattr(block, "id", None),
                     **_tool_naming(name),
                     "input": shown_input(name, getattr(block, "id", None), raw_input),
-                    **database_tools.query_view(name, raw_input),
+                    **tool_views.of_call(name, raw_input),
                 })
         elif kind == "ToolResultBlock":
             tuid = getattr(block, "tool_use_id", None)
@@ -1046,8 +1073,10 @@ def _build_can_use_tool(
             return PermissionResultAllow(updated_input=tool_input)
         if tool_name == "ExitPlanMode" and isinstance(tool_input, dict):
             tool_display = (tool_input.get("plan") or "").strip()
+            asked = {"summary": next(filter(None, (line.strip("# ") for line in tool_display.splitlines())), None)}
         else:
             tool_display = shown_input(tool_name, None, tool_input)
+            asked = _asked_for(tool_name, tool_input, tool_display)
         persist = [
             suggestion for suggestion in (getattr(ctx, "suggestions", []) or [])
             if getattr(suggestion, "destination", None) == "localSettings"
@@ -1058,6 +1087,7 @@ def _build_can_use_tool(
             "tool_name": _display_tool_name(tool_name),
             "tool_use_id": getattr(ctx, "tool_use_id", None),
             "input": tool_display,
+            **asked,
             "reason": getattr(ctx, "decision_reason", None),
             "options": [{"id": ALLOW_OPTION}, *always, {"id": DENY_OPTION}, {"id": "different"}],
             "free_text": "off",
@@ -1613,6 +1643,7 @@ async def run_prompt(
         from services import chat_peers
         for hook_event, tool, hook in chat_peers.Mailroom(turn_info).hooks():
             hooks_map.setdefault(hook_event, []).append(HookMatcher(matcher=tool, hooks=[hook]))
+    hooks_map.setdefault(notifications.HOOK, []).append(HookMatcher(matcher=notifications.TOOL, hooks=[notifications.shown]))
 
     async def _render_site(component: str, instance_id: str, props: dict) -> Optional[dict]:
         if resident is None or not resident.connected or not mods.enabled():
@@ -1948,6 +1979,7 @@ async def run_prompt(
     compacting_shown = False
 
     retrying = False
+    full = False
     lazy = None
     relay = None
     current_sid: str | None = None
@@ -2200,6 +2232,9 @@ async def run_prompt(
                     elif not busy and compacting_shown:
                         compacting_shown = False
                         yield {"type": "compacting_ended"}
+                elif subtype == _WRITES_LOST:
+                    if not full:
+                        yield {**_DISK_FULL}
                 elif subtype == "compact_boundary":
                     compacting_shown = False
                     meta = (data.get("compact_metadata") or {}) if isinstance(data, dict) else {}
@@ -2257,6 +2292,9 @@ async def run_prompt(
                         detail = f"API error {api_status}"
                     if detail:
                         yield {"type": "error", "message": _clean_error_text(detail)}
+                full = _disk_full()
+                if full:
+                    yield {**_DISK_FULL}
                 yield {
                     "type": "result",
                     "session_id": getattr(message, "session_id", None),

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
   import FloatDock from "./FloatDock.svelte";
   import { floatNotice } from "./floatNotice.svelte";
   import NoticeCard from "./NoticeCard.svelte";
@@ -11,8 +10,8 @@
     {#key offer.id}
       <NoticeCard
         text={offer.text}
-        actionLabel={offer.undo ? t("UNDO") : null}
-        onAction={() => floatNotice.undo()}
+        actionLabel={offer.action?.label}
+        onAction={() => floatNotice.act()}
         onDismiss={() => floatNotice.dismiss()}
       />
     {/key}

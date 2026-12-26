@@ -41,9 +41,9 @@
   if (rows) {
     provideRowExpansion({
       isOpen: rows.isOpen,
-      toggle: (id) => {
+      toggle: (id, unset) => {
         onRowToggle();
-        rows.toggle(id);
+        rows.toggle(id, unset);
       },
     });
   }

@@ -1,3 +1,4 @@
+import { IN_CHAT_OPTIONS, OPTION_LABEL_KEYS } from "$lib/data/chatModels";
 import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import { tabs } from "$lib/screens/chat/tabs.svelte";
@@ -22,11 +23,17 @@ export const publishNotificationTitles = () => {
       unplugged: settings.notifyUnplugged ? t("NOTIF_UNPLUGGED", NAME_SLOT) : "",
     }),
     t("CHATS"),
+    settings.notifyClaude,
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(OPTION_LABEL_KEYS).flatMap(([option, key]) => (IN_CHAT_OPTIONS.has(option) ? [] : [[option, t(key)]])),
+      ),
+    ),
   );
 };
 
 export const silenceNotifications = () => {
-  nativeNotifications("", "{}", "", "{}", "");
+  nativeNotifications("", "{}", "", "{}", "", false, "{}");
   nativeWatched([]);
 };
 

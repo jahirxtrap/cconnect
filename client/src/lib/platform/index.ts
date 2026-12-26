@@ -31,3 +31,5 @@ export const openExternal = (url: string) => {
 export const isMobile = platformName() === "android" || platformName() === "ios";
 
 export const isDesktop = isTauri && !isMobile;
+
+export const inFront = () => document.visibilityState === "visible" && (isMobile || document.hasFocus());

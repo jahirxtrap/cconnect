@@ -19,7 +19,7 @@ import orjson
 
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
-from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, tool_calls, visibility
+from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, tool_calls, visibility, workflows
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
@@ -1987,6 +1987,7 @@ def _subagent_file(session_dir: Path, agent_id: str) -> Optional[Path]:
 
 def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls: list[str]) -> list[dict]:
     from mcps import databases as database_tools
+    from services import tool_views
     from services.claude_runtime import (
         _FILE_EDIT_TOOLS, _build_file_diff, _errored,
         _notebook_cell, _tool_naming, _shown_result, sent_to, shown_input,
@@ -2054,13 +2055,13 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                         continue
                     out.append({"type": "file_change", "name": name, "path": path, "diff_lines": _build_file_diff(name, inp, path), "id": bid, "parent": parent_id, **extra})
                     continue
-            shown = database_tools.tool_mode(name, vis["tool_use"])
+            shown = tool_views.mode(name, vis["tool_use"])
             if shown == "off":
                 _working(out, vis)
                 continue
             ev = {
                 "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid, "parent": parent_id,
-                **database_tools.query_view(name, inp), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
+                **tool_views.of_call(name, inp), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
             }
             took = sub_ms.get(bid or "") if vis.get("timings") else None
             if took is not None:
@@ -2246,7 +2247,7 @@ def _closes_working(item: dict) -> bool:
     kind = item.get("type")
     if item.get("parent"):
         return False
-    return kind in _WORKING_CLOSERS or (kind == "tool_use" and (item.get("query") or item.get("statements") is not None))
+    return kind in _WORKING_CLOSERS or (kind == "tool_use" and visibility.whole(item))
 
 
 def _working_blocks(messages: list[dict]) -> list[dict]:
@@ -2510,6 +2511,7 @@ def _normalize(
     tool_ms = _tool_durations(entries)
     agent_files: dict[str, str] = {}
     agent_results: dict[str, dict] = {}
+    flows: dict[str, dict] = {}
     notified: dict[str, dict] = {}
     host_hidden: set[str] = set()
     for entry in entries:
@@ -2533,6 +2535,8 @@ def _normalize(
                     tool_result_by_id[tuid] = block.get("content")
                     tool_errors[tuid] = _errored(block)
                     tool_media[tuid] = tool_calls.result_media(entry.get("uuid"), index, block.get("content"), entry.get("toolUseResult"))
+                    if isinstance(tur, dict) and tur.get("taskType") == workflows.TASK:
+                        flows[tuid] = tur
                     if isinstance(aid, str) and aid:
                         agent_files[tuid] = aid
                         agent_results[tuid] = tur
@@ -2696,6 +2700,7 @@ def _normalize(
             elif btype == "tool_use":
                 import mcps
                 from mcps import databases as database_tools
+                from services import tool_views
                 from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _notebook_cell, _shown_result, _tool_naming, sent_to, shown_input
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
@@ -2850,13 +2855,13 @@ def _normalize(
                             **extra,
                         })
                         continue
-                shown = database_tools.tool_mode(name, vis["tool_use"])
+                shown = tool_views.mode(name, vis["tool_use"])
                 if shown == "off":
                     _working(messages, vis)
                 else:
                     ev = {
                         "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid,
-                        **database_tools.query_view(name, inp), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
+                        **tool_views.of_call(name, inp), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
                     }
                     took = tool_ms.get(bid or "") if vis.get("timings") else None
                     if took is not None:
@@ -2866,6 +2871,8 @@ def _normalize(
                         if result:
                             ev["result"] = result
                             ev.update(database_tools.result_view(name, result, inp))
+                    if name == workflows.TOOL:
+                        ev.update(workflows.written(file.parent / session_id, bid, flows.get(bid or ""), vis))
                     if tool_media.get(bid or ""):
                         ev["result_media"] = tool_media[bid or ""]
                     messages.append(ev)

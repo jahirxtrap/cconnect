@@ -15,7 +15,7 @@ from loguru import logger
 from core.access import key_matches
 from core.responses import api_response
 from core.ws import accept_authorized, send_event
-from services import clients, power
+from services import clients, notifications, power
 from services.chat_list import hub
 
 router = APIRouter(tags=["List"])
@@ -41,7 +41,9 @@ async def list_ws(ws: WebSocket):
         await send_event(ws, hub.snapshot())
         await send_event(ws, power.watch.event())
         while True:
-            await send_event(ws, clients.seen_by(client, await queue.get()))
+            seen = clients.seen_by(client, await queue.get())
+            if seen is not None:
+                await send_event(ws, seen)
 
     pump_task = asyncio.create_task(pump())
     try:
@@ -55,9 +57,13 @@ async def list_ws(ws: WebSocket):
                 continue
             if said.get("type") == PRESENCE:
                 clients.describe(client, said)
+                for event in notifications.missed(client):
+                    queue.put_nowait(event)
             elif said.get("type") == KEY:
                 clients.unlock(client, str(said.get("key") or ""))
                 queue.put_nowait(clients.listing())
+            elif said.get("type") == notifications.READ:
+                notifications.read(str(said.get("session_id") or ""))
     except WebSocketDisconnect:
         pass
     except Exception as exc:
