@@ -35,6 +35,10 @@ def _last_seq(shown: list[dict]) -> int:
     return max((item.get("seq") or 0 for item in shown), default=0)
 
 
+async def _unbound() -> None:
+    return None
+
+
 class Chat:
     """A resting chat with its transcript, whose CLI starts a turn of its own."""
 
@@ -47,7 +51,7 @@ class Chat:
         self.session = live_sessions.LiveSession("channel", state)
         self.session._resident = SimpleNamespace(
             connected=True, restart_pending=False, unread=False, emit=None, ask_user=None, request_compact=None,
-            session_info=None, report_crons=None, bind=lambda turn: None, unbind=lambda *args: None,
+            session_info=None, report_crons=None, bind=lambda turn: None, unbind=_unbound,
         )
         self.session.resident = self._resident
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 from contextlib import suppress
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
@@ -46,6 +47,7 @@ class PersistentSession:
         self.restart_pending = False
         self.features: frozenset[str] = frozenset()
         self.connecting = asyncio.Lock()
+        self._passing = asyncio.Lock()
         self.client: Any = None
         self.inbox: Optional[asyncio.Queue] = None
         self.turn: Optional[TurnBinding] = None
@@ -82,8 +84,9 @@ class PersistentSession:
     def bind(self, turn: TurnBinding) -> None:
         self.turn = turn
 
-    def unbind(self) -> None:
+    async def unbind(self) -> None:
         self.turn = None
+        await self._pass_unread(self.inbox)
 
     async def report_crons(self, input_data, tool_use_id, context) -> dict:
         await self._notify({"type": "session_crons", "crons": (input_data or {}).get("session_crons") or []})
@@ -215,13 +218,30 @@ class PersistentSession:
         except asyncio.TimeoutError:
             logger.warning("the CLI's own turn did not end; writing the next one anyway")
         inbox = self.inbox
-        while inbox is not None and not inbox.empty():
-            message = inbox.get_nowait()
-            if message is None:
-                inbox.put_nowait(None)
+        async with self._passing:
+            while inbox is not None and not inbox.empty():
+                message = inbox.get_nowait()
+                if message is None:
+                    inbox.put_nowait(None)
+                    return
+                if isinstance(message, SystemMessage):
+                    await self._pass_loose(message)
+
+    async def _pass_loose(self, message: Any) -> None:
+        await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
+
+    async def _pass_unread(self, inbox: Optional[asyncio.Queue]) -> None:
+        from claude_agent_sdk import SystemMessage
+
+        async with self._passing:
+            if inbox is None or self.turn is not None or self._own_turn:
                 return
-            if isinstance(message, SystemMessage):
-                await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
+            waiting = [inbox.get_nowait() for _ in range(inbox.qsize())]
+            loose = list(itertools.takewhile(lambda message: isinstance(message, SystemMessage), waiting))
+            for message in waiting[len(loose):]:
+                inbox.put_nowait(message)
+            for message in loose:
+                await self._pass_loose(message)
 
     async def _pump(self, client: Any, inbox: asyncio.Queue, stop: asyncio.Event) -> None:
         from claude_agent_sdk import RateLimitEvent, SystemMessage
@@ -255,7 +275,8 @@ class PersistentSession:
                 if self.turn is not None or self._own_turn:
                     await inbox.put(message)
                 elif isinstance(message, SystemMessage):
-                    await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
+                    await inbox.put(message)
+                    await self._pass_unread(inbox)
                 if kind == "ResultMessage":
                     self._own_turn = False
                     self._aside = False

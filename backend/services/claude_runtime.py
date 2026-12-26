@@ -1444,7 +1444,6 @@ async def _resident_stream(resident, options, servers, prompt_arg, on_transport,
                     break
                 continue
             message = reader.result()
-            reader = asyncio.ensure_future(inbox.get())
             if message is None:
                 break
             yield message
@@ -1454,6 +1453,7 @@ async def _resident_stream(resident, options, servers, prompt_arg, on_transport,
                 answered = False
             if answered and writer.done():
                 break
+            reader = asyncio.ensure_future(inbox.get())
     finally:
         reader.cancel()
         if not writer.done():
@@ -2273,7 +2273,7 @@ async def run_prompt(
         if unfollow is not None:
             unfollow()
         if resident is not None:
-            resident.unbind()
+            await asyncio.shield(resident.unbind())
         if lazy is not None:
             await asyncio.shield(lazy.close())
         if relay is not None:
