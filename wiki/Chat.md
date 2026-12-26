@@ -33,12 +33,14 @@ if it were off.
 name, and it does, also when that chat is closed: CConnect starts it in the
 background with the account, model and permission mode of the one that writes. When
 several chats share the name, Claude sees what each one is about and picks the one
-that fits, or asks you which. The **Send message** row has a button that opens the
-chat in a tab. A message from a chat in a different permission mode waits in the
+that fits, or asks you which. The message looks the same in both chats, under the name
+of the other one, with a button that opens it in a tab. A message from a chat in a different permission mode waits in the
 other one until you allow it, once or with **Always allow**, which Settings →
 Server → Sessions lists and takes back. With a project locked, only its own chats
-are in reach. From a terminal, or over SSH from another machine, `cconnect send`
-does the same: see [[Getting started]].
+are in reach. Claude can also send files along, open a new chat when you ask for one,
+and reach the chats of another server, one of the SSH hosts in Connections that runs
+CConnect too: see [[The PC]]. From a terminal, or over SSH from another machine,
+`cconnect send` does the same: see [[Getting started]].
 
 **Questions come as forms.** When Claude needs something from you it asks in
 the chat itself — choices, text fields, toggles and a note kept apart from the
@@ -52,7 +54,19 @@ as** take them all. There are also drawings
 once **Drawings in replies** is on in Settings → Tools: a checklist or a diagram
 sketched right in the reply, that opens large like an image to save, share or save
 to Shared. Ask what the session is spending and the plan usage is
-drawn in the chat, and ask it to compact and it does.
+drawn in the chat, and ask it to compact and it does, then goes on with whatever you
+asked for after it.
+
+**Ask to be told.** Tell Claude to let you know when something ends, or to remind you
+at a given time, and it notifies every device that has CConnect open; a tap opens the
+chat. **Sent by Claude**, under **Notifications** in the Device settings, turns these
+off on a device. A notification that asks for a permission brings its buttons, so you
+answer without opening the app, once the phone is unlocked. Seeing a chat on one device
+takes its notifications off the others, and on the desktop and the web the app's icon
+counts the ones you have not seen.
+
+**Code reviews** end in a list of findings, each with how serious it is and whether it
+was confirmed. A tap on one opens the file at its line with only what changed there.
 
 **Attachments** travel with your message: tap the clip, pick any files, or
 photos and videos from **Gallery** on a phone, and they land on the PC before
@@ -86,7 +100,7 @@ the row under each reply, which also shares and copies it.
 **Reply** answers a message from the row under it; with part of the reply
 selected, the same button answers just that part. The quote rides above what you
 write and stays on your message once sent; a tap on it takes you back to the
-message.
+message. **Reply**, in the menu of a photo or a file of the chat, answers that one.
 
 **Capture** turns a reply into an image from the camera in the row under it;
 with part of it selected, only that part. Window, Background and Line numbers
@@ -152,7 +166,8 @@ turn you see, when the context gets compacted and whether that is prepared in
 the background, which of CLAUDE.md and AGENTS.md Claude reads as the project's
 instructions, and which Claude CLI the backend drives are all set from the app.
 Ultracode is a switch under the effort: Claude splits large tasks into workflows
-of subagents, where your account and the model allow it. The permission modes
+of subagents, where your account and the model allow it. A workflow shows as one block
+with its agents by phase, the step each one is on and what it answered. The permission modes
 run from most to least freedom, starting with **YOLO**, which skips even what
 Bypass still asks about; picking it asks you to confirm first, and takes the
 security key on a public server. A chat's model, effort, Ultracode and

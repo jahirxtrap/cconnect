@@ -152,9 +152,10 @@ terminal. Tap a section's title to fold it; each device remembers which ones you
   by one, a limit of Cloudflare's free tunnels. The ports CConnect uses itself are
   refused: reaching it from outside is what [[Run modes]] are for.
 
-With the key, Claude lists them (`connection_list`), runs commands on a host
-(`ssh_run`), copies files and folders between the server and a host (`ssh_copy`) and
-adds hosts, keys, VPNs and tunnels (`connection_manage`). A copy replaces nothing that is
-already there unless Claude says so, and names what it left out. On a host
-that runs CConnect too, `ssh_run` also writes to its chats: `cconnect list` shows its
-chats, projects and accounts, and `cconnect send` picks among them.
+With the key, Claude lists them (`connection_list`), runs commands on one host or on
+several at once (`ssh_run`), copies files and folders between the server and a host
+(`ssh_copy`) and adds hosts, keys, VPNs and tunnels (`connection_manage`). A command that
+takes long goes on in the background, and Claude hears when it ends. A copy replaces
+nothing that is already there unless Claude says so, and names what it left out. On a host
+that runs CConnect too, Claude writes to its chats, or opens one there, with files if
+needed (`chat_send`); both servers have to be up to date.

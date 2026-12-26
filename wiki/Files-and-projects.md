@@ -29,7 +29,9 @@ camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more.
 `.ppt`, OpenDocument and RTF — are drawn page by page, sheet by sheet and slide by
 slide, with nothing sent anywhere. The magnifier searches the whole document, the
 menu, Ctrl and the wheel or a pinch change its size around the point you are at, as
-in a PDF, the text can be selected and the links work. One protected with a password asks for it, and so does a PDF; an old
+in a PDF, the text can be selected and the links work. When a page of a Word document or
+a PDF is wider than the rest, such as one in landscape, zooming out goes on until it fits
+whole. One protected with a password asks for it, and so does a PDF; an old
 `.doc`, `.xls` or `.ppt` says it has one and opens in another app.
 
 **Markdown** draws tables, task lists, footnotes, alerts, folded details, emoji,
@@ -104,7 +106,7 @@ write the message — or have Claude write it from what you marked, following a
 prompt of your own kept in the Claude screen — choose the author among the
 identities the repository knows, amend the last commit, and pull or push. The
 same bar opens the branch's history. Every repository under the project is
-listed, not only the one at its root.
+listed, not only the one at its root, and the changes of all of them show as they happen.
 
 Throwing away the changes of what you ticked, pushing a branch that has no
 remote yet, and forcing a push are each one confirmation away. All of it takes
@@ -219,8 +221,9 @@ by that address under **Pair device** or **Address**, the same as an Android.
 On a public server the panel opens with the security key, like Databases, and
 Claude gets the same devices as tools in turns sent with it, Android and iPhone
 alike: it lists them, reads what a screen holds without a screenshot, takes one,
-reads logcat, taps an element by its text or id and types, installs an APK or an IPA, and pairs, connects, renames,
-forgets, creates, starts and stops them.
+reads logcat, taps an element by its text or id and types, several steps in one go,
+installs an APK or an IPA, and pairs, connects, renames, forgets, creates, starts and
+stops them.
 
 ## Notes
 

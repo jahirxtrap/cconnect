@@ -62,7 +62,7 @@ once: **More info** on Windows, **Privacy & Security → Open anyway** on macOS.
 | `cconnect update` | Upgrade to the latest release |
 | `cconnect key` | Print the security key, `--rotate` to replace it |
 | `cconnect list`, `cconnect list projects` | The chats, projects or accounts of this server |
-| `cconnect send "Chat" "Message"` | Write to a chat and print its answer, `--new --project <name>` to open one |
+| `cconnect send "Chat" "Message"` | Write to a chat and print its answer, `--new --project <name>` to open one, `--file` to attach one |
 
 </details>
 
@@ -94,13 +94,19 @@ with the tailnet mode or a public one.
   use most. It folds into a circle that tells you when a chat needs you, and on Android it is a
   bubble.
 - **Queue.** Send while Claude is still working: messages are held, run in order and survive a reload.
-- **Replies and captures.** Answer a message or just a part of it and jump back to it from the
-  quote, or turn either into an image to share.
+- **Notifications.** Ask Claude to tell you when something ends or at a given time, on every device
+  that has CConnect open, allow or deny a permission from the notification itself, and what you see
+  on one device leaves the others.
+- **Replies and captures.** Answer a message, just a part of it, a photo or a file, and jump back to
+  it from the quote, or turn a reply into an image to share.
 - **Shell commands.** A message that starts with `!` runs on the server with the terminal's shell,
   and Claude reads the output and answers.
-- **Subagents.** `@` lists your subagents and hands the message to one of them.
+- **Subagents, workflows and reviews.** `@` lists your subagents and hands the message to one of
+  them, a workflow shows what each of its agents is doing, and a code review lists its findings, each
+  opening on what changed there.
 - **Chats that write to each other.** Claude messages another chat by its name, also a closed one,
-  which starts in the background, and `cconnect send` does it from a terminal or over SSH.
+  which starts in the background, or one on another of your servers, opens new ones and sends files
+  along, and `cconnect send` does it from a terminal or over SSH.
 - **Questions as forms.** Claude asks with choices, fields and toggles, and answers with galleries,
   audio, PDFs, office documents, ebooks, live previews, drawings and cards for the files it hands
   you.

@@ -65,9 +65,9 @@ behind **More info** in the SmartScreen notice. Only the first time.
 
 `cconnect send` starts the chat when it is closed. `--new --project <name or folder>`
 opens one, `--account`, `--model`, `--effort` and `--permission-mode` pick what it runs
-with, `--from` says who writes, `--no-wait` returns at once and `-` in place of the
-message reads it from the input. When a name fits several chats or projects it lists
-them with what each is about instead of guessing.
+with, `--file` attaches a file, once for each, `--from` says who writes, `--no-wait`
+returns at once and `-` in place of the message reads it from the input. When a name
+fits several chats or projects it lists them with what each is about instead of guessing.
 
 ## Run the backend from the desktop app
 
