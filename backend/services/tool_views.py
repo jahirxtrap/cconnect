@@ -1,7 +1,8 @@
-from typing import Any
+from pathlib import Path
+from typing import Any, Optional
 
 from mcps import databases
-from services import workflows
+from services import project_files, workflows
 
 FINDINGS = "ReportFindings"
 OWN_ROWS = frozenset({FINDINGS, workflows.TOOL})
@@ -16,13 +17,16 @@ def _finding(raw: dict) -> dict:
     }
 
 
-def _findings(raw: Any) -> list[dict]:
+def _findings(raw: Any, cwd: Optional[str]) -> list[dict]:
     listed = raw.get("findings") if isinstance(raw, dict) else None
-    return [_finding(item) for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
+    findings = [_finding(item) for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
+    relative = {item["file"] for item in findings if item["file"] and not Path(item["file"]).is_absolute()}
+    base = project_files.base_holding(Path(cwd), sorted(relative)) if cwd and relative else None
+    return [{**item, "file": str(base / item["file"])} if base and item["file"] in relative else item for item in findings]
 
 
-def of_call(name: str, raw: Any) -> dict:
-    return {"findings": _findings(raw)} if name == FINDINGS else databases.query_view(name, raw)
+def of_call(name: str, raw: Any, cwd: Optional[str]) -> dict:
+    return {"findings": _findings(raw, cwd)} if name == FINDINGS else databases.query_view(name, raw)
 
 
 def mode(name: str, wanted: str) -> str:

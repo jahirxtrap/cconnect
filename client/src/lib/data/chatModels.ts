@@ -359,6 +359,7 @@ export interface ChatMessage {
   durationMs: number | null;
   toolFailed: boolean;
   toolBlockedBy: string | null;
+  toolStopped: string | null;
   sourceIndex: number;
   labelOnly: boolean;
   rawOutput: boolean;
@@ -650,6 +651,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   durationMs: null,
   toolFailed: false,
   toolBlockedBy: null,
+  toolStopped: null,
   sourceIndex: -1,
   labelOnly: false,
   rawOutput: false,

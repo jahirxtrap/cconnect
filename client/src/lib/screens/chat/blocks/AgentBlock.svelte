@@ -9,7 +9,7 @@
   import AgentIcon from "$lib/screens/agents/AgentIcon.svelte";
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
-  import { headStatusOf, type HeadStatus } from "./headTones";
+  import { callStatusOf, type HeadStatus } from "./headTones";
   import NestedRows from "./NestedRows.svelte";
 
   interface Props {
@@ -60,10 +60,9 @@
 
   const status = $derived.by((): HeadStatus | null => {
     const done = message.agentResult?.status;
-    return (
-      headStatusOf(message.toolFailed || done === FAILED, message.toolBlockedBy) ??
-      (done && done !== COMPLETED && done !== AGENT_LAUNCHED ? "stopped" : null)
-    );
+    const ending = callStatusOf(message);
+    if (ending || !done || done === COMPLETED || done === AGENT_LAUNCHED) return ending;
+    return done === FAILED ? "failed" : "stopped";
   });
 </script>
 

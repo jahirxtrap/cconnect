@@ -80,8 +80,42 @@ def test_a_run_shows_as_much_as_the_tools():
 
 def test_the_findings_of_a_review_always_arrive_whole():
     raw = {"findings": [{"file": "a.py", "line": 3, "summary": "Wrong sum", "failure_scenario": "Empty list", "verdict": "CONFIRMED"}, "noise"]}
-    view = tool_views.of_call(tool_views.FINDINGS, raw)
+    view = tool_views.of_call(tool_views.FINDINGS, raw, None)
     assert [(item["file"], item["line"], item["verdict"], item["severity"]) for item in view["findings"]] == [("a.py", 3, "CONFIRMED", None)]
     event = {"type": "tool_use", "id": "call", "name": tool_views.FINDINGS, **view}
     assert visibility.shrink(event, {**SHOWN, "tool_use": "off"}, {}) == event
     CHAT_EVENT.validate_python(event)
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    for path in ("app/src/main.py", "app/src/util.py", "app/docs/guide.md", "site/src/main.py"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text("x")
+    for repo in ("app", "site"):
+        (tmp_path / repo / ".git").mkdir()
+    return tmp_path
+
+
+@pytest.mark.parametrize("chat, files, found", [
+    ("", ["src/main.py", "src/util.py"], ["app/src/main.py", "app/src/util.py"]),
+    ("", ["app/src/main.py"], ["app/src/main.py"]),
+    ("app", ["src/util.py", "src/gone.py"], ["app/src/util.py", "app/src/gone.py"]),
+    ("app/src", ["docs/guide.md"], ["app/docs/guide.md"]),
+])
+def test_a_finding_names_its_file_from_its_repository(workspace, chat, files, found):
+    raw = {"findings": [{"file": path, "summary": "Wrong"} for path in files]}
+    view = tool_views.of_call(tool_views.FINDINGS, raw, str(workspace / chat))
+    assert [item["file"] for item in view["findings"]] == [str(workspace / path) for path in found]
+
+
+@pytest.mark.parametrize("path", ["src/main.py", "src/nowhere.py"])
+def test_a_file_two_repositories_have_or_none_stays_as_written(workspace, path):
+    view = tool_views.of_call(tool_views.FINDINGS, {"findings": [{"file": path, "summary": "Wrong"}]}, str(workspace))
+    assert view["findings"][0]["file"] == path
+
+
+def test_a_finding_with_its_whole_path_keeps_it(workspace):
+    whole = str(workspace / "app" / "src" / "main.py")
+    view = tool_views.of_call(tool_views.FINDINGS, {"findings": [{"file": whole, "summary": "Wrong"}, {"file": "docs/guide.md"}]}, str(workspace))
+    assert [item["file"] for item in view["findings"]] == [whole, str(workspace / "app" / "docs" / "guide.md")]

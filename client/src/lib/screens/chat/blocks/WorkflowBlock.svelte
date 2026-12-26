@@ -11,7 +11,7 @@
   import { toolIcon } from "$lib/ui/toolIcons";
   import { WAITING_TURN, type Running } from "../activityLook";
   import Collapsible from "./Collapsible.svelte";
-  import { groupStatusOf, headStatusOf, type HeadStatus } from "./headTones";
+  import { groupStatusOf, type HeadStatus } from "./headTones";
   import { rowExpansion } from "./rowExpansion";
 
   interface Props {
@@ -20,8 +20,7 @@
     script: string;
     running: Running;
     rowKey: string;
-    failed?: boolean;
-    blockedBy?: string | null;
+    status?: HeadStatus | null;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
   }
@@ -32,8 +31,7 @@
     script,
     running,
     rowKey,
-    failed = false,
-    blockedBy = null,
+    status: ending = null,
     expanded = null,
     onToggle = null,
   }: Props = $props();
@@ -60,11 +58,12 @@
     ) || null,
   );
 
+  const agentStatus = (agent: WorkflowAgent): HeadStatus | null => (agent.state === "failed" ? "failed" : null);
+
   const status = $derived.by((): HeadStatus | null => {
-    const broken = headStatusOf(failed || run.status === FAILED, blockedBy);
-    if (broken || !run.status) return broken;
-    if (run.status !== COMPLETED) return "stopped";
-    return groupStatusOf(run.agents.filter((agent) => agent.state === "failed").length, run.agents.length);
+    if (ending || !run.status) return ending;
+    if (run.status === FAILED) return "failed";
+    return run.status === COMPLETED ? groupStatusOf(run.agents.map(agentStatus)) : "stopped";
   });
 
   const runningOf = (agent: WorkflowAgent): Running => {
@@ -107,7 +106,7 @@
             leading={logo}
             preview={agent.state === "running" ? agent.step : agent.result}
             stat={agentStat(agent)}
-            status={headStatusOf(agent.state === "failed")}
+            status={agentStatus(agent)}
             labelOnly={!agent.prompt && !agent.result}
             running={runningOf(agent)}
             expanded={expansion ? expansion.isOpen(key) : null}

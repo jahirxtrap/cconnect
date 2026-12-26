@@ -1,11 +1,15 @@
 import { getContext, setContext } from "svelte";
 import { backend, type Profile } from "./backend.svelte";
+import type { FileChange } from "./sessionsApi";
 
 type FileLinks = (href: string) => string | null;
 
 const SERVER = Symbol("server");
 const SHARED_FOLDER = Symbol("shared-folder");
+type FindingChanges = (call: string, index: number) => Promise<FileChange | null>;
+
 const FILE_LINKS = Symbol("file-links");
+const FINDING_CHANGES = Symbol("finding-changes");
 
 export const provideServer = (read: () => Profile) => setContext(SERVER, read);
 
@@ -21,3 +25,8 @@ export const contextSharedFolder = (): (() => string) =>
 export const provideFileLinks = (find: FileLinks) => setContext(FILE_LINKS, find);
 
 export const contextFileLinks = (): FileLinks => getContext<FileLinks | undefined>(FILE_LINKS) ?? (() => null);
+
+export const provideFindingChanges = (find: FindingChanges) => setContext(FINDING_CHANGES, find);
+
+export const contextFindingChanges = (): FindingChanges =>
+  getContext<FindingChanges | undefined>(FINDING_CHANGES) ?? (() => Promise.resolve(null));

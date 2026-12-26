@@ -26,6 +26,7 @@
   import { imageSrc, reloadFrame, servedSrc, startsAs, type FileFailure } from "$lib/services/mediaSource";
   import { createRemoteFilesApi } from "$lib/services/remoteFilesApi";
   import { remoteFileOf } from "$lib/services/remoteFileUrl";
+  import type { FileChange } from "$lib/services/sessionsApi";
   import { createSharedApi, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
@@ -89,6 +90,7 @@
     removed?: Record<number, string[]>;
     current?: number[];
     anchor?: number | null;
+    change?: FileChange | null;
     ready?: boolean;
     revision?: number;
     forcedKind?: PreviewKind | null;
@@ -126,6 +128,7 @@
     removed = {},
     current = [],
     anchor = null,
+    change = null,
     ready = true,
     revision = 0,
     forcedKind = null,
@@ -421,7 +424,7 @@
       <Maximize2 />
     </TooltipIconButton>
   {/if}
-  {#if kind === "markdown"}
+  {#if kind === "markdown" && !change}
     <TooltipIconButton
       label={t("FORMATTED_VIEW")}
       active={formatted}
@@ -460,8 +463,24 @@
   </PopupMenu>
 {/snippet}
 
+{#snippet code(text: string, first: number, added: number[], removed: Record<number, string[]>, current: number[], anchor: number | null)}
+  <CodeView
+    {text}
+    {first}
+    lang={languageOf(filename)}
+    {added}
+    {removed}
+    {current}
+    {anchor}
+    numbers={settings.codeLineNumbers}
+    class={TEXT_SCROLL_CLASS}
+  />
+{/snippet}
+
 {#snippet body()}
-  {#if kind === "drawing" && drawing}
+  {#if change}
+    {@render code(change.text, change.first, change.added, change.removed, current, anchor)}
+  {:else if kind === "drawing" && drawing}
     <ZoomPane class="min-h-0 flex-1">
       <DrawingView svg={drawing.svg()} bind:drawn class="size-full select-none *:size-full" />
     </ZoomPane>
@@ -541,16 +560,7 @@
     {/key}
   {:else}
     {#key shown.base}
-      <CodeView
-        text={shown.body}
-        lang={languageOf(shown.name)}
-        added={shown.added}
-        removed={shown.removed}
-        current={shown.current}
-        anchor={shown.anchor}
-        numbers={settings.codeLineNumbers}
-        class={TEXT_SCROLL_CLASS}
-      />
+      {@render code(shown.body, 1, shown.added, shown.removed, shown.current, shown.anchor)}
     {/key}
   {/if}
 {/snippet}

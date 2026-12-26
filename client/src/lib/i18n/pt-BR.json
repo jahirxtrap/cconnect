@@ -1209,6 +1209,7 @@
   "THOUGHT_FOR": "Pensou por {1}",
   "RESULT": "Resultado",
   "TOOL_FAILED": "Falhou",
+  "TOOL_DENIED": "Negado",
   "NOTEBOOK_CELL_REPLACED": "Célula {1} substituída",
   "NOTEBOOK_CELL_INSERTED": "Nova célula após {1}",
   "NOTEBOOK_CELL_INSERTED_FIRST": "Nova célula no início",

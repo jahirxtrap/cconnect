@@ -264,6 +264,13 @@ def _repos_under(root: Path) -> list[Path]:
         return []
 
 
+def base_holding(folder: Path, relpaths: list[str]) -> Optional[Path]:
+    held = {base: sum((base / path).is_file() for path in relpaths) for base in (folder, *_repos_under(folder))}
+    most = max(held.values())
+    best = [base for base, count in held.items() if count == most]
+    return best[0] if most and (len(best) == 1 or best[0] == folder) else None
+
+
 def changes(root: Path) -> list[dict]:
     listed = []
     for repo in _repos_under(root):
@@ -331,7 +338,7 @@ def diff(root: Path, relpath: str) -> dict:
         return {"added": [], "removed": {}}
     inside = _relative(repo, path)
     if not path.is_file():
-        gone = _git(repo, "show", f"HEAD:{inside}")
+        gone = at_head(path)
         lines = (gone or "").splitlines()
         return {"added": [], "removed": {"1": lines} if lines else {}}
     if inside in git.names(_git(repo, "ls-files", "--others", "--exclude-standard", "-z", "--", inside)):
@@ -356,6 +363,11 @@ def diff(root: Path, relpath: str) -> dict:
         elif line.startswith(" "):
             at += 1
     return {"added": added, "removed": {str(key): value for key, value in removed.items()}}
+
+
+def at_head(path: Path) -> Optional[str]:
+    repo = repo_of(path.parent)
+    return _git(repo, "show", f"HEAD:{_relative(repo, path)}") if repo else None
 
 
 def deleted_at_head(root: Path, relpath: str) -> bool:

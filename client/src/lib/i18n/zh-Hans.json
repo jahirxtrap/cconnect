@@ -1209,6 +1209,7 @@
   "THOUGHT_FOR": "思考了 {1}",
   "RESULT": "结果",
   "TOOL_FAILED": "失败",
+  "TOOL_DENIED": "已拒绝",
   "NOTEBOOK_CELL_REPLACED": "已替换单元格 {1}",
   "NOTEBOOK_CELL_INSERTED": "在 {1} 之后新建单元格",
   "NOTEBOOK_CELL_INSERTED_FIRST": "在开头新建单元格",

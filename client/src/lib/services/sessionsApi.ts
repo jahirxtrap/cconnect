@@ -2,6 +2,7 @@ import { parseCategory, type ChatCategory } from "$lib/data/models";
 import { promptCacheOf, type PromptCache } from "$lib/data/promptCache";
 import { parseSessionMessage, type SessionMessage } from "$lib/data/sessionMessages";
 import { http, type HttpClient, type HttpResult } from "./http";
+import type { ProjectDiff } from "./projectFilesApi";
 import type { VisibilityPrefs } from "$lib/data/settings.svelte";
 
 type Wire = Record<string, unknown>;
@@ -37,6 +38,11 @@ export interface RewindPoint {
 export interface RewindPoints {
   points: RewindPoint[];
   earlier: string | null;
+}
+
+export interface FileChange extends ProjectDiff {
+  first: number;
+  text: string;
 }
 
 export interface RewindPreview {
@@ -147,6 +153,12 @@ export const createSessionsApi = (http: HttpClient) => ({
         })),
       earlier: data?.earlier ?? null,
     };
+  },
+
+  async findingChange(sessionId: string, project: string, call: string, index: number): Promise<FileChange | null> {
+    const data = await http.get<Partial<FileChange>>(`/sessions/${sessionId}/findings/${encodeURIComponent(call)}/${index}/change`, { project });
+    if (typeof data?.text !== "string") return null;
+    return { first: data.first ?? 1, text: data.text, added: data.added ?? [], removed: data.removed ?? {} };
   },
 
   async rewindPreview(sessionId: string, project: string, userMessageId: string) {

@@ -222,6 +222,7 @@ import { createSettingsApi } from "$lib/services/settingsApi";
 import { listTerminals } from "$lib/services/terminalApi";
 import {
   createSessionsApi,
+  type FileChange,
   type MessagesPage,
   type RewindPoint,
   type RewindPreview,
@@ -1790,6 +1791,11 @@ export class ChatState {
     }));
   }
 
+  async findingChange(call: string, index: number): Promise<FileChange | null> {
+    const project = this.#projectKey();
+    return this.sessionId && project ? this.#sessions.findingChange(this.sessionId, project, call, index) : null;
+  }
+
   async loadRewindPoints() {
     const sessionId = this.sessionId;
     const project = this.#projectKey();
@@ -2813,6 +2819,7 @@ export class ChatState {
         durationMs: item.durationMs,
         toolFailed: item.toolFailed,
         toolBlockedBy: item.toolBlockedBy,
+        toolStopped: item.toolStopped,
         sourceIndex: item.index,
         labelOnly: item.labelOnly,
         rawOutput: item.rawOutput,
@@ -2922,6 +2929,7 @@ export class ChatState {
             statements: event.statements ?? row.statements,
             toolFailed: failed || row.toolFailed,
             toolBlockedBy: event.blockedBy ?? row.toolBlockedBy,
+            toolStopped: event.stopped ?? row.toolStopped,
             toolChat: chat ?? row.toolChat,
           }
         : row,

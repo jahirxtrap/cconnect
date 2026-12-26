@@ -362,6 +362,7 @@ class ToolResult(Event):
     ms: Optional[int] = None
     is_error: Optional[bool] = None
     blocked_by: Optional[str] = None
+    stopped: Optional[Literal["interrupted", "denied"]] = None
     statements: Optional[list[QueryStatement]] = None
     chat: Optional[str] = None
 

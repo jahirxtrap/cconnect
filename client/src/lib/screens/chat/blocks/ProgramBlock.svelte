@@ -9,7 +9,7 @@
   import type { Running } from "../activityLook";
   import { besideScript, callSummary, rowRunning, scriptStep } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
-  import { headStatusOf, type HeadAction, type HeadStatus } from "./headTones";
+  import { callStatusOf, type HeadAction, type HeadStatus } from "./headTones";
   import { liveCalls } from "./liveCalls";
   import NestedRows from "./NestedRows.svelte";
   import { timingsShown } from "./timings";
@@ -78,7 +78,7 @@
   stat={running ? null : slowDuration(message.durationMs)}
   labelOnly={!rows.length}
   tone={step ? "quiet" : "process"}
-  status={status ?? headStatusOf(message.toolFailed)}
+  status={status ?? callStatusOf(message)}
   {running}
   {expanded}
   action={visibility}

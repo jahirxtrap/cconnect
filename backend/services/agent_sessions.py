@@ -281,7 +281,7 @@ class AgentSession:
         self.rows: list[dict] = []
         self.attached: set[Path] = set()
         self.released = False
-        self.reader = acp_events.UpdateReader(self._share, self._watch, lambda: self.project_key)
+        self.reader = acp_events.UpdateReader(self._share, self._watch, lambda: self.project_key, lambda: self._cancelled.is_set())
         self._replaying = False
         self._replayed: list[dict] = []
         self._turn: Optional[list[dict]] = None
@@ -614,6 +614,8 @@ class AgentSession:
             connection = await self._ensure()
             result = await connection.call("session/prompt", {"sessionId": self.session_id, "prompt": self._content(text, files)}) or {}
             reason = result.get("stopReason")
+            for event in self.reader.cut_short() if reason == CANCELLED_REASON else ():
+                await self._publish(event)
             closing = [{"type": "stop", "reason": reason, "severity": STOP_SEVERITY}] if reason in STOP_REASONS else []
             self._turn.extend([{"type": "interrupted"}] if reason == CANCELLED_REASON else closing)
         except AcpError as exc:
@@ -742,11 +744,13 @@ class AgentSession:
         if answer is None:
             return CANCELLED
         outcome = acp_events.permission_outcome(answer, params)
+        resolved = acp_events.resolved_id(answer.get("option_id"), payload["options"])
+        acp_events.deny(params, resolved, self.reader.tools)
         if self._turn is not None and outcome["outcome"]["outcome"] == "selected":
             key = f"permission-{len(self._turn)}"
             self._turn.extend([
                 {"type": "interaction_request", "id": key, **payload},
-                {"type": "interaction_resolved", "id": key, "option_id": acp_events.resolved_id(answer.get("option_id"), payload["options"])},
+                {"type": "interaction_resolved", "id": key, "option_id": resolved},
             ])
         return outcome
 

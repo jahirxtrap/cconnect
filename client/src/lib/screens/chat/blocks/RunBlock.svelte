@@ -6,7 +6,7 @@
   import { WAITING_TURN, type Running } from "../activityLook";
   import { currentStep, runningIn, runSummary, startedRows, type ToolRun } from "../toolRuns";
   import Collapsible from "./Collapsible.svelte";
-  import { groupStatusOf } from "./headTones";
+  import { callStatusOf, groupStatusOf } from "./headTones";
   import { liveCalls } from "./liveCalls";
   import NestedRows from "./NestedRows.svelte";
   import ProgramBlock from "./ProgramBlock.svelte";
@@ -56,7 +56,7 @@
     return started.length || !active ? started : run.rows.filter((row) => runningIn([row], now, backgroundIds) !== WAITING_TURN);
   });
 
-  const status = $derived(groupStatusOf(run.calls.filter((call) => call.toolFailed).length, run.calls.length));
+  const status = $derived(groupStatusOf(run.calls.map(callStatusOf)));
 
   const script = $derived.by((): ChatMessage | null => {
     if (run.kind !== "scripts") return null;

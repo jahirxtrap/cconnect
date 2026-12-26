@@ -8,13 +8,13 @@
 </script>
 
 <script lang="ts">
-  import { closeFilePreview, expandFilePreview, showGalleryItem } from "$lib/app/filePreview";
+  import { closeFilePreview, expandFilePreview } from "$lib/app/filePreview";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import ProjectDiffView from "$lib/screens/project/ProjectDiffView.svelte";
   import { closeDatabaseObject, closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
   import DatabaseObjectView from "$lib/screens/databases/DatabaseObjectView.svelte";
-  import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import RequestedPreview from "$lib/screens/shared/RequestedPreview.svelte";
   import PaneSurface from "./PaneSurface.svelte";
 
   interface Props {
@@ -25,23 +25,8 @@
 </script>
 
 {#if panes.previewing && navigation.preview}
-  {@const request = navigation.preview}
   <PaneSurface {role}>
-    <FilePreview
-      embedded
-      url={request.url}
-      filename={request.name}
-      forcedKind={request.kind}
-      onDelete={request.onDelete}
-      links={request.links}
-      gallery={request.gallery}
-      drawing={request.drawing}
-      file={request.file}
-      facts={request.facts}
-      onPick={showGalleryItem}
-      onClose={closeFilePreview}
-      onExpand={expandFilePreview}
-    />
+    <RequestedPreview request={navigation.preview} embedded onClose={closeFilePreview} onExpand={expandFilePreview} />
   </PaneSurface>
 {:else if opened.project && opened.path}
   {@const project = chatListFor(backend.active)?.projects.find((item) => item.projectKey === opened.project)}

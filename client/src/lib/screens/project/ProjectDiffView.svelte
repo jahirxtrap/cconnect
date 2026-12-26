@@ -1,23 +1,6 @@
-<script lang="ts" module>
-  import type { ProjectDiff } from "$lib/services/projectFilesApi";
-
-  export interface DiffCounts {
-    added: number;
-    removed: number;
-  }
-
-  export const diffCounts = (diff: ProjectDiff | null): DiffCounts | null => {
-    if (!diff) return null;
-    const added = diff.added.length;
-    const removed = Object.values(diff.removed).reduce((total, lines) => total + lines.length, 0);
-    return added || removed ? { added, removed } : null;
-  };
-</script>
-
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
-  import FileDiff from "@lucide/svelte/icons/file-diff";
   import { projectFilePath } from "$lib/data/models";
   import { fileNameOf } from "$lib/data/paths";
   import { settings } from "$lib/data/settings.svelte";
@@ -28,6 +11,7 @@
   import { sharedApi } from "$lib/services/sharedApi";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { mentionInChat } from "$lib/screens/chat/mention";
+  import DiffToggle from "./DiffToggle.svelte";
   import { projectDiffs } from "./projectDiffs.svelte";
 
   interface Props {
@@ -55,7 +39,6 @@
 
   const fileDiff = $derived(showDiff ? projectDiffs.get(projectKey, path) : null);
   const revision = $derived(projectDiffs.revision(projectKey, path));
-  const counts = $derived(diffCounts(projectDiffs.get(projectKey, path)));
 
   const modified = $derived(status !== "");
   const wholeFile = $derived(status.startsWith("?") || status.includes("D"));
@@ -106,38 +89,31 @@
 </script>
 
 {#snippet diffToggle(lined: boolean)}
-  {#if counts}
-    <span class="flex shrink-0 items-center gap-2 px-1 font-mono text-caption">
-      {#if counts.added}<span class="text-green">+{counts.added}</span>{/if}
-      {#if counts.removed}<span class="text-red">-{counts.removed}</span>{/if}
-    </span>
-  {/if}
-  {#if lined && anchors.length}
-    <TooltipIconButton
-      label={t("PREVIOUS_CHANGE")}
-      enabled={anchorAt !== null && anchorAt > 0}
-      onclick={() => step(-1)}
-    >
-      <ChevronUp />
-    </TooltipIconButton>
-    <TooltipIconButton
-      label={t("NEXT_CHANGE")}
-      enabled={anchorAt === null || anchorAt < anchors.length - 1}
-      onclick={() => step(1)}
-    >
-      <ChevronDown />
-    </TooltipIconButton>
-  {/if}
-  <TooltipIconButton
-    label={t("DIFF")}
+  <DiffToggle
+    diff={projectDiffs.get(projectKey, path)}
     active={showDiff}
-    onclick={() => {
+    onToggle={() => {
       showDiff = !showDiff;
       settings.projectDiff = showDiff;
     }}
   >
-    <FileDiff />
-  </TooltipIconButton>
+    {#if lined && anchors.length}
+      <TooltipIconButton
+        label={t("PREVIOUS_CHANGE")}
+        enabled={anchorAt !== null && anchorAt > 0}
+        onclick={() => step(-1)}
+      >
+        <ChevronUp />
+      </TooltipIconButton>
+      <TooltipIconButton
+        label={t("NEXT_CHANGE")}
+        enabled={anchorAt === null || anchorAt < anchors.length - 1}
+        onclick={() => step(1)}
+      >
+        <ChevronDown />
+      </TooltipIconButton>
+    {/if}
+  </DiffToggle>
 {/snippet}
 
 <FilePreview

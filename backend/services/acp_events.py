@@ -7,9 +7,9 @@ from typing import Any, Awaitable, Callable, Optional
 
 import mcps
 from mcps import databases as database_tools
-from services import diffs
+from services import diffs, stopped_calls
 from services.claude_runtime import _format_tool_input, _tool_naming
-from services.questions import summarized
+from services.questions import ALLOW_OPTION, ALWAYS_OPTION, DENY_OPTION, summarized
 
 TOOL_NAMES = {
     "read": "Read",
@@ -28,7 +28,7 @@ TOOL_FAILED = "failed"
 FINISHED = ("completed", TOOL_FAILED)
 COMPACTION_DONE = "completed"
 COMPACTION_RUNNING = "in_progress"
-PERMISSION_IDS = {"allow_once": "allow", "allow_always": "allow_always", "reject_once": "deny", "reject_always": "deny"}
+PERMISSION_IDS = {"allow_once": ALLOW_OPTION, "allow_always": ALWAYS_OPTION, "reject_once": DENY_OPTION, "reject_always": DENY_OPTION}
 
 Share = Callable[[bytes, str, str], Awaitable[Optional[dict]]]
 Watch = Callable[[str, str], None]
@@ -77,10 +77,11 @@ def _raw_output(record: dict) -> str:
 
 
 class UpdateReader:
-    def __init__(self, share: Share, watch: Watch, project: Callable[[], str]):
+    def __init__(self, share: Share, watch: Watch, project: Callable[[], str], cancelled: Callable[[], bool] = lambda: False):
         self._share = share
         self._watch = watch
         self._project = project
+        self._cancelled = cancelled
         self.tools: dict[str, dict] = {}
         self._diffs: set[str] = set()
         self._summaries: dict[str, list[str]] = {}
@@ -160,6 +161,7 @@ class UpdateReader:
             "file": False,
             "changes": [],
             "done": False,
+            "denied": False,
             "terminals": set(),
         })
         for field in ("kind", "title", "status"):
@@ -218,7 +220,7 @@ class UpdateReader:
                 })
         if finished and not record["done"]:
             record["done"] = True
-            failed = {"is_error": True} if record["status"] == TOOL_FAILED else {}
+            failed = stopped_calls.failure(self._stopped(record)) if record["status"] == TOOL_FAILED else {}
             if record["file"]:
                 events.extend({"type": "tool_result", "tool_use_id": change, "content": "", **failed} for change in record["changes"])
             elif not record["terminals"]:
@@ -233,6 +235,23 @@ class UpdateReader:
             elif failed:
                 events.append({"type": "tool_result", "tool_use_id": record["id"], **failed})
         return events
+
+    def _stopped(self, record: dict) -> Optional[str]:
+        if record["denied"]:
+            return stopped_calls.DENIED
+        if self._cancelled():
+            return stopped_calls.INTERRUPTED
+        return next(filter(None, (stopped_calls.cause(_text_of(item.get("content"))) for item in record["content"])), None)
+
+    def cut_short(self) -> list[dict]:
+        cut = [record for record in self.tools.values() if not record["done"] and (record["shown"] or record["file"])]
+        for record in cut:
+            record["done"] = True
+        return [
+            {"type": "tool_result", "tool_use_id": ident, **stopped_calls.failure(self._stopped(record))}
+            for record in cut
+            for ident in (record["changes"] if record["file"] else [record["id"]])
+        ]
 
     def _diff(self, record: dict, item: dict, index: int) -> list[dict]:
         path = str(item.get("path") or "")
@@ -316,6 +335,12 @@ def permission_outcome(answer: dict, params: dict) -> dict:
     if chosen in known:
         return {"outcome": {"outcome": "selected", "optionId": chosen}}
     return {"outcome": {"outcome": "cancelled"}}
+
+
+def deny(params: dict, resolved: Optional[str], tools: dict[str, dict]) -> None:
+    record = tools.get(str((params.get("toolCall") or {}).get("toolCallId")))
+    if record is not None and resolved == DENY_OPTION:
+        record["denied"] = True
 
 
 def resolved_id(option_id: Optional[str], options: list) -> Optional[str]:

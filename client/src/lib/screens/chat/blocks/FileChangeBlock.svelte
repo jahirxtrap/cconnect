@@ -5,7 +5,7 @@
   import DiffView from "$lib/ui/DiffView.svelte";
   import type { Running } from "../activityLook";
   import Collapsible from "./Collapsible.svelte";
-  import { headStatusOf } from "./headTones";
+  import type { HeadStatus } from "./headTones";
 
   interface Props {
     path: string;
@@ -13,8 +13,7 @@
     diffLines: DiffLine[];
     cell?: NotebookCell | null;
     labelOnly: boolean;
-    failed?: boolean;
-    blockedBy?: string | null;
+    status?: HeadStatus | null;
     running: Running;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
@@ -26,8 +25,7 @@
     diffLines,
     cell = null,
     labelOnly,
-    failed = false,
-    blockedBy = null,
+    status = null,
     running,
     expanded = null,
     onToggle = null,
@@ -39,7 +37,7 @@
     delete: "NOTEBOOK_CELL_DELETED",
   };
 
-  const applied = $derived(!running && !failed && !blockedBy);
+  const applied = $derived(!running && !status);
   const added = $derived(applied ? diffLines.filter((line) => line.kind === "add").length : 0);
   const removed = $derived(applied ? diffLines.filter((line) => line.kind === "del").length : 0);
   const cellText = $derived.by(() => {
@@ -57,7 +55,7 @@
   previewOpen
   icon={FilePen}
   labelOnly={labelOnly || (!diffLines.length && !cellText)}
-  status={headStatusOf(failed, blockedBy)}
+  {status}
   {running}
   {expanded}
   {onToggle}

@@ -23,7 +23,7 @@ from mcps.definition import TOOL_PREFIX
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, notifications, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, tool_calls, tool_views, visibility, workflows
+from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, notifications, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, stopped_calls, tool_calls, tool_views, visibility, workflows
 from services.api_errors import api_error
 from services.questions import ALLOW_OPTION, ALWAYS_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks, summarized
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
@@ -588,11 +588,20 @@ def _errored(block: Any) -> dict[str, Any]:
     if errored is not True:
         return {}
     content = block.get("content") if isinstance(block, dict) else getattr(block, "content", None)
-    gate = hook_events.refused_by(_flatten_result_content(content))
-    return {"is_error": True, **({"blocked_by": gate} if gate else {})}
+    text = _flatten_result_content(content)
+    gate = hook_events.refused_by(text)
+    if gate:
+        return {"is_error": True, "blocked_by": gate}
+    return stopped_calls.failure(stopped_calls.DENIED if _refused_here(text) else stopped_calls.cause(text))
+
+
+def _refused_here(text: str) -> bool:
+    return text.startswith((_DECLINED, _KEY_REQUIRED, _NO_BACKGROUND, _NO_SECRETS)) or _OTHER_SHARED.partition("{shared}")[0].removeprefix("{stale}") in text
 
 
 def _shown_result(content: Any, flags: dict) -> str:
+    if flags.get("stopped") == stopped_calls.INTERRUPTED:
+        return ""
     text = _flatten_result_content(content)
     return hook_events.reason(text) if flags.get("blocked_by") else text
 
@@ -624,6 +633,7 @@ def _file_change_event(block: Any, raw_input: Any) -> dict | None:
 
 def _blocks_to_events(
     message: Any, thoughts: Thoughts, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None,
+    cwd: Optional[str] = None,
 ) -> list[dict]:
     """Convert message blocks to events. When ``skip_streamed`` is set,
     text and thinking are omitted because they already arrived as deltas.
@@ -676,7 +686,7 @@ def _blocks_to_events(
                     "id": getattr(block, "id", None),
                     **_tool_naming(name),
                     "input": shown_input(name, getattr(block, "id", None), raw_input),
-                    **tool_views.of_call(name, raw_input),
+                    **tool_views.of_call(name, raw_input, cwd),
                 })
         elif kind == "ToolResultBlock":
             tuid = getattr(block, "tool_use_id", None)
@@ -786,14 +796,15 @@ class _Programs:
         closing: list[dict] = []
         for fact in facts:
             kind = fact["kind"]
-            failed = [program_id(call) for call in self._outcomes.take(fact)]
+            failed = {program_id(call): failure for call, failure in self._outcomes.take(fact).items()}
             if kind == sessions.SCRIPT_CALL and fact["description"] is not None:
                 events.extend(self._called(program_id(fact["call"]), fact["description"]))
             elif kind == sessions.SCRIPT_ANSWER and program_id(fact["call"]) in self._open:
+                program = program_id(fact["call"])
                 if fact["eval"] is None or fact["eval"] in self._settled:
-                    closing.extend(self._close(program_id(fact["call"]), self._settled.pop(fact["eval"], None), failed=bool(failed)))
+                    closing.extend(self._close(program, self._settled.pop(fact["eval"], None), failed.get(program)))
                 else:
-                    self._evals[fact["eval"]] = program_id(fact["call"])
+                    self._evals[fact["eval"]] = program
             elif kind == sessions.SCRIPT_SETTLED and fact["eval"] in self._evals:
                 closing.extend(self._close(self._evals.pop(fact["eval"]), fact["ms"]))
             elif kind == sessions.SCRIPT_SETTLED:
@@ -810,8 +821,8 @@ class _Programs:
                 self._raised[fact["call"]] = program_id(script)
             elif kind == sessions.SCRIPT_ERROR and fact["call"] in self._raised:
                 closing.extend(self._error(fact["call"], fact["text"]))
-            for program in failed:
-                closing.extend(self._fail(program))
+            for program, failure in failed.items():
+                closing.extend(self._fail(program, failure))
         return [*events, *self._released(), *closing]
 
     def stopped(self) -> list[dict]:
@@ -850,33 +861,34 @@ class _Programs:
         self._open[program] = time.monotonic()
         return [{"type": "tool_started", "id": program}] if self._followed else []
 
-    def _close(self, program: str, ms: Optional[int] = None, failed: bool = False) -> list[dict]:
+    def _close(self, program: str, ms: Optional[int] = None, failure: Optional[dict] = None) -> list[dict]:
         if program not in self._open:
             return []
         started = self._open.pop(program)
         self._closed.add(program)
         if program in self._queued:
             self._queued.remove(program)
-        if failed:
+        if failure:
             self._failed.add(program)
         if ms is None and started is not None:
             ms = int((time.monotonic() - started) * 1000)
-        result = {"type": "tool_result", "tool_use_id": program, **({} if ms is None else {"ms": ms}), **({"is_error": True} if failed else {})}
+        result = {"type": "tool_result", "tool_use_id": program, **({} if ms is None else {"ms": ms}), **(failure or {})}
         return [result, *self._next()]
 
-    def _fail(self, program: str) -> list[dict]:
+    def _fail(self, program: str, failure: dict) -> list[dict]:
         if program in self._open:
-            return self._close(program, failed=True)
+            return self._close(program, failure=failure)
         if program not in self._closed or program in self._failed:
             return []
         self._failed.add(program)
-        return [{"type": "tool_result", "tool_use_id": program, "is_error": True}]
+        return [{"type": "tool_result", "tool_use_id": program, **failure}]
 
     def _error(self, call: str, text: str) -> list[dict]:
         """The error that ended a script, as the row the CLI writes for it and never sends."""
         program = self._raised.pop(call)
         row = {"type": "tool_use", "id": call, "name": PROGRAM_NAME, "mcp": False, "input": "", "parent": program}
-        return [row, {"type": "tool_result", "tool_use_id": call, "content": text, "is_error": True, "parent": program}]
+        failure = _errored({"is_error": True, "content": text})
+        return [row, {"type": "tool_result", "tool_use_id": call, "content": _shown_result(text, failure), **failure, "parent": program}]
 
     def place(self, events: list[dict], ahead: bool = False) -> list[dict]:
         """A script's calls under it: the one running for a call sent ahead, else the one the transcript names."""
@@ -1101,9 +1113,9 @@ def _build_can_use_tool(
             return PermissionResultAllow(updated_input=tool_input)
         if option == "different":
             return PermissionResultDeny(
-                message="User declined this action and wants to redirect. Ask them how they'd like you to proceed instead."
+                message=f"{_DECLINED} this action and wants to redirect. Ask them how they'd like you to proceed instead."
             )
-        return PermissionResultDeny(message="User declined")
+        return PermissionResultDeny(message=_DECLINED)
 
     return _can_use_tool
 
@@ -1139,6 +1151,8 @@ def _waits_its_turn(event: dict, parent: Optional[str], asked: dict[str, Optiona
     earlier = itertools.takewhile(lambda asked_id: asked_id != tool_use_id, asked)
     return any(asked[asked_id] == parent for asked_id in earlier)
 
+
+_DECLINED = "User declined"
 
 _NO_BACKGROUND = (
     "Background work is not available in this chat: its Claude process only lives for the turn. "
@@ -2141,7 +2155,7 @@ async def run_prompt(
                                     message_tools.setdefault(message.uuid, []).append(_bid)
                     scripted = not parent and program_call(message)
                     streamed = partial and (not parent or parent in streamed_agents)
-                    events = _blocks_to_events(message, thoughts, skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids)
+                    events = _blocks_to_events(message, thoughts, skip_streamed=streamed, hidden_tool_ids=hidden_tool_ids, cwd=cwd)
                     ahead = scripted and not _synthetic(message)
                     for event in _written_scripts(current_sid) if ahead and virtual_results else ():
                         yield event

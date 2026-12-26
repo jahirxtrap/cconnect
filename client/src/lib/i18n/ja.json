@@ -1209,6 +1209,7 @@
   "THOUGHT_FOR": "{1}思考",
   "RESULT": "結果",
   "TOOL_FAILED": "失敗",
+  "TOOL_DENIED": "拒否されました",
   "NOTEBOOK_CELL_REPLACED": "セル {1} を置換",
   "NOTEBOOK_CELL_INSERTED": "{1} の後に新しいセル",
   "NOTEBOOK_CELL_INSERTED_FIRST": "先頭に新しいセル",

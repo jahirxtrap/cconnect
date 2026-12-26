@@ -12,6 +12,7 @@ from services import categories as categories_service
 from services import chat_list
 from services import chat_terminal
 from services import control_requests
+from services import finding_changes
 from services import projects as projects_service
 from services import trash as trash_service
 from services import rewind as rewind_service
@@ -330,6 +331,15 @@ def get_session_checkpoints(session_id: str, project: str, until: str | None = N
     project = sessions_service.newest_project_key(session_id, project)
     try:
         return api_response(data=sessions_service.list_checkpoints(project, session_id, until))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/sessions/{session_id}/findings/{call}/{index}/change")
+def get_finding_change(session_id: str, call: str, index: int, project: str):
+    project = sessions_service.newest_project_key(session_id, project)
+    try:
+        return api_response(data=finding_changes.change_of(project, session_id, call, index))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

@@ -1209,6 +1209,7 @@
   "THOUGHT_FOR": "{1} 동안 생각함",
   "RESULT": "결과",
   "TOOL_FAILED": "실패",
+  "TOOL_DENIED": "거부됨",
   "NOTEBOOK_CELL_REPLACED": "셀 {1} 바꿈",
   "NOTEBOOK_CELL_INSERTED": "{1} 뒤에 새 셀",
   "NOTEBOOK_CELL_INSERTED_FIRST": "맨 앞에 새 셀",

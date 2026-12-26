@@ -10336,6 +10336,21 @@
           ],
           "default": null
         },
+        "stopped": {
+          "anyOf": [
+            {
+              "enum": [
+                "interrupted",
+                "denied"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "statements": {
           "anyOf": [
             {

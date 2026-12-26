@@ -498,6 +498,7 @@ export interface ToolResult {
   ms?: number | null;
   is_error?: boolean | null;
   blocked_by?: string | null;
+  stopped?: ("interrupted" | "denied") | null;
   statements?: QueryStatement[] | null;
   chat?: string | null;
 }

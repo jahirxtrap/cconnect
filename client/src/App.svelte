@@ -6,7 +6,6 @@
   import BatteryBorder from "$lib/app/BatteryBorder.svelte";
   import CommandPalette from "$lib/app/CommandPalette.svelte";
   import { commandPalette } from "$lib/app/paletteState.svelte";
-  import { showGalleryItem } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import PageMenu from "$lib/app/PageMenu.svelte";
   import { pageFind } from "$lib/app/pageFind.svelte";
@@ -51,7 +50,7 @@
   import PackOfferDialog from "$lib/screens/packs/PackOfferDialog.svelte";
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
-  import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import RequestedPreview from "$lib/screens/shared/RequestedPreview.svelte";
   import FindBar from "$lib/ui/FindBar.svelte";
   import FloatNoticeDock from "$lib/ui/FloatNoticeDock.svelte";
   import PasswordPromptDialog from "$lib/ui/PasswordPromptDialog.svelte";
@@ -302,19 +301,6 @@
   {/if}
 
   {#if navigation.previewOverlay && navigation.preview}
-    {@const request = navigation.preview}
-    <FilePreview
-      url={request.url}
-      filename={request.name}
-      forcedKind={request.kind}
-      onDelete={request.onDelete}
-      links={request.links}
-      gallery={request.gallery}
-      drawing={request.drawing}
-      file={request.file}
-      facts={request.facts}
-      onPick={showGalleryItem}
-      onClose={() => navigation.closePreview()}
-    />
+    <RequestedPreview request={navigation.preview} onClose={() => navigation.closePreview()} />
   {/if}
 </BitsConfig>

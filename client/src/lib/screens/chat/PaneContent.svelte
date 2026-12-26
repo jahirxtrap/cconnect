@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { closeFilePreview, expandFilePreview, showGalleryItem } from "$lib/app/filePreview";
+  import { closeFilePreview, expandFilePreview } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import { claudeRefresh } from "$lib/data/claudeRefresh.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -26,7 +26,7 @@
   import NotesList from "$lib/screens/notes/NotesList.svelte";
   import { noteLabel, notes } from "$lib/screens/notes/notes.svelte";
   import ProjectFilesScreen from "$lib/screens/project/ProjectFilesScreen.svelte";
-  import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import RequestedPreview from "$lib/screens/shared/RequestedPreview.svelte";
   import SharedScreen from "$lib/screens/shared/SharedScreen.svelte";
   import ChatChats from "./ChatChats.svelte";
   import ChatTerminal from "./ChatTerminal.svelte";
@@ -231,23 +231,8 @@
       {/if}
 
       {#if panes.previewing && navigation.previewPane && navigation.preview && !centerView && panes.filesRole === role}
-        {@const request = navigation.preview}
         <div class="absolute inset-0 z-20">
-          <FilePreview
-            embedded
-            url={request.url}
-            filename={request.name}
-            forcedKind={request.kind}
-            onDelete={request.onDelete}
-            links={request.links}
-            gallery={request.gallery}
-            drawing={request.drawing}
-            file={request.file}
-            facts={request.facts}
-            onPick={showGalleryItem}
-            onClose={closeFilePreview}
-            onExpand={expandFilePreview}
-          />
+          <RequestedPreview request={navigation.preview} embedded onClose={closeFilePreview} onExpand={expandFilePreview} />
         </div>
       {/if}
     </div>

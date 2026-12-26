@@ -31,7 +31,7 @@
   import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
   import { notifier } from "$lib/services/notifier.svelte";
   import { projectLink } from "$lib/services/fileLinks";
-  import { provideFileLinks, provideServer, provideSharedFolder } from "$lib/services/serverContext";
+  import { provideFileLinks, provideFindingChanges, provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
   import { systemApi } from "$lib/services/systemApi";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
@@ -138,6 +138,7 @@
   provideServer(() => chat.environment);
   provideSharedFolder(() => chat.workingProject ?? "");
   provideFileLinks((href) => (chat.workingProject ? projectLink(chat.workingProject, chat.workingPath, href, chat.environment) : null));
+  provideFindingChanges((call, index) => chat.findingChange(call, index));
   provideMediaSource(() => notifier.activate(chat));
   providePeerChats((sessionId) => {
     const session = heldChatList(chat.environment)?.sessions.find((item) => item.sessionId === sessionId);

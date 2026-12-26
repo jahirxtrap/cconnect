@@ -60,7 +60,8 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import CommitBar from "./CommitBar.svelte";
   import { mentionInChat } from "$lib/screens/chat/mention";
-  import ProjectDiffView, { diffCounts } from "./ProjectDiffView.svelte";
+  import { diffCounts } from "./DiffToggle.svelte";
+  import ProjectDiffView from "./ProjectDiffView.svelte";
   import { closeProjectFile, opened, openProjectFile } from "$lib/app/viewer.svelte";
   import { projectDiffs } from "./projectDiffs.svelte";
   import ProjectSelector from "$lib/screens/chat/ProjectSelector.svelte";

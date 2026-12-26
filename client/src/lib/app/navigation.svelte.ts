@@ -3,6 +3,7 @@ import { dismissTop } from "$lib/app/dismissStack";
 import { advance, canAdvance, canRetreat, landed, pushEntry, replaceEntry, retreat } from "$lib/app/historyLedger";
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
+import type { FileChange } from "$lib/services/sessionsApi";
 import type { InfoSection } from "$lib/ui/infoSections";
 import { isTauri, isTouch } from "$lib/platform";
 import { can } from "$lib/platform/appWindow";
@@ -48,6 +49,8 @@ export interface PreviewRequest {
   drawing?: DrawingSource | null;
   file?: Blob | null;
   facts?: InfoSection[];
+  line?: number | null;
+  change?: Promise<FileChange | null> | null;
 }
 
 const WEB_BLOCKED: Route[] = ["/ssh", "/browser", "/project"];

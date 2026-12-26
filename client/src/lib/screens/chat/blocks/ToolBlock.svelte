@@ -15,7 +15,7 @@
   import { toolIcon } from "$lib/ui/toolIcons";
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
-  import { headStatusOf } from "./headTones";
+  import type { HeadStatus } from "./headTones";
   import { peerChats } from "./peerChats";
 
   interface Props {
@@ -25,7 +25,7 @@
     result: string | null;
     running: Running;
     took?: number | null;
-    failed?: boolean;
+    status?: HeadStatus | null;
     blockedBy?: string | null;
     chat?: string | null;
     expanded?: boolean | null;
@@ -43,7 +43,7 @@
     result,
     running,
     took = null,
-    failed = false,
+    status = null,
     blockedBy = null,
     chat = null,
     expanded = null,
@@ -87,7 +87,7 @@
   preview={headline}
   previewTail={headlinePath}
   stat={running ? null : elapsed}
-  status={headStatusOf(failed, blockedBy)}
+  {status}
   labelOnly={empty}
   action={chat ? openPeer(chat) : null}
   {running}

@@ -1,29 +1,30 @@
 <script lang="ts">
-  import { openLinkedFile } from "$lib/app/filePreview";
+  import { openFilePreview } from "$lib/app/filePreview";
   import type { Finding } from "$lib/data/findings";
   import { joined } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
   import { plural, t } from "$lib/i18n/index.svelte";
-  import { contextFileLinks } from "$lib/services/serverContext";
+  import { servedFileName } from "$lib/services/fileLinks";
+  import { contextFileLinks, contextFindingChanges } from "$lib/services/serverContext";
   import Chip from "$lib/ui/Chip.svelte";
   import { fileIcon } from "$lib/ui/fileIcons";
   import PlainText from "$lib/ui/PlainText.svelte";
   import { toolIcon } from "$lib/ui/toolIcons";
   import type { Running } from "../activityLook";
   import Collapsible from "./Collapsible.svelte";
-  import { headStatusOf } from "./headTones";
+  import type { HeadStatus } from "./headTones";
 
   interface Props {
     name: string;
+    call: string | null;
     findings: Finding[];
     running: Running;
-    failed?: boolean;
-    blockedBy?: string | null;
+    status?: HeadStatus | null;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
   }
 
-  const { name, findings, running, failed = false, blockedBy = null, expanded = null, onToggle = null }: Props = $props();
+  const { name, call, findings, running, status = null, expanded = null, onToggle = null }: Props = $props();
 
   const IMPORTANT = "important";
   const LABELS: Record<string, string> = {
@@ -38,6 +39,10 @@
   };
 
   const fileLink = contextFileLinks();
+  const changeOf = contextFindingChanges();
+
+  const open = (url: string, line: number | null, index: number) =>
+    openFilePreview({ url, name: servedFileName(url), onDelete: null, line, change: call ? changeOf(call, index) : null });
 
   const labelOf = (value: string | null) => value && (LABELS[value] ? t(LABELS[value]) : value);
   const placeOf = (finding: Finding, file: string) => (finding.line === null ? fileNameOf(file) : `${fileNameOf(file)}:${finding.line}`);
@@ -49,7 +54,7 @@
   icon={toolIcon(name, false)}
   preview={findings[0]?.summary ?? count}
   stat={findings.length ? count : null}
-  status={headStatusOf(failed, blockedBy)}
+  {status}
   labelOnly={!findings.length}
   {running}
   {expanded}
@@ -62,7 +67,7 @@
         <PlainText text={finding.summary} />
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-body-sm">
           {#if finding.file}
-            <Chip name={placeOf(finding, finding.file)} icon={fileIcon(finding.file)} onclick={url ? () => openLinkedFile(url) : undefined} />
+            <Chip name={placeOf(finding, finding.file)} icon={fileIcon(finding.file)} onclick={url ? () => open(url, finding.line, index) : undefined} />
           {/if}
           {#if finding.severity === IMPORTANT}
             <span class="text-orange">{labelOf(finding.severity)}</span>

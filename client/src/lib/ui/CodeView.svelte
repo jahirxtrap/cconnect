@@ -9,6 +9,7 @@
 
   interface Props {
     text: string;
+    first?: number;
     lang?: string | null;
     added?: number[];
     removed?: Record<number, string[]>;
@@ -20,6 +21,7 @@
 
   const {
     text,
+    first = 1,
     lang = null,
     added = [],
     removed = {},
@@ -49,6 +51,8 @@
 
   const lines = $derived(source.split("\n").map(filled));
 
+  const last = $derived(first + lines.length - 1);
+
   const stretches = $derived(
     Array.from({ length: Math.ceil(lines.length / STRETCH_LINES) }, (_, index) =>
       lines.slice(index * STRETCH_LINES, (index + 1) * STRETCH_LINES),
@@ -61,11 +65,11 @@
 
   const trailing = $derived(
     Object.entries(gone)
-      .filter(([number]) => Number(number) > lines.length)
+      .filter(([number]) => Number(number) > last)
       .flatMap(([, texts]) => texts),
   );
 
-  const gutter = $derived(`calc(${String(lines.length).length}ch + 1rem)`);
+  const gutter = $derived(`calc(${String(last).length}ch + 1rem)`);
 
   const reach = (stretch: number) => {
     reached = Math.max(reached, stretch);
@@ -99,7 +103,7 @@
     const syntax = syntaxOf();
     if (paintedSource !== body || !target) forget();
     if (!target) return;
-    const slices = highlightSlices(body, target, syntax, (untrack(() => anchor) ?? 0) + VISIBLE_LINES);
+    const slices = highlightSlices(body, target, syntax, untrack(() => (anchor === null ? 0 : anchor - first + 1)) + VISIBLE_LINES);
     let active = true;
     void (async () => {
       let at = 0;
@@ -154,7 +158,7 @@
         <CodeLines
           lines={stretch}
           painted={painted[index]}
-          first={index * STRETCH_LINES + 1}
+          first={first + index * STRETCH_LINES}
           added={marked}
           current={marking}
           removed={gone}

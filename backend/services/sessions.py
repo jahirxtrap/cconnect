@@ -19,7 +19,7 @@ import orjson
 
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
-from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, tool_calls, visibility, workflows
+from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, stopped_calls, tool_calls, visibility, workflows
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
@@ -508,6 +508,12 @@ def _event_head(text: str, start: int) -> tuple[dict, int]:
     return dict(cross_messages.ATTRIBUTE.findall(text, start, end)), end + 1
 
 
+def _script_stopped(text: str) -> dict:
+    error = _SCRIPT_ERROR_RE.search(text)
+    cause = stopped_calls.cause(error.group(1) if error else text)
+    return {"stopped": cause} if cause else {}
+
+
 def _script_deliveries(text: str, call: Optional[str]) -> list[dict]:
     """The script results handed to Claude in an answer or an attachment, and which of them failed."""
     facts = []
@@ -521,7 +527,7 @@ def _script_deliveries(text: str, call: Optional[str]) -> list[dict]:
                 break
             if told.get("status") != "late":
                 failed = told.get("status") in _SCRIPT_CUT_SHORT or bool(_SCRIPT_ERROR_RE.search(text[body:end]))
-                facts.append({"kind": SCRIPT_DELIVERED, "call": call, "eval": number, "failed": failed})
+                facts.append({"kind": SCRIPT_DELIVERED, "call": call, "eval": number, "failed": failed, **_script_stopped(text[body:end])})
             body = end
         start = text.find(_EVENT_OPEN, body)
     return facts
@@ -563,7 +569,10 @@ def _script_facts(entry: dict, watched: frozenset[str], poll: str) -> list[dict]
         elif block.get("type") == "tool_result" and block.get("tool_use_id"):
             call, text = block["tool_use_id"], _text_from_content(block.get("content"))
             dispatched = _DISPATCHED_RE.fullmatch(text.strip())
-            facts.append({"kind": SCRIPT_ANSWER, "call": call, "eval": int(dispatched.group(1)) if dispatched else None, "failed": block.get("is_error") is True})
+            facts.append({
+                "kind": SCRIPT_ANSWER, "call": call, "eval": int(dispatched.group(1)) if dispatched else None,
+                "failed": block.get("is_error") is True, **_script_stopped(text),
+            })
             facts.extend(_script_deliveries(text, call))
     return facts
 
@@ -577,8 +586,8 @@ class ScriptOutcomes:
         self._unread: dict[str, None] = {}
         self._raised: list[Optional[str]] = []
 
-    def take(self, fact: dict) -> list[str]:
-        """The scripts this fact shows failed."""
+    def take(self, fact: dict) -> dict[str, dict]:
+        """The scripts this fact shows failed, each with how."""
         kind, call = fact["kind"], fact.get("call")
         if kind == SCRIPT_CALL:
             self._watched.add(call)
@@ -587,31 +596,31 @@ class ScriptOutcomes:
         elif kind == SCRIPT_ANSWER and fact["eval"] is not None:
             self._evals[fact["eval"]] = call
         elif kind == SCRIPT_ANSWER and call in self._unread:
-            return self._read(call, fact["failed"])
+            return self._read(call, fact)
         elif kind == SCRIPT_DELIVERED and (call is None or call in self._watched):
-            return self._read(self._evals.get(fact["eval"]), fact["failed"])
+            return self._read(self._evals.get(fact["eval"]), fact)
         elif kind == SCRIPT_STOPPED:
-            cut, self._unread = list(self._unread), {}
-            return cut
-        return []
+            cut, self._unread = self._unread, {}
+            return dict.fromkeys(cut, stopped_calls.failure(stopped_calls.INTERRUPTED))
+        return {}
 
-    def _read(self, script: Optional[str], failed: bool) -> list[str]:
+    def _read(self, script: Optional[str], fact: dict) -> dict[str, dict]:
         self._unread.pop(script or "", None)
-        if not failed:
-            return []
+        if not fact["failed"]:
+            return {}
         self._raised.append(script)
-        return [script] if script else []
+        return {script: stopped_calls.failure(fact.get("stopped"))} if script else {}
 
     def raised_by(self) -> Optional[str]:
         """The script the next error row of the CLI belongs to; it writes one for each that failed, in order."""
         return self._raised.pop(0) if self._raised else None
 
 
-def _script_outcomes(entries: list[dict]) -> tuple[set[str], dict[str, str]]:
+def _script_outcomes(entries: list[dict]) -> tuple[dict[str, dict], dict[str, str]]:
     """The scripts that failed, and the script of each error row the CLI added."""
     from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
 
-    outcomes, failed, raised = ScriptOutcomes(), set(), {}
+    outcomes, failed, raised = ScriptOutcomes(), {}, {}
     for entry in entries:
         for fact in _script_facts(entry, PROGRAM_TOOLS | {PROGRAM_POLL}, PROGRAM_POLL):
             failed.update(outcomes.take(fact))
@@ -1996,6 +2005,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
     lines = [line for line in located if line[2].get("type") in _TRAVELLING_TYPES]
     calls.extend(tool_calls.remember_entries(str(sub_file), lines))
     entries = [entry for _, _, entry in lines]
+    folder = _read_cwd(sub_file)
     sub_ms = _tool_durations(entries)
     sub_results: dict[str, object] = {}
     sub_errors: dict[str, dict] = {}
@@ -2061,7 +2071,7 @@ def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls:
                 continue
             ev = {
                 "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid, "parent": parent_id,
-                **tool_views.of_call(name, inp), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
+                **tool_views.of_call(name, inp, folder), **sub_errors.get(bid or "", {}), **sent_to(name, bid),
             }
             took = sub_ms.get(bid or "") if vis.get("timings") else None
             if took is not None:
@@ -2083,7 +2093,7 @@ _EVENT_HEAD_LIMIT = 500
 _SCRIPT_RESULT = "repl-eval"
 _SCRIPT_PENDING = "repl-status"
 _SCRIPT_RUNNING_RE = re.compile(r"#(\d{1,9}) running(?: for [^;(]*)?(\(detached)?")
-_SCRIPT_ERROR_RE = re.compile(r"^<error>", re.MULTILINE)
+_SCRIPT_ERROR_RE = re.compile(r"^<error>([^\n<]*)", re.MULTILINE)
 _SCRIPT_CUT_SHORT = frozenset({"failed", "lost"})
 _NUMBER_RE = re.compile(r"[0-9]{1,15}")
 _DISPATCHED_RE = re.compile(r"\(dispatched #(\d{1,9})\)")
@@ -2509,6 +2519,7 @@ def _normalize(
     tool_media: dict[str, list[dict]] = {}
     tool_errors: dict[str, dict] = {}
     tool_ms = _tool_durations(entries)
+    folder = _read_cwd(file)
     agent_files: dict[str, str] = {}
     agent_results: dict[str, dict] = {}
     flows: dict[str, dict] = {}
@@ -2710,7 +2721,7 @@ def _normalize(
                         program = {
                             "type": "program", "id": program_id(bid), "name": PROGRAM_NAME, "ts": messages.cur_ts,
                             "description": inp.get("description") if isinstance(inp, dict) else None,
-                            **({"is_error": True} if bid in failed_scripts else {}),
+                            **failed_scripts.get(bid or "", {}),
                         }
                         programs[bid] = program
                         messages.append(program)
@@ -2861,7 +2872,7 @@ def _normalize(
                 else:
                     ev = {
                         "type": "tool_use", **_tool_naming(name), "text": shown_input(name, bid, inp), "id": bid,
-                        **tool_views.of_call(name, inp), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
+                        **tool_views.of_call(name, inp, folder), **tool_errors.get(bid or "", {}), **sent_to(name, bid),
                     }
                     took = tool_ms.get(bid or "") if vis.get("timings") else None
                     if took is not None:

@@ -3,7 +3,7 @@
 STAMPS = ("seq", "channel", "replay", "parent")
 VERBATIM = ("file_change", "shared", "compact", "notice", "api_error", "interrupted", "stop")
 FILTERED = ("tool_use", "thinking", "file_change")
-FAILURE_FIELDS = ("is_error", "blocked_by")
+FAILURE_FIELDS = ("is_error", "blocked_by", "stopped")
 HISTORY_PAGE = 100
 
 

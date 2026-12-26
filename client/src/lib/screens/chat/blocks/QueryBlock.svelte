@@ -19,15 +19,14 @@
   import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
-  import { headStatusOf } from "./headTones";
+  import type { HeadStatus } from "./headTones";
 
   interface Props {
     query: QueryCall;
     statements: QueryStatement[] | null;
     result: string | null;
     running: Running;
-    failed?: boolean;
-    blockedBy?: string | null;
+    status?: HeadStatus | null;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
   }
@@ -37,8 +36,7 @@
     statements,
     result,
     running,
-    failed = false,
-    blockedBy = null,
+    status = null,
     expanded = null,
     onToggle = null,
   }: Props = $props();
@@ -155,7 +153,7 @@
   tone="action"
   preview={query.sql}
   stat={running || !last ? null : countOf(last)}
-  status={headStatusOf(failed, blockedBy)}
+  {status}
   labelOnly={!query.sql.trim()}
   {running}
   {expanded}

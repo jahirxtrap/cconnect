@@ -41,6 +41,7 @@ type MessageFields =
   | "durationMs"
   | "toolFailed"
   | "toolBlockedBy"
+  | "toolStopped"
   | "toolChat"
   | "labelOnly"
   | "rawOutput"
@@ -198,6 +199,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     durationMs: number(raw, "ms"),
     toolFailed: raw.is_error === true,
     toolBlockedBy: text(raw, "blocked_by"),
+    toolStopped: text(raw, "stopped"),
     agentRun: type === "agent" ? agentRunOf(raw) : null,
     agentResult: (() => {
       const done = raw.agent_result;

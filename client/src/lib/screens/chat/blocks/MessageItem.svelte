@@ -61,7 +61,7 @@
   import ShellOutput from "./ShellOutput.svelte";
   import ToolBlock from "./ToolBlock.svelte";
   import { gapAbove, gapBelow, NO_GAP, rowGap, type GapRole } from "./gaps";
-  import { HEAD_BUTTON_CLASS } from "./headTones";
+  import { callStatusOf, HEAD_BUTTON_CLASS } from "./headTones";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { toolIcon } from "$lib/ui/toolIcons";
   import { RESUME_LOOK } from "./resume";
@@ -131,6 +131,7 @@
   const timings = timingsShown();
 
   const rowId = $derived(String(message.id));
+  const status = $derived(callStatusOf(message));
   const spinnerProps = $derived({ word: t("WORKING"), message: null, suffix: "", mode: running ? "requesting" : "responding" });
   const gap = $derived(gapAbove(prevRole, message.role));
   const top = $derived(
@@ -285,8 +286,7 @@
       query={message.query}
       statements={message.statements}
       result={typeof props.output === "string" ? props.output : message.result}
-      failed={message.toolFailed}
-      blockedBy={message.toolBlockedBy}
+      {status}
       {running}
       {expanded}
       {onToggle}
@@ -294,9 +294,9 @@
   {:else if message.findings}
     <FindingsBlock
       name={message.toolName ?? t("TOOLS")}
+      call={message.toolUseId}
       findings={message.findings}
-      failed={message.toolFailed}
-      blockedBy={message.toolBlockedBy}
+      {status}
       {running}
       {expanded}
       {onToggle}
@@ -307,8 +307,7 @@
       run={message.workflow}
       script={message.text}
       rowKey={message.toolUseId ?? rowId}
-      failed={message.toolFailed}
-      blockedBy={message.toolBlockedBy}
+      {status}
       {running}
       {expanded}
       {onToggle}
@@ -320,7 +319,7 @@
       input={typeof props.input === "string" ? props.input : message.text}
       result={typeof props.output === "string" ? props.output : message.result}
       took={message.durationMs}
-      failed={message.toolFailed}
+      {status}
       blockedBy={message.toolBlockedBy}
       chat={message.toolChat}
       {running}
@@ -341,8 +340,7 @@
     diffLines={Array.isArray(props.diff_lines) ? diffLinesOf(props) : (message.diffLines ?? [])}
     cell={message.notebookCell}
     labelOnly={message.labelOnly || labelMode}
-    failed={message.toolFailed}
-    blockedBy={message.toolBlockedBy}
+    {status}
     {running}
     {expanded}
     {onToggle}

@@ -1249,6 +1249,7 @@
   "THOUGHT_FOR": "Рассуждал {1}",
   "RESULT": "Результат",
   "TOOL_FAILED": "Ошибка",
+  "TOOL_DENIED": "Запрещено",
   "NOTEBOOK_CELL_REPLACED": "Ячейка {1} заменена",
   "NOTEBOOK_CELL_INSERTED": "Новая ячейка после {1}",
   "NOTEBOOK_CELL_INSERTED_FIRST": "Новая ячейка в начале",

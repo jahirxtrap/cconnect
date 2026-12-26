@@ -138,6 +138,7 @@ export type ServerEvent =
       statements: QueryStatement[] | null;
       failed: boolean;
       blockedBy: string | null;
+      stopped: string | null;
       chat: string | null;
     }
   | {
@@ -943,6 +944,7 @@ export class ChatSocket {
           statements: statementsOf(wire),
           failed: event.is_error === true,
           blockedBy: event.blocked_by ?? null,
+          stopped: event.stopped ?? null,
           chat: event.chat ?? null,
         };
       case "file_change":

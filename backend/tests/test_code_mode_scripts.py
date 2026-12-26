@@ -96,7 +96,7 @@ def test_an_interruption_cuts_short_every_script_claude_has_not_heard_from():
     programs.written([_call("toolu_read"), _dispatched("toolu_read", 1), _call(REPL_LONG), _dispatched(REPL_LONG, 2), _call(REPL_SHORT), _dispatched(REPL_SHORT, 3)])
     programs.written([_fact(sessions.SCRIPT_SETTLED, eval=1, ms=5), _call("toolu_poll", None), _delivered(1), _fact(sessions.SCRIPT_SETTLED, eval=2, ms=7)])
     cut = programs.stopped()
-    assert [(event["tool_use_id"], event["is_error"]) for event in cut] == [(LONG, True), (SHORT, True)]
+    assert [(event["tool_use_id"], event["stopped"]) for event in cut] == [(LONG, "interrupted"), (SHORT, "interrupted")]
     assert programs.written([_fact(sessions.SCRIPT_STOPPED), _fact(sessions.SCRIPT_SETTLED, eval=3, ms=None)]) == []
     assert programs.finish() == []
 
@@ -363,7 +363,19 @@ def test_a_reopened_chat_marks_every_script_an_interruption_cut_short(tmp_path, 
         _answer("r2", "a2", REPL_SHORT, "<repl-output>ok</repl-output>"),
         _entry("a3", "r2", "assistant", [{"type": "text", "text": "Done"}], message="m3"),
     ])
-    assert [(row["description"], row.get("is_error")) for row in rows if row["type"] == "program"] == [("First", True), ("Second", None)]
+    assert [(row["description"], row.get("stopped")) for row in rows if row["type"] == "program"] == [("First", "interrupted"), ("Second", None)]
+
+
+def test_a_script_whose_error_is_the_interruption_was_cut_short():
+    programs = claude_runtime._Programs()
+    delivered = '<event nonce="n" kind="repl-eval" eval="1" ms="9" status="settled">\n<error>Interrupted\nat x</error></event>'
+    programs.written([_call(REPL_LONG), _dispatched(REPL_LONG, 1), _call("toolu_poll", None), _fact(sessions.SCRIPT_SETTLED, eval=1, ms=9)])
+    told = programs.written([
+        *sessions._script_deliveries(delivered, "toolu_poll"),
+        _fact(sessions.SCRIPT_RAISED, call="repl-error-1"),
+        _fact(sessions.SCRIPT_ERROR, call="repl-error-1", text="Interrupted"),
+    ])
+    assert [(event["tool_use_id"], event["stopped"]) for event in told if event["type"] == "tool_result"] == [(LONG, "interrupted"), ("repl-error-1", "interrupted")]
 
 
 def test_a_reopened_chat_shows_every_call_of_a_script_that_ran_beside_another(tmp_path, monkeypatch):
