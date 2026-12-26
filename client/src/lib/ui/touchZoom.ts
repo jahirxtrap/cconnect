@@ -17,6 +17,13 @@ export const heldIn = (shift: number, focus: number, factor: number, content: Sp
   return spare >= 0 ? from - start + spare * rest : Math.min(from - start, Math.max(to - end, shift));
 };
 
+type Placed = Pick<DOMRect, "left" | "width">;
+
+export const besideHeld = (page: Placed, held: Placed, factor: number, room: number): number => {
+  const margin = ({ width }: Placed) => Math.max(0, (room - width * factor) / HALF);
+  return margin(page) - margin(held) - (page.left - held.left) * factor;
+};
+
 interface Grip {
   spread: number;
   x: number;

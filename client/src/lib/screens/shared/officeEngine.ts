@@ -91,15 +91,19 @@ const between = (scale: number, least: number, most: number) => Math.min(most, M
 const scrolledPages = (
   box: HTMLElement,
   viewer: DocxScrollViewer | PptxScrollViewer,
-  fitted: () => number,
+  home: () => number,
+  least: () => number,
   { zoomable, shrinks }: OfficeOptions,
   close: () => void,
 ): OfficeDocument => {
   const within = (scale: number) =>
-    shrinks ? between(scale, ZOOM_MIN, ZOOM_MAX) : between(scale, fitted(), fitted() * ZOOM_MAX);
+    shrinks ? between(scale, ZOOM_MIN, ZOOM_MAX) : between(scale, least(), home() * ZOOM_MAX);
   const resize = (scale: number) => viewer.setScale(within(scale));
-  const fit = () => viewer.setScale(fitted());
-  const stopZoom = zoomable ? zoomPages(box, viewer, fitted, within) : null;
+  const fit = () => {
+    viewer.setScale(home());
+    box.scrollLeft = 0;
+  };
+  const stopZoom = zoomable ? zoomPages(box, viewer, home, within) : null;
   fit();
   return {
     ...handleOf(viewer),
@@ -197,8 +201,10 @@ const openDocument: Opener = async (host, bytes, options) => {
   shown = viewer;
   const box = scrollerIn(host);
   const widest = () => Math.max(...Array.from({ length: source.pageCount }, (_, page) => source.pageSize(page).widthPt));
-  const fitted = () => Math.min(NATURAL_SCALE, box.clientWidth / (widest() * PIXELS_PER_POINT));
-  return scrolledPages(box, viewer, fitted, options, () => {
+  const fitting = (width: number) => Math.min(NATURAL_SCALE, box.clientWidth / (width * PIXELS_PER_POINT));
+  const home = () => fitting(source.pageSize(0).widthPt);
+  const least = () => fitting(widest());
+  return scrolledPages(box, viewer, home, least, options, () => {
     place.stop();
     viewer.destroy();
     source.destroy();
@@ -237,7 +243,7 @@ const openSlides: Opener = async (host, bytes, options) => {
   viewer.fitPage();
   const height = box.clientHeight / viewer.getScale();
   const fitted = () => Math.min(box.clientWidth / width, box.clientHeight / height);
-  return scrolledPages(box, viewer, fitted, options, () => {
+  return scrolledPages(box, viewer, fitted, fitted, options, () => {
     place.stop();
     viewer.destroy();
   });

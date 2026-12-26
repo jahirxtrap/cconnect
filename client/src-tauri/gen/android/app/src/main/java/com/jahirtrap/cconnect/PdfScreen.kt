@@ -44,6 +44,9 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
     private var cover: List<RectF> = emptyList()
     private var corner = 0f
     private var touching = false
+    private var homeZoom = 0f
+    private var widestPage = 0
+    private var middle: Float? = null
 
     @JavascriptInterface
     fun present(url: String, background: String) {
@@ -69,10 +72,12 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
                 cover.none { it.contains(event.x, event.y) }
         }
         if (!touching) return false
+        if (widestPage > 0) target.minZoom = if (event.pointerCount > 1) target.width.toFloat() / widestPage else homeZoom
         val at = IntArray(2).also(target::getLocationInWindow)
         val local = MotionEvent.obtain(event)
         local.offsetLocation(-at[0].toFloat(), -at[1].toFloat())
         target.dispatchTouchEvent(local)
+        target.minZoom = PdfView.MIN_PERMISSIBLE_ZOOM
         local.recycle()
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) touching = false
         return true
@@ -110,10 +115,15 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
             document = opened
             pdf.pdfDocument = opened
             pdf.fastScrollVisibility = PdfView.FastScrollVisibility.ALWAYS_HIDE
-            if (pageWidth != null && pageWidth > 0) fitWidth(pdf, pageWidth)
+            if (pageWidth != null && pageWidth > 0) {
+                widestPage = pageWidth
+                fitWidth(pdf, pageWidth)
+            }
             followPage(pdf, opened.pageCount)
             pdf.visibility = View.VISIBLE
             report(true)
+            val widest = runCatching { opened.getPageInfos(0 until opened.pageCount).maxOf { it.width } }.getOrNull()
+            if (widest != null && view === pdf) widestPage = widest
         }
     }
 
@@ -133,15 +143,16 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
     }
 
     private fun fitWidth(pdf: PdfView, pageWidth: Int) {
-        var fitted = 0f
         val apply = {
             val fit = pdf.width.toFloat() / pageWidth
-            if (fit > 0f && fit != fitted) {
-                val atFit = fitted == 0f || pdf.zoom <= fitted
-                pdf.verticalPageSpacing = (PAGE_GAP_DP * activity.resources.displayMetrics.density / fit).roundToInt()
-                pdf.minZoom = fit
-                if (atFit) pdf.zoom = fit
-                fitted = fit
+            if (fit > 0f) {
+                if (homeZoom == 0f) {
+                    pdf.verticalPageSpacing = (PAGE_GAP_DP * activity.resources.displayMetrics.density / fit).roundToInt()
+                    pdf.zoom = fit
+                }
+                middle?.let { pdf.scrollTo(pdf.scrollX, (it * pdf.zoom - pdf.height / 2f).roundToInt()) }
+                middle = null
+                homeZoom = fit
             }
         }
         pdf.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> apply() }
@@ -164,6 +175,7 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
     private fun fit(pdf: PdfView, area: RectF) {
         val parent = pdf.parent as? View ?: return
         val origin = IntArray(2).also(parent::getLocationInWindow)
+        if (homeZoom > 0f && area.width().roundToInt() != pdf.width) middle = (pdf.scrollY + pdf.height / 2f) / pdf.zoom
         pdf.layoutParams = (pdf.layoutParams as FrameLayout.LayoutParams).apply {
             width = area.width().roundToInt()
             height = area.height().roundToInt()
@@ -187,6 +199,9 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
         view?.let { (it.parent as? ViewGroup)?.removeView(it) }
         view = null
         touching = false
+        homeZoom = 0f
+        widestPage = 0
+        middle = null
     }
 
     private fun report(ready: Boolean) = tell("__cconnectPdfScreen", JSONObject().put("ready", ready))

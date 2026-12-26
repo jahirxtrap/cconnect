@@ -1,4 +1,4 @@
-import { heldIn, touchZoom, type Span } from "$lib/ui/touchZoom";
+import { besideHeld, heldIn, touchZoom, type Span } from "$lib/ui/touchZoom";
 
 interface Point {
   x: number;
@@ -25,8 +25,13 @@ interface Held {
   release: () => void;
 }
 
+interface Page {
+  node: HTMLElement;
+  frame: DOMRect;
+}
+
 interface Pages extends Held {
-  pages: { node: HTMLElement; frame: DOMRect }[];
+  pages: Page[];
 }
 
 interface Settled<Kind extends Held> {
@@ -45,6 +50,7 @@ export interface Pinned {
 type Within = (scale: number) => number;
 
 const DOUBLE_TAP_ZOOM = 2.5;
+const SAME_SCALE = 0.01;
 const CENTRE = 0.5;
 const STILL: Point = { x: 0, y: 0 };
 
@@ -57,7 +63,7 @@ const stretch = <Kind extends Held>(
   box: HTMLElement,
   viewer: Scalable,
   within: Within,
-  extent: () => Extent,
+  extent: (focus: Point) => Extent,
   hold: (focus: Point, start: number) => Kind,
   settle: (settled: Settled<Kind>) => void,
   toggle?: (at: Point) => void,
@@ -76,7 +82,7 @@ const stretch = <Kind extends Held>(
       shift = STILL;
       start = viewer.getScale();
       factor = 1;
-      bounds = extent();
+      bounds = extent(focus);
       held = hold(focus, start);
     },
     move: (ratio, dx, dy) => {
@@ -94,19 +100,27 @@ const stretch = <Kind extends Held>(
   });
 };
 
+const pagesIn = (box: HTMLElement): Page[] =>
+  [...box.querySelectorAll<HTMLElement>(":scope > :has(> canvas)")].map((node) => ({ node, frame: node.getBoundingClientRect() }));
+
+const pageUnder = (pages: Page[], { y }: Point): Page | undefined =>
+  pages.filter(({ frame }) => frame.top <= y).sort((one, other) => other.frame.top - one.frame.top)[0] ?? pages[0];
+
 const holdPages = (box: HTMLElement, focus: Point, reach: number): Pages => {
-  const pages = [...box.querySelectorAll<HTMLElement>(":scope > :has(> canvas)")]
-    .map((node) => ({ node, frame: node.getBoundingClientRect() }))
-    .filter(({ frame }) => frame.bottom > focus.y - reach && frame.top < focus.y + reach);
+  const pages = pagesIn(box).filter(({ frame }) => frame.bottom > focus.y - reach && frame.top < focus.y + reach);
   box.dataset.stretched = "";
   for (const { node, frame } of pages) {
     node.style.willChange = "transform";
     node.style.transformOrigin = `${focus.x - frame.left}px ${focus.y - frame.top}px`;
   }
+  const under = pageUnder(pages, focus)?.frame;
   return {
     pages,
     move: ({ x, y }, factor) => {
-      for (const { node } of pages) node.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+      for (const { node, frame } of pages) {
+        const aside = under ? besideHeld(frame, under, factor, box.clientWidth) : 0;
+        node.style.transform = `translate(${x + aside}px, ${y}px) scale(${factor})`;
+      }
     },
     release: () => {
       delete box.dataset.stretched;
@@ -120,12 +134,12 @@ export const zoomPages = (box: HTMLElement, viewer: Scalable, home: () => number
     box,
     viewer,
     within,
-    () => {
+    (focus) => {
       const { left, top } = box.getBoundingClientRect();
-      const x = left - box.scrollLeft;
       const y = top - box.scrollTop;
+      const sheet = pageUnder(pagesIn(box), focus)?.frame ?? box.getBoundingClientRect();
       return {
-        content: { x: [x, x + box.scrollWidth], y: [y, y + box.scrollHeight] },
+        content: { x: [sheet.left, sheet.right], y: [y, y + box.scrollHeight] },
         view: { x: [left, left + box.clientWidth], y: [top, top + box.clientHeight] },
       };
     },
@@ -133,8 +147,7 @@ export const zoomPages = (box: HTMLElement, viewer: Scalable, home: () => number
     ({ scale, focus, shift, held }) => {
       held.release();
       viewer.setScale(scale, inside(box, focus));
-      const above = held.pages.filter(({ frame }) => frame.top <= focus.y).sort((one, other) => other.frame.top - one.frame.top);
-      const under = above[0] ?? held.pages[0];
+      const under = pageUnder(held.pages, focus);
       if (!under?.node.isConnected) return;
       const now = under.node.getBoundingClientRect();
       const grown = now.width / under.frame.width;
@@ -145,7 +158,9 @@ export const zoomPages = (box: HTMLElement, viewer: Scalable, home: () => number
     },
     (at) => {
       const fitted = within(home());
-      viewer.setScale(viewer.getScale() > fitted ? fitted : within(fitted * DOUBLE_TAP_ZOOM), inside(box, at));
+      const away = Math.abs(viewer.getScale() / fitted - 1) > SAME_SCALE;
+      viewer.setScale(away ? fitted : within(fitted * DOUBLE_TAP_ZOOM), inside(box, at));
+      if (away) box.scrollLeft = 0;
     },
   );
 

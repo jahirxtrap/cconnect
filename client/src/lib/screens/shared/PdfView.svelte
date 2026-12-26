@@ -8,7 +8,7 @@
   import { loadPdfjs } from "$lib/services/pdfPages";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import { OWN_LINKS } from "$lib/ui/linkOwner";
-  import { heldIn, touchZoom } from "$lib/ui/touchZoom";
+  import { besideHeld, heldIn, touchZoom } from "$lib/ui/touchZoom";
   import { EXTERNAL_LINK } from "$lib/ui/webLink";
   import { wheelZoomFactor } from "$lib/ui/wheelZoom";
   import type { DocumentTools } from "./documentTools.svelte";
@@ -44,16 +44,18 @@
     dy: number;
     across: (dx: number, factor: number) => number;
     down: (dy: number, factor: number) => number;
+    beside: { page: HTMLElement; shift: (factor: number) => number }[];
   }
 
   const { url, tools, onerror, zoomable = true }: Props = $props();
 
-  const MIN_ZOOM = 1;
+  const HOME_ZOOM = 1;
   const MAX_ZOOM = 5;
   const DOUBLE_TAP_ZOOM = 2.5;
   const DRAWING_DELAY = 250;
   const SHARPEN_INTERVAL = 150;
   const SCALE_STEPS = 100;
+  const SCALE_SLACK = 1 / SCALE_STEPS / SCALE_STEPS;
   const MAX_ROUND_UNIT = 8;
   const ALIGN_SLACK = 0.01;
   const HALF = 2;
@@ -61,12 +63,13 @@
   let container = $state<HTMLDivElement | null>(null);
   let pages = $state<HTMLDivElement | null>(null);
   let loading = $state(true);
-  let zoom = $state(MIN_ZOOM);
+  let zoom = $state(HOME_ZOOM);
+  let leastZoom = $state(HOME_ZOOM);
   let engine = $state.raw<Engine | null>(null);
   let locked = $state.raw<Lock | null>(null);
   let password = "";
 
-  const zoomed = $derived(zoom > MIN_ZOOM);
+  const overflows = $derived(zoom > leastZoom);
 
   let pageWidth = 0;
   let drawnUnit = { ratio: 0, unit: 0 };
@@ -77,7 +80,14 @@
   let pinch: Pinch | null = null;
   let painter: ReturnType<typeof nativePages> | null = null;
 
-  const clamp = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+  const clamp = (value: number) => Math.min(MAX_ZOOM, Math.max(leastZoom, value));
+
+  const measure = (view: PDFViewer) => {
+    const widths = Array.from({ length: view.pagesCount }, (_, index) => view.getPageView(index).width as number);
+    const share = widths[0] / Math.max(...widths);
+    const least = share > 1 - 1 / SCALE_STEPS ? HOME_ZOOM : share;
+    if (Math.abs(least - leastZoom) > SCALE_SLACK) leastZoom = least;
+  };
 
   const roundUnit = () => {
     const ratio = window.devicePixelRatio || 1;
@@ -101,7 +111,9 @@
 
   const center = () => {
     const box = container;
-    if (box && !zoomed) box.scrollLeft = (box.scrollWidth - box.clientWidth) / HALF;
+    if (!box || (overflows && zoom !== HOME_ZOOM)) return;
+    const width = overflows ? (pages?.querySelector<HTMLElement>(".page")?.offsetWidth ?? 0) : box.scrollWidth;
+    box.scrollLeft = (width - box.clientWidth) / HALF;
   };
 
   const scaleTo = (scale: number, origin?: [number, number]) => {
@@ -112,11 +124,12 @@
   };
 
   const drifted = (view: PDFViewer, scale: number) =>
-    Math.abs(scale - view.currentScale) > (zoomed ? 1 / SCALE_STEPS : 1 / SCALE_STEPS / SCALE_STEPS);
+    Math.abs(scale - view.currentScale) > (zoom > HOME_ZOOM ? 1 / SCALE_STEPS : SCALE_SLACK);
 
   const apply = (view: PDFViewer, scale: number) => {
+    const resized = scale !== view.currentScale;
     view.currentScale = scale;
-    center();
+    if (resized || !overflows) center();
   };
 
   const settle = () => {
@@ -164,16 +177,23 @@
     if (!box || !host) return;
     const rect = box.getBoundingClientRect();
     const content = host.getBoundingClientRect();
+    const at = { x: box.scrollLeft + x - rect.left, y: box.scrollTop + y - rect.top };
+    const sheet = pageAt(at.x, at.y)?.div.getBoundingClientRect() ?? content;
+    const reach = (box.clientHeight * zoom) / leastZoom;
+    const beside = [...host.querySelectorAll<HTMLElement>(".page")]
+      .map((page) => ({ page, frame: page.getBoundingClientRect() }))
+      .filter(({ frame }) => frame.width !== sheet.width && frame.bottom > y - reach && frame.top < y + reach)
+      .map(({ page, frame }) => ({ page, shift: (factor: number) => besideHeld(frame, sheet, factor, box.clientWidth) }));
     pinch = {
       zoom,
       factor: 1,
-      x: box.scrollLeft + x - rect.left,
-      y: box.scrollTop + y - rect.top,
+      ...at,
       dx: 0,
       dy: 0,
       across: (dx, factor) =>
-        heldIn(dx, x, factor, [content.left, content.right], [rect.left, rect.left + box.clientWidth], 1 / HALF),
+        heldIn(dx, x, factor, [sheet.left, sheet.right], [rect.left, rect.left + box.clientWidth], 1 / HALF),
       down: (dy, factor) => heldIn(dy, y, factor, [content.top, content.bottom], [rect.top, rect.top + box.clientHeight]),
+      beside,
     };
     host.style.transformOrigin = `${pinch.x}px ${pinch.y}px`;
     painter?.follow(gestureOf(pinch));
@@ -208,13 +228,14 @@
       pages.style.transform = "";
       pages.style.transformOrigin = "";
     }
+    for (const { page } of active.beside) page.style.translate = "";
     if (box) {
       const viewX = active.x - box.scrollLeft + active.dx;
       const viewY = active.y - box.scrollTop + active.dy;
       const anchor = pageAt(active.x, active.y);
       if (active.factor !== 1) zoomTo(active.zoom * active.factor, [viewX, viewY]);
       if (anchor) {
-        if (zoomed) box.scrollLeft = anchor.div.offsetLeft + anchor.x * anchor.div.offsetWidth - viewX;
+        if (overflows) box.scrollLeft = anchor.div.offsetLeft + anchor.x * anchor.div.offsetWidth - viewX;
         box.scrollTop = anchor.div.offsetTop + anchor.y * anchor.div.offsetHeight - viewY;
       }
     }
@@ -227,10 +248,11 @@
     pinch.dx = pinch.across(dx, pinch.factor);
     pinch.dy = pinch.down(dy, pinch.factor);
     pages.style.transform = `translate(${pinch.dx}px, ${pinch.dy}px) scale(${pinch.factor})`;
+    for (const { page, shift } of pinch.beside) page.style.translate = `${shift(pinch.factor) / pinch.factor}px`;
     painter?.follow(gestureOf(pinch));
   };
 
-  const toggleZoom = (x: number, y: number) => zoomAt(zoomed ? MIN_ZOOM : DOUBLE_TAP_ZOOM, x, y);
+  const toggleZoom = (x: number, y: number) => zoomAt(zoom === HOME_ZOOM ? DOUBLE_TAP_ZOOM : HOME_ZOOM, x, y);
 
   const onWheel = (event: WheelEvent) => {
     if (!zoomable || !event.ctrlKey) return;
@@ -270,7 +292,7 @@
         const first = view.getPageView(0);
         pageWidth = first ? first.width / view.currentScale : 0;
         drawnUnit = { ratio: 0, unit: 0 };
-        zoom = MIN_ZOOM;
+        zoom = leastZoom = HOME_ZOOM;
         const scale = target();
         if (scale !== null) apply(view, scale);
         loading = false;
@@ -279,10 +301,13 @@
       eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => {
         tools.place = { at: pageNumber, total: view.pagesCount };
       });
-      eventBus.on("pagerendered", () => {
+      eventBus.on("pagesloaded", () => measure(view));
+      eventBus.on("pagerendered", ({ cssTransform }: { cssTransform: boolean }) => {
+        if (cssTransform) return;
+        measure(view);
         const scale = target();
         if (scale !== null && drifted(view, scale)) apply(view, scale);
-        else center();
+        else if (!overflows) center();
       });
       engine = { pdfjs, view, links, eventBus };
     };
@@ -372,7 +397,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     bind:this={container}
-    class="absolute inset-0 touch-pan-x touch-pan-y overscroll-contain {loading ? '' : 'bg-surface-variant'} {zoomed
+    class="absolute inset-0 touch-pan-x touch-pan-y overscroll-contain {loading ? '' : 'bg-surface-variant'} {overflows
       ? 'overflow-auto'
       : 'overflow-x-hidden overflow-y-auto'}"
     onwheel={onWheel}

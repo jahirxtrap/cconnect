@@ -40,7 +40,11 @@ const ZOOM_POINT = [
   { from: "setScale(e){this.assertOpen(),this.engine.setScale(e),", to: "setScale(e,t){this.assertOpen(),this.engine.setScale(e,t)," },
   { from: "setScale(e){let t=this.opts.zoomMin??.1,", to: "setScale(e,at){at&&(this._pendingZoomAnchor=at);let t=this.opts.zoomMin??.1," },
 ];
-const VIEWER_CHANGES = [OWN_CANVAS, PAGES_AHEAD, KEPT_PAGES, WANTED_PAGES, ...ZOOM_POINT];
+const FIRST_PAGE_SCALE = {
+  from: "let t=this._widestPageWidthPt();return t<=0",
+  to: "let t=this._doc.pageSize(0).widthPt;return t<=0",
+};
+const VIEWER_CHANGES = [OWN_CANVAS, PAGES_AHEAD, KEPT_PAGES, WANTED_PAGES, FIRST_PAGE_SCALE, ...ZOOM_POINT];
 const OFFICE_FONT = /^files\/[a-z]+-(?:latin|latin-ext|cyrillic|greek)-(?:400|700)-(?:normal|italic)\.woff2$/;
 const SCRIPT = /\.m?js$/;
 const NAMED_IMPORT = /\bfrom\s*"([^"./][^"]*)"/g;
