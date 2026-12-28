@@ -23,17 +23,19 @@ def _servers(cwd: str) -> list[claude_assets.DeclaredMcp]:
     return [server for server in claude_assets.declared_mcp(cwd) if server.source in _SOURCES and server.enabled and not server.muted]
 
 
-def _token(name: str) -> str:
+def _sign_in(remote: claude_assets.RemoteMcp, name: str) -> tuple[bool, str]:
+    """Whether CConnect holds this server's sign-in, else the token a Claude account has for it."""
+    if remote.url in mcp_remote.held_urls():
+        return True, ""
     known = sorted(accounts.known_ids(), key=lambda account: account != accounts.PRIMARY_ID)
-    return next((token for account in known if (token := accounts.mcp_tokens(account).get(name))), "")
+    return False, next((token for account in known if (token := accounts.mcp_tokens(account).get(name))), "")
 
 
 @asynccontextmanager
-async def _connected(remote: claude_assets.RemoteMcp, name: str) -> AsyncGenerator[Client]:
-    if remote.url in await asyncio.to_thread(mcp_remote.held_urls):
+async def _connected(remote: claude_assets.RemoteMcp, held: bool, token: str) -> AsyncGenerator[Client]:
+    if held:
         transport = mcp_remote.transport(remote, mcp_remote.auth_for(remote.url))
     else:
-        token = _token(name)
         transport = mcp_remote.transport(remote, headers={"Authorization": f"Bearer {token}"} if token else None)
     with anyio.fail_after(_TIMEOUT):
         async with Client(transport, mode="auto", read_timeout_seconds=_TIMEOUT) as client:
@@ -44,14 +46,15 @@ async def _remote_skills(server: claude_assets.DeclaredMcp, refresh: bool) -> li
     remote = claude_assets.remote_mcp(server.config)
     if remote is None:
         return None
-    key = json.dumps([server.name, remote.kind, remote.url, remote.headers], sort_keys=True)
+    held, token = await asyncio.to_thread(_sign_in, remote, server.name)
+    key = json.dumps([server.name, remote.kind, remote.url, remote.headers, held, bool(token)], sort_keys=True)
     if refresh or key not in _remote:
         try:
-            async with _connected(remote, server.name) as client:
+            async with _connected(remote, held, token) as client:
                 _remote[key] = await mcp_lazy.skills_listed(client)
         except Exception as exc:
             logger.debug(f"skills of {server.name} unavailable: {type(exc).__name__}: {exc}")
-            return None
+            _remote[key] = None
     return _remote[key]
 
 
@@ -130,7 +133,7 @@ async def read(server_name: str, uri: str, cwd: str) -> str | None:
         if remote is None:
             result = await mcp_lazy.read_local(server.name, uri, cwd)
         else:
-            async with _connected(remote, server.name) as client:
+            async with _connected(remote, *await asyncio.to_thread(_sign_in, remote, server.name)) as client:
                 result = await client.read_resource(uri)
     except Exception as exc:
         logger.debug(f"{uri} on {server_name} unreadable: {type(exc).__name__}: {exc}")

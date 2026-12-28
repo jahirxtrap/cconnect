@@ -471,6 +471,7 @@ export class ChatState {
   capabilities = $state<Capabilities | null>(null);
   capabilitiesReady = $state(false);
   #serverInfoRequest = 0;
+  #serverInfoFresh = false;
 
   #chosenProject = $state<Chosen<string | null> | null>(null);
   viewOnly = $state.raw<TrashedSession | null>(null);
@@ -879,7 +880,7 @@ export class ChatState {
   }
 
   async #openSocket(opening: number) {
-    await this.refreshServerInfo(true);
+    this.#serverInfoFresh = await this.refreshServerInfo(true);
     if (opening !== this.#opening) return;
     await this.#consumeInitialSession();
     if (opening !== this.#opening) return;
@@ -2511,7 +2512,7 @@ export class ChatState {
     const known = reuseKnown ? serverSettings.knownFor(this.environment, account) : null;
     const snapshotRequest = known ? Promise.resolve(known.snapshot) : this.#settings.get();
     const capabilities = known ? known.capabilities : await this.#capabilities.capabilities(account);
-    if (request !== this.#serverInfoRequest) return;
+    if (request !== this.#serverInfoRequest) return false;
     this.switchingAccount = false;
     if (capabilities) {
       this.capabilities = capabilities;
@@ -2526,7 +2527,7 @@ export class ChatState {
       if (version) backend.rememberScheme(this.environment, version.sharedScheme);
     }
     const snapshot = await snapshotRequest;
-    if (request !== this.#serverInfoRequest) return;
+    if (request !== this.#serverInfoRequest) return false;
     if (capabilities && snapshot && !known) serverSettings.remember(this.environment, account, capabilities, snapshot);
     if (snapshot) {
       this.model = servedModel(capabilities ?? this.capabilities, snapshot.model);
@@ -2554,6 +2555,7 @@ export class ChatState {
       };
     }
     this.capabilitiesReady = true;
+    return !known && !!capabilities && !!snapshot;
   }
 
   #beginSwitch() {
@@ -3397,7 +3399,8 @@ export class ChatState {
         this.#applyQueueSnapshot(event.queued);
         this.adoptGeneration(event);
         this.#sendUnsent();
-        void this.refreshServerInfo();
+        if (!this.#serverInfoFresh) void this.refreshServerInfo();
+        this.#serverInfoFresh = false;
         this.#pumpQueue();
         this.#flushOutbox();
         if (event.stale && this.sessionId) {

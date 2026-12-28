@@ -33,6 +33,7 @@ class ServerStatus {
 
   #releaseRequested = false;
   #request = 0;
+  #latest: Promise<void> = Promise.resolve();
   #runtimes = new Map<string, string>();
   #listed = $state(false);
   #onlineWaiters: (() => void)[] = [];
@@ -114,7 +115,8 @@ class ServerStatus {
       $effect(() => {
         this.#listed = list.connected;
         if (list.connected) {
-          if (!opened || lost) void this.refresh();
+          if (lost) void this.refresh();
+          else if (!opened) void this.#confirm();
           opened = true;
           lost = false;
           return;
@@ -147,7 +149,17 @@ class ServerStatus {
     this.releaseChecking = false;
   }
 
-  async refresh() {
+  refresh() {
+    this.#latest = this.#check();
+    return this.#latest;
+  }
+
+  async #confirm() {
+    await this.#latest;
+    if (!this.reachable) await this.refresh();
+  }
+
+  async #check() {
     const request = ++this.#request;
     const profile = backend.active;
     const version = await capabilitiesApi.versionInfo();

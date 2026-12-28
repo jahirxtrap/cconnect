@@ -1,5 +1,6 @@
 """The official Agent Client Protocol catalog and the distribution of each agent this machine can run."""
 
+import os
 import platform
 import shutil
 from typing import NamedTuple
@@ -20,6 +21,9 @@ SYSTEMS = {"Darwin": "darwin", "Linux": "linux", "Windows": "windows"}
 ARCHES = {"x86_64": "x86_64", "amd64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}
 
 
+_node_tools: tuple[str, str] | None = None
+
+
 class RegistryError(Exception):
     pass
 
@@ -37,8 +41,12 @@ def platform_key() -> str | None:
 
 
 def node_tools() -> tuple[str, str] | None:
-    node, npm = shutil.which("node"), shutil.which("npm")
-    return (node, npm) if node and npm else None
+    """Node and npm, looked for again only once they are gone from where they were found."""
+    global _node_tools
+    if _node_tools is None or not all(map(os.path.isfile, _node_tools)):
+        node, npm = shutil.which("node"), shutil.which("npm")
+        _node_tools = (node, npm) if node and npm else None
+    return _node_tools
 
 
 def catalog() -> list[dict]:

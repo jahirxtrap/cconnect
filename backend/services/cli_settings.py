@@ -355,9 +355,8 @@ def compact_basis() -> str:
     return json.dumps([data.get("autoCompactEnabled"), data.get(_COMPACT_WINDOW), _model_windows(data)], sort_keys=True)
 
 
-def _stored(key: str) -> Any:
-    defn = SETTINGS[key]
-    value = defn.read(_read()) if defn.read else lookup(_read(), defn.json_key)
+def _stored(data: dict, defn: CliSettingDef) -> Any:
+    value = defn.read(data) if defn.read else lookup(data, defn.json_key)
     return value if _valid(value, defn.type) else None
 
 
@@ -405,16 +404,18 @@ def configured_plugins() -> set[str]:
 def get(key: str) -> Any:
     if key not in SETTINGS:
         raise KeyError(key)
-    stored = _stored(key)
+    stored = _stored(_read(), SETTINGS[key])
     return SETTINGS[key].default if stored is None else stored
 
 
 def describe() -> dict[str, dict]:
+    data = _read()
+    stored = {key: _stored(data, defn) for key, defn in SETTINGS.items()}
     return {
         key: {
-            "effective": get(key),
+            "effective": defn.default if stored[key] is None else stored[key],
             "default": defn.default,
-            "configured": _stored(key) is not None,
+            "configured": stored[key] is not None,
             "description": defn.description,
             "minimum": defn.minimum,
             "maximum": defn.maximum,

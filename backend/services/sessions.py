@@ -95,6 +95,7 @@ _CLI_ENTRYPOINT = b'"entrypoint":"cli"'
 _TRAVELLING_TYPES = {"user", "assistant"}
 _WORKING_CLOSERS = frozenset({"text", "interaction", "notification", "summary", "compact", "api_error", "interrupted", "hook"})
 _SUBAGENT_TYPES = {*_TRAVELLING_TYPES, "attachment"}
+_SHOWN_EXTRAS = (("subagents", ".jsonl"), ("workflows", ".json"))
 _MEDIA_TYPES = {"image", "document"}
 _TASK_TOOLS = (b"TaskCreate", b"TaskUpdate")
 _media_totals: dict[str, tuple[int, int]] = {}
@@ -2358,15 +2359,19 @@ def _interrupt_mark(message: dict) -> bool:
     return message.get("type") == "interrupted" and not message.get("parent")
 
 
-def _folder_stamp(folder: Path) -> tuple[int, int]:
+def _extras_stamp(session_dir: Path) -> tuple[int, int]:
+    """The newest time and the count of the subagent transcripts and workflow runs a chat shows."""
     newest, count = 0, 0
-    for root, _folders, names in os.walk(folder):
-        for name in names:
-            try:
-                newest = max(newest, os.stat(os.path.join(root, name)).st_mtime_ns)
-            except OSError:
-                continue
-            count += 1
+    for folder, suffix in _SHOWN_EXTRAS:
+        for root, _folders, names in os.walk(session_dir / folder):
+            for name in names:
+                if not name.endswith(suffix):
+                    continue
+                try:
+                    newest = max(newest, os.stat(os.path.join(root, name)).st_mtime_ns)
+                except OSError:
+                    continue
+                count += 1
     return newest, count
 
 
@@ -2375,7 +2380,7 @@ def _normalized_stamp(file: Path, session_id: str, known: tuple[int, int] | None
     stat = None if known else file.stat()
     return (
         known or (stat.st_mtime_ns, stat.st_size),
-        _folder_stamp(file.parent / session_id),
+        _extras_stamp(file.parent / session_id),
         delegate_runs.stamp(session_id),
         rewind.get_pending(session_id),
         tuple(sorted(claude_assets.mcp_tool_labels().items())),
