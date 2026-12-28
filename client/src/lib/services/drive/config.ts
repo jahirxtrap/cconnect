@@ -13,9 +13,3 @@ export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 export const googleClientId = (): string => (isTauri ? GOOGLE_OAUTH.desktopId : GOOGLE_OAUTH.webId);
 
 export const driveAvailable = (): boolean => googleClientId() !== "";
-
-export const request = async (url: string, init: RequestInit = {}): Promise<Response> => {
-  if (!isTauri) return fetch(url, init);
-  const { fetch: nativeFetch } = await import("@tauri-apps/plugin-http");
-  return nativeFetch(url, init);
-};

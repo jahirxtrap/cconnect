@@ -37,6 +37,7 @@ mod speech;
 mod speechd;
 mod ssh;
 mod system;
+mod tls;
 #[cfg(desktop)]
 mod update;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -62,8 +63,8 @@ pub(crate) const PAGE_SCRIPT: &str = concat!(
 const TRAY_ID: &str = "cconnect";
 
 #[cfg(any(desktop, target_os = "android"))]
-pub(crate) fn window_config<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
+pub(crate) fn window_config(
+    app: &tauri::AppHandle,
     label: &str,
 ) -> Result<tauri::utils::config::WindowConfig, String> {
     let mut config = app
@@ -84,7 +85,7 @@ const DEVELOP_ID: &str = ".dev";
 const DEVELOP_NAME: &str = " Dev";
 
 #[cfg(all(desktop, debug_assertions))]
-fn develop<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
+fn develop(context: &mut tauri::Context) {
     let config = context.config_mut();
     config.identifier.push_str(DEVELOP_ID);
     let name = format!("{}{DEVELOP_NAME}", config.product_name.as_deref().unwrap_or_default());
@@ -122,21 +123,19 @@ fn present_window(app: &tauri::App) {
         .map(|dir| dir.join(tauri_plugin_window_state::DEFAULT_FILENAME));
     let restored = matches!(stored, Ok(path) if path.exists());
 
-    if !restored {
-        if let Ok(Some(monitor)) = window.current_monitor() {
-            let scale = monitor.scale_factor();
-            let area = monitor.work_area();
-            let available_width = f64::from(area.size.width) / scale;
-            let available_height = f64::from(area.size.height) / scale;
-            let width = (available_width * SCREEN_WIDTH_FRACTION).round();
-            let height = (available_height * SCREEN_HEIGHT_FRACTION).round();
+    if !restored && let Ok(Some(monitor)) = window.current_monitor() {
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let available_width = f64::from(area.size.width) / scale;
+        let available_height = f64::from(area.size.height) / scale;
+        let width = (available_width * SCREEN_WIDTH_FRACTION).round();
+        let height = (available_height * SCREEN_HEIGHT_FRACTION).round();
 
-            let _ = window.set_size(LogicalSize::new(width, height));
-            let _ = window.set_position(LogicalPosition::new(
-                (f64::from(area.position.x) / scale + (available_width - width) / 2.0).round(),
-                (f64::from(area.position.y) / scale + (available_height - height) / 2.0).round(),
-            ));
-        }
+        let _ = window.set_size(LogicalSize::new(width, height));
+        let _ = window.set_position(LogicalPosition::new(
+            (f64::from(area.position.x) / scale + (available_width - width) / 2.0).round(),
+            (f64::from(area.position.y) / scale + (available_height - height) / 2.0).round(),
+        ));
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -194,13 +193,14 @@ fn drop_update_installers(app_name: &str) {
 
 #[cfg(windows)]
 fn allow_pinch(app: &tauri::App) {
+    use tauri_runtime_wry::WebviewWryExt;
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
     use windows_core::Interface;
 
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
-    let _ = window.with_webview(|platform| unsafe {
+    let _ = window.with_wry_webview(|platform| unsafe {
         let Ok(settings) = platform.controller().CoreWebView2().and_then(|core| core.Settings()) else {
             return;
         };
@@ -232,7 +232,7 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     #[cfg(all(desktop, debug_assertions))]
     develop(&mut context);
-    let mut builder = tauri::Builder::default();
+    let mut builder = tauri::Builder::default().runtime(tauri_runtime_wry::Wry::default());
 
     #[cfg(desktop)]
     {
@@ -309,7 +309,6 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_notification::init())
         .manage(ssh::SshState::default())
         .manage(local_server::LocalServerState::default())

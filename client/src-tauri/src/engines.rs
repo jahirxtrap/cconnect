@@ -57,16 +57,16 @@ pub async fn engines_open(app: AppHandle) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri_plugin_http::reqwest;
+    use crate::tls;
 
     #[tokio::test]
     async fn only_the_carried_libraries_are_served() {
         let root = open(|path| (path != "engines/missing.wasm").then(|| path.as_bytes().to_vec())).await.unwrap();
-        let script = reqwest::get(format!("{root}/@scope/library/dist/entry.mjs")).await.unwrap();
+        let script = tls::get(format!("{root}/@scope/library/dist/entry.mjs")).await.unwrap();
         assert_eq!(script.headers().get("content-type").unwrap(), "text/javascript");
         assert_eq!(script.bytes().await.unwrap(), &b"engines/@scope/library/dist/entry.mjs"[..]);
-        assert_eq!(reqwest::get(format!("{root}/missing.wasm")).await.unwrap().status(), StatusCode::NOT_FOUND);
+        assert_eq!(tls::get(format!("{root}/missing.wasm")).await.unwrap().status(), StatusCode::NOT_FOUND);
         let outside = root.replace("/engines", "/index.html");
-        assert_eq!(reqwest::get(outside).await.unwrap().status(), StatusCode::NOT_FOUND);
+        assert_eq!(tls::get(outside).await.unwrap().status(), StatusCode::NOT_FOUND);
     }
 }

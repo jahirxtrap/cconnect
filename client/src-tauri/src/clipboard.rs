@@ -1,6 +1,6 @@
 use gtk::gdk::SELECTION_CLIPBOARD;
 use gtk::Clipboard;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager};
 
 use crate::opened::NativeFile;
 
@@ -9,7 +9,7 @@ const PASTED_MIME: &str = "image/png";
 const PNG: &str = "png";
 
 #[tauri::command]
-pub async fn clipboard_image<R: Runtime>(app: AppHandle<R>) -> Result<Vec<NativeFile>, String> {
+pub async fn clipboard_image(app: AppHandle) -> Result<Vec<NativeFile>, String> {
     let (sender, receiver) = tokio::sync::oneshot::channel::<Option<Vec<u8>>>();
     app.run_on_main_thread(move || {
         Clipboard::get(&SELECTION_CLIPBOARD).request_image(move |_, image| {

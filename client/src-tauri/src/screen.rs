@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tauri::ipc::Response;
-use tauri::{Runtime, WebviewWindow};
+use tauri::WebviewWindow;
 #[cfg(not(target_os = "linux"))]
 use {
     std::sync::{Mutex, PoisonError},
@@ -38,20 +38,20 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-async fn hide<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
+async fn hide(window: &WebviewWindow) -> Result<(), String> {
     window.hide().map_err(text)?;
     tokio::time::sleep(SETTLE).await;
     Ok(())
 }
 
-fn reveal<R: Runtime>(window: &WebviewWindow<R>) {
+fn reveal(window: &WebviewWindow) {
     let _ = window.show();
     let _ = window.set_focus();
 }
 
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub(crate) async fn screen_capture<R: Runtime>(window: WebviewWindow<R>) -> Result<Response, String> {
+pub(crate) async fn screen_capture(window: WebviewWindow) -> Result<Response, String> {
     hide(&window).await?;
     let shot = portal(false).await;
     reveal(&window);
@@ -60,7 +60,7 @@ pub(crate) async fn screen_capture<R: Runtime>(window: WebviewWindow<R>) -> Resu
 
 #[cfg(target_os = "linux")]
 #[tauri::command]
-pub(crate) async fn screen_crop<R: Runtime>(window: WebviewWindow<R>) -> Result<Response, String> {
+pub(crate) async fn screen_crop(window: WebviewWindow) -> Result<Response, String> {
     hide(&window).await?;
     let shot = portal(true).await;
     reveal(&window);
@@ -85,7 +85,7 @@ async fn portal(interactive: bool) -> Result<Vec<u8>, String> {
 
 #[cfg(not(target_os = "linux"))]
 #[tauri::command]
-pub(crate) async fn screen_capture<R: Runtime>(window: WebviewWindow<R>) -> Result<Response, String> {
+pub(crate) async fn screen_capture(window: WebviewWindow) -> Result<Response, String> {
     let monitor = window.current_monitor().map_err(text)?.ok_or("no monitor")?;
     hide(&window).await?;
     let shot = blocking(move || shoot(&monitor).and_then(|image| png(&image))).await;
@@ -95,7 +95,7 @@ pub(crate) async fn screen_capture<R: Runtime>(window: WebviewWindow<R>) -> Resu
 
 #[cfg(not(target_os = "linux"))]
 #[tauri::command]
-pub(crate) async fn screen_crop<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) -> Result<Response, String> {
+pub(crate) async fn screen_crop(app: AppHandle, window: WebviewWindow) -> Result<Response, String> {
     let monitor = window.current_monitor().map_err(text)?.ok_or("no monitor")?;
     hide(&window).await?;
     let shot = pick(&app, monitor).await;
@@ -115,7 +115,7 @@ pub(crate) fn screen_crop_source() -> Response {
 
 #[cfg(not(target_os = "linux"))]
 #[tauri::command]
-pub(crate) fn screen_crop_ready<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+pub(crate) fn screen_crop_ready(window: WebviewWindow) -> Result<(), String> {
     window.show().map_err(text)?;
     window.set_focus().map_err(text)
 }
@@ -139,7 +139,7 @@ fn answer(area: Option<Area>) {
 }
 
 #[cfg(not(target_os = "linux"))]
-async fn pick<R: Runtime>(app: &AppHandle<R>, monitor: Monitor) -> Result<Vec<u8>, String> {
+async fn pick(app: &AppHandle, monitor: Monitor) -> Result<Vec<u8>, String> {
     let source = monitor.clone();
     let (image, preview) = blocking(move || {
         let image = shoot(&source)?;
@@ -157,7 +157,7 @@ async fn pick<R: Runtime>(app: &AppHandle<R>, monitor: Monitor) -> Result<Vec<u8
 }
 
 #[cfg(not(target_os = "linux"))]
-fn open<R: Runtime>(app: &AppHandle<R>, monitor: &Monitor) -> Result<(), String> {
+fn open(app: &AppHandle, monitor: &Monitor) -> Result<(), String> {
     let mut config = crate::window_config(app, CROP_WINDOW)?;
     config.visible = false;
     config.focus = true;

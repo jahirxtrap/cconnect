@@ -1,4 +1,3 @@
-import { request } from "./config";
 
 const FILES_URL = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
@@ -54,18 +53,18 @@ const answered = async <T>(response: Response | null): Promise<T | null> =>
   response?.ok ? ((await response.json()) as T) : null;
 
 const sent = <T>(url: string, init: RequestInit): Promise<T | null> =>
-  request(url, init)
+  fetch(url, init)
     .catch(() => null)
     .then((response) => answered<T>(response));
 
 const called = async (auth: DriveAuth, attempt: Attempt): Promise<Response | null> => {
   const token = await auth.token();
   if (!token) return null;
-  const answer = await request(...attempt(token)).catch(() => null);
+  const answer = await fetch(...attempt(token)).catch(() => null);
   if (answer?.status !== UNAUTHORIZED) return answer;
   const renewed = await auth.renew();
   if (!renewed || renewed === token) return answer;
-  return request(...attempt(renewed)).catch(() => null);
+  return fetch(...attempt(renewed)).catch(() => null);
 };
 
 const fetched = async <T>(auth: DriveAuth, attempt: Attempt): Promise<T | null> =>

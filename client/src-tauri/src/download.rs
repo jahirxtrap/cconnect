@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use reqwest::{header, header::HeaderMap, StatusCode, Url};
 use serde::Serialize;
-use tauri_plugin_http::reqwest::{self, header, header::HeaderMap, StatusCode, Url};
 use tokio::fs::{self, OpenOptions};
 use tokio::io::AsyncWriteExt;
+
+use crate::tls;
 
 const PERCENT: u64 = 100;
 const PARTIAL_SUFFIX: &str = "part";
@@ -20,7 +22,7 @@ pub(crate) fn text(error: impl ToString) -> String {
 }
 
 async fn fetch(url: &Url, headers: &HeaderMap, from: u64) -> Result<reqwest::Response, String> {
-    let mut request = reqwest::Client::new().get(url.clone()).headers(headers.clone());
+    let mut request = tls::client().get(url.clone()).headers(headers.clone());
     if from > 0 {
         request = request.header(header::RANGE, format!("bytes={from}-"));
     }

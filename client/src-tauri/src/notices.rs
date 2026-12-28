@@ -1,6 +1,6 @@
 use std::sync::PoisonError;
 
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager};
 
 const ACTED_EVENT: &str = "notice-acted";
 
@@ -24,17 +24,17 @@ struct Acted {
     action: Option<String>,
 }
 
-fn acted<R: Runtime>(app: &AppHandle<R>, key: String, action: Option<String>) {
+fn acted(app: &AppHandle, key: String, action: Option<String>) {
     let _ = app.emit_to(crate::MAIN_WINDOW, ACTED_EVENT, Acted { key, action });
 }
 
 #[tauri::command(async)]
-pub(crate) fn notice_show<R: Runtime>(app: AppHandle<R>, notice: Notice) -> Result<(), String> {
+pub(crate) fn notice_show(app: AppHandle, notice: Notice) -> Result<(), String> {
     system::show(&app, notice).map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
-pub(crate) fn notice_close<R: Runtime>(app: AppHandle<R>, key: String) -> Result<(), String> {
+pub(crate) fn notice_close(app: AppHandle, key: String) -> Result<(), String> {
     system::close(&app, &key).map_err(|error| error.to_string())
 }
 
@@ -59,7 +59,7 @@ mod system {
     #[derive(Default)]
     pub(crate) struct Notices(Mutex<HashMap<String, ToastNotification>>);
 
-    fn sender<R: Runtime>(app: &AppHandle<R>) -> HSTRING {
+    fn sender(app: &AppHandle) -> HSTRING {
         HSTRING::from(if tauri::is_dev() { DEVELOPMENT_ID } else { &app.config().identifier })
     }
 
@@ -80,7 +80,7 @@ mod system {
         Ok(document)
     }
 
-    pub(super) fn show<R: Runtime>(app: &AppHandle<R>, notice: Notice) -> Result<()> {
+    pub(super) fn show(app: &AppHandle, notice: Notice) -> Result<()> {
         let toast = ToastNotification::CreateToastNotification(&drawn(&notice)?)?;
         toast.SetTag(&HSTRING::from(&notice.key))?;
         toast.SetGroup(&HSTRING::from(GROUP))?;
@@ -96,7 +96,7 @@ mod system {
         Ok(())
     }
 
-    pub(super) fn close<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<()> {
+    pub(super) fn close(app: &AppHandle, key: &str) -> Result<()> {
         let notices = app.state::<Notices>();
         if notices.0.lock().unwrap_or_else(PoisonError::into_inner).remove(key).is_none() {
             return Ok(());
@@ -104,7 +104,7 @@ mod system {
         ToastNotificationManager::History()?.RemoveGroupedTagWithId(&HSTRING::from(key), &HSTRING::from(GROUP), &sender(app))
     }
 
-    pub(crate) fn listen<R: Runtime>(app: &AppHandle<R>) {
+    pub(crate) fn listen(app: &AppHandle) {
         let _ = ToastNotificationManager::History().and_then(|history| history.RemoveGroupWithId(&HSTRING::from(GROUP), &sender(app)));
     }
 }
@@ -129,7 +129,7 @@ mod system {
     #[derive(Default)]
     pub(crate) struct Notices(Mutex<(i32, Vec<Shown>)>);
 
-    pub(super) fn show<R: Runtime>(app: &AppHandle<R>, notice: Notice) -> Result<()> {
+    pub(super) fn show(app: &AppHandle, notice: Notice) -> Result<()> {
         close(app, &notice.key)?;
         let actions = notice.actions.iter().map(|action| Action::builder(&action.id, &action.label).build()).collect();
         app.notification().register_action_types(vec![ActionType::builder(&notice.key).actions(actions).build()])?;
@@ -149,7 +149,7 @@ mod system {
         app.notification().builder().id(id).action_type_id(notice.key).title(notice.title).body(notice.body).show()
     }
 
-    pub(super) fn close<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<()> {
+    pub(super) fn close(app: &AppHandle, key: &str) -> Result<()> {
         let shown = {
             let notices = app.state::<Notices>();
             let mut held = notices.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -179,7 +179,7 @@ mod system {
         }
     }
 
-    pub(crate) fn listen<R: Runtime>(app: &AppHandle<R>) {
+    pub(crate) fn listen(app: &AppHandle) {
         let handle = app.clone();
         let _ = app.notification().on_action(move |performed| {
             let id = performed.notification().map(|notification| notification.id());

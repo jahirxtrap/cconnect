@@ -102,10 +102,8 @@ pub fn presence_clear(state: tauri::State<'_, Presence>) {
 
 #[cfg(desktop)]
 pub fn shutdown(state: &tauri::State<'_, Presence>) {
-    if let Ok(mut slot) = state.client.lock() {
-        if let Some(mut client) = slot.take() {
-            let _ = client.clear_activity();
-            let _ = client.close();
-        }
+    if let Ok(mut slot) = state.client.lock() && let Some(mut client) = slot.take() {
+        let _ = client.clear_activity();
+        let _ = client.close();
     }
 }

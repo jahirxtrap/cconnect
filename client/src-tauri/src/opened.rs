@@ -3,7 +3,7 @@ use std::sync::{LazyLock, Mutex};
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_fs::FsExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -97,7 +97,7 @@ fn remote(path: &str) -> bool {
     cfg!(windows) && (path.starts_with(r"\\") || path.starts_with("//"))
 }
 
-fn saved_by_app<R: Runtime>(app: &AppHandle<R>, path: &str) -> bool {
+fn saved_by_app(app: &AppHandle, path: &str) -> bool {
     let file = Path::new(path);
     if remote(path) {
         return false;
@@ -167,7 +167,7 @@ fn runnable(file: &Path) -> bool {
 }
 
 #[tauri::command]
-pub fn saved_open<R: Runtime>(app: AppHandle<R>, path: String) -> bool {
+pub fn saved_open(app: AppHandle, path: String) -> bool {
     if !saved_by_app(&app, &path) {
         return false;
     }
@@ -179,7 +179,7 @@ pub fn saved_open<R: Runtime>(app: AppHandle<R>, path: String) -> bool {
 }
 
 #[tauri::command]
-pub fn saved_reveal<R: Runtime>(app: AppHandle<R>, path: String) -> bool {
+pub fn saved_reveal(app: AppHandle, path: String) -> bool {
     if !saved_by_app(&app, &path) {
         return false;
     }

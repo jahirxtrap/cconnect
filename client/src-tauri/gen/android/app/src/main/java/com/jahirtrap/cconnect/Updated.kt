@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 
 private const val PREFS = "cconnect.update"
 private const val NOTICE = "notice"
@@ -37,11 +36,9 @@ class Updated : BroadcastReceiver() {
 
     private fun notify(context: Context, notice: String, channel: String, open: Intent) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, channel, NotificationManager.IMPORTANCE_DEFAULT),
-            )
-        }
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, channel, NotificationManager.IMPORTANCE_DEFAULT),
+        )
         manager.notify(
             NOTIFICATION_ID,
             Notification.Builder(context, CHANNEL_ID)

@@ -20,15 +20,6 @@
     "core:window:allow-set-badge-count",
     "core:window:allow-set-overlay-icon",
     "opener:default",
-    {
-      "identifier": "http:default",
-      "allow": [
-        { "url": "https://github.com/*" },
-        { "url": "https://*.githubusercontent.com/*" },
-        { "url": "https://oauth2.googleapis.com/*" },
-        { "url": "https://www.googleapis.com/*" }
-      ]
-    },
     "dialog:default",
     "fs:default",
     {

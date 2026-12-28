@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 use tauri::{PhysicalSize, Size};
-use tauri::{AppHandle, Runtime, WebviewWindowBuilder};
+use tauri::{AppHandle, WebviewWindowBuilder};
 
 pub(crate) const COMPANION_WINDOW: &str = "companion";
 #[cfg(desktop)]
@@ -59,7 +59,7 @@ pub(crate) struct Notice {
 }
 
 #[cfg(desktop)]
-fn corner<R: Runtime>(app: &AppHandle<R>, width: f64, height: f64) -> Option<(f64, f64)> {
+fn corner(app: &AppHandle, width: f64, height: f64) -> Option<(f64, f64)> {
     let monitor = app.get_webview_window(crate::MAIN_WINDOW)?.current_monitor().ok()??;
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
@@ -70,8 +70,8 @@ fn corner<R: Runtime>(app: &AppHandle<R>, width: f64, height: f64) -> Option<(f6
 
 #[cfg(desktop)]
 #[tauri::command]
-pub(crate) async fn companion_toggle<R: Runtime>(
-    app: AppHandle<R>,
+pub(crate) async fn companion_toggle(
+    app: AppHandle,
     title: String,
     focus: bool,
     width: f64,
@@ -135,7 +135,7 @@ pub(crate) async fn companion_toggle<R: Runtime>(
 
 #[cfg(desktop)]
 #[tauri::command]
-pub(crate) fn companion_collapse<R: Runtime>(window: WebviewWindow<R>, collapsed: bool, diameter: f64) -> Result<(), String> {
+pub(crate) fn companion_collapse(window: WebviewWindow, collapsed: bool, diameter: f64) -> Result<(), String> {
     if collapsed { collapse(&window, diameter) } else { expand(&window) }.map_err(|error| error.to_string())
 }
 
@@ -145,13 +145,13 @@ fn folded() -> MutexGuard<'static, Option<Folded>> {
 }
 
 #[cfg(desktop)]
-fn client_corner<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(i32, i32)> {
+fn client_corner(window: &WebviewWindow) -> tauri::Result<(i32, i32)> {
     let origin = window.inner_position()?;
     Ok((origin.x + window.inner_size()?.width as i32, origin.y))
 }
 
 #[cfg(desktop)]
-fn collapse<R: Runtime>(window: &WebviewWindow<R>, diameter: f64) -> tauri::Result<()> {
+fn collapse(window: &WebviewWindow, diameter: f64) -> tauri::Result<()> {
     if folded().is_some() {
         return Ok(());
     }
@@ -160,14 +160,14 @@ fn collapse<R: Runtime>(window: &WebviewWindow<R>, diameter: f64) -> tauri::Resu
 }
 
 #[cfg(desktop)]
-fn fold_from<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>, diameter: f64) -> tauri::Result<()> {
+fn fold_from(window: &WebviewWindow, size: LogicalSize<f64>, diameter: f64) -> tauri::Result<()> {
     let side = (diameter * window.scale_factor()?).round() as i32;
     *folded() = Some(Folded { size, side });
     fold(window, side)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn fold<R: Runtime>(window: &WebviewWindow<R>, side: i32) -> tauri::Result<()> {
+fn fold(window: &WebviewWindow, side: i32) -> tauri::Result<()> {
     let (right, top) = client_corner(window)?;
     window.set_shadow(false)?;
     window.set_resizable(false)?;
@@ -179,7 +179,7 @@ fn fold<R: Runtime>(window: &WebviewWindow<R>, side: i32) -> tauri::Result<()> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn unfold<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>) -> tauri::Result<()> {
+fn unfold(window: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     window.set_decorations(true)?;
     #[cfg(target_os = "macos")]
@@ -192,19 +192,19 @@ fn unfold<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>) -> taur
 
 /// Shows only the circle, without moving or resizing the window.
 #[cfg(target_os = "linux")]
-fn fold<R: Runtime>(window: &WebviewWindow<R>, side: i32) -> tauri::Result<()> {
+fn fold(window: &WebviewWindow, side: i32) -> tauri::Result<()> {
     window.set_resizable(false)?;
     cut(window, Some(side))
 }
 
 #[cfg(target_os = "linux")]
-fn unfold<R: Runtime>(window: &WebviewWindow<R>, _size: LogicalSize<f64>) -> tauri::Result<()> {
+fn unfold(window: &WebviewWindow, _size: LogicalSize<f64>) -> tauri::Result<()> {
     cut(window, None)?;
     window.set_resizable(true)
 }
 
 #[cfg(target_os = "linux")]
-fn cut<R: Runtime>(window: &WebviewWindow<R>, side: Option<i32>) -> tauri::Result<()> {
+fn cut(window: &WebviewWindow, side: Option<i32>) -> tauri::Result<()> {
     use gtk::prelude::WidgetExt;
 
     let (frame, content) = (window.gtk_window()?, window.default_vbox()?);
@@ -220,7 +220,7 @@ fn cut<R: Runtime>(window: &WebviewWindow<R>, side: Option<i32>) -> tauri::Resul
 }
 
 #[cfg(desktop)]
-fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+fn expand(window: &WebviewWindow) -> tauri::Result<()> {
     let Some(Folded { size, .. }) = folded().take() else {
         return Ok(());
     };
@@ -239,7 +239,7 @@ fn expand<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
 }
 
 #[cfg(desktop)]
-fn expand_restored<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>) -> tauri::Result<()> {
+fn expand_restored(window: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<()> {
     let restored: LogicalSize<f64> = window.inner_size()?.to_logical(window.scale_factor()?);
     if restored.width.ceil() >= MIN_WIDTH {
         return Ok(());
@@ -249,7 +249,7 @@ fn expand_restored<R: Runtime>(window: &WebviewWindow<R>, size: LogicalSize<f64>
 }
 
 #[cfg(target_os = "macos")]
-fn collapse_on_minimize<R: Runtime>(window: &WebviewWindow<R>) {
+fn collapse_on_minimize(window: &WebviewWindow) {
     let companion = window.clone();
     let _ = window.run_on_main_thread(move || {
         let app = companion.app_handle().clone();
@@ -260,7 +260,7 @@ fn collapse_on_minimize<R: Runtime>(window: &WebviewWindow<R>) {
 }
 
 #[cfg(desktop)]
-fn notice_spot<R: Runtime>(circle: &WebviewWindow<R>, width: f64, height: f64) -> tauri::Result<(PhysicalPosition<i32>, bool)> {
+fn notice_spot(circle: &WebviewWindow, width: f64, height: f64) -> tauri::Result<(PhysicalPosition<i32>, bool)> {
     let scale = circle.scale_factor()?;
     let (right, top) = client_corner(circle)?;
     let side = folded().map_or(0, |folded| folded.side);
@@ -276,7 +276,7 @@ fn notice_spot<R: Runtime>(circle: &WebviewWindow<R>, width: f64, height: f64) -
 }
 
 #[cfg(desktop)]
-fn show_notice<R: Runtime>(circle: &WebviewWindow<R>, title: String, body: Option<String>, width: f64, height: f64) -> tauri::Result<()> {
+fn show_notice(circle: &WebviewWindow, title: String, body: Option<String>, width: f64, height: f64) -> tauri::Result<()> {
     let app = circle.app_handle();
     let (position, left) = notice_spot(circle, width, height)?;
     *NOTICE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Notice { title, body, left });
@@ -308,8 +308,8 @@ fn show_notice<R: Runtime>(circle: &WebviewWindow<R>, title: String, body: Optio
 
 #[cfg(desktop)]
 #[tauri::command]
-pub(crate) async fn companion_notice<R: Runtime>(
-    window: WebviewWindow<R>,
+pub(crate) async fn companion_notice(
+    window: WebviewWindow,
     title: String,
     body: Option<String>,
     width: f64,
@@ -341,13 +341,13 @@ pub(crate) fn companion_notice_text() -> Option<Notice> {
 
 #[cfg(desktop)]
 #[tauri::command]
-pub(crate) fn companion_notice_ready<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+pub(crate) fn companion_notice_ready(window: WebviewWindow) -> Result<(), String> {
     window.show().map_err(|error| error.to_string())
 }
 
 #[cfg(desktop)]
 #[tauri::command]
-pub(crate) fn companion_notice_close<R: Runtime>(app: AppHandle<R>, expand: bool) {
+pub(crate) fn companion_notice_close(app: AppHandle, expand: bool) {
     close_notice(&app);
     if expand {
         let _ = app.emit_to(COMPANION_WINDOW, EXPAND_EVENT, ());
@@ -355,7 +355,7 @@ pub(crate) fn companion_notice_close<R: Runtime>(app: AppHandle<R>, expand: bool
 }
 
 #[cfg(desktop)]
-fn close_notice<R: Runtime>(app: &AppHandle<R>) {
+fn close_notice(app: &AppHandle) {
     NOTICE.lock().unwrap_or_else(PoisonError::into_inner).take();
     if let Some(notice) = app.get_webview_window(NOTICE_WINDOW) {
         let _ = notice.destroy();
@@ -363,13 +363,13 @@ fn close_notice<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[cfg(desktop)]
-pub(crate) fn closed<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn closed(app: &AppHandle) {
     close_notice(app);
     let _ = app.emit(SHOWN_EVENT, false);
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn attach<R: Runtime>(app: &AppHandle<R>, label: &str, activity_id: i32) {
+pub(crate) fn attach(app: &AppHandle, label: &str, activity_id: i32) {
     let Ok(config) = crate::window_config(app, label) else {
         return;
     };
@@ -383,6 +383,6 @@ pub(crate) fn companion_keep(kept: bool) {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn keeps<R: Runtime>(app: &AppHandle<R>) -> bool {
+pub(crate) fn keeps(app: &AppHandle) -> bool {
     KEEP.load(Ordering::Relaxed) && app.get_webview_window(COMPANION_WINDOW).is_some()
 }

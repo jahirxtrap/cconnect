@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, State};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 
 use crate::speechd::{Client, Finished, MessageId, Voice};
@@ -35,7 +35,7 @@ pub struct Speech {
     current: Current,
 }
 
-fn finish<R: Runtime>(app: &AppHandle<R>, current: &Current, finished: Finished) {
+fn finish(app: &AppHandle, current: &Current, finished: Finished) {
     let Ok(mut current) = current.lock() else {
         return;
     };
@@ -49,7 +49,7 @@ fn finish<R: Runtime>(app: &AppHandle<R>, current: &Current, finished: Finished)
     }
 }
 
-async fn ready<'a, R: Runtime>(speech: &'a Speech, app: &AppHandle<R>) -> Result<MutexGuard<'a, Option<Client>>, String> {
+async fn ready<'a>(speech: &'a Speech, app: &AppHandle) -> Result<MutexGuard<'a, Option<Client>>, String> {
     let mut client = speech.client.lock().await;
     if client.is_none() {
         let (app, current) = (app.clone(), speech.current.clone());
@@ -99,7 +99,7 @@ fn rate_of(rate: f64) -> i32 {
 }
 
 #[tauri::command]
-pub async fn speech_voices<R: Runtime>(app: AppHandle<R>, speech: State<'_, Speech>) -> Result<Vec<SpeechVoice>, String> {
+pub async fn speech_voices(app: AppHandle, speech: State<'_, Speech>) -> Result<Vec<SpeechVoice>, String> {
     let mut client = ready(&speech, &app).await?;
     let voices = listed(&speech, &mut client).await?;
     Ok(voices
@@ -109,8 +109,8 @@ pub async fn speech_voices<R: Runtime>(app: AppHandle<R>, speech: State<'_, Spee
 }
 
 #[tauri::command]
-pub async fn speech_speak<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn speech_speak(
+    app: AppHandle,
     speech: State<'_, Speech>,
     key: String,
     chunks: Vec<String>,

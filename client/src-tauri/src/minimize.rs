@@ -4,7 +4,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSWindow, NSWindowButton};
-use tauri::{Runtime, WebviewWindow};
+use tauri::WebviewWindow;
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -33,7 +33,7 @@ thread_local! {
 }
 
 /// Gives the yellow title bar button of `window` the action `run`; a new title bar needs it again.
-pub(crate) fn replace<R: Runtime>(window: &WebviewWindow<R>, run: impl Fn() + 'static) {
+pub(crate) fn replace(window: &WebviewWindow, run: impl Fn() + 'static) {
     let (Some(mtm), Ok(handle)) = (MainThreadMarker::new(), window.ns_window()) else {
         return;
     };

@@ -1,7 +1,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use tauri::{AppHandle, Manager, Runtime, Webview};
+use tauri::{AppHandle, Manager, Webview};
+use tauri_runtime_wry::WebviewWryExt;
 
 use crate::browser::Area;
 use crate::shield::{RuleList, Shield};
@@ -35,53 +36,53 @@ fn current(generation: u64) -> bool {
     GENERATION.load(Ordering::SeqCst) == generation
 }
 
-fn rules_of<R: Runtime>(app: &AppHandle<R>) -> Option<(Arc<Vec<RuleList>>, String)> {
+fn rules_of(app: &AppHandle) -> Option<(Arc<Vec<RuleList>>, String)> {
     let dir = crate::shield::store_of(app).ok()?.join(RULES_DIR);
     std::fs::create_dir_all(&dir).ok()?;
     Some((app.state::<Shield>().rule_lists(), dir.to_string_lossy().into_owned()))
 }
 
-pub fn guard<R: Runtime>(webview: &Webview<R>) {
+pub fn guard(webview: &Webview) {
     let Some((lists, dir)) = rules_of(webview.app_handle()) else {
         return;
     };
     let generation = GENERATION.load(Ordering::SeqCst);
-    let _ = webview.with_webview(move |platform| platform::apply(platform, &dir, &lists, generation));
+    let _ = webview.with_wry_webview(move |platform| platform::apply(platform, &dir, &lists, generation));
 }
 
-pub fn guard_all<R: Runtime>(app: &AppHandle<R>) {
+pub fn guard_all(app: &AppHandle) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let Some((lists, dir)) = rules_of(app) else {
         return;
     };
     for tab in crate::browser::tabs_of(app) {
         let (lists, dir) = (lists.clone(), dir.clone());
-        let _ = tab.with_webview(move |platform| platform::apply(platform, &dir, &lists, generation));
+        let _ = tab.with_wry_webview(move |platform| platform::apply(platform, &dir, &lists, generation));
     }
     let _ = app.run_on_main_thread(move || platform::prepare(&dir, &lists));
 }
 
-pub fn round<R: Runtime>(webview: &Webview<R>) {
-    let _ = webview.with_webview(platform::round);
+pub fn round(webview: &Webview) {
+    let _ = webview.with_wry_webview(platform::round);
 }
 
-pub fn reshape<R: Runtime>(app: &AppHandle<R>, shape: Shape) {
+pub fn reshape(app: &AppHandle, shape: Shape) {
     *SHAPE.lock().unwrap_or_else(PoisonError::into_inner) = shape;
     for tab in crate::browser::tabs_of(app) {
-        let _ = tab.with_webview(platform::reshape);
+        let _ = tab.with_wry_webview(platform::reshape);
     }
 }
 
-pub fn agent<R: Runtime>(webview: &Webview<R>, agent: Option<String>) {
-    let _ = webview.with_webview(move |platform| platform::agent(platform, agent.as_deref()));
+pub fn agent(webview: &Webview, agent: Option<String>) {
+    let _ = webview.with_wry_webview(move |platform| platform::agent(platform, agent.as_deref()));
 }
 
-pub fn capture<R: Runtime>(webview: &Webview<R>, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
-    let _ = webview.with_webview(move |platform| platform::capture(platform, done));
+pub fn capture(webview: &Webview, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
+    let _ = webview.with_wry_webview(move |platform| platform::capture(platform, done));
 }
 
-pub fn clear_site<R: Runtime>(webview: &Webview<R>, host: String, done: Box<dyn FnOnce() + Send>) {
-    let _ = webview.with_webview(move |platform| platform::clear_site(platform, &host, done));
+pub fn clear_site(webview: &Webview, host: String, done: Box<dyn FnOnce() + Send>) {
+    let _ = webview.with_wry_webview(move |platform| platform::clear_site(platform, &host, done));
 }
 
 fn related(name: &str, host: &str) -> bool {
@@ -93,9 +94,9 @@ fn related(name: &str, host: &str) -> bool {
 pub use platform::route;
 
 #[cfg(target_os = "linux")]
-pub fn route<R: Runtime>(webview: &Webview<R>, proxy: &crate::browser::Proxy) {
+pub fn route(webview: &Webview, proxy: &crate::browser::Proxy) {
     let (mode, url, bypass) = (proxy.mode.clone(), proxy.url.trim().to_string(), proxy.bypass_hosts());
-    let _ = webview.with_webview(move |platform| platform::route(platform, &mode, &url, &bypass));
+    let _ = webview.with_wry_webview(move |platform| platform::route(platform, &mode, &url, &bypass));
 }
 
 #[cfg(target_os = "macos")]
@@ -117,7 +118,7 @@ mod platform {
         WKContentRuleList, WKContentRuleListStore, WKUserContentController, WKWebView, WKWebsiteDataRecord,
         WKWebsiteDataStore,
     };
-    use tauri::webview::PlatformWebview;
+    use tauri_runtime_wry::Webview as PlatformWebview;
     use tauri::Url;
 
     use super::{current, related, Shape};
@@ -132,7 +133,7 @@ mod platform {
     type CreateSocks = unsafe extern "C" fn(*mut NSObject) -> *mut NSObject;
     type Exclude = unsafe extern "C" fn(*mut NSObject, *const c_char);
 
-    extern "C" {
+    unsafe extern "C" {
         fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     }
@@ -205,8 +206,12 @@ mod platform {
         }
     }
 
-    pub fn round(platform: PlatformWebview) {
-        let Some(view) = (unsafe { Retained::retain(platform.inner().cast::<WKWebView>()) }) else {
+    fn view_of(platform: &PlatformWebview) -> Option<Retained<WKWebView>> {
+        unsafe { Retained::retain(platform.inner().cast_mut().cast::<WKWebView>()) }
+    }
+
+    pub fn round(platform: &PlatformWebview) {
+        let Some(view) = view_of(platform) else {
             return;
         };
         let radius = Shape::current().radius;
@@ -220,12 +225,12 @@ mod platform {
         }
     }
 
-    pub fn reshape(platform: PlatformWebview) {
+    pub fn reshape(platform: &PlatformWebview) {
         round(platform);
     }
 
-    pub fn agent(platform: PlatformWebview, agent: Option<&str>) {
-        let Some(view) = (unsafe { Retained::retain(platform.inner().cast::<WKWebView>()) }) else {
+    pub fn agent(platform: &PlatformWebview, agent: Option<&str>) {
+        let Some(view) = view_of(platform) else {
             return;
         };
         let agent = agent.map(NSString::from_str);
@@ -243,8 +248,8 @@ mod platform {
         Some(png.to_vec())
     }
 
-    pub fn capture(platform: PlatformWebview, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
-        let Some(view) = (unsafe { Retained::retain(platform.inner().cast::<WKWebView>()) }) else {
+    pub fn capture(platform: &PlatformWebview, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
+        let Some(view) = view_of(platform) else {
             return done(None);
         };
         let pending = Cell::new(Some(done));
@@ -256,9 +261,8 @@ mod platform {
         unsafe { view.takeSnapshotWithConfiguration_completionHandler(None, &taken) };
     }
 
-    pub fn clear_site(platform: PlatformWebview, host: &str, done: Box<dyn FnOnce() + Send>) {
-        let view = unsafe { Retained::retain(platform.inner().cast::<WKWebView>()) };
-        let (Some(view), Some(mtm)) = (view, MainThreadMarker::new()) else {
+    pub fn clear_site(platform: &PlatformWebview, host: &str, done: Box<dyn FnOnce() + Send>) {
+        let (Some(view), Some(mtm)) = (view_of(platform), MainThreadMarker::new()) else {
             return done();
         };
         let store = unsafe { view.configuration().websiteDataStore() };
@@ -321,9 +325,9 @@ mod platform {
         unsafe { store.lookUpContentRuleListForIdentifier_completionHandler(Some(&identifier), Some(&found)) };
     }
 
-    pub fn apply(platform: PlatformWebview, dir: &str, lists: &[RuleList], generation: u64) {
+    pub fn apply(platform: &PlatformWebview, dir: &str, lists: &[RuleList], generation: u64) {
         let Some(controller) =
-            (unsafe { Retained::retain(platform.controller().cast::<WKUserContentController>()) })
+            (unsafe { Retained::retain(platform.controller().cast_mut().cast::<WKUserContentController>()) })
         else {
             return;
         };
@@ -376,7 +380,7 @@ mod platform {
     use std::ptr;
 
     use gtk::prelude::{Cast, ContainerExt, GdkContextExt, WidgetExt};
-    use tauri::webview::PlatformWebview;
+    use tauri_runtime_wry::Webview as PlatformWebview;
     use webkit2gtk::gio::ffi::GAsyncResult;
     use webkit2gtk::glib::gobject_ffi::GObject;
     use webkit2gtk::glib::object::ObjectType;
@@ -420,63 +424,67 @@ mod platform {
     }
 
     unsafe fn attach(pending: &Pending, filter: *mut sys::WebKitUserContentFilter) {
-        if let Some(manager) = &pending.manager {
-            if current(pending.generation) {
-                sys::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter);
-            }
+        if let Some(manager) = &pending.manager && current(pending.generation) {
+            unsafe { sys::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter) };
         }
-        sys::webkit_user_content_filter_unref(filter);
+        unsafe { sys::webkit_user_content_filter_unref(filter) };
     }
 
     unsafe extern "C" fn loaded(source: *mut GObject, result: *mut GAsyncResult, data: *mut c_void) {
-        let pending = Box::from_raw(data.cast::<Pending>());
-        let mut error = ptr::null_mut();
-        let filter = sys::webkit_user_content_filter_store_load_finish(source.cast(), result, &mut error);
-        if !error.is_null() {
-            glib::ffi::g_error_free(error);
+        unsafe {
+            let pending = Box::from_raw(data.cast::<Pending>());
+            let mut error = ptr::null_mut();
+            let filter = sys::webkit_user_content_filter_store_load_finish(source.cast(), result, &mut error);
+            if !error.is_null() {
+                glib::ffi::g_error_free(error);
+            }
+            if !filter.is_null() {
+                attach(&pending, filter);
+                return;
+            }
+            let pending = Box::into_raw(pending);
+            sys::webkit_user_content_filter_store_save(
+                handle(&(*pending).store),
+                (*pending).identifier.as_ptr(),
+                (*pending).json.to_glib_none().0,
+                ptr::null_mut(),
+                Some(saved),
+                pending.cast(),
+            );
         }
-        if !filter.is_null() {
-            attach(&pending, filter);
-            return;
-        }
-        let pending = Box::into_raw(pending);
-        sys::webkit_user_content_filter_store_save(
-            handle(&(*pending).store),
-            (*pending).identifier.as_ptr(),
-            (*pending).json.to_glib_none().0,
-            ptr::null_mut(),
-            Some(saved),
-            pending.cast(),
-        );
     }
 
     unsafe extern "C" fn saved(source: *mut GObject, result: *mut GAsyncResult, data: *mut c_void) {
-        let pending = Box::from_raw(data.cast::<Pending>());
-        let mut error = ptr::null_mut();
-        let filter = sys::webkit_user_content_filter_store_save_finish(source.cast(), result, &mut error);
-        if !error.is_null() {
-            glib::ffi::g_error_free(error);
-        }
-        if !filter.is_null() {
-            attach(&pending, filter);
+        unsafe {
+            let pending = Box::from_raw(data.cast::<Pending>());
+            let mut error = ptr::null_mut();
+            let filter = sys::webkit_user_content_filter_store_save_finish(source.cast(), result, &mut error);
+            if !error.is_null() {
+                glib::ffi::g_error_free(error);
+            }
+            if !filter.is_null() {
+                attach(&pending, filter);
+            }
         }
     }
 
     unsafe extern "C" fn listed(source: *mut GObject, result: *mut GAsyncResult, data: *mut c_void) {
-        let pruning = Box::from_raw(data.cast::<Pruning>());
-        let names = sys::webkit_user_content_filter_store_fetch_identifiers_finish(source.cast(), result);
-        if names.is_null() {
-            return;
-        }
-        let mut at = names;
-        while !(*at).is_null() {
-            let name = CStr::from_ptr(*at).to_string_lossy();
-            if ours(&name) && !pruning.keep.iter().any(|kept| *kept == name) {
-                sys::webkit_user_content_filter_store_remove(source.cast(), *at, ptr::null_mut(), None, ptr::null_mut());
+        unsafe {
+            let pruning = Box::from_raw(data.cast::<Pruning>());
+            let names = sys::webkit_user_content_filter_store_fetch_identifiers_finish(source.cast(), result);
+            if names.is_null() {
+                return;
             }
-            at = at.add(1);
+            let mut at = names;
+            while !(*at).is_null() {
+                let name = CStr::from_ptr(*at).to_string_lossy();
+                if ours(&name) && !pruning.keep.iter().any(|kept| *kept == name) {
+                    sys::webkit_user_content_filter_store_remove(source.cast(), *at, ptr::null_mut(), None, ptr::null_mut());
+                }
+                at = at.add(1);
+            }
+            glib::ffi::g_strfreev(names);
         }
-        glib::ffi::g_strfreev(names);
     }
 
     fn load(store: &Object, list: &RuleList, manager: Option<UserContentManager>, generation: u64) {
@@ -501,7 +509,7 @@ mod platform {
         };
     }
 
-    pub fn apply(platform: PlatformWebview, dir: &str, lists: &[RuleList], generation: u64) {
+    pub fn apply(platform: &PlatformWebview, dir: &str, lists: &[RuleList], generation: u64) {
         let Some(manager) = platform.inner().user_content_manager() else {
             return;
         };
@@ -553,7 +561,7 @@ mod platform {
         Ok(())
     }
 
-    pub fn round(platform: PlatformWebview) {
+    pub fn round(platform: &PlatformWebview) {
         let view = platform.inner();
         view.set_widget_name(PAGE);
         let Some(layer) = view.parent().and_then(|parent| parent.downcast::<gtk::Fixed>().ok()) else {
@@ -569,7 +577,7 @@ mod platform {
         });
     }
 
-    pub fn reshape(platform: PlatformWebview) {
+    pub fn reshape(platform: &PlatformWebview) {
         let view = platform.inner();
         let Shape { hole, cover, .. } = Shape::current();
         let reachable = (!cover.is_empty()).then(|| {
@@ -581,7 +589,7 @@ mod platform {
         view.queue_draw();
     }
 
-    pub fn agent(platform: PlatformWebview, agent: Option<&str>) {
+    pub fn agent(platform: &PlatformWebview, agent: Option<&str>) {
         let view = platform.inner();
         if let Some(settings) = WebViewExt::settings(&view) {
             settings.set_user_agent(agent);
@@ -596,7 +604,7 @@ mod platform {
         Some(png)
     }
 
-    pub fn capture(platform: PlatformWebview, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
+    pub fn capture(platform: &PlatformWebview, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
         platform
             .inner()
             .snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, None::<&Cancellable>, move |result| {
@@ -604,7 +612,7 @@ mod platform {
             });
     }
 
-    pub fn clear_site(platform: PlatformWebview, host: &str, done: Box<dyn FnOnce() + Send>) {
+    pub fn clear_site(platform: &PlatformWebview, host: &str, done: Box<dyn FnOnce() + Send>) {
         let Some(manager) = platform.inner().context().and_then(|context| context.website_data_manager()) else {
             return done();
         };
@@ -620,7 +628,7 @@ mod platform {
         });
     }
 
-    pub fn route(platform: PlatformWebview, mode: &str, url: &str, bypass: &[String]) {
+    pub fn route(platform: &PlatformWebview, mode: &str, url: &str, bypass: &[String]) {
         let Some(manager) = platform.inner().context().and_then(|context| context.website_data_manager()) else {
             return;
         };

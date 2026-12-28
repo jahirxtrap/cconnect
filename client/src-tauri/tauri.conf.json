@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schema.tauri.app/config/2",
+  "$schema": "https://schema.tauri.app/config/3",
   "productName": "CConnect",
   "version": "2.6.5",
   "identifier": "com.jahirtrap.cconnect",
@@ -11,7 +11,6 @@
   },
   "app": {
     "withGlobalTauri": false,
-    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "CConnect",
@@ -66,7 +65,8 @@
         "name": "CConnect",
         "description": "Paquete de CConnect",
         "mimeType": "application/x-ccpack",
-        "role": "Viewer"
+        "role": "Viewer",
+        "androidIntentActionFilters": ["view"]
       }
     ],
     "windows": {

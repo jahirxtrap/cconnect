@@ -4,8 +4,9 @@ use std::sync::{Arc, Mutex};
 use tauri::http::header::CONTENT_TYPE;
 use tauri::http::{Request, Response, StatusCode};
 use tauri::utils::mime_type::MimeType;
-use tauri::{Manager, Runtime, State, UriSchemeContext, UriSchemeResponder};
-use tauri_plugin_http::reqwest;
+use tauri::{DynRuntime, Manager, State, UriSchemeContext, UriSchemeResponder};
+
+use crate::tls;
 
 pub const SCHEME: &str = "preview";
 
@@ -20,7 +21,6 @@ struct Page {
 #[derive(Clone, Default)]
 pub struct Previews {
     pages: Arc<Mutex<HashMap<String, Page>>>,
-    client: reqwest::Client,
 }
 
 fn empty(status: StatusCode) -> Response<Vec<u8>> {
@@ -64,7 +64,7 @@ impl Previews {
         if rest == page.entry {
             return filled(200, MimeType::Html.to_string(), page.html);
         }
-        let mut request = self.client.get(format!("{}{rest}", page.assets));
+        let mut request = tls::client().get(format!("{}{rest}", page.assets));
         for (name, value) in &page.headers {
             request = request.header(name, value);
         }
@@ -81,7 +81,7 @@ impl Previews {
     }
 }
 
-pub fn serve<R: Runtime>(context: UriSchemeContext<'_, R>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
+pub fn serve(context: UriSchemeContext<'_, DynRuntime>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let previews = context.app_handle().state::<Previews>().inner().clone();
     let path = request.uri().path().to_string();
     tauri::async_runtime::spawn(async move { responder.respond(previews.answer(&path).await) });

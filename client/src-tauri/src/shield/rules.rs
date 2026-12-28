@@ -90,10 +90,8 @@ impl Shield {
         let Ok(mut prepared) = compiled.prepared.lock() else {
             return Arc::default();
         };
-        if let Some((hosts, lists)) = prepared.as_ref() {
-            if *hosts == allowed {
-                return lists.clone();
-            }
+        if let Some((hosts, lists)) = prepared.as_ref() && *hosts == allowed {
+            return lists.clone();
         }
         let lists = Arc::new(compiled.split(&allowed));
         *prepared = Some((allowed, lists.clone()));

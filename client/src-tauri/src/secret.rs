@@ -15,16 +15,18 @@ mod platform {
     }
 
     unsafe fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
-        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(out.pbData as *mut _);
-        bytes
+        unsafe {
+            let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+            LocalFree(out.pbData as *mut _);
+            bytes
+        }
     }
 
     pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
         unsafe {
-            let mut input = blob(data);
+            let input = blob(data);
             let mut output = std::mem::zeroed();
-            if CryptProtectData(&mut input, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0, &mut output) == 0 {
+            if CryptProtectData(&input, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0, &mut output) == 0 {
                 return None;
             }
             Some(take(output))
@@ -33,9 +35,9 @@ mod platform {
 
     pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
         unsafe {
-            let mut input = blob(data);
+            let input = blob(data);
             let mut output = std::mem::zeroed();
-            if CryptUnprotectData(&mut input, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0, &mut output) == 0 {
+            if CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0, &mut output) == 0 {
                 return None;
             }
             Some(take(output))

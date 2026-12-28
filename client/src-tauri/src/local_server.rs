@@ -391,23 +391,17 @@ fn resolve_python(config: &LocalServerConfig, dir: &Path) -> Option<PathBuf> {
 }
 
 fn parse_line(line: &str, info: &mut LocalServerInfo) {
-    if line.contains("Public URL") {
-        if let Some(start) = line.find("http") {
-            let url = line[start..].split_whitespace().next().unwrap_or_default();
-            if !url.is_empty() {
-                info.public_url = Some(url.trim_end_matches('/').to_string());
-            }
-        }
+    if line.contains("Public URL")
+        && let Some(start) = line.find("http")
+        && let Some(url) = line[start..].split_whitespace().next()
+    {
+        info.public_url = Some(url.trim_end_matches('/').to_string());
     }
-    if line.contains("Token") {
-        if let Some(token) = secret_in(line) {
-            info.token = Some(token);
-        }
+    if line.contains("Token") && let Some(token) = secret_in(line) {
+        info.token = Some(token);
     }
-    if line.contains("Security key") {
-        if let Some(key) = secret_in(line) {
-            info.security_key = Some(key);
-        }
+    if line.contains("Security key") && let Some(key) = secret_in(line) {
+        info.security_key = Some(key);
     }
 }
 
@@ -494,14 +488,12 @@ pub fn local_server_status(
 fn status_of(state: &LocalServerState, config: &LocalServerConfig) -> LocalServerInfo {
     let managed = {
         let mut inner = state.inner.lock().unwrap();
-        if let Some(child) = inner.child.as_mut() {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                inner.child = None;
-            }
+        if let Some(child) = inner.child.as_mut() && matches!(child.try_wait(), Ok(Some(_))) {
+            inner.child = None;
         }
         inner.child.is_some()
     };
-    let port = resolve_port(&config);
+    let port = resolve_port(config);
     let open = port_open(port);
     {
         let mut inner = state.inner.lock().unwrap();
@@ -511,7 +503,7 @@ fn status_of(state: &LocalServerState, config: &LocalServerConfig) -> LocalServe
         }
     }
     let exposure = open.then(|| running_exposure(port)).flatten();
-    let usable = exposure.as_ref().map(|(gated, _)| *gated == expects_gate(&config));
+    let usable = exposure.as_ref().map(|(gated, _)| *gated == expects_gate(config));
     let ready = usable == Some(true);
     let mut inner = state.inner.lock().unwrap();
     inner.info.managed = managed;
@@ -525,7 +517,7 @@ fn status_of(state: &LocalServerState, config: &LocalServerConfig) -> LocalServe
     } else if open && !managed {
         inner.info.error = Some("port_busy".into());
     }
-    sync_credentials(&config, &mut inner.info, exposure.filter(|_| ready));
+    sync_credentials(config, &mut inner.info, exposure.filter(|_| ready));
     inner.info.clone()
 }
 
@@ -768,10 +760,8 @@ fn stop_inner(app: &AppHandle, state: &LocalServerState, config: &LocalServerCon
     match child {
         Some(mut child) => kill_tree(&mut child),
         None => {
-            if !post(port, STOP_PATH, access_token(config).as_deref()) {
-                if let Some(pid) = recorded_pid(config) {
-                    kill_pid(pid);
-                }
+            if !post(port, STOP_PATH, access_token(config).as_deref()) && let Some(pid) = recorded_pid(config) {
+                kill_pid(pid);
             }
         }
     }

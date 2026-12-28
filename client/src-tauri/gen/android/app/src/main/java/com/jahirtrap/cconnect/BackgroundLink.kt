@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import java.util.concurrent.ConcurrentHashMap
@@ -342,11 +341,9 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     if (title.isEmpty()) return
     if (Bubble.notice(context, key, title, body, chat)) return
     val tag = chat.ifEmpty { APP_TAG }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      manager.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_DEFAULT),
-      )
-    }
+    manager.createNotificationChannel(
+      NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_DEFAULT),
+    )
     val open = PendingIntent.getActivity(
       context,
       key,

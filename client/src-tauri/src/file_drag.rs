@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use drag::{DragItem, Image, Options};
-use tauri::{AppHandle, Window};
+use tauri::{AppHandle, Manager, Window};
 
 const ICON: &[u8] = include_bytes!("../icons/64x64.png");
 

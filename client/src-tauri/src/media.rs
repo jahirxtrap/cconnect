@@ -18,12 +18,13 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_http::reqwest;
 use tokio::fs::{File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
+
+use crate::tls;
 
 pub(crate) const LOOPBACK: &str = "127.0.0.1";
 const ACCEPT_RETRY: Duration = Duration::from_millis(50);
@@ -245,20 +246,10 @@ struct Servers {
     idle: VecDeque<String>,
 }
 
+#[derive(Default)]
 pub struct Media {
-    client: reqwest::Client,
     servers: Mutex<Servers>,
     folder: OnceLock<PathBuf>,
-}
-
-impl Default for Media {
-    fn default() -> Self {
-        Self {
-            client: reqwest::Client::builder().http1_only().build().expect("media client"),
-            servers: Mutex::default(),
-            folder: OnceLock::new(),
-        }
-    }
 }
 
 pub fn prepare(app: &AppHandle) {
@@ -593,7 +584,7 @@ pub async fn media_open(
         folder: media.folder.get().cloned(),
         stored: Mutex::default(),
     });
-    let (played, client) = (source.clone(), media.client.clone());
+    let (played, client) = (source.clone(), tls::client());
     let task = tauri::async_runtime::spawn(listen(listener, move |request| serve(request, played.clone(), client.clone())));
     let mut servers = media.servers.lock().map_err(|error| error.to_string())?;
     if let Some(src) = reuse(&mut servers, &key, &id) {
@@ -692,13 +683,13 @@ mod tests {
         });
         let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
         let address = format!("http://{LOOPBACK}:{}/clip", listener.local_addr().unwrap().port());
-        let client = Media::default().client;
+        let client = tls::client();
         tokio::spawn(listen(listener, move |request| serve(request, source.clone(), client.clone())));
         address
     }
 
     async fn ask(method: reqwest::Method, url: &str, headers: &[(&str, &str)]) -> reqwest::Response {
-        let mut request = reqwest::Client::new().request(method, url);
+        let mut request = tls::client().request(method, url);
         for (name, value) in headers {
             request = request.header(*name, *value);
         }

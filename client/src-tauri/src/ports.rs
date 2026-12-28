@@ -9,9 +9,12 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::time::sleep;
+use tokio_tungstenite::connect_async_tls_with_config;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
 use tokio_tungstenite::tungstenite::Message;
+
+use crate::tls;
 
 const LOOPBACK: &str = "127.0.0.1";
 const READ_BUFFER: usize = 64 * 1024;
@@ -56,7 +59,7 @@ async fn carry(socket: TcpStream, target: &Target) -> Option<()> {
             .headers_mut()
             .insert(HeaderName::from_bytes(name.as_bytes()).ok()?, HeaderValue::from_str(value).ok()?);
     }
-    let (stream, _) = tokio_tungstenite::connect_async(request).await.ok()?;
+    let (stream, _) = connect_async_tls_with_config(request, None, false, Some(tls::connector())).await.ok()?;
     let (mut sink, mut source) = stream.split();
     sink.send(Message::text(serde_json::json!({ "key": target.key }).to_string())).await.ok()?;
     let (mut reader, mut writer) = socket.into_split();

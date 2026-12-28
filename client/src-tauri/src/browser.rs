@@ -3,11 +3,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::webview::DownloadEvent;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, Url, Webview};
-use tauri_plugin_http::reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use tauri::{AppHandle, DynRuntime, Emitter, Manager, State, Url, Webview, WebviewBuilder};
+#[cfg(windows)]
+use tauri_runtime_wry::WebviewWryExt;
 
 use crate::download::{free_path, partial_of, save, text, Progress};
 
@@ -45,7 +47,7 @@ pub struct BrowserDownloads(Mutex<HashMap<String, Arc<AtomicBool>>>);
 pub struct BrowserPosts(Mutex<HashMap<String, String>>);
 
 #[cfg(windows)]
-fn refocus<R: Runtime>(app: &AppHandle<R>) {
+fn refocus(app: &AppHandle) {
     if let Some(main) = app.get_webview(crate::MAIN_WINDOW) {
         let _ = main.set_focus();
     }
@@ -67,7 +69,7 @@ fn refocus_message() -> u32 {
 }
 
 #[cfg(windows)]
-pub fn hold_keyboard<R: Runtime>(app: &AppHandle<R>) {
+pub fn hold_keyboard(app: &AppHandle) {
     use windows_sys::Win32::UI::Shell::SetWindowSubclass;
 
     let Some(window) = app.get_window(crate::MAIN_WINDOW) else {
@@ -107,14 +109,14 @@ unsafe extern "system" fn activation_proc(
     let activated = message == WM_ACTIVATE && (wparam & 0xFFFF) as u32 != WA_INACTIVE && (wparam >> 16) & 0xFFFF == 0;
     let shown = message == WM_SIZE && (wparam as u32 == SIZE_RESTORED || wparam as u32 == SIZE_MAXIMIZED);
     if activated || shown || message == WM_SETFOCUS {
-        PostMessageW(hwnd, refocus_message, 0, 0);
+        unsafe { PostMessageW(hwnd, refocus_message, 0, 0) };
     } else if message == refocus_message {
-        if GetFocus() == hwnd {
-            (*(data as *const Box<dyn Fn()>))();
+        if unsafe { GetFocus() } == hwnd {
+            unsafe { (*(data as *const Box<dyn Fn()>))() };
         }
         return 0;
     }
-    DefSubclassProc(hwnd, message, wparam, lparam)
+    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
 }
 
 #[derive(Clone, Serialize)]
@@ -160,7 +162,7 @@ fn tab_of(label: &str) -> String {
     label.trim_start_matches(LABEL_PREFIX).to_string()
 }
 
-fn page<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Webview<R>, String> {
+fn page(app: &AppHandle, id: &str) -> Result<Webview, String> {
     app.get_webview(&label(id)?)
         .ok_or_else(|| format!("no browser tab {id}"))
 }
@@ -169,7 +171,7 @@ fn parse(url: &str) -> Result<Url, String> {
     url.parse::<Url>().map_err(|error| error.to_string())
 }
 
-fn report<R: Runtime>(webview: &Webview<R>, state: PageState) {
+fn report(webview: &Webview, state: PageState) {
     let _ = webview.app_handle().emit_to(crate::MAIN_WINDOW, STATE_EVENT, state);
 }
 
@@ -263,7 +265,7 @@ fn signature_of(key: u32) -> Option<String> {
     Some(parts.join("+"))
 }
 
-fn signal<R: Runtime>(webview: &Webview<R>, id: &str, json: &str) {
+fn signal(webview: &Webview, id: &str, json: &str) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(json) else {
         return;
     };
@@ -315,7 +317,7 @@ fn signal<R: Runtime>(webview: &Webview<R>, id: &str, json: &str) {
     }
 }
 
-fn downloaded<R: Runtime>(webview: &Webview<R>, event: DownloadEvent<'_>) -> bool {
+fn downloaded(webview: &Webview, event: DownloadEvent<'_>) -> bool {
     let app = webview.app_handle();
     let id = tab_of(webview.label());
     match event {
@@ -323,10 +325,8 @@ fn downloaded<R: Runtime>(webview: &Webview<R>, event: DownloadEvent<'_>) -> boo
             let name = destination.file_name().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
             let posted = app.state::<BrowserPosts>().0.lock().ok().and_then(|mut posts| posts.remove(&id));
             let fetched = matches!(url.scheme(), "http" | "https") && posted.as_deref() != Some(url.as_str());
-            if !fetched {
-                if let Ok(folder) = app.path().download_dir() {
-                    *destination = free_path(&folder, &name);
-                }
+            if !fetched && let Ok(folder) = app.path().download_dir() {
+                *destination = free_path(&folder, &name);
             }
             let _ = app.emit_to(
                 crate::MAIN_WINDOW,
@@ -348,7 +348,7 @@ fn downloaded<R: Runtime>(webview: &Webview<R>, event: DownloadEvent<'_>) -> boo
 }
 
 #[cfg(windows)]
-fn watch_native<R: Runtime>(webview: &Webview<R>) {
+fn watch_native(webview: &Webview) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
         COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
@@ -357,7 +357,7 @@ fn watch_native<R: Runtime>(webview: &Webview<R>) {
 
     let id = tab_of(webview.label());
     let target = webview.clone();
-    let _ = webview.with_webview(move |platform| {
+    let _ = webview.with_wry_webview(move |platform| {
         let controller = platform.controller();
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             return;
@@ -442,7 +442,7 @@ fn source_of(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2
 }
 
 #[cfg(windows)]
-fn guard<R: Runtime>(target: &Webview<R>, core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
+fn guard(target: &Webview, core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;
     use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -555,10 +555,10 @@ fn filter(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, o
 }
 
 #[cfg(windows)]
-pub(crate) fn filter_all<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn filter_all(app: &AppHandle) {
     let on = app.state::<crate::shield::Shield>().active();
     for tab in tabs_of(app) {
-        let _ = tab.with_webview(move |platform| {
+        let _ = tab.with_wry_webview(move |platform| {
             if let Ok(core) = unsafe { platform.controller().CoreWebView2() } {
                 filter(&core, on);
             }
@@ -567,7 +567,7 @@ pub(crate) fn filter_all<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[cfg(windows)]
-fn host_of(platform: &tauri::webview::PlatformWebview) -> Option<windows_sys::Win32::Foundation::HWND> {
+fn host_of(platform: &tauri_runtime_wry::Webview) -> Option<windows_sys::Win32::Foundation::HWND> {
     let mut host = Default::default();
     unsafe { platform.controller().ParentWindow(&mut host).ok()? };
     let raw: *mut std::ffi::c_void = host.0;
@@ -575,20 +575,20 @@ fn host_of(platform: &tauri::webview::PlatformWebview) -> Option<windows_sys::Wi
 }
 
 #[cfg(windows)]
-fn sink<R: Runtime>(webview: &Webview<R>) {
+fn sink(webview: &Webview) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     };
 
-    let _ = webview.with_webview(|platform| {
-        if let Some(host) = host_of(&platform) {
+    let _ = webview.with_wry_webview(|platform| {
+        if let Some(host) = host_of(platform) {
             unsafe { SetWindowPos(host, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
         }
     });
 }
 
 #[cfg(windows)]
-fn see_through<R: Runtime>(app: &AppHandle<R>) {
+fn see_through(app: &AppHandle) {
     if let Some(main) = app.get_webview(crate::MAIN_WINDOW) {
         let _ = main.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
     }
@@ -646,10 +646,10 @@ fn carve(host: windows_sys::Win32::Foundation::HWND, scale: f64, hole: Option<Ar
 
 
 #[cfg(windows)]
-fn probe_history<R: Runtime>(webview: &Webview<R>) {
+fn probe_history(webview: &Webview) {
     let id = tab_of(webview.label());
     let target = webview.clone();
-    let _ = webview.with_webview(move |platform| {
+    let _ = webview.with_wry_webview(move |platform| {
         if let Ok(core) = unsafe { platform.controller().CoreWebView2() } {
             report(&target, history_of(&id, &core));
         }
@@ -657,10 +657,10 @@ fn probe_history<R: Runtime>(webview: &Webview<R>) {
 }
 
 #[cfg(not(windows))]
-fn watch_native<R: Runtime>(_webview: &Webview<R>) {}
+fn watch_native(_webview: &Webview) {}
 
 #[cfg(not(windows))]
-fn probe_history<R: Runtime>(webview: &Webview<R>) {
+fn probe_history(webview: &Webview) {
     let id = tab_of(webview.label());
     let target = webview.clone();
     let _ = webview.eval_with_callback(HISTORY_PROBE, move |result| {
@@ -676,8 +676,8 @@ fn probe_history<R: Runtime>(webview: &Webview<R>) {
 }
 
 #[tauri::command]
-pub async fn browser_open<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn browser_open(
+    app: AppHandle,
     id: String,
     url: String,
     x: f64,
@@ -687,7 +687,7 @@ pub async fn browser_open<R: Runtime>(
     proxy: Proxy,
 ) -> Result<(), String> {
     use tauri::webview::{NewWindowResponse, PageLoadEvent};
-    use tauri::{LogicalPosition, LogicalSize, WebviewBuilder, WebviewUrl};
+    use tauri::{LogicalPosition, LogicalSize, WebviewUrl};
 
     let name = label(&id)?;
     if let Some(existing) = app.get_webview(&name) {
@@ -710,6 +710,8 @@ pub async fn browser_open<R: Runtime>(
             .map_err(|error| error.to_string())?;
     }
     let builder = profiled(WebviewBuilder::new(name, WebviewUrl::External(parse(&url)?)), &app, &proxy)?
+        .position(LogicalPosition::new(x, y))
+        .size(LogicalSize::new(width, height))
         .focused(false)
         .initialization_script_for_all_frames(crate::PAGE_SCRIPT)
         .on_page_load(|webview, payload| {
@@ -741,13 +743,7 @@ pub async fn browser_open<R: Runtime>(
             );
             NewWindowResponse::Deny
         });
-    let webview = window
-        .add_child(
-            builder,
-            LogicalPosition::new(x, y),
-            LogicalSize::new(width, height),
-        )
-        .map_err(|error| error.to_string())?;
+    let webview = window.add_child(builder).map_err(|error| error.to_string())?;
     watch_native(&webview);
     #[cfg(windows)]
     {
@@ -782,18 +778,18 @@ impl Proxy {
     }
 }
 
-fn profile_of<R: Runtime>(app: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
+fn profile_of(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|dir| dir.join(PROFILE_DIR))
         .map_err(|error| error.to_string())
 }
 
-fn profiled<R: Runtime>(
-    builder: tauri::WebviewBuilder<R>,
-    app: &AppHandle<R>,
+fn profiled(
+    builder: WebviewBuilder<DynRuntime>,
+    app: &AppHandle,
     proxy: &Proxy,
-) -> Result<tauri::WebviewBuilder<R>, String> {
+) -> Result<WebviewBuilder<DynRuntime>, String> {
     #[cfg(target_os = "macos")]
     let builder = builder.profile_identifier(PROFILE_STORE);
     #[cfg(not(target_os = "macos"))]
@@ -821,21 +817,21 @@ fn profiled<R: Runtime>(
     }
 }
 
-pub(crate) fn tabs_of<R: Runtime>(app: &AppHandle<R>) -> Vec<Webview<R>> {
+pub(crate) fn tabs_of(app: &AppHandle) -> Vec<Webview> {
     app.webviews()
         .into_values()
         .filter(|webview| webview.label().starts_with(LABEL_PREFIX))
         .collect()
 }
 
-pub(crate) fn hide_all<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn hide_all(app: &AppHandle) {
     for tab in tabs_of(app) {
         let _ = tab.hide();
     }
 }
 
 #[tauri::command]
-pub async fn browser_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+pub async fn browser_restart(app: AppHandle) -> Result<(), String> {
     let tabs = tabs_of(&app);
     let Some(first) = tabs.first() else {
         return Ok(());
@@ -848,7 +844,7 @@ pub async fn browser_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), String
 
         let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
         first
-            .with_webview(move |platform| {
+            .with_wry_webview(move |platform| {
                 let Ok(core) = (unsafe { platform.controller().CoreWebView2() }) else {
                     return;
                 };
@@ -886,7 +882,7 @@ pub async fn browser_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), String
 }
 
 #[tauri::command]
-pub async fn browser_clear_data<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+pub async fn browser_clear_data(app: AppHandle) -> Result<(), String> {
     if let Some(tab) = tabs_of(&app).first() {
         return tab.clear_all_browsing_data().map_err(|error| error.to_string());
     }
@@ -912,7 +908,7 @@ fn size_of(path: &std::path::Path) -> u64 {
 }
 
 #[tauri::command]
-pub async fn browser_data_size<R: Runtime>(app: AppHandle<R>) -> Result<u64, String> {
+pub async fn browser_data_size(app: AppHandle) -> Result<u64, String> {
     let profile = profile_of(&app)?;
     #[cfg(windows)]
     let profile = profile.join(PROFILE_DATA);
@@ -922,8 +918,8 @@ pub async fn browser_data_size<R: Runtime>(app: AppHandle<R>) -> Result<u64, Str
 }
 
 #[tauri::command]
-pub async fn browser_bounds<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn browser_bounds(
+    app: AppHandle,
     id: String,
     x: f64,
     y: f64,
@@ -941,45 +937,45 @@ pub async fn browser_bounds<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn browser_visible<R: Runtime>(app: AppHandle<R>, id: String, visible: bool) -> Result<(), String> {
+pub async fn browser_visible(app: AppHandle, id: String, visible: bool) -> Result<(), String> {
     let webview = page(&app, &id)?;
     let result = if visible { webview.show() } else { webview.hide() };
     result.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_navigate<R: Runtime>(app: AppHandle<R>, id: String, url: String) -> Result<(), String> {
+pub async fn browser_navigate(app: AppHandle, id: String, url: String) -> Result<(), String> {
     page(&app, &id)?
         .navigate(parse(&url)?)
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_back<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+pub async fn browser_back(app: AppHandle, id: String) -> Result<(), String> {
     page(&app, &id)?
         .eval("history.back()")
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_forward<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+pub async fn browser_forward(app: AppHandle, id: String) -> Result<(), String> {
     page(&app, &id)?
         .eval("history.forward()")
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_reload<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+pub async fn browser_reload(app: AppHandle, id: String) -> Result<(), String> {
     page(&app, &id)?.reload().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_focus<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+pub async fn browser_focus(app: AppHandle, id: String) -> Result<(), String> {
     page(&app, &id)?.set_focus().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_close<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+pub async fn browser_close(app: AppHandle, id: String) -> Result<(), String> {
     match app.get_webview(&label(&id)?) {
         Some(webview) => webview.close().map_err(|error| error.to_string()),
         None => Ok(()),
@@ -987,7 +983,7 @@ pub async fn browser_close<R: Runtime>(app: AppHandle<R>, id: String) -> Result<
 }
 
 #[tauri::command]
-pub async fn browser_pick<R: Runtime>(app: AppHandle<R>, id: String, enabled: bool) -> Result<(), String> {
+pub async fn browser_pick(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
     page(&app, &id)?
         .eval(format!("window.__cconnect && window.__cconnect.pick({enabled})"))
         .map_err(|error| error.to_string())
@@ -995,7 +991,7 @@ pub async fn browser_pick<R: Runtime>(app: AppHandle<R>, id: String, enabled: bo
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub async fn browser_capture<R: Runtime>(app: AppHandle<R>, id: String) -> Result<String, String> {
+pub async fn browser_capture(app: AppHandle, id: String) -> Result<String, String> {
     use base64::Engine;
 
     let (sender, receiver) = tokio::sync::oneshot::channel::<Option<Vec<u8>>>();
@@ -1011,7 +1007,7 @@ pub async fn browser_capture<R: Runtime>(app: AppHandle<R>, id: String) -> Resul
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub async fn browser_clear_site<R: Runtime>(app: AppHandle<R>, id: String, host: String) -> Result<(), String> {
+pub async fn browser_clear_site(app: AppHandle, id: String, host: String) -> Result<(), String> {
     let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
     crate::webkit::clear_site(
         &page(&app, &id)?,
@@ -1025,21 +1021,21 @@ pub async fn browser_clear_site<R: Runtime>(app: AppHandle<R>, id: String, host:
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tauri::command]
-pub async fn browser_agent<R: Runtime>(app: AppHandle<R>, id: String, agent: Option<String>) -> Result<(), String> {
+pub async fn browser_agent(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
     crate::webkit::agent(&page(&app, &id)?, agent);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn browser_zoom<R: Runtime>(app: AppHandle<R>, id: String, zoom: f64) -> Result<(), String> {
+pub async fn browser_zoom(app: AppHandle, id: String, zoom: f64) -> Result<(), String> {
     page(&app, &id)?
         .set_zoom(zoom)
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_layer<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn browser_layer(
+    app: AppHandle,
     hole: Option<Area>,
     radius: Option<f64>,
     cover: Vec<Area>,
@@ -1050,8 +1046,8 @@ pub async fn browser_layer<R: Runtime>(
             .get_webview(crate::MAIN_WINDOW)
             .ok_or_else(|| "no main webview".to_string())?;
         let scale = main.window().scale_factor().map_err(|error| error.to_string())?;
-        main.with_webview(move |platform| {
-            if let Some(host) = host_of(&platform) {
+        main.with_wry_webview(move |platform| {
+            if let Some(host) = host_of(platform) {
                 carve(host, scale, hole, radius.unwrap_or(0.0), &cover);
             }
         })
@@ -1068,8 +1064,8 @@ pub async fn browser_layer<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn browser_cdp<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn browser_cdp(
+    app: AppHandle,
     id: String,
     method: String,
     params: serde_json::Value,
@@ -1081,7 +1077,7 @@ pub async fn browser_cdp<R: Runtime>(
 
         let (sender, receiver) = tokio::sync::oneshot::channel::<Result<String, String>>();
         page(&app, &id)?
-            .with_webview(move |platform| {
+            .with_wry_webview(move |platform| {
                 let Ok(core) = (unsafe { platform.controller().CoreWebView2() }) else {
                     let _ = sender.send(Err("no page".to_string()));
                     return;
@@ -1107,7 +1103,7 @@ pub async fn browser_cdp<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn browser_release<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+pub async fn browser_release(app: AppHandle) -> Result<(), String> {
     app.get_webview(crate::MAIN_WINDOW)
         .ok_or_else(|| "no main webview".to_string())?
         .set_focus()
@@ -1122,7 +1118,7 @@ pub async fn browser_keys(state: State<'_, BrowserKeys>, keys: Vec<String>) -> R
 }
 
 #[tauri::command]
-pub async fn browser_headers<R: Runtime>(app: AppHandle<R>, id: String, url: String) -> Result<HashMap<String, String>, String> {
+pub async fn browser_headers(app: AppHandle, id: String, url: String) -> Result<HashMap<String, String>, String> {
     let webview = page(&app, &id)?;
     let target = parse(&url)?;
     let mut headers = HashMap::new();
@@ -1145,8 +1141,8 @@ pub async fn browser_headers<R: Runtime>(app: AppHandle<R>, id: String, url: Str
 }
 
 #[tauri::command]
-pub async fn browser_download<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn browser_download(
+    app: AppHandle,
     downloads: State<'_, BrowserDownloads>,
     transfer: String,
     url: String,

@@ -137,7 +137,7 @@ fn parse(target: &str) -> Redirect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri_plugin_http::reqwest;
+    use crate::tls;
 
     async fn waiting() -> (String, oneshot::Sender<()>, tokio::task::JoinHandle<Redirect>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -149,9 +149,9 @@ mod tests {
     #[tokio::test]
     async fn the_redirect_brings_back_the_code() {
         let (address, _cancel, wait) = waiting().await;
-        let stray = reqwest::get(format!("{address}/favicon.ico")).await.unwrap();
+        let stray = tls::get(format!("{address}/favicon.ico")).await.unwrap();
         assert_eq!(stray.status(), StatusCode::NOT_FOUND);
-        let landing = reqwest::get(format!("{address}/callback?code=abc%2F1&state=xyz")).await.unwrap();
+        let landing = tls::get(format!("{address}/callback?code=abc%2F1&state=xyz")).await.unwrap();
         assert_eq!(landing.status(), StatusCode::OK);
         assert!(landing.text().await.unwrap().contains("Signed in"));
         let found = wait.await.unwrap();
@@ -161,7 +161,7 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_is_a_redirect_too() {
         let (address, _cancel, wait) = waiting().await;
-        reqwest::get(format!("{address}/callback?error=access_denied&state=xyz")).await.unwrap();
+        tls::get(format!("{address}/callback?error=access_denied&state=xyz")).await.unwrap();
         assert_eq!(wait.await.unwrap().error, "access_denied");
     }
 

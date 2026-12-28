@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use tauri::{AppHandle, Emitter, Runtime, Window};
+use tauri::{AppHandle, Emitter, Manager, Window};
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -32,12 +32,12 @@ struct Sink {
     pressed: bool,
 }
 
-fn hwnd_of<R: Runtime>(window: &Window<R>) -> Result<isize, String> {
+fn hwnd_of(window: &Window) -> Result<isize, String> {
     Ok(window.hwnd().map_err(|error| error.to_string())?.0 as isize)
 }
 
 #[tauri::command]
-pub async fn window_maximize_area<R: Runtime>(app: AppHandle<R>, window: Window<R>, area: Option<Area>) -> Result<(), String> {
+pub async fn window_maximize_area(app: AppHandle, window: Window, area: Option<Area>) -> Result<(), String> {
     let parent = hwnd_of(&window)?;
     let scale = window.scale_factor().map_err(|error| error.to_string())?;
     let notify = app.clone();
@@ -50,7 +50,7 @@ pub async fn window_maximize_area<R: Runtime>(app: AppHandle<R>, window: Window<
 }
 
 #[tauri::command]
-pub async fn window_menu<R: Runtime>(app: AppHandle<R>, window: Window<R>) -> Result<(), String> {
+pub async fn window_menu(app: AppHandle, window: Window) -> Result<(), String> {
     let window = hwnd_of(&window)?;
     app.run_on_main_thread(move || unsafe {
         let mut cursor = POINT { x: 0, y: 0 };
@@ -60,7 +60,7 @@ pub async fn window_menu<R: Runtime>(app: AppHandle<R>, window: Window<R>) -> Re
     .map_err(|error| error.to_string())
 }
 
-pub fn hold_key_menu<R: Runtime>(window: &Window<R>) {
+pub fn hold_key_menu(window: &Window) {
     if let Ok(window) = hwnd_of(window) {
         unsafe { SetWindowSubclass(window as HWND, Some(key_menu_proc), KEY_MENU_SUBCLASS, 0) };
     }

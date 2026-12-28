@@ -2,7 +2,7 @@ import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { t } from "$lib/i18n/index.svelte";
 import { isTauri, openExternal } from "$lib/platform";
 import { androidGoogleAuth, androidGoogleToken } from "$lib/platform/androidGoogleAuth";
-import { DRIVE_SCOPE, GOOGLE_OAUTH, googleClientId, request } from "./config";
+import { DRIVE_SCOPE, GOOGLE_OAUTH, googleClientId } from "./config";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -78,7 +78,7 @@ const authUrl = (redirect: string, challenge: string, state: string): string =>
 const exchange = async (params: Record<string, string>): Promise<Tokens | null> => {
   const body = new URLSearchParams({ client_id: googleClientId(), ...params });
   if (isTauri && GOOGLE_OAUTH.desktopSecret) body.set("client_secret", GOOGLE_OAUTH.desktopSecret);
-  const response = await request(TOKEN_URL, {
+  const response = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": FORM_TYPE },
     body: body.toString(),
@@ -186,7 +186,7 @@ export const revokeTokens = async (token: string) => {
     window.google?.accounts.oauth2.revoke(token, () => undefined);
     return;
   }
-  await request(REVOKE_URL, {
+  await fetch(REVOKE_URL, {
     method: "POST",
     headers: { "Content-Type": FORM_TYPE },
     body: new URLSearchParams({ token }).toString(),

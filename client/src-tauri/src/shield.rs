@@ -5,9 +5,11 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::future::try_join_all;
+use reqwest::{Client, Response};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime, State};
-use tauri_plugin_http::reqwest::{Client, Response};
+use tauri::{AppHandle, Manager, State};
+
+use crate::tls;
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod engine;
@@ -99,14 +101,14 @@ fn chosen(lists: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub fn store_of<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub fn store_of(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|dir| dir.join(CACHE_DIR))
         .map_err(|error| error.to_string())
 }
 
-fn cache_of<R: Runtime>(app: &AppHandle<R>, lists: &[String]) -> Result<PathBuf, String> {
+fn cache_of(app: &AppHandle, lists: &[String]) -> Result<PathBuf, String> {
     Ok(store_of(app)?.join(format!("{}.{}", lists.join("+"), filters::EXTENSION)))
 }
 
@@ -150,7 +152,7 @@ async fn download(client: &Client, source: &str) -> Result<String, String> {
 }
 
 async fn compile(lists: &[String]) -> Result<filters::Compiled, String> {
-    let client = Client::builder()
+    let client = tls::client_builder()
         .connect_timeout(SILENCE_LIMIT)
         .read_timeout(SILENCE_LIMIT)
         .build()
@@ -162,14 +164,14 @@ async fn compile(lists: &[String]) -> Result<filters::Compiled, String> {
         .map_err(|error| error.to_string())
 }
 
-fn install<R: Runtime>(app: &AppHandle<R>, compiled: filters::Compiled, lists: Vec<String>) -> Option<()> {
+fn install(app: &AppHandle, compiled: filters::Compiled, lists: Vec<String>) -> Option<()> {
     let shield = app.state::<Shield>();
     *shield.filters.write().ok()? = Some(Arc::new(compiled));
     *shield.loaded.write().ok()? = lists;
     Some(())
 }
 
-async fn refresh<R: Runtime>(app: &AppHandle<R>, lists: Vec<String>) -> Result<Option<u64>, String> {
+async fn refresh(app: &AppHandle, lists: Vec<String>) -> Result<Option<u64>, String> {
     let path = cache_of(app, &lists)?;
     let compiled = compile(&lists).await?;
     if let Some(dir) = path.parent() {
@@ -182,7 +184,7 @@ async fn refresh<R: Runtime>(app: &AppHandle<R>, lists: Vec<String>) -> Result<O
     Ok(age_of(&path))
 }
 
-fn restore<R: Runtime>(app: &AppHandle<R>, lists: &[String]) -> Option<u64> {
+fn restore(app: &AppHandle, lists: &[String]) -> Option<u64> {
     let path = cache_of(app, lists).ok()?;
     let compiled = filters::decode(&std::fs::read(&path).ok()?)?;
     install(app, compiled, lists.to_vec())?;
@@ -191,10 +193,10 @@ fn restore<R: Runtime>(app: &AppHandle<R>, lists: &[String]) -> Option<u64> {
 
 fn stale(updated: Option<u64>) -> bool {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or(0);
-    updated.map_or(true, |at| now.saturating_sub(at) > STALE.as_secs())
+    updated.is_none_or(|at| now.saturating_sub(at) > STALE.as_secs())
 }
 
-fn applied<R: Runtime>(app: &AppHandle<R>) {
+fn applied(app: &AppHandle) {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     crate::webkit::guard_all(app);
     #[cfg(windows)]
@@ -204,8 +206,8 @@ fn applied<R: Runtime>(app: &AppHandle<R>) {
 }
 
 #[tauri::command]
-pub async fn browser_shield<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn browser_shield(
+    app: AppHandle,
     shield: State<'_, Shield>,
     enabled: bool,
     lists: Vec<String>,
@@ -239,7 +241,7 @@ pub async fn browser_shield<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn browser_shield_update<R: Runtime>(app: AppHandle<R>, lists: Vec<String>) -> Result<ShieldState, String> {
+pub async fn browser_shield_update(app: AppHandle, lists: Vec<String>) -> Result<ShieldState, String> {
     let lists = chosen(&lists);
     *app.state::<Shield>().wanted.write().map_err(|error| error.to_string())? = lists.clone();
     if lists.is_empty() {

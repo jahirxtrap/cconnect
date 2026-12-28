@@ -146,6 +146,7 @@ open class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     if (!bubble) dropWebViewExperiments()
+    Certificates.register()
     enableEdgeToEdge()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     downloads = Downloads(

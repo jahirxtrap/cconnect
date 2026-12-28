@@ -27,3 +27,7 @@
 -keep class com.jahirtrap.cconnect.SelectionHandle {
     <init>();
 }
+
+-keepclassmembers class com.jahirtrap.cconnect.Certificates {
+    boolean trusted(byte[][], java.lang.String);
+}
