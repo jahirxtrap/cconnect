@@ -14,7 +14,7 @@ from schemas.accounts import (
     ProviderProbeRequest,
     ProviderUpdateRequest,
 )
-from services import accounts, cli_info, cli_login, live_sessions, providers
+from services import accounts, cli_info, cli_login, live_sessions, providers, settings_store
 
 router = APIRouter(tags=["accounts"])
 
@@ -188,6 +188,7 @@ async def submit_login_code(account_id: str, payload: LoginCodeRequest):
     if not result["ok"]:
         return api_response(status=400, message=result.get("message"))
     cli_info.refresh_later(account_id)
+    settings_store.announce()
     return api_response()
 
 

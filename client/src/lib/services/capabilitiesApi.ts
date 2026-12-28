@@ -93,6 +93,7 @@ export interface Capabilities extends VersionInfo {
   colors: string[];
   commands: CommandOption[];
   accounts: AccountOption[];
+  signedOut: LabeledOption[];
   mcpTools: McpTool[];
   defaults: CapabilitiesDefaults;
 }
@@ -164,6 +165,7 @@ interface CapabilitiesWire extends VersionWire {
   colors?: string[];
   commands?: CommandWire[];
   accounts?: Array<{ id?: string; label?: string; provider?: boolean }>;
+  signed_out?: LabeledOption[];
   defaults?: { permission_mode?: string; effort?: string; model?: string; account?: string };
   mcp_tools?: Array<{ name?: string; description?: string; group?: string; group_description?: string }>;
 }
@@ -200,7 +202,13 @@ const toOptions = (raw: Array<{ id?: string; label?: string }> | undefined): Lab
 export const optionLabel = (options: LabeledOption[] | undefined, id: string): string =>
   options?.find((option) => option.id === id)?.label ?? id;
 
-export const modelLabel = (models: ModelOption[] | undefined, id: string): string => {
+export const accountLabel = (capabilities: Capabilities | null | undefined, id: string): string =>
+  optionLabel([...(capabilities?.accounts ?? []), ...(capabilities?.signedOut ?? [])], id);
+
+export const signedOutAccount = (capabilities: Capabilities | null | undefined, id: string): LabeledOption | null =>
+  capabilities?.signedOut.find((account) => account.id === id) ?? null;
+
+export const modelLabel =(models: ModelOption[] | undefined, id: string): string => {
   const chosen = models?.find((model) => model.id === id);
   if (!chosen) return id;
   return chosen.resolvedModel && chosen.resolvedModel !== id ? `${chosen.label}${SEPARATOR}${chosen.resolvedModel}` : chosen.label;
@@ -304,6 +312,7 @@ export const createCapabilitiesApi = (http: HttpClient) => ({
           label: option.label ?? option.id!,
           provider: option.provider === true,
         })),
+      signedOut: data.signed_out ?? [],
       mcpTools: (data.mcp_tools ?? [])
         .filter((tool) => tool.name)
         .map((tool) => ({

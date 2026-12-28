@@ -795,6 +795,7 @@ class ApiError(Event):
     severity: Optional[str] = None
     resume: Optional[Literal["continue", "retry"]] = None
     uuid: Optional[str] = None
+    signed_out: Optional[str] = None
 
 
 class Queued(Event):

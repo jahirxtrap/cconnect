@@ -1248,6 +1248,7 @@ export interface ApiError {
   severity?: string | null;
   resume?: ("continue" | "retry") | null;
   uuid?: string | null;
+  signed_out?: string | null;
 }
 export interface Queued {
   seq?: number | null;

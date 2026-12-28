@@ -25,7 +25,7 @@
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
-  import SignInDialog from "./SignInDialog.svelte";
+  import AccountSignInDialog from "./AccountSignInDialog.svelte";
 
   interface Props {
     enabled: boolean;
@@ -38,9 +38,7 @@
   let actions = $state<Account | null>(null);
   let renaming = $state<Account | null>(null);
   let deleting = $state<Account | null>(null);
-  let busy = $state<string | null>(null);
-  let login = $state<{ id: string; url: string } | null>(null);
-  let loginError = $state<string | null>(null);
+  let signingIn = $state<Account | null>(null);
   let newLabel = $state("");
   let importing = $state(false);
   let importFailed = $state(false);
@@ -106,18 +104,6 @@
   const refresh = async () => {
     await reload();
     onChanged();
-  };
-
-  const beginLogin = async (account: Account) => {
-    busy = account.id;
-    loginError = null;
-    const url = await accountsApi.startLogin(account.id);
-    busy = null;
-    if (url) {
-      login = { id: account.id, url };
-    } else {
-      loginError = account.id;
-    }
   };
 
   const presets = $derived(accountsStore.snapshot?.presets ?? []);
@@ -213,23 +199,6 @@
     await refresh();
   };
 
-  const cancelLogin = () => {
-    const current = login;
-    login = null;
-    if (current) void accountsApi.cancelLogin(current.id);
-  };
-
-  const submitCode = async (code: string) => {
-    const current = login;
-    if (!current) return;
-    login = null;
-    busy = current.id;
-    const ok = await accountsApi.submitCode(current.id, code);
-    busy = null;
-    loginError = ok ? null : current.id;
-    await refresh();
-  };
-
   useSettingsDialog("claude", (dialog, entry) => {
     if (dialog !== "account_actions") return;
     const found = accountsStore.find(accountIdOf(entry.id));
@@ -248,12 +217,11 @@
       icon={accountIcon(!!account.provider)}
       title={account.label}
       summary={accountSummary(account)}
-      alert={loginError === account.id ? t("ACCOUNT_LOGIN_FAILED") : null}
       {enabled}
       onclick={enabled ? () => openActions(account) : undefined}
     >
       {#snippet trailing()}
-        <StatusDot class={account.loggedIn ? "bg-green" : "bg-orange"} box={20} loading={busy === account.id} />
+        <StatusDot class={account.loggedIn ? "bg-green" : "bg-orange"} box={20} />
       {/snippet}
     </PreferenceRow>
   {/each}
@@ -315,9 +283,8 @@
         <ActionButton
           text={account.loggedIn ? t("ACCOUNT_RELOGIN") : t("ACCOUNT_LOGIN")}
           onclick={() => {
-            const target = account;
+            signingIn = account;
             actions = null;
-            void beginLogin(target);
           }}
           class="w-full"
         />
@@ -534,18 +501,11 @@
   />
 {/if}
 
-{#if login}
-  {@const current = login}
-  {@const loginLabel = accounts.find((item) => item.id === current.id)?.loggedIn
-    ? t("ACCOUNT_RELOGIN")
-    : t("ACCOUNT_LOGIN")}
-  <SignInDialog
-    title={loginLabel}
-    confirmLabel={loginLabel}
-    hint={t("ACCOUNT_LOGIN_HINT")}
-    url={current.url}
-    field={t("ACCOUNT_CODE")}
-    onSubmit={(code) => void submitCode(code)}
-    onDismiss={cancelLogin}
+{#if signingIn}
+  <AccountSignInDialog
+    account={signingIn}
+    api={accountsApi}
+    onDone={() => void refresh()}
+    onDismiss={() => (signingIn = null)}
   />
 {/if}

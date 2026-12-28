@@ -665,8 +665,10 @@
     else submit();
   };
 
+  let pressed: EventTarget | null = null;
+
   const focusField = (event: MouseEvent) => {
-    if ((event.target as HTMLElement).closest("button, a, input, textarea")) return;
+    if (event.target !== pressed || (event.target as HTMLElement).closest("button, a, input, textarea")) return;
     focusEnd();
   };
 
@@ -763,7 +765,7 @@
       : '[--c-accent-ring:var(--c-outline-variant)]'}"
   >
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-    <div onclick={focusField} class="relative flow-root cursor-text">
+    <div onpointerdowncapture={(event) => (pressed = event.target)} onclick={focusField} class="relative flow-root cursor-text">
       {@render entryList()}
       {#if queue.length}
         <div
@@ -771,7 +773,10 @@
           class="{SCROLL_ROW_CLASS} mx-3.5 mt-3 flex gap-1.5"
         >
           {#each queue as item (item.id)}
-            <Chip name={queueLabel(item)} icon={QueuedIcon} onclick={() => onOpenQueued(item)} />
+            <Chip name={queueLabel(item)} icon={QueuedIcon} onclick={() => onOpenQueued(item)} trailing={item.upload ? uploadRing : undefined} />
+            {#snippet uploadRing()}
+              <ProgressRing value={item.upload?.progress ?? 1} size={16} stroke={2} />
+            {/snippet}
           {/each}
         </div>
       {/if}
@@ -800,11 +805,7 @@
               onclick={onOpenAttachment ? () => onOpenAttachment(item) : undefined}
             >
               {#snippet trailing()}
-                {#if uploading}
-                  <ProgressRing value={item.progress} size={16} stroke={2} />
-                {:else}
-                  {@render removal(() => onRemoveAttachment(item.id))}
-                {/if}
+                {@render removal(() => onRemoveAttachment(item.id))}
               {/snippet}
             </Chip>
           {/each}
@@ -896,15 +897,14 @@
               <MenuItem
                 icon={Camera}
                 text={t("ATTACH_CAMERA")}
-                enabled={!uploading}
                 onclick={() => pickFrom("image/*", "environment")}
               />
-              <MenuItem icon={Images} text={t("ATTACH_GALLERY")} enabled={!uploading} onclick={() => pickFrom("image/*,video/*")} />
+              <MenuItem icon={Images} text={t("ATTACH_GALLERY")} onclick={() => pickFrom("image/*,video/*")} />
             {/if}
-            <MenuItem icon={Paperclip} text={t("ATTACH_FILES")} enabled={!uploading} onclick={() => pickFrom()} />
+            <MenuItem icon={Paperclip} text={t("ATTACH_FILES")} onclick={() => pickFrom()} />
             {#if screenCapture}
-              <MenuItem icon={SquareDashed} text={t("SCREEN_CROP")} enabled={!uploading} onclick={() => void shoot(true)} />
-              <MenuItem icon={Monitor} text={t("SCREEN_CAPTURE")} enabled={!uploading} onclick={() => void shoot(false)} />
+              <MenuItem icon={SquareDashed} text={t("SCREEN_CROP")} onclick={() => void shoot(true)} />
+              <MenuItem icon={Monitor} text={t("SCREEN_CAPTURE")} onclick={() => void shoot(false)} />
             {/if}
             {#if commandsReady}
               <MenuItem icon={SquareSlash} text={t("COMMANDS")} onclick={openCommands} />

@@ -33,6 +33,7 @@ from services import (
     usage,
     visibility,
 )
+from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
 from services.questions import ALWAYS_OPTION, DENY_OPTION, PEER_DROP, PERMISSION_KIND, summarized, with_quick
@@ -1546,14 +1547,35 @@ class LiveSession:
         self._seen_ids.update(stuck)
         await self._emit({"type": "dequeued", "ids": stuck, "text": "", "consumed": 0})
 
+    async def _emit_failure(self, failure):
+        account = accounts.resolve(self.state.account)
+        if self.agent is None and accounts.login_ended(account):
+            failure = {**failure, "signed_out": accounts.label_of(account)}
+            settings_store.announce()
+        await self._emit(failure)
+
+    async def _emit_error(self, message, told=False):
+        if self.agent is None and not told:
+            await self._emit_failure(api_error(message, None))
+        await self._emit({"type": "error", "message": message})
+
     async def _run(self, runner_factory):
         resume = None
+        told = False
         try:
             async for event in runner_factory(self._ask, self._emit):
                 if self._stopping and event.get("type") in ("error", "status"):
                     continue
+                if event.get("type") == "error":
+                    await self._emit_error(event["message"], told)
+                    continue
+                if event.get("type") == "api_error":
+                    told = True
+                    await self._emit_failure(event)
+                    continue
                 await self._emit(event)
                 if event.get("type") == "result":
+                    told = False
                     self._result_seen = True
                     self._close_when_settled()
         except asyncio.CancelledError:
@@ -1562,7 +1584,7 @@ class LiveSession:
         except Exception as exc:
             logger.error(f"live session worker failed: {type(exc).__name__}: {exc}")
             if not self._stopping:
-                await self._emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+                await self._emit_error(f"{type(exc).__name__}: {exc}", told)
             await self._reclaim_inflight()
             await self._emit({"type": "interrupted" if self._stopping else "done"})
             self._settle()

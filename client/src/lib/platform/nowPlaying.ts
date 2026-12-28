@@ -52,6 +52,7 @@ interface AndroidMedia {
 const RELEASE_GRACE_MS = 1500;
 const ARTWORK_PIXELS = 512;
 const SKIP_SECONDS = 10;
+const PLAYING_CHANNEL = "cconnect.playing";
 
 const encoded = new WeakMap<Blob, Promise<string>>();
 
@@ -141,6 +142,11 @@ class NowPlaying {
   #ending: ReturnType<typeof setTimeout> | null = null;
   #shown = 0;
   #sink: Sink | null | undefined;
+  readonly #windows = new BroadcastChannel(PLAYING_CHANNEL);
+
+  constructor() {
+    this.#windows.onmessage = () => this.#controls?.pause();
+  }
 
   #target(): Sink | null {
     if (this.#sink === undefined) this.#sink = sinkFor((event) => this.act(event.action, event.seconds));
@@ -182,8 +188,11 @@ class NowPlaying {
   }
 
   report(owner: object, track: NowPlayingTrack, controls: NowPlayingControls) {
-    if (owner !== this.#owner && !track.playing) return;
+    const taken = owner !== this.#owner;
+    if (taken && !track.playing) return;
+    if (track.playing && (taken || !this.#track?.playing)) this.#windows.postMessage(null);
     this.#stopEnding();
+    if (taken) this.#controls?.pause();
     this.#owner = owner;
     this.#controls = controls;
     this.#track = track;

@@ -219,4 +219,6 @@ export const createAccountsApi = (client: HttpClient) => ({
   },
 });
 
+export type AccountsApi = ReturnType<typeof createAccountsApi>;
+
 export const accountsApi = createAccountsApi(http);

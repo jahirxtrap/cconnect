@@ -37,13 +37,13 @@
 <CompactDialog {title} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => onSubmit(value.trim())} enabled={!!value.trim() && !busy}>{confirmLabel}</Button>
+    <Button onclick={() => onSubmit(value.trim())} enabled={!!value.trim() && !!url && !busy}>{confirmLabel}</Button>
   {/snippet}
   <p class="text-body-md">{hint}</p>
   <div class="mt-3">
     <CopyField value={url} url />
   </div>
-  <ActionButton text={t("OPEN")} onclick={() => openExternal(url)} class="mt-2 w-full" />
+  <ActionButton text={t("OPEN")} enabled={!!url} onclick={() => openExternal(url)} class="mt-2 w-full" />
   <div class="mt-3">
     <InputField {value} oninput={(next) => (value = next)} label={field} singleLine>
       {#snippet trailing()}

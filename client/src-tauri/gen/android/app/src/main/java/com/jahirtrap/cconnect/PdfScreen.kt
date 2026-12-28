@@ -3,6 +3,7 @@ package com.jahirtrap.cconnect
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.RectF
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -88,6 +89,7 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
         val parent = content()?.parent as? ViewGroup ?: return report(false)
         val pdf = PdfView(activity)
         pdf.verticalAlignment = PdfView.VERTICAL_ALIGNMENT_TOP
+        pdf.fastScrollVerticalThumbDrawable = ColorDrawable()
         ViewCompat.setOnApplyWindowInsetsListener(pdf) { _, _ -> WindowInsetsCompat.CONSUMED }
         pdf.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {

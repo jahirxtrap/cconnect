@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Base64
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -71,11 +70,11 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
         private fun read(context: Context, uri: Uri): JSONObject? = runCatching {
             val resolver: ContentResolver = context.contentResolver
             val mime = resolver.getType(uri) ?: "application/octet-stream"
-            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val input = resolver.openInputStream(uri) ?: return null
             JSONObject()
                 .put("name", nameOf(context, uri, mime))
                 .put("mime", mime)
-                .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                .put("url", ReceivedFiles.offer(input))
         }.getOrNull()
 
         private fun nameOf(context: Context, uri: Uri, mime: String): String {

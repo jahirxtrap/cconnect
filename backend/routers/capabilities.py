@@ -61,6 +61,7 @@ async def get_capabilities(capabilities: str = Query(""), account: str = Query("
             {"id": a["id"], "label": a["label"], "provider": a["provider"] is not None}
             for a in account_list if a["logged_in"]
         ],
+        "signed_out": [{"id": a["id"], "label": a["label"]} for a in account_list if accounts.login_ended(a["id"])],
         "mcp_tools": mcps.tool_specs(client),
         "defaults": {
             "permission_mode": resolve_permission_mode(settings_store.get("permission_mode"), account),

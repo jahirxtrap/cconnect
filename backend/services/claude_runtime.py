@@ -2546,7 +2546,7 @@ async def ask_side_question(
                     yield {"type": "ask_session", "session_id": sid}
     except Exception as exc:
         logger.error(f"ask_side_question failed: {type(exc).__name__}: {exc}")
-        yield {"type": "ask_text", "text": f"(error: {type(exc).__name__})"}
+        yield {"type": "error", "message": _clean_error_text(str(exc))}
 
 
 def _stream_event_is_working(ev) -> bool:

@@ -70,6 +70,9 @@ import { grownRun, type WorkflowRun } from "$lib/data/workflowRun";
 
 const NOTICE_TEXTS: Record<NonNullable<EventOf<"notice">["key"]>, string> = { disk_full: "NOTICE_DISK_FULL" };
 
+const failureText = ({ message, signedOut }: EventOf<"api_error">): string =>
+  signedOut ? t("ACCOUNT_SIGNED_OUT", signedOut) : message;
+
 const PREFILLED_TYPES =new Set<ComponentType>(["input", "notes", "path", "file", "color"]);
 
 const componentDefaults = (blocks: ComponentElement[]): Record<string, string> =>
@@ -203,9 +206,11 @@ import { floatNotice } from "$lib/ui/floatNotice.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
 import { agentFoldersOf, agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
 import { agents } from "$lib/services/agents.svelte";
+import { createAccountsApi } from "$lib/services/accountsApi";
 import { createAgentsApi } from "$lib/services/agentsApi";
 import { backend, baseUrlOf, lockedProjectOf, openableIn } from "$lib/services/backend.svelte";
 import {
+  accountLabel,
   commandIn,
   createCapabilitiesApi,
   effortLevelsFor,
@@ -233,6 +238,7 @@ import type { SharedFile } from "$lib/app/dragPayload.svelte";
 import { uploadAttachment, UPLOAD_DIR } from "$lib/services/uploadApi";
 import { ModSurface } from "$lib/screens/mods/modSurface.svelte";
 import { BlockExpansion } from "./blockExpansion.svelte";
+import { Upload } from "./upload.svelte";
 
 const DEFAULTS = {
   permissionMode: "bypassPermissions",
@@ -284,12 +290,22 @@ const MESSAGE_INITIAL_CAP = 100;
 interface AttachmentBase {
   id: number;
   name: string;
-  progress: number;
 }
 
 export type Attachment =
   | (AttachmentBase & { file: File; path?: undefined })
   | (AttachmentBase & { path: string; file?: undefined });
+
+interface Visit {
+  sessionId: string | null;
+  channel: string | null;
+}
+
+interface Outgoing extends QueuedMessage {
+  upload: Upload | null;
+  files: Attachment[];
+  visit: Visit;
+}
 
 export type ComposerElement = PickedElement & { id: number };
 
@@ -455,6 +471,10 @@ export class ChatState {
   draft = $state("");
 
   queue = $state<QueuedMessage[]>([]);
+  #outbox = $state.raw<Outgoing[]>([]);
+  #visit = $state.raw<Visit>({ sessionId: null, channel: null });
+  readonly #pending = $derived([...this.queue, ...this.#outbox.filter((item) => item.visit === this.#visit)]);
+  readonly uploading = $derived(this.#pending.some((item) => item.upload !== null));
   quickReply = $state(false);
   #frozen = $state<(HeldView & { messages: ChatMessage[] }) | null>(null);
   media = $state<MediaChoice | null>(null);
@@ -462,7 +482,6 @@ export class ChatState {
   elements = $state<ComposerElement[]>([]);
   replyTo = $state<ReplyTarget | null>(null);
   seeking = $state<string | null>(null);
-  uploading = $state(false);
   oldestLoadedIndex = $state<number | null>(null);
   transcriptLoading = $state(false);
   transcriptPaging = $state(false);
@@ -502,7 +521,7 @@ export class ChatState {
     this.sessionId === null &&
       this.viewOnly === null &&
       this.messages.length === 0 &&
-      this.queue.length === 0 &&
+      this.#pending.length === 0 &&
       this.attachments.length === 0 &&
       this.elements.length === 0 &&
       this.draft.trim() === "",
@@ -648,7 +667,7 @@ export class ChatState {
   #switchStarted = false;
   #settling = $state<HeldView | null>(null);
   #snapshot = $derived(this.#frozen ?? this.#settling);
-  readonly queueView = $derived(this.#snapshot?.queue ?? this.queue);
+  readonly queueView = $derived(this.#snapshot?.queue ?? this.#pending);
   readonly backgroundView = $derived(this.#snapshot?.backgroundTasks ?? this.backgroundTasks);
   readonly todosView = $derived(this.#snapshot?.todos ?? this.todos);
   readonly callsView = $derived(this.#snapshot?.calls ?? this.calls);
@@ -687,6 +706,7 @@ export class ChatState {
   #capabilities = createCapabilitiesApi(this.#http);
   #settings = createSettingsApi(this.#http);
   readonly claude = createClaudeApi(this.#http, () => this.environment);
+  readonly accounts = createAccountsApi(this.#http);
   readonly shared = createSharedApi(this.#http);
   #socket = new ChatSocket(
     (side, parent, event, at, before) => this.#onEvent(side, parent, event, at, before),
@@ -725,7 +745,7 @@ export class ChatState {
   #answering = false;
   #interrupting = false;
   #pendingTrim: ((list: ChatMessage[]) => ChatMessage[]) | null = null;
-  #uploadAbort: AbortController | null = null;
+  #sentAway = new Map<string, Outgoing>();
   #opening = 0;
   #loads = 0;
   #openLoad: number | null = null;
@@ -782,7 +802,7 @@ export class ChatState {
 
   dispose() {
     this.#opening++;
-    this.#uploadAbort?.abort();
+    for (const item of this.#outbox) item.upload?.cancel();
     this.#socket.close();
     this.mods.reset();
   }
@@ -795,11 +815,11 @@ export class ChatState {
 
   selectEnvironment(id: string) {
     if (id === this.environmentId) return;
+    this.#recall(this.#outbox);
     this.environmentId = id;
     this.#endSwitch();
     backend.select(id);
     this.#folder = null;
-    this.#uploadAbort?.abort();
     this.#socket.close();
     this.connection = "disconnected";
     this.capabilitiesReady = false;
@@ -909,20 +929,17 @@ export class ChatState {
   }
 
   addAttachments(files: File[]) {
-    if (this.uploading) return;
     this.attachments = [
       ...this.attachments,
       ...files.map((file) => ({
         id: this.#attachmentId++,
         file,
         name: file.name,
-        progress: 0,
       })),
     ];
   }
 
   addSharedAttachments(files: Pick<SharedFile, "path" | "name">[]) {
-    if (this.uploading) return;
     const known = new Set(this.attachments.map((item) => item.path));
     const fresh = files.filter((file) => !known.has(file.path));
     this.attachments = [
@@ -931,9 +948,12 @@ export class ChatState {
         id: this.#attachmentId++,
         path: file.path,
         name: file.name,
-        progress: 1,
       })),
     ];
+  }
+
+  #sharedAttachments(paths: string[]): Attachment[] {
+    return paths.map((path) => ({ id: this.#attachmentId++, path, name: fileNameOf(path) }));
   }
 
   get uploadDir(): string {
@@ -945,26 +965,23 @@ export class ChatState {
   }
 
   removeAttachment(id: number) {
-    if (this.uploading) return;
     this.attachments = this.attachments.filter((item) => item.id !== id);
   }
 
   addElement(element: PickedElement) {
-    if (this.uploading) return;
     this.elements = [...this.elements, { ...element, id: this.#elementId++ }];
   }
 
   removeElement(id: number) {
-    if (this.uploading) return;
     this.elements = this.elements.filter((item) => item.id !== id);
   }
 
   replyToMessage(id: string, part: string | null = null) {
-    if (!this.uploading) this.replyTo = { id, part: part?.trim() || null, excerpt: this.replyExcerpt(id) };
+    this.replyTo = { id, part: part?.trim() || null, excerpt: this.replyExcerpt(id) };
   }
 
   clearReply() {
-    if (!this.uploading) this.replyTo = null;
+    this.replyTo = null;
   }
 
   replyExcerpt(id: string): ReplyExcerpt | null {
@@ -1026,7 +1043,7 @@ export class ChatState {
     return [
       ...this.#earlierPrompts,
       ...this.messages.filter((item) => item.role === "user").map((item) => item.text),
-      ...this.queue.map((item) => item.text),
+      ...this.#pending.map((item) => item.text),
     ];
   }
 
@@ -1050,7 +1067,7 @@ export class ChatState {
   }
 
   submit(text: string) {
-    this.#dispatch(text, (body) => void this.sendPrompt(body));
+    this.#dispatch(text, (body) => this.sendPrompt(body));
   }
 
   submitText(text: string) {
@@ -1068,63 +1085,76 @@ export class ChatState {
     else this.runCommand(command);
   }
 
-  async sendPrompt(text: string) {
+  sendPrompt(text: string) {
     const typed = text.trim();
-    const pending = this.attachments;
-    if (!typed && !this.elements.length && !pending.length) return;
-    const body = withReply(withElements(typed, this.elements), this.replyTo);
-    if (!pending.length) {
-      this.elements = [];
-      this.replyTo = null;
-      this.send(body);
-      return;
-    }
-    if (this.uploading) return;
-
-    const channel = this.#socket.channel;
-    const dir = this.uploadDir;
-    const abort = new AbortController();
-    this.#uploadAbort = abort;
-    this.uploading = true;
-    const uploaded: string[] = [];
-
-    for (const item of pending) {
-      if (item.path !== undefined) {
-        uploaded.push(item.path);
-        continue;
-      }
-      const path = await uploadAttachment(
-        item.file,
-        (progress) => {
-          this.attachments = this.attachments.map((current) =>
-            current.id === item.id ? { ...current, progress } : current,
-          );
-        },
-        this.environment,
-        `${dir}/${item.name}`,
-        abort.signal,
-      );
-      if (path === null) {
-        this.#uploadAbort = null;
-        this.uploading = false;
-        this.attachments = this.attachments.map((current) => ({ ...current, progress: 0 }));
-        this.pendingInput = typed || null;
-        return;
-      }
-      uploaded.push(path);
-    }
-
-    this.#uploadAbort = null;
-    this.uploading = false;
+    const { attachments: files, elements, replyTo } = this;
+    if (!typed && !elements.length && !files.length) return;
     this.attachments = [];
     this.elements = [];
     this.replyTo = null;
-    if (channel !== null && channel !== this.#socket.channel) {
-      this.#describeAgent();
-      if (this.#socket.sendPrompt(body, uploaded, this.#nextOutgoingId(), channel)) this.#sentHere();
+    const body = withReply(withElements(typed, elements), replyTo);
+    if (files.some((item) => item.file)) void this.#sendUploading(body, files);
+    else this.send(body, files.flatMap((item) => item.path ?? []));
+  }
+
+  async #sendUploading(text: string, files: Attachment[]) {
+    const upload = new Upload(files, this.uploadDir, this.environment);
+    const item = this.#hold(text, upload.paths, files, upload);
+    const paths = await upload.run();
+    if (upload.cancelled) return;
+    if (paths === null) {
+      floatNotice.tell(t("ACTION_FAILED"));
+      this.#recall(this.#outbox.filter((other) => other.visit === item.visit));
       return;
     }
-    this.send(body, uploaded);
+    this.#outbox = this.#outbox.map((other) => (other === item ? { ...item, attachments: paths, upload: null } : other));
+    this.#flushOutbox();
+  }
+
+  #hold(text: string, attachments: string[], files: Attachment[], upload: Upload | null): Outgoing {
+    const item = { id: this.#nextOutgoingId(), text, attachments, files, upload, quickReply: null, visit: this.#visit };
+    this.#outbox = [...this.#outbox, item];
+    return item;
+  }
+
+  #flushOutbox() {
+    const waiting = new Set<Visit>();
+    for (const item of this.#outbox) {
+      if (waiting.has(item.visit)) continue;
+      if (item.upload || !this.#handOver(item)) waiting.add(item.visit);
+      else this.#outbox = this.#outbox.filter((other) => other !== item);
+    }
+  }
+
+  #handOver(item: Outgoing): boolean {
+    const { id, text, attachments, visit } = item;
+    if (visit === this.#visit) {
+      if (this.connection !== "connected" || this.switching) return false;
+      this.#deliver(id, text, attachments);
+      return true;
+    }
+    if (!this.#socket.sendPrompt(text, attachments, id, visit.channel)) return false;
+    this.#sentAway.set(id, { ...item, files: this.#sharedAttachments(attachments) });
+    this.#sentHere();
+    return true;
+  }
+
+  #recall(items: Outgoing[]) {
+    if (!items.length) return;
+    for (const item of items) item.upload?.cancel();
+    this.#outbox = this.#outbox.filter((item) => !items.includes(item));
+    const typed = this.pendingInput ?? this.draft;
+    this.attachments = [...items.flatMap((item) => item.files), ...this.attachments];
+    this.pendingInput = [...items.map((item) => this.#restored(item.text)), typed].filter((text) => text.trim()).join("\n\n");
+  }
+
+  #visitChat(sessionId: string | null) {
+    const left = this.#visit;
+    left.sessionId = this.sessionId;
+    left.channel = this.#socket.channel;
+    if (left.channel === null) this.#recall(this.#outbox.filter((item) => item.visit === left));
+    const known = sessionId === null ? undefined : this.#outbox.find((item) => item.visit.sessionId === sessionId);
+    this.#visit = known?.visit ?? { sessionId, channel: null };
   }
 
   #nextOutgoingId(): string {
@@ -1134,7 +1164,11 @@ export class ChatState {
   send(text: string, attachments: string[] = []) {
     const body = text.trim();
     if (!body && !attachments.length) return;
+    if (this.#outbox.some((item) => item.visit === this.#visit)) this.#hold(body, attachments, this.#sharedAttachments(attachments), null);
+    else this.#deliver(this.#nextOutgoingId(), body, attachments);
+  }
 
+  #deliver(id: string, body: string, attachments: string[]) {
     const opens = !this.#turnOpen;
     if (opens) {
       this.#sent.clear();
@@ -1142,14 +1176,13 @@ export class ChatState {
       this.#optimisticChipId = null;
       this.#optimisticMessageId = null;
       this.#shownChips.clear();
-      this.queue = this.queue.filter((item) => item.uploading);
+      this.queue = [];
     }
 
     const silent = opens && !this.queue.length && !this.#sent.size;
     const atOnce = this.#takenAtOnce(body);
-    const id = this.#nextOutgoingId();
     if (silent || atOnce) this.#silent.add(id);
-    this.queue = [...this.queue, { id, text: body, attachments, uploading: false, quickReply: null }];
+    this.queue = [...this.queue, { id, text: body, attachments, upload: null, quickReply: null }];
 
     if (silent) {
       const compacting = compacts(body);
@@ -1210,6 +1243,13 @@ export class ChatState {
   }
 
   removeQueued(id: string) {
+    const held = this.#outbox.find((item) => item.id === id);
+    if (held) {
+      held.upload?.cancel();
+      this.#outbox = this.#outbox.filter((item) => item !== held);
+      this.#flushOutbox();
+      return;
+    }
     if (this.#sent.has(id)) this.#socket.sendUnqueue(id);
     this.#forgetQueued(id);
   }
@@ -1284,11 +1324,10 @@ export class ChatState {
   }
 
   interrupt() {
-    if (this.uploading) {
-      this.#uploadAbort?.abort();
+    if (!this.busy) {
+      this.#recall(this.#outbox.filter((item) => item.visit === this.#visit));
       return;
     }
-    if (!this.busy) return;
     this.#interrupting = true;
     this.streamStatus = null;
     this.#socket.sendInterrupt();
@@ -1498,6 +1537,15 @@ export class ChatState {
           ],
         });
         break;
+      case "api_error":
+        this.#sideAssistantId = null;
+        this.#patchSide(key, {
+          messages: [
+            ...side.messages,
+            newMessage(this.#nextId++, "api_error", { text: failureText(event), result: event.severity, timestamp: null }),
+          ],
+        });
+        break;
       case "done":
       case "error":
         this.#sideAssistantId = null;
@@ -1507,6 +1555,7 @@ export class ChatState {
   }
 
   newSession() {
+    this.#visitChat(null);
     this.#initialConsumed = true;
     this.#loads++;
     this.#endSwitch();
@@ -1539,6 +1588,13 @@ export class ChatState {
     } else if (this.opens(session.projectKey)) void this.#openSession(session);
   }
 
+  #refuseAway(id: string) {
+    const item = this.#sentAway.get(id);
+    if (!item) return;
+    this.#sentAway.delete(id);
+    this.#recall([item]);
+  }
+
   startAgentSession(cwd: string) {
     this.#moveTo(cwd);
     this.#chosenProject = null;
@@ -1547,6 +1603,7 @@ export class ChatState {
 
   openAgentSession(sessionId: string, cwd: string) {
     if (sessionId === this.sessionId || !this.opens(projectKeyOf(cwd))) return;
+    this.#visitChat(sessionId);
     this.#moveTo(cwd);
     this.#socket.resetResume();
     this.#resetTranscript();
@@ -1600,12 +1657,13 @@ export class ChatState {
       timestamp: null,
       quickReply: item.quickReply,
       queued: item.id,
+      upload: item.upload,
     });
   }
 
   #heldView(): HeldView {
     return {
-      queue: this.queue,
+      queue: this.#pending,
       contextTokens: this.contextTokens,
       promptCache: this.promptCache,
       mediaBytes: this.mediaBytes,
@@ -1637,6 +1695,7 @@ export class ChatState {
   }
 
   async #openSession(session: SessionInfo) {
+    if (session.sessionId !== this.sessionId) this.#visitChat(session.sessionId);
     this.#initialConsumed = true;
     this.#socket.resetResume();
     this.#freeze();
@@ -1918,13 +1977,18 @@ export class ChatState {
   }
 
   restoreComposer(text: string) {
-    const restored = userContent({ text, attachments: null, images: null }, this.environment);
     this.attachments = [];
     this.elements = [];
-    this.addSharedAttachments(restored.attachments);
-    for (const element of restored.elements) this.addElement(element);
-    this.replyTo = restored.reply && { ...restored.reply, excerpt: this.replyExcerpt(restored.reply.id) };
-    this.pendingInput = promptLine(restored.draft);
+    this.replyTo = null;
+    this.pendingInput = this.#restored(text);
+  }
+
+  #restored(text: string): string {
+    const { attachments, elements, reply, draft } = userContent({ text, attachments: null, images: null }, this.environment);
+    this.addSharedAttachments(attachments);
+    for (const element of elements) this.addElement(element);
+    if (reply) this.replyTo ??= { ...reply, excerpt: this.replyExcerpt(reply.id) };
+    return promptLine(draft);
   }
 
   consumePendingInput(): string | null {
@@ -1957,7 +2021,9 @@ export class ChatState {
     const staleModel = !!this.modelOverride && !capabilities.models.some((item) => item.id === this.modelOverride);
     const model = staleModel ? capabilities.defaults.model : this.modelOverride || capabilities.defaults.model;
     const stale = {
-      account: !!this.accountOverride && !capabilities.accounts.some((item) => item.id === this.accountOverride),
+      account:
+        !!this.accountOverride &&
+        ![...capabilities.accounts, ...capabilities.signedOut].some((item) => item.id === this.accountOverride),
       model: staleModel,
       effort: !!this.effortOverride && !effortLevelsFor(capabilities, model).includes(this.effortOverride),
       permissionMode:
@@ -2554,7 +2620,7 @@ export class ChatState {
     return {
       ...session,
       model: session.model && modelLabel(capabilities?.models, session.model),
-      account: session.account && optionLabel(capabilities?.accounts, session.account),
+      account: session.account && accountLabel(capabilities, session.account),
       permissionMode: session.permissionMode && optionLabel(capabilities?.permissionModes, session.permissionMode),
     };
   }
@@ -2873,7 +2939,7 @@ export class ChatState {
   #pumpQueue() {
     if (this.connection !== "connected" || this.switching) return;
     for (const item of this.queue) {
-      if (item.uploading || this.#sent.has(item.id)) continue;
+      if (this.#sent.has(item.id)) continue;
       if (this.#socket.sendPrompt(item.text, item.attachments, item.id)) {
         this.#sent.add(item.id);
         this.#unacked.add(item.id);
@@ -2886,7 +2952,7 @@ export class ChatState {
     for (const item of items) this.#unacked.delete(item.id);
     const held = new Set(items.map((item) => item.id));
     const local = this.queue.filter(
-      (item) => !held.has(item.id) && (item.uploading || this.#unacked.has(item.id) || !this.#sent.has(item.id)),
+      (item) => !held.has(item.id) && (this.#unacked.has(item.id) || !this.#sent.has(item.id)),
     );
     this.queue = [...items, ...local];
     this.#sent.clear();
@@ -3323,6 +3389,7 @@ export class ChatState {
         this.#sendUnsent();
         void this.refreshServerInfo();
         this.#pumpQueue();
+        this.#flushOutbox();
         if (event.stale && this.sessionId) {
           this.#cutChannel = null;
           this.openSession(this.#knownSession(this.sessionId, this.#projectKey() ?? ""));
@@ -3337,7 +3404,10 @@ export class ChatState {
       }
       case "rejected":
         if (event.request === "load_history") this.#abandonPage();
-        else if (event.request === "prompt" && event.id) this.#refuseShell(event.id);
+        else if (event.request === "prompt" && event.id) {
+          if (this.#sentAway.has(event.id)) this.#refuseAway(event.id);
+          else this.#refuseShell(event.id);
+        }
         break;
       case "assistant_text":
         this.#thinkingId = null;
@@ -3644,7 +3714,7 @@ export class ChatState {
             this.#silent.add(event.id);
             this.#showSent(event.id, event.text, [], this.#replyExcerptIn(event.text));
           }
-          this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], uploading: false, quickReply: null }];
+          this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], upload: null, quickReply: null }];
         }
         break;
       case "queue":
@@ -3797,7 +3867,7 @@ export class ChatState {
         this.#dropFrames();
         this.streamStatus = null;
         this.#append(
-          this.#fromEvent("api_error", { text: event.message, result: event.severity, resume: event.resume, uuid: event.uuid }),
+          this.#fromEvent("api_error", { text: failureText(event), result: event.severity, resume: event.resume, uuid: event.uuid }),
         );
         break;
       case "interaction_request":

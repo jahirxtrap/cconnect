@@ -1,17 +1,15 @@
 import { untrack } from "svelte";
 import { decodeBase64 } from "$lib/data/base64";
 import { pastedName } from "$lib/data/pastedFile";
+import { t } from "$lib/i18n/index.svelte";
 import { isDesktop, systemName } from "$lib/platform";
 import { canvasPng } from "$lib/services/imageSize";
+import { floatNotice } from "$lib/ui/floatNotice.svelte";
 
 const PASTED_IMAGE = "image.png";
 const PNG_TYPE = "image/png";
 
-interface NativeFile {
-  name: string;
-  mime: string;
-  data: string;
-}
+type NativeFile = { name: string; mime: string } & ({ data: string; url?: undefined } | { url: string });
 
 interface NativeContent {
   text: string;
@@ -36,8 +34,16 @@ type Receiver = (content: SharedContent) => boolean;
 
 const OPENED_EVENT = "opened-files";
 
-const decoded = (items: NativeFile[]): File[] =>
-  items.map((item) => new File([decodeBase64(item.data)], item.name, { type: item.mime }));
+const fileOf = async (item: NativeFile): Promise<File> => {
+  const content = item.url === undefined ? decodeBase64(item.data) : await (await fetch(item.url)).blob();
+  return new File([content], item.name, { type: item.mime });
+};
+
+const decoded = async (items: NativeFile[]): Promise<File[]> => {
+  const read = await Promise.allSettled(items.map(fileOf));
+  if (read.some((item) => item.status === "rejected")) floatNotice.tell(t("ACTION_FAILED"));
+  return read.flatMap((item) => (item.status === "fulfilled" ? [item.value] : []));
+};
 
 let attach: ((files: File[]) => void) | null = null;
 let receiver: Receiver | null = null;
@@ -55,18 +61,22 @@ export const listenNativeContent = (route: Route | null, onArrive: () => void) =
     settle();
   };
   const host = window as unknown as Host;
-  host.__cconnectPaste = (payload) => attach?.(decoded(JSON.parse(payload) as NativeFile[]));
-  host.__cconnectShare = (payload, opened = false) => {
+  host.__cconnectPaste = (payload) => {
+    const place = attach;
+    if (place) void decoded(JSON.parse(payload) as NativeFile[]).then(place);
+  };
+  host.__cconnectShare = async (payload, opened = false) => {
     const { text, files } = JSON.parse(payload) as NativeContent;
-    if (opened && route) void route(decoded(files)).then(hand);
-    else hand(decoded(files), text);
+    const read = await decoded(files);
+    if (opened && route) hand(await route(read));
+    else hand(read, text);
   };
   if (isDesktop && route) void openedOnDesktop(route, hand);
 };
 
 const openedOnDesktop = async (route: Route, hand: (files: File[]) => void) => {
   const [{ invoke }, { listen }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/api/event")]);
-  const take = async () => hand(await route(decoded(await invoke<NativeFile[]>("opened_files"))));
+  const take = async () => hand(await route(await decoded(await invoke<NativeFile[]>("opened_files"))));
   await listen(OPENED_EVENT, () => void take());
   await take();
 };
@@ -87,17 +97,17 @@ export const clipboardImages = async (): Promise<File[]> => {
   try {
     if (systemName() !== "linux") return await pluginImage();
     const { invoke } = await import("@tauri-apps/api/core");
-    return decoded(await invoke<NativeFile[]>("clipboard_image")).map(pastedName);
+    return (await decoded(await invoke<NativeFile[]>("clipboard_image"))).map(pastedName);
   } catch {
     return [];
   }
 };
 
-const heldTransfer = (payload: string): DataTransfer => {
+const heldTransfer = async (payload: string): Promise<DataTransfer> => {
   const held = JSON.parse(payload) as NativeContent;
   const data = new DataTransfer();
   if (held.text) data.setData("text/plain", held.text);
-  for (const file of decoded(held.files)) data.items.add(file);
+  for (const file of await decoded(held.files)) data.items.add(file);
   return data;
 };
 
@@ -121,7 +131,10 @@ export const followSystemClipboard = () => {
   if (systemName() !== "android") return;
   const host = window as unknown as Host;
   const asked: ((held: DataTransfer) => void)[] = [];
-  host.__cconnectClipboard = (payload) => asked.shift()?.(heldTransfer(payload));
+  host.__cconnectClipboard = (payload) => {
+    const paste = asked.shift();
+    if (paste) void heldTransfer(payload).then(paste);
+  };
   window.addEventListener(
     "paste",
     (event) => {

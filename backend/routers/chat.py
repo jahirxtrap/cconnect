@@ -319,6 +319,7 @@ async def chat_ws(ws: WebSocket):
                     continue
                 target = registry.get(msg.channel) if msg.channel and msg.channel != session.channel else session
                 if target is None:
+                    await send(_rejected(raw, "the chat is no longer open"))
                     continue
                 unlocked = key_matches(msg.security_key or "")
                 barred = None if unlocked else needs_key_to_send(msg.text, target.state.cwd)
@@ -462,6 +463,7 @@ async def chat_ws(ws: WebSocket):
                         side_state.side_of = session.channel
                         side_session = registry.create(side_state)
                         await side_session.attach(send)
+                    side_session.state.account = session.state.account
                     history = [exchange.model_dump() for exchange in msg.history]
                     if not side_session.start(_build_side_runner(session, side_session.state, question, history, resume_id, seen["capabilities"], side_session.channel)):
                         await send({"type": "error", "message": "busy: a side question is already running", "channel": side_session.channel})

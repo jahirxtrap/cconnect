@@ -269,8 +269,16 @@ def _credentials(account_id: Optional[str]) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _login(account_id: Optional[str]) -> dict:
+    return _credentials(account_id).get("claudeAiOauth") or {}
+
+
 def is_logged_in(account_id: Optional[str]) -> bool:
-    return bool((_credentials(account_id).get("claudeAiOauth") or {}).get("accessToken"))
+    return bool(_login(account_id).get("accessToken"))
+
+
+def login_ended(account_id: str) -> bool:
+    return _login(account_id).get("loginEnded") is True
 
 
 def mcp_tokens(account_id: Optional[str]) -> dict[str, str]:
@@ -293,6 +301,10 @@ def _meta(path: Path) -> dict:
 
 def _label(path: Path, fallback: str) -> str:
     return _meta(path).get("label") or fallback
+
+
+def label_of(account_id: str) -> str:
+    return _label(config_dir(account_id) or primary_dir(), PRIMARY_LABEL if account_id == PRIMARY_ID else account_id)
 
 
 def _delegation(path: Path) -> dict:
@@ -510,8 +522,7 @@ def export_bundle(account_id: str) -> Optional[bytes]:
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
         if credentials.is_file():
             bundle.writestr(CREDENTIALS_FILE, credentials.read_bytes())
-        fallback = PRIMARY_LABEL if account_id == PRIMARY_ID else account_id
-        meta = {"label": _label(base, fallback)}
+        meta = {"label": label_of(account_id)}
         if provider:
             meta["provider"] = provider
         bundle.writestr(_META_FILE, json.dumps(meta))

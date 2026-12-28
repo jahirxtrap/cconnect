@@ -10,14 +10,9 @@ import android.os.ParcelFileDescriptor
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.net.HttpURLConnection
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -30,8 +25,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val CACHE_FOLDER = "pdf"
-private const val LOOPBACK = "127.0.0.1"
-private const val BACKLOG = 32
 private const val MAX_TILE_PIXELS = 16_777_216
 private const val FILE_HEADER = 14
 private const val INFO_HEADER = 40
@@ -39,7 +32,6 @@ private const val BYTES_PER_PIXEL = 4
 private const val BITS_PER_PIXEL = 32
 private const val PIXELS_PER_METER = 2835
 private const val ROWS_PER_WRITE = 64
-private const val COPY_BUFFER = 64 * 1024
 private const val READ_TIMEOUT_MS = 30_000
 private const val RENDERERS = 3
 private const val CLOSE_WAIT_MS = 2_000L
@@ -95,12 +87,12 @@ private fun openRenderer(file: File): Renderer {
 }
 
 class PdfPages(private val activity: Activity, private val webView: () -> WebView?) {
-    private val workers = Executors.newCachedThreadPool()
     private val documents = ConcurrentHashMap<String, Document>()
     private val tokens = ConcurrentHashMap<String, String>()
     private val counter = AtomicInteger()
     private val root by lazy { File(activity.cacheDir, CACHE_FOLDER).apply { deleteRecursively(); mkdirs() } }
-    private val server by lazy { ServerSocket(0, BACKLOG, InetAddress.getByName(LOOPBACK)).also(::listen) }
+    private val server = Loopback(::answer)
+    private val workers get() = server.workers
 
     @JavascriptInterface
     fun open(url: String): String {
@@ -140,7 +132,7 @@ class PdfPages(private val activity: Activity, private val webView: () -> WebVie
         }
         documents[token] = Document(folder, file, renderers)
         tokens[id] = token
-        return "http://$LOOPBACK:${server.localPort}/$token"
+        return server.url(token)
     }
 
     private fun report(payload: JSONObject) {
@@ -149,28 +141,12 @@ class PdfPages(private val activity: Activity, private val webView: () -> WebVie
         }
     }
 
-    private fun listen(socket: ServerSocket) {
-        Thread {
-            while (!socket.isClosed) {
-                val client = runCatching { socket.accept() }.getOrNull() ?: continue
-                workers.execute { runCatching { client.use(::answer) } }
-            }
-        }.apply { isDaemon = true }.start()
-    }
-
-    private fun answer(client: Socket) {
-        val input = BufferedInputStream(client.getInputStream())
-        val line = readLine(input) ?: return
-        while (readLine(input)?.isNotEmpty() == true) Unit
-        val parts = line.split(" ")
-        val output = BufferedOutputStream(client.getOutputStream(), COPY_BUFFER)
-        if (parts.size < 2 || parts[0] != "GET") return respond(output, 405, "text/plain", 0) {}
-        val target = Uri.parse("http://$LOOPBACK${parts[1]}")
+    private fun answer(target: Uri, reply: Reply) {
         val segments = target.pathSegments
         val document = segments.getOrNull(0)?.let(documents::get)
-        if (document == null || segments.size != 2) return respond(output, 404, "text/plain", 0) {}
+        if (document == null || segments.size != 2) return reply.send(404)
         if (segments[1] == "file") {
-            return respond(output, 200, "application/pdf", document.file.length()) { out ->
+            return reply.send(200, "application/pdf", document.file.length()) { out ->
                 document.file.inputStream().use { it.copyTo(out, COPY_BUFFER) }
             }
         }
@@ -184,7 +160,7 @@ class PdfPages(private val activity: Activity, private val webView: () -> WebVie
         if (page == null || full == null || width == null || height == null || width <= 0 || height <= 0 ||
             width.toLong() * height > MAX_TILE_PIXELS
         ) {
-            return respond(output, 400, "text/plain", 0) {}
+            return reply.send(400)
         }
         val pixels = runCatching {
             document.painter.submit<IntArray?> {
@@ -196,9 +172,9 @@ class PdfPages(private val activity: Activity, private val webView: () -> WebVie
                     document.idle.put(renderer)
                 }
             }.get()
-        }.getOrNull() ?: return respond(output, GONE, "text/plain", 0) {}
+        }.getOrNull() ?: return reply.send(GONE)
         val length = FILE_HEADER + INFO_HEADER + pixels.size.toLong() * BYTES_PER_PIXEL
-        respond(output, 200, "image/bmp", length) { out -> writeBitmap(out, pixels, width, height) }
+        reply.send(200, "image/bmp", length) { out -> writeBitmap(out, pixels, width, height) }
     }
 
     private fun paint(page: PdfRenderer.Page, full: Int, x: Int, y: Int, width: Int, height: Int): IntArray {
@@ -233,25 +209,6 @@ class PdfPages(private val activity: Activity, private val webView: () -> WebVie
             rows.asIntBuffer().put(pixels, row * width, count * width)
             out.write(rows.array(), 0, count * width * BYTES_PER_PIXEL)
             row += count
-        }
-    }
-
-    private fun respond(output: BufferedOutputStream, status: Int, type: String, length: Long, body: (OutputStream) -> Unit) {
-        val head = "HTTP/1.1 $status ${if (status == 200) "OK" else "Error"}\r\n" +
-            "Content-Type: $type\r\nContent-Length: $length\r\nCache-Control: no-store\r\n" +
-            "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"
-        output.write(head.toByteArray(Charsets.US_ASCII))
-        body(output)
-        output.flush()
-    }
-
-    private fun readLine(input: BufferedInputStream): String? {
-        val line = StringBuilder()
-        while (true) {
-            val next = input.read()
-            if (next < 0) return if (line.isEmpty()) null else line.toString()
-            if (next == '\n'.code) return line.toString().trimEnd('\r')
-            line.append(next.toChar())
         }
     }
 }

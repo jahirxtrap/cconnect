@@ -382,6 +382,7 @@ export interface ChatMessage {
   reply: ReplyExcerpt | null;
   quickReply: string | null;
   queued: string | null;
+  upload: UploadProgress | null;
   workingStep: WorkingStep | null;
 }
 
@@ -417,11 +418,15 @@ export interface BackgroundTask {
   durationMs: number | null;
 }
 
+export interface UploadProgress {
+  readonly progress: number;
+}
+
 export interface QueuedMessage {
   id: string;
   text: string;
   attachments: string[];
-  uploading: boolean;
+  upload: UploadProgress | null;
   quickReply: string | null;
 }
 
@@ -675,6 +680,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   reply: null,
   quickReply: null,
   queued: null,
+  upload: null,
   workingStep: null,
   ...patch,
 });

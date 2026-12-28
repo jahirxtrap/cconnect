@@ -24,7 +24,7 @@ import { indicatorLabel } from "$lib/screens/claude/serviceStatus";
 import type { Account } from "$lib/services/accountsApi";
 import { agents } from "$lib/services/agents.svelte";
 import { address, backend } from "$lib/services/backend.svelte";
-import { optionLabel, servedModel } from "$lib/services/capabilitiesApi";
+import { accountLabel, optionLabel, servedModel } from "$lib/services/capabilitiesApi";
 import { localServer, localServerStateOf } from "$lib/services/localServer.svelte";
 import { notifier } from "$lib/services/notifier.svelte";
 import { RETENTION_FOREVER_DAYS } from "$lib/services/settingsApi";
@@ -242,7 +242,7 @@ export const permissionValue = (): string => {
 
 export const accountValue = (): string => {
   const snapshot = serverSettings.snapshot;
-  return snapshot ? optionLabel(serverSettings.capabilities?.accounts, snapshot.account) : "";
+  return snapshot ? accountLabel(serverSettings.capabilities, snapshot.account) : "";
 };
 
 const hiddenTools = (): Set<string> =>

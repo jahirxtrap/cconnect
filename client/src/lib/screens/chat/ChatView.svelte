@@ -28,7 +28,7 @@
   import { provideMediaSource } from "$lib/platform/nowPlaying";
   import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
   import { selectedText } from "$lib/platform/selection";
-  import { optionLabel, type CommandOption } from "$lib/services/capabilitiesApi";
+  import { optionLabel, signedOutAccount, type CommandOption, type LabeledOption } from "$lib/services/capabilitiesApi";
   import { notifier } from "$lib/services/notifier.svelte";
   import { projectLink } from "$lib/services/fileLinks";
   import { provideFileLinks, provideFindingChanges, provideServer, provideSharedFolder } from "$lib/services/serverContext";
@@ -66,6 +66,7 @@
   import { BAND_ID, type ModHost } from "$lib/screens/mods/modSurface.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { copyText } from "$lib/platform/clipboard";
+  import AccountSignInDialog from "$lib/screens/claude/AccountSignInDialog.svelte";
   import VisibilityDialog, { flagOf, flagText } from "$lib/screens/settings/VisibilityDialog.svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { MOD_BACKGROUND } from "$lib/design/backgrounds";
@@ -154,6 +155,7 @@
   let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
   const permissionGate = new KeyGate();
   let queuedId = $state<string | null>(null);
+  let signingIn = $state<LabeledOption | null>(null);
   let viewedReply = $state<ReplyMark | null>(null);
   let sharedLink = $state<{ url: string; filename: string; at: MenuPoint | null; answered?: string | null } | null>(null);
   let visibilityOpen = $state(false);
@@ -222,6 +224,7 @@
       permissionGate.asking ||
       rewindOpen ||
       queuedId !== null ||
+      signingIn !== null ||
       viewedReply !== null ||
       sharedLink !== null ||
       visibilityOpen ||
@@ -286,7 +289,7 @@
 
   $effect(() => {
     if (!onScreen || chat.viewOnly || chat.sideOpen) return;
-    const attachable = canAttach && !chat.uploading;
+    const attachable = canAttach;
     return onSharedContent(({ files, text }) => {
       if (files.length && !attachable) return false;
       chat.addAttachments(files);
@@ -404,6 +407,7 @@
       ? (resume: Resume) => (chat.media ? chat.redraw() : chat.submitText(t(RESUME_LOOK[resume].prompt)))
       : null,
   );
+  const signedOut = $derived(chat.agent ? null : signedOutAccount(chat.capabilities, chat.effectiveAccount));
   const chatsWindow = $derived(
     !can.rail &&
       !panes.historyInList(pane) &&
@@ -691,7 +695,7 @@
   <div class="relative min-h-0 flex-1" style="--composer-height: {composerHeight}px">
     {#if opening}
       <CenteredProgress class="absolute inset-0 z-10" />
-    {:else if !chat.view.length && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streamingView}
+    {:else if !chat.listView.length && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streamingView}
       <ChatWelcome
         project={welcomeProject}
         link={welcomeLink}
@@ -740,6 +744,7 @@
           {quoted}
           {repliesBusy}
           onResume={resumeTurn}
+          onSignIn={signedOut && !chat.viewOnly ? () => (signingIn = signedOut) : null}
           onOpenQueued={(id) => (queuedId = id)}
           mods={chat.mods}
           expansion={chat.expansion}
@@ -847,7 +852,7 @@
         onMention={chat.sideOpen || chat.agent || chat.media ? null : loadSubagents}
         pendingInput={chat.pendingInput}
         onConsumePending={() => chat.consumePendingInput()}
-        onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.media ? void chat.sendPrompt(text) : chat.submit(text))}
+        onSend={(text) => (chat.sideOpen ? chat.sendSideQuestion(text) : chat.media ? chat.sendPrompt(text) : chat.submit(text))}
         history={() => chat.userHistory()}
         onCommand={(command) =>
           command.requireConfirmation ? (confirmCommand = command) : chat.runCommand(command)}
@@ -1141,17 +1146,23 @@
             <Chip
               name={attachment.name}
               icon={fileIcon(attachment.name)}
-              onclick={() => openFilePreview({ url: attachment.url, name: attachment.name, onDelete: null })}
-              onmenu={(at) => {
-                queuedId = null;
-                sharedLink = { url: attachment.url, filename: attachment.name, at };
-              }}
+              onclick={item.upload ? undefined : () => openFilePreview({ url: attachment.url, name: attachment.name, onDelete: null })}
+              onmenu={item.upload
+                ? null
+                : (at) => {
+                    queuedId = null;
+                    sharedLink = { url: attachment.url, filename: attachment.name, at };
+                  }}
             />
           {/each}
         </div>
       {/if}
     </CompactDialog>
   {/if}
+{/if}
+
+{#if signingIn}
+  <AccountSignInDialog account={signingIn} api={chat.accounts} onDismiss={() => (signingIn = null)} />
 {/if}
 
 {#if viewedReply && !navigation.preview}

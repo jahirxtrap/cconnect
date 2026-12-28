@@ -27,9 +27,11 @@
   import type { LimitWindow } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
   import {
+    accountLabel,
     contextLimitFor,
     effortLevelsFor,
     optionLabel,
+    signedOutAccount,
     ultracodeFor,
     type Capabilities,
   } from "$lib/services/capabilitiesApi";
@@ -160,9 +162,8 @@
       .filter((item) => item.provider)
       .map((item) => ({ value: item.id, label: item.label })),
   );
-  const activeAccount = $derived(capabilities?.accounts?.find((item) => item.id === account));
-  const accountLabel = $derived(activeAccount?.label ?? account);
-  const AccountIcon = $derived(accountIcon(!!activeAccount?.provider));
+  const AccountIcon = $derived(accountIcon(providerAccounts.some((item) => item.value === account)));
+  const signedOut = $derived(signedOutAccount(capabilities, account) !== null);
 
   const modelsAvailable = $derived((capabilities?.models.length ?? 0) > 0);
   const modelLabel = $derived(optionLabel(capabilities?.models, model));
@@ -298,8 +299,13 @@
       </ToolbarSelect>
     {/if}
 
-    {#if (capabilities?.accounts ?? []).length > 1}
-      <ToolbarSelect label={t("ACCOUNT")} icon={AccountIcon} text={accountLabel}>
+    {#if signedOut || (capabilities?.accounts ?? []).length > 1}
+      <ToolbarSelect
+        label={t(signedOut ? "ACCOUNT_PENDING" : "ACCOUNT")}
+        icon={AccountIcon}
+        iconClass={signedOut ? "text-orange" : undefined}
+        text={accountLabel(capabilities, account)}
+      >
         <MenuOptions options={accountOptions} selected={accountSelected} onSelect={onAccount} />
         {#if providerAccounts.length}
           <div class={MENU_DIVIDER_CLASS}></div>

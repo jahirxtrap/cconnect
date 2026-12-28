@@ -239,7 +239,7 @@ export type ServerEvent =
   | { type: "interrupted" }
   | { type: "attached" }
   | { type: "error"; message: string }
-  | { type: "api_error"; message: string; severity: string | null; resume: Resume | null; uuid: string | null }
+  | { type: "api_error"; message: string; severity: string | null; resume: Resume | null; uuid: string | null; signedOut: string | null }
   | { type: "closed"; reason: string }
   | { type: "queued"; id: string | null; text: string; replay: boolean }
   | { type: "queue"; items: QueuedMessage[]; quickReply: boolean }
@@ -362,7 +362,7 @@ const queuedOf = (items: Contract.QueuedItem[] | undefined): QueuedMessage[] =>
       id: item.id ?? "",
       text: item.text ?? "",
       attachments: item.attachments ?? [],
-      uploading: false,
+      upload: null,
       quickReply: item.quick_reply ?? null,
     }))
     .filter((item) => item.id !== "");
@@ -1284,6 +1284,7 @@ export class ChatSocket {
           severity: event.severity ?? null,
           resume: event.resume ?? null,
           uuid: event.uuid ?? null,
+          signedOut: event.signed_out ?? null,
         };
       case "tail":
         return { type: "tail", items: event.items ?? [] };

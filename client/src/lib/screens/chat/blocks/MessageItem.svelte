@@ -4,6 +4,7 @@
   import Inbox from "@lucide/svelte/icons/inbox";
   import Info from "@lucide/svelte/icons/info";
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
+  import LogIn from "@lucide/svelte/icons/log-in";
   import Puzzle from "@lucide/svelte/icons/puzzle";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -11,7 +12,8 @@
   import type { ChatMessage, GalleryFile, InteractionData, Resume, Role } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { gridHeight } from "$lib/ui/gridHeight";
-  import { QueuedIcon } from "$lib/ui/icons";
+  import { QueuedIcon, type IconSource } from "$lib/ui/icons";
+  import ProgressRing from "$lib/ui/ProgressRing.svelte";
   import ContextMenu from "$lib/ui/ContextMenu.svelte";
   import { menuPointOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -98,6 +100,7 @@
     reply?: ReplyHandlers | null;
     quoted?: QuoteLinks | null;
     onResume?: ((resume: Resume) => void) | null;
+    onSignIn?: (() => void) | null;
     onQueued?: (() => void) | null;
   }
 
@@ -125,6 +128,7 @@
     reply = null,
     quoted = null,
     onResume = null,
+    onSignIn = null,
     onQueued = null,
   }: Props = $props();
 
@@ -161,15 +165,20 @@
   };
 </script>
 
+{#snippet rowButton(label: string, Icon: IconSource, color: string, onclick: () => void)}
+  <span class="-mr-1.25 flex shrink-0 self-center {color}">
+    <TooltipIconButton {label} inheritColor class={HEAD_BUTTON_CLASS} {onclick}>
+      <Icon />
+    </TooltipIconButton>
+  </span>
+{/snippet}
+
 {#snippet resumeButton(color: string)}
-  {#if resume && onResume}
+  {#if onSignIn && message.role === "api_error"}
+    {@render rowButton(t("ACCOUNT_RELOGIN"), LogIn, color, onSignIn)}
+  {:else if resume && onResume}
     {@const kind = resume}
-    {@const look = RESUME_LOOK[kind]}
-    <span class="-mr-1.25 flex shrink-0 self-center {color}">
-      <TooltipIconButton label={t(look.label)} inheritColor class={HEAD_BUTTON_CLASS} onclick={() => onResume(kind)}>
-        <look.icon />
-      </TooltipIconButton>
-    </span>
+    {@render rowButton(t(RESUME_LOOK[kind].label), RESUME_LOOK[kind].icon, color, () => onResume(kind))}
   {/if}
 {/snippet}
 
@@ -250,7 +259,11 @@
           {#if message.queued}
             <span class="-my-1.5 -mr-1.5 ml-0.5 flex shrink-0 text-faint">
               <TooltipIconButton label={t("QUEUED_MESSAGE")} inheritColor enabled={!!onQueued} class="size-7" onclick={() => onQueued?.()}>
-                <QueuedIcon />
+                {#if message.upload}
+                  <ProgressRing value={message.upload.progress} />
+                {:else}
+                  <QueuedIcon />
+                {/if}
               </TooltipIconButton>
             </span>
           {/if}

@@ -92,6 +92,7 @@
     quoted?: QuoteLinks | null;
     repliesBusy?: boolean;
     onResume?: ((resume: Resume) => void) | null;
+    onSignIn?: (() => void) | null;
     onOpenQueued?: ((id: string) => void) | null;
     column?: boolean;
     title?: string;
@@ -134,6 +135,7 @@
     quoted = null,
     repliesBusy = false,
     onResume = null,
+    onSignIn = null,
     onOpenQueued = null,
     title = t("APP_NAME"),
   }: Props = $props();
@@ -574,6 +576,7 @@
     reply={replyOf(item, index)}
     {quoted}
     onResume={index === resumableAt ? onResume : null}
+    onSignIn={index === resumableAt ? onSignIn : null}
     onQueued={openQueued(item.queued)}
   />
 {/snippet}
