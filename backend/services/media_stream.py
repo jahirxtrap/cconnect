@@ -334,7 +334,7 @@ class MediaStream:
             streams = [container.streams[track.index] for track in tracks]
             for stream in streams:
                 if stream.type == "video":
-                    stream.thread_type = "AUTO"
+                    stream.codec_context.thread_type = "AUTO"
             if start:
                 _seek(container, start + float(tracks[0].origin))
             output = _Output(self._opened(run), media, number, self.count)
@@ -445,8 +445,8 @@ class _Output:
 
     def _add_video(self, frame) -> None:
         self.video = self.container.add_stream("libx264", rate=self.rate, options=_X264)
-        self.video.width, self.video.height, self.video.pix_fmt = frame.width, frame.height, "yuv420p"
         context = self.video.codec_context
+        context.width, context.height, context.pix_fmt = frame.width, frame.height, "yuv420p"
         context.max_b_frames = 0
         context.gop_size = ceil(self.rate * SEGMENT_SECONDS * 2)
 

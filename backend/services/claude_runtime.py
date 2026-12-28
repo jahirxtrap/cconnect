@@ -1672,6 +1672,7 @@ async def run_prompt(
         thinking={"type": "adaptive", "display": "summarized"},
         include_partial_messages=partial,
         include_hook_events=True,
+        forward_subagent_text=True,
         extra_args=extra_args,
         cli_path=cli_manager.resolve_cli_path(),
         enable_file_checkpointing=True,

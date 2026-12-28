@@ -18,7 +18,8 @@ def _clip(path, seconds: float, video: str | None = "mpeg4", audio: str | None =
         picture = box.add_stream(video, rate=RATE) if video else None
         sound = box.add_stream(audio, rate=SAMPLE_RATE, layout="stereo") if audio else None
         if picture:
-            picture.width, picture.height, picture.pix_fmt = *SIZE, "yuv420p"
+            shape = picture.codec_context
+            shape.width, shape.height, shape.pix_fmt = *SIZE, "yuv420p"
             for index in range(round((picture_seconds or seconds) * RATE)):
                 frame = av.VideoFrame(*SIZE, "yuv420p")
                 for plane in frame.planes:
@@ -93,7 +94,8 @@ def test_a_video_turned_by_its_camera_is_played_upright(tmp_path, playing):
     width, height = SIZE
     with av.open(str(path), "w") as box:
         picture = box.add_stream("mpeg4", rate=RATE)
-        picture.width, picture.height, picture.pix_fmt = width, height, "yuv420p"
+        shape = picture.codec_context
+        shape.width, shape.height, shape.pix_fmt = width, height, "yuv420p"
         picture.set_display_rotation(90)
         lit_on_the_left = Image.new("RGB", SIZE)
         lit_on_the_left.paste("white", (0, 0, width // 2, height))

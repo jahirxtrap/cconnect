@@ -18,6 +18,7 @@ with warnings.catch_warnings():
 DEFAULT_PORT = 22
 CONNECT_SECONDS = 15
 KEEPALIVE_SECONDS = 30
+OLD_RSA = "ssh-rsa"
 TERM = "xterm-256color"
 
 MISSING = "missing"
@@ -62,6 +63,7 @@ def _options(target: dict, key: asyncssh.SSHKey | None) -> dict:
         "agent_path": None,
         "config": None,
         "known_hosts": known,
+        "server_host_key_algs": f"+{OLD_RSA}",
         "connect_timeout": CONNECT_SECONDS,
         "keepalive_interval": KEEPALIVE_SECONDS,
     }
@@ -84,10 +86,24 @@ def _line(key: asyncssh.SSHKey) -> str:
 async def _key_changed(target: dict, proxy_port: int | None) -> SshError:
     """What says a host changed its key, with the fingerprint and the key it presents now."""
     try:
-        found = await asyncssh.get_server_host_key(target["host"], target["port"], sock=await _socket(target, proxy_port), config=None)
+        found = await asyncssh.get_server_host_key(
+            target["host"], target["port"], sock=await _socket(target, proxy_port), server_host_key_algs=f"+{OLD_RSA}", config=None
+        )
     except (OSError, asyncssh.Error, SshError):
         found = None
     return SshError(HOST_KEY_CHANGED, found.get_fingerprint(), _line(found)) if found is not None else SshError(HOST_KEY_CHANGED)
+
+
+async def _sign_in(target: dict, key: asyncssh.SSHKey | None, proxy_port: int | None) -> asyncssh.SSHClientConnection:
+    async def dial(**signing: str) -> asyncssh.SSHClientConnection:
+        return await asyncssh.connect(target["host"], target["port"], sock=await _socket(target, proxy_port), **_options(target, key), **signing)
+
+    try:
+        return await dial()
+    except asyncssh.PermissionDenied:
+        if key is None or key.get_algorithm() != OLD_RSA:
+            raise
+        return await dial(pubkey_signature_algs=f"^{OLD_RSA}")
 
 
 async def connect(
@@ -98,7 +114,7 @@ async def connect(
 ) -> asyncssh.SSHClientConnection:
     """Signs in to a host, trusting the key it presents the first time and only that key afterwards."""
     try:
-        connection = await asyncssh.connect(target["host"], target["port"], sock=await _socket(target, proxy_port), **_options(target, key))
+        connection = await _sign_in(target, key, proxy_port)
     except asyncssh.HostKeyNotVerifiable as exc:
         raise await _key_changed(target, proxy_port) from exc
     except asyncssh.PermissionDenied as exc:

@@ -10,8 +10,7 @@ from core.responses import api_response
 from services import pages
 
 MAX_BODY_SIZE = 500 * 1_048_576
-STREAMED_UPLOAD = ("PUT", "/api/shared/")
-
+STREAMED_UPLOADS = re.compile(r"/api/(shared|devices/[^/]+/storage|connections/hosts/[^/]+/files)/")
 FRAMEABLE_PATHS = re.compile(rf"/api/shared/|/api/shared-archive-file|{re.escape(pages.PATH)}/|/api/sessions/[^/]+/media/")
 
 _HEADERS = {
@@ -53,8 +52,7 @@ class RequestSizeLimitMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        method, prefix = STREAMED_UPLOAD
-        if scope["type"] != "http" or (scope["method"] == method and scope["path"].startswith(prefix)):
+        if scope["type"] != "http" or (scope["method"] == "PUT" and STREAMED_UPLOADS.match(scope["path"])):
             await self.app(scope, receive, send)
             return
         declared = dict(scope["headers"]).get(b"content-length")

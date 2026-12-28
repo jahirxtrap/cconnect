@@ -162,7 +162,7 @@ def _video(stream) -> dict:
         "width": context.width,
         "height": context.height,
         "fps": _number(stream.average_rate),
-        "bitrate": stream.bit_rate or None,
+        "bitrate": context.bit_rate or None,
     })
 
 
@@ -173,7 +173,7 @@ def _audio(stream) -> dict:
         "common": is_common_sound(context.codec.canonical_name),
         "sample_rate": context.sample_rate,
         "channels": context.layout.nb_channels if context.layout else None,
-        "bitrate": stream.bit_rate or None,
+        "bitrate": context.bit_rate or None,
     })
 
 
