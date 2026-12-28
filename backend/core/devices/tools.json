@@ -1,33 +1,33 @@
 {
   "adb": {
-    "version": "37.0.3",
+    "version": "37.0.4",
     "folder": "platform-tools",
     "archives": {
       "win32": {
-        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip",
-        "sha256": "b5d2015f5d5b7a24a2ac646a245f20f63fb501e4174c61863c74bed1df6de4bd",
-        "size": 8188595,
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip",
+        "sha256": "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a",
+        "size": 8186951,
         "executable": "adb.exe"
       },
       "darwin": {
-        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-darwin.zip",
-        "sha256": "f89baeb829903ceaf3ac92a78a2d25152728049d6316ebeaaca06d716e64842d",
-        "size": 16597640,
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-darwin.zip",
+        "sha256": "afc79bd65189cd57bbd55ee86cecbf5ceac7df986eb44c089fe20b2797112045",
+        "size": 16602139,
         "executable": "adb"
       },
       "linux": {
-        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip",
-        "sha256": "214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1",
-        "size": 9571024,
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip",
+        "sha256": "dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8",
+        "size": 9562182,
         "executable": "adb"
       }
     }
   },
   "scrcpy": {
-    "version": "5.0.1",
-    "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-server-v5.0.1",
-    "sha256": "764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536",
-    "size": 733930
+    "version": "5.2",
+    "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.2/scrcpy-server-v5.2",
+    "sha256": "24c077cb675b72adfa759e9d46a561585201a999fba172e196de85c71aae7e56",
+    "size": 734678
   },
   "WebDriverAgent": {
     "version": "16.15.3",
