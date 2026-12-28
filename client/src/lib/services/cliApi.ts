@@ -37,7 +37,7 @@ const parse = (data: Wire): CliInfo => ({
   customPath: data.custom_path ?? null,
 });
 
-export const createCliApi = (client: HttpClient) => ({
+const createCliApi = (client: HttpClient) => ({
   async status(): Promise<CliInfo | null> {
     const data = await client.get<Wire>("/cli");
     return data && parse(data);

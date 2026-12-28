@@ -310,7 +310,7 @@ const accountEntries = (): SettingsEntry[] =>
     dialog: "account",
   }));
 
-export const ACCOUNT_PREFIX = "claude_account.";
+const ACCOUNT_PREFIX = "claude_account.";
 
 export const accountIdOf = (target: string | null): string =>
   target?.startsWith(ACCOUNT_PREFIX) ? target.slice(ACCOUNT_PREFIX.length) : "";
@@ -343,8 +343,6 @@ const allEntries = (): SettingsEntry[] => [
   ...claudeAccountEntries(),
   ...permissionEntries(),
 ];
-
-export const SETTINGS_INDEX: SettingsEntry[] = [...SETTINGS_ROWS, ...SHORTCUT_ENTRIES];
 
 export const entryFor = (id: string | null): SettingsEntry | undefined =>
   allEntries().find((entry) => entry.id === id);

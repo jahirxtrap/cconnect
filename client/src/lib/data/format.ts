@@ -18,7 +18,7 @@ export const SEPARATOR = " • ";
 
 const UNSAFE_NAME = /[^\p{L}\p{N}_.-]+/gu;
 
-export const fileSafe = (name: string): string => name.replace(UNSAFE_NAME, "_").replace(/^[._-]+|[._-]+$/g, "");
+const fileSafe = (name: string): string => name.replace(UNSAFE_NAME, "_").replace(/^[._-]+|[._-]+$/g, "");
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 

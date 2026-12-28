@@ -13,7 +13,7 @@ export interface HeadAction {
   run: () => void;
 }
 
-export type HeadTone ="process" | "quiet" | "action" | "warning";
+export type HeadTone = "process" | "quiet" | "action" | "warning";
 
 export const HEAD_TONES: Record<HeadTone, { icon: string; label: string; preview: string }> = {
   process: { icon: "text-accent", label: "text-on-surface", preview: "text-on-surface-variant" },

@@ -203,10 +203,8 @@
   };
 
   const leaveRepo = () => {
-    if (!insideRepo) return false;
     repoRoot = null;
     picked = {};
-    return true;
   };
 
   const selectAll = () => {
@@ -230,43 +228,30 @@
 
   const showingFile = $derived(opened.path !== null && !elsewhere);
 
-  const cancelMode = () => {
-    if (showingFile) return false;
-    if (chosen.length) {
-      picked = {};
-      return true;
-    }
+  const cancelMode = $derived.by(() => {
+    if (showingFile) return null;
+    if (chosen.length) return () => void (picked = {});
     if (searching) {
-      searching = false;
-      query = "";
-      return true;
+      return () => {
+        searching = false;
+        query = "";
+      };
     }
-    if (showLog) {
-      showLog = false;
-      return true;
-    }
-    return false;
-  };
+    if (showLog) return () => void (showLog = false);
+    return null;
+  });
 
-  const leaveProject = () => {
-    if (!pinned) return false;
-    panelProject.pin("");
-    return true;
-  };
+  const leaveView = $derived(showingFile ? closeProjectFile : insideRepo ? leaveRepo : null);
 
-  const leaveView = () => {
-    if (!showingFile) return leaveRepo();
-    closeFile();
-    return true;
-  };
+  const stepUp = $derived(leaveView ?? (panelProject.pinned ? () => panelProject.pin("") : undefined));
 
-  const stepUp = () => leaveView() || leaveProject();
-
-  const stepBack = () => (isTouch ? cancelMode() || leaveView() : leaveView() || cancelMode());
+  const stepBack = $derived(isTouch ? (cancelMode ?? leaveView) : (leaveView ?? cancelMode));
 
   const onKeydown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || !engaged || isEditing() || dismissOpen()) return;
-    if (!cancelMode() && !stepUp()) return;
+    const step = cancelMode ?? stepUp;
+    if (!step) return;
+    step();
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -345,9 +330,7 @@
 
   const project = $derived(projects.find((item) => item.projectKey === projectKey) ?? null);
 
-  const closeFile = closeProjectFile;
-
-  $effect(() => (engaged ? navigation.intercept(stepBack) : undefined));
+  navigation.intercept(() => (engaged ? stepBack : null));
 
   const unlock = async (key: string) => {
     const listing = projectKey ? await projectFilesApi.tree(projectKey, "", key) : null;
@@ -583,7 +566,7 @@
       tracked = saved?.tracked ?? false;
       listedWith = saved?.listedWith ?? null;
       if (saved?.path) opened.path = saved.path;
-      else closeFile();
+      else closeProjectFile();
     });
   });
 
@@ -991,7 +974,7 @@
     >
       {#snippet navigationIcon()}
         <div class="flex shrink-0 items-center">
-          <TooltipIconButton label={t("BACK")} onclick={() => stepUp() || navigation.back()}>
+          <TooltipIconButton label={t("BACK")} onclick={stepUp ?? (() => navigation.back())}>
             <ArrowLeft size={20} />
           </TooltipIconButton>
           {#if selectable}
@@ -1146,7 +1129,7 @@
         root={project?.path ?? null}
         embedded={compact && !fullFile}
         onExpand={expandable && !fullFile ? () => (opened.full = true) : null}
-        onClose={closeFile}
+        onClose={closeProjectFile}
       />
     </div>
   {/if}

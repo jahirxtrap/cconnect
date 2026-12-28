@@ -2,6 +2,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { DropdownMenu } from "bits-ui";
   import { holdFocus } from "./keepFocus";
+  import { focusFromKeyboard } from "./keyboardNavigation.svelte";
   import type { Snippet } from "svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import MenuScrim from "./MenuScrim.svelte";
@@ -105,8 +106,8 @@
   {/if}
   <DropdownMenu.Portal>
     <DropdownMenu.Content
-      onOpenAutoFocus={(event) => event.preventDefault()}
-      onCloseAutoFocus={(event) => event.preventDefault()}
+      onOpenAutoFocus={focusFromKeyboard}
+      onCloseAutoFocus={focusFromKeyboard}
       preventScroll={!passive}
       {side}
       {align}

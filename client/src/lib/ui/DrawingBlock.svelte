@@ -6,7 +6,6 @@
   import { drawingActions } from "./drawingActions";
   import DrawingView from "./DrawingView.svelte";
   import FileActionsPopup from "./FileActionsPopup.svelte";
-  import { gridHeight } from "./gridHeight";
   import { MEDIA_FRAME_CLASS } from "./mediaFrame";
   import { menuPointOf, type MenuPoint } from "./menuSurface";
   import type { FileActionEntry } from "./sharedFileActions";
@@ -35,7 +34,7 @@
   ]);
 </script>
 
-<div {@attach gridHeight} class="flex w-full justify-center select-none">
+<div class="grid-height flex w-full justify-center select-none">
   <div
     class="relative flex items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card"
     style:width="min(100%, {size})"

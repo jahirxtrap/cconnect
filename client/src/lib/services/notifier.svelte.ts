@@ -61,7 +61,7 @@ interface Booked {
 
 const actionId = ({ requestId, optionId }: NotificationAction) => `${requestId}:${optionId}`;
 
-const bookingKey =(source: string, key: string) => `${source}\n${key}`;
+const bookingKey = (source: string, key: string) => `${source}\n${key}`;
 
 class Notifier {
   granted = $state(false);

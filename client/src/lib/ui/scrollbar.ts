@@ -1,7 +1,7 @@
 import { isTouch } from "$lib/platform";
 import { followPointer } from "./followPointer";
 
-export const borderWidth = (node: HTMLElement) => {
+const borderWidth = (node: HTMLElement) => {
   const style = getComputedStyle(node);
   return parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
 };
@@ -29,7 +29,7 @@ export const HSCROLL_CLASS = "no-scrollbar overflow-x-auto";
 
 export const SCROLL_ROW_CLASS = `${HSCROLL_CLASS} rounded-full`;
 
-export const ROW_VIEWPORT_CLASS = "rounded-viewport px-(--viewport-inset) [--viewport-radius:var(--radius-md)]";
+const ROW_VIEWPORT_CLASS = "rounded-viewport px-(--viewport-inset) [--viewport-radius:var(--radius-md)]";
 
 export const LIST_VIEWPORT_CLASS = `${ROW_VIEWPORT_CLASS} [--viewport-inset:calc(var(--spacing)*2)]`;
 

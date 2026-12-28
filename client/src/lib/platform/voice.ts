@@ -56,7 +56,7 @@ const withRegion = (code: string): string => {
   return region ? `${language}-${region}` : language;
 };
 
-export const dictationLanguage = (): string =>
+const dictationLanguage = (): string =>
   navigator.language.includes("-") ? navigator.language : withRegion(i18n.resolved);
 
 let active: (() => void) | null = null;

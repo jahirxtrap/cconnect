@@ -3,7 +3,7 @@ import base from "./en.json";
 
 type Catalog = Record<string, string>;
 
-export const BASE_LOCALE = "en";
+const BASE_LOCALE = "en";
 
 const BASE: Catalog = base;
 

@@ -154,14 +154,7 @@
     if (browsing && snapshot && !hosts.some((host) => host.id === browsing.host.id)) untrack(() => hostViews.show(profile, null));
   });
 
-  $effect(() =>
-    openedHost
-      ? navigation.intercept(() => {
-          connections.open(profile, null);
-          return true;
-        })
-      : undefined,
-  );
+  navigation.intercept(() => (openedHost ? () => connections.open(profile, null) : null));
 
   const run = async (action: (key: string) => Promise<ConnectionOutcome<ConnectionsState>>) => {
     menuId = null;

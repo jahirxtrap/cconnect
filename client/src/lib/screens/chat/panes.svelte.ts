@@ -97,7 +97,7 @@ interface PaneLayout {
   right: RightKind;
 }
 
-export const otherPane = (role: PaneRole): PaneRole => (role === "center" ? "right" : "center");
+const otherPane = (role: PaneRole): PaneRole => (role === "center" ? "right" : "center");
 
 const listAt = (shown: PaneLayout, role: PaneRole): SideList | null => {
   if (shown.mobile) return { kind: shown.center === AGENTS ? AGENTS : CHAT, role: "center" };

@@ -12,13 +12,7 @@
     active = profile;
   };
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (active === null) return false;
-      active = null;
-      return true;
-    }),
-  );
+  navigation.intercept(() => (active !== null ? () => (active = null) : null));
 </script>
 
 {#if active}

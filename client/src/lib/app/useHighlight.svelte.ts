@@ -7,7 +7,7 @@ export interface Highlight {
   is: (target: string) => boolean;
 }
 
-export const useHighlight =(onTarget?: (target: string) => void): Highlight => {
+export const useHighlight = (onTarget?: (target: string) => void): Highlight => {
   let flashed = $state<string | null>(null);
 
   $effect(() => {

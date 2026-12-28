@@ -87,7 +87,7 @@ export const slugOf = (name: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-export const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
 const baseOf = (path: string): string => {
   const name = fileNameOf(path);

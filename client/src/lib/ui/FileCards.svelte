@@ -14,7 +14,6 @@
   import ExtensionTag, { TAG_CORNER_CLASS } from "./ExtensionTag.svelte";
   import FileThumb from "./FileThumb.svelte";
   import FoldGrid from "./FoldGrid.svelte";
-  import { gridHeight } from "./gridHeight";
   import { FRAME_ASPECT, MEDIA_FRAME_CLASS } from "./mediaFrame";
   import { menuPointOf, type SharedMenuHandler } from "./menuSurface";
   import { ROW_MENU_TRIGGER_CLASS, rowMenuReveal } from "./RowMenu.svelte";
@@ -136,6 +135,6 @@
   {/if}
 {/snippet}
 
-<div bind:this={block} {@attach gridHeight} class="w-full select-none">
+<div bind:this={block} class="grid-height w-full select-none">
   <FoldGrid items={files} keyOf={(file) => file.url} cell={CARD_WIDTH} gap={CARD_GAP} rows={ROWS} centered item={card} {more} {foot} />
 </div>

@@ -4,8 +4,7 @@
   import { previewTakesEscape } from "$lib/app/filePreview";
   import { isEmptyTree, type ModComponent, type ModElement, type ModKeyed, type ModSeat } from "$lib/data/modModels";
   import ModFit from "./ModFit.svelte";
-  import { LAYOUT_UNIT } from "$lib/ui/gridHeight";
-  import { fittedColumns, gridOf, gridStyle, provideGrid, ruleAxes } from "./modGrid";
+  import { fittedColumns, gridOf, gridStyle, LAYOUT_UNIT, provideGrid, ruleAxes } from "./modGrid";
   import ModTree from "./ModTree.svelte";
   import type { ModSurface } from "./modSurface.svelte";
 

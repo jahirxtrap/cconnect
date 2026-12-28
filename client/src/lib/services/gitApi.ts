@@ -84,7 +84,7 @@ const write = async (client: HttpClient, path: string, body: unknown): Promise<G
   return { ...parseResult(answer.data), forbidden: answer.status === FORBIDDEN };
 };
 
-export const createGitApi = (client: HttpClient) => ({
+const createGitApi = (client: HttpClient) => ({
   async repos(projectKey: string): Promise<GitRepo[] | null> {
     const data = await client.get<Wire[]>(`${gitBase(projectKey)}/repos`);
     return Array.isArray(data) ? data.map(parseRepo) : null;

@@ -1,3 +1,4 @@
+import { createSubscriber } from "svelte/reactivity";
 import { coverSelection } from "$lib/platform/selection";
 import { pendingRewind, pushEntry, replaceEntry, rewind } from "./historyLedger";
 
@@ -14,6 +15,13 @@ interface LayerOptions {
 }
 
 const stack: Layer[] = [];
+
+let changed = () => {};
+
+const observe = createSubscriber((update) => {
+  changed = update;
+  return () => (changed = () => {});
+});
 
 let settling = false;
 
@@ -32,6 +40,7 @@ export const pushDismiss = (handler: Handler, { modal = true, covering = true }:
   const reuse = surplus() > 0;
   const uncover = covering ? coverSelection() : undefined;
   stack.push(layer);
+  changed();
   const entry = { dismiss: stack.length };
   if (reuse) replaceEntry(entry, window.location.href);
   else pushEntry(entry, window.location.href);
@@ -39,6 +48,7 @@ export const pushDismiss = (handler: Handler, { modal = true, covering = true }:
     const index = stack.lastIndexOf(layer);
     if (index < 0) return;
     stack.splice(index, 1);
+    changed();
     uncover?.();
     if (settling) return;
     settling = true;
@@ -51,6 +61,11 @@ export const dismissTop = () => {
   if (!layer) return false;
   layer.handler();
   return true;
+};
+
+export const dismissPending = () => {
+  observe();
+  return stack.length > 0;
 };
 
 export const dismissOpen = () => stack.some((layer) => layer.modal);

@@ -82,7 +82,7 @@ const NOTICE_TEXTS: Record<NonNullable<EventOf<"notice">["key"]>, string> = { di
 const failureText = ({ message, signedOut }: EventOf<"api_error">): string =>
   signedOut ? t("ACCOUNT_SIGNED_OUT", signedOut) : message;
 
-const PREFILLED_TYPES =new Set<ComponentType>(["input", "notes", "path", "file", "color"]);
+const PREFILLED_TYPES = new Set<ComponentType>(["input", "notes", "path", "file", "color"]);
 
 const componentDefaults = (blocks: ComponentElement[]): Record<string, string> =>
   Object.fromEntries(

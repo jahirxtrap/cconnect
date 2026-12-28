@@ -88,31 +88,13 @@
     if (!panes.shows("monitor")) panes.monitorLogs = false;
   });
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !panes.shownAt(role) || view !== "monitor" || !panes.monitorLogs) return false;
-      panes.monitorLogs = false;
-      return true;
-    }),
-  );
-
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !panes.shownAt(role) || view !== "claude" || panes.claudeDetail === null) {
-        return false;
-      }
-      panes.claudeDetail = null;
-      return true;
-    }),
-  );
-
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !panes.shownAt(role) || view !== "notes" || panes.noteId === null) return false;
-      closeNote();
-      return true;
-    }),
-  );
+  navigation.intercept(() => {
+    if (!navigation.chatActive || !panes.shownAt(role)) return null;
+    if (view === "monitor" && panes.monitorLogs) return () => (panes.monitorLogs = false);
+    if (view === "claude" && panes.claudeDetail !== null) return () => (panes.claudeDetail = null);
+    if (view === "notes" && panes.noteId !== null) return closeNote;
+    return null;
+  });
 </script>
 
 {#if filled}

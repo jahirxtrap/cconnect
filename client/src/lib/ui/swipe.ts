@@ -3,7 +3,7 @@ import { FLING_SPEED, Velocity } from "./velocity";
 const SLOP = 10;
 const DISMISS_RATIO = 0.35;
 const MIN_DISMISS = 80;
-export const SWIPE_MS = 180;
+const SWIPE_MS = 180;
 const SWIPE_ATTRIBUTE = "data-swipe";
 
 export const OWN_SWIPE = { [SWIPE_ATTRIBUTE]: "" };

@@ -50,9 +50,9 @@ const VERSION_HEADERS = ["etag", "last-modified"];
 const AUTHORIZATION = "Authorization";
 const IMAGE_FAILED = "image failed to load";
 
-export class MissingFile extends Error {}
+class MissingFile extends Error {}
 
-export class UnreachableFile extends Error {}
+class UnreachableFile extends Error {}
 
 export const arrivesLater = (error: unknown) => error instanceof MissingFile || error instanceof UnreachableFile;
 

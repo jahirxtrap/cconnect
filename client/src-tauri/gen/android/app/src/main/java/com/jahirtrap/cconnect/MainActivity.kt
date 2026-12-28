@@ -67,16 +67,9 @@ open class MainActivity : TauriActivity() {
   @Volatile private var safeArea: Insets = Insets.NONE
   @Volatile private var keyboard = 0
 
-  private val backCallback = object : OnBackPressedCallback(true) {
+  private val backCallback = object : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() {
-      val view = content
-      if (view == null) {
-        leave()
-        return
-      }
-      view.evaluateJavascript("window.__cconnectBack ? window.__cconnectBack() : false") { handled ->
-        if (handled != "true") leave()
-      }
+      content?.evaluateJavascript("window.__cconnectBack()", null)
     }
   }
 
@@ -342,12 +335,6 @@ open class MainActivity : TauriActivity() {
   override fun dispatchTouchEvent(event: MotionEvent): Boolean =
     browser.dispatch(event) || pdfScreen.dispatch(event) || super.dispatchTouchEvent(event)
 
-  private fun leave() {
-    backCallback.isEnabled = false
-    onBackPressedDispatcher.onBackPressed()
-    backCallback.isEnabled = true
-  }
-
   override fun onWebViewCreate(webView: WebView) {
     content = webView
     webView.post {
@@ -355,6 +342,7 @@ open class MainActivity : TauriActivity() {
       if (chrome != null && chrome !is Fullscreen) webView.webChromeClient = Fullscreen(this, chrome, fullscreenShape)
     }
     webView.addJavascriptInterface(fullscreenShape, "AndroidFullscreen")
+    webView.addJavascriptInterface(BackBridge(), "AndroidBack")
     webView.addJavascriptInterface(SystemBars(), "AndroidSystemBars")
     webView.addJavascriptInterface(SafeAreaBridge(), "AndroidInsets")
     webView.addJavascriptInterface(MediaBridge(), "AndroidMedia")
@@ -464,6 +452,11 @@ open class MainActivity : TauriActivity() {
         startActivity(Intent(target, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       }
     }
+  }
+
+  inner class BackBridge {
+    @JavascriptInterface
+    fun handles(on: Boolean) = runOnUiThread { backCallback.isEnabled = on }
   }
 
   inner class SystemBars {

@@ -80,7 +80,7 @@ const parseJob = (raw: Wire): NetworkJob => ({
   recovered: raw.recovered ?? null,
 });
 
-export const createNetworkApi = (client: HttpClient, profile: () => Profile) => ({
+const createNetworkApi = (client: HttpClient, profile: () => Profile) => ({
   async status(): Promise<NetworkStatus | null> {
     const data = await client.get<Wire>("/network");
     if (!data) return null;

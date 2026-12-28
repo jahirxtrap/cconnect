@@ -36,13 +36,7 @@
     notes.searching = value.length > 0;
   };
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!editing) return false;
-      close();
-      return true;
-    }),
-  );
+  navigation.intercept(() => (editing ? close : null));
 
   onDestroy(() => {
     if (openId) notes.discardEmpty(openId);

@@ -175,7 +175,7 @@
 {:else}
   <Tooltip.Provider>
     <Tooltip.Root delayDuration={0} bind:open>
-      <Tooltip.Trigger onmousedown={holdFocus} class="ripple flex size-6 shrink-0 cursor-pointer items-center justify-center self-center rounded-full">
+      <Tooltip.Trigger onmousedown={holdFocus} aria-label={t("CONTEXT_USAGE")} class="ripple flex size-6 shrink-0 cursor-pointer items-center justify-center self-center rounded-full">
         {@render ring()}
       </Tooltip.Trigger>
       <Tooltip.Portal>

@@ -1,6 +1,6 @@
 import { DEFAULT_VEIL, type VeilLook } from "$lib/design/backgrounds";
 
-export const MOD_COMPONENTS = [
+const MOD_COMPONENTS = [
   "Pane",
   "AbovePrompt",
   "SessionMode",

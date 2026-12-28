@@ -23,8 +23,6 @@ export const keepTyping = (event: Event) => {
 
 export const holdFocus = hold;
 
-export const restoreFocus = hold;
-
 export const keepFocus = (node: HTMLElement) => {
   node.addEventListener("mousedown", hold);
   node.addEventListener("pointerdown", hold);

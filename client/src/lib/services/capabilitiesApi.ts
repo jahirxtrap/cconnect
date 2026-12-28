@@ -208,7 +208,7 @@ export const accountLabel = (capabilities: Capabilities | null | undefined, id: 
 export const signedOutAccount = (capabilities: Capabilities | null | undefined, id: string): LabeledOption | null =>
   capabilities?.signedOut.find((account) => account.id === id) ?? null;
 
-export const modelLabel =(models: ModelOption[] | undefined, id: string): string => {
+export const modelLabel = (models: ModelOption[] | undefined, id: string): string => {
   const chosen = models?.find((model) => model.id === id);
   if (!chosen) return id;
   return chosen.resolvedModel && chosen.resolvedModel !== id ? `${chosen.label}${SEPARATOR}${chosen.resolvedModel}` : chosen.label;

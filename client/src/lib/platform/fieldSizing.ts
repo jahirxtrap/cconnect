@@ -31,7 +31,7 @@ const caretTop = (node: HTMLTextAreaElement): number => {
   return top;
 };
 
-export const keepCaretInView = (node: HTMLTextAreaElement) => {
+const keepCaretInView = (node: HTMLTextAreaElement) => {
   if (node.scrollHeight <= node.clientHeight) return;
   const line = parseFloat(getComputedStyle(node).lineHeight) || 20;
   const top = caretTop(node);

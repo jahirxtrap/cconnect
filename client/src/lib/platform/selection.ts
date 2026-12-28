@@ -2,7 +2,7 @@ import { isTouch } from "./index";
 
 export const EDITABLE = "input, textarea, [contenteditable]";
 
-export const SELECTABLE = `${EDITABLE}, .selectable`;
+const SELECTABLE = `${EDITABLE}, .selectable`;
 
 const SPACE = /\s/;
 const SPACES = /\s+/g;

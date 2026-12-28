@@ -37,7 +37,7 @@ import {
 import type { IconSource } from "./icons";
 import { TEXT_ACTION_ICONS } from "./textActions";
 
-export const FILE_ACTION_ORDER = [
+const FILE_ACTION_ORDER = [
   "reply",
   "newTab",
   "copyLink",

@@ -9,6 +9,10 @@ if (typeof window !== "undefined") {
   });
 }
 
+export const focusFromKeyboard = (event: Event) => {
+  if (!active) event.preventDefault();
+};
+
 export const keyboardNavigation = {
   get value() {
     return active;

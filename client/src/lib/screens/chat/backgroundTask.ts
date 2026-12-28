@@ -11,7 +11,7 @@ export const shortLabel = (label: string): string => {
   return line.length > LABEL_LENGTH ? `${line.slice(0, LABEL_LENGTH).trimEnd()}…` : line;
 };
 
-export const taskLabel =({ agentId, description }: BackgroundTask): string =>
+export const taskLabel = ({ agentId, description }: BackgroundTask): string =>
   description ? (agentId ? description : commandHeadline(description)) : t("AGENT");
 
 export const taskStat = (task: BackgroundTask): string =>

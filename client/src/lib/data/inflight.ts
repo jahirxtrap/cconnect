@@ -1,4 +1,4 @@
-export class Inflight {
+class Inflight {
   #count = 0;
   #idle: (() => void)[] = [];
 

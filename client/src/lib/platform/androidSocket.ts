@@ -111,6 +111,6 @@ export const nativeNotifications = (...shown: Parameters<LinkBridge["notificatio
 
 export const nativeWithdraw = (chat: string) => bridge()?.withdraw(chat);
 
-export const nativeWatched =(sessionIds: string[]) => {
+export const nativeWatched = (sessionIds: string[]) => {
   bridge()?.watched(JSON.stringify(sessionIds));
 };

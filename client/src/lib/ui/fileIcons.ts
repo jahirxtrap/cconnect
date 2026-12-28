@@ -97,7 +97,7 @@ export const fileIcon = (name: string, kind: FileKind | null = null): IconSource
 
 export const FILE_ICONS: IconSource[] = [...new Set([Ban, FileText, ...Object.values(KIND_ICONS)])];
 
-export const folderIcon = (path: string, projectKeys: ReadonlySet<string>, uploadDir: string): IconSource => {
+const folderIcon = (path: string, projectKeys: ReadonlySet<string>, uploadDir: string): IconSource => {
   const segments = path.split("/").filter(Boolean);
   const name = segments[segments.length - 1] ?? "";
   if (name === uploadDir) return FolderUp;

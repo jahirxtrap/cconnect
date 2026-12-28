@@ -459,13 +459,7 @@
 
   const persistent = $derived(resident || !!status.ring);
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !chat.sideOpen) return false;
-      closeSide();
-      return true;
-    }),
-  );
+  navigation.intercept(() => (navigation.chatActive && chat.sideOpen ? closeSide : null));
 
   let judgedPane: string | null = null;
 

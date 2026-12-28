@@ -74,7 +74,7 @@ const DATABASE_EXTENSIONS = new Set<string>(
   catalog.engines.flatMap((engine): string[] => ("extensions" in engine ? (engine.extensions ?? []) : [])),
 );
 
-export const isDatabaseFile = (filename: string): boolean => DATABASE_EXTENSIONS.has(extensionOf(filename));
+const isDatabaseFile = (filename: string): boolean => DATABASE_EXTENSIONS.has(extensionOf(filename));
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   html: "text/html",

@@ -1,5 +1,6 @@
+import { untrack } from "svelte";
 import { backend } from "$lib/services/backend.svelte";
-import { dismissTop } from "$lib/app/dismissStack";
+import { dismissPending, dismissTop } from "$lib/app/dismissStack";
 import { advance, canAdvance, canRetreat, landed, pushEntry, replaceEntry, retreat } from "$lib/app/historyLedger";
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
@@ -64,6 +65,14 @@ const currentRoute = (): Route => {
   return blocked(route) ? "/" : route;
 };
 
+type BackStep = () => (() => unknown) | null | undefined;
+
+interface AndroidBack {
+  handles: (on: boolean) => void;
+}
+
+const androidBack = () => (window as unknown as { AndroidBack?: AndroidBack }).AndroidBack;
+
 class Navigation {
   route = $state<Route>(currentRoute());
   sub = $state<string | null>(subOf(window.location.pathname));
@@ -113,15 +122,14 @@ class Navigation {
       this.route = "/settings";
     }
 
-    (window as unknown as { __cconnectBack?: () => boolean }).__cconnectBack = () => {
-      if (dismissTop()) return true;
-      if (this.close()) return true;
-      if (this.route === "/") return false;
+    (window as unknown as { __cconnectBack?: () => void }).__cconnectBack = () => {
+      if (dismissTop() || this.close() || this.route === "/") return;
       this.settingsHighlight = null;
       this.sharedTarget = null;
       retreat();
-      return true;
     };
+
+    $effect(() => androidBack()?.handles(this.#handlesBack));
 
     $effect(() => {
       if (this.chatCovered) return coverSelection();
@@ -246,12 +254,14 @@ class Navigation {
     if (this.previewOverlay) retreat();
   }
 
-  intercept(handler: () => boolean, { system = false }: { system?: boolean } = {}) {
-    const entry = { handler, system };
-    this.#interceptors.push(entry);
-    return () => {
-      this.#interceptors = this.#interceptors.filter((item) => item !== entry);
-    };
+  intercept(step: BackStep, { system = false }: { system?: boolean } = {}) {
+    $effect.pre(() => {
+      const entry = { step, system };
+      untrack(() => (this.#interceptors = [...this.#interceptors, entry]));
+      return () => {
+        this.#interceptors = this.#interceptors.filter((item) => item !== entry);
+      };
+    });
   }
 
   close(leaving = false): boolean {
@@ -282,18 +292,20 @@ class Navigation {
   }
 
   #dismiss(leaving = false): boolean {
-    for (let index = this.#interceptors.length - 1; index >= 0; index--) {
-      const { handler, system } = this.#interceptors[index];
-      if (!(leaving && system) && handler()) return true;
-    }
-    return false;
+    const top = this.#interceptors.findLast(({ step, system }) => !(leaving && system) && step());
+    top?.step()?.();
+    return top !== undefined;
   }
 
   #closingSettings = false;
 
   #leaving = false;
 
-  #interceptors: { handler: () => boolean; system: boolean }[] = [];
+  #interceptors = $state.raw<{ step: BackStep; system: boolean }[]>([]);
+
+  readonly #handlesBack = $derived(
+    this.route !== "/" || this.previewOverlay || dismissPending() || this.#interceptors.some(({ step }) => step()),
+  );
 }
 
 export const navigation = new Navigation();

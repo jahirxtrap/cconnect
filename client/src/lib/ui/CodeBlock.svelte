@@ -8,7 +8,6 @@
   import HeadVeil from "$lib/screens/chat/blocks/HeadVeil.svelte";
   import { stickyHeads } from "$lib/screens/chat/blocks/stickyHeads";
   import CopyButton from "./CopyButton.svelte";
-  import { gridHeight } from "./gridHeight";
   import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
@@ -67,9 +66,8 @@
 
 <div data-code-block data-block class="w-full overflow-clip rounded-panel {FILL}">
   <div
-    {@attach gridHeight}
     data-block-head
-    class="flex items-center pr-0.5 pl-2.5 {headClass}"
+    class="grid-height flex items-center pr-0.5 pl-2.5 {headClass}"
     style="{headStyle}padding-top: var(--chat-pad-xs)"
   >
     {#if backed && fills}

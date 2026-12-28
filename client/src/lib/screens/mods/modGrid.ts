@@ -1,6 +1,7 @@
 import { getContext, setContext } from "svelte";
-import { LAYOUT_UNIT } from "$lib/ui/gridHeight";
 import { LONG_WORD } from "./modStyle";
+
+export const LAYOUT_UNIT = 1 / 64;
 
 export interface RuleAxes {
   plain: number;

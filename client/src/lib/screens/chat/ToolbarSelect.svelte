@@ -18,7 +18,7 @@
   let open = $state(false);
 </script>
 
-<PopupMenu {open} side="top" triggerClass={CHIP_SLOT} onOpenChange={(value) => (open = value)}>
+<PopupMenu {open} side="top" label={text === undefined ? label : undefined} triggerClass={CHIP_SLOT} onOpenChange={(value) => (open = value)}>
   {#snippet trigger()}
     <TooltipWrap {label} class={CHIP_SLOT}>
       <span class={text === undefined ? chipToggleClass(false) : CHIP_ITEM_CLASS}>

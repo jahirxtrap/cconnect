@@ -96,14 +96,7 @@
     if (id && listed && !databases.find(profile, id)) untrack(closeDatabaseObject);
   });
 
-  $effect(() =>
-    showingObject
-      ? navigation.intercept(() => {
-          closeDatabaseObject();
-          return true;
-        })
-      : undefined,
-  );
+  navigation.intercept(() => (showingObject ? closeDatabaseObject : null));
 
   const refreshAll = async () => {
     for (const connection of connections) databases.forget(profile, connection.id);

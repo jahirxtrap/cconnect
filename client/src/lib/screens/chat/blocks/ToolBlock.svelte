@@ -4,7 +4,6 @@
   import { slowDuration } from "$lib/data/format";
   import { previewKindOf } from "$lib/data/previewKind";
   import { toolHeadline } from "$lib/data/toolInput";
-  import { gridHeight } from "$lib/ui/gridHeight";
   import { t } from "$lib/i18n/index.svelte";
   import CconnectBlockView from "$lib/ui/CconnectBlockView.svelte";
   import MarkdownImage from "$lib/ui/MarkdownImage.svelte";
@@ -101,7 +100,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="contents" oncontextmenu={mediaMenu}>
       {#if images.length}
-        <div {@attach gridHeight} class="mt-1.5 {MEDIA_ROW_CLASS}">
+        <div class="grid-height mt-1.5 {MEDIA_ROW_CLASS}">
           {#each images as url, index (url)}
             <MarkdownImage {url} alt={headline} name={readName} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
           {/each}

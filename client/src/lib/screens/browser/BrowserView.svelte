@@ -303,18 +303,7 @@
 
   const togglePick = () => (onServer ? link?.pick(!page.picking) : deviceBrowser.pick(!deviceBrowser.picking));
 
-  $effect(() => {
-    if (!layout.mobile) return;
-    return navigation.intercept(
-      () => {
-        if (!canGoBack) return false;
-        if (onServer) link?.back();
-        else deviceBrowser.back();
-        return true;
-      },
-      { system: true },
-    );
-  });
+  navigation.intercept(() => (layout.mobile && canGoBack ? goBack : null), { system: true });
 
   const pickToChat = (source: ElementSource, url: string, title: string, pick: ElementPick) => {
     const target = panes.focusedTab;

@@ -340,13 +340,6 @@ export const statementSummary = (rows: number | null, affected: number | null): 
 export const cellText = (value: CellValue): string =>
   value === null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
 
-export const connectionTarget = (connection: DatabaseConnection, engine: DatabaseEngine | null): string => {
-  if (connection.path || connection.url) return connection.path || connection.url;
-  const port = connection.port ?? engine?.port;
-  const place = port ? `${connection.host}:${port}` : connection.host;
-  return connection.database ? `${place}/${connection.database}` : place;
-};
-
 export const qualifiedName = (...parts: (string | null)[]) => parts.filter(Boolean).join(".");
 
 export const rowKey = (info: TableInfo, columns: string[], row: CellValue[]): RowValues =>

@@ -24,10 +24,10 @@ const decode = (channel: number) => {
   return value <= LINEAR_KNEE ? value / LINEAR_SLOPE : ((value + GAMMA_OFFSET) / (1 + GAMMA_OFFSET)) ** GAMMA;
 };
 
-export const luminance = (hex: string) =>
+const luminance = (hex: string) =>
   (channelsOf(hex) ?? BLACK).reduce((sum, channel, index) => sum + decode(channel) * LUMINANCE_WEIGHTS[index], 0);
 
-export const contrast = (front: string, back: string) => {
+const contrast = (front: string, back: string) => {
   const [low, high] = [luminance(front), luminance(back)].sort((a, b) => a - b);
   return (high + FLARE) / (low + FLARE);
 };

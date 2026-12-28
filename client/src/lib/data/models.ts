@@ -139,7 +139,7 @@ export const isIdleResident = (activity: string | null): boolean =>
 export const closingLosesWork = (activity: string | null, kept: boolean): boolean =>
   kept || isBusyActivity(activity) || activity === BACKGROUND_ACTIVITY;
 
-export const isPersistentSession =(activity: string | null, resident: boolean): boolean =>
+export const isPersistentSession = (activity: string | null, resident: boolean): boolean =>
   resident || activity === PERSISTENT_ACTIVITY;
 
 export const projectFilePath = (base: string | null, relative: string): string => {

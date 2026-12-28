@@ -1,8 +1,8 @@
-export const ELLIPSIS = "…";
+const ELLIPSIS = "…";
 
 export const START_ELLIPSIS_CLASS = "overflow-hidden text-ellipsis [direction:rtl]";
 
-export const middleCut = (text: string, room: number): string => {
+const middleCut = (text: string, room: number): string => {
   const glyphs = [...text];
   if (glyphs.length <= room) return text;
   if (room <= 1) return ELLIPSIS.slice(0, Math.max(0, room));

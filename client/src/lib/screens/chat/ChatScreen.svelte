@@ -150,13 +150,7 @@
     return () => (dockSpot.within = null);
   });
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !paneLayer) return false;
-      panes.setOpen(false);
-      return true;
-    }),
-  );
+  navigation.intercept(() => (navigation.chatActive && paneLayer ? () => panes.setOpen(false) : null));
 
   $effect(() => {
     navigation.routeLocked =
@@ -310,13 +304,7 @@
     still: stillArt,
   });
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !panes.previewing) return false;
-      closeFilePreview();
-      return true;
-    }),
-  );
+  navigation.intercept(() => (navigation.chatActive && panes.previewing ? closeFilePreview : null));
 
   const paneAt = (pointerX: number): PaneRole =>
     pointerX >= layout.width - panelWidth ? "right" : "center";
@@ -377,13 +365,7 @@
 
   $effect(() => panes.adoptLayout(layout.mobile));
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!drawer.showing) return false;
-      drawer.open = false;
-      return true;
-    }),
-  );
+  navigation.intercept(() => (drawer.showing ? () => (drawer.open = false) : null));
 </script>
 
 {#if paneKept}

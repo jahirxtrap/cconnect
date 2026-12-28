@@ -11,8 +11,8 @@ const WIDE = "16:9";
 const USUAL_SIDE = 1024;
 const PRICE_DIGITS = 2;
 
-export const SIZE = "size";
-export const COUNT = "count";
+const SIZE = "size";
+const COUNT = "count";
 const ASPECT_RATIO = "aspect_ratio";
 const DURATION = "duration";
 
@@ -29,7 +29,7 @@ export const KIND_LABELS: Record<MediaKind, string> = { image: "MODEL_IMAGE", vi
 
 export const KIND_PROMPTS: Record<MediaKind, string> = { image: "IMAGE_DESCRIBE", video: "VIDEO_DESCRIBE", audio: "AUDIO_DESCRIBE" };
 
-export const formatPrice = (amount: number): string =>
+const formatPrice = (amount: number): string =>
   new Intl.NumberFormat(i18n.resolved, {
     style: "currency",
     currency: "USD",

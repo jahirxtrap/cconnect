@@ -87,7 +87,7 @@ const readEnvironment = (): string | null | undefined => {
 const showsLocation = (tab: Tab, location: ChatLocation) =>
   tab.sessionId === location.sessionId && (location.environmentId === null || tab.environmentId === location.environmentId);
 
-export const readChatLocation = (): ChatLocation | null => {
+const readChatLocation = (): ChatLocation | null => {
   if (!onChatRoute()) return null;
   const query = new URLSearchParams(window.location.search);
   const sessionId = query.get("c");

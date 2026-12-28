@@ -21,6 +21,7 @@
   import CenteredProgress from "./CenteredProgress.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { middleEllipsis } from "./ellipsis";
+  import { focusFromKeyboard } from "./keyboardNavigation.svelte";
   import { viewportScrollbar } from "./scrollbar";
 
   interface Props {
@@ -69,7 +70,7 @@
     <Dialog.Content
       data-instant={instant || undefined}
       preventBodyPointerEvents={false}
-      onOpenAutoFocus={(event) => event.preventDefault()}
+      onOpenAutoFocus={focusFromKeyboard}
       onInteractOutside={keepOnTitleBar}
       class="{DIALOG_SURFACE_CLASS} safe-inset fixed z-60 m-auto flex {fullHeight
         ? 'h-(--dialog-max-height)'

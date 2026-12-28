@@ -19,13 +19,7 @@
 
   const close = () => (panes.history[role] = false);
 
-  $effect(() =>
-    navigation.intercept(() => {
-      if (!navigation.chatActive || !focused) return false;
-      close();
-      return true;
-    }),
-  );
+  navigation.intercept(() => (navigation.chatActive && focused ? close : null));
 </script>
 
 {#snippet newChat()}

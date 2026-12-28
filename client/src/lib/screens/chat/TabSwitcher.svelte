@@ -9,6 +9,7 @@
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { afterPaint } from "$lib/platform/afterPaint";
+  import { focusFromKeyboard } from "$lib/ui/keyboardNavigation.svelte";
   import { ReorderDrag } from "$lib/ui/reorderDrag.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
@@ -109,7 +110,7 @@
     <Dialog.Overlay class="fixed inset-0 z-50" />
     <Dialog.Content
       preventBodyPointerEvents={false}
-      onOpenAutoFocus={(event) => event.preventDefault()}
+      onOpenAutoFocus={focusFromKeyboard}
       onInteractOutside={keepOnTitleBar}
       class="safe-area above-keyboard fixed inset-0 z-50 flex flex-col bg-background text-on-surface"
       aria-label={t("TABS")}

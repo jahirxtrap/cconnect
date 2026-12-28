@@ -5,7 +5,7 @@ import { createRemoteFilesApi } from "./remoteFilesApi";
 import { remoteFileOf } from "./remoteFileUrl";
 import { createSharedApi, fileInfoServed, relativeFromUrl, servedProfileOf } from "./sharedApi";
 
-export const MEDIA_TAGS = ["title", "artist", "album", "album_artist", "genre", "date", "track", "composer"] as const;
+const MEDIA_TAGS = ["title", "artist", "album", "album_artist", "genre", "date", "track", "composer"] as const;
 
 export type MediaTag = (typeof MEDIA_TAGS)[number];
 

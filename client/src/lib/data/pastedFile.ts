@@ -1,6 +1,6 @@
 import { DeviceFile, type LocalFile } from "$lib/platform/deviceFile";
 
-const GENERIC =/^image\.[a-z0-9]+$/i;
+const GENERIC = /^image\.[a-z0-9]+$/i;
 const ID_DIGITS = 20;
 
 const randomId = () => {

@@ -80,10 +80,10 @@ const parse = (data: Wire): Account => ({
   purpose: data.purpose ?? "",
 });
 
-export const exportUrl = (id: string, profile: Profile = backend.active) =>
+const exportUrl = (id: string, profile: Profile = backend.active) =>
   `${baseUrlOf(profile)}/accounts/${encodeURIComponent(id)}/export`;
 
-export const importUrl = (label: string, profile: Profile = backend.active) =>
+const importUrl = (label: string, profile: Profile = backend.active) =>
   `${baseUrlOf(profile)}/accounts/import?label=${encodeURIComponent(label)}`;
 
 export const createAccountsApi = (client: HttpClient) => ({

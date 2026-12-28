@@ -168,13 +168,9 @@
     if (view.screen && snapshot && !openedDevice) untrack(() => deviceViews.show(profile, { screen: null }));
   });
 
-  $effect(() => {
-    const top = view.log ? { log: null } : openedDevice ? { screen: null } : null;
-    if (!top) return;
-    return navigation.intercept(() => {
-      deviceViews.show(profile, top);
-      return true;
-    });
+  navigation.intercept(() => {
+    if (view.log) return () => deviceViews.show(profile, { log: null });
+    return openedDevice ? () => deviceViews.show(profile, { screen: null }) : null;
   });
 
   const run = async <T,>(action: (key: string) => Promise<DeviceOutcome<T>>): Promise<T | null> => {

@@ -3,7 +3,6 @@
   import type { Snippet } from "svelte";
   import { layout, MENU_GAP } from "$lib/platform/layout.svelte";
   import { dockSpot } from "./dockArea.svelte";
-  import { snapToDevicePixel } from "./gridHeight";
 
   interface Props {
     stacked?: boolean;
@@ -19,6 +18,8 @@
 
   const bottom = $derived(stacked && layout.transfersInset ? layout.transfersInset + MENU_GAP : dockSpot.bottom);
 
+  const snapped = (value: number) => `round(${value}px, var(--px-grid, 1px))`;
+
   $effect(() => {
     layout.docks[id] = contentHeight + bottom;
     return () => delete layout.docks[id];
@@ -27,9 +28,9 @@
 
 <Portal>
   <div
-    style="padding: {snapToDevicePixel(layout.menuPadding.top)}px {snapToDevicePixel(dockSpot.right)}px {snapToDevicePixel(
-      bottom,
-    )}px {snapToDevicePixel(dockSpot.left)}px; --float-panel-width: {layout.mobile
+    style="padding: {snapped(layout.menuPadding.top)} {snapped(dockSpot.right)} {snapped(bottom)} {snapped(
+      dockSpot.left,
+    )}; --float-panel-width: {layout.mobile
       ? '100%'
       : 'calc(var(--spacing) * 90)'}"
     data-layer={raised ? "raised" : "base"}

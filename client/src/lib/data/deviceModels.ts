@@ -6,13 +6,13 @@ export type DeviceKind = "usb" | "wifi" | "emulator" | "network";
 export type DevicePlatform = "android" | "ios";
 
 export const DEVICE_READY = "device";
-export const DEVICE_UNAUTHORIZED = "unauthorized";
+const DEVICE_UNAUTHORIZED = "unauthorized";
 export const DEVICE_OFFLINE = "offline";
 export const DEVICE_UNTRUSTED = "untrusted";
-export const DEVICE_DEVELOPER = "developer";
+const DEVICE_DEVELOPER = "developer";
 export const DEVICE_CONTROL = "control";
 export const DEVICE_TOOLS = "tools";
-export const DEVICE_INSTALLING = "installing";
+const DEVICE_INSTALLING = "installing";
 
 export interface DeviceSigning {
   keyId: string;

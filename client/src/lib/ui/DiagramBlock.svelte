@@ -6,7 +6,6 @@
   import { contextServer, contextSharedFolder } from "$lib/services/serverContext";
   import CodeBlock from "./CodeBlock.svelte";
   import DrawingView from "./DrawingView.svelte";
-  import { gridHeight } from "./gridHeight";
 
   interface Props {
     source: string;
@@ -51,7 +50,7 @@
 </div>
 
 {#snippet diagram()}
-  <button type="button" {@attach gridHeight} onclick={open} aria-label={t("DIAGRAM")} class="flex w-full cursor-pointer justify-center px-2.5 pb-2.5">
+  <button type="button" onclick={open} aria-label={t("DIAGRAM")} class="grid-height flex w-full cursor-pointer justify-center px-2.5 pb-2.5">
     <DrawingView svg={svg ?? ""} class="flex w-full justify-center [&>svg]:h-auto [&>svg]:max-h-[70vh] [&>svg]:max-w-full" />
   </button>
 {/snippet}

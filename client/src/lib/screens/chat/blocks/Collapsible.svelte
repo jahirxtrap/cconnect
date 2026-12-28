@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { gridHeight } from "$lib/ui/gridHeight";
   import type { IconSource } from "$lib/ui/icons";
   import { windowBackdrop } from "../backdrop.svelte";
   import { cardFrame, provideCardFrame } from "./cards";
@@ -100,7 +99,7 @@
 </script>
 
 <div bind:this={block} data-block class="mx-(--page-inset) overflow-clip {joins ? '' : 'rounded-panel'} {leads ? '' : fill}">
-  <div {@attach gridHeight} data-block-head data-own-fill={leads || undefined} class={headClass} style={headStyle}>
+  <div data-block-head data-own-fill={leads || undefined} class="grid-height {headClass}" style={headStyle}>
     {#if backed && fills}
       <HeadVeil {fills} rounded={!joins} />
     {/if}
@@ -124,7 +123,7 @@
     />
   </div>
   {#if isExpanded && children && !labelOnly}
-    <div {@attach gridHeight} data-block-body>
+    <div data-block-body class="grid-height">
       <div class="{bodyClass} px-2.5 pb-2.5 {innerClass}">
         {@render children()}
       </div>

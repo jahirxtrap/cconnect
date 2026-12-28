@@ -16,7 +16,7 @@ export interface HoldHandlers {
   copyImage: (url: string) => unknown;
 }
 
-export const heldUrl = (target: PageHold) => target.link || target.image;
+const heldUrl = (target: PageHold) => target.link || target.image;
 
 export const heldTitle = (target: PageHold) => target.text || heldUrl(target);
 

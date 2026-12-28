@@ -32,12 +32,6 @@ document.addEventListener("selectstart", (event) => {
   if (region) selectContents(region);
 });
 
-document.addEventListener("selectionchange", () => {
-  const selection = document.getSelection();
-  if (!selection || selection.isCollapsed) return;
-  if (!selectableRoot(selection.anchorNode)) selection.removeAllRanges();
-});
-
 const HELPERS: Record<string, () => Promise<{ default: Component }>> = {
   [CROP_WINDOW]: () => import("$lib/app/CropWindow.svelte"),
   [NOTICE_WINDOW]: () => import("$lib/app/CompanionNotice.svelte"),

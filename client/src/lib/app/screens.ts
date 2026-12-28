@@ -30,7 +30,7 @@ export interface ScreenEntry {
   paneOnly?: boolean;
 }
 
-export const SCREENS: ScreenEntry[] = [
+const SCREENS: ScreenEntry[] = [
   { kind: "shared", label: "SHARED", icon: FolderSymlink, open: () => navigation.openShared(), route: "/shared" },
   {
     kind: "project",

@@ -17,7 +17,6 @@
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
   import FormulaBlock from "./FormulaBlock.svelte";
   import FrontMatter from "./FrontMatter.svelte";
-  import { gridHeight } from "./gridHeight";
   import InlineIcon from "./InlineIcon.svelte";
   import { chosen, linkOwner, OWN_LINKS } from "./linkOwner";
   import { decorated, type LinkIcon } from "./markdownDecorations";
@@ -144,7 +143,7 @@
     {:else if part.kind === "math"}
       <FormulaBlock source={part.source} />
     {:else if part.kind === "images"}
-      <div {@attach gridHeight} class={MEDIA_ROW_CLASS}>
+      <div class="grid-height {MEDIA_ROW_CLASS}">
         {#each part.items as image, at (at)}
           <MarkdownImage url={image.url} alt={image.alt} onOpen={open} />
         {/each}

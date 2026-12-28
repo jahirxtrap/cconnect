@@ -11,7 +11,6 @@
   import type { Snippet } from "svelte";
   import type { ChatMessage, GalleryFile, InteractionData, Resume, Role } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
-  import { gridHeight } from "$lib/ui/gridHeight";
   import { QueuedIcon, type IconSource } from "$lib/ui/icons";
   import ProgressRing from "$lib/ui/ProgressRing.svelte";
   import ContextMenu from "$lib/ui/ContextMenu.svelte";
@@ -710,8 +709,7 @@
     {const color = $derived(warning ? "text-orange" : "text-red")}
     <div class="w-full px-(--page-inset)">
       <div
-        {@attach gridHeight}
-        class="flex gap-2 rounded-panel px-2.5 {TINT_CLASS[warning ? 'orange' : 'red']}"
+        class="grid-height flex gap-2 rounded-panel px-2.5 {TINT_CLASS[warning ? 'orange' : 'red']}"
       >
         <span class="flex h-8 shrink-0 items-center"><TriangleAlert size={14} class={color} /></span>
         <p class="min-w-0 flex-1 py-1.5 text-block wrap-anywhere whitespace-pre-wrap {color}">{message.text}</p>

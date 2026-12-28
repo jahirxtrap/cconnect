@@ -31,7 +31,7 @@ const COUNT_LABELS: [content: string, label: string][] = [
   ["backgrounds", "PACK_BACKGROUNDS"],
 ];
 
-export const contentsSummary = (contents: Record<string, number>): string =>
+const contentsSummary = (contents: Record<string, number>): string =>
   joined(...COUNT_LABELS.map(([content, label]) => (contents[content] ?? 0) > 0 && plural(label, contents[content])));
 
 export const packSummary = (pack: Pack): string => contentsSummary(contentsOf(pack));

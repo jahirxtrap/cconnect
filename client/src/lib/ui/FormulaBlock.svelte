@@ -1,7 +1,6 @@
 <script lang="ts">
   import { formulaHtml, formulaSource, katex } from "$lib/markdown/math";
   import CopyButton from "./CopyButton.svelte";
-  import { gridHeight } from "./gridHeight";
   import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
 
   interface Props {
@@ -11,7 +10,7 @@
   const { source }: Props = $props();
 </script>
 
-<div {@attach gridHeight} class="group/formula relative w-full">
+<div class="grid-height group/formula relative w-full">
   <div {@attach hscrollbar({ touchIndicator: true })} class="{HSCROLL_CLASS} overflow-y-hidden px-8 text-center">
     {@html formulaHtml(katex.value, source)}
   </div>

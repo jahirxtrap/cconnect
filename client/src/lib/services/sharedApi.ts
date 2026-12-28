@@ -54,7 +54,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
 export const parseHolder = (raw: Wire | null | undefined): TempHolder | null =>
   typeof raw?.path === "string" && typeof raw.expires_at === "number" ? { path: raw.path, expiresAt: raw.expires_at } : null;
 
-export const sharedPrefix = (profile: Profile = backend.active) => `${baseUrlOf(profile)}/shared/`;
+const sharedPrefix = (profile: Profile = backend.active) => `${baseUrlOf(profile)}/shared/`;
 
 export const downloadUrl = (path: string, profile: Profile = backend.active) =>
   `${sharedPrefix(profile)}${encodePath(path)}`;

@@ -912,42 +912,36 @@
       !panes.previewing,
   );
 
-  const cancelMode = () => {
-    if (panes.previewing || navigation.preview !== null) return false;
-    if (selecting) {
-      exitSelection();
-      return true;
-    }
+  const covered = $derived(panes.previewing || navigation.preview !== null);
+
+  const cancelMode = $derived.by(() => {
+    if (covered) return null;
+    if (selecting) return exitSelection;
     if (searching) {
-      searching = false;
-      searchQuery = "";
-      return true;
+      return () => {
+        searching = false;
+        searchQuery = "";
+      };
     }
-    if (transfer) {
-      transfer = null;
-      return true;
-    }
-    return false;
-  };
+    if (transfer) return () => void (transfer = null);
+    return null;
+  });
 
-  const stepUp = () => {
-    if (panes.previewing || navigation.preview !== null) return false;
-    if (archive !== null || (path && path !== (ceiling || home))) {
-      goUp();
-      return true;
-    }
-    store.onBack?.();
-    return !!store.onBack;
-  };
+  const stepUp = $derived.by(() => {
+    if (covered) return null;
+    if (archive !== null || (path && path !== (ceiling || home))) return goUp;
+    return store.onBack ?? null;
+  });
 
-  const stepBack = () => (isTouch ? cancelMode() || stepUp() : stepUp() || cancelMode());
+  const stepBack = $derived(isTouch ? (cancelMode ?? stepUp) : (stepUp ?? cancelMode));
 
   const onKeydown = (event: KeyboardEvent) => {
     if (!engaged || dismissOpen()) return;
     const active = document.activeElement;
     if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
     if (event.key === "Escape") {
-      if (cancelMode()) {
+      if (cancelMode) {
+        cancelMode();
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -999,7 +993,7 @@
     };
   });
 
-  $effect(() => (engaged ? navigation.intercept(stepBack) : undefined));
+  navigation.intercept(() => (engaged ? stepBack : null));
 
   $effect(() => {
     watcher.connect();

@@ -33,14 +33,6 @@ const keyOf = async (passphrase: string, salt: Uint8Array<ArrayBuffer>, iteratio
 
 export const encryptionAvailable = (): boolean => typeof crypto.subtle !== "undefined";
 
-export const isEncrypted = (raw: string): boolean => {
-  try {
-    return (JSON.parse(raw) as Envelope).app === MARK;
-  } catch {
-    return false;
-  }
-};
-
 export const encryptBackup = async (plain: string, passphrase: string): Promise<string> => {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));

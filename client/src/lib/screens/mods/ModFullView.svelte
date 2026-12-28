@@ -22,12 +22,7 @@
 
   const leave = () => mods.leaveFull();
 
-  $effect(() =>
-    navigation.intercept(() => {
-      leave();
-      return true;
-    }),
-  );
+  navigation.intercept(() => leave);
 
   $effect(() => {
     view?.querySelector<HTMLElement>("[data-mod-site]")?.focus({ preventScroll: true });

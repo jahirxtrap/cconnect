@@ -55,7 +55,7 @@ const BLEED_PER_BLUR = 2;
 
 export const artBleed = (effects: BackgroundLook): number => effects.blur * BLEED_PER_BLUR;
 
-export const artFilter = (effects: BackgroundLook): string =>
+const artFilter = (effects: BackgroundLook): string =>
   [
     effects.brightness !== PERCENT && `brightness(${effects.brightness / PERCENT})`,
     effects.saturation !== PERCENT && `saturate(${effects.saturation / PERCENT})`,

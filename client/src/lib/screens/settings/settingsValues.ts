@@ -195,7 +195,7 @@ export const hasProviderAccount = (): boolean =>
 
 export const scopeLabel = (id: string): string => t(`ACCOUNT_CONTEXT_${id.toUpperCase()}`);
 
-export const trimmedScope = (scope: string): string => {
+const trimmedScope = (scope: string): string => {
   const scopes = accountsStore.snapshot?.scopes ?? [];
   return scope && scope !== scopes[0] ? scopeLabel(scope) : "";
 };

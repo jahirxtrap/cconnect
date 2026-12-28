@@ -886,11 +886,12 @@
           <PopupMenu
             open={actionsOpen}
             side="top"
+            label={t("ACTIONS")}
             triggerClass="shrink-0"
             onOpenChange={(open) => (actionsOpen = open)}
           >
             {#snippet trigger()}
-              <span aria-label={t("ACTIONS")} title={t("ACTIONS")} class={ACTION_CLASS}>
+              <span title={t("ACTIONS")} class={ACTION_CLASS}>
                 <Plus size={ROUND_ICON_SIZE} />
               </span>
             {/snippet}

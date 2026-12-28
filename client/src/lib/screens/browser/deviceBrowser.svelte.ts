@@ -146,7 +146,7 @@ const MODES = new Set(androidBrowsing ? [DESKTOP_SITE] : Object.keys(PRESETS));
 const known = (name: string) => !name || MODES.has(name);
 
 
-export const HOME_PAGE = "about:blank";
+const HOME_PAGE = "about:blank";
 
 export const blankPage = (url: string) => !url || url.startsWith("about:");
 

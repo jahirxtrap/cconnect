@@ -58,7 +58,7 @@ const GRAPH: Record<string, Rule> = {
   "tooltip-fg": "role-tooltip-fg",
 };
 
-export const APP_COLORS: Record<string, string> = {
+const APP_COLORS: Record<string, string> = {
   "surface-0": "--c-background",
   "surface-1": "--c-surface",
   "surface-2": "--c-surface-nested",
@@ -143,7 +143,7 @@ export const lookScheme = (look: ModLook | null, dark: boolean): ModScheme => {
   return given.length === 1 ? given[0] : dark ? "dark" : "light";
 };
 
-export const lookColor = (name: string, inputs: Record<string, string>, scheme: ModScheme, depth = 0): string | null => {
+const lookColor = (name: string, inputs: Record<string, string>, scheme: ModScheme, depth = 0): string | null => {
   if (depth > MAX_DEPTH) return null;
   const own = inputs[name];
   if (own) return own;

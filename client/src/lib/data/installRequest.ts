@@ -1,7 +1,7 @@
 import { decodeBase64 } from "./base64";
 import { pathName } from "./paths";
 
-export const INSTALL_LINK = "cconnect://install/";
+const INSTALL_LINK = "cconnect://install/";
 const CURSOR_MCP_LINK = "cursor://anysphere.cursor-deeplink/mcp/install";
 const SECURE = "https:";
 const REMOTE_TYPES: Record<string, "http" | "sse"> = { http: "http", "streamable-http": "http", sse: "sse" };
