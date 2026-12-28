@@ -8,7 +8,7 @@ from services import sessions as sessions_service
 
 
 def _dict(row: ProjectMeta) -> dict:
-    return {"project_key": row.project_key, "path": row.path, "name": row.name}
+    return {"project_key": row.project_key, "path": row.path, "name": row.name, "removed": bool(row.removed)}
 
 
 def snapshot() -> dict[str, dict]:
@@ -30,6 +30,7 @@ def register(path: str, name: Optional[str] = None) -> dict:
             s.add(row)
         else:
             row.path = clean
+            row.removed = False
             if label:
                 row.name = label
         s.commit()
@@ -50,6 +51,27 @@ def rename(project_key: str, name: str, path: Optional[str] = None) -> Optional[
             row.name = clean
         s.commit()
         return _dict(row)
+
+
+def remove(project_key: str, path: str) -> None:
+    with Session() as s:
+        s.merge(ProjectMeta(project_key=project_key, path=path, removed=True))
+        s.commit()
+
+
+def removed_keys() -> set[str]:
+    with Session() as s:
+        return {key for (key,) in s.query(ProjectMeta.project_key).filter(ProjectMeta.removed)}
+
+
+def restore(path: str) -> bool:
+    with Session() as s:
+        row = s.get(ProjectMeta, sessions_service.project_key_for(path))
+        if row is None or not row.removed:
+            return False
+        row.removed = False
+        s.commit()
+        return True
 
 
 def forget(project_key: str) -> bool:

@@ -110,6 +110,10 @@ export const createAgentsApi = (profile: () => Profile) => {
       return outcome(await client.call<Wire>("DELETE", `/agents/${segment(id)}/sessions`, { cwd, session }), () => true);
     },
 
+    async forgetFolder(id: string, cwd: string) {
+      return outcome(await client.call<Wire>("DELETE", `/agents/${segment(id)}/sessions/folder`, { cwd }), () => true);
+    },
+
     async closeResident(id: string, session: string): Promise<boolean> {
       return (await client.call<Wire>("POST", `/agents/${segment(id)}/sessions/close`, { session }, {})).ok;
     },

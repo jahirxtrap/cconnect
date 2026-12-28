@@ -122,6 +122,10 @@ class ProjectMeta(Base):
         nullable=True,
         comment="Display name; NULL falls back to the last folder of the path",
     )
+    removed: Mapped[bool] = mapped_column(
+        server_default=false(),
+        comment="Taken off the list with its chats kept, until it is added or used again",
+    )
 
 
 class Setting(Base):

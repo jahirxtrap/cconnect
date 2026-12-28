@@ -52,6 +52,7 @@ def room(monkeypatch):
     monkeypatch.setattr(agent_sessions, "pool", pool)
     monkeypatch.setattr(agent_sessions, "_defaults", lambda _agent: None)
     monkeypatch.setattr(agent_sessions, "_titles", lambda _agent: {})
+    monkeypatch.setattr(agent_sessions.projects, "removed_keys", set)
     monkeypatch.setattr(agent_sessions, "watch", SimpleNamespace(changed=lambda *_: None, activity=lambda *_: None, refresh=lambda *_: None))
     monkeypatch.setattr(live_sessions, "_in_terminal", lambda *_: False)
     monkeypatch.setattr(persistent_sessions, "grace", lambda: SHORT)

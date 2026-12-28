@@ -13,12 +13,13 @@ from core.config import cli_permission_mode
 from core.db import Session
 from core.models import AgentDefaults, AgentKnownSession, AgentSessionTitle
 from mcps.shared_files import listing
-from services import acp_events, agents, attachments, claude_runtime, cli_settings, elicitation, event_rows, files, media_formats, providers, settings_store, shared, terminal
+from services import acp_events, agents, attachments, claude_runtime, cli_settings, elicitation, event_rows, files, media_formats, projects, providers, settings_store, shared, terminal
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
 from services.api_errors import api_error
 from services.live_sessions import registry
+from services.sessions import project_key_for
 
 CONNECTING = "connecting"
 LOADING = "loading"
@@ -980,6 +981,8 @@ async def all_sessions(agent_id: str, cwd: str) -> tuple[list[dict], list[str], 
         finally:
             pool.give(connection)
     listed, folders, support = _told[place]
+    removed = projects.removed_keys()
+    folders = [folder for folder in folders if project_key_for(folder) not in removed]
     titles = _titles(agent_id)
     current = [
         {
@@ -1024,17 +1027,36 @@ async def rename(agent_id: str, cwd: str, session_id: str, title: str) -> None:
     watch.changed(agent_id, cwd)
 
 
+async def _forget(connection: AgentConnection, agent_id: str, session_id: str) -> None:
+    if _present(connection.session_capabilities, "delete"):
+        await connection.call("session/delete", {"sessionId": session_id})
+    _drop_known(agent_id, session_id)
+    _name(agent_id, session_id, None)
+
+
 async def forget(agent_id: str, cwd: str, session_id: str) -> None:
     """Delete a session the agent keeps, along with what this server kept of it."""
     connection = await pool.take(agent_id, cwd)
     try:
-        if _present(connection.session_capabilities, "delete"):
-            await connection.call("session/delete", {"sessionId": session_id})
+        await _forget(connection, agent_id, session_id)
     finally:
         pool.give(connection)
-    _drop_known(agent_id, session_id)
-    _name(agent_id, session_id, None)
     watch.changed(agent_id, cwd)
+
+
+async def forget_folder(agent_id: str, cwd: str) -> list[str]:
+    connection = await pool.take(agent_id, cwd)
+    gone: list[str] = []
+    try:
+        listed, _ = await _sessions_of(connection, agent_id, cwd)
+        for item in listed:
+            if item["cwd"] is not None:
+                await _forget(connection, agent_id, item["session_id"])
+                gone.append(item["session_id"])
+    finally:
+        pool.give(connection)
+        watch.changed(agent_id, cwd)
+    return gone
 
 
 async def fork(agent_id: str, cwd: str, session_id: str) -> str:

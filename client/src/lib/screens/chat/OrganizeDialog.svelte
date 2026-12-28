@@ -7,10 +7,11 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Trash from "@lucide/svelte/icons/trash";
   import { compareNames } from "$lib/data/format";
-  import { projectLabel, type ChatCategory, type ProjectInfo } from "$lib/data/models";
+  import { projectKeyOf, projectLabel, type ChatCategory, type ProjectInfo } from "$lib/data/models";
   import { sessionColorOf, sessionColorOptions } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
+  import { agentSessionsFor } from "$lib/services/agentSessionsWatch.svelte";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ColorDialog from "$lib/ui/ColorDialog.svelte";
@@ -20,6 +21,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
+  import SwitchRow from "$lib/ui/SwitchRow.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ProjectPathDialog from "./ProjectPathDialog.svelte";
   import TrashDialog from "./TrashDialog.svelte";
@@ -45,6 +47,7 @@
   let deletingCategory = $state<ChatCategory | null>(null);
   let colouringCategory = $state<ChatCategory | null>(null);
   let deletingProject = $state<ProjectInfo | null>(null);
+  let deletingChats = $state(false);
   let addingProject = $state(false);
   let trashOpen = $state(false);
   let draggingId = $state<string | null>(null);
@@ -121,10 +124,17 @@
     editing = null;
   };
 
-  const deleteProject = async ({ projectKey }: ProjectInfo) => {
-    const shown = chat.historyProject === projectKey;
-    await chat.deleteProject(projectKey);
-    if (shown && chat.agent) agentTabs.selectProject(chat, chat.contextProject);
+  const removableChats = $derived(
+    chat.agent && chat.environment
+      ? !!deletingProject?.path && agentSessionsFor(chat.environment, chat.agent, chat.historyFolder).removable
+      : (deletingProject?.sessionCount ?? 0) > 0,
+  );
+
+  const deleteProject = async (project: ProjectInfo, withChats: boolean) => {
+    const shown = chat.historyProject === project.projectKey;
+    if (!(await chat.deleteProject(project, withChats)) || !chat.agent) return;
+    if (shown) agentTabs.selectProject(chat, chat.contextProject);
+    if (withChats && projectKeyOf(chat.cwd) === project.projectKey) agentTabs.restart(chat);
   };
 
   const ownerLabel = (category: ChatCategory) => {
@@ -329,7 +339,13 @@
               <Eye />
             {/if}
           </TooltipIconButton>
-          <TooltipIconButton label={t("DELETE")} onclick={() => (deletingProject = project)}>
+          <TooltipIconButton
+            label={t("DELETE")}
+            onclick={() => {
+              deletingChats = false;
+              deletingProject = project;
+            }}
+          >
             <Trash />
           </TooltipIconButton>
         </div>
@@ -398,11 +414,20 @@
     title={t("DELETE")}
     text={t("DELETE_PROJECT_CONFIRM", projectLabel(target))}
     confirmLabel={t("DELETE")}
-    danger
+    danger={removableChats && deletingChats}
     onConfirm={() => {
-      void deleteProject(target);
+      void deleteProject(target, removableChats && deletingChats);
       deletingProject = null;
     }}
     onDismiss={() => (deletingProject = null)}
-  />
+  >
+    {#if removableChats}
+      <SwitchRow
+        title={t("DELETE_PROJECT_CHATS")}
+        summary={t("DELETE_PROJECT_CHATS_HINT")}
+        checked={deletingChats}
+        onChange={(checked) => (deletingChats = checked)}
+      />
+    {/if}
+  </ConfirmDialog>
 {/if}

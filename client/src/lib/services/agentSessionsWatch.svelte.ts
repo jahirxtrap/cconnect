@@ -18,6 +18,8 @@ export class AgentSessionsWatch {
   failed = $state(false);
   signedOut = $state(false);
 
+  readonly removable = $derived(!!this.support && (this.support.delete || !this.support.list));
+
   #socket: ReconnectingSocket;
   #watchers = 0;
   #foldersKey: string;

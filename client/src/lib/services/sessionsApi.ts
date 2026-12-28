@@ -254,6 +254,10 @@ export const createSessionsApi = (http: HttpClient) => ({
     return (await http.delete(`/sessions/projects/${projectKey}`)) !== null;
   },
 
+  async removeProject(projectKey: string, path: string): Promise<boolean> {
+    return (await http.delete(`/sessions/projects/${projectKey}/listing`, { path })) !== null;
+  },
+
   async trash(): Promise<{ enabled: boolean; items: TrashedSession[] }> {
     const data = await http.get<Wire>("/sessions/trash");
     return {

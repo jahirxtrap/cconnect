@@ -166,7 +166,7 @@ async def add_project(body: NewProjectBody):
         created = projects_service.register(body.path, body.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    await chat_list.hub.resync()
+    await chat_list.hub.resync_projects()
     return api_response(data=created)
 
 
@@ -193,6 +193,13 @@ async def delete_project(project_key: str):
         raise HTTPException(status_code=404, detail="project not found")
     await chat_list.hub.resync()
     return api_response(data={"removed": removed or []}, message="deleted")
+
+
+@router.delete("/sessions/projects/{project_key}/listing")
+async def remove_project(project_key: str, path: str):
+    projects_service.remove(project_key, path)
+    await chat_list.hub.resync_projects()
+    return api_response(message="removed")
 
 
 @router.delete("/sessions/{session_id}")

@@ -10,6 +10,7 @@ from services import chat_list
 from services import cli_info
 from services import cross_messages
 from services import media_chats
+from services import projects
 from services import rewind as rewind_service
 from services import sessions as sessions_service
 from services import settings_store, shell_commands
@@ -270,6 +271,8 @@ def equip(session, capabilities=None) -> None:
 
 async def start_turn(session, mid, text, attachments, capabilities=None):
     session.resumer = lambda: _resume_queue(session, capabilities)
+    if projects.restore(session.state.cwd):
+        asyncio.get_running_loop().create_task(chat_list.hub.resync_projects())
     if session.agent is not None:
         if not session.start(agent_sessions.runner(session, session.agent, text, attachments or [], mid), seed_id=mid):
             return False

@@ -40,7 +40,7 @@ import {
   type BackgroundTask,
 } from "$lib/data/chatModels";
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
-import { agentStopText, sessionTitle, type AgentState } from "$lib/data/agentModels";
+import { agentFailureText, agentStopText, sessionTitle, type AgentState } from "$lib/data/agentModels";
 import { emptyModState, type ModState } from "$lib/data/modModels";
 import {
   BACKGROUND_ACTIVITY,
@@ -625,7 +625,7 @@ export class ChatState {
     return candidates.find((key) => key !== null && listed.includes(key)) ?? listed[0] ?? null;
   });
 
-  readonly allProjects = $derived(this.withDefaultProject(this.list?.projects ?? []));
+  readonly allProjects = $derived(this.withDefaultProject([...(this.list?.projects ?? []), ...this.#agentProjects]));
   readonly workingProject = $derived(
     this.sessionId && this.projectKey
       ? this.projectKey
@@ -2369,11 +2369,26 @@ export class ChatState {
     await this.#sessions.renameProject(project.projectKey, clean, project.path);
   }
 
-  async deleteProject(projectKey: string) {
-    if (!(await this.#sessions.deleteProject(projectKey))) return;
+  async deleteProject(project: ProjectInfo, withChats: boolean): Promise<boolean> {
+    const { projectKey } = project;
+    const path = project.path ?? "";
+    if (this.agent && withChats) {
+      const deleted = await createAgentsApi(() => this.environment).forgetFolder(this.agent, path);
+      if (!deleted.ok) {
+        floatNotice.tell(deleted.failure ? agentFailureText(deleted.failure) : t("CONNECTION_ERROR"));
+        return false;
+      }
+    }
+    const gone =
+      this.agent || !withChats
+        ? await this.#sessions.removeProject(projectKey, path)
+        : await this.#sessions.deleteProject(projectKey);
+    if (!gone) return false;
     this.list?.forgetProject(projectKey);
-    if (this.historyProject === projectKey && !this.agent) this.selectHistoryProject(null);
-    if (this.projectKey === projectKey) this.newSession();
+    if (this.agent) return true;
+    if (this.historyProject === projectKey) this.selectHistoryProject(null);
+    if (withChats && this.projectKey === projectKey) this.newSession();
+    return true;
   }
 
   async move(session: SessionInfo, targetCwd: string): Promise<boolean> {

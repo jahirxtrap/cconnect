@@ -274,6 +274,10 @@ class ChatListHub:
     async def resync(self):
         await asyncio.to_thread(self._refresh, True)
 
+    async def resync_projects(self):
+        await self.resync()
+        _relist_agents()
+
     async def settle_activity(self, session_id: Optional[str]):
         await asyncio.to_thread(self._refresh, True)
         self.restore_activity(session_id)
@@ -426,7 +430,9 @@ class ChatListHub:
             self._sig_cache = {k: v for k, v in self._sig_cache.items() if k in seen}
         for key, meta in projects_service.snapshot().items():
             found = projects.get(key)
-            if found is None:
+            if meta["removed"]:
+                projects.pop(key, None)
+            elif found is None:
                 projects[key] = {
                     "project_key": key,
                     "path": meta["path"],

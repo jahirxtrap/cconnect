@@ -242,6 +242,16 @@ async def agent_session_delete(agent_id: str, cwd: str, session: str):
     return api_response()
 
 
+@router.delete("/agents/{agent_id}/sessions/folder")
+async def agent_folder_delete(agent_id: str, cwd: str):
+    try:
+        gone = await agent_sessions.forget_folder(agent_id, cwd)
+    except (AcpError, agents.AgentError, OSError) as exc:
+        return _failed(exc)
+    _placements_removed(agent_id, [session for session in gone if categories.forget_session(session, agent_id)])
+    return api_response(data={"removed": gone})
+
+
 @router.post("/agents/{agent_id}/sessions/close")
 async def agent_session_close(agent_id: str, session: str):
     if await chat_terminal.close_held(session, agent_id):

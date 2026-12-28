@@ -247,9 +247,6 @@ export class ChatListStore {
   }
 
   forgetProject(projectKey: string) {
-    for (const session of this.sessions.filter((item) => item.projectKey === projectKey)) {
-      this.forgetSession(session.sessionId);
-    }
     this.projects = this.projects.filter((item) => item.projectKey !== projectKey);
   }
 
