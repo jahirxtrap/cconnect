@@ -805,6 +805,10 @@ class _Programs:
         self._message: Optional[str] = None
         self._waiting: Optional[str] = None
 
+    @property
+    def pending(self) -> bool:
+        return bool(self._open)
+
     def message_started(self, message_id: Optional[str]) -> None:
         self._tools_streamed = False
         self._message = message_id
@@ -1899,7 +1903,7 @@ async def run_prompt(
                 if not rested and programs.stopped_on(fact["message"]):
                     waiting.update(message=fact["message"], taken=None, resting=True)
                     events.append({"type": "status", "kind": PROGRAM_WAITING, "resting": True})
-        return [*events, *programs.written(found)]
+        return [*events, *programs.written(found), *_waited_out()]
 
     def _answering_again() -> list[dict]:
         """The waiting status once Claude stops resting on its script, still with nothing to show."""
@@ -1907,6 +1911,12 @@ async def run_prompt(
             return []
         waiting["resting"] = False
         return [{"type": "status", "kind": PROGRAM_WAITING, "resting": False}]
+
+    def _waited_out() -> list[dict]:
+        if waiting.get("message") is None or waiting.get("resting") or programs.pending:
+            return []
+        waiting.pop("message")
+        return [{"type": "status", "kind": "ok"}]
 
     def _written_rows(sid: str | None) -> list[dict]:
         if not sid or not cwd:
@@ -2101,7 +2111,7 @@ async def run_prompt(
                     streaming_ids[parent] = (raw.get("message") or {}).get("id")
                     if not parent:
                         programs.message_started(streaming_ids[parent])
-                        for ev in _answering_again():
+                        for ev in [*_answering_again(), *_waited_out()]:
                             yield ev
                 if not parent and isinstance(raw, dict) and raw.get("type") == "message_delta":
                     total = _usage_context(raw.get("usage"))

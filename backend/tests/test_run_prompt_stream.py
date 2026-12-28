@@ -80,6 +80,25 @@ POLLED = [
 ]
 
 
+SCRIPTED = [
+    _raw("message_start", message={"id": "one"}),
+    _raw("message_delta", delta={"stop_reason": "tool_use"}),
+    [
+        {"kind": sessions.SCRIPT_CALL, "call": "script", "message": "one", "description": "Read the notes"},
+        {"kind": sessions.SCRIPT_ANSWER, "call": "script", "eval": 1, "failed": False},
+        {"kind": sessions.SCRIPT_CALL, "call": "poll", "message": "one", "description": None},
+        {"kind": sessions.SCRIPT_ANSWER, "call": "poll", "eval": None, "failed": False},
+    ],
+    _raw("message_start", message={"id": "two"}),
+    *_thinks(0, "Still running."),
+    [{"kind": sessions.SCRIPT_SETTLED, "eval": 1, "ms": 5}],
+    *_thinks(1, "Now it is over."),
+    _edge("content_block_start", 2),
+    _delta(2, "Done."),
+    ResultMessage("success", 1, 1, False, 1, "session"),
+]
+
+
 @pytest.fixture
 def ask(monkeypatch, tmp_path):
     turn = []
@@ -136,7 +155,17 @@ async def test_thinking_starts_with_its_block_and_says_when_it_goes_on(ask):
 async def test_waiting_says_whether_claude_rests_on_its_script_or_already_answers(ask, monkeypatch):
     monkeypatch.setattr(cli_settings, "get", lambda key: key == "code_mode")
     told = [(event["kind"], event.get("resting")) for event in await ask(POLLED) if event["type"] == "status"]
-    assert told == [("waiting", True), ("waiting", False), ("waiting", True), ("waiting", False), ("ok", None)]
+    assert told == [("waiting", True), ("waiting", False), ("ok", None), ("waiting", True), ("waiting", False), ("ok", None)]
+
+
+async def test_waiting_lasts_while_a_script_runs_and_ends_with_it_while_claude_thinks(ask, monkeypatch):
+    monkeypatch.setattr(cli_settings, "get", lambda key: key == "code_mode")
+    told = [
+        event["kind"] if event["type"] == "status" else event["type"]
+        for event in await ask(SCRIPTED)
+        if event["type"] in ("status", "program", "tool_result", "thinking_time", "assistant_text")
+    ]
+    assert told == ["waiting", "waiting", "program", "thinking_time", "tool_result", "ok", "thinking_time", "assistant_text"]
 
 
 async def test_the_task_list_changes_when_its_call_ends_and_only_if_it_worked(ask):
