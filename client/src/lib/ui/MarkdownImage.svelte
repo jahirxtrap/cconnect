@@ -72,7 +72,7 @@
   <AudioCard tracks={[{ url: resolved, name: filename, title: alt }]} {onOpen} {compact} />
 {:else}
   <div
-    use:nearView={() => (near = true)}
+    {@attach nearView(() => (near = true))}
     bind:clientHeight={frameHeight}
     data-shared={waiting ? undefined : resolved}
     class="relative flex max-w-full shrink items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card select-none"
@@ -134,11 +134,11 @@
       >
         {#if near && shownUrl}
           <img
-            use:imageSrc={{
+            {@attach imageSrc(() => ({
               url: shownUrl,
               onload: () => (status = "ready"),
               onerror: () => (status = "error"),
-            }}
+            }))}
             alt={alt || ""}
             draggable="false"
             class="max-h-full max-w-full object-contain"

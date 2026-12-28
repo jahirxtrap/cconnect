@@ -11,8 +11,8 @@
   const { source }: Props = $props();
 </script>
 
-<div use:gridHeight class="group/formula relative w-full">
-  <div use:hscrollbar={{ touchIndicator: true }} class="{HSCROLL_CLASS} overflow-y-hidden px-8 text-center">
+<div {@attach gridHeight} class="group/formula relative w-full">
+  <div {@attach hscrollbar({ touchIndicator: true })} class="{HSCROLL_CLASS} overflow-y-hidden px-8 text-center">
     {@html formulaHtml(katex.value, source)}
   </div>
   <CopyButton

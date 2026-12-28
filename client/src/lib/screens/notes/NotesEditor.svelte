@@ -136,7 +136,7 @@
       if (index >= 0) notes.apply(note.id, toggled(index));
     };
     node.addEventListener("click", onClick);
-    return { destroy: () => node.removeEventListener("click", onClick) };
+    return () => node.removeEventListener("click", onClick);
   };
 </script>
 
@@ -179,13 +179,13 @@
       {@render actions?.()}
     </div>
     {#if notes.formatted}
-      <div use:tasks use:viewportScrollbar class="tasks-live selectable overflow-y-auto {BODY_CLASS}">
+      <div {@attach tasks} {@attach viewportScrollbar} class="tasks-live selectable overflow-y-auto {BODY_CLASS}">
         <MarkdownText text={note.body} flavor="note" class="markdown-chat" />
       </div>
     {:else}
       <textarea
         bind:this={field}
-        use:viewportScrollbar
+        {@attach viewportScrollbar}
         value={note.body}
         oninput={(event) => notes.write(note.id, event.currentTarget.value)}
         onkeydown={onKeydown}

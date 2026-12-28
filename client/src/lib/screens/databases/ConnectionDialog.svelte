@@ -355,7 +355,7 @@
 </CompactDialog>
 
 {#if picking}
-  {@const target = picking}
+  {const target = $derived(picking)}
   <PathPickerDialog
     mode="file"
     start={target === "path" ? path : sshKey}

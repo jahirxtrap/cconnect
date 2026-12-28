@@ -67,6 +67,6 @@
 </CompactDialog>
 
 {#if optionsFor}
-  {@const plugin = optionsFor}
+  {const plugin = $derived(optionsFor)}
   <PluginOptionsDialog {api} plugin={pluginKey(plugin)} title={plugin.name} onDismiss={() => (optionsFor = null)} />
 {/if}

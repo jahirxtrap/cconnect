@@ -30,8 +30,8 @@
 </script>
 
 {#if power}
-  {@const Icon = batteryIcon(power)}
-  {@const tone = batteryTone(power.level)}
+  {const Icon = $derived(batteryIcon(power))}
+  {const tone = $derived(batteryTone(power.level))}
   <HeaderListMenu
     label={backend.active?.name ?? t("BATTERY")}
     count={batteryPercent(power)}

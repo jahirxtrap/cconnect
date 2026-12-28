@@ -117,7 +117,7 @@
       <CenteredProgress class="py-3" />
     {:else}
       {#each installed as agent (agent.id)}
-        {@const update = newer(agent)}
+        {const update = $derived(newer(agent))}
         <ListRow
           title={agent.name}
           subtitle={joined(
@@ -206,7 +206,7 @@
 {/if}
 
 {#if removing}
-  {@const target = removing}
+  {const target = $derived(removing)}
   <ConfirmDialog
     title={t(target.source === "custom" ? "DELETE" : "UNINSTALL")}
     text={t("AGENT_REMOVE_CONFIRM", target.name)}

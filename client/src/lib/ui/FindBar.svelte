@@ -61,7 +61,7 @@
   {#if counter}
     <span class="shrink-0 text-caption text-faint tabular-nums">{counter}</span>
   {/if}
-  <div use:keepFocus class="flex shrink-0 items-center">
+  <div {@attach keepFocus} class="flex shrink-0 items-center">
     <TooltipIconButton label={t("PREVIOUS_MATCH")} enabled={steps} onclick={() => onStep(false)}>
       <ChevronUp />
     </TooltipIconButton>

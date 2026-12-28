@@ -11,5 +11,5 @@ export function keepEnd(node: HTMLElement) {
     height = next;
   });
   sized.observe(node);
-  return { destroy: () => sized.disconnect() };
+  return () => sized.disconnect();
 }

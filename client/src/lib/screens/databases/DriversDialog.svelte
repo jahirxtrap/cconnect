@@ -138,7 +138,7 @@
 </CompactDialog>
 
 {#if removing}
-  {@const target = removing}
+  {const target = $derived(removing)}
   <ConfirmDialog
     title={t("UNINSTALL")}
     text={t("DATABASE_DRIVER_REMOVE_CONFIRM", target.title)}

@@ -43,11 +43,9 @@ export function viewportScrollbar(node: HTMLElement) {
   observer.observe(node);
   for (const child of node.children) observer.observe(child);
   node.addEventListener("input", measure);
-  return {
-    destroy: () => {
-      observer.disconnect();
-      node.removeEventListener("input", measure);
-    },
+  return () => {
+    observer.disconnect();
+    node.removeEventListener("input", measure);
   };
 }
 
@@ -78,10 +76,9 @@ const FADE_MS = 180;
 
 const scrolled = new WeakSet<HTMLElement>();
 
-export function hscrollbar(node: HTMLElement, options: ScrollbarOptions = {}) {
-  if (scrolled.has(node)) return { destroy() {} };
+export const hscrollbar = ({ touchIndicator = false, wheel = false, gutter = false }: ScrollbarOptions = {}) => (node: HTMLElement) => {
+  if (scrolled.has(node)) return;
   scrolled.add(node);
-  const { touchIndicator = false, wheel = false, gutter = false } = options;
 
   const lane = document.createElement("div");
   lane.style.cssText = "position:absolute;bottom:0;left:0;height:0;pointer-events:none";
@@ -253,22 +250,20 @@ export function hscrollbar(node: HTMLElement, options: ScrollbarOptions = {}) {
   if (wheel) node.addEventListener("wheel", onWheel, { passive: false });
   schedule();
 
-  return {
-    destroy() {
-      scrolled.delete(node);
-      if (frame) cancelAnimationFrame(frame);
-      if (sleep !== null) clearTimeout(sleep);
-      resize.disconnect();
-      mutation.disconnect();
-      node.removeEventListener("scroll", wake);
-      node.removeEventListener("pointermove", onPointerMove);
-      node.removeEventListener("pointerleave", onPointerLeave);
-      node.removeEventListener("pointerdown", onPointerDown, true);
-      node.removeEventListener("click", onClick, true);
-      node.removeEventListener("wheel", onWheel);
-      onDragEnd();
-      node.style.cursor = "";
-      lane.remove();
-    },
+  return () => {
+    scrolled.delete(node);
+    if (frame) cancelAnimationFrame(frame);
+    if (sleep !== null) clearTimeout(sleep);
+    resize.disconnect();
+    mutation.disconnect();
+    node.removeEventListener("scroll", wake);
+    node.removeEventListener("pointermove", onPointerMove);
+    node.removeEventListener("pointerleave", onPointerLeave);
+    node.removeEventListener("pointerdown", onPointerDown, true);
+    node.removeEventListener("click", onClick, true);
+    node.removeEventListener("wheel", onWheel);
+    onDragEnd();
+    node.style.cursor = "";
+    lane.remove();
   };
-}
+};

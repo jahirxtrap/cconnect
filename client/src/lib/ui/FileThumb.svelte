@@ -35,13 +35,13 @@
   $effect(() => serverSettings.ensure());
 </script>
 
-<div use:nearView={() => (near = true)} bind:clientWidth={side} class="relative overflow-hidden {className}">
+<div {@attach nearView(() => (near = true))} bind:clientWidth={side} class="relative overflow-hidden {className}">
   {#if ready}
     {#if kind === "audio"}
       <AudioCover {url} class="size-full" />
     {:else if still}
       <img
-        use:imageSrc={{
+        {@attach imageSrc(() => ({
           url: sizedImage(still, devicePixels(side)),
           borrow: true,
           onload: () => (failed = false),
@@ -49,14 +49,14 @@
             if (drawn) failed = true;
             else stillMissing = true;
           },
-        }}
+        }))}
         alt=""
         draggable="false"
         class="size-full object-cover {kind === 'pdf' ? 'object-top' : ''} {failed ? 'invisible' : ''}"
       />
     {:else if kind === "video" && still === null}
       <video
-        use:servedSrc={{ url, onload: () => (failed = false), onerror: () => (failed = true) }}
+        {@attach servedSrc(() => ({ url, onload: () => (failed = false), onerror: () => (failed = true) }))}
         onerror={() => (failed = true)}
         preload="metadata"
         muted

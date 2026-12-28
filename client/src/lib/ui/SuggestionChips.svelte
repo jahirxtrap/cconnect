@@ -33,7 +33,7 @@
 
 <div class="flex w-full flex-wrap gap-(--chat-gap-sm) {className}">
   {#each items as item, index (index)}
-    {@const off = !onSelect || (item.mode === "send" && !onSelect.sends)}
+    {const off = $derived(!onSelect || (item.mode === "send" && !onSelect.sends))}
     <button
       type="button"
       data-suggestion={item.text}
@@ -57,7 +57,7 @@
 <ContextMenu bind:this={menu}>
   {#snippet children({ item, reply }: { item: SuggestionItem; reply: string | null })}
     {#each MENU_TEXT_ACTIONS as action (action)}
-      {@const icon = TEXT_ACTION_ICONS[action]}
+      {const icon = $derived(TEXT_ACTION_ICONS[action])}
       {#if action === "reply" && reply}
         <MenuItem {icon} text={t("REPLY")} onclick={() => replyInChat(reply, item.text)} />
       {:else if action === "speak" && speech.available}

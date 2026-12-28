@@ -24,7 +24,7 @@
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
   {/snippet}
   {#each inFileOrder(actions) as action (action.id)}
-    {@const look = FILE_ACTION_LOOK[action.id]}
+    {const look = $derived(FILE_ACTION_LOOK[action.id])}
     <DialogActionItem text={t(look.label)} icon={look.icon} onclick={() => run(action.run)} />
   {/each}
 </CompactDialog>

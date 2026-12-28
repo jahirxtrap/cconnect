@@ -541,7 +541,7 @@
           role="separator"
           aria-orientation="vertical"
           class="absolute inset-y-0 left-0 z-30 w-(--pane-gap) cursor-col-resize {rightShown ? '' : 'hidden'}"
-          use:resizeHandle={{
+          {@attach resizeHandle({
             axis: "x",
             invert: true,
             value: () => panelWidth,
@@ -552,7 +552,7 @@
               if (expanded && pinned) leftWidth = pushed(value, pinned.left, LEFT_MIN_WIDTH);
             },
             onDragging: pinWidths,
-          }}
+          })}
         ></div>
         <div data-veil-card class="relative flex min-w-0 flex-1 flex-col {paneCardClass(backdropShown, rightChat !== null)}">
           {#if rightChat}

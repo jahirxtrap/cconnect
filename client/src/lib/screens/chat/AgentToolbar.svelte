@@ -76,7 +76,7 @@
 
 <div class="flex h-full min-w-0 flex-1 items-stretch {TOOLBAR_GAP_CLASS}">
 <div
-  use:hscrollbar={{ wheel: true }}
+  {@attach hscrollbar({ wheel: true })}
   class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center {TOOLBAR_GAP_CLASS}"
 >
   {#if link === "disconnected"}

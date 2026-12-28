@@ -56,12 +56,12 @@
   {:else if kind === "image"}
     <ZoomPane class="min-h-0 flex-1" {active}>
       <img
-        use:imageSrc={{
+        {@attach imageSrc(() => ({
           url: source,
           fallback,
           onload: () => (loadedFor = source),
           onerror: fail,
-        }}
+        }))}
         alt={item.name}
         draggable="false"
         oncontextmenu={onmenu}
@@ -86,7 +86,7 @@
   {:else if kind === "video"}
     <div class="flex min-h-0 flex-1 items-center justify-center">
       {#if frame}
-        <img use:imageSrc={{ url: frame }} alt="" draggable="false" class="h-full w-full object-contain" />
+        <img {@attach imageSrc(() => ({ url: frame }))} alt="" draggable="false" class="h-full w-full object-contain" />
       {/if}
     </div>
   {:else if kind === "audio"}

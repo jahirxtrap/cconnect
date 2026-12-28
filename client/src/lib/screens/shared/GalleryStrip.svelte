@@ -51,16 +51,16 @@
   </button>
   <div
     bind:this={strip}
-    use:hscrollbar={{ wheel: true }}
+    {@attach hscrollbar({ wheel: true })}
     class="{HSCROLL_CLASS} flex min-w-0 flex-1 gap-1.5 rounded-lg"
   >
     {#each items as item, position (item.url)}
-      {@const active = position === index}
+      {const active = $derived(position === index)}
       <button
         type="button"
         title={item.name}
         aria-current={active}
-        use:nearView={() => (shown[position] = true)}
+        {@attach nearView(() => (shown[position] = true))}
         onclick={() => onPick(position)}
         class="{TILE_FRAME_CLASS} size-14 shrink-0 cursor-pointer"
       >

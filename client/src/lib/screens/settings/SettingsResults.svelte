@@ -34,7 +34,7 @@
 {#each grouped as block, index (block.section)}
   <SectionHeader label={t(sectionLabel(block.section))} divider={index > 0} />
   {#each block.entries as entry (entry.id)}
-    {@const hint = entryHint(entry)}
+    {const hint = $derived(entryHint(entry))}
     <Pressable
       onclick={() => onSelect(entry)}
       class="flex w-full flex-col items-start rounded-md px-2.5 py-1.5"

@@ -62,7 +62,7 @@
 >
   <ul class="flex flex-col gap-3">
     {#each findings as finding, index (index)}
-      {@const url = finding.file && fileLink(finding.file)}
+      {const url = $derived(finding.file && fileLink(finding.file))}
       <li class="chat-gap flex flex-col">
         <PlainText text={finding.summary} />
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-body-sm">

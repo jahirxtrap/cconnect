@@ -32,8 +32,8 @@ const KEPT_PAGES = {
     "room>0&&this.hooks.renderedScale(s)>0&&e<this.hooks.count()?t&&this.hooks.positionSlot(e,s,n):this.recycleSlot(e,s)}",
 };
 const WANTED_PAGES = {
-  from: 'J(this._doc,t,e,"worker",{width:n',
-  to: 'J(this._doc,t,e,"worker",{wanted:()=>this._slots.get(e)?.canvas===t,width:n',
+  from: '(this._doc,t,e,"worker",{width:n',
+  to: '(this._doc,t,e,"worker",{wanted:()=>this._slots.get(e)?.canvas===t,width:n',
 };
 const ZOOM_POINT = [
   { from: "setScale(e){this._zoom.setScale(e)}", to: "setScale(e,t){this._zoom.pendingAnchor=t??null,this._zoom.setScale(e)}" },

@@ -47,7 +47,7 @@
   import DrawingView from "$lib/ui/DrawingView.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
-  import { coverTitleBar } from "$lib/app/titleBarCover.svelte";
+  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -167,11 +167,9 @@
       }, PDF_RESIZE_SETTLE_MS);
     });
     observer.observe(node);
-    return {
-      destroy() {
-        observer.disconnect();
-        if (timer !== null) clearTimeout(timer);
-      },
+    return () => {
+      observer.disconnect();
+      if (timer !== null) clearTimeout(timer);
     };
   };
 
@@ -437,7 +435,7 @@
     </TooltipIconButton>
   {/if}
   {#if tools.contents}
-    <TooltipIconButton label={t("BOOK_CONTENTS")} onclick={tools.contents}>
+    <TooltipIconButton label={t("DOCUMENT_CONTENTS")} onclick={tools.contents}>
       <TableOfContents />
     </TooltipIconButton>
   {/if}
@@ -489,12 +487,12 @@
   {:else if kind === "image"}
     <ZoomPane class="min-h-0 flex-1">
       <img
-        use:imageSrc={{
+        {@attach imageSrc(() => ({
           url: source,
           fallback,
           onload: () => (loadedFor = source),
           onerror: fail,
-        }}
+        }))}
         alt={filename}
         draggable="false"
         oncontextmenu={imageMenu}
@@ -521,8 +519,8 @@
   {:else if kind === "pdf"}
     {#if nativePdf}
       <iframe
-        use:servedSrc={{ url: source, onerror: fail }}
-        use:refitOnResize
+        {@attach servedSrc(() => ({ url: source, onerror: fail }))}
+        {@attach refitOnResize}
         title={filename}
         class="min-h-0 w-full flex-1 border-0"
       ></iframe>
@@ -549,7 +547,7 @@
     <UnshownFile url={base} {filename} failure={shown.large ? "large" : "unsupported"} class="flex-1" />
   {:else if prose}
     {#key shown.base}
-      <div use:viewportScrollbar class="{TEXT_SCROLL_CLASS} overflow-y-auto px-2.5 py-3">
+      <div {@attach viewportScrollbar} class="{TEXT_SCROLL_CLASS} overflow-y-auto px-2.5 py-3">
         <MarkdownText
           text={links?.wiki ? wikiLinks(shown.body) : shown.body}
           linkTarget={links?.resolve ?? null}
@@ -570,7 +568,7 @@
     {#if strip}
       <TabPager selected={strip.index} onSelect={pickPage} class="min-h-0 flex-1">
         {#each strip.items as item, position (position)}
-          {@const near = Math.abs(position - strip.index) <= 1}
+          {const near = $derived(Math.abs(position - strip.index) <= 1)}
           <div class="{TAB_PAGE_CLASS} min-h-0 snap-always">
             {#if position === strip.index && !GALLERY_KINDS.includes(kind)}
               {#key url}
@@ -608,7 +606,7 @@
     {@render content()}
   </div>
 {:else}
-  <div {...OWN_SWIPE} data-full-view use:coverTitleBar class="{FULL_VIEW_CLASS} {androidPdf && kind === 'pdf' ? 'pdf-screen-root' : ''}">
+  <div {...OWN_SWIPE} data-full-view {@attach holdTitleBarCover} class="{FULL_VIEW_CLASS} {androidPdf && kind === 'pdf' ? 'pdf-screen-root' : ''}">
     <AppTopBar title={t(kind === "drawing" ? "DRAWING" : "VIEW")} subtitle={filename} fileSubtitle actions={toolbar}>
       {#snippet navigationIcon()}
         <TooltipIconButton label={t("BACK")} onclick={onClose}>

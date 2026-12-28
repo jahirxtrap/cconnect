@@ -1,6 +1,7 @@
+import { fromAction } from "svelte/attachments";
 import { t } from "$lib/i18n/index.svelte";
 import { SOURCE, SOURCE_SET } from "$lib/markdown/githubHtml";
-import { imageSrc } from "$lib/services/mediaSource";
+import { holdImage } from "$lib/services/mediaSource";
 import { inlineIcon } from "./inlineIcon";
 import { linkOwner } from "./linkOwner";
 import { markTemplates } from "./markdownIcons";
@@ -17,15 +18,12 @@ export interface Decorations {
   imageUrl: (source: string) => string | null;
 }
 
-interface Held {
-  update?: (options: { url: string }) => void;
-  destroy: () => void;
-}
-
 interface Picture {
   url: string | null;
-  held: Held;
+  held: { destroy: () => void };
 }
+
+const addBar = hscrollbar({ touchIndicator: true });
 
 const ALERT_KINDS = ["note", "tip", "important", "warning", "caution"];
 const COLOR_SCHEME = /\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi;
@@ -36,9 +34,8 @@ const FIRST_SOURCE = /^\s*(\S+)/;
 const MISSING_CLASS = "md-missing";
 const HIDDEN_CLASS = "md-hidden";
 
-/** Adds to HTML made from Markdown its link icons, alert titles, images and scrollbars. */
-export const decorated = (node: HTMLElement, options: Decorations) => {
-  const bars = new Map<HTMLElement, Held>();
+const decorate = (node: HTMLElement, options: Decorations) => {
+  const bars = new Map<HTMLElement, ReturnType<typeof addBar>>();
   const pictures = new Map<HTMLImageElement, Picture>();
 
   const prune = <T extends Element, H>(held: Map<T, H>, drop: (value: H) => void) => {
@@ -96,7 +93,7 @@ export const decorated = (node: HTMLElement, options: Decorations) => {
       return;
     }
     if (picture) picture.held.destroy();
-    const held = imageSrc(image, { url, onload: () => showMissing(image, false), onerror: () => showMissing(image, true) });
+    const held = holdImage(image, { url, onload: () => showMissing(image, false), onerror: () => showMissing(image, true) });
     pictures.set(image, { url, held });
   };
 
@@ -127,7 +124,7 @@ export const decorated = (node: HTMLElement, options: Decorations) => {
       ...root.querySelectorAll<T>(selector),
     ];
     for (const scroller of within<HTMLElement>("table, pre")) {
-      if (!bars.has(scroller)) bars.set(scroller, hscrollbar(scroller, { touchIndicator: true }));
+      if (!bars.has(scroller)) bars.set(scroller, addBar(scroller));
     }
     within<HTMLImageElement>(`img[${SOURCE}]`).forEach(place);
     within<HTMLElement>("blockquote.md-alert").forEach(titled);
@@ -137,7 +134,7 @@ export const decorated = (node: HTMLElement, options: Decorations) => {
   apply(node);
   const observer = new MutationObserver((records) => {
     if (records.some((record) => record.removedNodes.length)) {
-      prune(bars, (bar) => bar.destroy());
+      prune(bars, (removeBar) => removeBar?.());
       prune(pictures, ({ held }) => held.destroy());
     }
     for (const record of records) {
@@ -154,8 +151,11 @@ export const decorated = (node: HTMLElement, options: Decorations) => {
     },
     destroy() {
       observer.disconnect();
-      bars.forEach((bar) => bar.destroy());
+      bars.forEach((removeBar) => removeBar?.());
       pictures.forEach(({ held }) => held.destroy());
     },
   };
 };
+
+/** Adds to HTML made from Markdown its link icons, alert titles, images and scrollbars. */
+export const decorated = (options: () => Decorations) => fromAction(decorate, options);

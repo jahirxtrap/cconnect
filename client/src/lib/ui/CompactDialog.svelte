@@ -80,13 +80,13 @@
         <div class="min-w-0 flex-1">
           <Dialog.Title class="truncate text-dialog-title">
             {#if fileTitle}
-              <span use:middleEllipsis={title} class="block overflow-hidden whitespace-nowrap"></span>
+              <span {@attach middleEllipsis(title)} class="block overflow-hidden whitespace-nowrap"></span>
             {:else}
               {title}
             {/if}
           </Dialog.Title>
           {#if subtitle && fileSubtitle}
-            <p use:middleEllipsis={subtitle} class="truncate text-topbar-subtitle text-on-surface-variant"></p>
+            <p {@attach middleEllipsis(subtitle)} class="truncate text-topbar-subtitle text-on-surface-variant"></p>
           {:else if subtitle}
             <p class="truncate text-topbar-subtitle text-on-surface-variant">{subtitle}</p>
           {/if}
@@ -103,7 +103,7 @@
       {/if}
       {#if children}
         <div
-          use:viewportScrollbar
+          {@attach viewportScrollbar}
           class="-mx-5 min-h-0 {fullHeight ? 'flex-1' : 'shrink'} {paged
             ? 'flex flex-col'
             : `overflow-x-clip ${DIALOG_PAGE_CLASS}`} {header ? 'mt-0.5' : 'mt-3'}"

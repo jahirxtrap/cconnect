@@ -11,12 +11,7 @@ export const OWN_SWIPE = { [SWIPE_ATTRIBUTE]: "" };
 export const swipeOwner = (target: EventTarget | null) =>
   target instanceof Element ? target.closest(`[${SWIPE_ATTRIBUTE}]`) : null;
 
-export interface SwipeDismissOptions {
-  onDismiss: (() => void) | null;
-}
-
-export function swipeDismiss(node: HTMLElement, options: SwipeDismissOptions) {
-  let dismiss = options.onDismiss;
+export const swipeDismiss = (dismissal: () => (() => void) | null) => (node: HTMLElement) => {
   let startX = 0;
   let offset = 0;
   let tracking = false;
@@ -39,7 +34,7 @@ export function swipeDismiss(node: HTMLElement, options: SwipeDismissOptions) {
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    if (dismiss === null || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (dismissal() === null || (event.pointerType === "mouse" && event.button !== 0)) return;
     if (swipeOwner(event.target) !== node) return;
     startX = event.clientX;
     tracking = true;
@@ -75,7 +70,7 @@ export function swipeDismiss(node: HTMLElement, options: SwipeDismissOptions) {
       return;
     }
     paint(target, true);
-    const settle = dismiss;
+    const settle = dismissal();
     setTimeout(() => settle?.(), SWIPE_MS);
   };
 
@@ -96,17 +91,12 @@ export function swipeDismiss(node: HTMLElement, options: SwipeDismissOptions) {
   });
   node.addEventListener("click", onClick, true);
 
-  return {
-    update(next: SwipeDismissOptions) {
-      dismiss = next.onDismiss;
-    },
-    destroy() {
-      release();
-      node.removeAttribute(SWIPE_ATTRIBUTE);
-      node.removeEventListener("pointerdown", onPointerDown);
-      node.removeEventListener("pointermove", onPointerMove);
-      node.removeEventListener("pointerup", onPointerUp);
-      node.removeEventListener("click", onClick, true);
-    },
+  return () => {
+    release();
+    node.removeAttribute(SWIPE_ATTRIBUTE);
+    node.removeEventListener("pointerdown", onPointerDown);
+    node.removeEventListener("pointermove", onPointerMove);
+    node.removeEventListener("pointerup", onPointerUp);
+    node.removeEventListener("click", onClick, true);
   };
-}
+};

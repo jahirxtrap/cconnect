@@ -51,7 +51,7 @@
   onkeydown={onKeydown}
 >
   {#each options as option, index (option)}
-    {@const count = counts[index] ?? null}
+    {const count = $derived(counts[index] ?? null)}
     <button
       bind:this={buttons[index]}
       type="button"

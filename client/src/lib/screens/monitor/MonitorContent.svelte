@@ -133,8 +133,8 @@
   {:else if !monitor.info}
     <ConnectionError loading={!monitor.offline} class="flex-1" />
   {:else}
-  {@const current = monitor.info}
-  {@const gpu = monitor.gpu}
+  {const current = $derived(monitor.info)}
+  {const gpu = $derived(monitor.gpu)}
   {#if pane}
     <div class="px-(--page-inset) pb-2">
       <MonitorTabs fill />
@@ -143,7 +143,7 @@
 
   <TabPager selected={monitor.page} onSelect={(index) => monitor.select(index)} class="min-h-0 flex-1">
     <div class={TAB_PAGE_CLASS}>
-      <div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}">
+      <div {@attach viewportScrollbar} class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}">
         <div class="flex flex-col gap-2.5">
           <div class="grid gap-2.5" style={gridOf(graphColumns)}>
             {#each graphs as item (item.title)}
@@ -154,7 +154,7 @@
           {#if barCount}
             <div class="grid gap-2.5" style={gridOf(barColumns)}>
               {#if current.battery}
-                {@const battery = current.battery}
+                {const battery = $derived(current.battery)}
                 <MetricBar
                   icon={batteryIcon(battery)}
                   inline

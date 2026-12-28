@@ -843,7 +843,7 @@
   "FILE_TOO_LARGE": "파일이 너무 커서 여기에 표시할 수 없습니다",
   "FILE_UNSUPPORTED": "이 파일을 표시할 수 없습니다",
   "DOCUMENT_LOCKED": "비밀번호로 보호됨",
-  "BOOK_CONTENTS": "목차",
+  "DOCUMENT_CONTENTS": "목차",
   "SAVE_AS": "다른 이름으로 저장",
   "SAVE_IMAGE": "이미지 저장",
   "SAVE_IMAGE_AS": "다른 이름으로 이미지 저장",

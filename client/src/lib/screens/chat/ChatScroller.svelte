@@ -196,8 +196,8 @@
     bind:this={container}
     data-chat-viewport
     {onscroll}
-    use:viewportScrollbar
-    use:dockArea={dock}
+    {@attach viewportScrollbar}
+    {@attach dockArea(dock)}
     style:--viewport-shift={shift ? `${shift}px` : undefined}
     style:--viewport-inset={centered ? `calc(${(containerWidth - contentWidth) / HALF}px + var(--page-inset))` : undefined}
     class="selectable rounded-viewport isolate flex h-full flex-col overflow-x-hidden overflow-y-auto"
@@ -214,7 +214,7 @@
   {#if !follow && hasContent && viewport > 0 && belowFold > viewport / HALF}
     <button
       type="button"
-      use:keepFocus
+      {@attach keepFocus}
       onclick={scrollToEnd}
       title={t("SCROLL_TO_BOTTOM")}
       aria-label={t("SCROLL_TO_BOTTOM")}

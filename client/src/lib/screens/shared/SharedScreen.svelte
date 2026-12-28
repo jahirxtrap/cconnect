@@ -1230,7 +1230,7 @@
 {/snippet}
 
 {#snippet linkNote(entry: SharedEntry, className: string)}
-  {@const LinkIcon = entry.missing ? X : Link2}
+  {const LinkIcon = $derived(entry.missing ? X : Link2)}
   <span class="flex min-w-0 items-baseline gap-1.5 text-caption {entry.missing ? 'text-red' : 'text-faint'} {className}">
     <LinkIcon size={12} class="shrink-0 self-center" />
     <span class="truncate">{entry.missing ? t("LINK_MISSING") : entry.link}</span>
@@ -1238,14 +1238,14 @@
 {/snippet}
 
 {#snippet entryLine(entry: SharedEntry, index: number)}
-  {@const isSelected = selectedSet.has(entry.file)}
-  {@const dropping = dropTarget === entry.file}
-  {@const Icon = iconOf(entry)}
-  {@const expires = expiryOf(entry)}
-  {@const until = expires === null ? null : formatUntil(expires, expiryClock.now)}
-  {@const corners = isSelected
+  {const isSelected = $derived(selectedSet.has(entry.file))}
+  {const dropping = $derived(dropTarget === entry.file)}
+  {const Icon = $derived(iconOf(entry))}
+  {const expires = $derived(expiryOf(entry))}
+  {const until = $derived(expires === null ? null : formatUntil(expires, expiryClock.now))}
+  {const corners = $derived(isSelected
     ? joinedCorners(selectedSet.has(ordered[index - 1]?.file), selectedSet.has(ordered[index + 1]?.file))
-    : joinedCorners(false, false)}
+    : joinedCorners(false, false))}
   <div
     data-row={index}
     data-name={entry.file}
@@ -1266,7 +1266,7 @@
       <Icon size={iconSize} class="shrink-0 text-on-surface-variant" />
       <span class="flex min-w-0 flex-1 {wide ? 'items-baseline gap-2' : 'flex-col'}">
         <span
-          use:middleEllipsis={entryLabel(child(entry.file), entry.name)}
+          {@attach middleEllipsis(entryLabel(child(entry.file), entry.name))}
           class="max-w-full overflow-hidden whitespace-nowrap text-body-md {wide ? 'shrink-0' : ''}"
         ></span>
         {#if entry.link || entry.missing}
@@ -1339,10 +1339,10 @@
 {/snippet}
 
 {#snippet selectionActions()}
-  {@const available = actionsFor(selectedEntries)}
+  {const available = $derived(actionsFor(selectedEntries))}
   {#each barIds as id (id)}
-    {@const action = available.find((item) => item.id === id)}
-    {@const look = FILE_ACTION_LOOK[id]}
+    {const action = $derived(available.find((item) => item.id === id))}
+    {const look = $derived(FILE_ACTION_LOOK[id])}
     <ToolbarAction
       {narrow}
       shortcut={BAR_SHORTCUTS[id]}
@@ -1410,12 +1410,12 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="relative flex min-h-0 flex-1 flex-col"
-    use:fileDrop={{
+    {@attach fileDrop({
       accepts: () => archive === null && !outage && !lobby,
       drop: (files) => {
         pendingUploads = files;
       },
-    }}
+    })}
   >
     <DropOverlay />
     <PathBar
@@ -1444,13 +1444,13 @@
           <EmptyState icon={outage.icon} text={outage.text} detail={outage.detail} class="flex-1" />
         </div>
       {:else if lobby}
-        <div use:viewportScrollbar class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset)">
+        <div {@attach viewportScrollbar} class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset)">
           {@render lobby(navigateTo)}
         </div>
       {:else}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
           {#if holder}
-            {@const expires = holder.expiresAt * MILLIS_PER_SECOND}
+            {const expires = $derived(holder.expiresAt * MILLIS_PER_SECOND)}
             <TooltipWrap label={formatZoned(expires)} class="mb-2 flex shrink-0 self-start">
               <Pressable
                 onclick={() => (expiring = holder)}
@@ -1478,7 +1478,7 @@
               {@render columnsHead()}
             {/if}
             {#if ordered.length}
-              <div use:rowWindow.track style={rowWindow.style} class="shrink-0">
+              <div {@attach rowWindow.track} style={rowWindow.style} class="shrink-0">
                 {#each rowWindow.slice(ordered) as entry, offset (entry.file)}
                   {@render entryLine(entry, rowWindow.start + offset)}
                 {/each}
@@ -1563,7 +1563,7 @@
 />
 
 {#if pendingUploads.length}
-  {@const files = pendingUploads}
+  {const files = $derived(pendingUploads)}
   <ConfirmDialog
     title={t("UPLOAD_FILES")}
     text={plural("UPLOAD_CONFIRM", files.length)}
@@ -1604,7 +1604,7 @@
 {/if}
 
 {#if deleting?.length}
-  {@const items = deleting}
+  {const items = $derived(deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={items.length === 1
@@ -1623,7 +1623,7 @@
 {/if}
 
 {#if renaming}
-  {@const entry = renaming}
+  {const entry = $derived(renaming)}
   <RenameFileDialog
     {entry}
     siblings={entries}
@@ -1638,7 +1638,7 @@
 {/if}
 
 {#if expiring}
-  {@const { path: target, expiresAt: current } = expiring}
+  {const { path: target, expiresAt: current } = $derived(expiring)}
   <ExpiryDialog
     name={fileNameOf(target)}
     expiresAt={current}
@@ -1648,7 +1648,7 @@
 {/if}
 
 {#if tempSettings && serverSettings.snapshot}
-  {@const snapshot = serverSettings.snapshot}
+  {const snapshot = $derived(serverSettings.snapshot)}
   <SharedDialog
     days={snapshot.tempDays}
     choices={snapshot.tempDayChoices}
@@ -1676,7 +1676,7 @@
 {/if}
 
 {#if compressing}
-  {@const items = compressing}
+  {const items = $derived(compressing)}
   <CompressDialog
     defaultName={items.length === 1 ? archiveNameOf(items[0]) : pathLabel(path) || t("SHARED").toLowerCase()}
     onConfirm={(name, format, password) => {
@@ -1692,7 +1692,7 @@
 {/if}
 
 {#if extractRequest}
-  {@const request = extractRequest}
+  {const request = $derived(extractRequest)}
   <CompactDialog title={t("EXTRACT")} onDismiss={() => (extractRequest = null)}>
     {#snippet buttons()}
       <Button onclick={() => (extractRequest = null)} variant="outlined">{t("CANCEL")}</Button>

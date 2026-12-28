@@ -219,8 +219,8 @@
 
     <p class="mt-1 mb-1.5 px-1 {SECTION_LABEL_CLASS}">{t("CATEGORIES")}</p>
     {#each chat.scopedCategories as category, index (category.id)}
-      {@const dragging = draggingId === category.id}
-      {@const hidden = chat.isCategoryHidden(category.id)}
+      {const dragging = $derived(draggingId === category.id)}
+      {const hidden = $derived(chat.isCategoryHidden(category.id))}
       <div
         data-category={category.id}
         class="relative {draggingId === null ? '' : 'pointer-events-none'}"
@@ -308,7 +308,7 @@
     {#if !chat.lockedProject}
       <p class="mt-1 mb-1.5 px-1 {SECTION_LABEL_CLASS}">{t("PROJECTS")}</p>
       {#each sortedProjects as project (project.projectKey)}
-        {@const hidden = chat.isProjectHidden(project.projectKey)}
+        {const hidden = $derived(chat.isProjectHidden(project.projectKey))}
         <div class="flex items-center pr-1">
           <div class="min-w-0 flex-1">
             <EditableText
@@ -381,7 +381,7 @@
 {/if}
 
 {#if deletingCategory}
-  {@const target = deletingCategory}
+  {const target = $derived(deletingCategory)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_CATEGORY_CONFIRM", target.name)}
@@ -396,7 +396,7 @@
 {/if}
 
 {#if colouringCategory}
-  {@const target = colouringCategory}
+  {const target = $derived(colouringCategory)}
   <ColorDialog
     title={t("CATEGORY_COLOR")}
     options={sessionColorOptions(chat.capabilities?.colors ?? [])}
@@ -407,7 +407,7 @@
 {/if}
 
 {#if deletingProject}
-  {@const target = deletingProject}
+  {const target = $derived(deletingProject)}
   <DeleteProjectDialog
     project={target}
     {removableChats}

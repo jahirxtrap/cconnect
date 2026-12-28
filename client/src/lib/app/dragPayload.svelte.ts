@@ -59,10 +59,8 @@ class DragTransfer {
 
 export const dragTransfer = new DragTransfer();
 
-export const dropZone = (node: HTMLElement, zone: DropZone) => {
+export const dropZone = (zone: DropZone) => (node: HTMLElement) => {
   node.dataset.dropZone = "";
   dragTransfer.add(node, zone);
-  return {
-    destroy: () => dragTransfer.remove(node),
-  };
+  return () => dragTransfer.remove(node);
 };

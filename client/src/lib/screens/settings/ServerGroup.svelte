@@ -271,7 +271,7 @@
   />
 
   {#if snapshot && snapshot.modSurfaces !== null}
-    {@const modsOn = snapshot.modSurfaces}
+    {const modsOn = $derived(snapshot.modSurfaces)}
     <PreferenceRow
       icon={Puzzle}
       title={t("MODS")}
@@ -477,7 +477,7 @@
 {/if}
 
 {#if confirmingPermission}
-  {@const { mode, warning } = confirmingPermission}
+  {const { mode, warning } = $derived(confirmingPermission)}
   <ConfirmDialog
     title={optionLabel(capabilities?.permissionModes, mode)}
     text={t(warning)}

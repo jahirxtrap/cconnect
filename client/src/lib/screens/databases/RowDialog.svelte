@@ -167,9 +167,9 @@
 
   <div class={DIALOG_FORM_CLASS}>
     {#each info.columns as column (column.name)}
-      {@const value = values[column.name]}
-      {@const label = joined(column.name, column.type)}
-      {@const nullable = column.nullable && !locked(column)}
+      {const value = $derived(values[column.name])}
+      {const label = $derived(joined(column.name, column.type))}
+      {const nullable = $derived(column.nullable && !locked(column))}
       {#snippet nullToggle()}
         <TooltipIconButton
           label={NULL_TEXT}

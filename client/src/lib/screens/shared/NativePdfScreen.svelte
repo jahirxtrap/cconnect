@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onAnimationFrame } from "svelte";
   import { theme } from "$lib/design/theme.svelte";
   import { dismissPdfScreen, pdfScreenLayer, presentPdfScreen } from "$lib/platform/androidPdf";
   import { boundsOf, BrowserLayer, coverOf } from "$lib/screens/browser/browserLayer";
@@ -58,17 +59,15 @@
     const observer = new MutationObserver(mark);
     observer.observe(document.body, { subtree: true, childList: true, attributes: true });
     window.addEventListener("resize", mark);
-    let frame = requestAnimationFrame(function follow() {
+    onAnimationFrame(() => {
       const next = boundsOf(node.getBoundingClientRect());
       if (dirty || JSON.stringify(next) !== JSON.stringify(hole)) {
         hole = next;
         dirty = false;
         layer.show(node, hole, hole ? coverOf(node, hole) : []);
       }
-      frame = requestAnimationFrame(follow);
     });
     return () => {
-      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", mark);
       layer.clear();

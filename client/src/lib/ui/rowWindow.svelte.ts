@@ -50,11 +50,9 @@ export class RowWindow {
     sized.observe(node);
     sized.observe(scroller);
     scroller.addEventListener("scroll", place, { passive: true });
-    return {
-      destroy: () => {
-        sized.disconnect();
-        scroller.removeEventListener("scroll", place);
-      },
+    return () => {
+      sized.disconnect();
+      scroller.removeEventListener("scroll", place);
     };
   };
 }

@@ -202,7 +202,7 @@
   <div class="absolute top-1 right-1">
     <RowMenu open={menuId === target.key} onOpenChange={(open) => (menuId = open ? target.key : null)}>
       {#if target.kind === "connection"}
-        {@const connection = target.connection}
+        {const connection = $derived(target.connection)}
         <MenuItem icon={SquareCode} text={t("DATABASE_NEW_CONSOLE")} onclick={() => openConsole(connection)} />
         <MenuItem icon={Pencil} text={t("EDIT")} onclick={() => (editing = connection)} />
         <MenuItem icon={RotateCw} text={t("REFRESH")} onclick={() => databases.forget(profile, connection.id)} />
@@ -303,7 +303,7 @@
 {/if}
 
 {#if removing}
-  {@const target = removing}
+  {const target = $derived(removing)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DATABASE_REMOVE_CONFIRM", target.name)}

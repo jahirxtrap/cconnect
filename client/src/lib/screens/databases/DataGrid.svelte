@@ -39,7 +39,7 @@
 </script>
 
 <div
-  use:viewportScrollbar
+  {@attach viewportScrollbar}
   class="rounded-viewport scrollbar-thin min-h-0 flex-1 overflow-auto [--viewport-inset:0px] {onRow ? 'select-none' : 'selectable'}"
 >
   <table class="min-w-full border-separate border-spacing-0 text-body-sm">
@@ -72,7 +72,7 @@
         >
           <td class={NUMBER_CLASS}>{formatDecimal(offset + index + 1, 0)}</td>
           {#each columns as column, at (at)}
-            {@const value = row[at] ?? null}
+            {const value = $derived(row[at] ?? null)}
             <td class="{CELL_CLASS} {alignOf(column)}">
               {#if value === null}
                 <span class="text-faint italic">NULL</span>

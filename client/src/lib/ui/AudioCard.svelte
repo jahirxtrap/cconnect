@@ -86,7 +86,7 @@
   {#if listed}
     <div class="flex flex-col">
       {#each tracks as track, position (position)}
-        {@const playing = position === index}
+        {const playing = $derived(position === index)}
         <div data-shared={track.url} class="contents">
         <ListRow title={titleOf(track)} onclick={() => select(position)} class={playing ? "text-accent" : ""}>
           {#snippet leading()}

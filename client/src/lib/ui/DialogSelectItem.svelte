@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import Pressable from "./Pressable.svelte";
   import SelectionDot from "./SelectionDot.svelte";
 
@@ -30,11 +30,11 @@
   const DEPTH_INDENT = 16;
 
   const reveal = (row: HTMLElement) => {
-    if (selected) row.scrollIntoView({ block: "center" });
+    if (untrack(() => selected)) row.scrollIntoView({ block: "center" });
   };
 </script>
 
-<div use:reveal style={depth ? `padding-left: ${depth * DEPTH_INDENT}px` : undefined}>
+<div {@attach reveal} style={depth ? `padding-left: ${depth * DEPTH_INDENT}px` : undefined}>
   <Pressable
     {onclick}
     {enabled}

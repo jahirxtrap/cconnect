@@ -89,7 +89,7 @@
       {#if tags.title ?? title}
         <p class="max-w-full truncate text-title-md">{tags.title ?? title}</p>
       {:else}
-        <p use:middleEllipsis={filename} class="max-w-full truncate text-title-md"></p>
+        <p {@attach middleEllipsis(filename)} class="max-w-full truncate text-title-md"></p>
       {/if}
       <p class="min-h-lh max-w-full truncate text-body-sm text-on-surface-variant">{byline}</p>
     </div>

@@ -510,7 +510,7 @@
   {#if view.files && !view.log}
     <DeviceFiles browsing={view.files} onBack={() => deviceViews.show(profile, { files: null })} />
   {:else if openedDevice && !view.log}
-    {@const device = openedDevice}
+    {const device = $derived(openedDevice)}
     <DeviceScreen
       {device}
       {busy}
@@ -552,9 +552,9 @@
             {#if connected.length}
               <PaneSection id="devices_connected" label={t("DEVICES_CONNECTED")} count={connected.length}>
                 {#each connected as device (device.serial)}
-                  {@const usable = device.state === DEVICE_READY}
-                  {@const missingControl = device.state === DEVICE_CONTROL}
-                  {@const missingTools = device.state === DEVICE_TOOLS}
+                  {const usable = $derived(device.state === DEVICE_READY)}
+                  {const missingControl = $derived(device.state === DEVICE_CONTROL)}
+                  {const missingTools = $derived(device.state === DEVICE_TOOLS)}
                   <ListRow
                     icon={device.kind === "emulator" ? MonitorSmartphone : Smartphone}
                     iconBadge={PLATFORM_ICONS[device.platform]}
@@ -668,12 +668,12 @@
 {/if}
 
 {#if renaming}
-  {@const target = renaming}
+  {const target = $derived(renaming)}
   <RenameDialog initial={target.name} onConfirm={(name) => void rename(target, name)} onDismiss={() => (renaming = null)} />
 {/if}
 
 {#if forgetting}
-  {@const entry = forgetting}
+  {const entry = $derived(forgetting)}
   <ConfirmDialog
     title={t("DEVICE_FORGET")}
     text={t(entry.returns ? "DEVICE_FORGET_CONFIRM_RETURNS" : "DEVICE_FORGET_CONFIRM", entry.name)}
@@ -686,7 +686,7 @@
 {/if}
 
 {#if copying}
-  {@const target = copying}
+  {const target = $derived(copying)}
   <ConfirmDialog
     title={t("DUPLICATE")}
     text={[
@@ -706,7 +706,7 @@
 {/if}
 
 {#if deleting}
-  {@const target = deleting}
+  {const target = $derived(deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("EMULATOR_DELETE_CONFIRM", target.label)}

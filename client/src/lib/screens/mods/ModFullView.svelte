@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { navigation } from "$lib/app/navigation.svelte";
-  import { coverTitleBar } from "$lib/app/titleBarCover.svelte";
+  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import type { ModPane } from "$lib/data/modModels";
   import { t } from "$lib/i18n/index.svelte";
   import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
@@ -34,7 +34,7 @@
   });
 </script>
 
-<div bind:this={view} {...OWN_SWIPE} data-full-view use:coverTitleBar class={FULL_VIEW_CLASS}>
+<div bind:this={view} {...OWN_SWIPE} data-full-view {@attach holdTitleBarCover} class={FULL_VIEW_CLASS}>
   <AppTopBar title={pane.title} subtitle={pane.plugin}>
     {#snippet navigationIcon()}
       <TooltipIconButton label={t("BACK")} onclick={leave}>

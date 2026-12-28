@@ -109,7 +109,7 @@
       <div class="mt-2 flex flex-wrap gap-2">
         {#if current.signingIn}
           {#if current.loginUrl && panes.offers("browser")}
-            {@const url = current.loginUrl}
+            {const url = $derived(current.loginUrl)}
             <Button variant="outlined" onclick={() => serverBrowser.open(url)}>{t("OPEN_ON_SERVER")}</Button>
           {/if}
           <Button variant="outlined" onclick={() => chat.agentLoginCancel()}>{t("CANCEL")}</Button>
@@ -130,7 +130,7 @@
 {/if}
 
 {#if login}
-  {@const target = login}
+  {const target = $derived(login)}
   <CompactDialog title={target.method.name} onDismiss={() => (login = null)}>
     {#snippet buttons()}
       <Button onclick={() => (login = null)} variant="outlined">{t("CANCEL")}</Button>

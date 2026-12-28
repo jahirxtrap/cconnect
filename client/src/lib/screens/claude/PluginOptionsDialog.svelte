@@ -92,7 +92,7 @@
     {/if}
     {#if fields}
       {#each blocks as block (block[0].key)}
-        {@const field = block[0]}
+        {const field = $derived(block[0])}
         {#if field.type === "boolean"}
           <div>
             {#each block as item (item.key)}

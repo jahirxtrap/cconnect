@@ -59,7 +59,7 @@
 {#if loading}
   <CenteredProgress class="h-16" />
 {:else if inspected}
-  {@const pack = inspected.pack}
+  {const pack = $derived(inspected.pack)}
   <div class="flex items-center gap-3">
     <PackThumb {pack} source={inspected.source} />
     <div class="min-w-0 flex-1">

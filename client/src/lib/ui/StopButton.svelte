@@ -15,7 +15,7 @@
 
 <button
   type="button"
-  use:keepFocus
+  {@attach keepFocus}
   {onclick}
   aria-label={t("STOP")}
   title={t("STOP")}

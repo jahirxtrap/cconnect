@@ -100,7 +100,7 @@
 </script>
 
 <div bind:this={block} data-block class="mx-(--page-inset) overflow-clip {joins ? '' : 'rounded-panel'} {leads ? '' : fill}">
-  <div use:gridHeight data-block-head data-own-fill={leads || undefined} class={headClass} style={headStyle}>
+  <div {@attach gridHeight} data-block-head data-own-fill={leads || undefined} class={headClass} style={headStyle}>
     {#if backed && fills}
       <HeadVeil {fills} rounded={!joins} />
     {/if}
@@ -124,7 +124,7 @@
     />
   </div>
   {#if isExpanded && children && !labelOnly}
-    <div use:gridHeight data-block-body>
+    <div {@attach gridHeight} data-block-body>
       <div class="{bodyClass} px-2.5 pb-2.5 {innerClass}">
         {@render children()}
       </div>

@@ -641,7 +641,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  use:fileDrop={{ accepts: () => upload !== null, drop: (files) => void sendFiles(files) }}
+  {@attach fileDrop({ accepts: () => upload !== null, drop: (files) => void sendFiles(files) })}
   onpastecapture={(event) => {
     claim();
     onPaste(event);
@@ -682,7 +682,7 @@
 {/if}
 
 {#if linkMenu}
-  {@const shared = linkMenu.shared}
-  {@const actions = sharedLinkActions({ preview: shared, mention: (path) => mention([path]) })}
+  {const shared = $derived(linkMenu.shared)}
+  {const actions = $derived(sharedLinkActions({ preview: shared, mention: (path) => mention([path]) }))}
   <FileActionsPopup title={shared.name} {actions} at={linkMenu.at} onDismiss={() => (linkMenu = null)} />
 {/if}

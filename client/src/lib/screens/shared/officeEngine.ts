@@ -1,4 +1,4 @@
-import type { DocxScrollViewer } from "@silurus/ooxml/docx";
+import type { DocxDocument, DocxScrollViewer } from "@silurus/ooxml/docx";
 import type { PptxScrollViewer } from "@silurus/ooxml/pptx";
 import type { FontSource, HyperlinkTarget, XlsxSheetViewer, XlsxWorkbook } from "@silurus/ooxml/xlsx";
 import type { OfficeKind } from "$lib/data/previewKind";
@@ -11,6 +11,12 @@ import { zoomPages, zoomSheet, type Pinned } from "./officeZoom";
 import { drawInTurns } from "./pageTurns";
 import { isRtf, rtfToDocx } from "./rtfToDocx";
 
+export interface OfficeHeading {
+  label: string;
+  depth: number;
+  page: number;
+}
+
 export interface OfficeDocument extends DocumentHandle {
   scale: () => number;
   place: () => number[];
@@ -18,9 +24,12 @@ export interface OfficeDocument extends DocumentHandle {
   close: () => void;
   sheets?: DocumentSheet[];
   openSheet?: (index: number) => Promise<void>;
+  headings?: () => Promise<OfficeHeading[]>;
+  openPage?: (page: number) => void;
 }
 
 export interface OfficeOptions {
+  signal: AbortSignal;
   password: string | undefined;
   zoomable: boolean;
   shrinks: boolean;
@@ -165,8 +174,16 @@ const sealedWord = (bytes: ArrayBuffer): boolean => {
   return false;
 };
 
+const headingsOf = async (source: DocxDocument): Promise<OfficeHeading[]> => {
+  const placed = (await source.getOutline()).flatMap(({ text, level, pageIndex }) =>
+    pageIndex === undefined || !text.trim() ? [] : [{ label: text.trim(), level, page: pageIndex }],
+  );
+  const top = Math.min(...placed.map(({ level }) => level));
+  return placed.map(({ label, level, page }) => ({ label, depth: level - top, page }));
+};
+
 const openDocument: Opener = async (host, bytes, options) => {
-  const { password, zoomable, onscale, onplace } = options;
+  const { signal, password, zoomable, onscale, onplace } = options;
   if (sealedWord(bytes)) throw Object.assign(new Error(SEALED), { code: SEALED });
   const [engine, { legacyDoc }, { odt }, extras] = await Promise.all([
     import("@silurus/ooxml/docx"),
@@ -178,6 +195,7 @@ const openDocument: Opener = async (host, bytes, options) => {
     ...extras,
     legacyDoc,
     odt,
+    signal,
     password,
     fonts: await fontsOf(engine),
     mode: "worker",
@@ -204,11 +222,16 @@ const openDocument: Opener = async (host, bytes, options) => {
   const fitting = (width: number) => Math.min(NATURAL_SCALE, box.clientWidth / (width * PIXELS_PER_POINT));
   const home = () => fitting(source.pageSize(0).widthPt);
   const least = () => fitting(widest());
-  return scrolledPages(box, viewer, home, least, options, () => {
+  const pages = scrolledPages(box, viewer, home, least, options, () => {
     place.stop();
     viewer.destroy();
     source.destroy();
   });
+  return {
+    ...pages,
+    headings: () => viewer.waitUntilLayoutComplete().then(() => headingsOf(source)),
+    openPage: (page) => viewer.scrollToPage(page),
+  };
 };
 
 const openSlides: Opener = async (host, bytes, options) => {
@@ -258,7 +281,7 @@ const cellOf = async (workbook: XlsxWorkbook, sheet: number, ref: string) => {
   return target < 0 ? null : { sheet: target, cell: cell.replaceAll("$", "") };
 };
 
-const openSheet: Opener = async (host, bytes, { password, zoomable, onscale, onsheet }) => {
+const openSheet: Opener = async (host, bytes, { signal, password, zoomable, onscale, onsheet }) => {
   const [engine, { legacyXls }, { ods }, extras] = await Promise.all([
     import("@silurus/ooxml/xlsx"),
     import("@silurus/ooxml-legacy-office/xls"),
@@ -269,6 +292,7 @@ const openSheet: Opener = async (host, bytes, { password, zoomable, onscale, ons
     ...extras,
     legacyXls,
     ods,
+    signal,
     password,
     fonts: await fontsOf(engine),
   });

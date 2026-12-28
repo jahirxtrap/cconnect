@@ -554,7 +554,7 @@
 {/snippet}
 
 {#snippet row(item: ChatMessage, index: number, separated: boolean)}
-  {@const files = filesAt(index)}
+  {const files = $derived(filesAt(index))}
   <MessageItem
     message={item}
     prevRole={visible[index - 1]?.role ?? null}
@@ -582,9 +582,9 @@
 {/snippet}
 
 {#snippet runBlock(run: ToolRun, index: number, separated: boolean)}
-  {@const files = filesAt(index)}
-  {@const before = visible[index - 1]?.role ?? null}
-  {@const last = visible.findIndex((member) => member.id === run.members.at(-1))}
+  {const files = $derived(filesAt(index))}
+  {const before = $derived(visible[index - 1]?.role ?? null)}
+  {const last = $derived(visible.findIndex((member) => member.id === run.members.at(-1)))}
   <div
     class="w-full"
     style="padding-top: {separated ? NO_GAP : rowGap(before, 'tool', gapAbove(before, 'tool'), spacedAt(index))}; padding-bottom: {gapBelow(roleAfter(last))}"
@@ -618,11 +618,11 @@
     {/if}
     {@render placedAt(PLACED_START)}
     {#each visible as item, index (item.id)}
-      {@const run = runOf.get(item.id)}
+      {const run = $derived(runOf.get(item.id))}
       {#if !run || !groupHides(run, item.id)}
-        {@const dated = newDays.has(item.id)}
-        {@const earlier = index === 0 ? onEarlier : null}
-        {@const separated = dated || earlier !== null}
+        {const dated = $derived(newDays.has(item.id))}
+        {const earlier = $derived(index === 0 ? onEarlier : null)}
+        {const separated = $derived(dated || earlier !== null)}
         <div
           data-mid={item.id}
           data-reply={replyIdOf(item)}
@@ -637,7 +637,7 @@
             {#snippet group(shown: Record<string, unknown>)}
               {#if mods?.tree("ToolGroup", run.id)}
                 {#each run.members as id (id)}
-                  {@const at = visible.findIndex((member) => member.id === id)}
+                  {const at = $derived(visible.findIndex((member) => member.id === id))}
                   {#if at >= 0}
                     {@render row(visible[at], at, at === index && separated)}
                   {/if}
@@ -671,7 +671,7 @@
     {/each}
     {@render placedAt(PLACED_END)}
     {#if waiting}
-      {@const before = visible.at(-1)?.role ?? null}
+      {const before = $derived(visible.at(-1)?.role ?? null)}
       <div
         style="padding-top: {rowGap(before, WAITING, gapAbove(before, WAITING), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
       >
@@ -685,7 +685,7 @@
         />
       </div>
     {:else if status}
-      {@const before = visible.at(-1)?.role ?? null}
+      {const before = $derived(visible.at(-1)?.role ?? null)}
       <div
         style="padding-top: {rowGap(before, 'status', gapAbove(before, 'status'), carded(visible.at(-1)))}; padding-bottom: {gapBelow(null)}"
       >

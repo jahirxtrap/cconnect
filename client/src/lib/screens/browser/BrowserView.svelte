@@ -10,7 +10,7 @@
   import ShieldOff from "@lucide/svelte/icons/shield-off";
   import X from "@lucide/svelte/icons/x";
   import { Portal } from "bits-ui";
-  import { untrack } from "svelte";
+  import { onAnimationFrame, untrack } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import { screenFor } from "$lib/app/screens";
   import { panes } from "$lib/screens/chat/panes.svelte";
@@ -555,7 +555,7 @@
     });
 
   const grabFocus = (node: HTMLElement) => {
-    void deviceBrowser.release().then(() => node.focus());
+    void untrack(() => deviceBrowser.release()).then(() => node.focus());
   };
 
 
@@ -576,7 +576,7 @@
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: WATCHED });
     window.addEventListener("resize", mark);
     document.addEventListener("scroll", mark, true);
-    let frame = requestAnimationFrame(function follow() {
+    onAnimationFrame(() => {
       const area = node.getBoundingClientRect();
       const visible = getComputedStyle(node).visibility !== "hidden";
       deviceBrowser.place(visible ? boundsOf(area) : null, !layer.supported && covered(area));
@@ -590,10 +590,8 @@
         dirty = false;
         layer.show(node, hole, cover);
       }
-      frame = requestAnimationFrame(follow);
     });
     return () => {
-      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", mark);
       document.removeEventListener("scroll", mark, true);
@@ -989,16 +987,16 @@
 
 {#snippet addressTools()}
   {#if address}
-    <span use:keepFocus class="hidden group-focus-within/address:flex">
+    <span {@attach keepFocus} class="hidden group-focus-within/address:flex">
       <TooltipIconButton label={t("CANCEL")} tooltip={false} class="size-6" onclick={() => (address = "")}>
         <X />
       </TooltipIconButton>
     </span>
   {/if}
   {#if shielded}
-    {@const exempt = !!host && settings.browserShield.allowed.includes(host)}
-    {@const count = deviceBrowser.blocked[deviceBrowser.activeId] ?? 0}
-    <span use:keepFocus class="flex">
+    {const exempt = $derived(!!host && settings.browserShield.allowed.includes(host))}
+    {const count = $derived(deviceBrowser.blocked[deviceBrowser.activeId] ?? 0)}
+    <span {@attach keepFocus} class="flex">
       <TooltipIconButton
         label={exempt || !count ? t("BROWSER_SHIELD_HERE") : joined(t("BROWSER_SHIELD_HERE"), plural("BROWSER_SHIELD_COUNT", count))}
         enabled={!!host}
@@ -1147,7 +1145,7 @@
 
   <div
     bind:this={surface}
-    use:onScreen={(shown) => (shownOnScreen = shown)}
+    {@attach onScreen((shown) => (shownOnScreen = shown))}
     class="{SURFACE_FRAME_CLASS} relative flex min-h-0 flex-1 items-center justify-center bg-background"
   >
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -1188,7 +1186,7 @@
       {:else if nativePick && deviceBrowser.picking}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          use:grabFocus
+          {@attach grabFocus}
           tabindex="-1"
           class="absolute inset-0 cursor-crosshair outline-none"
           onpointermove={(event) => deviceBrowser.aim({ x: event.clientX, y: event.clientY })}
@@ -1242,7 +1240,7 @@
 {/if}
 
 {#if favoriting}
-  {@const draft = favoriting}
+  {const draft = $derived(favoriting)}
   <BrowserFavoriteDialog
     url={draft.url}
     title={draft.title}
@@ -1252,7 +1250,7 @@
 {/if}
 
 {#if !onServer && deviceBrowser.shown && (pull.fraction > 0 || pullRefreshing)}
-  {@const page = deviceBrowser.shown}
+  {const page = $derived(deviceBrowser.shown)}
   <Portal>
     <div
       style="left: {page.x}px; top: {page.y}px; width: {page.width}px"

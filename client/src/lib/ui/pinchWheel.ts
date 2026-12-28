@@ -3,8 +3,7 @@ const HALF = 2;
 const FINGERS = 2;
 
 /** Hands a two-finger pinch over as the Ctrl wheel a trackpad sends. */
-export function pinchWheel(node: HTMLElement, enabled = true) {
-  if (!enabled) return;
+export function pinchWheel(node: HTMLElement) {
   let spread = 0;
 
   const onMove = (event: TouchEvent) => {
@@ -35,11 +34,9 @@ export function pinchWheel(node: HTMLElement, enabled = true) {
   node.addEventListener("touchmove", onMove, { passive: false });
   node.addEventListener("touchend", onEnd);
   node.addEventListener("touchcancel", onEnd);
-  return {
-    destroy() {
-      node.removeEventListener("touchmove", onMove);
-      node.removeEventListener("touchend", onEnd);
-      node.removeEventListener("touchcancel", onEnd);
-    },
+  return () => {
+    node.removeEventListener("touchmove", onMove);
+    node.removeEventListener("touchend", onEnd);
+    node.removeEventListener("touchcancel", onEnd);
   };
 }

@@ -177,7 +177,7 @@ export interface Activity {
   type: "activity";
   state: string;
   resident: boolean;
-  awaiting?: ("permission" | "question" | "component") | null;
+  awaiting?: "permission" | "question" | "component" | null;
   request?: PermissionRequest | null;
   account?: string | null;
 }
@@ -507,7 +507,7 @@ export interface ToolResult {
   ms?: number | null;
   is_error?: boolean | null;
   blocked_by?: string | null;
-  stopped?: ("interrupted" | "denied") | null;
+  stopped?: "interrupted" | "denied" | null;
   statements?: QueryStatement[] | null;
   chat?: string | null;
   to?: string | null;
@@ -1246,7 +1246,7 @@ export interface ApiError {
   type: "api_error";
   text: string;
   severity?: string | null;
-  resume?: ("continue" | "retry") | null;
+  resume?: "continue" | "retry" | null;
   uuid?: string | null;
   signed_out?: string | null;
 }

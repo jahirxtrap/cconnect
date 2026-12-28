@@ -95,9 +95,9 @@
   {#key opening}
     <iframe
       bind:this={frame}
-      use:pageSrc={{ url, name, transform: themedPage, onerror: () => (missing = true) }}
-      use:frameScrollbars
-      use:framePage={zoomable}
+      {@attach pageSrc(() => ({ url, name, transform: themedPage, onerror: () => (missing = true) }))}
+      {@attach frameScrollbars}
+      {@attach framePage(zoomable)}
       {title}
       sandbox={pageSandbox}
       referrerpolicy="no-referrer"

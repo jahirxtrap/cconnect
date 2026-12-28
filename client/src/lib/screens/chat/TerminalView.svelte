@@ -160,8 +160,8 @@
 </script>
 
 {#snippet tabIcon(id: string)}
-  {@const tab = terminalTabs.items.find((item) => item.id === id)}
-  {@const Icon = tab ? (tab.local ? shellIcon(tab.shell) : osIcon(tab.os)) : null}
+  {const tab = $derived(terminalTabs.items.find((item) => item.id === id))}
+  {const Icon = $derived(tab ? (tab.local ? shellIcon(tab.shell) : osIcon(tab.os)) : null)}
   {#if Icon}
     <Icon class="size-4 shrink-0" aria-hidden="true" />
   {:else}
@@ -187,7 +187,7 @@
     {#if hosts.length}
       <MenuSub icon={Network} text={t("SSH_HOSTS")} enabled={serverStatus.allows(true)}>
         {#each hosts as host (host.id)}
-          {@const OsIcon = osIcon(host.os)}
+          {const OsIcon = $derived(osIcon(host.os))}
           <MenuItem
             icon={OsIcon ? undefined : SquareTerminal}
             text={host.name || host.host}
@@ -254,7 +254,7 @@
     class="relative min-h-0 flex-1 {terminalTabs.items.length ? `${SURFACE_FRAME_CLASS} bg-terminal` : ''}"
   >
     {#each terminalTabs.items as tab (tab.id)}
-      {@const connect = terminalTabs.connectorOf(tab.id)}
+      {const connect = $derived(terminalTabs.connectorOf(tab.id))}
       {#if connect}
         <div class="absolute inset-0 {tab.id === terminalTabs.activeId ? '' : 'pointer-events-none invisible'}">
           <TerminalSurface
@@ -312,7 +312,7 @@
 {/if}
 
 {#if closing}
-  {@const tab = closing}
+  {const tab = $derived(closing)}
   <ConfirmDialog
     title={t("CLOSE")}
     text={t("CLOSE_TERMINAL_CONFIRM", terminalTabs.titleOf(tab))}

@@ -12,9 +12,10 @@
   import { OWN_LINKS } from "$lib/ui/linkOwner";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import SelectChip from "$lib/ui/SelectChip.svelte";
+  import SelectDialog from "$lib/ui/SelectDialog.svelte";
   import DocumentFind from "./DocumentFind.svelte";
   import type { DocumentTools } from "./documentTools.svelte";
-  import { officeFailure, openOffice, type OfficeDocument, type OfficeFailure } from "./officeEngine";
+  import { officeFailure, openOffice, type OfficeDocument, type OfficeFailure, type OfficeHeading } from "./officeEngine";
   import OpenExternally from "./OpenExternally.svelte";
   import UnlockView from "./UnlockView.svelte";
   import UnshownFile from "./UnshownFile.svelte";
@@ -43,6 +44,8 @@
   let failure = $state<OfficeFailure | null>(null);
   let password = $state("");
   let sheet = $state(0);
+  let headings = $state.raw<OfficeHeading[]>([]);
+  let listing = $state(false);
   let row = $state<HTMLDivElement | null>(null);
   let shown: Shown | null = null;
 
@@ -65,7 +68,14 @@
     else tools.home = tools.scale;
   };
 
-  const load = async (box: HTMLElement, source: string, secret: string, stopped: () => boolean) => {
+  const list = async (opened: OfficeDocument) => {
+    const found = (await opened.headings?.().catch(() => [])) ?? [];
+    if (shown?.document !== opened) return;
+    headings = found;
+    tools.contents = found.length ? () => (listing = true) : null;
+  };
+
+  const load = async (box: HTMLElement, source: string, secret: string, signal: AbortSignal) => {
     const layer = document.createElement("div");
     layer.className = `invisible absolute inset-0 ${kind === "sheet" ? "sheet-viewer" : "page-viewer"}`;
     box.append(layer);
@@ -76,8 +86,9 @@
     };
     try {
       const bytes = await (await fetchBlob(source)).arrayBuffer();
-      if (stopped()) return drop();
+      if (signal.aborted) return drop();
       opened = await openOffice(kind, layer, bytes, {
+        signal,
         password: secret || undefined,
         zoomable,
         shrinks: !layout.mobile,
@@ -85,20 +96,21 @@
           if (shown?.document === opened) tools.scale = scale;
         },
         onplace: (place) => {
-          if (!stopped()) tools.place = place;
+          if (!signal.aborted) tools.place = place;
         },
         onsheet: (index) => {
-          if (!stopped()) sheet = index;
+          if (!signal.aborted) sheet = index;
         },
       });
-      if (stopped()) return drop();
+      if (signal.aborted) return drop();
       if (shown) await opened.restore(shown.document.place());
-      if (stopped()) return drop();
+      if (signal.aborted) return drop();
       place(opened, layer);
       failure = null;
+      if (!inline) void list(opened);
     } catch (error) {
       drop();
-      if (stopped()) return;
+      if (signal.aborted) return;
       if (arrivesLater(error)) onerror();
       else if (!shown) failure = officeFailure(error);
     }
@@ -110,12 +122,10 @@
     const source = url;
     const secret = password;
     if (!box) return;
-    let cancelled = false;
+    const closing = new AbortController();
     loading = shown === null;
-    untrack(() => void load(box, source, secret, () => cancelled));
-    return () => {
-      cancelled = true;
-    };
+    untrack(() => void load(box, source, secret, closing.signal));
+    return () => closing.abort();
   });
 
   $effect(() => {
@@ -128,6 +138,7 @@
     shown = null;
     tools.place = null;
     tools.sheets = [];
+    tools.contents = null;
   });
 </script>
 
@@ -152,7 +163,7 @@
 </div>
 {#if tabbed}
   <div class="flex shrink-0 items-center gap-2 p-2">
-    <div bind:this={row} use:hscrollbar={{ wheel: true }} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
+    <div bind:this={row} {@attach hscrollbar({ wheel: true })} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
       {#each tools.sheets as { name, index } (index)}
         <SelectChip label={name} selected={index === sheet} onclick={() => void shown?.document.openSheet?.(index)} />
       {/each}
@@ -161,4 +172,13 @@
       <ExtensionTag name={filename} />
     {/if}
   </div>
+{/if}
+{#if listing}
+  <SelectDialog
+    title={t("DOCUMENT_CONTENTS")}
+    options={headings.map(({ label, depth }, index) => ({ value: String(index), label, depth }))}
+    selected={String(headings.findLastIndex(({ page }) => page < (tools.place?.at ?? 1)))}
+    onSelect={(index) => shown?.document.openPage?.(headings[Number(index)].page)}
+    onDismiss={() => (listing = false)}
+  />
 {/if}

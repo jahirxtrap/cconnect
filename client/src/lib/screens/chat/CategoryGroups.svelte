@@ -128,7 +128,7 @@
 
 <div
   bind:this={list}
-  use:viewportScrollbar
+  {@attach viewportScrollbar}
   class="scrollbar-thin flex min-h-0 flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto {LIST_VIEWPORT_CLASS} {drag.active
     ? 'cursor-pointer'
     : ''}"
@@ -146,10 +146,10 @@
         </div>
       {/if}
       {#if group.category}
-        {@const category = group.category}
-        {@const collapsed = chat.isCategoryCollapsed(category.id)}
-        {@const held = categoryDrag.dragging(category.id)}
-        {@const joined = held && !collapsed && group.items.length > 0}
+        {const category = $derived(group.category)}
+        {const collapsed = $derived(chat.isCategoryCollapsed(category.id))}
+        {const held = $derived(categoryDrag.dragging(category.id))}
+        {const joined = $derived(held && !collapsed && group.items.length > 0)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           data-header={category.id}
@@ -209,10 +209,10 @@
         </div>
       {/if}
       {#if !group.category || !chat.isCategoryCollapsed(group.category.id)}
-        {@const groupId = group.category?.id ?? null}
+        {const groupId = $derived(group.category?.id ?? null)}
         {#each group.items as item, index (keyOf(item))}
-          {@const dragged = drag.id === keyOf(item)}
-          {@const carried = categoryDrag.dragging(groupId)}
+          {const dragged = $derived(drag.id === keyOf(item))}
+          {const carried = $derived(categoryDrag.dragging(groupId))}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             data-row={keyOf(item)}

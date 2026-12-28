@@ -173,7 +173,7 @@
         {/each}
       {:else if statement.structure?.length}
         <div class={FRAME}>
-          <div use:viewportScrollbar class="{TEXT_VIEWPORT_CLASS} scrollbar-thin selectable min-h-0 flex-1 overflow-auto">
+          <div {@attach viewportScrollbar} class="{TEXT_VIEWPORT_CLASS} scrollbar-thin selectable min-h-0 flex-1 overflow-auto">
             <ColumnsTable columns={statement.structure} />
           </div>
         </div>

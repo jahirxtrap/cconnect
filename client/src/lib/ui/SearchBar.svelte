@@ -59,7 +59,7 @@
     class="min-w-0 flex-1 bg-transparent text-body-md caret-accent outline-none placeholder:text-faint"
   />
   {#if !bare}
-    <span class="flex" class:invisible={!clears && !onClose}>
+    <span class={['flex', { invisible: !clears && !onClose }]}>
       <TooltipIconButton
         label={t(clears ? "CANCEL" : "CLOSE")}
         tooltip={false}

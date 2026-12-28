@@ -188,7 +188,7 @@
 
 <div class="relative min-h-0 flex-1 {SURFACE_FRAME_CLASS} bg-terminal">
   {#each layers as item (item.id)}
-    {@const kept = chatTerminals.of(item.id)}
+    {const kept = $derived(chatTerminals.of(item.id))}
     {#if kept}
       <div class="absolute inset-0 {item.id === tab.id ? '' : 'pointer-events-none invisible'}">
         <TerminalSurface

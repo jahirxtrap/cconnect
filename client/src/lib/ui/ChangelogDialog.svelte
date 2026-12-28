@@ -40,7 +40,7 @@
   {#if failed}
     <EmptyState text={t("UPDATE_CHECK_FAILED")} class={DIALOG_STATE_CLASS} />
   {:else if !notes}
-    <div use:nearView={() => (painted = true)} class="w-full">
+    <div {@attach nearView(() => (painted = true))} class="w-full">
       <CenteredProgress class={DIALOG_STATE_CLASS} />
     </div>
   {:else}
@@ -53,7 +53,7 @@
       {/each}
       {#if shown < notes.length}
         {#key shown}
-          <div use:nearView={() => (shown += BATCH)}></div>
+          <div {@attach nearView(() => (shown += BATCH))}></div>
         {/key}
       {/if}
     </div>

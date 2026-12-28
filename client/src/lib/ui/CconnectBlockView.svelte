@@ -207,7 +207,7 @@
   {@render framed(data.url, data.title, view)}
 {:else if data.type === "document"}
   {#snippet view()}
-    <div use:nearView={() => (near = true)} class="flex min-w-0 flex-1 flex-col">
+    <div {@attach nearView(() => (near = true))} class="flex min-w-0 flex-1 flex-col">
       {#if !near}
         <CenteredProgress class="flex-1" />
       {:else if documentKind && isOffice(documentKind)}

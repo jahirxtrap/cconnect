@@ -105,7 +105,7 @@
 {/snippet}
 
 {#snippet blockedUnit(unit: StorageUnit)}
-  {@const UnitIcon = UNIT_LOOK[unit.kind].icon}
+  {const UnitIcon = $derived(UNIT_LOOK[unit.kind].icon)}
   <CardPanel dense>
     <div class="flex items-center gap-2">
       <UnitIcon size={16} class="shrink-0 text-on-surface-variant" />
@@ -143,7 +143,7 @@
 <SharedScreen {store} />
 
 {#if asking !== null}
-  {@const allowed = asking}
+  {const allowed = $derived(asking)}
   <ConfirmDialog
     title={t("STORAGE_USB_ALLOW")}
     text={t("STORAGE_USB_CONFIRM")}

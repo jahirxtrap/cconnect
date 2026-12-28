@@ -13,8 +13,6 @@ export const holdTitleBarCover = () => {
   };
 };
 
-export const coverTitleBar = (_node: HTMLElement) => ({ destroy: holdTitleBarCover() });
-
 export const keepOnTitleBar = (event: Event) => {
   if (event.target instanceof Element && event.target.closest(`[${TITLE_BAR_ATTRIBUTE}]`)) event.preventDefault();
 };

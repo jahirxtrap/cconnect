@@ -93,29 +93,23 @@ class PaneBar {
 
   strip = (element: HTMLElement) => {
     this.#strip = element;
-    return {
-      destroy: () => {
-        if (this.#strip === element) this.#strip = null;
-      },
+    return () => {
+      if (this.#strip === element) this.#strip = null;
     };
   };
 
   trigger = (element: HTMLElement) => {
     this.#trigger = element;
-    return {
-      destroy: () => {
-        if (this.#trigger === element) this.#trigger = null;
-      },
+    return () => {
+      if (this.#trigger === element) this.#trigger = null;
     };
   };
 
   menuList = (element: HTMLElement) => {
     const list = element.parentElement;
     this.#list = list;
-    return {
-      destroy: () => {
-        if (this.#list === list) this.#list = null;
-      },
+    return () => {
+      if (this.#list === list) this.#list = null;
     };
   };
 

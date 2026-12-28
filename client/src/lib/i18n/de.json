@@ -843,7 +843,7 @@
   "FILE_TOO_LARGE": "Diese Datei ist zu groß, um sie hier anzuzeigen",
   "FILE_UNSUPPORTED": "Diese Datei kann nicht angezeigt werden",
   "DOCUMENT_LOCKED": "Mit Passwort geschützt",
-  "BOOK_CONTENTS": "Inhalt",
+  "DOCUMENT_CONTENTS": "Inhalt",
   "SAVE_AS": "Speichern unter",
   "SAVE_IMAGE": "Bild speichern",
   "SAVE_IMAGE_AS": "Bild speichern unter",

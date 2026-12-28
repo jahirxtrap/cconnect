@@ -17,5 +17,5 @@
   style="--lobes-size: {size}px; --lobes-window: {LOBE_WINDOW}; --lobes-frames: {LOBE_FRAMES}; --lobes-sprite: url({sprite})"
   aria-hidden="true"
 >
-  <span><span use:lobeCycle></span></span>
+  <span><span {@attach lobeCycle}></span></span>
 </span>

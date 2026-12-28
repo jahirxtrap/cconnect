@@ -796,11 +796,11 @@
 {/snippet}
 
 {#snippet commitRow(commit: GitCommit, index: number, last: boolean)}
-  {@const local = index < unpushed}
-  {@const head = index === 0}
-  {@const rail = local ? "bg-green" : "bg-accent"}
-  {@const dot = local ? "fill-green" : "fill-accent"}
-  {@const ring = local ? "stroke-green" : "stroke-accent"}
+  {const local = $derived(index < unpushed)}
+  {const head = $derived(index === 0)}
+  {const rail = $derived(local ? "bg-green" : "bg-accent")}
+  {const dot = $derived(local ? "fill-green" : "fill-accent")}
+  {const ring = $derived(local ? "stroke-green" : "stroke-accent")}
   <div class="relative py-1.5 pr-2.5" style="padding-left: {RAIL_X + RAIL_GAP}px">
     <span
       style="left: {RAIL_X}px; top: {head ? `calc(50% + ${HEAD_SIZE / HALF}px)` : '0px'}; bottom: {last
@@ -850,8 +850,8 @@
 {/snippet}
 
 {#snippet repoRow(item: GitRepo)}
-  {@const count = repoCounts[item.path] ?? 0}
-  {@const Icon = projectIcon(item.path, true, true)}
+  {const count = $derived(repoCounts[item.path] ?? 0)}
+  {const Icon = $derived(projectIcon(item.path, true, true))}
   <Pressable onclick={() => enterRepo(item)} class={ROW_CLASS}>
     <Icon size={16} class="shrink-0 text-on-surface-variant" />
     <span class="min-w-0 flex-1 truncate text-body-md">{item.name}</span>
@@ -871,9 +871,9 @@
 {/snippet}
 
 {#snippet pathRow(entry: ProjectEntry)}
-  {@const Icon = fileIcon(entry.path, entry.kind)}
-  {@const current = entry.path === opened.path}
-  {@const folder = parentPath(entry.path)}
+  {const Icon = $derived(fileIcon(entry.path, entry.kind))}
+  {const current = $derived(entry.path === opened.path)}
+  {const folder = $derived(parentPath(entry.path))}
   <Pressable
     onclick={() => !entry.status.includes("D") && open(entry)}
     hover={!current}
@@ -881,7 +881,7 @@
   >
     <Icon size={16} class="shrink-0 text-on-surface-variant" />
     <span
-      use:middleEllipsis={entry.name}
+      {@attach middleEllipsis(entry.name)}
       class="max-w-[70%] min-w-0 shrink-0 overflow-hidden whitespace-nowrap text-body-md {entryClass(entry)}"
     ></span>
     {#if folder}
@@ -893,7 +893,7 @@
 {/snippet}
 
 {#snippet selectAllAction()}
-  {@const allChosen = files.length > 0 && chosen.length === files.length}
+  {const allChosen = $derived(files.length > 0 && chosen.length === files.length)}
   <TooltipIconButton
     label={t(allChosen ? "DESELECT_ALL" : "SELECT_ALL")}
     shortcut="edit.selectAll"
@@ -904,8 +904,8 @@
 {/snippet}
 
 {#snippet changedRow(entry: ProjectEntry, depth: number, unfolded: boolean)}
-  {@const counts = entry.isDir ? null : countsOf(entry)}
-  {@const current = !entry.isDir && entry.path === opened.path}
+  {const counts = $derived(entry.isDir ? null : countsOf(entry))}
+  {const current = $derived(!entry.isDir && entry.path === opened.path)}
   <div
     data-press
     class="flex h-8 w-full items-center rounded-md transition-colors {current ? 'bg-surface-variant' : 'hover:bg-hover'}"
@@ -943,20 +943,20 @@
 {/snippet}
 
 {#snippet rowLabel(entry: ProjectEntry, depth: number, open: boolean)}
-  {@const Icon = projectIcon(entry.path, entry.isDir, entry.repo, entry.kind)}
+  {const Icon = $derived(projectIcon(entry.path, entry.isDir, entry.repo, entry.kind))}
   <span style="margin-left: {depth * INDENT}px" class="flex size-4 shrink-0 items-center justify-center">
     {#if entry.isDir || opensArchive(entry)}
       <ChevronRight size={14} class="text-on-surface-variant {open ? 'rotate-90' : ''}" />
     {/if}
   </span>
   <Icon size={16} class="shrink-0 text-on-surface-variant" />
-  <span use:middleEllipsis={entry.name} class="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body-md {entryClass(entry)}"></span>
+  <span {@attach middleEllipsis(entry.name)} class="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body-md {entryClass(entry)}"></span>
 {/snippet}
 
 {#snippet fileRow(entry: ProjectEntry, depth: number, open: boolean, action: () => void)}
-  {@const current = !entry.isDir && entry.path === opened.path}
-  {@const menued = menuPath === entry.path}
-  {@const holdMenu = () => (menuPath = entry.path)}
+  {const current = $derived(!entry.isDir && entry.path === opened.path)}
+  {const menued = $derived(menuPath === entry.path)}
+  {const holdMenu = $derived(() => (menuPath = entry.path))}
   <div
     data-press
     class="group flex h-8 w-full items-center rounded-md transition-colors {current || menued
@@ -1055,7 +1055,7 @@
     {:else if results !== null}
       {#if results.length}
         <ScrollCard frame={LIST_FRAME}>
-          <div use:resultsWindow.track style={resultsWindow.style}>
+          <div {@attach resultsWindow.track} style={resultsWindow.style}>
             {#each resultsWindow.slice(results) as entry (entry.path)}
               {@render pathRow(entry)}
             {/each}
@@ -1095,7 +1095,7 @@
     {:else if showChanged}
       {#if files.length}
         <ScrollCard frame={LIST_FRAME} memory={memoryOf("changed")}>
-          <div use:changedWindow.track style={changedWindow.style}>
+          <div {@attach changedWindow.track} style={changedWindow.style}>
             {#each changedWindow.slice(changedRows) as row (row.entry.path)}
               {@render changedRow(row.entry, row.depth, expanded[row.entry.path] === true)}
             {/each}
@@ -1106,7 +1106,7 @@
       {/if}
     {:else if rows.length}
       <ScrollCard frame={LIST_FRAME} memory={memoryOf("tree")}>
-        <div use:treeWindow.track style={treeWindow.style}>
+        <div {@attach treeWindow.track} style={treeWindow.style}>
           {#each treeWindow.slice(rows) as row (row.entry.path)}
             {@render fileRow(row.entry, row.depth, expanded[row.entry.path] === true, () =>
               activate(row.entry),

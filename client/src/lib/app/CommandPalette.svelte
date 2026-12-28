@@ -96,7 +96,7 @@
       </div>
       <div
         bind:this={list}
-        use:viewportScrollbar
+        {@attach viewportScrollbar}
         role="listbox"
         aria-label={t("COMMANDS")}
         class="scrollbar-thin min-h-0 flex-1 overflow-y-auto pb-2 {LIST_VIEWPORT_CLASS}"
@@ -104,7 +104,7 @@
         {#each groups as section, index (section.group)}
           <SectionHeader label={t(GROUP_LABELS[section.group])} divider={index > 0} menu />
           {#each section.items as command (command.id)}
-            {@const index = shown.indexOf(command)}
+            {const index = $derived(shown.indexOf(command))}
             <div role="option" tabindex="-1" aria-selected={index === active} onpointermove={() => (active = index)}>
               <Pressable
                 onclick={() => void launch(index)}

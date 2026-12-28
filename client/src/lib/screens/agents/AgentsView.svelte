@@ -96,7 +96,7 @@
 
 {#snippet switcher()}
   {#if chat && selected && tab}
-    {@const current = tab}
+    {const current = $derived(tab)}
     <PopupMenu
       {open}
       label={t("AGENTS")}
@@ -212,7 +212,7 @@
 {/if}
 
 {#if signingOut && chat}
-  {@const target = chat}
+  {const target = $derived(chat)}
   <ConfirmDialog
     title={t("SIGN_OUT")}
     text={t("SIGN_OUT_CONFIRM", target.agentName)}

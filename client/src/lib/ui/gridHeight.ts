@@ -29,7 +29,7 @@ const snapsInLayout = typeof CSS !== "undefined" && CSS.supports("height", "calc
 export const gridHeight = (node: HTMLElement) => {
   if (snapsInLayout) {
     node.style.height = SNAPPED_HEIGHT;
-    return {};
+    return;
   }
   let pad = 0;
   const read = () => {
@@ -42,15 +42,15 @@ export const gridHeight = (node: HTMLElement) => {
   const observer = new ResizeObserver(read);
   observer.observe(node);
   read();
-  return { destroy: () => observer.disconnect() };
+  return () => observer.disconnect();
 };
 
 export const gridWidth = (node: HTMLElement) => {
   const parent = node.parentElement;
-  if (!parent) return {};
+  if (!parent) return;
   const observer = new ResizeObserver(([entry]) => {
     node.style.width = `${floorToDevicePixel(entry.contentRect.width)}px`;
   });
   observer.observe(parent);
-  return { destroy: () => observer.disconnect() };
+  return () => observer.disconnect();
 };

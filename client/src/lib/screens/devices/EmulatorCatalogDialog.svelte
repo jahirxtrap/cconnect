@@ -170,7 +170,7 @@
 {/if}
 
 {#if chosen && catalog}
-  {@const choice = chosen}
+  {const choice = $derived(chosen)}
   <EmulatorCreateDialog
     image={choice.image}
     subtitle={subtitleOf(choice.image)}

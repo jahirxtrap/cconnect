@@ -8,7 +8,7 @@ export interface ResizeHandleOptions {
   onDragging?: (active: boolean) => void;
 }
 
-export const resizeHandle = (node: HTMLElement, options: ResizeHandleOptions) => {
+export const resizeHandle = (options: ResizeHandleOptions) => (node: HTMLElement) => {
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -38,5 +38,5 @@ export const resizeHandle = (node: HTMLElement, options: ResizeHandleOptions) =>
   };
 
   node.addEventListener("pointerdown", onPointerDown);
-  return { destroy: () => node.removeEventListener("pointerdown", onPointerDown) };
+  return () => node.removeEventListener("pointerdown", onPointerDown);
 };

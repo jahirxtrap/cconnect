@@ -47,11 +47,11 @@
   {#if !sources}
     <EmptyState loading={sources === undefined} text={t("USAGE_FAILED")} class={DIALOG_HEADED_STATE_CLASS} />
   {:else}
-    {@const found = sources}
+    {const found = $derived(sources)}
     <TabPager selected={span} onSelect={(index) => (span = index)} class="mt-3 min-h-0">
       {#each USAGE_SPANS as key (key)}
-        {@const kinds = USAGE_KINDS.filter((kind) => found[key][kind].length)}
-        <div use:viewportScrollbar class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-5">
+        {const kinds = $derived(USAGE_KINDS.filter((kind) => found[key][kind].length))}
+        <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-5">
           {#each kinds as kind (kind)}
             <div class="flex shrink-0 flex-col gap-3">
               <p class={SECTION_LABEL_CLASS}>{t(KIND_LABELS[kind])}</p>

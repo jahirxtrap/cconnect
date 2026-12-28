@@ -46,8 +46,8 @@
 
 <div class="absolute inset-0 bg-background [--c-card:var(--c-surface)]">
   <div
-    use:viewportScrollbar
-    use:scrollMemory={"browser-home"}
+    {@attach viewportScrollbar}
+    {@attach scrollMemory("browser-home")}
     class="rounded-viewport h-full overflow-x-hidden overflow-y-auto"
   >
     <div class="flex min-h-full flex-col items-center justify-center gap-8 p-6">
@@ -106,7 +106,7 @@
 </div>
 
 {#if editing}
-  {@const target = editing}
+  {const target = $derived(editing)}
   <BrowserFavoriteDialog
     url={target.url}
     title={target.title}

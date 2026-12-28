@@ -18,29 +18,22 @@ export const wordCut = (text: string, limit: number): string => {
   return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}${ELLIPSIS}`;
 };
 
-export const middleEllipsis = (span: HTMLElement, text: string) => {
-  let current = text;
+export const middleEllipsis = (text: string) => (span: HTMLElement) => {
   const fit = () => {
-    span.textContent = current;
+    span.textContent = text;
     if (span.scrollWidth <= span.clientWidth) return;
     let low = 1;
-    let high = [...current].length - 1;
+    let high = [...text].length - 1;
     while (low < high) {
       const room = Math.ceil((low + high) / 2);
-      span.textContent = middleCut(current, room);
+      span.textContent = middleCut(text, room);
       if (span.scrollWidth <= span.clientWidth) low = room;
       else high = room - 1;
     }
-    span.textContent = middleCut(current, low);
+    span.textContent = middleCut(text, low);
   };
   const observer = new ResizeObserver(fit);
   observer.observe(span.parentElement ?? span);
   fit();
-  return {
-    update(next: string) {
-      current = next;
-      fit();
-    },
-    destroy: () => observer.disconnect(),
-  };
+  return () => observer.disconnect();
 };

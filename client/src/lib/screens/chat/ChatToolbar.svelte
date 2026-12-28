@@ -226,7 +226,7 @@
 {/if}
 
 <div
-  use:hscrollbar={{ wheel: true }}
+  {@attach hscrollbar({ wheel: true })}
   class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center {TOOLBAR_GAP_CLASS}"
 >
   {#if disconnected}
@@ -271,7 +271,7 @@
 
     {#if media && mediaModel}
       {#each shownOptions(mediaModel) as option (option.name)}
-        {@const chosen = media.options[option.name] ?? ""}
+        {const chosen = $derived(media.options[option.name] ?? "")}
         <ToolbarSelect label={t(OPTION_LABELS[option.name])} icon={OPTION_ICONS[option.name]} text={valueLabel(option.name, chosen)}>
           <MenuOptions
             options={valueOptions(option)}
@@ -285,7 +285,7 @@
     {#if !media}
       <ToolbarSelect label={t("PERMISSIONS")} icon={permission.icon} iconClass={permission.tone} text={permissionLabel}>
         {#each permissionOptions as option (option.value)}
-          {@const style = permissionStyle(option.value || serverPermission)}
+          {const style = $derived(permissionStyle(option.value || serverPermission))}
           <MenuItem
             text={option.label}
             selected={option.value === permissionSelected}

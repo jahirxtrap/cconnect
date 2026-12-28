@@ -69,21 +69,19 @@
     };
 
     document.addEventListener("keydown", onkeydown, true);
-    return {
-      destroy() {
-        cancelAnimationFrame(opening);
-        document.removeEventListener("keydown", onkeydown, true);
-        const active = document.activeElement;
-        if (previous instanceof HTMLElement && (active === document.body || menu.contains(active))) {
-          previous.focus({ preventScroll: true });
-        }
-      },
+    return () => {
+      cancelAnimationFrame(opening);
+      document.removeEventListener("keydown", onkeydown, true);
+      const active = document.activeElement;
+      if (previous instanceof HTMLElement && (active === document.body || menu.contains(active))) {
+        previous.focus({ preventScroll: true });
+      }
     };
   };
 </script>
 
 {#snippet searchField()}
-  <div use:typing>
+  <div {@attach typing}>
     <SearchBar value={query} oninput={search} placeholder={t("SEARCH")} />
   </div>
 {/snippet}

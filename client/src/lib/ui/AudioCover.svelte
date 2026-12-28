@@ -30,7 +30,7 @@
   {:else if source}
     {#key source}
       <img
-        use:imageSrc={{ url: source, onload: () => (loadedFor = source), onerror: () => (failedFor = source) }}
+        {@attach imageSrc(() => ({ url: source, onload: () => (loadedFor = source), onerror: () => (failedFor = source) }))}
         alt=""
         draggable="false"
         class="size-full object-cover {loadedFor === source ? '' : 'invisible'}"

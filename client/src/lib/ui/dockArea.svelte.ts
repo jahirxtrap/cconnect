@@ -13,7 +13,7 @@ interface DockAreaState {
 
 const areas = new SvelteMap<HTMLElement, DockAreaState>();
 
-export function dockArea(node: HTMLElement, options: boolean | { own?: boolean; screen?: boolean } = true) {
+export const dockArea = (options: boolean | { own?: boolean; screen?: boolean } = true) => (node: HTMLElement) => {
   if (!options) return;
   const own = typeof options !== "object" || options.own !== false;
   const screen = typeof options === "object" && options.screen === true;
@@ -26,14 +26,12 @@ export function dockArea(node: HTMLElement, options: boolean | { own?: boolean; 
   sized.observe(node);
   const sight = new IntersectionObserver(([entry]) => publish({ shown: entry.isIntersecting }), { threshold: [0, 1] });
   sight.observe(node);
-  return {
-    destroy: () => {
-      sized.disconnect();
-      sight.disconnect();
-      areas.delete(node);
-    },
+  return () => {
+    sized.disconnect();
+    sight.disconnect();
+    areas.delete(node);
   };
-}
+};
 
 class DockSpot {
   within = $state<HTMLElement | null>(null);

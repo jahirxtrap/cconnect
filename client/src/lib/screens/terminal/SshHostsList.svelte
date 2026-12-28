@@ -47,13 +47,13 @@
     <EmptyState icon={Network} text={t("NO_HOSTS")} class="flex-1" />
   {:else}
     <div
-      use:viewportScrollbar
-      use:scrollMemory={"ssh-hosts"}
+      {@attach viewportScrollbar}
+      {@attach scrollMemory("ssh-hosts")}
       class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)"
     >
       <div class="flex flex-col rounded-panel bg-card p-1">
         {#each sshStore.profiles as profile (profile.id)}
-          {@const OsIcon = osIcon(profile.os)}
+          {const OsIcon = $derived(osIcon(profile.os))}
           <ListRow
             title={profile.name || profile.host}
             subtitle={sshAddress(profile)}
@@ -104,7 +104,7 @@
 {/if}
 
 {#if deleting}
-  {@const profile = deleting}
+  {const profile = $derived(deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_SSH_HOST_CONFIRM", profile.name || profile.host)}

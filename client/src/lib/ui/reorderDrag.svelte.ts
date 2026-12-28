@@ -26,9 +26,9 @@ export class ReorderDrag {
     private readonly onTap: (id: string) => void,
   ) {}
 
-  register = (element: HTMLElement, id: string) => {
+  register = (id: string) => (element: HTMLElement) => {
     this.#cards.set(id, element);
-    return { destroy: () => this.#cards.delete(id) };
+    return () => this.#cards.delete(id);
   };
 
   transitionOf(id: string) {

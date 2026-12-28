@@ -48,7 +48,7 @@
 <Collapsible label={name} {icon} preview={inOneLine(text)} {status} {labelOnly} action={chat ? openPeer(chat) : null} {running} {expanded} {onToggle}>
   <MarkdownText {text} dense />
   {#if files}
-    <div use:hscrollbar class="{SCROLL_ROW_CLASS} mt-1.5 flex min-w-0 gap-1.5">
+    <div {@attach hscrollbar()} class="{SCROLL_ROW_CLASS} mt-1.5 flex min-w-0 gap-1.5">
       {@render files()}
     </div>
   {/if}

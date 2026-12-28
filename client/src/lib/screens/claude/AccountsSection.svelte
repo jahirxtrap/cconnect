@@ -240,7 +240,7 @@
 </SettingsGroup>
 
 {#if actions}
-  {@const account = actions}
+  {const account = $derived(actions)}
   <CompactDialog title={account.label} onDismiss={() => (actions = null)}>
     {#snippet buttons()}
       <Button onclick={() => (actions = null)} variant="outlined">{t("CANCEL")}</Button>
@@ -472,7 +472,7 @@
 {/if}
 
 {#if renaming}
-  {@const account = renaming}
+  {const account = $derived(renaming)}
   <RenameDialog
     initial={account.label}
     title={t("ACCOUNT_NAME")}
@@ -486,7 +486,7 @@
 {/if}
 
 {#if deleting}
-  {@const account = deleting}
+  {const account = $derived(deleting)}
   <ConfirmDialog
     title={account.label}
     text={t("DELETE")}

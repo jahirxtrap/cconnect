@@ -34,14 +34,14 @@
 
 <span {...OWN_LINKS} class="block"
   >{#each lines as line, row (row)}<span class="block"
-      >{#each line as run, index (index)}{#if run.kind === "file"}{@const file = run.file}<button
+      >{#each line as run, index (index)}{#if run.kind === "file"}{const file = $derived(run.file)}<button
             type="button"
             data-shared={file.url}
             onclick={() => onOpen?.(file.url, file.name)}
             oncontextmenu={(event) => menu(event, file.url, file.name)}
             class="inline-link"
             ><InlineIcon icon={fileIcon(file.name)} />{run.text}</button
-          >{:else if run.kind === "link"}{@const url = run.url}<a href={url} onclick={(event) => follow(event, url)} class="inline-link"
+          >{:else if run.kind === "link"}{const url = $derived(run.url)}<a href={url} onclick={(event) => follow(event, url)} class="inline-link"
             >{run.text}{#if WEB_LINK.test(url)}<InlineIcon icon={ExternalLink} leads={false} />{/if}</a
           >{:else}{run.text}{/if}{:else}<br />{/each}</span
     >{/each}{#if asked}<ExternalLinkDialog url={asked} onDismiss={() => (asked = null)} />{/if}</span

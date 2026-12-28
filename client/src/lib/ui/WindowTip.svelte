@@ -46,7 +46,7 @@
   <Tooltip.Provider>
     <Tooltip.Root open={pointer !== null} onOpenChange={(open) => !open && tips.unpoint()} disableHoverableContent>
       {#if pointer}
-        {@const hint = pointer.hint()}
+        {const hint = $derived(pointer.hint())}
         <Tooltip.Portal>
           <Tooltip.Content
             customAnchor={{ getBoundingClientRect: () => visibleBox(pointer.node) }}

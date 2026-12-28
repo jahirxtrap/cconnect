@@ -101,7 +101,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="contents" oncontextmenu={mediaMenu}>
       {#if images.length}
-        <div use:gridHeight class="mt-1.5 {MEDIA_ROW_CLASS}">
+        <div {@attach gridHeight} class="mt-1.5 {MEDIA_ROW_CLASS}">
           {#each images as url, index (url)}
             <MarkdownImage {url} alt={headline} name={readName} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
           {/each}

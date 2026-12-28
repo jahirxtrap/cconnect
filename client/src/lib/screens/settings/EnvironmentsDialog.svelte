@@ -160,7 +160,7 @@
 </CompactDialog>
 
 {#if editing}
-  {@const profile = editing}
+  {const profile = $derived(editing)}
   <EnvironmentDialog
     {profile}
     {isNew}
@@ -175,7 +175,7 @@
 {/if}
 
 {#if sharing}
-  {@const profile = sharing}
+  {const profile = $derived(sharing)}
   <EnvironmentQrDialog
     title={profile.name}
     url={originOf(profile)}
@@ -187,7 +187,7 @@
 {/if}
 
 {#if deleting}
-  {@const profile = deleting}
+  {const profile = $derived(deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_ENVIRONMENT_CONFIRM", profile.name)}

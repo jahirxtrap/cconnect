@@ -82,8 +82,8 @@
     triggerChild={compact ? compactTrigger : undefined}
   >
     {#each backend.environments as environment (environment.id)}
-      {@const link = environmentLinks.linkOf(environment)}
-      {@const look = link === "connected" ? null : LINK_LOOKS[link]}
+      {const link = $derived(environmentLinks.linkOf(environment))}
+      {const look = $derived(link === "connected" ? null : LINK_LOOKS[link])}
       <MenuItem
         text={environment.name}
         description={address(environment)}

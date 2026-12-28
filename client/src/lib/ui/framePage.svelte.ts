@@ -9,7 +9,7 @@ interface FrameMessage {
   keys?: unknown;
 }
 
-export function framePage(node: HTMLIFrameElement, zoomable: boolean) {
+export const framePage = (zoomable: boolean) => (node: HTMLIFrameElement) => {
   if (!zoomable) return;
   const send = () => {
     const keys = shortcuts.presses(SCOPES);
@@ -27,10 +27,8 @@ export function framePage(node: HTMLIFrameElement, zoomable: boolean) {
   $effect(send);
   node.addEventListener("load", send);
   window.addEventListener("message", onMessage);
-  return {
-    destroy() {
-      node.removeEventListener("load", send);
-      window.removeEventListener("message", onMessage);
-    },
+  return () => {
+    node.removeEventListener("load", send);
+    window.removeEventListener("message", onMessage);
   };
-}
+};

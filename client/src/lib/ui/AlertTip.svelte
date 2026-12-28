@@ -52,7 +52,7 @@
 </script>
 
 {#if isTouch}
-  <button bind:this={trigger} type="button" use:keepFocus onclick={toggle} aria-label={label} class={BUTTON_CLASS}>
+  <button bind:this={trigger} type="button" {@attach keepFocus} onclick={toggle} aria-label={label} class={BUTTON_CLASS}>
     <CircleAlert size={ICON_SIZE} />
   </button>
   <TouchTip anchor={touchTip} within={trigger} onDismiss={hide}>

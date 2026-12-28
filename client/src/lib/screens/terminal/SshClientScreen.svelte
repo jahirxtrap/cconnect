@@ -22,7 +22,7 @@
 </script>
 
 {#if active}
-  {@const profile = active}
+  {const profile = $derived(active)}
   <TerminalSession
     title={profile.name || profile.host}
     connect={(hooks, cols, rows) => sshLink(profile, hooks, cols, rows)}

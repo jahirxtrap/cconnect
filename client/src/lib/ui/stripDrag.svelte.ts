@@ -39,9 +39,9 @@ export class StripDrag {
     return shared.id !== "";
   }
 
-  register = (element: HTMLElement, id: string) => {
+  register = (id: string) => (element: HTMLElement) => {
     this.#chips.set(id, element);
-    return { destroy: () => this.#chips.delete(id) };
+    return () => this.#chips.delete(id);
   };
 
   widthOf = (id: string) => this.#chips.get(id)?.offsetWidth ?? 0;

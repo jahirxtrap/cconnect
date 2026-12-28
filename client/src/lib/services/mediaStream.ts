@@ -1,10 +1,11 @@
 import type Hls from "hls.js/light";
+import { fromAction } from "svelte/attachments";
 import { needsConversion } from "$lib/data/mediaFormats";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { servedPath, withQuery } from "$lib/data/url";
 import { backend, servedBy } from "./backend.svelte";
 import { loadFileInfo } from "./fileInfo";
-import { fetchFile, servedSrc, type FileFailure, type SourceOptions } from "./mediaSource";
+import { fetchFile, holdServed, type FileFailure, type SourceOptions } from "./mediaSource";
 import { fileHeaders } from "./projectFilesApi";
 import { mediaConverted } from "./sharedApi";
 
@@ -91,15 +92,14 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
   };
 };
 
-/** Plays a served file as it is, or converted by the server when the webview cannot. */
-export function playedSrc(node: HTMLMediaElement, options: SourceOptions) {
+const holdPlayed = (node: HTMLMediaElement, options: SourceOptions) => {
   let shown = options;
   let streaming = false;
   let source: { destroy: () => void } | null = null;
 
   const play = (resume: Resume | null = null) => {
     const current = shown;
-    source = streaming ? streamed(node, current, resume) : servedSrc(node, current);
+    source = streaming ? streamed(node, current, resume) : holdServed(node, current);
   };
 
   const convert = () => {
@@ -149,4 +149,7 @@ export function playedSrc(node: HTMLMediaElement, options: SourceOptions) {
       source?.destroy();
     },
   };
-}
+};
+
+/** Plays a served file as it is, or converted by the server when the webview cannot. */
+export const playedSrc = (options: () => SourceOptions) => fromAction(holdPlayed, options);

@@ -31,7 +31,7 @@
   <MenuItem icon={ArrowLeftRight} text={t("SWAP_PANES")} onclick={() => panes.swap()} />
 {/snippet}
 
-<span use:bar.trigger class="relative inline-flex rounded-full">
+<span {@attach bar.trigger} class="relative inline-flex rounded-full">
   <PopupMenu
     open={bar.menuOpen}
     onOpenChange={(value) => (bar.menuOpen = value)}
@@ -47,9 +47,9 @@
         {/if}
       </TooltipIconButton>
     {/snippet}
-    <div use:bar.menuList class="contents">
+    <div {@attach bar.menuList} class="contents">
       {#each views as view, index (view.kind)}
-        {@const dragged = drag.id === view.kind}
+        {const dragged = $derived(drag.id === view.kind)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           data-row={view.kind}

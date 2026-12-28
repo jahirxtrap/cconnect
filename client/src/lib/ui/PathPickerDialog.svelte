@@ -123,10 +123,10 @@
         {/each}
       {/if}
       {#each entries as entry (entry.path)}
-        {@const Icon = entry.isDir ? Folder : fileIcon(entry.name)}
+        {const Icon = $derived(entry.isDir ? Folder : fileIcon(entry.name))}
         <Pressable onclick={() => press(entry)} class="{LIST_ROW_CLASS} {picked === entry.path ? 'bg-accent/14' : ''}">
           <Icon size={MENU_ICON_SIZE} class="shrink-0 {choosable(entry) ? 'text-accent' : 'text-on-surface-variant'}" />
-          <span use:middleEllipsis={entry.name} class="min-w-0 flex-1 truncate text-body-md"></span>
+          <span {@attach middleEllipsis(entry.name)} class="min-w-0 flex-1 truncate text-body-md"></span>
         </Pressable>
       {/each}
     {:else}

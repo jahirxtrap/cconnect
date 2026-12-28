@@ -203,10 +203,10 @@
     <SegmentedButtons options={TABS.map((key) => t(key))} selected={tab} onSelect={(index) => (tab = index)} fill />
   </div>
   <TabPager selected={tab} onSelect={(index) => (tab = index)} class="mt-3 min-h-0">
-    <div use:viewportScrollbar class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
+    <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
       {@render choices()}
     </div>
-    <div use:viewportScrollbar class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
+    <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
       {@render adjustments()}
     </div>
   </TabPager>

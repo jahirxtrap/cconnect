@@ -28,7 +28,7 @@
 </script>
 
 <div
-  use:hscrollbar={{ touchIndicator: true }}
+  {@attach hscrollbar({ touchIndicator: true })}
   class="no-scrollbar w-full overflow-x-auto rounded-md font-mono text-body-sm leading-[18px] {className}"
 >
   <div class="flex w-max min-w-full flex-col">

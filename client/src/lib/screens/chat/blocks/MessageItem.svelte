@@ -177,7 +177,7 @@
   {#if onSignIn && message.role === "api_error"}
     {@render rowButton(t("ACCOUNT_RELOGIN"), LogIn, color, onSignIn)}
   {:else if resume && onResume}
-    {@const kind = resume}
+    {const kind = $derived(resume)}
     {@render rowButton(t(RESUME_LOOK[kind].label), RESUME_LOOK[kind].icon, color, () => onResume(kind))}
   {/if}
 {/snippet}
@@ -198,14 +198,14 @@
 {/snippet}
 
 {#snippet userRow(props: Record<string, unknown>)}
-  {@const content = userContent(message, server())}
-  {@const body = typeof props.text === "string" ? props.text : content.body}
-  {@const shell = message.shell ?? shellRunOf(body)}
-  {@const showTime = timestamps && message.timestamp !== null && settings.showTimestamps}
-  {@const chips = content.attachments.length + content.elements.length}
-  {@const [first] = content.said}
-  {@const said = body === content.body ? content.said : [{ ...first, body, runs: [{ kind: "text" as const, text: body }] }]}
-  {@const corners = joinedCorners(prevRole === "user", nextRole === "user", "panel")}
+  {const content = $derived(userContent(message, server()))}
+  {const body = $derived(typeof props.text === "string" ? props.text : content.body)}
+  {const shell = $derived(message.shell ?? shellRunOf(body))}
+  {const showTime = $derived(timestamps && message.timestamp !== null && settings.showTimestamps)}
+  {const chips = $derived(content.attachments.length + content.elements.length)}
+  {const [first] = $derived(content.said)}
+  {const said = $derived(body === content.body ? content.said : [{ ...first, body, runs: [{ kind: "text" as const, text: body }] }])}
+  {const corners = $derived(joinedCorners(prevRole === "user", nextRole === "user", "panel"))}
   <div class="w-full px-(--page-inset)">
     <div
       role="presentation"
@@ -217,8 +217,8 @@
     >
       {#each said as part, index (index)}
         {#if part.reply}
-          {@const mark = part.reply}
-          {@const target = mark.id}
+          {const mark = $derived(part.reply)}
+          {const target = $derived(mark.id)}
           <ReplyQuote
             reply={mark}
             excerpt={message.replies[target] ?? quoted?.excerpt(target) ?? null}
@@ -240,7 +240,7 @@
       {#if chips || showTime || message.sendStatus === "error" || message.queued}
         <div class="flex w-full items-end">
           {#if chips}
-            <div use:hscrollbar class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
+            <div {@attach hscrollbar()} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
               {#each content.elements as element, index (index)}
                 <Chip name={elementLabel(element)} icon={SquareMousePointer} />
               {/each}
@@ -273,13 +273,13 @@
     </div>
   </div>
   {#if quoted?.reply && message.uuid}
-    {@const reply = quoted.reply}
-    {@const target = message.uuid}
+    {const reply = $derived(quoted.reply)}
+    {const target = $derived(message.uuid)}
     <ContextMenu bind:this={bubbleMenu}>
       {#snippet children(speechKey: string)}
-        {@const spoken = shell?.command ?? body}
+        {const spoken = $derived(shell?.command ?? body)}
         {#each MENU_TEXT_ACTIONS as action (action)}
-          {@const icon = TEXT_ACTION_ICONS[action]}
+          {const icon = $derived(TEXT_ACTION_ICONS[action])}
           {#if action === "reply"}
             <MenuItem {icon} text={t("REPLY")} onclick={() => reply(target)} />
           {:else if action === "speak" && speech.available}
@@ -396,7 +396,7 @@
 {/snippet}
 
 {#snippet agentRow(props: Record<string, unknown>)}
-  {@const fields = agentFieldsOf(props)}
+  {const fields = $derived(agentFieldsOf(props))}
   <AgentBlock
     message={{
       ...message,
@@ -421,13 +421,13 @@
 {/snippet}
 
 {#snippet toolResult(output: string)}
-  {@const props = {
+  {const props = $derived({
     tool_use_id: message.toolUseId ?? rowId,
     tool: message.toolName ?? "",
     output,
     isErrored: false,
     isExpanded: true,
-  }}
+  })}
   {#if mods?.state.surface}
     <ModInline {mods} component="ToolResult" instanceId={rowId} {props} engine={resultCode} />
   {:else}
@@ -456,7 +456,7 @@
   style="padding-top: {top}; padding-bottom: {bottom}"
 >
   {#if message.role === "user"}
-    {@const props = { text: userContent(message, server()).body, origin: { kind: "composer" }, isExpanded: false }}
+    {const props = $derived({ text: userContent(message, server()).body, origin: { kind: "composer" }, isExpanded: false })}
     {#if mods?.state.surface}
       <ModInline {mods} component="UserMessage" instanceId={rowId} {props} engine={userRow} inset />
     {:else}
@@ -468,10 +468,10 @@
       </div>
     {/if}
   {:else if message.role === "assistant"}
-    {@const props = message.ephemeral
+    {const props = $derived(message.ephemeral
       ? { command: "", args: "", text: message.text, isErrored: false }
-      : { text: message.text, isFirstOfReply: prevRole !== "assistant" }}
-    {@const site = rowSite(message) ?? "AssistantMessage"}
+      : { text: message.text, isFirstOfReply: prevRole !== "assistant" })}
+    {const site = $derived(rowSite(message) ?? "AssistantMessage")}
     {#if mods?.state.surface}
       <ModInline {mods} component={site} instanceId={rowId} {props} engine={assistantRow} inset />
     {:else}
@@ -503,7 +503,7 @@
       {@render working(spinnerProps)}
     {/if}
   {:else if message.role === "tool"}
-    {@const props = {
+    {const props = $derived({
       tool_use_id: message.toolUseId ?? rowId,
       tool: message.toolName ?? "",
       input: message.text,
@@ -512,20 +512,20 @@
       isInterrupted: false,
       isExpanded: !!expanded,
       output: message.result,
-    }}
+    })}
     {#if mods?.state.surface}
       <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={toolRow} inset />
     {:else}
       {@render toolRow(props)}
     {/if}
   {:else if message.role === "tool_result"}
-    {@const props = {
+    {const props = $derived({
       tool_use_id: message.toolUseId ?? rowId,
       tool: message.toolName ?? "",
       output: message.text,
       isErrored: false,
       isExpanded: !!expanded,
-    }}
+    })}
     <Collapsible label={t("RESULT")} labelOnly={message.labelOnly || labelMode} {expanded} {onToggle}>
       {#if mods?.state.surface}
         <ModInline {mods} component="ToolResult" instanceId={rowId} {props} engine={resultText} />
@@ -567,7 +567,7 @@
       {/if}
     {/if}
   {:else if message.role === "file_change"}
-    {@const props = {
+    {const props = $derived({
       tool_use_id: message.toolUseId ?? rowId,
       tool: message.toolName ?? "",
       input: { file_path: message.path ?? "" },
@@ -575,7 +575,7 @@
       isErrored: false,
       isInterrupted: false,
       isExpanded: !!expanded,
-    }}
+    })}
     {#if mods?.state.surface}
       <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={fileChangeRow} inset />
     {:else}
@@ -598,7 +598,7 @@
       <CompactBlock compact={message.compact} {expanded} {onToggle} />
     {/if}
   {:else if message.role === "agent"}
-    {@const props = {
+    {const props = $derived({
       tool_use_id: message.toolUseId ?? rowId,
       tool: "Agent",
       input: { description: message.text, subagent_type: message.toolName ?? "" },
@@ -606,7 +606,7 @@
       isErrored: false,
       isInterrupted: false,
       isExpanded: !!expanded,
-    }}
+    })}
     {#if mods?.state.surface}
       <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={agentRow} inset />
     {:else}
@@ -626,7 +626,7 @@
       <MarkdownText text={message.text} dense {onSharedLink} {onSharedMenu} />
     </Collapsible>
   {:else if message.role === "session_message"}
-    {@const content = userContent(message, server())}
+    {const content = $derived(userContent(message, server()))}
     <PeerMessageBlock
       name={message.toolName || t("SESSION_MESSAGE")}
       icon={Inbox}
@@ -665,7 +665,7 @@
       </CardPanel>
     </div>
   {:else if message.role === "notification" || message.role === "plugin_message"}
-    {@const fromPlugin = message.role === "plugin_message"}
+    {const fromPlugin = $derived(message.role === "plugin_message")}
     <Collapsible
       label={fromPlugin ? message.toolName || t("PLUGIN_MESSAGE") : t("NOTIFICATION")}
       icon={fromPlugin ? Puzzle : Bell}
@@ -677,7 +677,7 @@
       <PlainText text={message.text} class="text-on-surface-variant" />
     </Collapsible>
   {:else if message.role === "notice"}
-    {@const warning = message.result === "warning"}
+    {const warning = $derived(message.result === "warning")}
     <Collapsible
       label={message.toolName || t("NOTICE")}
       icon={warning ? TriangleAlert : Puzzle}
@@ -706,11 +706,11 @@
       {/if}
     </Collapsible>
   {:else if message.role === "api_error"}
-    {@const warning = message.result === "warning"}
-    {@const color = warning ? "text-orange" : "text-red"}
+    {const warning = $derived(message.result === "warning")}
+    {const color = $derived(warning ? "text-orange" : "text-red")}
     <div class="w-full px-(--page-inset)">
       <div
-        use:gridHeight
+        {@attach gridHeight}
         class="flex gap-2 rounded-panel px-2.5 {TINT_CLASS[warning ? 'orange' : 'red']}"
       >
         <span class="flex h-8 shrink-0 items-center"><TriangleAlert size={14} class={color} /></span>
@@ -719,8 +719,8 @@
       </div>
     </div>
   {:else if message.role === "info"}
-    {@const [title, ...detail] = message.text.split("\n")}
-    {@const failure = message.result === "error"}
+    {const [title, ...detail] = $derived(message.text.split("\n"))}
+    {const failure = $derived(message.result === "error")}
     <NoticeCard tone={failure ? "red" : "blue"} icon={failure ? TriangleAlert : Info} {title} detail={detail.join("\n") || null} />
   {:else if message.role === "interrupted"}
     <div class="w-full px-(--page-inset)">

@@ -15,7 +15,7 @@
 </script>
 
 <div
-  use:viewportScrollbar
+  {@attach viewportScrollbar}
   class="rounded-viewport selectable min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)"
 >
   <div class="scrollbar-thin overflow-x-auto rounded-panel bg-card px-2 pb-2">

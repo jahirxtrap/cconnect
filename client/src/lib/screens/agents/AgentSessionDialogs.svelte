@@ -15,7 +15,7 @@
 </script>
 
 {#if list.renaming}
-  {@const target = list.renaming}
+  {const target = $derived(list.renaming)}
   <RenameDialog
     initial={target.title ?? ""}
     onConfirm={(title) => void list.rename(target, title)}
@@ -24,7 +24,7 @@
 {/if}
 
 {#if list.deleting}
-  {@const target = list.deleting}
+  {const target = $derived(list.deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_CONVERSATION_CONFIRM", sessionTitle(target))}
@@ -36,7 +36,7 @@
 {/if}
 
 {#if list.categorizing}
-  {@const target = list.categorizing}
+  {const target = $derived(list.categorizing)}
   <RenameDialog
     initial=""
     title={t("ADD_CATEGORY")}
@@ -47,7 +47,7 @@
 {/if}
 
 {#if list.forking}
-  {@const target = list.forking}
+  {const target = $derived(list.forking)}
   <ConfirmDialog
     title={t("CHAT_FORK")}
     text={t("FORK_CONFIRM_ALL", sessionTitle(target))}
@@ -58,7 +58,7 @@
 {/if}
 
 {#if list.failure}
-  {@const message = list.failure}
+  {const message = $derived(list.failure)}
   <CompactDialog title={t("CONNECTION_ERROR")} onDismiss={() => (list.failure = null)}>
     {#snippet buttons()}
       <Button onclick={() => (list.failure = null)}>{t("ACCEPT")}</Button>

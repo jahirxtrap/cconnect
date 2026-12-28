@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { chatBackground } from "$lib/data/chatBackground.svelte";
   import { artBleed, artFrame, MOD_BACKGROUND, type BackgroundArt, type BackgroundEffects } from "$lib/design/backgrounds";
   import { packs } from "$lib/design/packs/registry.svelte";
@@ -44,7 +45,7 @@
   const frame = $derived(artFrame(effects));
 
   const cached = (image: HTMLImageElement) => {
-    if (image.complete && image.naturalWidth > 0) loaded = url;
+    if (image.complete && image.naturalWidth > 0) loaded = untrack(() => url);
   };
 </script>
 
@@ -67,7 +68,7 @@
       src={url}
       alt=""
       draggable="false"
-      use:cached
+      {@attach cached}
       onload={() => (loaded = url)}
       class="absolute max-w-none select-none"
       style="{frame}; object-fit: {effects.fit}; object-position: {effects.x}% {effects.y}%"

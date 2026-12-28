@@ -132,7 +132,7 @@
           </TooltipIconButton>
         {/snippet}
       </AppTopBar>
-      <div use:viewportScrollbar class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1 {LIST_VIEWPORT_CLASS}">
+      <div {@attach viewportScrollbar} class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1 {LIST_VIEWPORT_CLASS}">
         {#each groups as group, index (group.label)}
           {#if groups.length > 1}
             <p class="px-1 {index ? 'pt-3' : 'pt-1'} pb-1.5 {SECTION_LABEL_CLASS}">{group.label}</p>
@@ -149,9 +149,9 @@
 </Dialog.Root>
 
 {#snippet card(tab: StripTab, index: number, drag: ReorderDrag)}
-  {@const shift = drag.shiftOf(tab.id, index)}
+  {const shift = $derived(drag.shiftOf(tab.id, index))}
   <div
-    use:drag.register={tab.id}
+    {@attach drag.register(tab.id)}
     role="button"
     tabindex="0"
     onpointerdown={(event) => drag.onPointerDown(event, tab.id)}

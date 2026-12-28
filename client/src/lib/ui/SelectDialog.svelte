@@ -39,7 +39,7 @@
     {/if}
   {/snippet}
   {#each options as option (option.value)}
-    {@const props = {
+    {const props = $derived({
       label: option.label,
       subtitle: option.subtitle,
       labelFont: option.font,
@@ -52,7 +52,7 @@
           onDismiss();
         }
       },
-    }}
+    })}
     {#if optionTrailing}
       <DialogSelectItem {...props}>
         {#snippet trailing()}

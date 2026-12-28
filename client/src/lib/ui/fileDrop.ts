@@ -83,7 +83,7 @@ const listenNative = () => {
   );
 };
 
-export const fileDrop = (node: HTMLElement, zone: FileDropZone) => {
+export const fileDrop = (zone: FileDropZone) => (node: HTMLElement) => {
   node.dataset.fileDrop = "";
   zones.set(node, zone);
   listenNative();
@@ -110,13 +110,11 @@ export const fileDrop = (node: HTMLElement, zone: FileDropZone) => {
   node.addEventListener("dragleave", leave);
   node.addEventListener("drop", release);
 
-  return {
-    destroy: () => {
-      zones.delete(node);
-      if (highlighted === node) markDropTarget(null);
-      node.removeEventListener("dragover", enter);
-      node.removeEventListener("dragleave", leave);
-      node.removeEventListener("drop", release);
-    },
+  return () => {
+    zones.delete(node);
+    if (highlighted === node) markDropTarget(null);
+    node.removeEventListener("dragover", enter);
+    node.removeEventListener("dragleave", leave);
+    node.removeEventListener("drop", release);
   };
 };

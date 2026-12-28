@@ -48,17 +48,17 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div onpointerdown={(event) => startPaneDrag(event, onPaneDrag)} class="{PANE_HEADER_CLASS} {paneDim(dimmed)}">
     <div
-      use:bar.strip
-      use:hscrollbar={{ wheel: true }}
+      {@attach bar.strip}
+      {@attach hscrollbar({ wheel: true })}
       role="tablist"
       data-strip={bar.group}
       class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-0.5"
     >
       {#each paneViews.bar as view (view.kind)}
-        {@const active = panes.viewAt(role) === view.kind}
-        {@const dragging = view.kind === held}
+        {const active = $derived(panes.viewAt(role) === view.kind)}
+        {const dragging = $derived(view.kind === held)}
         <div
-          use:drag.register={view.kind}
+          {@attach drag.register(view.kind)}
           data-tab={view.kind}
           role="tab"
           tabindex={active ? 0 : -1}

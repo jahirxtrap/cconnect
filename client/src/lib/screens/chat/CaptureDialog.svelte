@@ -43,7 +43,7 @@
 </script>
 
 {#if capture.current}
-  {@const request = capture.current}
+  {const request = $derived(capture.current)}
   <CompactDialog title={t("CAPTURE")} onDismiss={() => capture.close()} paged>
     {#snippet titleTrailing()}
       {#if isTouch}
@@ -61,7 +61,7 @@
         </PopupMenu>
       {/if}
     {/snippet}
-    <div use:viewportScrollbar class="{DIALOG_PAGE_CLASS} min-h-0 shrink">
+    <div {@attach viewportScrollbar} class="{DIALOG_PAGE_CLASS} min-h-0 shrink">
       {#if capture.image}
         <div {@attach show(capture.image)} class="flex justify-center [&>canvas]:h-auto [&>canvas]:max-w-full [&>canvas]:rounded-panel"></div>
       {:else}

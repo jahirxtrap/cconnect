@@ -96,7 +96,7 @@
         <div class="group/status flex min-w-0 items-center gap-1.5">
           {@render (server ? serverDot : subtitleLeading)?.()}
           {#if subtitleCopy}
-            {@const id = subtitleCopy}
+            {const id = $derived(subtitleCopy)}
             <button
               type="button"
               title={t("COPY")}
@@ -111,7 +111,7 @@
               <span class={feedback.copied ? "" : "hidden group-hover/status:inline group-active/status:inline"}>{id.label}</span>
             </button>
           {:else if fileSubtitle}
-            <p use:middleEllipsis={line} class={SUBTITLE_CLASS}></p>
+            <p {@attach middleEllipsis(line)} class={SUBTITLE_CLASS}></p>
           {:else}
             <p class={SUBTITLE_CLASS}>{line}</p>
           {/if}

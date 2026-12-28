@@ -29,7 +29,7 @@
 {#if vertical}
   <div class="flex shrink-0 flex-col items-center gap-0.5">{@render screens()}</div>
 {:else}
-  <div use:hscrollbar={{ wheel: true }} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-0.5">
+  <div {@attach hscrollbar({ wheel: true })} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-0.5">
     {@render screens()}
   </div>
 {/if}

@@ -93,9 +93,9 @@
     {:else if ground?.kind === "gradient"}
       <div class="absolute inset-0" style={gradientStyle(ground)}></div>
     {:else if ground?.kind === "vector"}
-      {@const [width, height] = ground.viewBox}
+      {const [width, height] = $derived(ground.viewBox)}
       {#if ground.repeat}
-        {@const [tileWidth, tileHeight] = ground.size ?? ground.viewBox}
+        {const [tileWidth, tileHeight] = $derived(ground.size ?? ground.viewBox)}
         <svg class="absolute inset-0 size-full">
           <defs>
             <pattern

@@ -334,7 +334,7 @@
 
 {#snippet tailnetRows(list: TailnetMachine[])}
   {#each list as machine (machine.dns)}
-    {@const OsIcon = osIcon(machine.os)}
+    {const OsIcon = $derived(osIcon(machine.os))}
     <ListRow title={machine.name} subtitle={machineSubtitle(machine)} dim={!machine.online}>
       {#snippet leading()}
         {#if OsIcon}
@@ -406,7 +406,7 @@
 
 {#snippet hostRows()}
   {#each hosts as host (host.id)}
-    {@const OsIcon = osIcon(host.os)}
+    {const OsIcon = $derived(osIcon(host.os))}
     <ListRow title={host.name} subtitle={hostSubtitle(host)} onclick={() => connections.open(profile, host.id)}>
       {#snippet leading()}
         {#if OsIcon}
@@ -575,7 +575,7 @@
 {/if}
 
 {#if deletingHost}
-  {@const host = deletingHost}
+  {const host = $derived(deletingHost)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_SSH_HOST_CONFIRM", host.name)}
@@ -611,7 +611,7 @@
 {/if}
 
 {#if stoppingPort}
-  {@const target = stoppingPort}
+  {const target = $derived(stoppingPort)}
   <ConfirmDialog
     title={t("STOP")}
     text={t("STOP_PROCESS_CONFIRM", target.name)}
@@ -632,7 +632,7 @@
 {/if}
 
 {#if deletingVpn}
-  {@const vpn = deletingVpn}
+  {const vpn = $derived(deletingVpn)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_VPN_CONFIRM", vpn.name)}
@@ -649,7 +649,7 @@
 {/if}
 
 {#if deletingKey}
-  {@const key = deletingKey}
+  {const key = $derived(deletingKey)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_SSH_KEY_CONFIRM", key.name)}

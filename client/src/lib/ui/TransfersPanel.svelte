@@ -124,7 +124,7 @@
           </div>
         </div>
 
-        <div role="list" class="max-h-64 {MENU_SCROLL_CLASS}" use:viewportScrollbar>
+        <div role="list" class="max-h-64 {MENU_SCROLL_CLASS}" {@attach viewportScrollbar}>
           <TransferList />
         </div>
       {/if}

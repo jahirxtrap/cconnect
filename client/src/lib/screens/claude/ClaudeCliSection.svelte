@@ -224,7 +224,7 @@
 {/if}
 
 {#if changelog}
-  {@const notes = changelog}
+  {const notes = $derived(changelog)}
   <ChangelogDialog
     load={() => (notes.sdk ? sdkChangelog(notes.version) : claudeChangelog(notes.version))}
     limitHeight={false}

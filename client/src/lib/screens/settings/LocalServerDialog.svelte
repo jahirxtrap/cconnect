@@ -193,7 +193,7 @@
 {/if}
 
 {#if browsing}
-  {@const target = browsing}
+  {const target = $derived(browsing)}
   <PathPickerDialog
     mode={target === "dir" ? "dir" : "file"}
     start={target === "dir" ? dir : target === "python" ? pythonPath : commandPath}

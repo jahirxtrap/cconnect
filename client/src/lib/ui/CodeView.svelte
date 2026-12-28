@@ -148,13 +148,13 @@
 
 <div
   bind:this={scroller}
-  use:viewportScrollbar
+  {@attach viewportScrollbar}
   style="--gutter-raw: {gutter}"
   class="code-gutter {numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
 >
   <div class="relative min-h-full py-3">
     {#each stretches as stretch, index (index)}
-      <div use:nearView={() => reach(index)}>
+      <div {@attach nearView(() => reach(index))}>
         <CodeLines
           lines={stretch}
           painted={painted[index]}

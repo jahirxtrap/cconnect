@@ -128,7 +128,7 @@
   class="markdown chat-gap flex w-full flex-col {dense ? 'markdown-dense' : ''} {flavor === 'chat' ? '' : 'markdown-document'} {className}"
   onclickcapture={onClick}
   oncontextmenu={onContextMenu}
-  use:decorated={{ dark: theme.dark, linkIcon, imageUrl }}
+  {@attach decorated(() => ({ dark: theme.dark, linkIcon, imageUrl }))}
 >
   {@render blocks(parts)}
 </div>
@@ -144,7 +144,7 @@
     {:else if part.kind === "math"}
       <FormulaBlock source={part.source} />
     {:else if part.kind === "images"}
-      <div use:gridHeight class={MEDIA_ROW_CLASS}>
+      <div {@attach gridHeight} class={MEDIA_ROW_CLASS}>
         {#each part.items as image, at (at)}
           <MarkdownImage url={image.url} alt={image.alt} onOpen={open} />
         {/each}

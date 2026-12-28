@@ -153,7 +153,7 @@
   $effect(() => () => speedtest?.close());
 </script>
 
-<div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
+<div {@attach viewportScrollbar} class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
   <SettingsGroup label={t("NETWORK_STATE")}>
     {#snippet labelTrailing()}
       <StatusDot class={connectivityDot} />
@@ -179,7 +179,7 @@
       <PreferenceRow icon={Cable} title={t("NETWORK_NO_INTERFACES")} enabled={false} />
     {/if}
     {#each interfaces as item (item.name)}
-      {@const controllable = status.wiredControl && item.kind === "wired"}
+      {const controllable = $derived(status.wiredControl && item.kind === "wired")}
       <PreferenceRow
         icon={item.kind === "wifi" ? Wifi : Cable}
         title={item.name}
@@ -211,7 +211,7 @@
       {/if}
     {/snippet}
     {#if status.wifiRadio !== null}
-      {@const radioOn = status.wifiRadio}
+      {const radioOn = $derived(status.wifiRadio)}
       <PreferenceRow
         icon={Wifi}
         title={t("NETWORK_WIFI")}
@@ -315,7 +315,7 @@
 </div>
 
 {#if passwordFor}
-  {@const ssid = passwordFor}
+  {const ssid = $derived(passwordFor)}
   <RenameDialog
     initial=""
     title={ssid}

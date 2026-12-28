@@ -27,7 +27,7 @@
 </script>
 
 <div class="flex min-h-0 flex-col overflow-hidden bg-card {frame}">
-  <div bind:this={scroller} use:viewportScrollbar use:keepEnd {...rest} class="{CARD_SCROLL_CLASS} {className}">
+  <div bind:this={scroller} {@attach viewportScrollbar} {@attach keepEnd} {...rest} class="{CARD_SCROLL_CLASS} {className}">
     {@render children()}
   </div>
 </div>

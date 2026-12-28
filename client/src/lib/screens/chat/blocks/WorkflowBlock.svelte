@@ -101,7 +101,7 @@
           <p class="text-body-sm text-on-surface-variant">{phase.title}</p>
         {/if}
         {#each phase.agents as agent (agent.index)}
-          {@const key = keyOf(agent)}
+          {const key = $derived(keyOf(agent))}
           <Collapsible
             label={agent.label || t("AGENT")}
             leading={logo}

@@ -222,7 +222,7 @@
 
 {#snippet row(item: Row)}
   {#if item.type === "connection"}
-    {@const engine = databases.engine(profile, item.connection.engine)}
+    {const engine = $derived(databases.engine(profile, item.connection.engine))}
     {#snippet connectionLabel()}
       {@render chevron(0, isOpen(item.connection.id), true)}
       {@render label(DatabaseZap, item.connection.name)}
@@ -233,7 +233,7 @@
     {/snippet}
     {@render branch({ kind: "connection", key: item.key, connection: item.connection }, () => toggle(item.connection.id), connectionLabel, false)}
   {:else if item.type === "console"}
-    {@const chosen = current(item)}
+    {const chosen = $derived(current(item))}
     <Pressable onclick={() => onOpen(target(item))} hover={!chosen} class="{ROW_CLASS} {chosen ? 'bg-surface-variant' : ''}">
       {@render chevron(item.depth, false, false)}
       {@render label(KIND_ICONS[target(item).kind], t("DATABASE_CONSOLE"))}
@@ -272,7 +272,7 @@
       false,
     )}
   {:else if item.type === "group"}
-    {@const open = isOpen(item.scope.connection, item.scope.database, item.schema, item.group)}
+    {const open = $derived(isOpen(item.scope.connection, item.scope.database, item.schema, item.group))}
     <Pressable onclick={() => toggle(item.scope.connection, item.scope.database, item.schema, item.group)} class={ROW_CLASS}>
       {@render chevron(item.depth, open, true)}
       {@render label(KIND_ICONS[GROUP_KINDS[item.group]], t(GROUP_LABELS[item.group]))}
@@ -283,7 +283,7 @@
       {t("DATABASE_NO_TABLES")}
     </div>
   {:else}
-    {@const failing = item.connection}
+    {const failing = $derived(item.connection)}
     <div style="padding-left: {item.depth * INDENT + LABEL_INSET}px" class="flex flex-col items-start gap-1.5 py-1.5 pr-2">
       <ErrorText text={databaseFailureText(item.failure)} />
       <div class="flex gap-2">

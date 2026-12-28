@@ -75,7 +75,7 @@
 
 {#snippet sketch(entry: Card)}
   {#if tab === "terminal"}
-    {@const [red, green, yellow, blue, magenta, cyan] = entry.palette}
+    {const [red, green, yellow, blue, magenta, cyan] = $derived(entry.palette)}
     {@render bar(8, 18, 26, 9, entry.text, 0.85)}
     {@render bar(38, 18, 18, 9, blue, 0.85)}
     {@render bar(8, 38, 44, 9, green, 0.85)}
@@ -99,7 +99,7 @@
 {/snippet}
 
 {#snippet card(entry: Card)}
-  {@const active = entry.id === selected}
+  {const active = $derived(entry.id === selected)}
   <TooltipWrap label={entry.name} class="flex">
     <button
       type="button"
@@ -116,7 +116,7 @@
 {/snippet}
 
 {#snippet more(expanded: boolean, hidden: number, toggle: () => void)}
-  {@const label = expanded ? t("SHOW_LESS") : t("SHOW_MORE")}
+  {const label = $derived(expanded ? t("SHOW_LESS") : t("SHOW_MORE"))}
   <TooltipWrap {label} class="flex">
     <button
       type="button"

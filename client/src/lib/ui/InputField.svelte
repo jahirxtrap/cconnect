@@ -172,7 +172,7 @@
         class={FIELD_ACTIONS_CLASS}
       >
         {#if onClear}
-          <span class="flex" class:invisible={!showClear}>
+          <span class={['flex', { invisible: !showClear }]}>
             <TooltipIconButton
               label={t("CANCEL")}
               tooltip={false}

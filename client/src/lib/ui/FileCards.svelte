@@ -59,9 +59,9 @@
 </script>
 
 {#snippet card(file: SharedItem)}
-  {@const entry = entries[file.url]}
-  {@const gone = entry === null}
-  {@const shared = relativeFromUrl(file.url) !== null}
+  {const entry = $derived(entries[file.url])}
+  {const gone = $derived(entry === null)}
+  {const shared = $derived(relativeFromUrl(file.url) !== null)}
   <div data-shared={file.url} class="group relative flex flex-col overflow-hidden {CARD_CLASS}">
     <div class="relative w-full shrink-0 overflow-hidden {gone ? 'opacity-40' : ''}" style:aspect-ratio={FRAME_ASPECT}>
       <FileThumb url={file.url} name={file.name} class="size-full" />
@@ -69,7 +69,7 @@
     </div>
     <div class="flex h-11 items-center pr-1 pl-3">
       <div class="min-w-0 flex-1">
-        <p use:middleEllipsis={file.name} class="truncate text-body-sm"></p>
+        <p {@attach middleEllipsis(file.name)} class="truncate text-body-sm"></p>
         <p class="h-4 truncate text-caption text-on-surface-variant">
           {gone ? t("FILE_UNAVAILABLE") : entry ? formatSize(entry.size) : shared ? "" : hostOf(file.url)}
         </p>
@@ -136,6 +136,6 @@
   {/if}
 {/snippet}
 
-<div bind:this={block} use:gridHeight class="w-full select-none">
+<div bind:this={block} {@attach gridHeight} class="w-full select-none">
   <FoldGrid items={files} keyOf={(file) => file.url} cell={CARD_WIDTH} gap={CARD_GAP} rows={ROWS} centered item={card} {more} {foot} />
 </div>

@@ -349,7 +349,7 @@
 {#if !video}
   <audio
     bind:this={media}
-    use:playedSrc={{ url, onerror: refuse }}
+    {@attach playedSrc(() => ({ url, onerror: refuse }))}
     {preload}
     bind:paused
     bind:currentTime={current}
@@ -391,7 +391,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <video
         bind:this={media}
-        use:playedSrc={{ url, onerror: refuse }}
+        {@attach playedSrc(() => ({ url, onerror: refuse }))}
         {preload}
         playsinline
         bind:paused
@@ -424,7 +424,7 @@
 
       {#if poster && !started}
         <img
-          use:imageSrc={{ url: poster, onload: picture, onerror: missPicture }}
+          {@attach imageSrc(() => ({ url: poster, onload: picture, onerror: missPicture }))}
           alt=""
           draggable="false"
           class="pointer-events-none absolute inset-0 size-full object-contain {pictured === poster ? '' : 'invisible'}"

@@ -21,7 +21,7 @@
   const { keys, onKey }: Props = $props();
 </script>
 
-<div use:hscrollbar={{ wheel: true }} class="{HSCROLL_CLASS} flex flex-1 gap-1 rounded-md">
+<div {@attach hscrollbar({ wheel: true })} class="{HSCROLL_CLASS} flex flex-1 gap-1 rounded-md">
   {#each keys as key (key.title)}
     <button
       type="button"
@@ -31,7 +31,7 @@
       class="ripple inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-variant px-3 font-mono text-body-sm text-on-surface-variant transition-colors hover:text-on-surface"
     >
       {#if key.icon}
-        {@const Icon = key.icon}
+        {const Icon = $derived(key.icon)}
         <Icon size={16} class={key.iconClass ?? ""} />
       {:else}
         {key.label}

@@ -101,7 +101,7 @@
 
 {#snippet scheduledRows()}
   {#each scheduled as prompt (prompt.id)}
-    {@const Icon = toolIcon(prompt.paced ? "ScheduleWakeup" : "CronCreate", false)}
+    {const Icon = $derived(toolIcon(prompt.paced ? "ScheduleWakeup" : "CronCreate", false))}
     <div class={LIST_ROW_CLASS}>
       <Icon size={MENU_ICON_SIZE} class={menuIconClass()} />
       <MenuWords text={scheduledLabel(prompt)} description={scheduledStat(prompt)} />
@@ -129,7 +129,7 @@
 {/if}
 
 {#if ending}
-  {@const { action, question, run } = ending}
+  {const { action, question, run } = $derived(ending)}
   <ConfirmDialog
     title={action}
     text={question}

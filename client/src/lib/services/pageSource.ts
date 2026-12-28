@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { fromAction } from "svelte/attachments";
 import { isTauri } from "$lib/platform";
 import { backend, baseUrlOf } from "./backend.svelte";
 import { createHttp } from "./http";
@@ -8,6 +9,7 @@ import { relativeFromUrl, sharedFolderUrl } from "./sharedApi";
 
 interface PageOptions extends SourceOptions {
   name: string;
+  transform?: (file: Blob) => Promise<Blob>;
 }
 
 interface Page {
@@ -72,8 +74,8 @@ const register = async (url: string, options: PageOptions): Promise<Page> => {
   return isTauri ? previewPage(url, options.name, html) : blobPage(html);
 };
 
-export function pageSrc(node: HTMLIFrameElement, options: PageOptions) {
-  return sourceAction(
+const holdPage = (node: HTMLIFrameElement, options: PageOptions) =>
+  sourceAction(
     options,
     register,
     (page) => {
@@ -82,4 +84,5 @@ export function pageSrc(node: HTMLIFrameElement, options: PageOptions) {
     },
     (page) => page.close(),
   );
-}
+
+export const pageSrc = (options: () => PageOptions) => fromAction(holdPage, options);

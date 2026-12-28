@@ -45,7 +45,7 @@
         <IconComponent size={16} class="shrink-0 text-on-surface-variant" />
       {/if}
       {#if inline}
-        <p use:middleEllipsis={title} class="min-w-0 overflow-hidden whitespace-nowrap text-item-title"></p>
+        <p {@attach middleEllipsis(title)} class="min-w-0 overflow-hidden whitespace-nowrap text-item-title"></p>
         <p class="shrink-0 whitespace-nowrap text-body-sm text-on-surface-variant">{subtitle}</p>
       {:else}
         <div class="min-w-0 flex-1">

@@ -48,7 +48,7 @@
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
-  <div use:viewportScrollbar class="{DIALOG_LIST_CLASS} gap-0.5">
+  <div {@attach viewportScrollbar} class="{DIALOG_LIST_CLASS} gap-0.5">
     {#if loading || items.length === 0}
       <EmptyState {loading} text={t("TRASH_EMPTY")} class={DIALOG_STATE_CLASS} />
     {/if}
@@ -73,7 +73,7 @@
 </CompactDialog>
 
 {#if purging}
-  {@const target = purging}
+  {const target = $derived(purging)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_CONVERSATION_CONFIRM", labelOf(target))}

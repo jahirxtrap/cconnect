@@ -688,7 +688,7 @@
 {#snippet removal(onremove: () => void)}
   <button
     type="button"
-    use:keepFocus
+    {@attach keepFocus}
     onclick={onremove}
     aria-label={t("DELETE")}
     class={REMOVE_CLASS}
@@ -699,12 +699,12 @@
 
 {#snippet entryList()}
   {#if entries.length && fieldFocused}
-    <div use:keepFocus class="absolute inset-x-0 bottom-full z-40 mb-1.5 max-h-64 {MENU_LIST_CLASS}">
-      <div class={MENU_SCROLL_CLASS} use:viewportScrollbar>
+    <div {@attach keepFocus} class="absolute inset-x-0 bottom-full z-40 mb-1.5 max-h-64 {MENU_LIST_CLASS}">
+      <div class={MENU_SCROLL_CLASS} {@attach viewportScrollbar}>
         {#each entries as entry (entry.command ? `/${entry.command.name}` : entry.row ? `+${entry.row.text}` : `${SHELL_MARK}${entry.shell}`)}
           <button
             type="button"
-            use:keepFocus
+            {@attach keepFocus}
             onclick={() => choose(entry)}
             onmouseenter={() => {
               const at = pickable.indexOf(entry);
@@ -715,13 +715,13 @@
               : ''}"
           >
             {#if entry.command}
-              {@const command = entry.command}
-              {@const alias = typed === null ? null : matchedAlias(command, typed.toLowerCase())}
+              {const command = $derived(entry.command)}
+              {const alias = $derived(typed === null ? null : matchedAlias(command, typed.toLowerCase()))}
               {#snippet commandName(_shown: Record<string, unknown>)}
                 <span class={command.argumentHint ? "text-on-surface" : ""}>/{command.name}</span>
               {/snippet}
               {#if mods?.state.surface}
-                {@const drawn = !!mods.tree("CommandRow", commandSite(command))}
+                {const drawn = $derived(!!mods.tree("CommandRow", commandSite(command)))}
                 <span class="flex w-full min-w-0 items-center gap-1.5 text-body-md {command.argumentHint ? 'text-on-surface-variant' : ''}">
                   <ModInline {mods} component="CommandRow" instanceId={commandSite(command)} props={COMMAND_ROW_PROPS} engine={commandName} eager class="max-w-full shrink-0" />
                   <span class="min-w-0 truncate"
@@ -770,7 +770,7 @@
       {@render entryList()}
       {#if queue.length}
         <div
-          use:hscrollbar={{ wheel: true }}
+          {@attach hscrollbar({ wheel: true })}
           class="{SCROLL_ROW_CLASS} mx-3.5 mt-3 flex gap-1.5"
         >
           {#each queue as item (item.id)}
@@ -788,7 +788,7 @@
 
       {#if chipped}
         <div
-          use:hscrollbar={{ wheel: true }}
+          {@attach hscrollbar({ wheel: true })}
           class="{SCROLL_ROW_CLASS} mx-3.5 flex gap-1.5 {queue.length || quote ? 'mt-1.5' : 'mt-3'}"
         >
           {#each elements as item (item.id)}
@@ -817,7 +817,7 @@
         {#if ghost && !draft && !listening}
           <button
             type="button"
-            use:keepFocus
+            {@attach keepFocus}
             onclick={acceptGhost}
             class="absolute right-3.5 bottom-1.5 z-10 cursor-pointer rounded-sm px-1.5 text-caption text-on-surface-variant {OUTLINE_CLASS} transition-colors hover:bg-hover"
           >
@@ -864,7 +864,7 @@
         {#if onCloseSide}
           <button
             type="button"
-            use:keepFocus
+            {@attach keepFocus}
             onclick={onCloseSide}
             aria-label={t("CLOSE")}
             title={t("CLOSE")}
@@ -925,7 +925,7 @@
         {#if voiceAvailable()}
           <button
             type="button"
-            use:keepFocus
+            {@attach keepFocus}
             onclick={toggleVoice}
             aria-label={t(listening ? "VOICE_STOP" : "VOICE_START")}
             title={t(listening ? "VOICE_STOP" : "VOICE_START")}
@@ -941,7 +941,7 @@
           bind:this={sendButton}
           type="button"
           aria-disabled={!canSubmit}
-          use:keepFocus
+          {@attach keepFocus}
           onclick={submit}
           oncontextmenu={openEarlier}
           aria-label={t("SEND")}

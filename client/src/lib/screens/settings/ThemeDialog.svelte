@@ -85,7 +85,7 @@
   {/snippet}
   <TabPager selected={tabs.indexOf(tab)} onSelect={(index) => (tab = tabs[index])} class="min-h-0">
     {#each tabs as value (value)}
-      <div use:viewportScrollbar class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
+      <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
         {#each optionsOf(value) as option (option.id)}
           <DialogSelectItem
             label={option.name}

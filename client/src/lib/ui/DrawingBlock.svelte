@@ -35,7 +35,7 @@
   ]);
 </script>
 
-<div use:gridHeight class="flex w-full justify-center select-none">
+<div {@attach gridHeight} class="flex w-full justify-center select-none">
   <div
     class="relative flex items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card"
     style:width="min(100%, {size})"

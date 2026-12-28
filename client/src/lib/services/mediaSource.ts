@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { fromAction } from "svelte/attachments";
 import { needsUnpacking } from "$lib/data/mediaFormats";
 import { isUnsure, previewKindOf } from "$lib/data/previewKind";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
@@ -19,12 +20,9 @@ export interface SourceOptions {
   url: string;
   borrow?: boolean;
   fallback?: string | null;
-  transform?: (file: Blob) => Promise<Blob>;
   onerror?: (failure: FileFailure) => void;
   onload?: () => void;
 }
-
-type Sourced = HTMLImageElement | HTMLMediaElement | HTMLIFrameElement | HTMLEmbedElement;
 
 const reached = (url: string, response: Promise<Response>) =>
   response.catch((error: unknown) => {
@@ -67,10 +65,7 @@ export const fetchBlob = (url: string) =>
     return file;
   });
 
-export const fetchObjectUrl = async (url: string, transform?: (file: Blob) => Promise<Blob>) => {
-  const file = await fetchBlob(url);
-  return URL.createObjectURL(transform ? await transform(file) : file);
-};
+const fetchObjectUrl = async (url: string) => URL.createObjectURL(await fetchBlob(url));
 
 const revoke = (url: string) => URL.revokeObjectURL(url);
 
@@ -364,20 +359,8 @@ export const sourceAction = <O extends SourceOptions, T>(
   };
 };
 
-export function mediaSrc(node: Sourced, options: SourceOptions) {
-  return sourceAction(
-    options,
-    (url, current) => fetchObjectUrl(url, current.transform),
-    async (url) => {
-      node.src = url;
-      if (node instanceof HTMLImageElement) await node.decode().catch(() => undefined);
-    },
-    revoke,
-  );
-}
-
-export function servedSrc(node: HTMLMediaElement | HTMLIFrameElement, options: SourceOptions) {
-  return sourceAction(
+export const holdServed = (node: HTMLMediaElement | HTMLIFrameElement, options: SourceOptions) =>
+  sourceAction(
     options,
     serveRecalled,
     (served) => {
@@ -392,7 +375,8 @@ export function servedSrc(node: HTMLMediaElement | HTMLIFrameElement, options: S
     undefined,
     freshnessOf,
   );
-}
+
+export const servedSrc = (options: () => SourceOptions) => fromAction(holdServed, options);
 
 const decoded = (served: ServedFile) => {
   const next = new Image();
@@ -434,7 +418,7 @@ const paintedFor = (url: string, borrow: boolean): Shown | null => {
   return null;
 };
 
-export function imageSrc(node: HTMLImageElement, options: SourceOptions) {
+export const holdImage = (node: HTMLImageElement, options: SourceOptions) => {
   const reuse = (requested: SourceOptions): SourceOptions => {
     const shown = paintedFor(requested.url, requested.borrow === true);
     if (!shown) return requested;
@@ -471,4 +455,6 @@ export function imageSrc(node: HTMLImageElement, options: SourceOptions) {
       action.destroy();
     },
   };
-}
+};
+
+export const imageSrc = (options: () => SourceOptions) => fromAction(holdImage, options);

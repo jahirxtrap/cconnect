@@ -78,7 +78,7 @@
   });
 </script>
 
-<div use:viewportScrollbar class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
+<div {@attach viewportScrollbar} class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
   <SettingsGroup label={t("SERVER_STATE")}>
     {#snippet labelTrailing()}
       <ServerDot />

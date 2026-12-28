@@ -157,13 +157,13 @@
 
 {#snippet trailing()}
   {#if pane?.placement === FULL_SEAT && mods.full !== pane.id}
-    {@const id = pane.id}
+    {const id = $derived(pane.id)}
     <TooltipIconButton label={t("EXPAND")} onclick={() => mods.enterFull(id)}>
       <Maximize2 />
     </TooltipIconButton>
   {/if}
   {#if configurable}
-    {@const plugin = configurable}
+    {const plugin = $derived(configurable)}
     <TooltipIconButton label={t("MOD_OPTIONS", plugin.name)} onclick={() => (optionsFor = plugin)}>
       <Settings />
     </TooltipIconButton>
@@ -212,7 +212,7 @@
 </div>
 
 {#if optionsFor}
-  {@const plugin = optionsFor}
+  {const plugin = $derived(optionsFor)}
   <PluginOptionsDialog
     api={chat.claude}
     plugin={pluginKey(plugin)}

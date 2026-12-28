@@ -41,7 +41,7 @@
 {/snippet}
 
 {#snippet row(note: Note)}
-  {@const preview = notePreview(note.body)}
+  {const preview = $derived(notePreview(note.body))}
   <div
     class="group relative shrink-0 rounded-md hover:transition-colors {note.id === selectedId
       ? 'bg-surface-variant'
@@ -83,7 +83,7 @@
 {#if column}
   <div class="flex max-h-full min-h-0 flex-col self-start overflow-hidden rounded-panel bg-card">
     <div
-      use:viewportScrollbar
+      {@attach viewportScrollbar}
       class="scrollbar-thin rounded-viewport flex min-h-0 flex-col gap-px overflow-x-hidden overflow-y-auto p-1 [--viewport-inset:0px]"
     >
       {#each listed as note (note.id)}
@@ -118,8 +118,8 @@
     {/if}
   {:else if notes.cards}
     <div
-      use:viewportScrollbar
-      use:scrollMemory={"notes|cards"}
+      {@attach viewportScrollbar}
+      {@attach scrollMemory("notes|cards")}
       class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}"
     >
       <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
@@ -130,8 +130,8 @@
     </div>
   {:else}
     <div
-      use:viewportScrollbar
-      use:scrollMemory={"notes|rows"}
+      {@attach viewportScrollbar}
+      {@attach scrollMemory("notes|rows")}
       class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}"
     >
       <div class="flex flex-col rounded-panel bg-card p-1">

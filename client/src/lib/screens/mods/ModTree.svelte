@@ -252,14 +252,14 @@
           >{run.text}</span
         >{:else if run.line}<span class={ART_CLASS} style={LINE_STYLE}>{run.text}</span>{:else if run.mark}{#key run.text}<span
             class="relative"
-            use:centerMark>{run.text}</span
+            {@attach centerMark}>{run.text}</span
           >{/key}{:else}{run.text}{/if}{/each}
   {:else if child.type === "Box"}
-    {@const own = boxId(child)}
-    {@const drawn = shown(child, own ?? ctx.box)}
-    {@const bare = ctx.edge && !borderOf(drawn)}
-    {@const props = bare ? unpadded(drawn) : drawn}
-    {@const column = props.flexDirection === "column" || props.flexDirection === "column-reverse"}
+    {const own = $derived(boxId(child))}
+    {const drawn = $derived(shown(child, own ?? ctx.box))}
+    {const bare = $derived(ctx.edge && !borderOf(drawn))}
+    {const props = $derived(bare ? unpadded(drawn) : drawn)}
+    {const column = $derived(props.flexDirection === "column" || props.flexDirection === "column-reverse")}
     <div style={boxStyle(props, buttonRow(child, props))} class="min-h-0 min-w-0" {...marks(child)} {...pointer(child, own)}>
       {@render children(child, {
         ...ctx,
@@ -271,16 +271,16 @@
       })}
     </div>
   {:else if child.type === "Text"}
-    {@const props = shown(child, ctx.box)}
-    {@const wrap = ctx.inText ? null : wrapOf(props)}
-    {@const mono = !!ctx.mono?.has(child) || monoText(child)}
-    {@const inner = { ...ctx, inText: true, art: ctx.art || mono }}
-    {@const look = [
+    {const props = $derived(shown(child, ctx.box))}
+    {const wrap = $derived(ctx.inText ? null : wrapOf(props))}
+    {const mono = $derived(!!ctx.mono?.has(child) || monoText(child))}
+    {const inner = $derived({ ...ctx, inText: true, art: ctx.art || mono })}
+    {const look = $derived([
       mono && ART_CLASS,
       !ctx.inText && ctx.row && "self-center",
     ]
       .filter(Boolean)
-      .join(" ")}
+      .join(" "))}
     {#if wrap === "start"}
       <span style={textStyle(props)} class="min-w-0 {WRAP_CLASS.start} {look}" {...pointer(child, null)}
         ><bdi class="[direction:ltr] [unicode-bidi:isolate]">{@render children(child, inner)}</bdi></span
@@ -289,7 +289,7 @@
       <span
         style={textStyle(props)}
         class="min-w-0 {WRAP_CLASS.middle} {look}"
-        use:middleEllipsis={plainText(child) ?? ""}
+        {@attach middleEllipsis(plainText(child) ?? "")}
         {...pointer(child, null)}
       ></span>
     {:else}
@@ -300,9 +300,9 @@
       >
     {/if}
   {:else if child.type === "Button"}
-    {@const props = shown(child, ctx.box)}
-    {@const hotkey = prop(child, "hotkey")}
-    {@const align = ctx.column ? "self-start" : ctx.row ? "self-center" : ""}
+    {const props = $derived(shown(child, ctx.box))}
+    {const hotkey = $derived(prop(child, "hotkey"))}
+    {const align = $derived(ctx.column ? "self-start" : ctx.row ? "self-center" : "")}
     {#if props.role === "dismiss"}
       <TooltipIconButton
         label={prop(child, "label") ?? t("CLOSE")}
@@ -341,7 +341,7 @@
       </button>
     {/if}
   {:else if child.type === "Link"}
-    {@const href = prop(child, "href") ?? ""}
+    {const href = $derived(prop(child, "href") ?? "")}
     <a
       {href}
       class="cursor-pointer wrap-anywhere text-accent underline"
@@ -353,8 +353,8 @@
           href}{/if}</a
     >
   {:else if child.type === "Input"}
-    {@const rows = count(child, "rows") ?? 1}
-    {@const label = prop(child, "label")}
+    {const rows = $derived(count(child, "rows") ?? 1)}
+    {const label = $derived(prop(child, "label"))}
     <div class="flex min-w-0 flex-1 basis-full gap-2 {rows > 1 ? 'items-start' : 'items-center'}" {...marks(child)}>
       {#if label}
         <span class="shrink-0 text-on-surface-variant {rows > 1 ? 'pt-1.5' : ''}">{label}</span>
@@ -384,10 +384,10 @@
       </button>
     </div>
   {:else if child.type === "Select"}
-    {@const label = prop(child, "label")}
-    {@const options = optionsOf(child)}
-    {@const picked = options.find((option) => option.value === prop(child, "value")) ?? null}
-    {@const menuKey = draftKey(child)}
+    {const label = $derived(prop(child, "label"))}
+    {const options = $derived(optionsOf(child))}
+    {const picked = $derived(options.find((option) => option.value === prop(child, "value")) ?? null)}
+    {const menuKey = $derived(draftKey(child))}
     <div class="flex min-w-0 shrink-0 items-center gap-2" {...marks(child)}>
       {#if label}
         <span class="shrink-0 text-on-surface-variant">{label}</span>
@@ -453,7 +453,7 @@
       class="h-auto max-w-full shrink-0 self-start"
     />
   {:else if child.type === "Image"}
-    {@const url = imageSource(child.props.source)}
+    {const url = $derived(imageSource(child.props.source))}
     <span class="flex shrink-0 items-center justify-center overflow-hidden" style={imageBox(count(child, "columns"), count(child, "rows"))}>
       {#if url}
         <img src={url} alt={prop(child, "alt") ?? ""} draggable="false" class="size-full object-contain" />

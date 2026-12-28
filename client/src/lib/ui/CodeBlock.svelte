@@ -67,7 +67,7 @@
 
 <div data-code-block data-block class="w-full overflow-clip rounded-panel {FILL}">
   <div
-    use:gridHeight
+    {@attach gridHeight}
     data-block-head
     class="flex items-center pr-0.5 pl-2.5 {headClass}"
     style="{headStyle}padding-top: var(--chat-pad-xs)"
@@ -100,7 +100,7 @@
 
 {#snippet written()}
   <pre
-    use:hscrollbar={{ touchIndicator: true }}
+    {@attach hscrollbar({ touchIndicator: true })}
     style={LINE_STYLE}
     class="{HSCROLL_CLASS} {PRE_CLASS} {capped ? CAPPED_CLASS : ''}">{@render source()}</pre>
 {/snippet}

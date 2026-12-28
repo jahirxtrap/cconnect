@@ -34,6 +34,4 @@ export const rememberScroll = (node: HTMLElement, key: string) => {
   };
 };
 
-export function scrollMemory(node: HTMLElement, key: string) {
-  return { destroy: rememberScroll(node, key) };
-}
+export const scrollMemory = (key: string) => (node: HTMLElement) => rememberScroll(node, key);

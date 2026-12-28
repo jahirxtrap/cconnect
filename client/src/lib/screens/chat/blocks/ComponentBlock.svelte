@@ -201,7 +201,7 @@
 </script>
 
 {#if asking}
-  {@const item = asking}
+  {const item = $derived(asking)}
   <ConfirmDialog
     title={item.confirm.title ?? t("CONFIRM")}
     text={item.confirm.text}
@@ -222,7 +222,7 @@
 
 {#snippet body()}
   {#if data.declined}
-    {@const byButton = data.dismissedBy === "button" && !!data.dismiss}
+    {const byButton = $derived(data.dismissedBy === "button" && !!data.dismiss)}
     <SummaryLine
       icon={(byButton ? componentIcon(data.dismiss?.icon ?? null) : null) ?? X}
       text={byButton ? (data.dismiss?.label || (keyed(data.dismiss?.labelKey ?? null) ?? "")) : t("CANCEL")}
@@ -241,7 +241,7 @@
       {/if}
     {/each}
   {:else if pages.length > 1}
-    <div use:hscrollbar class="{SCROLL_ROW_CLASS} flex gap-2">
+    <div {@attach hscrollbar()} class="{SCROLL_ROW_CLASS} flex gap-2">
       {#each pages as item, index (index)}
         <SelectChip
           label={item.label?.trim() || String(index + 1)}
@@ -254,7 +254,7 @@
     <div class="mt-2.5 overflow-hidden" style={pageHeight === null ? "" : `height: ${pageHeight}px`}>
       <div
         bind:this={pager}
-        use:gridWidth
+        {@attach gridWidth}
         onscroll={onPagerScroll}
         onscrollend={stopSliding}
         style="gap: var(--chat-pager-gap)"
@@ -293,7 +293,7 @@
   {#if shownActions.length}
     <div class="flex flex-wrap gap-x-2 gap-y-1 {pending ? 'mt-2' : ''}">
       {#each shownActions as option (option.value)}
-        {@const Icon = componentIcon(option.icon)}
+        {const Icon = $derived(componentIcon(option.icon))}
         <Button
           variant={option.style === "primary" ? "filled" : "outlined"}
           enabled={ready || option.style === "plain"}
@@ -307,7 +307,7 @@
       {/each}
     </div>
   {:else if !actions && !pending && answerable}
-    {@const label = data.submitLabel?.trim() || keyed(data.submitKey, pages.length > 1) || t("SEND")}
+    {const label = $derived(data.submitLabel?.trim() || keyed(data.submitKey, pages.length > 1) || t("SEND"))}
     {#if inline}
       <ActionButton class="w-full" text={label} enabled={ready} onclick={() => onSubmit(null)} />
     {:else}
@@ -315,7 +315,7 @@
     {/if}
   {/if}
   {#if data.dismiss}
-    {@const label = data.dismiss.label || (keyed(data.dismiss.labelKey) ?? "")}
+    {const label = $derived(data.dismiss.label || (keyed(data.dismiss.labelKey) ?? ""))}
     {#if inline}
       <ActionButton
         class="mt-2 w-full"
@@ -342,7 +342,7 @@
   <div class="w-full px-(--page-inset)">
     <CardPanel dense>
       {#if heading || closable}
-        {@const Icon = componentIcon(data.icon) ?? (answerable ? CircleQuestionMark : null)}
+        {const Icon = $derived(componentIcon(data.icon) ?? (answerable ? CircleQuestionMark : null))}
         <div class="flex items-center gap-1.5">
           {#if heading}
             {#if Icon}

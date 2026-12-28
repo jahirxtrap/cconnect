@@ -43,7 +43,7 @@
   {/if}
   <span class="flex-1"></span>
   {#each TEXT_ACTIONS as action (action)}
-    {@const Icon = TEXT_ACTION_ICONS[action]}
+    {const Icon = $derived(TEXT_ACTION_ICONS[action])}
     {#if action === "reply" && onReply}
       <TooltipIconButton
         label={selection ? t("REPLY_SELECTION") : t("REPLY")}

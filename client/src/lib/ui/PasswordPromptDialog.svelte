@@ -16,7 +16,7 @@
 </script>
 
 {#if question}
-  {@const { name, wrong, answer } = question}
+  {const { name, wrong, answer } = $derived(question)}
   <CompactDialog title={t("DOCUMENT_LOCKED")} description={name} onDismiss={() => answer(null)}>
     {#snippet buttons()}
       <Button variant="outlined" onclick={() => answer(null)}>{t("CANCEL")}</Button>

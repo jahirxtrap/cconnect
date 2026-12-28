@@ -18,7 +18,7 @@
 <TooltipWrap {label} class={CHIP_SLOT}>
   <button
     type="button"
-    use:keepFocus
+    {@attach keepFocus}
     {onclick}
     aria-label={label}
     aria-pressed={pressed}

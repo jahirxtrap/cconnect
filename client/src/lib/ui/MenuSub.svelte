@@ -81,7 +81,7 @@
         {#if head?.search}
           <div class={MENU_HEAD_CLASS}>{@render head.search()}</div>
         {/if}
-        <div data-menu-scroller class={MENU_SCROLL_CLASS} use:viewportScrollbar>{@render children()}</div>
+        <div data-menu-scroller class={MENU_SCROLL_CLASS} {@attach viewportScrollbar}>{@render children()}</div>
         {#if footer}
           <div class={MENU_FOOT_CLASS}>{@render footer()}</div>
         {/if}

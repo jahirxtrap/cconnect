@@ -68,13 +68,11 @@
     node.addEventListener("touchmove", onMove, { passive: false });
     node.addEventListener("touchend", onEnd);
     node.addEventListener("touchcancel", onEnd);
-    return {
-      destroy() {
-        node.removeEventListener("touchstart", onStart);
-        node.removeEventListener("touchmove", onMove);
-        node.removeEventListener("touchend", onEnd);
-        node.removeEventListener("touchcancel", onEnd);
-      },
+    return () => {
+      node.removeEventListener("touchstart", onStart);
+      node.removeEventListener("touchmove", onMove);
+      node.removeEventListener("touchend", onEnd);
+      node.removeEventListener("touchcancel", onEnd);
     };
   };
 
@@ -93,9 +91,9 @@
 <div class="relative min-h-0 flex-1">
   <div
     bind:this={scroller}
-    use:touches
-    use:viewportScrollbar
-    use:dockArea={{ screen: true }}
+    {@attach touches}
+    {@attach viewportScrollbar}
+    {@attach dockArea({ screen: true })}
     {onscroll}
     {onscrollend}
     class="rounded-viewport relative h-full overflow-x-hidden overflow-y-auto {className}"

@@ -76,7 +76,7 @@
   </button>
   <div
     bind:this={scroller}
-    use:hscrollbar={{ wheel: true }}
+    {@attach hscrollbar({ wheel: true })}
     class="{HSCROLL_CLASS} flex min-w-0 flex-1 items-center rounded-sm"
   >
     {#each segments as segment, index (targetAt(index))}

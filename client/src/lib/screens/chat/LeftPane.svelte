@@ -74,14 +74,14 @@
       role="separator"
       aria-orientation="vertical"
       class="absolute inset-y-0 right-0 z-10 w-1 cursor-col-resize"
-      use:resizeHandle={{
+      {@attach resizeHandle({
         axis: "x",
         value: () => width,
         min: LEFT_MIN_WIDTH,
         max: () => max,
         onResize: onWidth,
         onDragging,
-      }}
+      })}
     ></div>
   {/if}
 </div>

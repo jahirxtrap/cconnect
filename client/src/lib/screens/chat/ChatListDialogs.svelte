@@ -22,7 +22,7 @@
 </script>
 
 {#if edits.renaming}
-  {@const target = edits.renaming}
+  {const target = $derived(edits.renaming)}
   <RenameDialog
     initial={target.title ?? target.preview ?? ""}
     onConfirm={(title) => {
@@ -34,7 +34,7 @@
 {/if}
 
 {#if edits.categorizing}
-  {@const target = edits.categorizing}
+  {const target = $derived(edits.categorizing)}
   <RenameDialog
     initial=""
     title={t("ADD_CATEGORY")}
@@ -52,7 +52,7 @@
 {/if}
 
 {#if edits.moving}
-  {@const target = edits.moving}
+  {const target = $derived(edits.moving)}
   <MoveSessionDialog
     session={target.session}
     projects={chat.historyProjects}
@@ -66,7 +66,7 @@
 {/if}
 
 {#if edits.coloring}
-  {@const target = edits.coloring}
+  {const target = $derived(edits.coloring)}
   <ColorDialog
     title={t("CONVERSATION_COLOR")}
     options={sessionColorOptions(chat.capabilities?.colors ?? [])}
@@ -77,7 +77,7 @@
 {/if}
 
 {#if edits.deleting}
-  {@const target = edits.deleting}
+  {const target = $derived(edits.deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_CONVERSATION_CONFIRM", target.title ?? target.preview ?? target.sessionId)}
@@ -92,12 +92,12 @@
 {/if}
 
 {#if edits.closingResident}
-  {@const target = edits.closingResident}
+  {const target = $derived(edits.closingResident)}
   <CloseResidentDialog onConfirm={() => void chat.closeResidentOf(target)} onDismiss={() => (edits.closingResident = null)} />
 {/if}
 
 {#if edits.forking}
-  {@const target = edits.forking}
+  {const target = $derived(edits.forking)}
   <ConfirmDialog
     title={t("CHAT_FORK")}
     text={t("FORK_CONFIRM_ALL", sessionLabel(target.session))}

@@ -148,14 +148,14 @@
       role="separator"
       aria-orientation="horizontal"
       class="absolute inset-x-0 -top-0.5 z-10 h-1.5 cursor-row-resize"
-      use:resizeHandle={{
+      {@attach resizeHandle({
         axis: "y",
         value: () => height,
         min: MIN_HEIGHT,
         max: () => MAX_HEIGHT,
         invert: true,
         onResize: (value) => (settings.projectCommitHeight = value),
-      }}
+      })}
     ></div>
   {/if}
   <div class={BAR_ROW_CLASS}>
@@ -288,7 +288,7 @@
 {/if}
 
 {#if asking === "commit" || asking === "push"}
-  {@const choice = asking}
+  {const choice = $derived(asking)}
   <ConfirmDialog
     title={choice === "commit" ? pushLabel : t("GIT_PUSH")}
     text={t("GIT_PUSH_CONFIRM", repo.branch, repo.upstream || repo.remote)}

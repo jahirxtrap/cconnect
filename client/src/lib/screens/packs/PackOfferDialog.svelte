@@ -68,10 +68,10 @@
   <CompactDialog title={t("PACK")} {onDismiss}>
     {#snippet titleTrailing()}
       {#if source}
-        {@const target = source}
+        {const target = $derived(source)}
         <div class="flex shrink-0 items-center">
           {#each REMOTE_ACTIONS as action (action.id)}
-            {@const look = FILE_ACTION_LOOK[action.id]}
+            {const look = $derived(FILE_ACTION_LOOK[action.id])}
             <TooltipIconButton label={t(look.label)} onclick={() => void action.run(target, offer.name)}>
               <look.icon />
             </TooltipIconButton>
@@ -111,7 +111,7 @@
 {/if}
 
 {#if confirming && inspected}
-  {@const action = confirming}
+  {const action = $derived(confirming)}
   <ConfirmDialog
     title={t("PACK_REPLACE")}
     text={t("PACK_REPLACE_CONFIRM", inspected.pack.info.name, installedVersion ?? "", inspected.pack.info.version)}

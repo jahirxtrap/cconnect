@@ -75,7 +75,7 @@
   {#if seekable}
     <button
       type="button"
-      use:keepFocus
+      {@attach keepFocus}
       onclick={onSeek}
       oncontextmenu={openView}
       aria-label={t("SCROLL_TO_MESSAGE")}
@@ -85,7 +85,7 @@
   {#if seeking}
     <span class="flex size-4 shrink-0 items-center justify-center"><CenteredProgress size={ICON_SIZE} stroke={2} /></span>
   {:else if onRemove}
-    <button type="button" use:keepFocus onclick={onRemove} aria-label={t("DELETE")} class="relative {REMOVE_CLASS}">
+    <button type="button" {@attach keepFocus} onclick={onRemove} aria-label={t("DELETE")} class="relative {REMOVE_CLASS}">
       <X size={ICON_SIZE} />
     </button>
   {/if}

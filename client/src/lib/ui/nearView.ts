@@ -18,13 +18,11 @@ const shared = () =>
     { rootMargin: MARGIN, scrollMargin: MARGIN },
   ));
 
-export function nearView(node: Element, arrive: () => void) {
+export const nearView = (arrive: () => void) => (node: Element) => {
   arrivals.set(node, arrive);
   shared().observe(node);
-  return {
-    destroy() {
-      arrivals.delete(node);
-      observer?.unobserve(node);
-    },
+  return () => {
+    arrivals.delete(node);
+    observer?.unobserve(node);
   };
-}
+};

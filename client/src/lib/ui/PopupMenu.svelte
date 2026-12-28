@@ -120,7 +120,7 @@
         <div class={MENU_HEAD_CLASS}>{@render header()}</div>
       {/if}
       {#if drill.current}
-        {@const level = drill.current}
+        {const level = $derived(drill.current)}
         <div class={MENU_HEAD_CLASS}>
           <DropdownMenu.Item closeOnSelect={false} onSelect={() => drill.back()} class={MENU_ITEM_CLASS}>
             <ChevronLeft size={MENU_ICON_SIZE} class={menuIconClass()} />
@@ -134,9 +134,9 @@
       {#if head.search}
         <div class={MENU_HEAD_CLASS}>{@render head.search()}</div>
       {/if}
-      <div data-menu-scroller class={MENU_SCROLL_CLASS} use:viewportScrollbar>{@render body()}</div>
+      <div data-menu-scroller class={MENU_SCROLL_CLASS} {@attach viewportScrollbar}>{@render body()}</div>
       {#if drill.current ? drill.current.footer : footer}
-        {@const pinned = drill.current ? drill.current.footer : footer}
+        {const pinned = $derived(drill.current ? drill.current.footer : footer)}
         <div class={MENU_FOOT_CLASS}>{@render pinned?.()}</div>
       {/if}
     </DropdownMenu.Content>

@@ -11,6 +11,6 @@
 </script>
 
 {#each inFileOrder(actions) as action (action.id)}
-  {@const look = FILE_ACTION_LOOK[action.id]}
+  {const look = $derived(FILE_ACTION_LOOK[action.id])}
   <MenuItem icon={look.icon} text={t(look.label)} danger={action.id === "delete"} onclick={() => void action.run()} />
 {/each}

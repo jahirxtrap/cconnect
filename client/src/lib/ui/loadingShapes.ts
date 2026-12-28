@@ -123,5 +123,5 @@ export const lobeCycle = (strip: HTMLElement) => {
     { duration: CYCLE_MS, iterations: Infinity, easing: `steps(${LOBE_FRAMES})` },
   );
   animation.startTime = 0;
-  return { destroy: () => animation.cancel() };
+  return () => animation.cancel();
 };

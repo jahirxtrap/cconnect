@@ -32,7 +32,7 @@
     <IconComponent size={14} class="shrink-0 text-accent" />
   {/if}
   {#if file}
-    <span use:middleEllipsis={name} class="min-w-0 flex-1 truncate text-left text-body-sm"></span>
+    <span {@attach middleEllipsis(name)} class="min-w-0 flex-1 truncate text-left text-body-sm"></span>
   {:else}
     <span class="min-w-0 flex-1 truncate text-left text-body-sm">{name}</span>
   {/if}

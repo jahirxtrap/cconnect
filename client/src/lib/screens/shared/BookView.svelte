@@ -168,7 +168,7 @@
   onwheel={onWheel}
   class="relative flex min-h-0 flex-1 flex-col outline-none"
 >
-  <div bind:this={host} use:pinchWheel class="relative min-h-0 flex-1 overflow-hidden text-on-surface"></div>
+  <div bind:this={host} {@attach pinchWheel} class="relative min-h-0 flex-1 overflow-hidden text-on-surface"></div>
   {#if tools.finding}
     <DocumentFind {tools} />
   {/if}
@@ -206,9 +206,9 @@
 </div>
 
 {#if listing && book}
-  {@const chapters = book.chapters}
+  {const chapters = $derived(book.chapters)}
   <SelectDialog
-    title={t("BOOK_CONTENTS")}
+    title={t("DOCUMENT_CONTENTS")}
     options={chapters.map(({ label, depth }, index) => ({ value: String(index), label, depth }))}
     selected={String(chapters.findIndex((chapter) => chapter.label === spot?.chapter))}
     onSelect={(index) => book?.goTo(chapters[Number(index)].href)}

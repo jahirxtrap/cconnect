@@ -680,15 +680,15 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  use:dropZone={{
+  {@attach dropZone({
     accepts: (payload) => payload.files.length > 0 && !chat.viewOnly && canAttach,
     drop: (payload) => chat.addSharedAttachments(payload.files),
-  }}
-  use:fileDrop={{
+  })}
+  {@attach fileDrop({
     accepts: () => !chat.viewOnly && canAttach,
     drop: (files) => chat.addAttachments(files),
-  }}
-  use:watchScreen={(shown) => (inView = shown)}
+  })}
+  {@attach watchScreen((shown) => (inView = shown))}
   style={bodyCss || undefined}
   class="{overBackdrop ? 'over-backdrop' : ''} relative isolate flex min-h-0 flex-1 flex-col"
 >
@@ -760,7 +760,7 @@
       <FloatDock stacked>
         {@render notices?.()}
         {#if chat.loweredCompact}
-          {@const lowered = chat.loweredCompact}
+          {const lowered = $derived(chat.loweredCompact)}
           <NoticeCard
             text={t("COMPACT_LOWERED", formatTokens(lowered.at), formatTokens(lowered.window))}
             actionLabel={t("COMPACT_KEEP", formatTokens(lowered.window))}
@@ -769,7 +769,7 @@
           />
         {/if}
         {#if chat.rewindShortfall}
-          {@const shortfall = chat.rewindShortfall}
+          {const shortfall = $derived(chat.rewindShortfall)}
           <NoticeCard
             text={shortfall.error ? t("REWIND_PARTIAL", shortfall.error) : skippedText(shortfall)}
             onDismiss={() => (chat.rewindShortfall = null)}
@@ -879,8 +879,8 @@
 
 {#snippet replyQuote()}
   {#if chat.replyTo}
-    {@const reply = chat.replyTo}
-    {@const target = reply.id}
+    {const reply = $derived(chat.replyTo)}
+    {const target = $derived(reply.id)}
     <ReplyQuote
       {reply}
       excerpt={reply.excerpt ?? chat.replyExcerpt(target)}
@@ -962,7 +962,7 @@
 {/snippet}
 
 {#if forkingReply}
-  {@const reply = forkingReply}
+  {const reply = $derived(forkingReply)}
   <ConfirmDialog
     title={t("CHAT_FORK")}
     text={t("FORK_CONFIRM_HERE")}
@@ -1018,8 +1018,8 @@
 {/if}
 
 {#if visibilityOpen}
-  {@const local = settings.visibility}
-  {@const remote = chat.serverVisibility}
+  {const local = $derived(settings.visibility)}
+  {const remote = $derived(chat.serverVisibility)}
   <VisibilityDialog
     server={{
       simple: flagText(remote.simple),
@@ -1068,7 +1068,7 @@
 {/if}
 
 {#if queuedId && !navigation.preview}
-  {@const item = chat.queueView.find((entry) => entry.id === queuedId) ?? null}
+  {const item = $derived(chat.queueView.find((entry) => entry.id === queuedId) ?? null)}
   {#if item}
     {#snippet removeQueued(variant: "danger" | "destructive")}
       <Button
@@ -1083,7 +1083,7 @@
     {/snippet}
     <CompactDialog title={t("QUEUED_MESSAGE")} onDismiss={() => (queuedId = null)}>
       {#snippet buttons()}
-        {@const sendable = chat.canSendNow(item.id)}
+        {const sendable = $derived(chat.canSendNow(item.id))}
         {#if sendable}
           {@render removeQueued("danger")}
         {/if}
@@ -1101,12 +1101,12 @@
           {@render removeQueued("destructive")}
         {/if}
       {/snippet}
-      {@const queued = userContent({ ...item, images: null }, chat.environment)}
+      {const queued = $derived(userContent({ ...item, images: null }, chat.environment))}
       {#if queued.said.some((part) => part.reply || part.body)}
         <CardPanel dense class="gap-1.5">
           {#each queued.said as part, index (index)}
             {#if part.reply}
-              {@const mark = part.reply}
+              {const mark = $derived(part.reply)}
               <ReplyQuote
                 reply={mark}
                 excerpt={chat.replyExcerpt(mark.id)}
@@ -1169,8 +1169,8 @@
 {/if}
 
 {#if viewedReply && !navigation.preview}
-  {@const reply = viewedReply}
-  {@const message = chat.messages.find((item) => item.uuid === reply.id) ?? null}
+  {const reply = $derived(viewedReply)}
+  {const message = $derived(chat.messages.find((item) => item.uuid === reply.id) ?? null)}
   {#if message}
     <ReplyMessageDialog
       {message}
@@ -1184,7 +1184,7 @@
 {/if}
 
 {#if confirmCommand}
-  {@const command = confirmCommand}
+  {const command = $derived(confirmCommand)}
   <ConfirmDialog
     title="/{command.name}"
     text={command.description}
@@ -1198,7 +1198,7 @@
 {/if}
 
 {#if confirmingPermission}
-  {@const { mode, warning } = confirmingPermission}
+  {const { mode, warning } = $derived(confirmingPermission)}
   <ConfirmDialog
     title={optionLabel(chat.capabilities?.permissionModes, mode)}
     text={t(warning)}
@@ -1223,7 +1223,7 @@
 {/if}
 
 {#if purgeViewOpen && chat.viewOnly}
-  {@const target = chat.viewOnly}
+  {const target = $derived(chat.viewOnly)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_CONVERSATION_CONFIRM", target.title ?? sessionIdPreview(target.sessionId))}

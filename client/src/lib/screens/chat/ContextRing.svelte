@@ -102,7 +102,7 @@
 {/snippet}
 
 {#snippet gauge(label: string, used: number, cap: number, unit: (value: number) => string)}
-  {@const ratio = usageRatio(used, cap)}
+  {const ratio = $derived(usageRatio(used, cap))}
   {@render meter(label, formatUsage(used, cap, unit), ratio, ratio >= ALERT_RATIO ? "red" : "accent")}
 {/snippet}
 
@@ -120,8 +120,8 @@
       </div>
     {/if}
     {#if cache}
-      {@const ratio = usageRatio(cacheLeft, cache.ttl * MILLIS_PER_SECOND)}
-      {@const unit = cacheUnit(cacheLeft)}
+      {const ratio = $derived(usageRatio(cacheLeft, cache.ttl * MILLIS_PER_SECOND))}
+      {const unit = $derived(cacheUnit(cacheLeft))}
       <div class="mt-2">
         {@render meter(
           t("CACHE_LABEL"),
@@ -162,7 +162,7 @@
   <button
     bind:this={trigger}
     type="button"
-    use:keepFocus
+    {@attach keepFocus}
     onclick={toggle}
     aria-label={t("CONTEXT_USAGE")}
     class="ripple flex size-6 shrink-0 cursor-pointer items-center justify-center self-center rounded-full"

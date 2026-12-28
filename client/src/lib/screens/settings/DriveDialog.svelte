@@ -86,7 +86,7 @@
 <CompactDialog title={t("DRIVE_BACKUP")} onDismiss={dismiss}>
   {#snippet header()}
     {#if googleSession.user}
-      {@const user = googleSession.user}
+      {const user = $derived(googleSession.user)}
       <CardPanel>
         <div class="flex items-center gap-3">
           {#if user.photo}
@@ -132,9 +132,9 @@
       <CenteredProgress class={DIALOG_HEADED_STATE_CLASS} />
     {/if}
   {:else}
-    <div use:viewportScrollbar class="{DIALOG_LIST_CLASS} gap-1">
+    <div {@attach viewportScrollbar} class="{DIALOG_LIST_CLASS} gap-1">
       {#each driveBackups.copies as copy (copy.id)}
-        {@const Icon = copy.encrypted ? FileLock2 : File}
+        {const Icon = $derived(copy.encrypted ? FileLock2 : File)}
         <div
           data-press
           class="flex min-h-10 items-center rounded-md pr-1 transition-colors hover:bg-hover {driveBackups.busy
@@ -190,7 +190,7 @@
 {/if}
 
 {#if restoring}
-  {@const copy = restoring}
+  {const copy = $derived(restoring)}
   <DriveRestoreDialog
     {copy}
     {rejected}
@@ -201,7 +201,7 @@
 {/if}
 
 {#if disconnecting && googleSession.user}
-  {@const user = googleSession.user}
+  {const user = $derived(googleSession.user)}
   <ConfirmDialog
     title={t("DRIVE_DISCONNECT")}
     text={t("DRIVE_DISCONNECT_CONFIRM", user.email)}
@@ -212,7 +212,7 @@
 {/if}
 
 {#if deleting}
-  {@const copy = deleting}
+  {const copy = $derived(deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DRIVE_DELETE_CONFIRM", summary(copy))}

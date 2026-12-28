@@ -1000,7 +1000,7 @@
 
   {#snippet filters()}
     {#if filterable}
-      <div use:hscrollbar={{ wheel: true }} class={FILTER_ROW_CLASS}>
+      <div {@attach hscrollbar({ wheel: true })} class={FILTER_ROW_CLASS}>
         {#if kind === "plugins"}
           {#each pluginFilters as item (item.label)}
             <SelectChip
@@ -1319,7 +1319,7 @@
       {#if !service || service.error !== null}
         <EmptyState icon={CLAUDE_ICONS.status} text={t("STATUS_UNKNOWN")} class="flex-1" />
       {:else}
-        {@const indicator = service.indicator}
+        {const indicator = $derived(service.indicator)}
         <div class={embedded ? "grid grid-cols-[repeat(auto-fit,minmax(min(24rem,100%),1fr))] items-start gap-4" : ""}>
           <SettingsGroup label={indicatorLabel(indicator)}>
             {#snippet labelTrailing()}
@@ -1338,7 +1338,7 @@
               <p class="px-3 py-2.5 text-body-sm text-on-surface-variant">{t("STATUS_NO_INCIDENTS")}</p>
             {:else}
               {#each service.incidents as incident (incident.name)}
-                {@const millis = incident.updatedAt === null ? null : parseIsoMillis(incident.updatedAt)}
+                {const millis = $derived(incident.updatedAt === null ? null : parseIsoMillis(incident.updatedAt))}
                 <Pressable
                   enabled={!!incident.shortlink}
                   onclick={() => incident.shortlink && openExternal(incident.shortlink)}
@@ -1379,7 +1379,7 @@
   {#if !skillFiles}
     <CenteredProgress class={DIALOG_STATE_CLASS} />
   {:else}
-    {@const references = skillFiles.filter((file) => file !== SKILL_FILE)}
+    {const references = $derived(skillFiles.filter((file) => file !== SKILL_FILE))}
     <div>
       {#if skill.description}
         <CardPanel class="mb-2.5">
@@ -1405,7 +1405,7 @@
 {/snippet}
 
 {#if skillSheet && !sidePanel && !navigation.preview}
-  {@const skill = skillSheet}
+  {const skill = $derived(skillSheet)}
   <CompactDialog title={skill.name} onDismiss={() => (skillSheet = null)}>
     {#snippet buttons()}
       <Button onclick={() => (skillSheet = null)} variant="outlined">{t("CLOSE")}</Button>
@@ -1433,7 +1433,7 @@
       { label: t("COMMAND_ARGUMENTS"), text: item.argumentHint },
     ].filter((fact) => fact.text)}
   />
-  {@const usable = customKind === "styles" && !inUse(item) && activeStyle !== null}
+  {const usable = $derived(customKind === "styles" && !inUse(item) && activeStyle !== null)}
   {#if usable && item.source === "project"}
     <p class="text-body-sm text-on-surface-variant">{t("STYLE_PROJECT_ONLY")}</p>
   {/if}
@@ -1461,7 +1461,7 @@
 {/snippet}
 
 {#if customSheet && !sidePanel}
-  {@const item = customSheet}
+  {const item = $derived(customSheet)}
   <CompactDialog title={item.name} onDismiss={() => (customSheet = null)}>
     {#snippet titleTrailing()}
       {#if inUse(item)}
@@ -1491,7 +1491,7 @@
 {/if}
 
 {#if confirmCustomDelete}
-  {@const item = confirmCustomDelete}
+  {const item = $derived(confirmCustomDelete)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_FILE_CONFIRM", item.name)}
@@ -1525,14 +1525,14 @@
   {#if plugin.mod && !pluginReview}
     <CenteredProgress class={DIALOG_STATE_CLASS} />
   {:else}
-    {@const rows = [
+    {const rows = $derived([
       { label: t("MARKETPLACE"), text: plugin.local ? t("PLUGIN_LOCAL") : plugin.marketplace },
       { label: t("VERSION"), text: plugin.version ?? "" },
       { label: t("PLUGIN_REQUIRES"), text: plugin.requires.map(needLabel).join(SEPARATOR) },
       { label: t("PLUGIN_REQUIRED_BY"), text: requiredBy(plugin).join(SEPARATOR) },
       { label: t("COMMANDS"), text: pluginReview && plugin.mod ? modCommands(pluginReview).join(SEPARATOR) : "" },
       { label: t("MOD_CALLS"), text: pluginReview && plugin.mod ? joined(...modAreas(pluginReview)) : "" },
-    ].filter((fact) => fact.text)}
+    ].filter((fact) => fact.text))}
     {#if plugin.description}
       <p class="text-body-md text-on-surface-variant">{plugin.description}</p>
     {/if}
@@ -1581,7 +1581,7 @@
 {/snippet}
 
 {#if pluginMenu && !sidePanel}
-  {@const plugin = pluginMenu}
+  {const plugin = $derived(pluginMenu)}
   <CompactDialog title={plugin.name} onDismiss={() => { cancelAction(); pluginMenu = null; }}>
     {#snippet titleLeading()}
       {@render pluginIcon(plugin)}
@@ -1599,7 +1599,7 @@
 {/if}
 
 {#if confirmUninstall}
-  {@const plugin = confirmUninstall}
+  {const plugin = $derived(confirmUninstall)}
   <ConfirmDialog
     title={t("UNINSTALL")}
     text={t(plugin.saved ? "PLUGIN_UNINSTALL_SAVED_CONFIRM" : "DELETE_FILE_CONFIRM", plugin.name)}
@@ -1616,7 +1616,7 @@
 {/if}
 
 {#if catalogSource}
-  {@const source = catalogSource}
+  {const source = $derived(catalogSource)}
   <CompactDialog
     title={catalogTitle(source)}
     onDismiss={() => (catalogSource = null)}
@@ -1738,7 +1738,7 @@
 {/if}
 
 {#if installCandidate}
-  {@const entry = installCandidate}
+  {const entry = $derived(installCandidate)}
   <CompactDialog title={entry.name} onDismiss={() => (installCandidate = null)}>
     {#snippet buttons()}
       <Button onclick={() => (installCandidate = null)} variant="outlined">{t("CANCEL")}</Button>
@@ -1763,7 +1763,7 @@
 {/if}
 
 {#if localCandidate}
-  {@const mod = localCandidate}
+  {const mod = $derived(localCandidate)}
   <CompactDialog title={mod.name} onDismiss={() => (localCandidate = null)}>
     {#snippet buttons()}
       <Button onclick={() => (localCandidate = null)} variant="outlined">{t("CANCEL")}</Button>
@@ -1790,7 +1790,7 @@
 {/if}
 
 {#if optionsFor}
-  {@const plugin = optionsFor}
+  {const plugin = $derived(optionsFor)}
   <PluginOptionsDialog
     api={claudeApi}
     plugin={pluginKey(plugin)}
@@ -1834,7 +1834,7 @@
 {/snippet}
 
 {#if marketMenu && !sidePanel}
-  {@const market = marketMenu}
+  {const market = $derived(marketMenu)}
   <CompactDialog title={market.name} onDismiss={() => { cancelAction(); marketMenu = null; }}>
     {#snippet buttons()}
       <Button onclick={() => { cancelAction(); marketMenu = null; }} variant="outlined">{t("CLOSE")}</Button>
@@ -1846,7 +1846,7 @@
 {/if}
 
 {#if confirmMarketRemove}
-  {@const market = confirmMarketRemove}
+  {const market = $derived(confirmMarketRemove)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("MARKETPLACE_REMOVE_CONFIRM", market.name)}
@@ -1897,7 +1897,7 @@
 {/snippet}
 
 {#if hookSheet && !sidePanel}
-  {@const hook = hookSheet}
+  {const hook = $derived(hookSheet)}
   <CompactDialog title={hook.event} onDismiss={() => (hookSheet = null)}>
     {#snippet buttons()}
       <Button onclick={() => (hookSheet = null)} variant="outlined">{t("CLOSE")}</Button>
@@ -1958,7 +1958,7 @@
 {/snippet}
 
 {#if mcpMenu && !sidePanel}
-  {@const server = mcpMenu}
+  {const server = $derived(mcpMenu)}
   <CompactDialog title={server.label} onDismiss={() => { cancelAction(); mcpMenu = null; }}>
     {#snippet titleLeading()}
       {@render mcpIcon(server)}
@@ -1976,7 +1976,7 @@
 {/if}
 
 {#if confirmMcpRemove}
-  {@const server = confirmMcpRemove}
+  {const server = $derived(confirmMcpRemove)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("DELETE_FILE_CONFIRM", server.name)}
@@ -1993,7 +1993,7 @@
 {/if}
 
 {#if mcpSession}
-  {@const server = mcpSession}
+  {const server = $derived(mcpSession)}
   <CompactDialog title={server.label} onDismiss={() => (mcpSession = null)}>
     {#snippet buttons()}
       <Button onclick={() => (mcpSession = null)} variant="outlined">{t("CANCEL")}</Button>
@@ -2021,7 +2021,7 @@
 {/if}
 
 {#if mcpSignOut}
-  {@const server = mcpSignOut}
+  {const server = $derived(mcpSignOut)}
   <ConfirmDialog
     title={server.label}
     text={t("SIGN_OUT_CONFIRM", server.label)}
@@ -2036,7 +2036,7 @@
 {/if}
 
 {#if mcpLogin}
-  {@const current = mcpLogin}
+  {const current = $derived(mcpLogin)}
   <SignInDialog
     title={current.server.label}
     confirmLabel={t("ACCOUNT_LOGIN")}
@@ -2111,7 +2111,7 @@
 {/if}
 
 {#if actionError}
-  {@const message = actionError}
+  {const message = $derived(actionError)}
   <CompactDialog title={t("ACTION_FAILED")} onDismiss={() => (actionError = null)}>
     {#snippet buttons()}
       <Button onclick={() => (actionError = null)}>{t("ACCEPT")}</Button>
@@ -2121,12 +2121,12 @@
 {/if}
 
 {#if connectorHandoff}
-  {@const handoff = connectorHandoff}
+  {const handoff = $derived(connectorHandoff)}
   <CompactDialog title={t("MCP_CLAUDEAI_CONNECTOR")} onDismiss={() => (connectorHandoff = null)}>
     {#snippet buttons()}
       <Button onclick={() => (connectorHandoff = null)} variant="outlined">{t("CANCEL")}</Button>
       {#if handoff.link}
-        {@const link = handoff.link}
+        {const link = $derived(handoff.link)}
         <Button
           onclick={() => {
             connectorHandoff = null;
@@ -2147,7 +2147,7 @@
 {/if}
 
 {#if installOutput}
-  {@const output = installOutput}
+  {const output = $derived(installOutput)}
   <CompactDialog title={t("PLUGIN_INSTALL_OUTPUT")} onDismiss={() => (installOutput = null)}>
     {#snippet buttons()}
       <Button onclick={() => (installOutput = null)}>{t("ACCEPT")}</Button>

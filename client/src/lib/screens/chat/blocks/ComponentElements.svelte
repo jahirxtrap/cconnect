@@ -98,7 +98,7 @@
 </script>
 
 {#if browsing}
-  {@const element = browsing}
+  {const element = $derived(browsing)}
   <PathPickerDialog
     mode={element.pick === "file" ? "file" : "dir"}
     start={element.start ?? ""}
@@ -111,7 +111,7 @@
 {/if}
 
 {#if colouring}
-  {@const element = colouring}
+  {const element = $derived(colouring)}
   <ColorDialog
     title={element.label ?? t("COLOR")}
     options={colorOptions}
@@ -138,15 +138,15 @@
     {#if element.type === "text"}
       <MarkdownText text={element.text ?? ""} />
     {:else if element.type === "preview" && element.block}
-      {@const parsed = parseCconnectBlock(element.block)}
+      {const parsed = $derived(parseCconnectBlock(element.block))}
       {#if parsed}
         <div class="w-full">
           <CconnectBlockView data={parsed} onOpen={onPreviewOpen} compact />
         </div>
       {/if}
     {:else if element.type === "group"}
-      {@const key = groupKey(element, index)}
-      {@const blocked = componentBlocked(element.blocks, data.values)}
+      {const key = $derived(groupKey(element, index))}
+      {const blocked = $derived(componentBlocked(element.blocks, data.values))}
       <CollapsibleSection
         label={element.label ?? ""}
         open={openGroups[key] ?? element.open}
@@ -165,14 +165,14 @@
         />
       </CollapsibleSection>
     {:else if element.type === "select"}
-      {@const dropdown = element.display === "dropdown" && !element.multiple}
+      {const dropdown = $derived(element.display === "dropdown" && !element.multiple)}
       {#if element.label?.trim() && !dropdown}
         <p class="text-label-lg">
           {element.label}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
         </p>
       {/if}
       {#if dropdown}
-        {@const chosen = valueOf(element)}
+        {const chosen = $derived(valueOf(element))}
         <SelectField
           label={element.label ?? ""}
           selected={chosen}
@@ -183,7 +183,7 @@
         />
       {:else}
         {#each element.options as option (option.value)}
-          {@const selected = picked(element.id).includes(option.value)}
+          {const selected = $derived(picked(element.id).includes(option.value))}
           <OptionRow
             label={option.label}
             onclick={() => !data.submitted && onPick(element.id ?? "", option.value, element.multiple)}
@@ -236,7 +236,7 @@
         onChange={(next) => onValue(element.id ?? "", String(next))}
       />
     {:else if element.type === "color"}
-      {@const name = valueOf(element)}
+      {const name = $derived(valueOf(element))}
       <div data-press class={PICKER_ROW}>
         <button
           type="button"
@@ -257,7 +257,7 @@
         {@render clearButton(element, name !== "")}
       </div>
     {:else if element.type === "path"}
-      {@const path = valueOf(element)}
+      {const path = $derived(valueOf(element))}
       <div data-press class={PICKER_ROW}>
         <button type="button" disabled={data.submitted} onclick={() => (browsing = element)} class={PICKER_MAIN}>
           <Folder size={16} class="shrink-0 text-accent" />
@@ -271,7 +271,7 @@
         {@render clearButton(element, path !== "")}
       </div>
     {:else if element.type === "file"}
-      {@const names = fileNames(element)}
+      {const names = $derived(fileNames(element))}
       <div data-press class={PICKER_ROW}>
         <label class={PICKER_MAIN}>
           <Paperclip size={16} class="shrink-0 text-accent" />
@@ -279,7 +279,7 @@
             {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
           </span>
           <span
-            use:middleEllipsis={uploading === element.id ? t("UPLOADING") : names || t("CHOOSE")}
+            {@attach middleEllipsis(uploading === element.id ? t("UPLOADING") : names || t("CHOOSE"))}
             class="min-w-0 max-w-[55%] shrink-0 truncate text-body-sm text-on-surface-variant"
           ></span>
           <input
@@ -294,7 +294,7 @@
         {@render clearButton(element, names !== "")}
       </div>
     {:else if element.type === "bar"}
-      {@const percent = Number(element.value ?? 0)}
+      {const percent = $derived(Number(element.value ?? 0))}
       <MetricBar
         title={element.label ?? ""}
         subtitle={element.text || (keyed(element.textKey) ?? "")}

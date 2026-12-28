@@ -35,6 +35,6 @@
     </span>
   </button>
   {#if open}
-    <div id={bodyId} use:gridHeight class="chat-gap flex flex-col">{@render children()}</div>
+    <div id={bodyId} {@attach gridHeight} class="chat-gap flex flex-col">{@render children()}</div>
   {/if}
 </div>

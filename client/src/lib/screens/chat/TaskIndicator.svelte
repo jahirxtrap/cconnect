@@ -54,8 +54,8 @@
       {/if}
     {/snippet}
     {#each todos as todo, index (index)}
-      {@const finished = todo.status === "completed"}
-      {@const active = todo.status === "in_progress"}
+      {const finished = $derived(todo.status === "completed")}
+      {const active = $derived(todo.status === "in_progress")}
       <div class="flex min-h-8 items-start gap-2 px-2.5 py-1.5">
         <span class="flex h-5 shrink-0 items-center">
           {#if finished}

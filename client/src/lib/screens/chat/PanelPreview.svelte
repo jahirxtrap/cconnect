@@ -29,7 +29,7 @@
     <RequestedPreview request={navigation.preview} embedded onClose={closeFilePreview} onExpand={expandFilePreview} />
   </PaneSurface>
 {:else if opened.project && opened.path}
-  {@const project = chatListFor(backend.active)?.projects.find((item) => item.projectKey === opened.project)}
+  {const project = $derived(chatListFor(backend.active)?.projects.find((item) => item.projectKey === opened.project))}
   <PaneSurface {role}>
     <ProjectDiffView
       projectKey={opened.project}

@@ -119,16 +119,16 @@
   {/if}
   <div
     bind:this={strip}
-    use:hscrollbar={{ wheel: true }}
+    {@attach hscrollbar({ wheel: true })}
     role="tablist"
     data-strip={group}
     class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-1"
   >
     {#each items as tab (tab.id)}
-      {@const active = tab.id === marked}
-      {@const dragging = tab.id === held}
+      {const active = $derived(tab.id === marked)}
+      {const dragging = $derived(tab.id === held)}
       <div
-        use:drag.register={tab.id}
+        {@attach drag.register(tab.id)}
         data-tab={tab.id}
         role="tab"
         tabindex={active ? 0 : -1}

@@ -105,7 +105,7 @@
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
-  <div use:fileDrop={{ accepts: () => true, drop: offerFiles }} class="relative {DIALOG_SECTIONS_CLASS}">
+  <div {@attach fileDrop({ accepts: () => true, drop: offerFiles })} class="relative {DIALOG_SECTIONS_CLASS}">
     <DropOverlay />
     <SectionHeader label={t("PACKS_INSTALLED")} />
     {#each installed as pack (pack.info.id)}
@@ -166,7 +166,7 @@
 {/if}
 
 {#if deleting}
-  {@const entry = deleting}
+  {const entry = $derived(deleting)}
   <ConfirmDialog
     title={t("DELETE")}
     text={t("PACK_SERVER_DELETE_CONFIRM", entry.name)}

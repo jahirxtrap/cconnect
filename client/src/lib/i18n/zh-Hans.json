@@ -843,7 +843,7 @@
   "FILE_TOO_LARGE": "此文件太大，无法在此显示",
   "FILE_UNSUPPORTED": "无法显示此文件",
   "DOCUMENT_LOCKED": "受密码保护",
-  "BOOK_CONTENTS": "目录",
+  "DOCUMENT_CONTENTS": "目录",
   "SAVE_AS": "另存为",
   "SAVE_IMAGE": "保存图片",
   "SAVE_IMAGE_AS": "图片另存为",

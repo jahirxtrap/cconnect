@@ -77,7 +77,7 @@
     {/if}
     {#if text}
       {#each MENU_TEXT_ACTIONS as action (action)}
-        {@const icon = TEXT_ACTION_ICONS[action]}
+        {const icon = $derived(TEXT_ACTION_ICONS[action])}
         {#if action === "reply" && reply}
           <MenuItem {icon} text={t("REPLY_SELECTION")} onclick={() => replyInChat(reply, text)} />
         {:else if action === "speak" && speech.available}

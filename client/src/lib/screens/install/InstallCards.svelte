@@ -17,8 +17,8 @@
 
 <div class="grid w-full grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-1 rounded-panel bg-card p-1">
   {#each items as item, index (index)}
-    {@const name = installName(item)}
-    {@const target = installTarget(item)}
+    {const name = $derived(installName(item))}
+    {const target = $derived(installTarget(item))}
     <ListRow
       icon={INSTALL_ICONS[item.kind]}
       title={name}

@@ -55,7 +55,7 @@
   {/snippet}
   <TabPager selected={FONT_KINDS.indexOf(kind)} onSelect={(index) => (kind = FONT_KINDS[index])} class="min-h-0">
     {#each FONT_KINDS as value (value)}
-      <div use:viewportScrollbar class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
+      <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
         {#each [packs.systemFont(value), ...packs.fontsOf(value)] as font (font.id)}
           <DialogSelectItem
             label={fontLabel(font)}

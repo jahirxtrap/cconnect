@@ -182,7 +182,7 @@
               <MenuItem icon={Plus} text={t("ADD_PROJECT")} onclick={() => run(() => onMove(null))} />
             {/snippet}
             {#each projects as project (project.projectKey)}
-              {@const current = project.projectKey === currentProjectKey}
+              {const current = $derived(project.projectKey === currentProjectKey)}
               <MenuItem
                 text={projectLabel(project)}
                 selected={current}
