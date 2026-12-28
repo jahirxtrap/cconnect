@@ -1,16 +1,17 @@
 """How this backend updates itself: from the git checkout it runs from, or from PyPI."""
 
-import importlib
+import platform
 import shutil
 import subprocess
-from importlib.metadata import PackageNotFoundError, version as installed_version
-from typing import Optional
+import sys
+from typing import NamedTuple, Optional
 
 import httpx2
+from packaging.specifiers import SpecifierSet
 from packaging.version import InvalidVersion, Version
 from sqlalchemy.exc import OperationalError
 
-from core import packages, paths, release, self_update
+from core import packages, paths, python_switch, release, self_update
 from services import database_engines, databases, git
 
 _TIMEOUT = 120
@@ -19,15 +20,42 @@ _RELEASE_TIMEOUT = 10
 _RELEASE_URL = "https://pypi.org/pypi/cconnect/json"
 
 DISTRIBUTION = "cconnect"
+_VERSION_SCRIPT = f"from importlib.metadata import version; print(version({DISTRIBUTION!r}))"
+
+
+class Release(NamedTuple):
+    version: str
+    python: str
+
+    @property
+    def newer(self) -> bool:
+        return Version(self.version) > Version(release.VERSION)
+
+    @property
+    def runs_here(self) -> bool:
+        return SpecifierSet(self.python).contains(platform.python_version(), prereleases=True)
+
+
+def _latest_release() -> Release:
+    answer = httpx2.get(_RELEASE_URL, timeout=_RELEASE_TIMEOUT)
+    answer.raise_for_status()
+    info = answer.json()["info"]
+    return Release(str(info["version"]), info["requires_python"] or "")
+
+
+def needs_other_python() -> Optional[Release]:
+    try:
+        latest = _latest_release()
+        return latest if latest.newer and not latest.runs_here else None
+    except (httpx2.HTTPError, ValueError, KeyError):
+        return None
 
 
 def released() -> tuple[Optional[str], str]:
     """The newer version on PyPI, empty when there is none, or None and why PyPI gave none."""
     try:
-        answer = httpx2.get(_RELEASE_URL, timeout=_RELEASE_TIMEOUT)
-        answer.raise_for_status()
-        latest = str(answer.json()["info"]["version"])
-        newer = Version(latest) > Version(release.VERSION)
+        found = _latest_release()
+        latest, newer = found.version, found.newer
     except httpx2.TimeoutException:
         return None, f"PyPI did not answer within {_RELEASE_TIMEOUT} seconds"
     except httpx2.HTTPStatusError as exc:
@@ -53,10 +81,9 @@ def upgrade_command() -> list[str]:
 
 def on_disk() -> str:
     """The version installed in the environment right now."""
-    importlib.invalidate_caches()
     try:
-        return installed_version(DISTRIBUTION) or release.VERSION
-    except PackageNotFoundError:
+        return packages.run([sys.executable, "-I", "-c", _VERSION_SCRIPT], _TIMEOUT).stdout.strip() or release.VERSION
+    except (OSError, subprocess.SubprocessError):
         return release.VERSION
 
 
@@ -72,8 +99,25 @@ def _repair(version: str) -> str:
     return (result.stdout + result.stderr).strip()
 
 
+def _python_notice(latest: Release) -> str:
+    return f"CConnect {latest.version} needs Python {latest.python} and this install runs on {platform.python_version()}."
+
+
+def _switch_python(latest: Release) -> dict:
+    notice = _python_notice(latest)
+    try:
+        left_out = python_switch.switch(latest.python, f"{DISTRIBUTION}=={latest.version}", _kept_packages())
+    except (python_switch.SwitchError, subprocess.SubprocessError) as exc:
+        return {**_package_status(), "ok": False, "message": f"{notice}\n{exc}", "changed": False, "version": release.VERSION}
+    dropped = f"Database drivers that could not be installed again: {', '.join(left_out)}" if left_out else ""
+    return {**_package_status(), "ok": True, "message": f"{notice}\n{dropped}".strip(), "changed": True, "version": latest.version}
+
+
 def upgrade_in_place() -> dict:
     """Upgrades the install under its running python and puts back the database drivers uv prunes."""
+    needed = needs_other_python()
+    if needed:
+        return _switch_python(needed) if packages.uv_tool() else _refused(needed)
     kept = _kept_packages()
     before = on_disk()
     try:
@@ -97,7 +141,15 @@ def upgrade_in_place() -> dict:
     }
 
 
+def _refused(latest: Release) -> dict:
+    message = f"{_python_notice(latest)} Install CConnect again with that Python."
+    return {**_package_status(), "ok": False, "message": message, "changed": False, "version": release.VERSION}
+
+
 def _upgrade_by_supervisor() -> dict:
+    needed = None if packages.uv_tool() else needs_other_python()
+    if needed:
+        return _refused(needed)
     self_update.request()
     return {**_package_status(), "ok": True, "message": "", "changed": False, "handover": True}
 

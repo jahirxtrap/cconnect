@@ -21,6 +21,7 @@ from core.cli import (
     POLL_SECONDS,
     SECURITY_KEY_VAR,
     TOKEN_VAR,
+    TOOLS_MODULE,
     UPGRADED,
     abort,
     add_chat_commands,
@@ -213,9 +214,9 @@ def _update_through(live: dict[str, str], supervisor: psutil.Process) -> None:
 def _update(plan: bool) -> None:
     if not paths.INSTALLED:
         abort("this is a git checkout, not an installed release: update it with git pull.")
-    command = repo.upgrade_command()
     if plan:
-        print(json.dumps({"command": command}))
+        switching = [sys.executable, "-P", "-m", TOOLS_MODULE, "update"]
+        print(json.dumps({"command": switching if repo.needs_other_python() else repo.upgrade_command()}))
         return
     refuse_during_update()
     print(f"Current version: {release.VERSION}")

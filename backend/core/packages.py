@@ -1,5 +1,6 @@
 """The commands that install into this environment."""
 
+import platform
 import shutil
 import subprocess
 import sys
@@ -8,13 +9,11 @@ from itertools import chain
 from pathlib import Path
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+UV_RECEIPT = "uv-receipt.toml"
 
 
 def uv_tool() -> str:
-    parts = Path(sys.prefix).parts
-    if "uv" not in parts or "tools" not in parts:
-        return ""
-    return shutil.which("uv") or ""
+    return (Path(sys.prefix, UV_RECEIPT).is_file() and shutil.which("uv")) or ""
 
 
 def install_command(*requirements: str) -> list[str]:
@@ -34,7 +33,9 @@ def uninstall_command(*distributions: str) -> list[str]:
 def upgrade_command(distribution: str, kept: list[str] = ()) -> list[str]:
     uv = uv_tool()
     if uv:
-        return [uv, "tool", "install", "--upgrade", "--force", distribution, *chain.from_iterable(("--with", item) for item in kept)]
+        running = ".".join(platform.python_version_tuple()[:2])
+        wanted = chain.from_iterable(("--with", item) for item in kept)
+        return [uv, "tool", "install", "--upgrade", "--force", "--python", running, distribution, *wanted]
     return _pip_upgrade(distribution)
 
 

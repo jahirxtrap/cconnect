@@ -26,7 +26,7 @@ import psutil
 import qrcode
 from dotenv import dotenv_values, set_key, unset_key
 
-from core import detached, log_files, paths, process_tree, release, self_update, supervisor_door
+from core import detached, log_files, paths, process_tree, python_switch, release, self_update, supervisor_door
 from core.config import EXPOSE_VAR, PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
 from services import system_monitor
 
@@ -47,7 +47,7 @@ _TAILSCALE_WAIT = 30
 _SIGNED_OUT = ("NeedsLogin", "NoState")
 _STARTING = ("", "NoState")
 _APP = "core.app:app"
-_TOOLS_MODULE = "core.cli_tools"
+TOOLS_MODULE = "core.cli_tools"
 UPGRADED = 3
 _COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "list", "send", "deliver", "logs", "doctor", "update", "key")
 _TOP_FLAGS = ("-h", "--help", "-v", "--version")
@@ -380,7 +380,7 @@ def _spawn_detached() -> int:
         "stdin": subprocess.DEVNULL,
         "stdout": handle,
         "stderr": handle,
-        "cwd": str(paths.BACKEND_DIR),
+        "cwd": str(paths.WORKING_DIR),
         "close_fds": True,
     }
     if sys.platform == "win32":
@@ -670,7 +670,7 @@ def _stop_running(live: dict[str, str]) -> None:
 
 
 def _run_tools(*args: str) -> int:
-    tools = subprocess.Popen([sys.executable, "-m", _TOOLS_MODULE, *args], cwd=paths.BACKEND_DIR)
+    tools = subprocess.Popen([sys.executable, "-m", TOOLS_MODULE, *args], cwd=paths.WORKING_DIR)
     try:
         return tools.wait()
     except KeyboardInterrupt:
@@ -683,7 +683,7 @@ def _start_over(lifeline: threading.Thread | None) -> None:
         os.environ[_LIFELINE_VAR] = "1"
     sys.stdout.flush()
     sys.stderr.flush()
-    os.chdir(paths.BACKEND_DIR)
+    os.chdir(paths.WORKING_DIR)
     os.execv(sys.executable, [sys.executable, "-m", detached.CLI_MODULE, *sys.argv[1:]])
 
 
@@ -700,7 +700,7 @@ class _Serving:
             if paths.STOP_FLAG.exists():
                 return None
             paths.RESTART_FLAG.unlink(missing_ok=True)
-            self._process = subprocess.Popen(self._cmd, cwd=paths.BACKEND_DIR, stdin=subprocess.DEVNULL)
+            self._process = subprocess.Popen(self._cmd, cwd=paths.WORKING_DIR, stdin=subprocess.DEVNULL)
             return self._process
 
     def ended(self) -> None:
@@ -794,6 +794,7 @@ def main():
         else:
             _print_security_key(key_generated)
 
+    python_switch.drop_leftovers()
     reload = not paths.INSTALLED and sys.platform != "win32"
 
     cmd = [sys.executable, "-m", "uvicorn", _APP, "--host", "0.0.0.0", "--port", str(port)]

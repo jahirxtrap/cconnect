@@ -38,6 +38,7 @@ LOGS_DIR = DATA_DIR / "logs"
 SHARED_DIR = Path(os.environ.get("CCONNECT_SHARED_DIR") or DATA_DIR / "shared")
 TRASH_DIR = DATA_DIR / "trash"
 AGENTS_DIR = DATA_DIR / "agents"
+WORKING_DIR = STATE_DIR if INSTALLED else BACKEND_DIR
 
 CACHE_DIR = Path(os.environ.get("CCONNECT_CACHE_DIR") or DATA_DIR.parent / "cache")
 
