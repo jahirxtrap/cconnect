@@ -21,6 +21,7 @@ from loguru import logger
 from core import paths, process_tree
 from core.background import spawn
 from core.db import Session
+from core.failures import Failure
 from core.models import Device
 from core.packages import NO_WINDOW
 from core.slugs import slug, unique
@@ -110,11 +111,8 @@ _SDK_VARIABLES = ("ANDROID_SDK_ROOT", "ANDROID_HOME")
 _TARGET = "target"
 
 
-class DeviceError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class DeviceError(Failure):
+    pass
 
 
 class Offer(NamedTuple):

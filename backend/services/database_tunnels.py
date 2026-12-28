@@ -3,6 +3,7 @@ import subprocess
 import threading
 from collections import deque
 
+from core.failures import Failure
 from core.packages import NO_WINDOW
 from core.ports import free_port
 
@@ -18,11 +19,8 @@ SSH_MISSING = "ssh_missing"
 TUNNEL_FAILED = "tunnel"
 
 
-class TunnelError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class TunnelError(Failure):
+    pass
 
 
 class Tunnel:

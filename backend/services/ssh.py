@@ -9,6 +9,7 @@ from cryptography.utils import CryptographyDeprecationWarning
 from python_socks import ProxyError, ProxyType
 from python_socks.async_.asyncio import Proxy
 
+from core.failures import Failure
 from core.ports import LOOPBACK
 
 with warnings.catch_warnings():
@@ -42,11 +43,9 @@ _OS_ID = re.compile(r"[a-z0-9._-]{1,32}")
 _LINUX = "linux"
 
 
-class SshError(Exception):
+class SshError(Failure):
     def __init__(self, reason: str, detail: str = "", offered: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+        super().__init__(reason, detail)
         self.offered = offered
 
 

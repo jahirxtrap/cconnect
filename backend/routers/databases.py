@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from core.access import key_matches
+from core.failures import Failure
 from core.responses import api_response
 from services import database_data, database_engines, databases, shared
 
@@ -104,7 +105,7 @@ class SchemaExport(SchemaScoped, Exported):
     pass
 
 
-def _failed(exc: Exception) -> Response:
+def _failed(exc: Failure) -> Response:
     if isinstance(exc, databases.DatabaseError) and exc.reason == database_data.WRITES:
         return api_response(status=403)
     data = {"reason": exc.reason, "detail": exc.detail, "statement": getattr(exc, "statement", None)}

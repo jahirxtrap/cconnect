@@ -34,7 +34,7 @@ def _markdown_link(label: object, url: object) -> str:
 
 def _link(item: dict, label_key: str = "title") -> str:
     url = str(item["url"])
-    return _markdown_link(item.get(label_key) or unquote(url.split("?")[0].split("#")[0].rsplit("/", 1)[-1]), url)
+    return _markdown_link(item.get(label_key) or unquote(url.partition("?")[0].partition("#")[0].rpartition("/")[2]), url)
 
 
 def _install_link(item: dict) -> str:

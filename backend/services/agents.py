@@ -19,6 +19,7 @@ import httpx2
 
 from core import packages, paths
 from core.db import Session
+from core.failures import Failure
 from core.models import Agent, AgentDefaults, AgentKnownSession, AgentSessionTitle
 from core.slugs import slug, unique
 from services import agent_registry
@@ -49,11 +50,8 @@ CHECKSUM_FAILED = "checksum"
 INSTALL_FAILED = "install"
 
 
-class AgentError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class AgentError(Failure):
+    pass
 
 
 def _strings(value: Any) -> list[str]:

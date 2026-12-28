@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from pathlib import Path
 from textwrap import shorten
@@ -186,7 +186,7 @@ def _asked(event: dict) -> str:
     return " ".join(str(event.get(field) or "") for field in ("title", "tool_name", "input")).strip()
 
 
-async def deliveries(order: Order, unlocked: bool, wait: bool, writer: LiveSession | None = None) -> AsyncIterator[dict[str, Any]]:
+async def deliveries(order: Order, unlocked: bool, wait: bool, writer: LiveSession | None = None) -> AsyncGenerator[dict[str, Any]]:
     """Send the message and, unless told not to, stay until the chat answers it."""
     if not order.text.strip():
         raise NotDelivered(400, "The message is empty.")
@@ -250,7 +250,7 @@ async def deliveries(order: Order, unlocked: bool, wait: bool, writer: LiveSessi
         yield told(ANSWERED, answer=next((row["text"] for row in reversed(rows) if row["role"] == "assistant"), ""))
 
 
-async def last(steps: AsyncIterator[dict[str, Any]]) -> dict[str, Any]:
+async def last(steps: AsyncGenerator[dict[str, Any]]) -> dict[str, Any]:
     told: dict[str, Any] = {}
     async with aclosing(steps):
         async for told in steps:

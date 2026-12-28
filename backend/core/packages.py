@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def uninstall_command(*distributions: str) -> list[str]:
     return [sys.executable, "-m", "pip", "uninstall", "-y", *distributions]
 
 
-def upgrade_command(distribution: str, kept: list[str] = ()) -> list[str]:
+def upgrade_command(distribution: str, kept: Sequence[str] = ()) -> list[str]:
     uv = uv_tool()
     if uv:
         running = ".".join(platform.python_version_tuple()[:2])
@@ -57,7 +58,7 @@ def broken_distributions() -> list[Path]:
     return sorted(path for path in site.glob("*.dist-info") if not (path / "METADATA").is_file())
 
 
-def repair_command(distribution: str, version: str, broken: list[str] = ()) -> list[str]:
+def repair_command(distribution: str, version: str, broken: Sequence[str] = ()) -> list[str]:
     requirement = f"{distribution}=={version}"
     uv = uv_tool()
     if uv:

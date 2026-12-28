@@ -9,6 +9,7 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError, NoSuchModuleError
 
 from core import packages, paths
+from core.failures import Failure
 
 INSTALL_TIMEOUT = 900
 OUTPUT_TAIL = 2000
@@ -29,11 +30,8 @@ INSTALL_FAILED = "install"
 UNKNOWN_ENGINE = "engine"
 
 
-class EngineError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class EngineError(Failure):
+    pass
 
 
 def _catalog() -> dict[str, dict[str, Any]]:

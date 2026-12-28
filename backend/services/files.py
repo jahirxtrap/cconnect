@@ -4,7 +4,7 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, BinaryIO, Protocol
+from typing import IO, Any, Protocol
 
 from services import file_kinds
 
@@ -15,9 +15,14 @@ _REMEMBERED_KINDS = 8192
 
 
 class StoredStat(Protocol):
-    st_size: int
-    st_mtime: float
-    st_mtime_ns: int
+    @property
+    def st_size(self) -> int: ...
+
+    @property
+    def st_mtime(self) -> float: ...
+
+    @property
+    def st_mtime_ns(self) -> int: ...
 
 
 class StoredFile(Protocol):
@@ -28,7 +33,7 @@ class StoredFile(Protocol):
 
     def stat(self) -> StoredStat: ...
 
-    def open(self, mode: str) -> BinaryIO: ...
+    def open(self, mode: str, /) -> IO[bytes]: ...
 
 
 def folder_key(path: str) -> str:

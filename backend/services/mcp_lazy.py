@@ -10,7 +10,7 @@ import re
 import secrets
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -323,7 +323,7 @@ async def _read_lists(session: ClientSession, capabilities: types.ServerCapabili
 
 
 @asynccontextmanager
-async def _modern(spec: Spec, env: dict[str, str], cwd: str) -> AsyncIterator[Client]:
+async def _modern(spec: Spec, env: dict[str, str], cwd: str) -> AsyncGenerator[Client]:
     params = StdioServerParameters(command=spec.command, args=list(spec.args), env=env, cwd=cwd, encoding_error_handler="replace")
     with open(os.devnull, "w", encoding="utf-8") as errlog:
         async with Client(stdio_client(params, errlog=errlog), mode="auto", read_timeout_seconds=_PROBE_TIMEOUT) as client:

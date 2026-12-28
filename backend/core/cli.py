@@ -20,6 +20,7 @@ from collections.abc import Callable
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
+from typing import NoReturn
 from urllib.parse import urlparse
 
 import psutil
@@ -53,7 +54,7 @@ _COMMANDS = ("run", "expose", "stop", "restart", "status", "clients", "list", "s
 _TOP_FLAGS = ("-h", "--help", "-v", "--version")
 
 
-def abort(msg: str) -> None:
+def abort(msg: str) -> NoReturn:
     sys.stderr.write(msg.rstrip() + "\n")
     sys.exit(1)
 

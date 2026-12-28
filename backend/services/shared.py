@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
@@ -254,7 +254,7 @@ def _dedup_target(dest_dir: Path, name: str) -> Path:
 
 
 @contextmanager
-def arriving(dest_dir: Path, name: str) -> Iterator[tuple[Path, BinaryIO]]:
+def arriving(dest_dir: Path, name: str) -> Generator[tuple[Path, BinaryIO]]:
     """A free name in a folder and the hidden file that takes it once everything has arrived."""
     path = _reserve_target(dest_dir, shared_links.plain_name(name))
     tmp = path.parent / f".{path.name}.part"

@@ -1,7 +1,7 @@
 import asyncio
 import base64
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -29,7 +29,7 @@ def _token(name: str) -> str:
 
 
 @asynccontextmanager
-async def _connected(remote: claude_assets.RemoteMcp, name: str) -> AsyncIterator[Client]:
+async def _connected(remote: claude_assets.RemoteMcp, name: str) -> AsyncGenerator[Client]:
     if remote.url in await asyncio.to_thread(mcp_remote.held_urls):
         transport = mcp_remote.transport(remote, mcp_remote.auth_for(remote.url))
     else:

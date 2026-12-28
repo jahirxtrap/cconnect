@@ -6,7 +6,7 @@ import os
 import shutil
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any
@@ -51,7 +51,7 @@ def _client_row(client: dict) -> tuple[str, str]:
 
 
 @contextmanager
-def _backend(timeout: float | None) -> Iterator[httpx2.Client]:
+def _backend(timeout: float | None) -> Generator[httpx2.Client]:
     live = detached.runtime()
     if not live:
         abort("No backend is running.")

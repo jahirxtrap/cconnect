@@ -420,6 +420,6 @@ def _sent(payload: dict[str, Any]) -> set[str]:
 def refusals(payload: dict[str, Any], param: str, message: str) -> set[str]:
     """The optional things of the request a provider's error names."""
     sent = _sent(payload)
-    named = {name for name in sent if param and name in (param, param.split(".")[-1])}
+    named = {name for name in sent if param and name in (param, param.rpartition(".")[2])}
     named = named or {name for name in sent if re.search(_REFUSABLE[name], message, re.IGNORECASE)}
     return named - {"reasoning"} or named

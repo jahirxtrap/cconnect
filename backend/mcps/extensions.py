@@ -1,7 +1,7 @@
 import asyncio
 
 from mcps.definition import Definition, reply
-from services import claude_assets, claude_manage, plugin_updates
+from services import claude_assets, claude_manage, mcp_remote, plugin_updates
 
 GROUP = "extensions"
 GROUP_SUMMARY = "Install, update and turn on or off Claude Code's plugins, marketplaces, MCP servers and skills, as the app's Claude screen does."
@@ -103,7 +103,7 @@ async def _listed(kind: str, cwd: str | None) -> list[str]:
     if kind == MARKETPLACE:
         return [": ".join(filter(None, [entry["name"], entry.get("repo")])) for entry in claude_assets.list_marketplaces()]
     if kind == MCP:
-        servers = await asyncio.to_thread(claude_assets.list_mcp_servers, cwd)
+        servers = await asyncio.to_thread(claude_assets.list_mcp_servers, cwd, mcp_remote.held_urls())
         return [f"{entry['name']} ({entry['source']}, {entry['type']}, {_state(entry['enabled'])}): {entry['detail']}" for entry in servers]
     skills = await asyncio.to_thread(claude_assets.list_skills)
     return [f"{skill['name']} ({skill.get('plugin') or 'user'}, {_state(skill['enabled'])})" for skill in skills]

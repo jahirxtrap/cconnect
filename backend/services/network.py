@@ -9,7 +9,7 @@ import sys
 import time
 import urllib.request
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from xml.sax.saxutils import escape
@@ -66,7 +66,7 @@ def _hint_api():
 
 
 @asynccontextmanager
-async def _windows_changes(queue: asyncio.Queue) -> AsyncIterator[None]:
+async def _windows_changes(queue: asyncio.Queue) -> AsyncGenerator[None]:
     loop = asyncio.get_running_loop()
     register, cancel = _hint_api()
     callback = _HINT_CALLBACK(lambda _context, _hint: loop.call_soon_threadsafe(queue.put_nowait, None))
@@ -80,7 +80,7 @@ async def _windows_changes(queue: asyncio.Queue) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def _linux_changes(queue: asyncio.Queue) -> AsyncIterator[None]:
+async def _linux_changes(queue: asyncio.Queue) -> AsyncGenerator[None]:
     process = await asyncio.create_subprocess_exec(
         "nmcli", "monitor", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
@@ -100,7 +100,7 @@ async def _linux_changes(queue: asyncio.Queue) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def connectivity_changes() -> AsyncIterator[asyncio.Queue]:
+async def connectivity_changes() -> AsyncGenerator[asyncio.Queue]:
     """A queue that gets an item each time the system reports a change in the host's connectivity."""
     queue: asyncio.Queue = asyncio.Queue()
     async with AsyncExitStack() as stack:

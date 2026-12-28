@@ -5,6 +5,7 @@ import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+from core.failures import Failure
 from core.packages import NO_WINDOW
 from services import device_tools
 
@@ -24,11 +25,8 @@ _CONSOLE_KO = b"KO:"
 _CONSOLE_TIMEOUT = 10
 
 
-class AdbError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class AdbError(Failure):
+    pass
 
 
 class Connection:

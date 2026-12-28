@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 
 from core.config import TOOL_WAIT_SECONDS
+from core.failures import Failure
 from core.pinned_tools import ToolsError
 from mcps.definition import Definition, reply
 from services import cli_settings, databases, file_tree, public_tunnels, sessions, shared, ssh_copy, ssh_hosts, ssh_keys, vpns
@@ -166,7 +167,7 @@ def needs_key(name: str, args: dict) -> bool:
     return name.startswith(PREFIXES)
 
 
-def failure(exc: Exception) -> str:
+def failure(exc: Failure) -> str:
     if exc.reason == NOT_ALLOWED:
         return f"The user has not let Claude use {exc.detail}; they can allow it from its menu in the Connections panel."
     lacking = {vpns.TOOL_MISSING: vpns.WIREPROXY, public_tunnels.TOOL_MISSING: public_tunnels.CLOUDFLARED}.get(exc.reason)

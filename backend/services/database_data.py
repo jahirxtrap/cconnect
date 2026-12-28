@@ -7,7 +7,7 @@ import threading
 import time
 import uuid
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from datetime import time as clock
@@ -291,7 +291,7 @@ def _enter_schema(connection: Connection, entry: dict, schema: str, autocommit: 
 @contextmanager
 def _session(
     engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECONDS, autocommit: bool = False, schema: str | None = None,
-) -> Iterator[Connection]:
+) -> Generator[Connection]:
     item = database_engines.spec_of(entry)
     lasting = False
     try:

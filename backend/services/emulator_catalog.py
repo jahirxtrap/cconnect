@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from core import paths
+from core.failures import Failure
 from core.packages import NO_WINDOW
 from services import device_tools
 
@@ -64,11 +65,8 @@ PROFILES: dict[str, dict] = json.loads(paths.DEVICE_PROFILES_FILE.read_text(enco
 Progress = Callable[[str, float], None]
 
 
-class CatalogError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class CatalogError(Failure):
+    pass
 
 
 def _local(tag: str) -> str:

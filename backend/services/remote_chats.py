@@ -1,6 +1,6 @@
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import suppress
 from typing import Any
 
@@ -37,7 +37,7 @@ async def _cleared(host_id: str, folder: str | None) -> None:
             await sftp.rmtree(folder.removeprefix("~/"))
 
 
-async def _told(running: ssh_hosts.Command) -> AsyncIterator[dict[str, Any]]:
+async def _told(running: ssh_hosts.Command) -> AsyncGenerator[dict[str, Any]]:
     pending = ""
     async for chunk in running.chunks(ssh_hosts.STDOUT):
         *lines, pending = (pending + chunk).split("\n")
@@ -46,7 +46,7 @@ async def _told(running: ssh_hosts.Command) -> AsyncIterator[dict[str, Any]]:
                 yield json.loads(line)
 
 
-async def deliveries(host: dict, order: Order, wait: bool) -> AsyncIterator[dict[str, Any]]:
+async def deliveries(host: dict, order: Order, wait: bool) -> AsyncGenerator[dict[str, Any]]:
     folder, files = await _brought(host["id"], order.files)
     running = ssh_hosts.Command(host["id"], _COMMAND)
     given = {**order.model_dump(exclude_none=True), "files": files, "wait": wait}

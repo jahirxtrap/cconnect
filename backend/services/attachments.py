@@ -5,7 +5,7 @@ can see them."""
 import base64
 import io
 import mimetypes
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from math import ceil
@@ -166,7 +166,7 @@ def asked_response(request: Request, source: StoredFile, asked: Asked) -> Respon
 
 
 @contextmanager
-def archive_errors() -> Iterator[None]:
+def archive_errors() -> Generator[None]:
     """Turns what an archive refuses into its answer, telling apart the one that asks for a password."""
     try:
         yield

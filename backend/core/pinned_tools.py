@@ -16,6 +16,8 @@ from contextlib import suppress
 from http.client import HTTPException
 from pathlib import Path
 
+from core.failures import Failure
+
 DOWNLOAD_FAILED = "install"
 
 _DOWNLOAD_TIMEOUT = 300
@@ -27,11 +29,8 @@ _ZIP = ".zip"
 BROKEN = (OSError, HTTPException, tarfile.TarError, zipfile.BadZipFile, KeyError)
 
 
-class ToolsError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class ToolsError(Failure):
+    pass
 
 
 def fetch(url: str, sha256: str) -> bytes:

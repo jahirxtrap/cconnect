@@ -5,7 +5,7 @@ import posixpath
 import re
 import shlex
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
 from services import file_tree, files, remote_storage, shared, ssh_hosts
@@ -72,7 +72,7 @@ async def _client(host_id: str, for_claude: bool) -> asyncssh.SFTPClient:
 
 
 @asynccontextmanager
-async def session(host_id: str, for_claude: bool = False) -> AsyncIterator[asyncssh.SFTPClient]:
+async def session(host_id: str, for_claude: bool = False) -> AsyncGenerator[asyncssh.SFTPClient]:
     """The host's SFTP session, one per connection, opened again after one that failed for good."""
     try:
         yield await _client(host_id, for_claude)

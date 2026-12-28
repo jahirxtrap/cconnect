@@ -17,6 +17,7 @@ from zeroconf import DNSIncoming, DNSOutgoing, DNSQuestion
 
 from core import paths, process_job
 from core.config import BROWSER_DEBUG_PORT, PORT
+from core.failures import Failure
 from core.packages import NO_WINDOW
 from core.pinned_tools import PinnedTool
 from services import adb, databases, vpns
@@ -60,11 +61,8 @@ _NAME_SECONDS = 20
 _NAME_STEP = 0.5
 
 
-class TunnelError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class TunnelError(Failure):
+    pass
 
 
 @dataclass

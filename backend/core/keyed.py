@@ -6,6 +6,7 @@ from typing import Any
 from fastapi.responses import Response
 
 from core.access import key_matches
+from core.failures import Failure
 from core.responses import api_response
 
 MISSING = "missing"
@@ -14,7 +15,7 @@ Answer = Callable[[], Awaitable[Response]]
 
 
 class KeyedAnswers:
-    def __init__(self, *failures: type[Exception]):
+    def __init__(self, *failures: type[Failure]):
         self._failures = failures
 
     async def guarded(self, key: str, answer: Answer) -> Response:

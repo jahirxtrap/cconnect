@@ -21,7 +21,29 @@ from core.config import CONTRACT_CHECK, DEFAULT_CWD, YOLO_MODE, permission_modes
 from core.responses import api_response
 from core.ws import SocketWriter, accept_authorized
 from mcps.components import CAPABILITY as COMPONENTS
-from schemas.chat import ChatMessage, ModRenderMessage
+from schemas.chat import (
+    AgentLoginMessage,
+    AskMessage,
+    ChatMessage,
+    InteractionResponseMessage,
+    InterruptMessage,
+    LoadHistoryMessage,
+    ModActionMessage,
+    ModAnswerMessage,
+    ModClientModuleMessage,
+    ModRenderMessage,
+    PromptMessage,
+    ReloadMessage,
+    SendNowMessage,
+    SetGenerationMessage,
+    SetOptionMessage,
+    SetPermissionMessage,
+    SetVisibilityMessage,
+    ShownMessage,
+    StartMessage,
+    StopTaskMessage,
+    UnqueueMessage,
+)
 from schemas.chat_events import CHAT_EVENT
 from services import accounts, agent_sessions, blocks, chat_terminal, cli_info, notifications, settings_store, usage, visibility
 from services import sessions as sessions_service
@@ -196,9 +218,8 @@ async def chat_ws(ws: WebSocket):
                 if isinstance(raw, dict) and raw.get("type") == "mod_render":
                     await send(_mod_tree(raw.get("rid"), raw.get("component"), raw.get("instance_id"), session))
                 continue
-            mtype = msg.type
 
-            if mtype == "start":
+            if isinstance(msg, StartMessage):
                 seen["prefs"] = visibility.resolve(msg.visibility.model_dump() if msg.visibility else None)
                 seen["shown"] = msg.shown
                 seen["offered"] = msg.capabilities
@@ -300,7 +321,7 @@ async def chat_ws(ws: WebSocket):
                 elif not msg.side_channel:
                     side_session = None
 
-            elif mtype == "prompt":
+            elif isinstance(msg, PromptMessage):
                 if session is None:
                     await send({"type": "error", "message": "send 'start' first"})
                     continue
@@ -326,15 +347,15 @@ async def chat_ws(ws: WebSocket):
                 elif not await start_turn(target, msg.id, msg.text, msg.attachments, seen["capabilities"]):
                     await target.enqueue(msg.id, msg.text, msg.attachments)
 
-            elif mtype == "unqueue":
+            elif isinstance(msg, UnqueueMessage):
                 if session is not None:
                     await session.cancel_queued(msg.id)
 
-            elif mtype == "send_now":
+            elif isinstance(msg, SendNowMessage):
                 if session is not None:
                     spawn(session.send_now(msg.id))
 
-            elif mtype == "set_generation":
+            elif isinstance(msg, SetGenerationMessage):
                 if session is not None:
                     settled = session.state.session_id is not None or session.running or session.resident_alive
                     if msg.cwd is not None and not settled:
@@ -366,7 +387,7 @@ async def chat_ws(ws: WebSocket):
                     if retuned or msg.model is not None or msg.account is not None:
                         await session.announce_generation()
 
-            elif mtype == "set_permission_mode":
+            elif isinstance(msg, SetPermissionMessage):
                 mode = msg.mode or settings_store.get("permission_mode")
                 if mode not in permission_modes(session.state.account if session is not None else None):
                     await send(_rejected(raw, f"invalid permission_mode: {mode}"))
@@ -387,59 +408,59 @@ async def chat_ws(ws: WebSocket):
                     await session.announce_generation()
                 await send({"type": "permission_mode", "mode": mode})
 
-            elif mtype == "set_option":
+            elif isinstance(msg, SetOptionMessage):
                 if session is not None and session.agent is not None:
                     spawn(session.choose_option(msg.id, msg.value))
 
-            elif mtype == "agent_login":
+            elif isinstance(msg, AgentLoginMessage):
                 if session is not None and session.agent is not None:
                     spawn(session.agent.login(msg.method))
 
-            elif mtype == "agent_login_cancel":
+            elif msg.type == "agent_login_cancel":
                 if session is not None and session.agent is not None:
                     session.agent.cancel_login()
 
-            elif mtype == "agent_logout":
+            elif msg.type == "agent_logout":
                 if session is not None and session.agent is not None:
                     spawn(session.agent.logout())
 
-            elif mtype == "agent_retry":
+            elif msg.type == "agent_retry":
                 if session is not None and session.agent is not None:
                     session.agent.reopen(signing_in=session.agent.status == agent_sessions.SIGN_IN)
 
-            elif mtype == "history":
+            elif msg.type == "history":
                 if session is not None and session.agent is not None:
                     await sink({**session.agent.history(), "channel": session.channel})
 
-            elif mtype == "shown":
+            elif isinstance(msg, ShownMessage):
                 seen["shown"] = msg.shown
                 if session is not None:
                     session.rest()
 
-            elif mtype == "close_resident":
+            elif msg.type == "close_resident":
                 if session is not None:
                     await session.release_process("closed from the app")
 
-            elif mtype == "mod_render":
+            elif isinstance(msg, ModRenderMessage):
                 spawn(_send_mod_tree(send, session, msg))
 
-            elif mtype == "mod_act":
+            elif isinstance(msg, ModActionMessage):
                 if session is not None:
                     work = session.mod_act(msg.action, msg.model_dump(exclude={"type", "action", "rid"}, exclude_unset=True))
                     spawn(work if msg.rid is None else _send_mod_reply(send, session, msg.rid, work))
 
-            elif mtype == "mod_client_module":
+            elif isinstance(msg, ModClientModuleMessage):
                 if session is not None:
                     spawn(_send_mod_reply(send, session, msg.rid, session.mod_client_module(msg.plugin)))
 
-            elif mtype == "mod_answer":
+            elif isinstance(msg, ModAnswerMessage):
                 if session is not None:
                     session.answer_mod(msg.id, msg.answer)
 
-            elif mtype == "set_visibility":
+            elif isinstance(msg, SetVisibilityMessage):
                 seen["prefs"] = visibility.resolve(msg.model_dump(exclude={"type"}))
 
-            elif mtype == "ask":
+            elif isinstance(msg, AskMessage):
                 question = msg.text.strip()
                 if question and session is not None:
                     resume_id = msg.resume
@@ -455,7 +476,7 @@ async def chat_ws(ws: WebSocket):
                     if not side_session.start(_build_side_runner(session, side_session.state, question, history, resume_id, seen["capabilities"], side_session.channel)):
                         await send({"type": "error", "message": "busy: a side question is already running", "channel": side_session.channel})
 
-            elif mtype == "usage":
+            elif msg.type == "usage":
                 spawn(_run_usage(
                     send,
                     accounts.resolve(session.state.account if session else None),
@@ -463,16 +484,16 @@ async def chat_ws(ws: WebSocket):
                     session.state.locale if session else None,
                 ))
 
-            elif mtype == "session_info":
+            elif msg.type == "session_info":
                 if session is not None and session.agent is None:
                     await send({"type": "session_info", **session_info(session.state)})
 
 
-            elif mtype == "reload":
+            elif isinstance(msg, ReloadMessage):
                 if session is not None:
                     spawn(session.reload(msg.command))
 
-            elif mtype == "interrupt":
+            elif isinstance(msg, InterruptMessage):
                 target = side_session if msg.lane == "side" else session
                 if target is not None:
                     await target.interrupt()
@@ -481,18 +502,18 @@ async def chat_ws(ws: WebSocket):
                         if item is not None:
                             await start_turn(session, item["id"], item["text"], item["attachments"], seen["capabilities"])
 
-            elif mtype == "stop_task":
+            elif isinstance(msg, StopTaskMessage):
                 if session is not None:
                     await session.stop_task(msg.id)
 
-            elif mtype == "interaction_response":
+            elif isinstance(msg, InteractionResponseMessage):
                 payload = msg.model_dump(include={"option_id", "free_text", "values", "chat", "dismissed_by"})
                 for s in (session, side_session):
                     if s is not None and s.resolve(msg.id, payload):
                         await s.announce_resolved(msg.id, msg.option_id, values=msg.values, dismissed=bool(msg.chat))
                         break
 
-            elif mtype == "load_history":
+            elif isinstance(msg, LoadHistoryMessage):
                 project = msg.project or (session.state.cwd if session else DEFAULT_CWD)
                 try:
                     if session is not None and session.agent is not None and msg.session_id == session.agent.session_id:
@@ -517,7 +538,7 @@ async def chat_ws(ws: WebSocket):
                     "earlier_prompts": sessions_service.user_prompts(items[:start]),
                 })
 
-            elif mtype == "ping":
+            elif msg.type == "ping":
                 await send({"type": "pong"})
 
     except WebSocketDisconnect:

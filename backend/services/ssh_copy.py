@@ -7,7 +7,7 @@ import secrets
 import shutil
 import stat
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator, Iterable
 from contextlib import aclosing, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -199,7 +199,7 @@ class _Disk:
 
 
 @contextmanager
-def _on_host(path: str) -> Iterator[None]:
+def _on_host(path: str) -> Generator[None]:
     """Names the path in what the host refuses; a lost connection goes through as it is."""
     try:
         yield

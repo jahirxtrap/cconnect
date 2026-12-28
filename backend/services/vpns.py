@@ -14,6 +14,7 @@ import psutil
 
 from core import paths, process_job
 from core.db import Session
+from core.failures import Failure
 from core.models import SshHost, Vpn
 from core.packages import NO_WINDOW
 from core.pinned_tools import PinnedTool
@@ -55,11 +56,8 @@ _NM_SERVICES = {"openvpn": OPENVPN, "wireguard": WIREGUARD, "openconnect": "Open
 _SCUTIL_ENTRY = re.compile(r"\((?P<state>[^)]+)\).*?\"(?P<name>[^\"]+)\"\s*\[(?P<kind>[^\]]+)\]")
 
 
-class VpnError(Exception):
-    def __init__(self, reason: str, detail: str = ""):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+class VpnError(Failure):
+    pass
 
 
 @dataclass

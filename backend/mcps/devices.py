@@ -5,6 +5,7 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from core.failures import Failure
 from mcps.definition import Definition, reply
 from services import adb, attachments, device_tools, devices, emulator_catalog, screen_elements, wda
 from services.devices import hub
@@ -270,7 +271,7 @@ def needs_key(name: str, args: dict) -> bool:
     return name.startswith(PREFIX)
 
 
-def _failure(exc: Exception) -> str:
+def _failure(exc: Failure) -> str:
     if exc.reason == device_tools.MISSING:
         return f"The server lacks {' and '.join(device_tools.missing())}; {MANAGE} with {INSTALL_TOOLS} downloads them."
     return f"Failed ({exc.reason}){f': {exc.detail}' if exc.detail else ''}"

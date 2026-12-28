@@ -524,6 +524,12 @@ class BrowserSession:
         return self._cdp is not None and not self._cdp.closed
 
     @property
+    def _live(self) -> _Cdp:
+        if self._cdp is None:
+            raise RuntimeError("the browser is closed")
+        return self._cdp
+
+    @property
     def pid(self) -> int | None:
         return self._process.pid if self._process is not None and self._process.poll() is None else None
 
@@ -662,7 +668,7 @@ class BrowserSession:
         if "://" not in target and not target.startswith("about:"):
             target = f"https://{target}"
         self._loaded.clear()
-        await self._cdp.call("Page.navigate", {"url": target}, self._page)
+        await self._live.call("Page.navigate", {"url": target}, self._page)
 
     async def go_home(self):
         await self.navigate(_HOME)
@@ -676,20 +682,20 @@ class BrowserSession:
         return True
 
     async def reload(self):
-        await self._cdp.call("Page.reload", {}, self._page)
+        await self._live.call("Page.reload", {}, self._page)
 
     async def go(self, delta: int):
-        history = await self._cdp.call("Page.getNavigationHistory", {}, self._page)
+        history = await self._live.call("Page.getNavigationHistory", {}, self._page)
         entries = history.get("entries") or []
         index = int(history.get("currentIndex") or 0) + delta
         if 0 <= index < len(entries):
-            await self._cdp.call(
+            await self._live.call(
                 "Page.navigateToHistoryEntry", {"entryId": entries[index]["id"]}, self._page
             )
 
     async def open_tab(self, url: str = "") -> str:
         opener = self._active
-        created = await self._cdp.call("Target.createTarget", {"url": url or _HOME})
+        created = await self._live.call("Target.createTarget", {"url": url or _HOME})
         target_id = created["targetId"]
         await self._register(target_id, url)
         tab = next((item for item in self._tabs.values() if item.target == target_id), None)
@@ -709,7 +715,7 @@ class BrowserSession:
     async def close_tab(self, tab_id: str):
         tab = self._tabs.get(tab_id)
         if tab is not None:
-            await self._cdp.call("Target.closeTarget", {"targetId": tab.target})
+            await self._live.call("Target.closeTarget", {"targetId": tab.target})
 
     async def switch_tab(self, tab_id: str):
         if tab_id not in self._tabs or tab_id == self._active:
@@ -719,7 +725,7 @@ class BrowserSession:
             await self._stop_stream()
             self._active = tab_id
             self._capture_failed = False
-            await self._cdp.call("Target.activateTarget", {"targetId": self._tabs[tab_id].target})
+            await self._live.call("Target.activateTarget", {"targetId": self._tabs[tab_id].target})
             await self._start_stream()
         await self._refresh()
 
@@ -742,9 +748,9 @@ class BrowserSession:
             params["deltaX"] = float(payload.get("deltaX") or 0)
             params["deltaY"] = float(payload.get("deltaY") or 0)
         if params["type"] in _UNANSWERED_MOUSE:
-            await self._cdp.post("Input.dispatchMouseEvent", params, self._page)
+            await self._live.post("Input.dispatchMouseEvent", params, self._page)
         else:
-            await self._cdp.call("Input.dispatchMouseEvent", params, self._page)
+            await self._live.call("Input.dispatchMouseEvent", params, self._page)
 
     async def touch(self, payload: dict):
         points = [
@@ -752,7 +758,7 @@ class BrowserSession:
             for point in payload.get("points") or []
             if isinstance(point, dict)
         ]
-        await self._cdp.call(
+        await self._live.call(
             "Input.dispatchTouchEvent",
             {"type": payload.get("event") or "touchEnd", "touchPoints": points, "modifiers": int(payload.get("modifiers") or 0)},
             self._page,
@@ -804,27 +810,27 @@ class BrowserSession:
         if text:
             params["text"] = text
             params["unmodifiedText"] = text
-        await self._cdp.call("Input.dispatchKeyEvent", params, self._page)
+        await self._live.call("Input.dispatchKeyEvent", params, self._page)
 
     async def clip(self, cut: bool):
         page = self._page
         if not page:
             return
-        picked = await self._cdp.call(
+        picked = await self._live.call(
             "Runtime.evaluate",
             {"expression": "String(document.getSelection() || '')", "returnByValue": True},
             page,
         )
         text = (picked.get("result") or {}).get("value") or ""
         if cut and text:
-            await self._cdp.call(
+            await self._live.call(
                 "Runtime.evaluate", {"expression": "document.execCommand('cut')"}, page
             )
         self._publish(("clipboard", {"text": text}))
 
     async def insert(self, text: str):
         if text:
-            await self._cdp.call("Input.insertText", {"text": text}, self._page)
+            await self._live.call("Input.insertText", {"text": text}, self._page)
 
     async def _launch(self):
         binary = executable()
@@ -878,19 +884,19 @@ class BrowserSession:
             asyncio.create_task(self._consume()),
             asyncio.create_task(self._answer_waiting()),
         ]
-        self._agent = (await self._cdp.call("Browser.getVersion")).get("userAgent") or ""
-        await self._cdp.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
+        self._agent = (await self._live.call("Browser.getVersion")).get("userAgent") or ""
+        await self._live.call("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
         logger.info(f"browser: attached to {binary}")
         with suppress(Exception):
-            await self._cdp.call("Extensions.loadUnpacked", {"path": str(paths.CAPTURE_DIR)})
+            await self._live.call("Extensions.loadUnpacked", {"path": str(paths.CAPTURE_DIR)})
 
     async def _find_capturer(self) -> str:
         if self._capturer:
             return self._capturer
         with suppress(RuntimeError):
-            await self._cdp.call("ServiceWorker.enable")
+            await self._live.call("ServiceWorker.enable")
         for _ in range(_CAPTURER_WAIT):
-            found = await self._cdp.call("Target.getTargets")
+            found = await self._live.call("Target.getTargets")
             worker = next(
                 (
                     info
@@ -900,7 +906,7 @@ class BrowserSession:
                 None,
             )
             if worker is not None:
-                attached = await self._cdp.call("Target.attachToTarget", {"targetId": worker["targetId"], "flatten": True})
+                attached = await self._live.call("Target.attachToTarget", {"targetId": worker["targetId"], "flatten": True})
                 self._capturer = attached["sessionId"]
                 return self._capturer
             await asyncio.sleep(_CAPTURER_POLL)
@@ -909,13 +915,13 @@ class BrowserSession:
     async def _discover(self):
         self._known = {tab.target for tab in self._tabs.values()}
         await self._find_capturer()
-        await self._cdp.call("Target.setDiscoverTargets", {"discover": True})
-        found = await self._cdp.call("Target.getTargets")
+        await self._live.call("Target.setDiscoverTargets", {"discover": True})
+        found = await self._live.call("Target.getTargets")
         for info in found.get("targetInfos") or []:
             if info.get("type") == "page":
                 await self._register(info["targetId"], info.get("url") or "", info.get("title") or "")
         if not self._tabs:
-            created = await self._cdp.call("Target.createTarget", {"url": _HOME})
+            created = await self._live.call("Target.createTarget", {"url": _HOME})
             await self._register(created["targetId"])
         if not self._active and self._tabs:
             self._active = next(iter(self._tabs))
@@ -929,7 +935,7 @@ class BrowserSession:
             return None
         self._known.add(target_id)
         try:
-            attached = await self._cdp.call(
+            attached = await self._live.call(
                 "Target.attachToTarget", {"targetId": target_id, "flatten": True}
             )
         except RuntimeError:
@@ -940,10 +946,10 @@ class BrowserSession:
             id=f"t{self._counter}", target=target_id, session=attached["sessionId"], url=url, title=title
         )
         self._tabs[tab.id] = tab
-        await self._cdp.call("Page.enable", {}, tab.session)
-        await self._cdp.call("Runtime.enable", {}, tab.session)
-        await self._cdp.call("Fetch.enable", _PAUSED_DOCUMENTS, tab.session)
-        await self._cdp.call("Target.setAutoAttach", _FRAME_ATTACH, tab.session)
+        await self._live.call("Page.enable", {}, tab.session)
+        await self._live.call("Runtime.enable", {}, tab.session)
+        await self._live.call("Fetch.enable", _PAUSED_DOCUMENTS, tab.session)
+        await self._live.call("Target.setAutoAttach", _FRAME_ATTACH, tab.session)
         for binding, script in (
             (_CURSOR_BINDING, _CURSOR_SCRIPT),
             (_EDITING_BINDING, _EDITING_SCRIPT),
@@ -952,13 +958,13 @@ class BrowserSession:
             ("", _BLOBS_KEEP),
         ):
             if binding:
-                await self._cdp.call("Runtime.addBinding", {"name": binding}, tab.session)
-            await self._cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": script}, tab.session)
-            await self._cdp.call("Runtime.evaluate", {"expression": script}, tab.session)
+                await self._live.call("Runtime.addBinding", {"name": binding}, tab.session)
+            await self._live.call("Page.addScriptToEvaluateOnNewDocument", {"source": script}, tab.session)
+            await self._live.call("Runtime.evaluate", {"expression": script}, tab.session)
         if self._device:
             await self._emulate(tab.session)
             if url and not url.startswith("about:"):
-                await self._cdp.call("Page.reload", {}, tab.session)
+                await self._live.call("Page.reload", {}, tab.session)
         return tab
 
     def _spawn(self, work):
@@ -1011,8 +1017,8 @@ class BrowserSession:
         if tab is None:
             return
         width, height, _ = self._viewport()
-        await self._cdp.call("Emulation.clearDeviceMetricsOverride", {}, tab.session)
-        window = (await self._cdp.call("Browser.getWindowForTarget", {"targetId": tab.target})).get("windowId")
+        await self._live.call("Emulation.clearDeviceMetricsOverride", {}, tab.session)
+        window = (await self._live.call("Browser.getWindowForTarget", {"targetId": tab.target})).get("windowId")
         wanted = inner = (_aligned(width), _aligned(height))
         for _ in range(_FIT_ATTEMPTS):
             bounds = {
@@ -1020,16 +1026,16 @@ class BrowserSession:
                 "height": wanted[1] + self._frame_extra[1],
                 "windowState": "normal",
             }
-            await self._cdp.call("Browser.setWindowBounds", {"windowId": window, "bounds": bounds})
+            await self._live.call("Browser.setWindowBounds", {"windowId": window, "bounds": bounds})
             await asyncio.sleep(_FIT_SETTLE)
-            measured = await self._cdp.call(
+            measured = await self._live.call(
                 "Runtime.evaluate", {"expression": "[innerWidth, innerHeight]", "returnByValue": True}, tab.session
             )
             got = (measured.get("result") or {}).get("value")
             inner = (int(got[0]), int(got[1])) if isinstance(got, list) and len(got) == 2 else inner
             if inner == wanted:
                 break
-            actual = (await self._cdp.call("Browser.getWindowBounds", {"windowId": window})).get("bounds") or {}
+            actual = (await self._live.call("Browser.getWindowBounds", {"windowId": window})).get("bounds") or {}
             if actual.get("width") and actual.get("height"):
                 self._frame_extra = (int(actual["width"]) - inner[0], int(actual["height"]) - inner[1])
             if inner[0] > width:
@@ -1048,7 +1054,7 @@ class BrowserSession:
             "still": _VIDEO_STILL_QUANTIZER,
         }
         try:
-            result = await self._cdp.call(
+            result = await self._live.call(
                 "Runtime.evaluate",
                 {"expression": f"__capture({json.dumps(options)})", "awaitPromise": True, "returnByValue": True},
                 self._capturer,
@@ -1073,9 +1079,9 @@ class BrowserSession:
         if not page:
             return
         self._picking = enabled
-        await self._cdp.call("DOM.enable", {}, page)
-        await self._cdp.call("Overlay.enable", {}, page)
-        await self._cdp.call(
+        await self._live.call("DOM.enable", {}, page)
+        await self._live.call("Overlay.enable", {}, page)
+        await self._live.call(
             "Overlay.setInspectMode",
             {"mode": "searchForNode" if enabled else "none", "highlightConfig": _HIGHLIGHT},
             page,
@@ -1084,13 +1090,13 @@ class BrowserSession:
 
     async def _picked(self, backend_node_id: int, session: str):
         self._picking = False
-        await self._cdp.call(
+        await self._live.call(
             "Overlay.setInspectMode", {"mode": "none", "highlightConfig": _HIGHLIGHT}, session
         )
-        resolved = await self._cdp.call("DOM.resolveNode", {"backendNodeId": backend_node_id}, session)
+        resolved = await self._live.call("DOM.resolveNode", {"backendNodeId": backend_node_id}, session)
         handle = (resolved.get("object") or {}).get("objectId")
         if handle:
-            described = await self._cdp.call(
+            described = await self._live.call(
                 "Runtime.callFunctionOn",
                 {"objectId": handle, "functionDeclaration": _DESCRIBE, "returnByValue": True},
                 session,
@@ -1112,7 +1118,7 @@ class BrowserSession:
             await self._start_stream()
         for tab in tabs:
             with suppress(RuntimeError):
-                await self._cdp.call("Page.reload", {}, tab.session)
+                await self._live.call("Page.reload", {}, tab.session)
         self._publish(("state", self.status()))
 
     def _major(self) -> str:
@@ -1122,25 +1128,25 @@ class BrowserSession:
     async def _emulate(self, session: str):
         device = _DEVICES.get(self._device)
         touch = device is not None
-        await self._cdp.call(
+        await self._live.call(
             "Emulation.setTouchEmulationEnabled",
             {"enabled": touch, "maxTouchPoints": 5 if touch else 1},
             session,
         )
-        await self._cdp.call(
+        await self._live.call(
             "Emulation.setEmitTouchEventsForMouse",
             {"enabled": touch, "configuration": "mobile" if touch else "desktop"},
             session,
         )
-        await self._cdp.call(
+        await self._live.call(
             "Emulation.setUserAgentOverride",
             _agent_of(device, self._major()) if device else {"userAgent": ""},
             session,
         )
         if self._video_able():
-            await self._cdp.call("Emulation.clearDeviceMetricsOverride", {}, session)
+            await self._live.call("Emulation.clearDeviceMetricsOverride", {}, session)
         else:
-            await self._cdp.call("Emulation.setDeviceMetricsOverride", self._metrics()[2], session)
+            await self._live.call("Emulation.setDeviceMetricsOverride", self._metrics()[2], session)
 
     async def _start_stream(self):
         page = self._page
@@ -1151,13 +1157,13 @@ class BrowserSession:
         if self._video_able():
             await self._fit_window()
         else:
-            await self._cdp.call("Emulation.setDeviceMetricsOverride", metrics, page)
+            await self._live.call("Emulation.setDeviceMetricsOverride", metrics, page)
         if not self._watchers:
             return
         if self._video_able() and await self._capture():
             await self._kick()
             return
-        await self._cdp.call(
+        await self._live.call(
             "Page.startScreencast",
             {
                 "format": "jpeg",
@@ -1176,7 +1182,7 @@ class BrowserSession:
         if not page:
             return b""
         try:
-            taken = await self._cdp.call(
+            taken = await self._live.call(
                 "Page.captureScreenshot", {"format": "jpeg", "quality": BROWSER_QUALITY}, page
             )
         except (RuntimeError, ConnectionClosed, OSError):
@@ -1187,7 +1193,7 @@ class BrowserSession:
         page = self._session_of(tab_id)
         if not page:
             return ""
-        read = await self._cdp.call(
+        read = await self._live.call(
             "Runtime.evaluate",
             {"expression": "String(document.body ? document.body.innerText : '')", "returnByValue": True},
             page,
@@ -1207,12 +1213,12 @@ class BrowserSession:
         if streaming == "video":
             if self._capturer:
                 with suppress(RuntimeError):
-                    await self._cdp.call("Runtime.evaluate", {"expression": "__stop()", "awaitPromise": True}, self._capturer)
+                    await self._live.call("Runtime.evaluate", {"expression": "__stop()", "awaitPromise": True}, self._capturer)
             return
         page = self._page
         if page:
             try:
-                await self._cdp.call("Page.stopScreencast", {}, page)
+                await self._live.call("Page.stopScreencast", {}, page)
             except RuntimeError:
                 pass
 
@@ -1229,7 +1235,7 @@ class BrowserSession:
         self._publish(("state", self.status()))
 
     async def _pump(self):
-        cdp = self._cdp
+        cdp = self._live
         try:
             await cdp.pump()
         except (ConnectionClosed, OSError):
@@ -1239,7 +1245,7 @@ class BrowserSession:
             self._publish(("state", {**self.status(), "running": False}))
 
     async def _answer_waiting(self):
-        cdp = self._cdp
+        cdp = self._live
         while True:
             message = await cdp.waiting.get()
             params = message.get("params") or {}
@@ -1285,7 +1291,7 @@ class BrowserSession:
 
     async def _consume(self):
         while True:
-            message = await self._cdp.events.get()
+            message = await self._live.events.get()
             method = message.get("method")
             params = message.get("params") or {}
             session = message.get("sessionId") or ""
@@ -1398,7 +1404,7 @@ class BrowserSession:
         page = self._page
         if not page:
             return
-        history = await self._cdp.call("Page.getNavigationHistory", {}, page)
+        history = await self._live.call("Page.getNavigationHistory", {}, page)
         entries = history.get("entries") or []
         index = int(history.get("currentIndex") or 0)
         current = entries[index] if 0 <= index < len(entries) else {}
@@ -1416,7 +1422,7 @@ class BrowserSession:
             return
         try:
             while self._cdp is not None:
-                chunk = await self._cdp.call("IO.read", {"handle": stream.handle, "size": _STREAM_CHUNK}, stream.session)
+                chunk = await self._live.call("IO.read", {"handle": stream.handle, "size": _STREAM_CHUNK}, stream.session)
                 data = chunk.get("data") or ""
                 if data:
                     yield base64.b64decode(data) if chunk.get("base64Encoded") else data.encode("utf-8")
@@ -1448,9 +1454,9 @@ class BrowserSession:
         if self._cdp is None or not session:
             return None
         try:
-            tree = await self._cdp.call("Page.getFrameTree", {}, session)
+            tree = await self._live.call("Page.getFrameTree", {}, session)
             frame = ((tree.get("frameTree") or {}).get("frame") or {}).get("id") or ""
-            loaded = await self._cdp.call(
+            loaded = await self._live.call(
                 "Network.loadNetworkResource",
                 {"frameId": frame, "url": url, "options": {"disableCache": False, "includeCredentials": True}},
                 session,

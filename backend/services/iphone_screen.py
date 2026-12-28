@@ -7,7 +7,7 @@ from contextlib import suppress
 from typing import Any
 
 from loguru import logger
-from PIL import Image, UnidentifiedImageError
+lazy from PIL import Image, UnidentifiedImageError
 
 from core.config import BROWSER_QUALITY
 from services import frames, wda

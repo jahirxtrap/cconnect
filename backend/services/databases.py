@@ -10,6 +10,7 @@ from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
 from core.db import Session
+from core.failures import Failure
 from core.models import DatabaseConnection
 from core.slugs import slug, unique
 from services import database_engines, database_tunnels, project_files
@@ -27,11 +28,9 @@ DRIVER = "driver"
 CONNECT_FAILED = "connect"
 
 
-class DatabaseError(Exception):
+class DatabaseError(Failure):
     def __init__(self, reason: str, detail: str = "", statement: int | None = None):
-        super().__init__(detail or reason)
-        self.reason = reason
-        self.detail = detail
+        super().__init__(reason, detail)
         self.statement = statement
 
 

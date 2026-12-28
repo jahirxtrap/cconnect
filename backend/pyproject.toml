@@ -61,6 +61,8 @@ cconnect = "core.cli:main"
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]
 
 [tool.setuptools.dynamic]
@@ -77,6 +79,45 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 160
+extend-exclude = ["core/migrations/versions", "data"]
+
+[tool.ruff.lint]
+select = ["ASYNC221", "ASYNC222", "E4", "E7", "E9", "F", "I", "PLC0207", "PLC0415", "PLE", "RUF006", "RUF100", "TID254", "TID255", "UP", "W"]
+ignore = ["E731"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+require-lazy = ["PIL", "av", "jeepney", "pillow_heif", "pynvml", "pypdf"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["TID254"]
+
+[tool.ty.src]
+exclude = ["core/migrations/versions", "data", "tests"]
+
+[tool.ty.analysis]
+allowed-unresolved-imports = ["jeepney.**"]
+
+[tool.ty.rules]
+incompatible-mutable-override = "ignore"
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+invalid-context-manager = "ignore"
+invalid-explicit-return = "ignore"
+invalid-implicit-return = "ignore"
+invalid-type-form = "ignore"
+invalid-yield = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+no-matching-overload = "ignore"
+not-callable = "ignore"
+not-iterable = "ignore"
+not-subscriptable = "ignore"
+possibly-missing-submodule = "ignore"
+redundant-condition = "ignore"
+unsupported-operator = "ignore"
 
 [build-system]
 requires = ["setuptools>=77.0"]

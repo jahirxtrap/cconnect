@@ -10,8 +10,8 @@ from collections.abc import Callable
 from contextlib import suppress
 from typing import Any
 
-import av
 from loguru import logger
+lazy import av
 
 from core.config import BROWSER_QUALITY
 from services import adb, device_tools, frames

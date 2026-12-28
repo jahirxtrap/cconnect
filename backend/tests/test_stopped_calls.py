@@ -30,7 +30,7 @@ def test_a_call_cut_short_is_no_failure_and_shows_no_text_meant_for_claude(text)
 
 
 @pytest.mark.parametrize("text", [
-    f"{REJECTED.split(' STOP')[0]} To tell you how to proceed, the user said:\nuse the other file",
+    f"{REJECTED.partition(' STOP')[0]} To tell you how to proceed, the user said:\nuse the other file",
     "User declined",
     "Permission to use Bash with command rm has been denied.",
     "Permission for this action was denied by the Claude Code auto mode classifier. Reason: risky",
