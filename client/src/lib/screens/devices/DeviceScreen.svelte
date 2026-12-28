@@ -273,7 +273,6 @@
 
 <PaneHeader title={device.name} {onBack} {actions} />
 <div bind:this={surface} class="{SURFACE_FRAME_CLASS} relative flex min-h-0 flex-1 items-center justify-center bg-background">
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <canvas
     bind:this={canvas}
     tabindex="0"

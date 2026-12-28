@@ -1,4 +1,6 @@
+import { tick } from "svelte";
 import { followPointer } from "./followPointer";
+import { motionOver } from "./motion";
 import { DRAG_PRESS_MS } from "./press";
 
 const DRAG_THRESHOLD = 8;
@@ -15,8 +17,6 @@ export class ReorderDrag {
   dragY = $state(0);
   dragTarget = $state(-1);
   releasing = $state(false);
-
-  readonly releaseMs = RELEASE_MS;
 
   #cards = new Map<string, HTMLElement>();
 
@@ -120,7 +120,7 @@ export class ReorderDrag {
       }
       const from = this.#indexOf(id);
       const target = this.dragTarget;
-      if (from >= 0 && target >= 0 && target !== from) this.#release(id, target);
+      if (from >= 0 && target >= 0 && target !== from) void this.#release(id, target);
       else this.#end();
     };
 
@@ -155,10 +155,11 @@ export class ReorderDrag {
     return best;
   }
 
-  #release(id: string, to: number) {
+  async #release(id: string, to: number) {
+    const card = this.#cards.get(id);
     const from = this.#centerOf(id);
     const into = this.#centerOf(this.items()[to]?.id ?? "");
-    if (!from || !into) {
+    if (!card || !from || !into) {
       this.onMove(id, to);
       this.#end();
       return;
@@ -166,11 +167,11 @@ export class ReorderDrag {
     this.releasing = true;
     this.dragX = into.x - from.x;
     this.dragY = into.y - from.y;
-    setTimeout(() => {
-      this.onMove(id, to);
-      this.releasing = false;
-      this.#end();
-    }, RELEASE_MS);
+    await tick();
+    await motionOver(card);
+    this.onMove(id, to);
+    this.releasing = false;
+    this.#end();
   }
 
   #end() {

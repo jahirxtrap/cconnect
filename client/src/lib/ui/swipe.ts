@@ -1,3 +1,4 @@
+import { motionOver } from "./motion";
 import { FLING_SPEED, Velocity } from "./velocity";
 
 const SLOP = 10;
@@ -71,7 +72,7 @@ export const swipeDismiss = (dismissal: () => (() => void) | null) => (node: HTM
     }
     paint(target, true);
     const settle = dismissal();
-    setTimeout(() => settle?.(), SWIPE_MS);
+    void motionOver(node).then(() => settle?.());
   };
 
   const onClick = (event: MouseEvent) => {

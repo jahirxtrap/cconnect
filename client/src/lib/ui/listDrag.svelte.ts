@@ -12,8 +12,7 @@ export interface Landing {
 }
 
 const EDGE = 48;
-const EDGE_STEP = 12;
-const SCROLL_TICK_MS = 16;
+const EDGE_SPEED = 0.75;
 const HALF = 2;
 
 const swallow = (event: MouseEvent) => {
@@ -43,7 +42,6 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
   #list: HTMLElement | null = null;
   #press: ReturnType<typeof setTimeout> | null = null;
   #pending: (() => void) | null = null;
-  #scroller: number | null = null;
   #frame: number | null = null;
   #unfollow: (() => void) | null = null;
 
@@ -127,11 +125,14 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
   }
 
   #watch() {
-    const tick = () => {
+    let before = performance.now();
+    const tick = (now: number) => {
       if (!this.active) {
         this.#frame = null;
         return;
       }
+      this.#autoScroll(now - before);
+      before = now;
       this.#measure();
       this.#follow();
       this.#aim();
@@ -161,7 +162,6 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     }
     this.#follow();
     this.#aim();
-    this.#autoScroll();
   };
 
   #follow() {
@@ -194,24 +194,12 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     this.land(landing);
   }
 
-  #autoScroll() {
+  #autoScroll(elapsed: number) {
     const list = this.#list;
-    if (!list) return;
+    if (!list || Math.abs(this.pointer - this.#startY) <= TOUCH_SLOP) return;
     const box = list.getBoundingClientRect();
-    const above = this.pointer - box.top;
-    const below = box.bottom - this.pointer;
-    const step = above < EDGE ? -EDGE_STEP : below < EDGE ? EDGE_STEP : 0;
-    if (step === 0) {
-      this.#stopScroll();
-      return;
-    }
-    if (this.#scroller !== null) return;
-    this.#scroller = window.setInterval(() => (list.scrollTop += step), SCROLL_TICK_MS);
-  }
-
-  #stopScroll() {
-    if (this.#scroller !== null) window.clearInterval(this.#scroller);
-    this.#scroller = null;
+    if (this.pointer - box.top < EDGE) list.scrollTop -= EDGE_SPEED * elapsed;
+    else if (box.bottom - this.pointer < EDGE) list.scrollTop += EDGE_SPEED * elapsed;
   }
 
   #onUp = () => {
@@ -226,7 +214,6 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     if (this.#press !== null) clearTimeout(this.#press);
     this.#press = null;
     this.#pending = null;
-    this.#stopScroll();
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
     this.#frame = null;
     this.dragged = null;

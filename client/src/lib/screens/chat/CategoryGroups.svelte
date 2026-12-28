@@ -150,8 +150,8 @@
         {const collapsed = $derived(chat.isCategoryCollapsed(category.id))}
         {const held = $derived(categoryDrag.dragging(category.id))}
         {const joined = $derived(held && !collapsed && group.items.length > 0)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
+          role="presentation"
           data-header={category.id}
           data-collapsed={collapsed}
           class="relative {held ? 'z-10' : ''} {drag.active || categoryDrag.active ? 'pointer-events-none' : ''}"
@@ -212,8 +212,8 @@
         {#each group.items as item, index (keyOf(item))}
           {const dragged = $derived(drag.id === keyOf(item))}
           {const carried = $derived(categoryDrag.dragging(groupId))}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
+            role="presentation"
             data-row={keyOf(item)}
             data-group={groupId ?? ""}
             data-index={index}

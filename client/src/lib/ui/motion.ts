@@ -11,3 +11,5 @@ export const SCREEN_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const NOTICE_MS = 4000;
 
 export const TOUCH_TIP_MS = 2500;
+
+export const motionOver = (node: Element) => Promise.allSettled(node.getAnimations().map(({ finished }) => finished));

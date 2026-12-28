@@ -759,8 +759,7 @@
       ? ''
       : '[--c-accent-ring:var(--c-outline-variant)]'}"
   >
-    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-    <div onpointerdowncapture={(event) => (pressed = event.target)} onclick={focusField} class="relative flow-root cursor-text">
+    <div role="presentation" onpointerdowncapture={(event) => (pressed = event.target)} onclick={focusField} class="relative flow-root cursor-text">
       {@render entryList()}
       {#if queue.length}
         <div

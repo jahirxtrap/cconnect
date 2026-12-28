@@ -87,8 +87,7 @@
       {@render trigger()}
     </TooltipIconButton>
   {/snippet}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div onpointerenter={hold}>
+  <div role="presentation" onpointerenter={hold}>
     {@render children()}
   </div>
 </PopupMenu>

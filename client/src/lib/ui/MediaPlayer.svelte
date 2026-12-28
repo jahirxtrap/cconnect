@@ -386,9 +386,6 @@
       : ''} {className}"
   >
     <ZoomPane bind:this={zoom} active={zoomable || expanded} doubleTap={false} class="size-full">
-      <!-- svelte-ignore a11y_media_has_caption -->
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <video
         bind:this={media}
         {@attach playedSrc(() => ({ url, onerror: refuse }))}

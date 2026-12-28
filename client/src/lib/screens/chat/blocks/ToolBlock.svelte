@@ -97,8 +97,7 @@
   {/if}
   <CallOutcome {result} {blockedBy} {resultView} />
   {#if !blockedBy && media?.length}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="contents" oncontextmenu={mediaMenu}>
+    <div role="presentation" class="contents" oncontextmenu={mediaMenu}>
       {#if images.length}
         <div class="grid-height mt-1.5 {MEDIA_ROW_CLASS}">
           {#each images as url, index (url)}

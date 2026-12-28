@@ -267,7 +267,7 @@
   };
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={root}
   data-mod-site=""
@@ -292,8 +292,8 @@
     bind:clientWidth={barInner}
     class="pointer-events-none invisible absolute top-0 left-0 size-12 overflow-y-scroll {thin ? 'scrollbar-thin' : ''}"
   ></div>
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
+    role="presentation"
     bind:this={body}
     bind:clientHeight={viewHeight}
     bind:clientWidth={bodyInner}

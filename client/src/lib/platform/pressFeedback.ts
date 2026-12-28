@@ -1,4 +1,5 @@
-import { PRESS_FADE_MS, PRESS_HOLD_MS, PRESSABLE, TAP_TIMEOUT_MS, TOUCH_SLOP } from "$lib/ui/press";
+import { motionOver } from "$lib/ui/motion";
+import { PRESS_HOLD_MS, PRESSABLE, TAP_TIMEOUT_MS, TOUCH_SLOP } from "$lib/ui/press";
 import { scrollableAbove } from "$lib/ui/scrollbar";
 import { isTouch } from "./index";
 
@@ -23,9 +24,9 @@ export const trackPressFeedback = () => {
     if (!lit) return;
     const faded = lit;
     faded.dataset.pressed = "off";
-    setTimeout(() => {
+    void motionOver(faded).then(() => {
       if (faded.dataset.pressed === "off") delete faded.dataset.pressed;
-    }, PRESS_FADE_MS);
+    });
     lit = null;
   };
 

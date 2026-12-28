@@ -1137,7 +1137,6 @@
     {@attach onScreen((shown) => (shownOnScreen = shown))}
     class="{SURFACE_FRAME_CLASS} relative flex min-h-0 flex-1 items-center justify-center bg-background"
   >
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <canvas
       bind:this={canvas}
       tabindex="0"
@@ -1173,8 +1172,8 @@
       {#if atHome}
         {@render home()}
       {:else if nativePick && deviceBrowser.picking}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
+          role="presentation"
           {@attach grabFocus}
           tabindex="-1"
           class="absolute inset-0 cursor-crosshair outline-none"

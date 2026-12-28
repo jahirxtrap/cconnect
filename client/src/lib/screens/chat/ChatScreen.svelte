@@ -420,7 +420,6 @@
     </LeftPane>
   {/if}
 
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     data-veil-card
     bind:clientWidth={centerWidth}
@@ -500,7 +499,6 @@
   {#if can.rail}
     <CompanionRail />
   {:else if !layout.mobile}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="relative h-full shrink-0 overflow-clip {still
         ? ''

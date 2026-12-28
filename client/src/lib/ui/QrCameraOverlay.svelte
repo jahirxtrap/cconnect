@@ -52,7 +52,6 @@
       : ''}"
   >
     {#if cameraScan.browser}
-      <!-- svelte-ignore a11y_media_has_caption -->
       <video bind:this={preview} playsinline muted class="absolute inset-0 size-full object-cover"></video>
     {/if}
     <div class="relative">

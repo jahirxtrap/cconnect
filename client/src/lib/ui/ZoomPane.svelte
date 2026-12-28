@@ -147,8 +147,8 @@
   };
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+  role="presentation"
   bind:this={host}
   class="relative overflow-hidden {!active ? '' : scale > minScale ? 'touch-none' : 'touch-pan-x touch-pan-y'} {className}"
   onpointerdown={onPointerDown}

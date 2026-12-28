@@ -169,7 +169,6 @@
     class="pointer-events-auto absolute inset-x-0 bottom-0 flex min-h-0 flex-col {motion && `transition-[height] ${motion}`}"
     style="height: {shown}%; transform: translateY({drop}px)"
   >
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       onpointerdown={onPointerDown}
       ondblclick={toggleFull}

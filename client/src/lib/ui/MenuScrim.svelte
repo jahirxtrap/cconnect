@@ -53,8 +53,8 @@
 
 {#if open || holding}
   <Portal>
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
+      role="presentation"
       data-menu-scrim
       class="pointer-events-auto fixed inset-0 z-65 touch-none overscroll-contain"
       onpointerdown={press}

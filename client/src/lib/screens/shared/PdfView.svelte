@@ -394,8 +394,8 @@
 </script>
 
 <div {...OWN_LINKS} class="relative min-h-0 flex-1">
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
+    role="presentation"
     bind:this={container}
     class="absolute inset-0 touch-pan-x touch-pan-y overscroll-contain {loading ? '' : 'bg-surface-variant'} {overflows
       ? 'overflow-auto'

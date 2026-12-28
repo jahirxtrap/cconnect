@@ -113,8 +113,7 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div onpointerdown={(event) => startPaneDrag(event, onPaneDrag)} class={sub && !tail ? PANE_SUB_CLASS : `${PANE_HEADER_CLASS} ${paneDim(dimmed)}`}>
+<div role="presentation" onpointerdown={(event) => startPaneDrag(event, onPaneDrag)} class={sub && !tail ? PANE_SUB_CLASS : `${PANE_HEADER_CLASS} ${paneDim(dimmed)}`}>
   {#if lead}
     <div class="flex shrink-0 items-center">{@render lead()}</div>
   {/if}

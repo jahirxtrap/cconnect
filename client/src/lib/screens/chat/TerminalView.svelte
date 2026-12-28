@@ -227,7 +227,6 @@
   />
 {/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="relative flex min-h-0 flex-1 flex-col"
   onpointerdowncapture={() => paneFocus.set("terminal")}

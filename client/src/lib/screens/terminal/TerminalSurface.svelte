@@ -639,8 +639,8 @@
   };
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+  role="presentation"
   {@attach fileDrop({ accepts: () => upload !== null, drop: (files) => void sendFiles(files) })}
   onpastecapture={(event) => {
     claim();

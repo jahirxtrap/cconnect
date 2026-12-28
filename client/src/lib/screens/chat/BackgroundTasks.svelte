@@ -76,8 +76,7 @@
       <StatusDot box={MENU_ICON_SIZE} loading spinnerClass={runningTone(runningOf(task.id, calls, ids))} />
     {/snippet}
     {#snippet stop()}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <span class={LIST_ROW_TRAILING_CLASS} onclick={(event) => event.stopPropagation()}>
+      <span role="presentation" class={LIST_ROW_TRAILING_CLASS} onclick={(event) => event.stopPropagation()}>
         <TooltipIconButton label={t("STOP")} class={LIST_ROW_ACTION_CLASS} needsServer onclick={() => askStop(task)}>
           <StopIcon />
         </TooltipIconButton>

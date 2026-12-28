@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import { NOTICE_SHOWN_MS } from "$lib/ui/floatNotice.svelte";
   import { FLOAT_SURFACE_CLASS } from "$lib/ui/menuSurface";
+  import { motionOver } from "$lib/ui/motion";
 
   interface Shown {
     title: string;
@@ -10,16 +11,17 @@
     left: boolean;
   }
 
-  const EXIT_MS = 90;
-
+  let card = $state<HTMLElement | null>(null);
   let notice = $state.raw<Shown | null>(null);
   let leaving = $state(false);
 
   const close = (expand: boolean) => invoke("companion_notice_close", { expand });
 
-  const leave = () => {
+  const leave = async () => {
     leaving = true;
-    setTimeout(() => void close(false), EXIT_MS);
+    await tick();
+    if (card) await motionOver(card);
+    await close(false);
   };
 
   const show = async () => {
@@ -36,6 +38,7 @@
 {#if notice}
   <div class="fixed inset-0 flex items-center p-2.5 {notice.left ? 'justify-end' : 'justify-start'}">
     <button
+      bind:this={card}
       type="button"
       onclick={() => void close(true)}
       data-state={leaving ? "closed" : "open"}

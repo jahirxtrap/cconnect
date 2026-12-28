@@ -421,7 +421,6 @@
       </PopupMenu>
     </div>
   {:else if child.type === "Markdown"}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div
       class="min-w-0"
       style={child.props.dimColor ? `color: ${DIM}` : undefined}

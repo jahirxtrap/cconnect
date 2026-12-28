@@ -672,7 +672,6 @@
   {/snippet}
 </AppTopBar>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   {@attach dropZone({
     accepts: (payload) => payload.files.length > 0 && !chat.viewOnly && canAttach,

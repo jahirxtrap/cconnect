@@ -50,8 +50,8 @@
     <div {@attach bar.menuList} class="contents">
       {#each views as view, index (view.kind)}
         {const dragged = $derived(drag.id === view.kind)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
+          role="presentation"
           data-row={view.kind}
           data-group=""
           data-index={index}

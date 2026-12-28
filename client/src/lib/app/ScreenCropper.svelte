@@ -75,8 +75,8 @@
 <svelte:window onkeydown={keydown} />
 
 <div {...OWN_SWIPE} class="fixed inset-0 flex items-center justify-center overflow-hidden bg-black {className}">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
+    role="presentation"
     bind:this={stage}
     bind:clientWidth={size.width}
     bind:clientHeight={size.height}
