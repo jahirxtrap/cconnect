@@ -8,8 +8,16 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH
 fi
 
-uv tool install --upgrade cconnect
-uv tool update-shell >/dev/null 2>&1 || true
+install() {
+  "$@" tool install --upgrade --python ">=3.15.2" cconnect
+}
+
+if cconnect --version >/dev/null 2>&1; then
+  cconnect update
+else
+  install uv || install uv tool run uv@latest
+  uv tool update-shell >/dev/null 2>&1 || true
+fi
 
 echo
 echo "CConnect installed. Serve it with:  cconnect"
