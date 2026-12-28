@@ -52,7 +52,8 @@ AVI, WMV, MPEG, FLV, WMA, AIFF and others, or an MKV with AC3 or DTS sound — t
 server converts while it plays, only the stretch you are watching, so it starts at
 once and jumps to any point without converting the whole file. An audio file shows its
 cover, title and artist. A playlist plays its tracks one after another, and
-expanding it opens them as a gallery. What plays also shows in the system's
+expanding it opens them as a gallery. One thing plays at a time: starting another
+pauses it, also in another window. What plays also shows in the system's
 media controls — a notification on Android, the media flyout on Windows, the
 player of Linux and macOS — to pause, seek or skip without opening CConnect; on
 Android a page playing in the browser shows there too, and tapping the

@@ -20,7 +20,9 @@ a separate Claude answers it from the chat's latest messages.
 working and it waits above the composer until Claude Code takes it, in order,
 and only then shows in the chat. **Send now** in the queue hands it over at
 once, Stop sends whatever is still waiting, and anything still waiting comes
-back if you reload or resume the chat. A message sent before Claude has started
+back if you reload or resume the chat. A message whose files are still uploading
+waits there too, showing how far they are, and what you send next goes after it.
+A message sent before Claude has started
 answering the previous one replaces it: that answer is dropped and Claude goes
 straight to the new message. With **Quick reply** on in Settings → Generation, a
 message you send while Claude works goes into the chat at once, and Claude
@@ -224,6 +226,12 @@ in. The tabs you had open come back when you reopen the app. A chat's menu in
 the list — long-press or right-click — also copies its session ID. The side
 panel's views — terminal, browser, project files, mods and ACP agents — sit in a
 bar you reorder by dragging, moving any of them into or out of its menu.
+
+**Organize**, above the list, holds your categories and projects. Deleting a project
+takes it off the list on every device and leaves its chats under **All projects**;
+**Also delete its chats** takes them along, with what Claude remembers of the project.
+It comes back when you add it again or write in one of its chats. With an ACP agent's
+chats in the list, the ones deleted are the agent's.
 
 ## Companion
 

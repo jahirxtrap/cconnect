@@ -34,7 +34,7 @@ screen and sign in without leaving the app: it hands you a link — open it on
 whatever device you like, approve the account there and paste the code back.
 Each account keeps its own credentials and its own plan, so the models and fast
 mode offered are the ones that account has, and its dialog says when the sign-in
-expires.
+expires. A chat whose account was signed out says so and signs in again from there.
 
 Everything else is one configuration for all of them — conversation history,
 MCP servers, plugins, skills, settings and memories — so switching accounts only
