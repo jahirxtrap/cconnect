@@ -207,6 +207,11 @@ async def test_a_full_disk_is_told_once(ask, monkeypatch, free, lost, told):
     assert [event["key"] for event in events if event["type"] == "notice"] == ["disk_full"] * told
 
 
+async def test_a_turn_ends_well_before_claude_has_its_projects_folder(ask, monkeypatch, tmp_path):
+    monkeypatch.setattr(claude_runtime, "CLAUDE_PROJECTS_DIR", str(tmp_path / "home" / "projects"))
+    assert (await ask(TURN))[-1]["type"] == "result"
+
+
 async def test_text_streams_past_each_reply_and_keeps_agents_apart(ask):
     texts: dict[str | None, str] = {}
     for event in await ask(TURN):

@@ -503,7 +503,9 @@ def _system_events(subtype: str | None, data: Any) -> list[dict]:
 
 
 def _disk_full() -> bool:
-    return shutil.disk_usage(CLAUDE_PROJECTS_DIR).free < _ROOM_TO_SAVE
+    projects = Path(CLAUDE_PROJECTS_DIR)
+    present = next(folder for folder in (projects, *projects.parents) if folder.exists())
+    return shutil.disk_usage(present).free < _ROOM_TO_SAVE
 
 
 def _shown_system(subtype: str | None, data: dict) -> list[dict]:
