@@ -43,7 +43,7 @@ tauri-plugin-fs = "=3.0.0-alpha.3"
 tauri-plugin-notification = "=3.0.0-alpha.3"
 tauri-plugin-opener = "=3.0.0-alpha.3"
 tauri-runtime-wry = { version = "=3.0.0-alpha.7", features = ["unstable"] }
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "io-util", "net", "sync", "time"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "io-util", "net", "sync", "time"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 
@@ -65,7 +65,7 @@ windows-sys = { version = "0.101.0", features = [
 ] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-xcap = "0.10.1"
+xcap = "0.11.0"
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 adblock = { version = "0.14.0", default-features = false, features = ["content-blocking"] }
@@ -120,7 +120,7 @@ webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_24"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-discord-rich-presence = "1.1.0"
+discord-rich-presence = "1.2.0"
 drag = "2.2"
 notify = "9.0.0"
 tauri-plugin-single-instance = "=3.0.0-alpha.3"
