@@ -37,7 +37,7 @@
     {...props}
     aria-expanded={open}
     aria-controls={open ? bodyId : undefined}
-    class="flex h-7 w-full cursor-pointer items-center rounded-md text-left transition-colors outline-none select-none {inMenu
+    class="flex h-7 w-full cursor-pointer items-center rounded-md text-left transition-colors outline-none {inMenu
       ? 'gap-2 px-2.5'
       : 'gap-1 px-1 hover:bg-hover'}"
   >

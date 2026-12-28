@@ -7,6 +7,7 @@
   import { viewportScrollbar } from "$lib/ui/scrollbar";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
+  import Pressable from "$lib/ui/Pressable.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import type { TrashedSession } from "$lib/services/sessionsApi";
   import type { ChatState } from "./state.svelte";
@@ -53,21 +54,17 @@
       <EmptyState {loading} text={t("TRASH_EMPTY")} class={DIALOG_STATE_CLASS} />
     {/if}
     {#each items as item (item.sessionId)}
-      <div data-press class="flex min-h-10 items-center rounded-md pr-1 transition-colors hover:bg-hover">
-        <button
-          type="button"
-          class="min-w-0 flex-1 cursor-pointer truncate px-3 py-2 text-left text-body-md"
-          onclick={() => onView(item)}
-        >
-          {labelOf(item)}
-        </button>
-        <TooltipIconButton label={t("RESTORE")} onclick={() => void chat.restoreTrashed(item.sessionId).then(load)}>
-          <RotateCcw />
-        </TooltipIconButton>
-        <TooltipIconButton label={t("DELETE")} onclick={() => (purging = item)}>
-          <Trash />
-        </TooltipIconButton>
-      </div>
+      <Pressable onclick={() => onView(item)} class="flex min-h-10 items-center rounded-md pr-1">
+        <span class="min-w-0 flex-1 truncate px-3 py-2 text-body-md">{labelOf(item)}</span>
+        {#snippet trailing()}
+          <TooltipIconButton label={t("RESTORE")} onclick={() => void chat.restoreTrashed(item.sessionId).then(load)}>
+            <RotateCcw />
+          </TooltipIconButton>
+          <TooltipIconButton label={t("DELETE")} onclick={() => (purging = item)}>
+            <Trash />
+          </TooltipIconButton>
+        {/snippet}
+      </Pressable>
     {/each}
   </div>
 </CompactDialog>

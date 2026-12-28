@@ -30,8 +30,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
-  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
-  import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
+  import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import { paneRole } from "$lib/screens/chat/paneSurface";
   import { backend } from "$lib/services/backend.svelte";
@@ -51,7 +50,6 @@
   import SearchBar from "$lib/ui/SearchBar.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import { OWN_SWIPE } from "$lib/ui/swipe";
   import DataGrid from "./DataGrid.svelte";
   import GridBar from "./GridBar.svelte";
   import RowDialog from "./RowDialog.svelte";
@@ -412,7 +410,7 @@
     {@render content()}
   </div>
 {:else}
-  <div {...OWN_SWIPE} data-full-view {@attach holdTitleBarCover} class={FULL_VIEW_CLASS}>
+  <ScreenLayer full>
     <AppTopBar title={entry?.name ?? t("DATABASES")} subtitle={title} actions={toolbar}>
       {#snippet navigationIcon()}
         <TooltipIconButton label={t("BACK")} onclick={onClose}>
@@ -421,7 +419,7 @@
       {/snippet}
     </AppTopBar>
     {@render content()}
-  </div>
+  </ScreenLayer>
 {/if}
 
 {#if info && rows && (editing !== null || adding)}

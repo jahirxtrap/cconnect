@@ -40,7 +40,7 @@
 
 <div
   {@attach viewportScrollbar}
-  class="rounded-viewport scrollbar-thin min-h-0 flex-1 overflow-auto [--viewport-inset:0px] {onRow ? 'select-none' : 'selectable'}"
+  class="rounded-viewport scrollbar-thin min-h-0 flex-1 overflow-auto [--viewport-inset:0px] {onRow ? '' : 'selectable'}"
 >
   <table class="min-w-full border-separate border-spacing-0 text-body-sm">
     <thead>

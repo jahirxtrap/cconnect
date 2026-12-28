@@ -1290,7 +1290,7 @@
 {/snippet}
 
 {#snippet columnsHead()}
-  <div class="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-card px-3 text-label-md text-on-surface-variant select-none">
+  <div class="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-card px-3 text-label-md text-on-surface-variant">
     {@render selectAllAction(true)}
     {#if selecting}
       <span class="shrink-0" style="width: {iconSize}px"></span>
@@ -1457,7 +1457,7 @@
             onpointerup={onPointerUp}
             onpointercancel={endGesture}
             onclickcapture={onClickCapture}
-            class="flex flex-col [scrollbar-gutter:stable] {marking || dragging ? 'touch-none select-none' : ''}"
+            class="flex flex-col [scrollbar-gutter:stable] {marking || dragging ? 'touch-none' : ''}"
           >
             {#if wide}
               {@render columnsHead()}

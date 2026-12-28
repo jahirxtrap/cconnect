@@ -101,7 +101,7 @@
   onmousedown={drag}
   oncontextmenu={openSystemMenu}
   style={windowBackdrop.lookCss || undefined}
-  class="pointer-events-auto fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface select-none {windowBackdrop.barClass} {desktop.fullBar
+  class="pointer-events-auto fixed inset-x-0 top-0 z-85 grid h-8 items-center text-on-surface {windowBackdrop.barClass} {desktop.fullBar
     ? 'grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)_minmax(max-content,1fr)]'
     : 'grid-cols-[minmax(0,1fr)_max-content]'}"
 >

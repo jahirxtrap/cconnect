@@ -12,6 +12,7 @@
     open: boolean;
     onDismiss: () => void;
     onOpen?: (() => void) | null;
+    covered?: boolean;
     width?: number;
     room?: number;
     children: Snippet;
@@ -20,7 +21,7 @@
   const MAX_WIDTH = 360;
   const SCREEN_SHARE = 0.95;
 
-  const { open, onDismiss, onOpen = null, width = MAX_WIDTH, room = 0, children }: Props = $props();
+  const { open, onDismiss, onOpen = null, covered = false, width = MAX_WIDTH, room = 0, children }: Props = $props();
 
   const SLOP = 6;
   const HALF = 2;
@@ -59,7 +60,7 @@
   };
 
   const onStart = (event: TouchEvent) => {
-    if (menusOpen() || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    if (covered || menusOpen() || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
     const touch = event.touches[0];
     if (!open && !onOpen) return;
     if (scrollsHorizontally(event.target) || swipeOwner(event.target) !== null) return;
@@ -92,12 +93,16 @@
     event.preventDefault();
   };
 
-  const onEnd = (event: TouchEvent) => {
+  const release = () => {
+    const dragged = tracking && dragging;
     guardTaps(false);
-    if (!tracking) return;
     tracking = false;
-    if (!dragging) return;
     dragging = false;
+    return dragged;
+  };
+
+  const onEnd = (event: TouchEvent) => {
+    if (!release()) return;
     const speed = velocity.at(event.timeStamp);
     const flung = Math.abs(speed) > FLING_SPEED;
     const opening = flung ? speed > 0 : offset > sheetWidth / HALF;
@@ -113,12 +118,12 @@
     window.addEventListener("touchstart", start, { passive: true });
     window.addEventListener("touchmove", move, { passive: false });
     window.addEventListener("touchend", end);
-    window.addEventListener("touchcancel", end);
+    window.addEventListener("touchcancel", release);
     return () => {
       window.removeEventListener("touchstart", start);
       window.removeEventListener("touchmove", move);
       window.removeEventListener("touchend", end);
-      window.removeEventListener("touchcancel", end);
+      window.removeEventListener("touchcancel", release);
       guardTaps(false);
     };
   });
@@ -134,7 +139,7 @@
   });
 
   $effect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     return pushDismiss(onDismiss, { modal: false });
   });

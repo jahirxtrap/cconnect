@@ -86,7 +86,7 @@
   };
 
   const DAY_CLASS =
-    "inline-flex size-full cursor-pointer items-center justify-center rounded-full text-body-md tabular-nums transition-colors outline-none select-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent-ring data-today:ring-(length:--hairline) data-today:ring-outline data-today:ring-inset data-outside-month:text-faint data-outside-month:opacity-50 data-disabled:cursor-default data-disabled:text-faint data-disabled:hover:bg-transparent data-selected:bg-accent data-selected:text-on-accent data-selected:ring-0 data-selected:hover:bg-accent";
+    "inline-flex size-full cursor-pointer items-center justify-center rounded-full text-body-md tabular-nums transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent-ring data-today:ring-(length:--hairline) data-today:ring-outline data-today:ring-inset data-outside-month:text-faint data-outside-month:opacity-50 data-disabled:cursor-default data-disabled:text-faint data-disabled:hover:bg-transparent data-selected:bg-accent data-selected:text-on-accent data-selected:ring-0 data-selected:hover:bg-accent";
   const NAV_CLASS =
     "inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-on-surface transition-colors hover:bg-hover disabled:cursor-default disabled:opacity-40";
 </script>
@@ -154,7 +154,7 @@
               <Calendar.NextButton class={NAV_CLASS}><ChevronRight size={18} /></Calendar.NextButton>
             </Calendar.Header>
             {#each months as month (month.value.toString())}
-              <Calendar.Grid class="border-collapse select-none">
+              <Calendar.Grid class="border-collapse">
                 <Calendar.GridHead>
                   <Calendar.GridRow class="flex">
                     {#each weekdays as weekday (weekday)}

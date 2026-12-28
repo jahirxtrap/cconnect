@@ -46,7 +46,7 @@
   <button
     type="button"
     onclick={onEdit}
-    class="flex w-full cursor-pointer items-center rounded-md px-3 py-2 text-left text-body-md transition-colors select-none hover:bg-hover {className}"
+    class="flex w-full cursor-pointer items-center rounded-md px-3 py-2 text-left text-body-md transition-colors hover:bg-hover {className}"
   >
     <span class="min-w-0 truncate">{value}</span>
   </button>

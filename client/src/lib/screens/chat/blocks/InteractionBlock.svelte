@@ -101,7 +101,7 @@
     <button
       type="button"
       onclick={toggle}
-      class="flex w-full cursor-pointer items-center gap-2 rounded-md text-left transition-colors select-none hover:bg-hover"
+      class="flex w-full cursor-pointer items-center gap-2 rounded-md text-left transition-colors hover:bg-hover"
     >
       {@render header()}
     </button>

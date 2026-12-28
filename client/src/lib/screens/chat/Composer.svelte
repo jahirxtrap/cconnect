@@ -37,7 +37,9 @@
   import { ringVars } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch, systemName } from "$lib/platform";
+  import { revealCaret } from "$lib/platform/caretInView";
   import type { LocalFile } from "$lib/platform/deviceFile";
+  import { growWithText } from "$lib/platform/fieldSizing";
   import { captureScreen, screenCapture } from "$lib/platform/screenCapture.svelte";
   import { startDictation, voiceAvailable } from "$lib/platform/voice";
   import { floatNotice } from "$lib/ui/floatNotice.svelte";
@@ -247,6 +249,12 @@
     leaveHistory();
   };
 
+  const moveCaret = (at: number) => {
+    if (!field) return;
+    field.setSelectionRange(at, at);
+    revealCaret(field);
+  };
+
   const parked = () =>
     !!field &&
     recalledAt >= 0 &&
@@ -268,9 +276,8 @@
     recalledAt = index;
     applied = text;
     onDraft(text);
-    if (!field) return;
-    field.value = text;
-    field.setSelectionRange(text.length, text.length);
+    if (field) field.value = text;
+    moveCaret(text.length);
   };
 
   const recallOlder = () => {
@@ -339,12 +346,12 @@
   export const focusEnd = () => {
     if (!field) return;
     field.focus();
-    field.setSelectionRange(field.value.length, field.value.length);
+    moveCaret(field.value.length);
   };
 
   export const adopt = (text: string, cursor: number) => {
     offer(text, cursor);
-    field?.setSelectionRange(cursor, cursor);
+    moveCaret(cursor);
   };
 
   export const place = (text: string, mode: ModFillMode) => {
@@ -356,7 +363,7 @@
           : [field?.selectionStart ?? draft.length, field?.selectionEnd ?? draft.length];
     offer(`${draft.slice(0, start)}${text}${draft.slice(end)}`, start + text.length);
     field?.focus();
-    field?.setSelectionRange(start + text.length, start + text.length);
+    moveCaret(start + text.length);
   };
 
   const acceptGhost = () => {
@@ -521,10 +528,7 @@
   const taken = (entry: RowEntry): string =>
     `${query.slice(0, entry.span.start)}${entry.row.text}${query.slice(entry.span.end)}`;
 
-  const caretAfter = (entry: RowEntry) => {
-    const at = entry.span.start + entry.row.text.length;
-    field?.setSelectionRange(at, at);
-  };
+  const caretAfter = (entry: RowEntry) => moveCaret(entry.span.start + entry.row.text.length);
 
   const take = (entry: RowEntry) => {
     const text = taken(entry);
@@ -604,16 +608,6 @@
     field?.focus();
   });
 
-  const insertNewline = () => {
-    if (!field) return;
-    const { selectionStart, selectionEnd, value } = field;
-    const updated = `${value.slice(0, selectionStart)}\n${value.slice(selectionEnd)}`;
-    onDraft(updated);
-    field.value = updated;
-    field.selectionStart = selectionStart + 1;
-    field.selectionEnd = selectionStart + 1;
-  };
-
   const onkeydown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
     stroke = strokeOf(event);
@@ -660,9 +654,9 @@
       else recallNewer();
       return;
     }
-    if (event.key !== "Enter" || isTouch) return;
+    if (event.key !== "Enter" || isTouch || event.shiftKey) return;
     event.preventDefault();
-    if (event.shiftKey || event.ctrlKey || event.metaKey) insertNewline();
+    if (event.ctrlKey || event.metaKey) document.execCommand("insertText", false, "\n");
     else submit();
   };
 
@@ -830,6 +824,7 @@
           {/if}
           <textarea
             bind:this={field}
+            {@attach growWithText(() => draft)}
             value={draft}
             {oninput}
             {onkeydown}

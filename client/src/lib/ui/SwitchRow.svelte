@@ -31,7 +31,7 @@
   aria-checked={checked}
   disabled={!enabled}
   onclick={() => onChange(!checked)}
-  class="flex min-h-13 w-full items-center rounded-md px-3 py-1.5 text-left transition-colors select-none enabled:cursor-pointer enabled:hover:bg-hover disabled:opacity-40 {className}"
+  class="flex min-h-13 w-full items-center rounded-md px-3 py-1.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-hover disabled:opacity-40 {className}"
 >
   {#if leading}
     <span class="mr-3 flex shrink-0 items-center">{@render leading()}</span>

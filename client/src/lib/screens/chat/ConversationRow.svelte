@@ -102,7 +102,6 @@
 </script>
 
 <div
-  data-press
   class="group relative h-8 rounded-md transition-colors {selected ? 'bg-surface-variant' : 'hover:bg-hover'}"
   onpointerdown={(event) => (pointer = event.pointerType)}
   oncontextmenu={(event) => {

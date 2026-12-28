@@ -70,7 +70,7 @@
       draggable="false"
       {@attach cached}
       onload={() => (loaded = url)}
-      class="absolute max-w-none select-none"
+      class="absolute max-w-none"
       style="{frame}; object-fit: {effects.fit}; object-position: {effects.x}% {effects.y}%"
     />
   {/if}

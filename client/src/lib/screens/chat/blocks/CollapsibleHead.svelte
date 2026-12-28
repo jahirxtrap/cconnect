@@ -61,7 +61,7 @@
   type="button"
   disabled={labelOnly}
   onclick={() => onclick?.()}
-  class="flex h-(--chat-head) w-full items-center gap-2 px-2.5 text-left transition-colors select-none {shape} {labelOnly ? 'cursor-default' : 'cursor-pointer hover:bg-hover'}"
+  class="flex h-(--chat-head) w-full items-center gap-2 px-2.5 text-left transition-colors {shape} {labelOnly ? 'cursor-default' : 'cursor-pointer hover:bg-hover'}"
 >
   {#if leading}
     {@render leading(`${GLYPH} ${colors.icon}`)}

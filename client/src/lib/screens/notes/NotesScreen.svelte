@@ -2,6 +2,7 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { onDestroy } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
+  import ScreenStack from "$lib/app/ScreenStack.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
@@ -10,7 +11,7 @@
   import NotesActions from "./NotesActions.svelte";
   import NotesEditor from "./NotesEditor.svelte";
   import NotesList from "./NotesList.svelte";
-  import { noteLabel, notes } from "./notes.svelte";
+  import { noteLabel, notes, type Note } from "./notes.svelte";
 
   const SPLIT_WIDTH = 840;
 
@@ -36,7 +37,7 @@
     notes.searching = value.length > 0;
   };
 
-  navigation.intercept(() => (editing ? close : null));
+  navigation.intercept(() => (editing ? close : null), { screen: true });
 
   onDestroy(() => {
     if (openId) notes.discardEmpty(openId);
@@ -47,22 +48,22 @@
   <SearchBar value={notes.query} oninput={searchFor} placeholder={t("SEARCH_NOTES")} class={HEADER_SEARCH_CLASS} />
 {/snippet}
 
-{#snippet headerActions()}
-  <NotesActions note={editing} wide={split} onNew={create} onClosed={close} />
-{/snippet}
-
-<div bind:clientWidth={width} class="flex h-full flex-col">
-  <AppTopBar
-    title={editing ? noteLabel(editing) : t("NOTES")}
-    search={split ? headerSearch : undefined}
-    actions={headerActions}
-  >
+{#snippet head(title: string, note: Note | null, back: () => void)}
+  <AppTopBar {title} search={split ? headerSearch : undefined}>
     {#snippet navigationIcon()}
-      <TooltipIconButton label={t("BACK")} onclick={() => (editing ? close() : navigation.back())}>
+      <TooltipIconButton label={t("BACK")} onclick={back}>
         <ArrowLeft />
       </TooltipIconButton>
     {/snippet}
+    {#snippet actions()}
+      <NotesActions {note} wide={split} onNew={create} onClosed={close} />
+    {/snippet}
   </AppTopBar>
+{/snippet}
+
+<div bind:clientWidth={width} class="h-full">
+<ScreenStack open={editing !== null}>
+  {@render head(t("NOTES"), null, () => navigation.back())}
 
   {#if split && (notes.listed.length || notes.searching)}
     <div
@@ -83,9 +84,15 @@
         {/if}
       </div>
     </div>
-  {:else if editing}
-    <NotesEditor note={editing} />
   {:else}
     <NotesList onOpen={select} />
   {/if}
+
+  {#snippet over()}
+    {#if editing}
+      {@render head(noteLabel(editing), editing, close)}
+      <NotesEditor note={editing} />
+    {/if}
+  {/snippet}
+</ScreenStack>
 </div>

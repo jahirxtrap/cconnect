@@ -6,6 +6,7 @@
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import { t } from "$lib/i18n/index.svelte";
+  import { growWithText } from "$lib/platform/fieldSizing";
   import ErrorText from "./ErrorText.svelte";
   import {
     FIELD_ACTIONS_CLASS,
@@ -152,6 +153,7 @@
         {/if}
         <textarea
           bind:this={field}
+          {@attach growWithText(() => value)}
           {readonly}
           {value}
           {onkeydown}

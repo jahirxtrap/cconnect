@@ -3,7 +3,7 @@ import { scrollableAbove } from "$lib/ui/scrollbar";
 import { isTouch } from "./index";
 
 const DISABLED = ":disabled, [data-disabled], [aria-disabled='true']";
-const SURFACE = "[data-press]:not([data-press='off'])";
+const COVER = ".press-cover";
 const MUTED = "[data-press='off']";
 
 export const trackPressFeedback = () => {
@@ -55,33 +55,6 @@ export const trackPressFeedback = () => {
     release();
   };
 
-  const radiusOf = (node: Element) => parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0;
-
-  const onlyChild = (node: Element) =>
-    node.children.length === 1 ? (node.firstElementChild as HTMLElement) : null;
-
-  const soleShape = (pressable: HTMLElement) => {
-    let node = onlyChild(pressable);
-    while (node) {
-      if (radiusOf(node) > 0) return node;
-      node = onlyChild(node);
-    }
-    return null;
-  };
-
-  const shapeOf = (from: Element, pressable: HTMLElement) => {
-    let node: Element | null = from;
-    let rounded: HTMLElement | null = null;
-    while (node) {
-      if (radiusOf(node) > 0) rounded = node as HTMLElement;
-      if (node === pressable) break;
-      node = node.parentElement;
-    }
-    return (
-      rounded ?? soleShape(pressable) ?? pressable.parentElement?.closest<HTMLElement>(SURFACE) ?? pressable
-    );
-  };
-
   const aim = (target: HTMLElement, clientX: number, clientY: number) => {
     const box = target.getBoundingClientRect();
     const x = clientX - box.left;
@@ -96,10 +69,9 @@ export const trackPressFeedback = () => {
     "pointerdown",
     (event) => {
       drop();
-      const from = event.target instanceof Element ? event.target : null;
-      const pressable = from?.closest<HTMLElement>(PRESSABLE) ?? null;
-      if (!from || !pressable || pressable.matches(DISABLED) || pressable.closest(MUTED)) return;
-      const target = shapeOf(from, pressable);
+      const pressable = event.target instanceof Element ? event.target.closest<HTMLElement>(PRESSABLE) : null;
+      if (!pressable || pressable.matches(DISABLED) || pressable.closest(MUTED)) return;
+      const target = pressable.matches(COVER) ? pressable.parentElement! : pressable;
       aim(target, event.clientX, event.clientY);
       candidate = target;
       originX = event.clientX;

@@ -29,7 +29,6 @@
   {@const local = isDesktop && item.status === "done" && path.length > 0}
   <div
     role="listitem"
-    data-press={openable ? "" : "off"}
     draggable={local}
     ondragstart={(event) => {
       if (!local) return;

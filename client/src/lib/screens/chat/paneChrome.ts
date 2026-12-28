@@ -25,7 +25,7 @@ export const PANE_SUB_CLASS = "flex h-10 shrink-0 items-center gap-1 px-2";
 
 export const paneDim = (dimmed: boolean) => (dimmed ? "opacity-40" : "");
 
-export const TAB_PILL_CLASS = "flex cursor-pointer touch-none items-center rounded-full transition-colors select-none";
+export const TAB_PILL_CLASS = "flex cursor-pointer touch-none items-center rounded-full transition-colors";
 
 export const tabSizeClass = (compact: boolean) =>
   compact ? "h-7 w-28 pr-1 pl-2.5 text-body-sm" : "h-8 w-36 pr-1.5 pl-3 text-body-md";

@@ -31,7 +31,7 @@
     trailing,
   }: Props = $props();
 
-  const BOX_CLASS = `${FIELD_BOX_CLASS} ring-transparent select-none`;
+  const BOX_CLASS = `${FIELD_BOX_CLASS} ring-transparent`;
 
   let open = $state(false);
   let actionsWidth = $state(0);

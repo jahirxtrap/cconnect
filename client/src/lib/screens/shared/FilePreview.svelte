@@ -47,8 +47,7 @@
   import DrawingView from "$lib/ui/DrawingView.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
-  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
-  import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
+  import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
@@ -65,7 +64,6 @@
   import ZoomPane from "$lib/ui/ZoomPane.svelte";
   import MediaPlayer from "$lib/ui/MediaPlayer.svelte";
   import AudioStage from "$lib/ui/AudioStage.svelte";
-  import { OWN_SWIPE } from "$lib/ui/swipe";
   import BookView from "./BookView.svelte";
   import { DocumentTools } from "./documentTools.svelte";
   import FileInfoDialog from "./FileInfoDialog.svelte";
@@ -480,7 +478,7 @@
     {@render code(change.text, change.first, change.added, change.removed, current, anchor)}
   {:else if kind === "drawing" && drawing}
     <ZoomPane class="min-h-0 flex-1">
-      <DrawingView svg={drawing.svg()} bind:drawn class="size-full select-none *:size-full" />
+      <DrawingView svg={drawing.svg()} bind:drawn class="size-full *:size-full" />
     </ZoomPane>
   {:else if failure}
     <UnshownFile url={base} {filename} {failure} class="flex-1" />
@@ -606,7 +604,7 @@
     {@render content()}
   </div>
 {:else}
-  <div {...OWN_SWIPE} data-full-view {@attach holdTitleBarCover} class="{FULL_VIEW_CLASS} {androidPdf && kind === 'pdf' ? 'pdf-screen-root' : ''}">
+  <ScreenLayer full class={androidPdf && kind === "pdf" ? "pdf-screen-root" : ""}>
     <AppTopBar title={t(kind === "drawing" ? "DRAWING" : "VIEW")} subtitle={filename} fileSubtitle actions={toolbar}>
       {#snippet navigationIcon()}
         <TooltipIconButton label={t("BACK")} onclick={onClose}>
@@ -615,7 +613,7 @@
       {/snippet}
     </AppTopBar>
     {@render content()}
-  </div>
+  </ScreenLayer>
 {/if}
 
 {#if menuAt}

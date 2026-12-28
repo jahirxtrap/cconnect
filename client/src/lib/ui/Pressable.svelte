@@ -16,6 +16,7 @@
     title?: string;
     class?: string;
     trailingClass?: string;
+    leading?: Snippet;
     trailing?: Snippet;
     children: Snippet;
   }
@@ -31,6 +32,7 @@
     title,
     class: className = "",
     trailingClass = "flex shrink-0 items-center",
+    leading,
     trailing,
     children,
   }: Props = $props();
@@ -112,15 +114,21 @@
 
 {#if !pressable}
   <div {title} class={className}>
+    {@render leading?.()}
     {@render children()}
     {#if trailing}
       <div class={trailingClass}>{@render trailing()}</div>
     {/if}
   </div>
-{:else if trailing}
-  <div data-press class="relative {surfaceClass}">
+{:else if leading || trailing}
+  <div class="relative {surfaceClass}">
+    {#if leading}
+      <div class="press-aside flex shrink-0 items-center">{@render leading()}</div>
+    {/if}
     {@render button("press-cover flex min-w-0 flex-1 items-center gap-[inherit]")}
-    <div class="press-aside {trailingClass}">{@render trailing()}</div>
+    {#if trailing}
+      <div class="press-aside {trailingClass}">{@render trailing()}</div>
+    {/if}
   </div>
 {:else}
   {@render button(surfaceClass)}

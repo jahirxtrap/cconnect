@@ -889,9 +889,17 @@
 {#snippet changedRow(entry: ProjectEntry, depth: number, unfolded: boolean)}
   {const counts = $derived(entry.isDir ? null : countsOf(entry))}
   {const current = $derived(!entry.isDir && entry.path === opened.path)}
+  {#snippet pick()}
+    <button
+      type="button"
+      onclick={() => togglePick(entry)}
+      aria-label={entry.name}
+      class="-ml-2 flex h-8 cursor-pointer items-center rounded-md pr-0.5 pl-2.5"
+    >
+      <SelectionDot selected={marked(entry)} size={16} />
+    </button>
+  {/snippet}
   <div
-    data-press
-    class="flex h-8 w-full items-center rounded-md transition-colors {current ? 'bg-surface-variant' : 'hover:bg-hover'}"
     oncontextmenu={(event) => {
       event.preventDefault();
       if (!locked) settings.projectCommitOpen = true;
@@ -899,20 +907,11 @@
     }}
     role="presentation"
   >
-    {#if committing}
-      <button
-        type="button"
-        onclick={() => togglePick(entry)}
-        aria-label={entry.name}
-        class="flex h-full shrink-0 cursor-pointer items-center pl-2.5"
-      >
-        <SelectionDot selected={marked(entry)} size={16} />
-      </button>
-    {/if}
     <Pressable
       onclick={() => (entry.isDir ? fold(entry.path) : open(entry))}
-      hover={false}
-      class="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left"
+      hover={!current}
+      class="flex h-8 w-full items-center gap-1.5 rounded-md px-2 {current ? 'bg-surface-variant' : ''}"
+      leading={committing ? pick : undefined}
     >
       {@render rowLabel(entry, depth, unfolded)}
       {#if counts}
@@ -940,27 +939,20 @@
   {const current = $derived(!entry.isDir && entry.path === opened.path)}
   {const menued = $derived(menuPath === entry.path)}
   {const holdMenu = $derived(() => (menuPath = entry.path))}
-  <div
-    data-press
-    class="group flex h-8 w-full items-center rounded-md transition-colors {current || menued
-      ? 'bg-surface-variant'
-      : 'hover:bg-hover'}"
+  <Pressable
+    onclick={action}
+    onlongclick={holdMenu}
+    oncontextmenu={holdMenu}
+    hover={!current && !menued}
+    class="group flex h-8 w-full items-center gap-1.5 rounded-md pr-1 pl-2 {current || menued ? 'bg-surface-variant' : ''}"
   >
-    <Pressable
-      onclick={action}
-      onlongclick={holdMenu}
-      oncontextmenu={holdMenu}
-      hover={false}
-      class="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left"
-    >
-      {@render rowLabel(entry, depth, open)}
-    </Pressable>
-    <div class="shrink-0 pr-1">
+    {@render rowLabel(entry, depth, open)}
+    {#snippet trailing()}
       <RowMenu open={menued} onOpenChange={(value) => (menuPath = value ? entry.path : null)} shown={current}>
         <FileActionItems actions={entryActions(entry)} />
       </RowMenu>
-    </div>
-  </div>
+    {/snippet}
+  </Pressable>
 {/snippet}
 
 <div

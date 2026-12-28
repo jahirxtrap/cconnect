@@ -10,6 +10,7 @@
   import type { Snippet } from "svelte";
   import { formatRecent } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
+  import { revealCaret } from "$lib/platform/caretInView";
   import { layout } from "$lib/platform/layout.svelte";
   import { keyCodeOf } from "$lib/platform/shortcuts.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
@@ -38,8 +39,10 @@
   const apply = (value: string, caret: number) => {
     notes.apply(note.id, value);
     requestAnimationFrame(() => {
-      field?.focus();
-      field?.setSelectionRange(caret, caret);
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(caret, caret);
+      revealCaret(field);
     });
   };
 

@@ -21,13 +21,21 @@
 
   let holding = $state(false);
 
-  const swallow = (event: Event) => {
+  const isFinger = (event: PointerEvent) => event.pointerType === "touch";
+
+  const press = (event: PointerEvent) => {
+    event.preventDefault();
     event.stopPropagation();
     holding = true;
-    onDismiss();
+    if (!isFinger(event)) onDismiss();
   };
 
   const release = () => requestAnimationFrame(() => (holding = false));
+
+  const lift = (event: PointerEvent) => {
+    if (isFinger(event)) onDismiss();
+    release();
+  };
 
   $effect(() => {
     if (!open) return;
@@ -48,16 +56,11 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       data-menu-scrim
-      class="pointer-events-auto fixed inset-0 z-65 overscroll-contain"
-      ontouchstart={swallow}
-      onpointerdown={(event) => {
-        event.preventDefault();
-        swallow(event);
-      }}
-      onpointerup={release}
+      class="pointer-events-auto fixed inset-0 z-65 touch-none overscroll-contain"
+      onpointerdown={press}
+      onpointerup={lift}
       onpointercancel={release}
       onwheel={(event) => event.preventDefault()}
-      ontouchmove={(event) => event.preventDefault()}
     ></div>
   </Portal>
 {/if}

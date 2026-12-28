@@ -86,7 +86,7 @@
   <div class="absolute" style={frame}>
     {#if scene}
       {#if sceneUrl}
-        <img src={sceneUrl} alt="" draggable="false" class="absolute inset-0 size-full max-w-none select-none" style={sceneFit} />
+        <img src={sceneUrl} alt="" draggable="false" class="absolute inset-0 size-full max-w-none" style={sceneFit} />
       {/if}
     {:else if ground?.kind === "color"}
       <div class="absolute inset-0" style="background-color: {color(ground.color)}"></div>
@@ -124,7 +124,7 @@
       {#if ground.repeat}
         <div class="absolute inset-0" style="background-image: url({image}); {tiling(ground.size ?? [ground.width, ground.height])}"></div>
       {:else}
-        <img src={image} alt="" draggable="false" class="absolute inset-0 size-full max-w-none object-cover object-center select-none" />
+        <img src={image} alt="" draggable="false" class="absolute inset-0 size-full max-w-none object-cover object-center" />
       {/if}
     {/if}
   </div>

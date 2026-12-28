@@ -17,6 +17,7 @@
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { dockSpot } from "$lib/ui/dockArea.svelte";
+  import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import Drawer from "$lib/ui/Drawer.svelte";
   import { DROP_BORDER_CLASS } from "$lib/ui/fileDrop";
   import NoticeCard from "$lib/ui/NoticeCard.svelte";
@@ -150,7 +151,7 @@
     return () => (dockSpot.within = null);
   });
 
-  navigation.intercept(() => (navigation.chatActive && paneLayer ? () => panes.setOpen(false) : null));
+  navigation.intercept(() => (navigation.chatActive && paneLayer ? () => panes.setOpen(false) : null), { screen: true });
 
   $effect(() => {
     navigation.routeLocked =
@@ -369,12 +370,7 @@
 </script>
 
 {#if paneKept}
-  <div
-    bind:this={layerFrame}
-    class="safe-area fixed inset-x-0 top-0 z-40 bg-background {paneLayer ? '' : 'invisible'}"
-    style="height: calc(100% - var(--keyboard, 0px)); {rightAccent}; {layerArt ? lookCss : ''}"
-    inert={!paneLayer}
-  >
+  <ScreenLayer kept shown={paneLayer} bind:element={layerFrame} style="{rightAccent}; {layerArt ? lookCss : ''}">
     <div data-art-host data-veil-card class="relative h-full {layerArt ? 'over-backdrop' : ''}">
       {#if layerArt && owner}
         {@render windowArt(owner)}
@@ -382,7 +378,7 @@
       {/if}
       <PaneContent instant={instantLayout} centerView={false} {terminalCwd} />
     </div>
-  </div>
+  </ScreenLayer>
 {/if}
 
 <div
@@ -618,7 +614,8 @@
 {#if withDrawer}
   <Drawer
     room={can.rail ? centerWidth : 0}
-    open={drawer.showing}
+    open={drawer.open && !navigation.centered}
+    covered={!navigation.chatActive}
     onDismiss={() => (drawer.open = false)}
     onOpen={paneLayer || !drawerAllowed ? null : () => (drawer.open = true)}
   >

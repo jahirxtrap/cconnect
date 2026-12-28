@@ -15,6 +15,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
@@ -40,7 +41,6 @@ private const val WEBVIEW_DATA = "app_webview"
 private const val WEBVIEW_SEED = "variations_seed"
 
 open class MainActivity : TauriActivity() {
-  override val handleBackNavigation = false
   protected open val bubble = false
 
   companion object {
@@ -68,8 +68,20 @@ open class MainActivity : TauriActivity() {
   @Volatile private var keyboard = 0
 
   private val backCallback = object : OnBackPressedCallback(false) {
+    override fun handleOnBackStarted(backEvent: BackEventCompat) = pull(backEvent)
+
+    override fun handleOnBackProgressed(backEvent: BackEventCompat) = pull(backEvent)
+
+    override fun handleOnBackCancelled() {
+      content?.evaluateJavascript("window.__cconnectBackPull(null)", null)
+    }
+
     override fun handleOnBackPressed() {
       content?.evaluateJavascript("window.__cconnectBack()", null)
+    }
+
+    private fun pull(event: BackEventCompat) {
+      content?.evaluateJavascript("window.__cconnectBackPull(${event.progress}, ${event.swipeEdge})", null)
     }
   }
 
@@ -334,6 +346,8 @@ open class MainActivity : TauriActivity() {
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean =
     browser.dispatch(event) || pdfScreen.dispatch(event) || super.dispatchTouchEvent(event)
+
+  override fun onWebViewHistoryChanged(webView: WebView) = Unit
 
   override fun onWebViewCreate(webView: WebView) {
     content = webView

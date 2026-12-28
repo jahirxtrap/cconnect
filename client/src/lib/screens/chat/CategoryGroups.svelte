@@ -158,7 +158,6 @@
           onpointerdown={(event) => startCategoryDrag(event, category.id)}
         >
           <div
-            data-press
             class="relative h-7 w-full transition-colors {joined
               ? 'rounded-t-item'
               : 'rounded-item'} {drag.highlights(category.id)

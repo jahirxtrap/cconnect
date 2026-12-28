@@ -74,7 +74,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div {...OWN_SWIPE} class="fixed inset-0 flex items-center justify-center overflow-hidden bg-black select-none {className}">
+<div {...OWN_SWIPE} class="fixed inset-0 flex items-center justify-center overflow-hidden bg-black {className}">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={stage}

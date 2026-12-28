@@ -28,6 +28,7 @@
   import OptionRow from "$lib/ui/OptionRow.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
+  import Pressable from "$lib/ui/Pressable.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
   import Slider from "$lib/ui/Slider.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
@@ -78,10 +79,9 @@
 
   const fileNames = (element: ComponentElement) => formatList(picked(element.id).map(fileNameOf));
 
-  const PICKER_ROW =
-    "flex w-full items-center gap-2 rounded-item px-3 py-1.5 transition-colors select-none hover:bg-hover";
-  const PICKER_MAIN =
-    "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-on-surface disabled:cursor-default";
+  const fileInputs = $state<Record<string, HTMLInputElement | null>>({});
+
+  const PICKER_ROW = "flex w-full items-center gap-2 rounded-item px-3 py-1.5 text-on-surface";
 
   const attach = async (element: ComponentElement, files: FileList | null) => {
     const id = element.id ?? "";
@@ -237,62 +237,61 @@
       />
     {:else if element.type === "color"}
       {const name = $derived(valueOf(element))}
-      <div data-press class={PICKER_ROW}>
-        <button
-          type="button"
-          disabled={data.submitted}
-          onclick={() => (colouring = element)}
-          class={PICKER_MAIN}
-        >
-          {#if name && sessionColorOf(name)}
-            <span class="size-4 shrink-0 rounded-full" style="background: {sessionColorOf(name)}"></span>
-          {:else}
-            <Palette size={16} class="shrink-0 text-on-surface-variant" />
-          {/if}
-          <span class="min-w-0 flex-1 truncate text-body-md">
-            {element.label ?? t("COLOR")}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
-          </span>
-          <span class="shrink-0 truncate text-body-sm text-on-surface-variant">{name ? sessionColorLabel(name) : t("CHOOSE")}</span>
-        </button>
-        {@render clearButton(element, name !== "")}
-      </div>
+      <Pressable enabled={!data.submitted} onclick={() => (colouring = element)} class={PICKER_ROW}>
+        {#if name && sessionColorOf(name)}
+          <span class="size-4 shrink-0 rounded-full" style="background: {sessionColorOf(name)}"></span>
+        {:else}
+          <Palette size={16} class="shrink-0 text-on-surface-variant" />
+        {/if}
+        <span class="min-w-0 flex-1 truncate text-body-md">
+          {element.label ?? t("COLOR")}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
+        </span>
+        <span class="shrink-0 truncate text-body-sm text-on-surface-variant">{name ? sessionColorLabel(name) : t("CHOOSE")}</span>
+        {#snippet trailing()}
+          {@render clearButton(element, name !== "")}
+        {/snippet}
+      </Pressable>
     {:else if element.type === "path"}
       {const path = $derived(valueOf(element))}
-      <div data-press class={PICKER_ROW}>
-        <button type="button" disabled={data.submitted} onclick={() => (browsing = element)} class={PICKER_MAIN}>
-          <Folder size={16} class="shrink-0 text-accent" />
-          <span class="min-w-0 flex-1 truncate text-body-md">
-            {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
-          </span>
-          <span class="min-w-0 max-w-[55%] shrink-0 text-left whitespace-nowrap {START_ELLIPSIS_CLASS} text-body-sm text-on-surface-variant"
-            ><bdi>{path || t("CHOOSE")}</bdi></span
-          >
-        </button>
-        {@render clearButton(element, path !== "")}
-      </div>
+      <Pressable enabled={!data.submitted} onclick={() => (browsing = element)} class={PICKER_ROW}>
+        <Folder size={16} class="shrink-0 text-accent" />
+        <span class="min-w-0 flex-1 truncate text-body-md">
+          {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
+        </span>
+        <span class="min-w-0 max-w-[55%] shrink-0 text-left whitespace-nowrap {START_ELLIPSIS_CLASS} text-body-sm text-on-surface-variant"
+          ><bdi>{path || t("CHOOSE")}</bdi></span
+        >
+        {#snippet trailing()}
+          {@render clearButton(element, path !== "")}
+        {/snippet}
+      </Pressable>
     {:else if element.type === "file"}
       {const names = $derived(fileNames(element))}
-      <div data-press class={PICKER_ROW}>
-        <label class={PICKER_MAIN}>
-          <Paperclip size={16} class="shrink-0 text-accent" />
-          <span class="min-w-0 flex-1 truncate text-body-md">
-            {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
-          </span>
-          <span
-            {@attach middleEllipsis(uploading === element.id ? t("UPLOADING") : names || t("CHOOSE"))}
-            class="min-w-0 max-w-[55%] shrink-0 truncate text-body-sm text-on-surface-variant"
-          ></span>
-          <input
-            type="file"
-            class="hidden"
-            multiple={element.multiple}
-            accept={element.accept ?? undefined}
-            disabled={data.submitted || uploading !== null}
-            onchange={(event) => void attach(element, event.currentTarget.files)}
-          />
-        </label>
-        {@render clearButton(element, names !== "")}
-      </div>
+      <Pressable
+        enabled={!data.submitted && uploading === null}
+        onclick={() => fileInputs[element.id ?? ""]?.click()}
+        class={PICKER_ROW}
+      >
+        <Paperclip size={16} class="shrink-0 text-accent" />
+        <span class="min-w-0 flex-1 truncate text-body-md">
+          {element.label ?? ""}{#if element.required}<span class="text-error">&nbsp;*</span>{/if}
+        </span>
+        <span
+          {@attach middleEllipsis(uploading === element.id ? t("UPLOADING") : names || t("CHOOSE"))}
+          class="min-w-0 max-w-[55%] shrink-0 truncate text-body-sm text-on-surface-variant"
+        ></span>
+        {#snippet trailing()}
+          {@render clearButton(element, names !== "")}
+        {/snippet}
+      </Pressable>
+      <input
+        bind:this={fileInputs[element.id ?? ""]}
+        type="file"
+        class="hidden"
+        multiple={element.multiple}
+        accept={element.accept ?? undefined}
+        onchange={(event) => void attach(element, event.currentTarget.files)}
+      />
     {:else if element.type === "bar"}
       {const percent = $derived(Number(element.value ?? 0))}
       <MetricBar
@@ -320,7 +319,7 @@
         <button
           type="button"
           onclick={() => (openNotes[element.id ?? ""] = true)}
-          class="flex w-full cursor-pointer items-center gap-2 rounded-item px-3 py-1.5 text-left text-label-lg text-accent transition-colors select-none hover:bg-hover"
+          class="flex w-full cursor-pointer items-center gap-2 rounded-item px-3 py-1.5 text-left text-label-lg text-accent transition-colors hover:bg-hover"
         >
           <NotepadText size={16} class="shrink-0" />
           <span class="truncate">{element.label?.trim() || t("ADD_NOTES")}</span>

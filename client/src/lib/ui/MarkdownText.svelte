@@ -152,7 +152,7 @@
       <CconnectBlockView data={part.data} onOpen={open} onMenu={onSharedMenu} {onSuggest} />
     {:else if part.kind === "details"}
       <details class="w-full" open={part.open}>
-        <summary class="cursor-pointer select-none"><InlineIcon icon={ChevronRight} />{@html part.summary}</summary>
+        <summary class="cursor-pointer"><InlineIcon icon={ChevronRight} />{@html part.summary}</summary>
         <div class="chat-gap flex flex-col pt-1 pl-4">
           {@render blocks(part.children)}
         </div>

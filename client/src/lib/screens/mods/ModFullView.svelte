@@ -1,12 +1,10 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { navigation } from "$lib/app/navigation.svelte";
-  import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
+  import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import type { ModPane } from "$lib/data/modModels";
   import { t } from "$lib/i18n/index.svelte";
-  import { FULL_VIEW_CLASS } from "$lib/screens/chat/paneChrome";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
-  import { OWN_SWIPE } from "$lib/ui/swipe";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ModPaneBody from "./ModPaneBody.svelte";
   import type { ModSurface } from "./modSurface.svelte";
@@ -22,14 +20,14 @@
 
   const leave = () => mods.leaveFull();
 
-  navigation.intercept(() => leave);
+  navigation.intercept(() => leave, { screen: true });
 
   $effect(() => {
     view?.querySelector<HTMLElement>("[data-mod-site]")?.focus({ preventScroll: true });
   });
 </script>
 
-<div bind:this={view} {...OWN_SWIPE} data-full-view {@attach holdTitleBarCover} class={FULL_VIEW_CLASS}>
+<ScreenLayer full bind:element={view}>
   <AppTopBar title={pane.title} subtitle={pane.plugin}>
     {#snippet navigationIcon()}
       <TooltipIconButton label={t("BACK")} onclick={leave}>
@@ -38,4 +36,4 @@
     {/snippet}
   </AppTopBar>
   <ModPaneBody {mods} {pane} full onEscape={leave} />
-</div>
+</ScreenLayer>

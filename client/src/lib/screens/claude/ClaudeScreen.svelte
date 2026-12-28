@@ -6,6 +6,7 @@
   import Server from "@lucide/svelte/icons/server";
   import Settings from "@lucide/svelte/icons/settings";
   import { navigation } from "$lib/app/navigation.svelte";
+  import ScreenStack from "$lib/app/ScreenStack.svelte";
   import { useHighlight } from "$lib/app/useHighlight.svelte";
   import { isTouch, openExternal } from "$lib/platform";
   import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
@@ -218,21 +219,27 @@
         {/if}
       </div>
     </div>
-  {:else if detail}
-    {#key backend.activeId}
-      <ClaudeDetail kind={detail} onClose={leave} />
-    {/key}
   {:else}
-    <AppTopBar title={t("CLAUDE")} server>
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
-          <ArrowLeft />
-        </TooltipIconButton>
+    <ScreenStack open={detail !== null}>
+      <AppTopBar title={t("CLAUDE")} server>
+        {#snippet navigationIcon()}
+          <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
+            <ArrowLeft />
+          </TooltipIconButton>
+        {/snippet}
+        {#snippet actions()}
+          {@render sharedActions()}
+        {/snippet}
+      </AppTopBar>
+      {@render sections()}
+
+      {#snippet over()}
+        {#if detail}
+          {#key backend.activeId}
+            <ClaudeDetail kind={detail} onClose={leave} />
+          {/key}
+        {/if}
       {/snippet}
-      {#snippet actions()}
-        {@render sharedActions()}
-      {/snippet}
-    </AppTopBar>
-    {@render sections()}
+    </ScreenStack>
   {/if}
 </div>

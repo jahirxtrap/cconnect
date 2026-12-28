@@ -40,7 +40,7 @@
       role="tab"
       aria-selected={index === selected}
       onclick={() => onSelect(index)}
-      class="inline-flex h-7 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-body-sm whitespace-nowrap transition-colors select-none {fill
+      class="inline-flex h-7 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-body-sm whitespace-nowrap transition-colors {fill
         ? 'flex-1'
         : ''} {index === selected
         ? 'bg-outline-variant text-on-surface'

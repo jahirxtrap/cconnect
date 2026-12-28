@@ -136,7 +136,6 @@
       {#each driveBackups.copies as copy (copy.id)}
         {const Icon = $derived(copy.encrypted ? FileLock2 : File)}
         <div
-          data-press
           class="flex min-h-10 items-center rounded-md pr-1 transition-colors hover:bg-hover {driveBackups.busy
             ? 'opacity-40'
             : ''}"

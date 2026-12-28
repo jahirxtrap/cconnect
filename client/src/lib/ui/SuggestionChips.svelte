@@ -40,7 +40,7 @@
       aria-disabled={off}
       onclick={() => !off && onSelect?.pick(item)}
       oncontextmenu={(event) => openMenu(event, item)}
-      class="inline-flex max-w-full items-center gap-1.5 rounded-xl {OUTLINE_CLASS} px-3 py-(--chat-pad-sm) text-left text-body-sm transition-colors select-none {off
+      class="inline-flex max-w-full items-center gap-1.5 rounded-xl {OUTLINE_CLASS} px-3 py-(--chat-pad-sm) text-left text-body-sm transition-colors {off
         ? 'cursor-default text-on-surface-variant'
         : 'cursor-pointer hover:bg-hover'}"
     >
