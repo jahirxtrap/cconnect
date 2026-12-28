@@ -1,12 +1,19 @@
 """The server's battery, read each time its operating system reports a change, never on a timer."""
 
+import ctypes
+import ctypes.util
 import sys
 import threading
 import uuid
 from collections.abc import Callable
+lazy from ctypes import wintypes
 
 import psutil
 from loguru import logger
+lazy from jeepney import DBusAddress, MatchRule, Properties, message_bus
+lazy from jeepney.io.blocking import open_dbus_connection
+
+lazy from services import chat_list
 
 POWER_EVENT = "power"
 LOW = "low"
@@ -54,9 +61,6 @@ def reading() -> dict | None:
 
 
 def _windows(changed: Changed) -> None:
-    import ctypes
-    from ctypes import wintypes
-
     class Guid(ctypes.Structure):
         _fields_ = [
             ("data1", wintypes.DWORD),
@@ -140,9 +144,6 @@ def _windows(changed: Changed) -> None:
 
 
 def _linux(changed: Changed) -> None:
-    from jeepney import DBusAddress, MatchRule, Properties, message_bus
-    from jeepney.io.blocking import open_dbus_connection
-
     device = DBusAddress(_UPOWER_DISPLAY, bus_name=_UPOWER, interface=_UPOWER_DEVICE)
     rule = MatchRule(
         type="signal",
@@ -166,9 +167,6 @@ def _linux(changed: Changed) -> None:
 
 
 def _macos(changed: Changed) -> None:
-    import ctypes
-    import ctypes.util
-
     iokit = ctypes.cdll.LoadLibrary(ctypes.util.find_library("IOKit"))
     foundation = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation"))
     callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
@@ -235,8 +233,6 @@ class PowerWatch:
             if state == self._sent:
                 return
             self._sent = state
-        from services import chat_list
-
         chat_list.hub.publish([{"type": POWER_EVENT, "battery": state}])
 
 

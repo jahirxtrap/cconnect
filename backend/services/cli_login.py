@@ -3,6 +3,7 @@ from contextlib import suppress
 from typing import Any
 
 from loguru import logger
+lazy from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
 from core import cli_manager
 from core.config import DEFAULT_CWD
@@ -14,8 +15,6 @@ _ACCOUNT = "account"
 
 
 def _options(env: dict[str, str]):
-    from claude_agent_sdk import ClaudeAgentOptions
-
     return ClaudeAgentOptions(
         cwd=DEFAULT_CWD,
         cli_path=cli_manager.resolve_cli_path(),
@@ -42,8 +41,6 @@ class _Login:
         await ready
 
     async def _own(self, options: Any, ready: asyncio.Future) -> None:
-        from claude_agent_sdk import ClaudeSDKClient
-
         try:
             async with ClaudeSDKClient(options=options) as client:
                 self.client = client

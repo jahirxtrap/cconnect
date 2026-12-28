@@ -40,7 +40,7 @@ def relative(path) -> str:
     return path.relative_to(paths.SHARED_DIR).as_posix()
 
 
-@pytest.mark.parametrize("made", ["zip", "7z", "tar.gz", "tar.xz"])
+@pytest.mark.parametrize("made", ["zip", "7z", "tar.gz", "tar.xz", "tar.zst"])
 def test_what_is_packed_is_listed_read_and_unpacked_the_same(folder, made):
     packed = paths.SHARED_DIR / shared.compress_entries([relative(folder / "in")], made)
     assert [row["name"] for row in archives.entries(packed)] == ["in"]

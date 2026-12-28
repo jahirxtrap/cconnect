@@ -11,6 +11,7 @@ import httpx2
 
 from core.cli_manager import bundled_version
 from services import accounts
+lazy from services import cli_info
 
 logger = logging.getLogger(__name__)
 
@@ -129,8 +130,6 @@ async def _fetch(account: str | None, language: str | None) -> tuple[dict, str |
 
 async def _renew(account: str | None) -> None:
     """Start the CLI as this account, which refreshes its OAuth token the way only the CLI may."""
-    from services import cli_info
-
     await cli_info.server_info(refresh=True, account=account)
 
 

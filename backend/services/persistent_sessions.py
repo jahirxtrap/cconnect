@@ -8,6 +8,7 @@ from typing import Any
 
 import psutil
 from loguru import logger
+lazy from claude_agent_sdk import ClaudeSDKClient, RateLimitEvent, SystemMessage
 
 from services import cli_info, control_requests, elicitation, mods, settings_store, usage
 
@@ -141,8 +142,6 @@ class PersistentSession:
         await ready
 
     async def _own(self, options: Any, ready: asyncio.Future) -> None:
-        from claude_agent_sdk import ClaudeSDKClient
-
         try:
             async with ClaudeSDKClient(options=options) as client:
                 self.client = client
@@ -210,8 +209,6 @@ class PersistentSession:
 
     async def settle(self) -> None:
         """Wait out an unadopted turn of the CLI's own; system messages no turn read go out as loose ones."""
-        from claude_agent_sdk import SystemMessage
-
         try:
             await asyncio.wait_for(self._idle.wait(), OWN_TURN_TIMEOUT)
         except TimeoutError:
@@ -230,8 +227,6 @@ class PersistentSession:
         await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
 
     async def _pass_unread(self, inbox: asyncio.Queue | None) -> None:
-        from claude_agent_sdk import SystemMessage
-
         async with self._passing:
             if inbox is None or self.turn is not None or self._own_turn:
                 return
@@ -243,8 +238,6 @@ class PersistentSession:
                 await self._pass_loose(message)
 
     async def _pump(self, client: Any, inbox: asyncio.Queue, stop: asyncio.Event) -> None:
-        from claude_agent_sdk import RateLimitEvent, SystemMessage
-
         try:
             async for message in control_requests.messages(client):
                 reading = self.turn is not None or self._own_turn

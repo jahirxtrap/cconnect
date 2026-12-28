@@ -35,6 +35,7 @@ from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, MODERN_PROTOCOL_VERSI
 from pydantic import TypeAdapter
 
 from core import paths
+from core.background import spawn
 from core.config import PORT
 from core.db import Session
 from core.models import McpCatalog
@@ -887,7 +888,7 @@ def _build_later(spec: Spec, base: dict[str, str], cwd: str) -> None:
     if spec.key in _building:
         return
     _building.add(spec.key)
-    asyncio.create_task(_build(spec, base, cwd))
+    spawn(_build(spec, base, cwd))
 
 
 async def open_for(options: Any, session_id: Callable[[], str | None]) -> LazyServers | None:

@@ -5,6 +5,10 @@ import mimetypes
 from datetime import datetime
 from typing import Any, BinaryIO
 
+lazy import av
+lazy from PIL import ExifTags
+lazy from pypdf import PdfReader
+
 from services.files import StoredFile
 from services.media_formats import AUDIO, VIDEO, is_common_sound, kind_of, open_picture
 
@@ -78,7 +82,6 @@ def _dpi(dpi: Any) -> int | None:
 
 
 def _exif(exif) -> dict:
-    from PIL import ExifTags
     base = ExifTags.Base
     shot = exif.get_ifd(ExifTags.IFD.Exif)
     make = _text(exif.get(base.Make))
@@ -108,7 +111,6 @@ def _taken(stamp: str | None, offset: str | None) -> str | None:
 
 
 def _location(gps: dict) -> dict | None:
-    from PIL import ExifTags
     tag = ExifTags.GPS
     latitude = _degrees(gps.get(tag.GPSLatitude), gps.get(tag.GPSLatitudeRef), "S")
     longitude = _degrees(gps.get(tag.GPSLongitude), gps.get(tag.GPSLongitudeRef), "W")
@@ -128,7 +130,6 @@ def _degrees(parts: Any, ref: Any, negative: str) -> float | None:
 
 def _media(handle: BinaryIO) -> dict | None:
     try:
-        import av
         with av.open(handle) as container:
             pictures = [s for s in container.streams if s.disposition & av.stream.Disposition.attached_pic]
             playable = [s for s in container.streams if s not in pictures]
@@ -178,7 +179,6 @@ def _audio(stream) -> dict:
 
 def _pdf(handle: BinaryIO) -> dict | None:
     try:
-        from pypdf import PdfReader
         reader = PdfReader(handle)
         encrypted = reader.is_encrypted
         if encrypted and not reader.decrypt(""):

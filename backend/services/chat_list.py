@@ -18,9 +18,13 @@ from loguru import logger
 from watchfiles import watch
 
 from core.config import CLAUDE_PROJECTS_DIR
+from services import categories, rewind
 from services import projects as projects_service
-from services import rewind
 from services import sessions as sessions_service
+lazy from services import agent_sessions, chat_terminal
+lazy from services.connections import hub as connections
+lazy from services.live_sessions import registry
+lazy from services.work_claims import claims
 
 _DEBOUNCE_MS = 500
 _POLL_SECONDS = 2.0
@@ -37,8 +41,6 @@ def _session_sig(s: dict) -> tuple:
 
 def _relist_agents() -> None:
     """Agents that keep their sessions in Claude Code's store list them again."""
-    from services import agent_sessions
-
     agent_sessions.watch.refresh_all()
 
 
@@ -121,8 +123,6 @@ class ChatListHub:
         return lambda: self._followers.discard(written)
 
     def snapshot(self) -> dict:
-        from services import categories
-
         organization = categories.snapshot()
         with self._lock:
             return {
@@ -197,9 +197,6 @@ class ChatListHub:
                 elif held is False:
                     marked.discard(session_id)
         self.refresh_session(session_id)
-        from services.connections import hub as connections
-        from services.work_claims import claims
-
         connections.programs_changed()
         if activity not in BUSY_ACTIVITIES | PASSING_ACTIVITIES:
             claims.rested(session_id)
@@ -225,8 +222,6 @@ class ChatListHub:
         self._emit([{"type": "session_changed", "session": updated}])
 
     def _with_activity(self, session_id: str, entry: dict) -> dict:
-        from services import chat_terminal
-
         updated = {
             key: value
             for key, value in entry.items()
@@ -253,9 +248,6 @@ class ChatListHub:
         return updated
 
     def restore_activity(self, session_id: str | None):
-        from services import chat_terminal
-        from services.live_sessions import registry
-
         held = chat_terminal.state_of(session_id)
         if held is not None:
             activity, awaiting, kept = held
@@ -312,7 +304,7 @@ class ChatListHub:
                 ):
                     touched = _touched(_parts(base, path) for _change, path in changes)
                     self._refresh(True, touched)
-                    self._tell_followers({name for names in touched.values() if names for name in names})
+                    self._tell_followers({*names for names in touched.values() if names})
                 return
             except Exception as exc:
                 logger.error(f"chat_list: {base} cannot be watched ({exc}); the list is read again every {_POLL_SECONDS:g} s")
@@ -395,8 +387,6 @@ class ChatListHub:
         return project, listed, found
 
     def _scan(self, touched: dict[str, set[str] | None] | None = None) -> tuple[dict, dict]:
-        from services.live_sessions import registry
-
         live = registry.live_session_ids()
         base = Path(CLAUDE_PROJECTS_DIR)
         projects: dict[str, dict] = {}
@@ -451,9 +441,6 @@ class ChatListHub:
             self._rescan(broadcast, touched)
 
     def _rescan(self, broadcast: bool, touched: dict[str, set[str] | None] | None):
-        from services import categories
-        from services.live_sessions import registry
-
         try:
             new_projects, new_sessions = self._scan(touched)
         except Exception as exc:

@@ -1,11 +1,13 @@
 """The operating system's own low-memory signal, waited on in a sleeping thread, which lets idle chats go."""
 
 import asyncio
+import ctypes
 import os
 import select
 import sys
 import threading
 from collections.abc import Callable
+lazy from ctypes import wintypes
 
 from loguru import logger
 
@@ -20,9 +22,6 @@ _INFINITE = 0xFFFFFFFF
 
 
 def _windows(signal: Callable[[], None]) -> None:
-    import ctypes
-    from ctypes import wintypes
-
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMemoryResourceNotification.restype = wintypes.HANDLE
     kernel32.CreateMemoryResourceNotification.argtypes = [ctypes.c_int]

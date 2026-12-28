@@ -21,6 +21,7 @@ from core.packages import NO_WINDOW
 from core.pinned_tools import PinnedTool
 from services import adb, databases, vpns
 from services.bridge_tls import unverified
+lazy from services import connections
 
 CLOUDFLARED = "cloudflared"
 LOCALHOST = "localhost"
@@ -85,8 +86,6 @@ _tunnels: dict[str, _Tunnel] = {}
 
 
 def _announce() -> None:
-    from services import connections
-
     connections.hub.changed()
 
 

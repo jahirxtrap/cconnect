@@ -26,12 +26,12 @@ from services.file_kinds import ARCHIVE
 
 TAR = "tar"
 PACKED = "packed"
-MADE = {"zip": ".zip", "7z": ".7z", "rar": ".rar", "tar.gz": ".tar.gz", "tar.xz": ".tar.xz"}
+MADE = {"zip": ".zip", "7z": ".7z", "rar": ".rar", "tar.gz": ".tar.gz", "tar.xz": ".tar.xz", "tar.zst": ".tar.zst"}
 LOCKABLE = ("zip", "7z")
 
 _FORMATS: dict[str, list[str]] = json.loads(ARCHIVE_FORMATS_FILE.read_text(encoding="utf-8"))
 _KINDS = sorted(((f".{suffix}", kind) for kind, suffixes in _FORMATS.items() for suffix in suffixes), key=lambda pair: -len(pair[0]))
-_TAR_MODES = {"tar.gz": "w:gz", "tar.xz": "w:xz"}
+_TAR_MODES = {"tar.gz": "w:gz", "tar.xz": "w:xz", "tar.zst": "w:zst"}
 _CHUNK_BYTES = 64 * 1024
 _REFUSED = "wrong password"
 _UTF8 = ("-sccUTF-8", "-scsUTF-8")
@@ -77,35 +77,21 @@ def _seven_zip() -> str:
         raise ValueError("7-Zip is not available for this system") from exc
 
 
-def _started(args: list[str], password: str | None, cwd: Path | None = None, repeated: bool = False) -> subprocess.Popen:
-    """7-Zip running with the password on its input, never among its arguments."""
-    process = subprocess.Popen(
-        [_seven_zip(), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, creationflags=NO_WINDOW
-    )
-    with suppress(OSError), process.stdin as handle:
-        handle.write(f"{password or ''}\n".encode() * (2 if repeated else 1))
-    return process
-
-
-def _ended(process: subprocess.Popen, output: bytes, errors: bytes) -> None:
-    if process.returncode in (0, 1):
-        return
-    said = (errors + output[-_CHUNK_BYTES:]).decode("utf-8", "replace")
-    if _REFUSED in said.lower():
-        raise Locked("this archive needs its password")
-    raise ValueError(next((line.strip() for line in said.splitlines() if "ERROR" in line), "") or "this archive cannot be read")
+def _typed(password: str | None) -> bytes:
+    return f"{password or ''}\n".encode()
 
 
 def _run(args: list[str], password: str | None = None, cwd: Path | None = None, repeated: bool = False) -> str:
-    process = _started(args, password, cwd, repeated)
-    errors: list[bytes] = []
-    reader = threading.Thread(target=lambda: errors.append(process.stderr.read()), daemon=True)
-    reader.start()
-    output = process.stdout.read()
-    process.wait()
-    reader.join()
-    _ended(process, output, b"".join(errors))
-    return output.decode("utf-8", "replace")
+    """7-Zip with the password on its input, never among its arguments."""
+    result = subprocess.run(
+        [_seven_zip(), *args], input=_typed(password) * (2 if repeated else 1), capture_output=True, cwd=cwd, creationflags=NO_WINDOW
+    )
+    if result.returncode in (0, 1):
+        return result.stdout.decode("utf-8", "replace")
+    said = (result.stderr + result.stdout[-_CHUNK_BYTES:]).decode("utf-8", "replace")
+    if _REFUSED in said.lower():
+        raise Locked("this archive needs its password")
+    raise ValueError(next((line.strip() for line in said.splitlines() if "ERROR" in line), "") or "this archive cannot be read")
 
 
 def _clean(name: str) -> str:
@@ -202,13 +188,16 @@ def _only(src: Path, path: str) -> list[str]:
 
 
 def _packed_chunks(src: Path, path: str, password: str | None) -> Iterator[bytes]:
-    process = _started(["e", "-so", "-bd", *_UTF8, *_only(src, path), "--", str(src)], password)
-    threading.Thread(target=process.stderr.read, daemon=True).start()
-    try:
-        yield from _read(process.stdout)
-    finally:
-        process.kill()
-        process.wait()
+    command = [_seven_zip(), "e", "-so", "-bd", *_UTF8, *_only(src, path), "--", str(src)]
+    with subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW
+    ) as process:
+        with suppress(OSError), process.stdin as handle:
+            handle.write(_typed(password))
+        try:
+            yield from _read(process.stdout)
+        finally:
+            process.kill()
 
 
 def member_stream(src: Path, inner: str, password: str | None = None) -> tuple[Iterator[bytes], str, int | None] | None:

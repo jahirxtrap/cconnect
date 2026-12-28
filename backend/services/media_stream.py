@@ -13,6 +13,10 @@ from math import ceil
 from pathlib import PurePosixPath
 from typing import Any
 
+lazy import av
+lazy from av.stream import Disposition
+lazy from av.video.frame import PictureType
+
 from services.files import StoredFile
 
 PLAYLIST_TYPE = "application/vnd.apple.mpegurl"
@@ -64,8 +68,6 @@ class _Media:
 
 
 def _tracks(container) -> tuple[Any, Any]:
-    from av.stream import Disposition
-
     playable = [stream for stream in container.streams if not stream.disposition & Disposition.attached_pic]
     return tuple(next((stream for stream in playable if stream.type == kind), None) for kind in ("video", "audio"))
 
@@ -90,16 +92,12 @@ def _decoding(container, streams: list) -> list:
 
 def _seek(container, seconds: float) -> None:
     """Goes to a moment, or stays where it is in a file that can only be read in order."""
-    import av
-
     with suppress(av.FFmpegError):
         container.seek(round(seconds * av.time_base))
 
 
 def _length(container, streams: list) -> float:
     """The seconds a file lasts, read to its last packet when it does not say it."""
-    import av
-
     if container.duration:
         return container.duration / av.time_base
     begin = (container.start_time or 0) / av.time_base
@@ -109,8 +107,6 @@ def _length(container, streams: list) -> float:
 
 
 def _described(source: StoredFile) -> _Media:
-    import av
-
     with source.open("rb") as handle, av.open(handle) as container:
         held = [stream for stream in _tracks(container) if stream]
         found = _decoding(container, held)
@@ -148,8 +144,6 @@ class _Pictures:
         self.graph: Any = None
 
     def _built(self, frame) -> None:
-        import av.filter
-
         turn = round((frame.rotation or 0) % 360)
         shape = (frame.width, frame.height, frame.format.name, turn)
         if shape == self.shape:
@@ -197,8 +191,6 @@ class _Sound:
         self.graph: Any = None
 
     def _built(self, frame) -> None:
-        import av.filter
-
         shape = (frame.format.name, frame.layout.name, frame.sample_rate)
         if shape == self.shape:
             return
@@ -232,8 +224,6 @@ class _Sound:
 
 
 def _drained(graph) -> Iterator[Any]:
-    import av
-
     while True:
         try:
             yield graph.pull()
@@ -337,8 +327,6 @@ class MediaStream:
         return opened
 
     def _encode(self, run: int, number: int) -> None:
-        import av
-
         start = number * SEGMENT_SECONDS
         media = self.media
         with self.source.open("rb") as handle, av.open(handle) as container:
@@ -379,8 +367,6 @@ class MediaStream:
 
 def _decoded(packet) -> list:
     """The frames in a packet, none when it is damaged."""
-    import av
-
     try:
         return packet.decode()
     except av.FFmpegError:
@@ -404,8 +390,6 @@ class _Output:
     """The encoders and the muxer that cuts a segment at every key frame."""
 
     def __init__(self, io_open, media: _Media, number: int, count: int):
-        import av
-
         self.count = count
         self.end = media.duration
         self.rate = media.rate
@@ -467,8 +451,6 @@ class _Output:
         context.gop_size = ceil(self.rate * SEGMENT_SECONDS * 2)
 
     def _encoded(self, frame) -> bool:
-        from av.video.frame import PictureType
-
         kind = self._kind(frame)
         starts = self.cut < self.count and frame.time >= self.cut * SEGMENT_SECONDS
         if kind == "video":
@@ -514,8 +496,6 @@ class _Streams:
 
     def playlist(self, source: StoredFile) -> str:
         """The segments a file is played in."""
-        import av
-
         try:
             key, stream = self.start(source)
         except av.FFmpegError as exc:

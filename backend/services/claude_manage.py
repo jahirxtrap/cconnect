@@ -13,6 +13,7 @@ from core import cli_manager, paths
 from core.db import Session
 from core.models import DisabledMcpServer
 from services import accounts, claude_assets, cli_settings, files, git
+lazy from services.live_sessions import registry
 
 UPDATE = "update"
 _PLUGIN_ACTIONS = frozenset({"install", "uninstall", "enable", "disable", UPDATE})
@@ -136,8 +137,6 @@ def _plugin_place(plugin: str) -> tuple[list[str], str | None]:
 
 
 async def reload_plugins(force: bool, command: str = "reload-plugins") -> dict:
-    from services.live_sessions import registry
-
     reports = await asyncio.gather(*(live.reload(command, hold=not force) for live in registry.residents()))
     return {"held": sum(1 for report in reports if report and report.get("held"))}
 
@@ -147,8 +146,6 @@ async def reload_after(result: dict, command: str = "reload-plugins") -> dict:
 
 
 async def after_plugin_action(action: str, plugin: str, result: dict) -> dict:
-    from services.live_sessions import registry
-
     if result.get("ok") and action in _PLUGIN_REMOVALS:
         name = plugin.partition("@")[0]
         for live in registry.live():
@@ -303,7 +300,7 @@ def _install_skill(source: str, path: str, ref: str) -> dict:
         if isinstance(folder, str):
             return {"ok": False, "message": folder}
         if paths.is_link(target):
-            paths.unlink_dir(target)
+            target.unlink()
         elif target.exists() and not paths.remove_tree(target):
             return {"ok": False, "message": f"{target} could not be replaced"}
         shutil.copytree(folder, target, ignore=_skill_skips)
@@ -329,7 +326,7 @@ def _remove_local(plugin: str) -> dict:
         return {"ok": False, "message": "plugin not found"}
     try:
         if paths.is_link(root):
-            paths.unlink_dir(root)
+            root.unlink()
         else:
             shutil.rmtree(root)
     except OSError as exc:

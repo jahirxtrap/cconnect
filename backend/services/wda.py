@@ -209,8 +209,8 @@ def _parts(buffer: bytearray) -> list[bytes]:
             raise WdaError(_OVERSIZED_PART)
         if len(buffer) < body_start + length:
             return found
-        found.append(bytes(buffer[body_start:body_start + length]))
-        del buffer[:body_start + length]
+        del buffer[:body_start]
+        found.append(buffer.take_bytes(length))
     if len(buffer) > _MAX_PART_HEADERS:
         raise WdaError(_OVERSIZED_PART)
     return found

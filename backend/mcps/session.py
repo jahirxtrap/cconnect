@@ -5,9 +5,11 @@ import unicodedata
 
 from mcps.components import CAPABILITY as COMPONENTS
 from mcps.definition import Definition, reply
-from services import sessions, todos
+from services import accounts, sessions, todos
 from services.chat_list import LOCKED, hub
-from services.live_sessions import RELOAD_COUNTS
+from services.usage import CAPABILITY as USAGE_BARS
+from services.usage import bar_blocks, usage_data, window_line
+lazy from services.live_sessions import RELOAD_COUNTS
 
 SESSION_KIND = "session"
 RELOAD_KINDS = ["plugins", "skills", SESSION_KIND]
@@ -143,7 +145,7 @@ def _excerpt(text: str, words: list[str]) -> str:
     folded, origin = _folded_map(flat)
     hits = [[origin[found.start()] for found in re.finditer(re.escape(word), folded)] for word in words]
     reach = HISTORY_EXCERPT // 2
-    spots = [spot for found in hits for spot in found] or [0]
+    spots = [*found for found in hits] or [0]
     centre = max(spots, key=lambda at: (sum(any(abs(spot - at) <= reach for spot in found) for found in hits), -at))
     start = max(0, min(centre - HISTORY_EXCERPT // 3, len(flat) - HISTORY_EXCERPT))
     end = start + HISTORY_EXCERPT
@@ -250,8 +252,6 @@ def _work(project_key: str, session_id: str) -> str:
 
 
 def make_tools(context: dict) -> list:
-    from services import accounts
-
     tools = []
     request_compact = context.get("request_compact")
     reload_session = context.get("reload")
@@ -265,13 +265,11 @@ def make_tools(context: dict) -> list:
     if info is not None:
         @SESSION_INFO
         async def session_info(args):
-            from services.sessions import project_key_for
-
             current = info() or {}
             cwd = current.get("cwd")
             lines = [f"{key}: {value}" for key, value in current.items() if value]
             if cwd:
-                lines.append(f"project: {project_key_for(cwd)}")
+                lines.append(f"project: {sessions.project_key_for(cwd)}")
             return reply("\n".join(lines) or "No session yet.")
 
         tools.append(session_info)
@@ -331,9 +329,6 @@ def make_tools(context: dict) -> list:
 
     @USAGE
     async def usage(args):
-        from services.usage import CAPABILITY as USAGE_BARS
-        from services.usage import bar_blocks, usage_data, window_line
-
         data = await usage_data(account, language=locale)
         if "error" in data:
             return reply(data["error"])

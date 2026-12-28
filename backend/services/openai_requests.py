@@ -7,6 +7,9 @@ from base64 import b64decode, urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
+lazy from pypdf import PdfReader
+lazy from pypdf.errors import PyPdfError
+
 from core import json_codec
 from services import providers
 
@@ -114,9 +117,6 @@ def _source_url(source: dict[str, Any]) -> str | None:
 
 
 def _pdf_text(source: dict[str, Any]) -> str:
-    from pypdf import PdfReader
-    from pypdf.errors import PyPdfError
-
     if source.get("type") != "base64":
         return source.get("url") or ""
     try:

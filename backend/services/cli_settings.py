@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from services import files, settings_store
+lazy from services import accounts
 
 _SETTINGS_FILE = "settings.json"
 _ATTRIBUTION = "attribution"
@@ -320,8 +321,6 @@ def discard(data: dict, key: str) -> None:
 
 
 def _path() -> Path:
-    from services import accounts
-
     return accounts.primary_dir() / _SETTINGS_FILE
 
 

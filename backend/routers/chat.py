@@ -16,16 +16,18 @@ from pydantic import BaseModel, ValidationError
 
 from core import paths
 from core.access import authorize, key_matches
+from core.background import spawn
 from core.config import CONTRACT_CHECK, DEFAULT_CWD, YOLO_MODE, permission_modes, resolve_permission_mode
 from core.responses import api_response
 from core.ws import SocketWriter, accept_authorized
+from mcps.components import CAPABILITY as COMPONENTS
 from schemas.chat import ChatMessage, ModRenderMessage
 from schemas.chat_events import CHAT_EVENT
 from services import accounts, agent_sessions, blocks, chat_terminal, cli_info, notifications, settings_store, usage, visibility
 from services import sessions as sessions_service
 from services import todos as todos_store
 from services.chat_turns import ChatState, committed_index, media_choice, resolve_model, session_info, start_turn
-from services.claude_runtime import needs_key_to_send
+from services.claude_runtime import ask_side_question, needs_key_to_send
 from services.event_rows import page, visible_rows
 from services.live_sessions import registry
 
@@ -60,7 +62,6 @@ def _build_side_runner(session, side_state: ChatState, question: str, history: l
 
     def factory(ask_user, emit):
         async def gen():
-            from services.claude_runtime import ask_side_question
             answer = await session.answer_aside(question, history)
             if answer is not None:
                 yield {"type": "ask_text", "text": answer}
@@ -95,8 +96,6 @@ def _build_side_runner(session, side_state: ChatState, question: str, history: l
 
 async def _run_usage(send, account: str | None = None, capabilities=None, locale: str | None = None):
     """Send the plan-usage report as a one-off markdown message."""
-    from mcps.components import CAPABILITY as COMPONENTS
-
     try:
         if usage.CAPABILITY in (capabilities or ()):
             await send({"type": "usage", **await usage.usage_data(account, language=locale), "local": True})
@@ -179,15 +178,9 @@ async def chat_ws(ws: WebSocket):
     send = writer.send
     session = None
     side_session = None
-    bg_tasks: set = set()
 
     seen = {"prefs": visibility.defaults(), "offered": [], "capabilities": []}
     sink = visibility.sink_for(send, seen)
-
-    def spawn(coro):
-        task = asyncio.create_task(coro)
-        bg_tasks.add(task)
-        task.add_done_callback(bg_tasks.discard)
 
     try:
         while True:

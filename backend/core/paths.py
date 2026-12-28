@@ -3,8 +3,7 @@
 import os
 import shutil
 import stat
-import subprocess
-import sys
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
@@ -91,33 +90,18 @@ UPDATE_LOG_FILE = LOGS_DIR / "update.log"
 
 
 def is_link(path: Path) -> bool:
-    if path.is_symlink():
-        return True
-    try:
-        return bool(os.stat(path, follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-    except (OSError, AttributeError):
-        return False
+    return path.is_symlink() or path.is_junction()
 
 
-def unlink_dir(target: Path) -> None:
-    """Detach a link without touching what it points at."""
-    if not target.exists() and not target.is_symlink():
-        return
-    if sys.platform == "win32":
-        subprocess.run(
-            ["cmd", "/c", "rmdir", str(target)],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    else:
-        target.unlink()
+def _remove_read_only(remove: Callable, path: str, _error: Exception) -> None:
+    if remove in (os.unlink, os.rmdir):
+        with suppress(OSError):
+            os.chmod(path, stat.S_IWRITE)
+            remove(path)
 
 
 def remove_tree(target: Path) -> bool:
-    for item in target.rglob("*"):
-        if item.is_file() and not os.access(item, os.W_OK):
-            item.chmod(stat.S_IWRITE)
-    shutil.rmtree(target, ignore_errors=True)
+    shutil.rmtree(target, onexc=_remove_read_only)
     return not target.exists()
 
 

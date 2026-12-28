@@ -21,14 +21,35 @@ from middleware.compression import register_compression_middleware
 from middleware.error_handler import register_error_handlers
 from middleware.public_auth import MCP_PATHS, TOKEN_PATHS, register_public_auth_middleware
 from middleware.security import register_security_middleware
-from services import agent_mcp, mcp_lazy, provider_bridge, settings_store, system_monitor
+from services import (
+    accounts,
+    agent_mcp,
+    chat_list,
+    cli_info,
+    databases,
+    device_screen,
+    devices,
+    live_sessions,
+    mcp_lazy,
+    memory_pressure,
+    network,
+    packs,
+    power,
+    project_watch,
+    provider_bridge,
+    public_tunnels,
+    settings_store,
+    shared_watch,
+    system_monitor,
+    system_watch,
+    temp,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     settings_store.load()
-    from services import accounts
     await asyncio.to_thread(accounts.purge_forgotten)
     paths.RUNTIME_FILE.write_text(
         f"PORT={PORT}\nPID={os.getpid()}\nSUPERVISOR={os.environ.get(SUPERVISOR_VAR, '')}\nINSTALL={detached.INSTALL}\n",
@@ -36,19 +57,14 @@ async def lifespan(app: FastAPI):
     )
     system_monitor.setup_log_capture(TOKEN_PATHS, MCP_PATHS)
     ensure_subscription_auth()
-    from services import cli_info
     ensure_sdk_installed(after=cli_info.refresh())
-    from services import chat_list
     await chat_list.hub.start()
-    from services import packs, project_watch, shared_watch, system_watch, temp
     await shared_watch.hub.start()
     await temp.keeper.start()
     await packs.watch.start()
     await project_watch.hub.start()
     await system_watch.hub.start()
-    from services import network
     await network.watchdog.start()
-    from services import live_sessions, memory_pressure, power
     memory_pressure.watch(live_sessions.registry.relieve)
     power.watch.start()
     yield
@@ -60,7 +76,6 @@ async def lifespan(app: FastAPI):
     project_watch.hub.stop()
     system_watch.hub.stop()
     network.watchdog.stop()
-    from services import databases, device_screen, devices, live_sessions, public_tunnels
     await live_sessions.close_processes()
     await provider_bridge.close()
     await public_tunnels.close_all()

@@ -13,6 +13,7 @@ import uuid
 
 from loguru import logger
 
+from core.background import spawn
 from core.config import YOLO_MODE, cli_permission_mode, resolve_permission_mode
 from services import (
     accounts,
@@ -32,12 +33,17 @@ from services import (
     usage,
     visibility,
 )
+from services import sessions as sessions_service
 from services import todos as todos_store
 from services.api_errors import api_error
+from services.chat_list import hub
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
 from services.questions import ALWAYS_OPTION, DENY_OPTION, PEER_DROP, PERMISSION_KIND, summarized, with_quick
 from services.scheduled_close import ScheduledClose
+lazy from services import chat_peers, chat_terminal
+lazy from services.agent_sessions import watch as agent_watch
+lazy from services.claude_runtime import _system_events
 
 OUTBOX_MAX = 5000
 
@@ -63,19 +69,15 @@ PEER_DELIVER = "deliver"
 
 PEER_GONE = "gone"
 
-_CLOSE = object()
+_CLOSE = sentinel("_CLOSE")
 
 
 def _in_terminal(session_id, agent):
-    from services import chat_terminal
-
     return chat_terminal.holds(session_id, agent)
 
 
 async def _out_of_terminal(session_id, agent):
     """Wait until the terminal holding a chat rests, then close it, which reopens the chat in the app."""
-    from services import chat_terminal
-
     await chat_terminal.rested(session_id, agent)
     await chat_terminal.close_held(session_id, agent)
 
@@ -322,8 +324,6 @@ class LiveSession:
         self.shown_size = size
 
     def _transcript_size(self):
-        from services import sessions as sessions_service
-
         sid, cwd = self.state.session_id, self.state.cwd
         return sessions_service.session_size(sessions_service.project_key_for(cwd), sid) if sid and cwd else None
 
@@ -408,9 +408,6 @@ class LiveSession:
             self._tail_wake.set()
 
     async def _tail_loop(self):
-        from services import sessions as sessions_service
-        from services.chat_list import hub
-
         self._tail_wake = asyncio.Event()
         self._tail_wake.set()
         unfollow = hub.follow_transcripts(self._wake_tail)
@@ -514,18 +511,16 @@ class LiveSession:
             await self._resident.request("rename_session", title=title, source="host")
 
     def _end_background(self):
-        from services import sessions as sessions_service
-
         for owned in self._owned.values():
             owned.cancel()
         ended = list(self._background)
         self._background.clear()
         try:
-            loop = asyncio.get_running_loop()
+            asyncio.get_running_loop()
         except RuntimeError:
             return
         for tool_use_id in ended:
-            loop.create_task(self._emit({"type": "agent_result", "id": tool_use_id, "status": sessions_service.TASK_STOPPED}))
+            spawn(self._emit({"type": "agent_result", "id": tool_use_id, "status": sessions_service.TASK_STOPPED}))
 
     async def run_background(self, tool_use_id, description, work, summary):
         if not self.resident_alive or tool_use_id in self._owned:
@@ -536,8 +531,6 @@ class LiveSession:
         return True
 
     async def _run_owned(self, tool_use_id, work, summary):
-        from services import sessions as sessions_service
-
         started = time.monotonic()
         try:
             status, result = sessions_service.TASK_COMPLETED, await work(self._emit, self._ask)
@@ -637,8 +630,6 @@ class LiveSession:
         self._publish_activity(self.activity)
 
     async def retire(self):
-        from services import sessions as sessions_service
-
         await self.release_resident("chat retired")
         if self.agent is not None:
             await self.agent.release()
@@ -683,7 +674,7 @@ class LiveSession:
         if kind == "own_turn":
             if self.adopter is not None and not self.running:
                 self._aside = bool(event.get("aside"))
-                asyncio.create_task(self.adopter())
+                spawn(self.adopter())
             return None
         if kind == "own_turn_main":
             if self._aside:
@@ -691,8 +682,6 @@ class LiveSession:
                 self._publish_activity(self.activity)
             return None
         if kind == "loose_system":
-            from services.claude_runtime import _system_events
-
             for loose in _system_events(event.get("subtype"), event.get("data")):
                 await self._emit(loose)
             return None
@@ -920,8 +909,6 @@ class LiveSession:
                 running.update({key: event.get(key) for key in ("tokens", "tool_uses", "duration_ms")})
             return
         if kind == "agent_result":
-            from services import sessions as sessions_service
-
             if event.get("status") == sessions_service.AGENT_LAUNCHED:
                 return
             self._background.pop(event.get("id"), None)
@@ -966,9 +953,6 @@ class LiveSession:
             self._sinks.pop(sink, None)
 
     def _publish_activity(self, activity):
-        from services.agent_sessions import watch as agent_watch
-        from services.chat_list import hub
-
         session_id = self.state.session_id
         resident = self.resident_alive
         awaiting = self.awaiting if activity == "waiting" else None
@@ -1066,8 +1050,6 @@ class LiveSession:
         self._reassert_meta()
 
     def _reassert_meta(self):
-        from services import sessions as sessions_service
-
         if self.state.session_id and self.state.cwd and self.agent is None:
             sessions_service.reassert_meta(
                 sessions_service.project_key_for(self.state.cwd), self.state.session_id
@@ -1125,8 +1107,6 @@ class LiveSession:
 
     async def _ask_peer(self, hold, rid, event):
         """Ask the person whether a message another session sent, which Claude Code holds, may reach Claude."""
-        from services import chat_peers
-
         if self._held.get(hold) != rid:
             return
         own = self.state.session_id
@@ -1603,9 +1583,9 @@ class LiveSession:
             self._schedule_cooldown()
             if self.resident_alive and self._resident.unread and self.adopter is not None:
                 self._aside = self._resident.aside
-                asyncio.create_task(self.adopter())
+                spawn(self.adopter())
             elif resume is not None:
-                asyncio.create_task(resume())
+                spawn(resume())
             elif not self._close_when_free():
                 self._restart_when_due()
 
@@ -1689,7 +1669,7 @@ class SessionRegistry:
                 continue
             since = self._idle_since.setdefault(channel, now)
             if now - since >= self._grace:
-                asyncio.create_task(session.retire())
+                spawn(session.retire())
                 del self._sessions[channel]
                 self._idle_since.pop(channel, None)
 
@@ -1710,8 +1690,6 @@ class SessionRegistry:
 
     async def relieve(self, keep=None):
         """Below the memory reserve, release the chats holding a process that do nothing, oldest first; whether memory stays short."""
-        from services import sessions as sessions_service
-
         async with self._relief:
             if not persistent_sessions.memory_short():
                 return False

@@ -2,15 +2,16 @@
 
 import os
 from pathlib import Path
+from typing import get_args
 from urllib.parse import urlparse
 
-from core import paths, release
+from dotenv import load_dotenv
+lazy from claude_agent_sdk.types import PermissionMode
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv(paths.ENV_FILE)
-except ImportError:
-    pass
+from core import paths, release
+lazy from services import cli_info
+
+load_dotenv(paths.ENV_FILE)
 
 DEFAULT_PORT = 8723
 PORT = int(os.environ.get("PORT", str(DEFAULT_PORT)))
@@ -83,17 +84,12 @@ COMMANDS = [
 def _bypass_refused(account: str | None) -> bool:
     if _RUNNING_AS_ROOT or os.environ.get("CLAUDE_CODE_RESTRICTED") == "1":
         return True
-    from services import cli_info
-
     return cli_info.bypass_disabled(account)
 
 
 def permission_modes(account: str | None = None) -> tuple[str, ...]:
     """Permission modes from the installed SDK, minus the ones this process cannot use."""
     try:
-        from typing import get_args
-
-        from claude_agent_sdk.types import PermissionMode
         modes = tuple(get_args(PermissionMode)) or _FALLBACK_PERMISSION_MODES
     except Exception:
         modes = _FALLBACK_PERMISSION_MODES

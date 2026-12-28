@@ -17,6 +17,7 @@ from core import paths
 from core.config import CLAUDE_PROJECTS_DIR, DEFAULT_CWD
 from core.display import joined
 from services import accounts, asset_icons, claude_manage, cli_settings, files
+lazy from services.chat_list import hub
 
 SKILLS_DIR = paths.CLAUDE_HOME / "skills"
 _PLUGINS_DIR = paths.CLAUDE_INSTALLED_PLUGINS.parent
@@ -618,7 +619,6 @@ def marketplace_catalog(name: str) -> list[dict]:
 
 
 def _project_path(project_key: str) -> Path | None:
-    from services.chat_list import hub
     for project in hub.projects():
         if project.get("project_key") == project_key and project.get("path"):
             return Path(project["path"])

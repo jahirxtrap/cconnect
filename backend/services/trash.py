@@ -8,6 +8,7 @@ from core import paths
 from core.config import CLAUDE_PROJECTS_DIR
 from core.db import Session
 from core.models import TrashedSession
+from services import categories, settings_store
 from services import sessions as sessions_service
 
 
@@ -16,7 +17,6 @@ def trash_root() -> Path:
 
 
 def enabled() -> bool:
-    from services import settings_store
     return bool(settings_store.get("trash_enabled"))
 
 
@@ -76,8 +76,6 @@ def store(
 
 def restore(session_id: str) -> str | None:
     """Put a chat back in its project — and in the category it sat in — returning that project key."""
-    from services import categories
-
     with Session() as s:
         row = s.get(TrashedSession, session_id)
         if row is None:

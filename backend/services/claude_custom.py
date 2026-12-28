@@ -157,7 +157,7 @@ def _listing(cwd: str | None, info: dict) -> dict:
     plugins = [plugin for plugin in claude_assets.list_plugins() if plugin["enabled"] and plugin["install_path"]]
     shown, folders = {}, {}
     for kind, folder in FOLDERS.items():
-        items = _scope_items(kind, roots) + [item for plugin in plugins for item in _plugin_items(kind, plugin)]
+        items = _scope_items(kind, roots) + [*_plugin_items(kind, plugin) for plugin in plugins]
         shown[kind] = _sorted(kind, items + _builtins(kind, info, {item["name"] for item in items}))
         folders[kind] = {scope: home_relative(root / folder) if root else None for scope, root in roots.items()}
     project = roots[_PROJECT]

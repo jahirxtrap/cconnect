@@ -6,6 +6,9 @@ from collections.abc import Iterator
 from contextlib import suppress
 from typing import Any, BinaryIO
 
+lazy import av
+lazy from PIL import ExifTags, Image
+
 _LIGHT_MARKS = {b"v/1\x01": "EXR", b"#?RADIANCE": "HDR", b"#?RGBE": "HDR"}
 _MARK_BYTES = 10
 _SCREEN_CURVE = "maxval*pow(val/maxval,1/2.2)"
@@ -22,9 +25,6 @@ def light_format(handle: BinaryIO) -> str:
 
 def open_light(handle: BinaryIO, name: str) -> Any:
     """A picture that stores light, as the shades a screen shows it with."""
-    import av
-    import av.filter
-
     with av.open(handle) as container:
         frame = next(container.decode(video=0))
         graph = av.filter.Graph()
@@ -46,8 +46,6 @@ def open_light(handle: BinaryIO, name: str) -> Any:
 
 def _jpegs(data: bytes) -> Iterator[tuple[int, int]]:
     """How many pixels each JPEG inside a file has, and where it begins."""
-    from PIL import Image
-
     at = data.find(_JPEG_MARK)
     while at >= 0:
         with suppress(Exception), Image.open(io.BytesIO(data[at : at + _JPEG_HEAD])) as picture:
@@ -57,8 +55,6 @@ def _jpegs(data: bytes) -> Iterator[tuple[int, int]]:
 
 def _keep_shot(picture: Any, shot: Any) -> None:
     """Gives a preview what its raw file says of the shot, such as which side is up."""
-    from PIL import ExifTags, Image
-
     kept = picture.getexif()
     if kept:
         return
@@ -72,8 +68,6 @@ def _keep_shot(picture: Any, shot: Any) -> None:
 
 def open_raw(handle: BinaryIO, name: str) -> Any:
     """The largest picture a camera left ready inside its raw file."""
-    from PIL import Image
-
     data = handle.read()
     _size, at = max(_jpegs(data), default=(0, -1))
     if at < 0:

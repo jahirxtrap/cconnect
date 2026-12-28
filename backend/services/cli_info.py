@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from loguru import logger
+lazy from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
 from core import cli_manager, paths
+from core.background import spawn
 from core.config import COMMANDS, DEFAULT_CWD
-from services import cli_settings
+from services import accounts, cli_settings, provider_media, providers
 
 _CONFIG_FILES = ("settings.json", "settings.local.json", "plugins/installed_plugins.json")
 _CONFIG_FOLDERS = ("commands", "skills", "agents", "output-styles")
@@ -111,10 +113,6 @@ def observe_compact(account: str | None, usage: Any) -> dict | None:
 
 
 def _options(account: str | None = None, own: bool = False):
-    from claude_agent_sdk import ClaudeAgentOptions
-
-    from services import accounts
-
     target = account or accounts.default_account()
     login = accounts.env_for(target) if accounts.provider_for(target) else accounts.identity_env(target)
     return ClaudeAgentOptions(
@@ -159,8 +157,6 @@ async def _session_flags(client: Any, info: dict[str, Any]) -> dict[str, bool]:
 
 
 async def _server_info(options: Any, flags: bool = False) -> dict[str, Any]:
-    from claude_agent_sdk import ClaudeSDKClient
-
     async with ClaudeSDKClient(options) as client:
         info = await client.get_server_info() or {}
         return {**info, **await _session_flags(client, info)} if flags else info
@@ -173,8 +169,6 @@ async def _chat_flags(account: str) -> dict[str, bool]:
 
 async def _read_shared(stamp: tuple, generation: int) -> dict[str, Any]:
     global _shared
-    from services import accounts
-
     info = await _server_info(_options(account=accounts.PRIMARY_ID), flags=True)
     if generation == _generation:
         _shared = (stamp, info)
@@ -191,8 +185,6 @@ async def _shared_info(stamp: tuple, fresh: bool) -> dict[str, Any]:
 
 
 async def _fetch(account: str, stamp: tuple, fresh: bool) -> dict[str, Any]:
-    from services import accounts
-
     await provider_models(account)
     reads = [_shared_info(stamp, fresh), _server_info(_options(account=account, own=True))]
     if account != accounts.PRIMARY_ID:
@@ -218,8 +210,6 @@ def _unprobed(listed: list[dict]) -> list[str]:
 
 async def warm_windows(listed: list[dict], account: str | None = None) -> None:
     """Probe through one CLI each model's unknown context window."""
-    from claude_agent_sdk import ClaudeSDKClient
-
     missing = _unprobed(listed)
     if not missing:
         return
@@ -244,9 +234,7 @@ def _schedule_warm(listed: list[dict], account: str) -> None:
     """Probe the windows the CLI leaves out, never a provider's: each probe is a paid request."""
     if _warm_tasks or account in _provider_models or not _unprobed(listed):
         return
-    task = asyncio.create_task(warm_windows(listed, account))
-    _warm_tasks.add(task)
-    task.add_done_callback(_warm_tasks.discard)
+    spawn(warm_windows(listed, account), _warm_tasks)
 
 
 def _stat(path: Path) -> tuple[int, int] | None:
@@ -262,8 +250,6 @@ def _folder_stamp(folder: Path) -> tuple:
 
 
 def _stamp() -> tuple:
-    from services import accounts
-
     roots = (accounts.primary_dir(), Path(DEFAULT_CWD) / paths.CLAUDE_FOLDER)
     return (
         cli_manager.cli_stamp(),
@@ -293,8 +279,6 @@ def _reread(target: str, fresh: bool = False) -> asyncio.Task:
 
 
 def _target(account: str | None) -> str:
-    from services import accounts
-
     return accounts.resolve(account) if account else accounts.default_account()
 
 
@@ -320,8 +304,6 @@ async def cached_info(account: str | None = None) -> dict[str, Any]:
 
 
 async def _read_provider(target: str, provider: dict, generation: int) -> None:
-    from services import accounts, provider_media, providers
-
     headers = accounts.auth_headers(provider.get("auth") or {})
     if not providers.stored_format(provider):
         seen = await providers.detect(provider["base_url"], headers)
@@ -349,8 +331,6 @@ def media_model(kind: str | None, model: str | None, account: str | None = None)
 
 async def provider_models(account: str | None = None) -> None:
     """Read the provider's models again, going on with the known ones while a slow provider answers."""
-    from services import accounts
-
     target = _target(account)
     provider = accounts.provider_for(target)
     if not provider:
@@ -436,8 +416,6 @@ def _provider_entry(model: str | None, account: str | None = None) -> dict | Non
 
 def provider_limits(model: str | None, account: str | None = None) -> dict | None:
     """What the provider declares of the named model, or of the account's own behind an alias."""
-    from services import accounts
-
     return _provider_entry(model, account) or _provider_entry(accounts.model_for(_target(account), ""), account)
 
 
@@ -447,8 +425,6 @@ def provider_model(model: str | None, account: str | None = None) -> bool:
 
 def served_model(listed: list[dict], model: str, account: str | None = None) -> str:
     """The model a chat of the account runs when it names none."""
-    from services import accounts
-
     if not listed:
         return model
     ids = [entry["id"] for entry in listed]
@@ -485,8 +461,6 @@ def _provider_model(entry: dict, info: dict[str, Any], levels: list[str], compac
 
 
 def _offered(target: str) -> list[dict]:
-    from services import accounts, providers
-
     return providers.offered(_provider_models.get(target) or [], accounts.model_for(target, ""))
 
 
@@ -500,8 +474,6 @@ async def offered_models(account: str | None = None) -> list[dict]:
 
 def models(info: dict[str, Any], account: str | None = None) -> list[dict]:
     """The CLI's model lineup in the capabilities shape."""
-    from services import accounts, providers
-
     resolved = _target(account)
     measured = _measured_compacts(resolved)
     listed = _offered(resolved)
@@ -608,8 +580,6 @@ def known_model(info: dict[str, Any], model: str | None) -> bool:
 
 def exact_model(info: dict[str, Any], model: str, account: str | None = None) -> str:
     """The id a Claude account's lineup resolves a choice to, keeping a variant the id lacks."""
-    from services import accounts
-
     entry = next((item for item in _entries(info) if item["value"] == (model or DEFAULT_MODEL)), None)
     resolved = entry.get("resolvedModel") if entry else None
     if not isinstance(resolved, str) or not resolved or accounts.provider_for(_target(account)):

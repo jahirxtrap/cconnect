@@ -74,7 +74,7 @@ def fetched(uri: str) -> bytes | None:
                     return None
     except httpx2.HTTPError:
         return None
-    return bytes(data)
+    return data.take_bytes()
 
 
 def _is_svg(data: bytes) -> bool:

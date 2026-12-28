@@ -16,6 +16,7 @@ from core import cli_manager, paths
 from core.config import CLAUDE_PROJECTS_DIR
 from core.slugs import unique
 from services import files, providers, settings_store
+lazy from services import provider_bridge
 
 PRIMARY_ID = "default"
 PRIMARY_LABEL = "Default"
@@ -155,8 +156,6 @@ def env_for(account_id: str | None) -> dict[str, str]:
     if providers.format_of(provider) == providers.ANTHROPIC:
         env.update({"ANTHROPIC_BASE_URL": provider["base_url"], **_auth_env(provider.get("auth") or {})})
     else:
-        from services import provider_bridge
-
         env.update({"ANTHROPIC_BASE_URL": provider_bridge.door(str(account_id)), **_auth_env({})})
     fallback = provider.get("model") or ""
     if fallback:
@@ -389,7 +388,8 @@ def purge(account_id: str) -> bool:
     if path.is_dir():
         for entry in path.iterdir():
             if paths.is_link(entry):
-                paths.unlink_dir(entry)
+                with suppress(OSError):
+                    entry.unlink()
         if any(paths.is_link(entry) for entry in path.iterdir()):
             return False
         _stop_processes_in(path)

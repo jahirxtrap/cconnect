@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 import mcps
+from core.background import spawn
 from core.config import PORT
 from services import acp_events, agent_sessions, agents, blocks, sessions
 from services.acp_peer import INTERNAL_ERROR, AcpError
@@ -227,9 +228,7 @@ class _Line:
         if rid is None:
             await self.connection.notify(str(method), params)
             return
-        task = asyncio.create_task(self.answer(rid, str(method), params))
-        self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+        spawn(self.answer(rid, str(method), params), self.tasks)
 
     def close(self) -> None:
         for session_id in list(self.sessions):

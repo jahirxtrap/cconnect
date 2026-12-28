@@ -15,6 +15,8 @@ from urllib.parse import quote
 
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
+lazy import av
+lazy from PIL import ImageOps
 
 from core.responses import LIVE_HEADERS, Rendering, rendition_response
 from services import archives, cross_messages
@@ -58,8 +60,6 @@ def _shallow(img):
 
 
 def _encoded(img, limit: int, cover: bool) -> tuple[str, bytes]:
-    from PIL import ImageOps
-
     side = _side(img, cover)
     target = (ceil(img.width * limit / side), ceil(img.height * limit / side)) if side > limit else None
     if target:
@@ -106,7 +106,6 @@ def shrunk(
 def video_still(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
     """A frame a tenth of the way into the video."""
     try:
-        import av
         with source.open("rb") as handle, av.open(handle) as container:
             stream = container.streams.video[0]
             target = (stream.start_time or 0) + int((stream.duration or 0) * _STILL_AT)
@@ -127,7 +126,6 @@ def video_still(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
 def audio_cover(source: StoredFile, limit: int) -> tuple[str, bytes] | None:
     """The picture an audio file carries, such as its album cover."""
     try:
-        import av
         with source.open("rb") as handle, av.open(handle) as container:
             picture = next((s for s in container.streams if s.disposition & av.stream.Disposition.attached_pic), None)
             packet = next(container.demux(picture), None) if picture is not None else None

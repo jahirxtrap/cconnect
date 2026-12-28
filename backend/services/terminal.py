@@ -16,6 +16,7 @@ from typing import Any
 
 import psutil
 
+from core import background
 from services import settings_store
 
 _WINDOWS = sys.platform == "win32"
@@ -426,7 +427,7 @@ async def _close_unwatched(term: Terminal) -> None:
 def watched(term: Terminal) -> dict:
     """A terminal that belongs to the view that opened it: no panel lists it and it closes unseen."""
     term.watched_only = True
-    asyncio.create_task(_close_unwatched(term))
+    background.spawn(_close_unwatched(term))
     return listed(term)
 
 

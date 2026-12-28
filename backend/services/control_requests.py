@@ -6,6 +6,9 @@ from contextlib import suppress
 from typing import Any
 
 from loguru import logger
+lazy from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
+lazy from claude_agent_sdk._internal.message_parser import parse_message
+lazy from claude_agent_sdk._internal.query import Query
 
 from core import cli_manager
 
@@ -33,8 +36,6 @@ _HOST_DECLARES = {"rapidFollowupPreempt": True, "perTaskStopAffordance": True}
 
 def declare_host() -> None:
     """Send every CLI started here what CConnect handles itself, as it initializes."""
-    from claude_agent_sdk._internal.query import Query
-
     sent = Query._send_control_request
     if getattr(sent, "declares_host", False):
         return
@@ -57,8 +58,6 @@ def _declared(request: dict) -> dict:
 
 async def ask_once(cwd: str, request: dict, timeout: float = 60.0, **options: Any) -> dict:
     """A control request to a short-lived CLI with no settings or MCP servers loaded."""
-    from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
-
     bare = ClaudeAgentOptions(
         cwd=cwd,
         cli_path=cli_manager.resolve_cli_path(),
@@ -89,8 +88,6 @@ def lifted(frame: dict) -> dict:
 
 async def messages(client: Any) -> AsyncIterator[Any]:
     """A standing client's messages, as `receive_messages` parses them, with the lifecycle frames kept."""
-    from claude_agent_sdk._internal.message_parser import parse_message
-
     async for data in client._query.receive_messages():
         message = parse_message(lifted(data))
         if message is not None:

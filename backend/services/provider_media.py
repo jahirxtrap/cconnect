@@ -118,7 +118,7 @@ def _catalog(raw: dict, wanted: set[str]) -> dict | None:
 
 def _from_catalog(raw: dict, route: str, parameters: dict) -> dict:
     known = {name: parameters[name] for name in _CHOICES if name in parameters}
-    return _entry(raw, route, [option for name, declared in known.items() for option in _option(name, _values(declared))], declared=known)
+    return _entry(raw, route, [*_option(name, _values(declared)) for name, declared in known.items()], declared=known)
 
 
 def _read_video(raw: dict, route: str) -> dict | None:

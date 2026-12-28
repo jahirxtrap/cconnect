@@ -1,7 +1,6 @@
 import asyncio
 import json
 
-import claude_agent_sdk
 import pytest
 
 import mcps
@@ -20,13 +19,13 @@ def _share(tools: list):
 
 def _built(monkeypatch, hidden: set[str], **limits) -> list:
     built: list = []
-    original = claude_agent_sdk.create_sdk_mcp_server
+    original = mcps.create_sdk_mcp_server
 
     def create(**kwargs):
         built.extend(kwargs["tools"])
         return original(**kwargs)
 
-    monkeypatch.setattr(claude_agent_sdk, "create_sdk_mcp_server", create)
+    monkeypatch.setattr(mcps, "create_sdk_mcp_server", create)
     monkeypatch.setattr(mcps, "disabled_tools", lambda: hidden)
     mcps.build_cconnect_server(mcps._probe([]), **limits)
     return built

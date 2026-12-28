@@ -98,15 +98,8 @@ def file_engine(path: Path) -> str:
     return found
 
 
-def _version(distribution: str) -> str | None:
-    try:
-        return metadata.version(distribution)
-    except metadata.PackageNotFoundError:
-        return None
-
-
 def _present(distribution: str) -> bool:
-    return _version(distribution) is not None
+    return packages.installed_version(distribution) is not None
 
 
 def _loadable(url: str) -> bool:
@@ -155,12 +148,9 @@ def listed() -> list[dict]:
 
 
 def _pins() -> list[str]:
-    try:
-        wanted = metadata.requires(SERVER_DISTRIBUTION) or []
-    except metadata.PackageNotFoundError:
-        wanted = [CORE_DISTRIBUTION]
+    wanted = metadata.requires(SERVER_DISTRIBUTION) or [] if _present(SERVER_DISTRIBUTION) else []
     names = {REQUIREMENT_NAME.match(item).group(0) for item in wanted if "extra ==" not in item}
-    versions = {name: _version(name) for name in names | {CORE_DISTRIBUTION}}
+    versions = {name: packages.installed_version(name) for name in names | {CORE_DISTRIBUTION}}
     return sorted(f"{name}=={version}" for name, version in versions.items() if version)
 
 
@@ -181,8 +171,8 @@ def install(engine: str) -> None:
 
 
 def kept_packages(entries: list[dict]) -> list[str]:
-    catalog = {name for engine, item in ENGINES.items() if item["packages"] and installed(engine) for name in item["packages"]}
-    custom = {name for entry in entries if entry.get("url") and _loadable(entry["url"]) for name in entry["packages"]}
+    catalog = {*item["packages"] for engine, item in ENGINES.items() if item["packages"] and installed(engine)}
+    custom = {*entry["packages"] for entry in entries if entry.get("url") and _loadable(entry["url"])}
     return sorted(catalog | custom)
 
 
@@ -193,7 +183,7 @@ def driver_of(engine: str) -> list[str]:
 
 def uninstall(engine: str) -> None:
     same = set(driver_of(engine))
-    shared = {name for other, item in ENGINES.items() if other not in same and installed(other) for name in item["distributions"]}
+    shared = {*item["distributions"] for other, item in ENGINES.items() if other not in same and installed(other)}
     leaving = [name for name in spec(engine)["distributions"] if name not in shared and _present(name)]
     if leaving:
         _run(packages.uninstall_command(*leaving))

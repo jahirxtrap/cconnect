@@ -9,6 +9,7 @@ import psutil
 from fastapi import WebSocket
 
 from core.access import gated, key_matches
+lazy from services import chat_list
 
 SYSTEM_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS"}
 WEB = "web"
@@ -93,8 +94,6 @@ def _name(web: bool, system: str | None, agent: str, develop: bool) -> str | Non
 
 
 def _announce() -> None:
-    from services import chat_list
-
     chat_list.hub.publish([listing()])
 
 

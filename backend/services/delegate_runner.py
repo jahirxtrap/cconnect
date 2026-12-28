@@ -9,6 +9,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, UserMessage, query
+
 from core import cli_manager
 from core.config import BYPASS_MODE, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from services import accounts, agent_sessions, agents, cli_info, cli_settings, delegates, sessions, settings_store
@@ -95,8 +97,6 @@ def _tool_result(tool_use_id: str, content: str) -> dict:
 
 
 async def _stream(options: Any, task: str, report: Report) -> str:
-    from claude_agent_sdk import AssistantMessage, ResultMessage, UserMessage, query
-
     final = ""
     thoughts = Thoughts()
     async for message in query(prompt=task, options=options):
@@ -119,8 +119,6 @@ def _model_of(account: str, wanted: str | None) -> str:
 
 
 async def _account_options(destination: dict, turn: Turn, **extra):
-    from claude_agent_sdk import ClaudeAgentOptions
-
     account = accounts.resolve(destination["account"])
     info = await cli_info.cached_info(account)
     model = _cli_model(info, _model_of(account, turn.model), account, turn.mode)

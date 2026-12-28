@@ -4,6 +4,7 @@ import asyncio
 
 from core.config import DEFAULT_CWD, resolve_permission_mode
 from services import accounts, agent_sessions, chat_list, cli_info, cross_messages, media_chats, projects, settings_store, shell_commands
+from services import attachments as attachments_service
 from services import rewind as rewind_service
 from services import sessions as sessions_service
 from services.claude_runtime import run_prompt
@@ -98,7 +99,6 @@ def _build_turn_runner(session, text: str, attachments: list[str] | None = None,
             is_local_cmd = text.strip().startswith("/") and not is_compact_cmd
             prompt_text, prompt_images = text, None
             if attachments:
-                from services import attachments as attachments_service
                 prompt_text, prompt_images = attachments_service.compose_prompt(text, attachments)
             resumed_sid = state.session_id
             written_from = (

@@ -122,7 +122,7 @@ def form(request: dict, source: str | None = None) -> dict:
             ],
         }
     required = set((request.get("requestedSchema") or {}).get("required") or [])
-    blocks = [element for name, spec in _properties(request).items() for element in _field(name, spec, name in required)]
+    blocks = [*_field(name, spec, name in required) for name, spec in _properties(request).items()]
     return {"kind": "component", "title": title, "blocks": [*lead, *blocks]}
 
 

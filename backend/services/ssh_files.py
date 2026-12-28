@@ -291,10 +291,9 @@ async def _blocks(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
     async for chunk in chunks:
         held += chunk
         if len(held) >= BLOCK:
-            yield bytes(held)
-            held.clear()
+            yield held.take_bytes()
     if held:
-        yield bytes(held)
+        yield held.take_bytes()
 
 
 async def write(sftp: asyncssh.SFTPClient, path: str, chunks: AsyncIterator[bytes], fresh: bool, mode: int | None = None) -> None:

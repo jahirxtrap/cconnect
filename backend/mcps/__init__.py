@@ -6,14 +6,18 @@ returns an empty list to hide its tools from turns it can't serve.
 `mcp_disabled` (a settings list of tool names) hides tools from Claude without
 touching this file, so a new tool needs no client change to become configurable."""
 
+import functools
 import importlib
 import pkgutil
 import re
 from collections.abc import Iterable
 from typing import Any
 
+from claude_agent_sdk import create_sdk_mcp_server
+
 from mcps import components
 from mcps.definition import SERVER, TOOL_PREFIX, Definition
+lazy from services import settings_store
 
 SETTING = "mcp_disabled"
 OFFERED = "offered"
@@ -44,17 +48,19 @@ def _tool_opening(tool: Any) -> str:
 _MODULE_NAMES = tuple(info.name for info in pkgutil.iter_modules(__path__))
 
 
-def _modules() -> list[Any]:
-    return [importlib.import_module(f"{__name__}.{name}") for name in _MODULE_NAMES]
+@functools.cache
+def _modules() -> tuple[Any, ...]:
+    return tuple(importlib.import_module(f"{__name__}.{name}") for name in _MODULE_NAMES)
 
 
-def _definitions() -> dict[str, Definition]:
-    return {
-        value.name: value
+@functools.cache
+def _definitions() -> frozendict[str, Definition]:
+    return frozendict(
+        (value.name, value)
         for module in _modules()
         for value in vars(module).values()
         if isinstance(value, Definition)
-    }
+    )
 
 
 def _own(tool: str) -> Definition | None:
@@ -139,8 +145,6 @@ def needs_key(tool: str, args: Any) -> bool:
 
 
 def disabled_tools() -> set[str]:
-    from services import settings_store
-
     raw = settings_store.get(SETTING) or ""
     definitions = _definitions()
     return {
@@ -201,8 +205,6 @@ def build_cconnect_server(
     only: Iterable[str] | None = None,
     eager: Iterable[str] | None = None,
 ) -> Any:
-    from claude_agent_sdk import create_sdk_mcp_server
-
     hidden = disabled_tools() | set(exclude)
     wanted = None if only is None else set(only)
 

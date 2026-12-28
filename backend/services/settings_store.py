@@ -9,6 +9,7 @@ from typing import Any
 from core.db import Session
 from core.models import Setting
 from core.settings_defs import SETTINGS
+lazy from services import chat_list, cli_settings
 
 _overrides: dict[str, Any] = {}
 
@@ -111,14 +112,10 @@ def set(key: str, value: Any) -> None:
 
 
 def everything() -> dict[str, dict]:
-    from services import cli_settings
-
     return {**describe(), **cli_settings.describe()}
 
 
 def announce() -> None:
-    from services import chat_list
-
     chat_list.hub.publish([{"type": "settings_changed", "settings": everything()}])
 
 

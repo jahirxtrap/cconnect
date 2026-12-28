@@ -1,4 +1,3 @@
-import claude_agent_sdk
 from claude_agent_sdk import ResultMessage
 from claude_agent_sdk._internal.message_parser import parse_message
 
@@ -31,7 +30,7 @@ async def _taken(monkeypatch, tmp_path, queued: list[str], frames) -> list[tuple
         for index, text in enumerate(queued, 1):
             yield {"id": str(index), "text": text}
 
-    monkeypatch.setattr(claude_agent_sdk, "query", answering)
+    monkeypatch.setattr(claude_runtime, "query", answering)
     events = [event async for event in claude_runtime.run_prompt("first", str(tmp_path), drain=drain(), seed_id="0")]
     return [(event["ids"], event["text"]) for event in events if event["type"] == "taken"]
 

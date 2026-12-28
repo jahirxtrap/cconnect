@@ -6,6 +6,8 @@ from pathlib import Path
 from loguru import logger
 from watchfiles import watch
 
+from core.background import spawn
+
 _DEBOUNCE_MS = 400
 _POLL_SECONDS = 2.0
 
@@ -16,7 +18,6 @@ class DirectoryWatchHub:
         self._snapshot = snapshot
         self._subscribers: dict[asyncio.Queue, str] = {}
         self._sent: dict[asyncio.Queue, dict] = {}
-        self._answers: set[asyncio.Task] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self._broadcasting = threading.Lock()
@@ -48,9 +49,7 @@ class DirectoryWatchHub:
             if q not in self._subscribers:
                 return
             self._subscribers[q] = path
-        task = asyncio.get_running_loop().create_task(self._answer(q, path))
-        self._answers.add(task)
-        task.add_done_callback(self._answers.discard)
+        spawn(self._answer(q, path))
 
     async def _answer(self, q: asyncio.Queue, path: str):
         snapshot = await asyncio.to_thread(self._snapshot, path)

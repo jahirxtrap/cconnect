@@ -2,7 +2,7 @@ import asyncio
 
 from mcps.definition import Definition, reply
 from services import persistent_sessions as standing
-from services import sessions
+from services import processes, sessions
 from services.chat_list import hub
 from services.live_sessions import registry
 
@@ -102,8 +102,6 @@ def _closing(chat) -> str:
 
 
 async def _memory() -> dict[str, int]:
-    from services import processes
-
     shown = await asyncio.to_thread(processes.snapshot, await processes.owners())
     return {item["session_id"]: item["memory"] for item in shown["items"] if item.get("session_id")}
 

@@ -30,6 +30,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from core import paths, process_job, process_tree
+from core.background import spawn
 from core.config import (
     BROWSER_DEBUG_PORT,
     BROWSER_EXECUTABLE,
@@ -961,9 +962,7 @@ class BrowserSession:
         return tab
 
     def _spawn(self, work):
-        task = asyncio.create_task(work)
-        self._icons.add(task)
-        task.add_done_callback(self._icons.discard)
+        spawn(work, self._icons)
 
     async def _favicon(self, tab: _Tab, url: str):
         if url == tab.icon:

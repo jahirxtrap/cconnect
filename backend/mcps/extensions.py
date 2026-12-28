@@ -24,7 +24,7 @@ ACTIONS_BY_KIND = {
     MCP: [ADD, REMOVE, ENABLE, DISABLE],
     SKILL: [INSTALL],
 }
-ACTIONS = list(dict.fromkeys(action for actions in ACTIONS_BY_KIND.values() for action in actions))
+ACTIONS = list(dict.fromkeys(*actions for actions in ACTIONS_BY_KIND.values()))
 
 _HELD = "Chats in a turn, this one included, reload once their turn ends; reload brings it to this chat now."
 _TEXT = {"type": "string"}

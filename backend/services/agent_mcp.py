@@ -7,6 +7,7 @@ import sys
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -33,8 +34,6 @@ class AgentMcp:
         exclude: Iterable[str] = (),
         guides: Callable[[], dict[str, str]] = dict,
     ):
-        from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
-
         server = build_cconnect_server(context, exclude=exclude, only=only)["instance"]
         server.instructions = instructions or None
         self._guides = guides

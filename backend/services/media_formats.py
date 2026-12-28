@@ -5,6 +5,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO
 
+lazy from PIL import Image
+lazy from pillow_heif import register_heif_opener
+
 from core.paths import MEDIA_FORMATS_FILE
 from services import files, foreign_pictures
 
@@ -67,9 +70,6 @@ def is_common_sound(codec: str) -> bool:
 
 @lru_cache(maxsize=1)
 def _pictures() -> Any:
-    from PIL import Image
-    from pillow_heif import register_heif_opener
-
     register_heif_opener()
     return Image
 

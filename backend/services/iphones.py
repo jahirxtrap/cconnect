@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx2
 
 from core import paths
+from core.background import spawn
 from core.packages import NO_WINDOW
 from services import app_store_connect, bridge_pairing, bridge_tls, device_tools, devices, frames, usbmux, wda
 from services.device_screen import FRAME, STATE
@@ -245,7 +246,7 @@ class Iphones:
             self._signing = app_store_connect.configured()
             for entry in devices.saved():
                 if entry["platform"] == devices.IOS and entry["address"]:
-                    asyncio.create_task(self._recall(entry["address"]))
+                    spawn(self._recall(entry["address"]))
         if (self._listener is None or self._listener.done()) and usbmux.present():
             self._listener = asyncio.create_task(self._listen())
         if not device_tools.ios_missing():
@@ -381,7 +382,7 @@ class Iphones:
         self._close_bridge(cable, everyone=True)
         screen = self._screens.pop(cable.udid, None)
         if screen is not None:
-            asyncio.create_task(screen.close())
+            spawn(screen.close())
 
     async def _prepare(self, cable: Cable) -> None:
         cable.state = devices.BOOTING
@@ -528,7 +529,7 @@ class Iphones:
         )
         cable.runner = process
         ready = asyncio.get_running_loop().create_future()
-        asyncio.create_task(self._follow(cable, process, ready))
+        spawn(self._follow(cable, process, ready))
         try:
             await asyncio.wait_for(asyncio.shield(ready), _READY_DEADLINE)
         except TimeoutError:

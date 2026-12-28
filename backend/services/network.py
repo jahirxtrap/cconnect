@@ -7,10 +7,13 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 import uuid
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from xml.sax.saxutils import escape
+lazy from ctypes import wintypes
 
 import psutil
 from loguru import logger
@@ -49,8 +52,6 @@ class _ConnectivityHint(ctypes.Structure):
 
 
 if _WINDOWS:
-    from ctypes import wintypes
-
     _HINT_CALLBACK = ctypes.WINFUNCTYPE(None, ctypes.c_void_p, _ConnectivityHint)
 
 
@@ -273,7 +274,6 @@ def throughput() -> dict[str, dict]:
 
 
 def _probe_internet(timeout: float = 4.0) -> bool:
-    import urllib.request
     for url in _PROBE_URLS:
         try:
             with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -415,7 +415,6 @@ def _windows_wifi_adapter() -> str | None:
 
 
 def _windows_profile_xml(ssid: str, password: str | None) -> str:
-    from xml.sax.saxutils import escape
     name = escape(ssid)
     if password:
         security = (

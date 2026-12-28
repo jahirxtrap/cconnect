@@ -15,6 +15,7 @@ from typing import Any, Protocol
 import psutil
 
 from core import packages, paths, process_job, release
+from core.background import spawn
 from core.config import PORT
 from services import agents, elicitation, files, mcp_lazy, persistent_sessions
 from services.acp_peer import AUTH_REQUIRED, INTERNAL_ERROR, RESOURCE_NOT_FOUND, STREAM_LIMIT, AcpError, AcpPeer
@@ -311,9 +312,7 @@ class AgentConnection:
         self.receivers.pop(session_id, None)
         lazy = self._lazy.pop(session_id, None)
         if lazy is not None:
-            closing = asyncio.get_running_loop().create_task(lazy.close())
-            self._leaving.add(closing)
-            closing.add_done_callback(self._leaving.discard)
+            spawn(lazy.close(), self._leaving)
 
     def methods(self) -> list[dict]:
         """The ways to sign in this agent offers, as the app lists them; a terminal one only when it can be launched."""

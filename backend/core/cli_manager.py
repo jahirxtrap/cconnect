@@ -12,6 +12,9 @@ import subprocess
 import time
 from pathlib import Path
 
+lazy import claude_agent_sdk
+lazy from claude_agent_sdk._cli_version import __cli_version__
+
 from core.settings_defs import SETTINGS
 from services import settings_store
 
@@ -57,7 +60,6 @@ def system_cli() -> str | None:
 
 def bundled_version() -> str | None:
     try:
-        from claude_agent_sdk._cli_version import __cli_version__
         return __cli_version__
     except Exception:
         return None
@@ -81,10 +83,6 @@ def executable() -> str | None:
     resolved = resolve_cli_path()
     if resolved:
         return resolved
-    try:
-        import claude_agent_sdk
-    except ImportError:
-        return system_cli()
     bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / ("claude.exe" if os.name == "nt" else "claude")
     return str(bundled) if bundled.is_file() else system_cli()
 

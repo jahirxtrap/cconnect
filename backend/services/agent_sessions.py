@@ -36,6 +36,7 @@ from services.agent_mcp import AgentMcp
 from services.api_errors import api_error
 from services.live_sessions import registry
 from services.sessions import project_key_for
+lazy from services import chat_terminal
 
 CONNECTING = "connecting"
 LOADING = "loading"
@@ -970,8 +971,6 @@ async def _gone(connection: AgentConnection, cwd: str, session_id: str) -> bool:
 
 
 def _activity(agent_id: str, session_id: str) -> str | None:
-    from services import chat_terminal
-
     held = chat_terminal.state_of(session_id, agent_id)
     if held is not None:
         return held[0]
@@ -980,8 +979,6 @@ def _activity(agent_id: str, session_id: str) -> str | None:
 
 
 def _in_terminal(agent_id: str, session_id: str) -> bool:
-    from services import chat_terminal
-
     return chat_terminal.holds(session_id, agent_id)
 
 

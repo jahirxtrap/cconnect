@@ -16,6 +16,9 @@ from pathlib import Path
 from textwrap import dedent
 from typing import IO, Any
 
+lazy from claude_agent_sdk import fork_session as fork
+lazy from claude_agent_sdk import project_key_for_directory
+
 from core import json_codec, paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
 from services import (
@@ -37,6 +40,29 @@ from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
 from services.thinking import Thoughts, reported_tokens
+lazy import mcps
+lazy from mcps import databases as database_tools
+lazy from services import categories, media_chats, tool_views, trash
+lazy from services.chat_list import hub
+lazy from services.claude_runtime import (
+    _FILE_EDIT_TOOLS,
+    PROGRAM_NAME,
+    PROGRAM_POLL,
+    PROGRAM_TOOLS,
+    _agent_event,
+    _agent_input,
+    _build_file_diff,
+    _errored,
+    _flatten_result_content,
+    _notebook_cell,
+    _shown_result,
+    _tool_naming,
+    generate_title,
+    program_id,
+    sent_view,
+    shown_input,
+)
+lazy from services.live_sessions import registry
 
 SYNTHETIC_MODEL = "<synthetic>"
 
@@ -117,8 +143,6 @@ def record_prompt_history(cwd: str, session_id: str, text: str):
 
 
 def project_key_for(cwd: str) -> str:
-    from claude_agent_sdk import project_key_for_directory
-
     return project_key_for_directory(cwd) if cwd else ""
 
 
@@ -174,11 +198,9 @@ def _session_file(project_key: str, session_id: str, trashed: bool = False) -> P
 
 
 def _trash_dir(project_key: str) -> Path:
-    from services.trash import trash_root
-
     if not _KEY_RE.match(project_key):
         raise ValueError("invalid project key")
-    root = trash_root()
+    root = trash.trash_root()
     path = (root / project_key).resolve()
     if root.resolve() not in path.parents:
         raise ValueError("project key escapes the trash directory")
@@ -563,7 +585,7 @@ def _script_facts(entry: dict, watched: frozenset[str], poll: str) -> list[dict]
     if kind == "queue-operation":
         return _queued_script_facts(entry.get("content") or "") if entry.get("operation") == "enqueue" else []
     if kind == "attachment":
-        return [fact for text in (entry.get("attachment") or {}).get("envelopes") or () for fact in _script_deliveries(text, None)]
+        return [*_script_deliveries(text, None) for text in (entry.get("attachment") or {}).get("envelopes") or ()]
     if kind not in _TRAVELLING_TYPES or entry.get("isSidechain"):
         return []
     message = entry.get("message") or {}
@@ -631,8 +653,6 @@ class ScriptOutcomes:
 
 def _script_outcomes(entries: list[dict]) -> tuple[dict[str, dict], dict[str, str]]:
     """The scripts that failed, and the script of each error row the CLI added."""
-    from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
-
     outcomes, failed, raised = ScriptOutcomes(), {}, {}
     for entry in entries:
         for fact in _script_facts(entry, PROGRAM_TOOLS | {PROGRAM_POLL}, PROGRAM_POLL):
@@ -644,8 +664,6 @@ def _script_outcomes(entries: list[dict]) -> tuple[dict[str, dict], dict[str, st
 
 def scripts_written(project_key: str, session_id: str, offset: int) -> tuple[list[dict], int]:
     """What the lines past `offset` say about Code Mode scripts, in order, and the offset they end at."""
-    from services.claude_runtime import PROGRAM_POLL, PROGRAM_TOOLS
-
     watched = PROGRAM_TOOLS | {PROGRAM_POLL}
     marks = (b"repl-eval", b"repl-status", b'"isVirtual"', b'"tool_result"', b"[Request interrupted", *(f'"{name}"'.encode() for name in watched))
 
@@ -886,8 +904,6 @@ def _write_title(project_key: str, session_id: str, title: str) -> str | None:
 async def rename_session(project_key: str, session_id: str, title: str) -> bool:
     """Set the session's display title (the `custom-title`/`agent-name` entries the
     CLI uses), so it shows renamed in the picker and the app history."""
-    from services.live_sessions import registry
-
     safe = await asyncio.to_thread(_write_title, project_key, session_id, title)
     if safe is None:
         return False
@@ -1035,9 +1051,6 @@ async def auto_generate_title(project_key: str, session_id: str, account: str = 
     transcript, model = await asyncio.to_thread(_transcript_for_title, file)
     if not transcript:
         return None
-    from services.chat_list import hub
-    from services.claude_runtime import generate_title
-
     hub.set_activity(session_id, "renaming")
     try:
         title = _clean_title(await generate_title(transcript, account, model))
@@ -1057,9 +1070,6 @@ async def name_untitled(project_key: str, session_id: str, account: str = "") ->
     transcript, model = await asyncio.to_thread(_transcript_for_title, file)
     if not transcript:
         return
-    from services.chat_list import hub
-    from services.claude_runtime import generate_title
-
     title = _clean_title(await generate_title(transcript, account, model))
     if not title:
         return
@@ -1113,8 +1123,6 @@ def forget_records(session_id: str) -> None:
 
 
 def delete_session(project_key: str, session_id: str) -> bool:
-    from services import categories, trash
-
     file = _session_file(project_key, session_id)
     if not file.is_file():
         return False
@@ -1142,9 +1150,6 @@ def delete_session(project_key: str, session_id: str) -> bool:
 
 
 async def discard_sessions(project_key: str, session_ids: list[str]) -> list[str]:
-    from services.chat_list import hub
-    from services.live_sessions import registry
-
     for session_id in session_ids:
         hub.hide(session_id)
     try:
@@ -1194,8 +1199,6 @@ def _rewrite_cwd(source: Path, target: Path, cwd: str) -> None:
 
 async def move_session(project_key: str, session_id: str, target_cwd: str) -> str | None:
     """Move a session to the project that owns `target_cwd`, returning the new project key."""
-    from services.live_sessions import registry
-
     live = registry.get_by_session(session_id)
     if live is not None and live.running:
         raise RuntimeError("a turn is running in this session")
@@ -1276,9 +1279,6 @@ def session_cwd(project_key: str, session_id: str) -> str | None:
 
 
 def fork_session(project_key: str, session_id: str, up_to: str | None, title: str | None) -> dict | None:
-    from claude_agent_sdk import fork_session as fork
-
-    from services import media_chats
     cwd = session_cwd(project_key, session_id)
     if not cwd:
         return None
@@ -1289,7 +1289,6 @@ def fork_session(project_key: str, session_id: str, up_to: str | None, title: st
 
 def _parse_ask_result(content: object, qtexts: list[str]) -> dict[str, tuple[str, str]]:
     """Parse an AskUserQuestion tool_result into {question: (answer, note)}."""
-    from services.claude_runtime import _flatten_result_content
     text = _flatten_result_content(content)
     marks = sorted((text.find(f'"{qt}"='), qt) for qt in qtexts if f'"{qt}"=' in text)
     out: dict[str, tuple[str, str]] = {}
@@ -1316,7 +1315,6 @@ def _parse_component_result(content: object) -> dict | None:
     """The answered values of an ask_component tool_result, or None when it never got answered."""
     if content is None:
         return None
-    from services.claude_runtime import _flatten_result_content
     try:
         payload = json.loads(_flatten_result_content(content))
     except ValueError:
@@ -2008,18 +2006,6 @@ def _subagent_file(session_dir: Path, agent_id: str) -> Path | None:
 
 
 def _subagent_blocks(sub_file: Path, parent_id: str | None, vis: dict, calls: list[str]) -> list[dict]:
-    from mcps import databases as database_tools
-    from services import tool_views
-    from services.claude_runtime import (
-        _FILE_EDIT_TOOLS,
-        _build_file_diff,
-        _errored,
-        _notebook_cell,
-        _shown_result,
-        _tool_naming,
-        sent_view,
-        shown_input,
-    )
     located = [line for line in _located_lines(sub_file) if line[2].get("type") in _SUBAGENT_TYPES]
     lines = [line for line in located if line[2].get("type") in _TRAVELLING_TYPES]
     calls.extend(tool_calls.remember_entries(str(sub_file), lines))
@@ -2531,9 +2517,6 @@ def _normalize(
             for b in c:
                 if isinstance(b, dict) and b.get("type") == "text":
                     _register_user_text(b.get("text") or "", real=True)
-    from services import media_chats
-    from services.claude_runtime import PROGRAM_NAME, PROGRAM_POLL, PROGRAM_TOOLS, _errored, program_id
-
     tool_result_by_id: dict[str, object] = {}
     tool_media: dict[str, list[dict]] = {}
     tool_errors: dict[str, dict] = {}
@@ -2728,21 +2711,6 @@ def _normalize(
                 if item and not _thinking_joined(messages, goes_on, item):
                     messages.append(item)
             elif btype == "tool_use":
-                import mcps
-                from mcps import databases as database_tools
-                from services import tool_views
-                from services.claude_runtime import (
-                    _FILE_EDIT_TOOLS,
-                    _agent_event,
-                    _agent_input,
-                    _build_file_diff,
-                    _flatten_result_content,
-                    _notebook_cell,
-                    _shown_result,
-                    _tool_naming,
-                    sent_view,
-                    shown_input,
-                )
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")

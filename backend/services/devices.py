@@ -19,6 +19,7 @@ import psutil
 from loguru import logger
 
 from core import paths, process_tree
+from core.background import spawn
 from core.db import Session
 from core.models import Device
 from core.packages import NO_WINDOW
@@ -637,7 +638,7 @@ class DevicesHub:
         self._trackers = []
         self._describing = {}
         self._naming = {}
-        asyncio.create_task(self._discovery.close())
+        spawn(self._discovery.close())
 
     def note_paired(self, address: str) -> None:
         self._paired_hosts.add(_host_of(address))
@@ -821,7 +822,7 @@ class DevicesHub:
         emulators = self._emulators()
         labels = self._labels(emulators)
         devices = [self._device(row, labels) for row in self._rows.values() if row["serial"] not in self._dropped]
-        devices += [row for source in self._sources for row in source.rows()]
+        devices += [*source.rows() for source in self._sources]
         devices = [{**device, "working_chats": claims.holders(DEVICE, device["serial"])} for device in devices]
         listed = {device["saved"] for device in devices if device["saved"]}
         self._sizes = {name: known for name, known in self._sizes.items() if name in labels}
@@ -924,7 +925,7 @@ class DevicesHub:
         if pairing and pairing["status"] == WAITING:
             offered = next((item for item in found if item["service"] == PAIRING_SERVICE and item["instance"] == pairing["name"]), None)
             if offered:
-                asyncio.create_task(self._pair_offered(pairing, offered["address"]))
+                spawn(self._pair_offered(pairing, offered["address"]))
         self._auto_connect()
         self._publish()
 
@@ -937,7 +938,7 @@ class DevicesHub:
             known = bool(hardware) and self.saved_for(hardware) is not None and hardware not in connected
             if known or _host_of(item["address"]) in self._paired_hosts:
                 self._tried.add(item["address"])
-                asyncio.create_task(self._reconnect(item["address"]))
+                spawn(self._reconnect(item["address"]))
 
     async def _reconnect(self, address: str) -> None:
         try:

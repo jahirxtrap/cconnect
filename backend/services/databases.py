@@ -13,6 +13,7 @@ from core.db import Session
 from core.models import DatabaseConnection
 from core.slugs import slug, unique
 from services import database_engines, database_tunnels, project_files
+lazy from services import connections
 
 FIELDS = ("name", "engine", "host", "port", "database", "user", "password", "path", "url", "packages", "options", "read_only", "ssh")
 FALLBACK_ID = "database"
@@ -308,8 +309,6 @@ def _open(entry: dict) -> tuple[Engine, database_tunnels.Tunnel | None]:
 
 
 def _tunnels_changed() -> None:
-    from services import connections
-
     connections.hub.changed()
 
 

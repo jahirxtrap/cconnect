@@ -14,6 +14,7 @@ from core.models import SshHost
 from core.ports import LOOPBACK
 from services import ssh, ssh_keys, terminal, vpns
 from services.ssh import DEFAULT_PORT, INVALID, MISSING, NOT_ALLOWED, PROXY_FAILED, SshError, asyncssh
+lazy from services import connections
 
 PASSWORD = "password"
 KEY = "key"
@@ -28,8 +29,6 @@ _READ_SIZE = 65536
 
 
 def _announce() -> None:
-    from services import connections
-
     connections.hub.changed()
 
 

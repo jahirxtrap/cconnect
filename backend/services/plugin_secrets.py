@@ -59,7 +59,7 @@ def reconcile() -> None:
     with _lock, suppress(OSError, SQLAlchemyError):
         storages = accounts.secure_storages()
         held = {name: accounts.stored_plugin_secrets(folder) for name, folder in storages.items()}
-        plugins = sorted({plugin for secrets in held.values() for plugin in secrets})
+        plugins = sorted({*secrets for secrets in held.values()})
         if not plugins:
             return
         modified = {name: _modified(folder) for name, folder in storages.items()}
@@ -69,7 +69,7 @@ def reconcile() -> None:
         for plugin in plugins:
             current = {name: secrets.get(plugin, {}) for name, secrets in held.items()}
             changed = {name for name, values in current.items() if marks.get((name, plugin)) not in (None, _fingerprint(values))}
-            fields = sorted({field for values in current.values() for field in values})
+            fields = sorted({*values for values in current.values()})
             target = {field: _choice(field, current, changed, modified) for field in fields}
             for name, values in current.items():
                 lacking = {field: value for field, value in target.items() if values.get(field) != value}

@@ -1,7 +1,6 @@
 import asyncio
 from types import SimpleNamespace
 
-import claude_agent_sdk
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, SystemMessage, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UserMessage
 
@@ -120,7 +119,7 @@ def ask(monkeypatch, tmp_path):
         return found, offset
 
     monkeypatch.setattr(sessions, "scripts_written", scripts_written)
-    monkeypatch.setattr(claude_agent_sdk, "query", query)
+    monkeypatch.setattr(claude_runtime, "query", query)
     quiet_cli(monkeypatch, tmp_path)
 
     async def asked(messages: list) -> list[dict]:

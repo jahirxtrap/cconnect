@@ -82,8 +82,9 @@ def fetch(url: str) -> bytes:
             data.extend(chunk)
             if len(data) > limit:
                 raise PackFormatError("size", url, str(limit))
-    read_pack(bytes(data))
-    return bytes(data)
+    pack = data.take_bytes()
+    read_pack(pack)
+    return pack
 
 
 def remove(name: str) -> bool:

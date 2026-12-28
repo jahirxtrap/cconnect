@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
-from itertools import chain
+from importlib import metadata
 from pathlib import Path
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -14,6 +14,13 @@ UV_RECEIPT = "uv-receipt.toml"
 
 def uv_tool() -> str:
     return (Path(sys.prefix, UV_RECEIPT).is_file() and shutil.which("uv")) or ""
+
+
+def installed_version(distribution: str) -> str | None:
+    try:
+        return metadata.version(distribution)
+    except metadata.PackageNotFoundError, metadata.MetadataNotFound:
+        return None
 
 
 def install_command(*requirements: str) -> list[str]:
@@ -34,7 +41,7 @@ def upgrade_command(distribution: str, kept: list[str] = ()) -> list[str]:
     uv = uv_tool()
     if uv:
         running = ".".join(platform.python_version_tuple()[:2])
-        wanted = chain.from_iterable(("--with", item) for item in kept)
+        wanted = [*("--with", item) for item in kept]
         return [uv, "tool", "install", "--upgrade", "--force", "--python", running, distribution, *wanted]
     return _pip_upgrade(distribution)
 
@@ -54,7 +61,7 @@ def repair_command(distribution: str, version: str, broken: list[str] = ()) -> l
     requirement = f"{distribution}=={version}"
     uv = uv_tool()
     if uv:
-        reinstalled = chain.from_iterable(("--reinstall-package", name) for name in broken)
+        reinstalled = [*("--reinstall-package", name) for name in broken]
         return [uv, "pip", "install", "--python", sys.executable, *reinstalled, requirement]
     return [sys.executable, "-m", "pip", "install", *(["--force-reinstall"] if broken else []), requirement]
 

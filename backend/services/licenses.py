@@ -7,6 +7,8 @@ from importlib import metadata
 
 from packaging.requirements import Requirement
 
+from core.packages import installed_version
+
 _PACKAGE = "cconnect"
 _LICENSE_FILE = re.compile(r"(?i)^(licen[cs]es?|copying|notice|unlicense)([-_.].*)?$")
 _CLASSIFIER = "License :: "
@@ -17,10 +19,7 @@ _ID_LENGTH = 12
 
 
 def _found(name: str) -> metadata.Distribution | None:
-    try:
-        return metadata.distribution(name)
-    except metadata.PackageNotFoundError:
-        return None
+    return metadata.distribution(name) if installed_version(name) else None
 
 
 def _needed(name: str, extras: frozenset[str], seen: set[tuple[str, frozenset[str]]]) -> Iterator[metadata.Distribution]:

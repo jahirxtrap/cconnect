@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 
-from services import claude_assets, claude_manage
+from services import chat_list, claude_assets, claude_manage
 
 QUEUED = "queued"
 UPDATING = "updating"
@@ -42,8 +42,6 @@ class Updates:
         return states
 
     def _announce(self, finished: list[dict] | None = None) -> None:
-        from services import chat_list
-
         chat_list.hub.publish([{
             "type": "plugin_updates",
             "updates": self.snapshot(),

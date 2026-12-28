@@ -1,7 +1,6 @@
 """Claude Agent SDK lifecycle: subscription auth and auto-update on startup."""
 
 import asyncio
-import importlib.metadata
 import os
 import subprocess
 import sys
@@ -9,6 +8,7 @@ import sys
 from loguru import logger
 
 from core import packages
+lazy from services import settings_store
 
 SDK_PACKAGE = "claude-agent-sdk"
 SDK_MODULE = "claude_agent_sdk"
@@ -26,10 +26,7 @@ def ensure_subscription_auth():
 
 
 def installed_version() -> str | None:
-    try:
-        return importlib.metadata.version(SDK_PACKAGE)
-    except importlib.metadata.PackageNotFoundError:
-        return None
+    return packages.installed_version(SDK_PACKAGE)
 
 
 def loaded_version() -> str | None:
@@ -71,8 +68,6 @@ async def _update_after(ready: asyncio.Task) -> None:
 def ensure_sdk_installed(after: asyncio.Task) -> None:
     """Checks the SDK is installed; the auto-update runs once `after` is done and loads next start."""
     global _updating
-    from services import settings_store
-
     version = installed_version()
     if version is None:
         raise RuntimeError(f"{SDK_PACKAGE} is not installed. Run: {' '.join(packages.install_command(SDK_PACKAGE))}")

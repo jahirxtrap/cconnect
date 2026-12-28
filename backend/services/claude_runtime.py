@@ -14,9 +14,26 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKError,
+    HookMatcher,
+    PermissionResultAllow,
+    PermissionResultDeny,
+    RateLimitEvent,
+    ResultMessage,
+    StreamEvent,
+    SystemMessage,
+    UserMessage,
+    query,
+)
+from claude_agent_sdk._internal.message_parser import parse_message
+from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from loguru import logger
 
 from core import cli_manager, paths
+from core.background import spawn
 from core.config import CLAUDE_PROJECTS_DIR, PLAN_MODE, SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
 from mcps import build_cconnect_server, files_only, needs_key, row_name, shown_args, standalone, tool_guides
 from mcps import databases as database_tools
@@ -25,7 +42,9 @@ from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
 from services import (
+    accounts,
     adb_relay,
+    browser,
     claude_assets,
     cli_info,
     cli_settings,
@@ -45,7 +64,9 @@ from services import (
     prompt_cache,
     prompt_updates,
     providers,
+    sessions,
     settings_store,
+    shared,
     shell_commands,
     stopped_calls,
     tool_calls,
@@ -53,7 +74,9 @@ from services import (
     visibility,
     workflows,
 )
+from services import attachments as attachments_service
 from services.api_errors import api_error
+from services.chat_list import hub
 from services.questions import (
     ALLOW_OPTION,
     ALWAYS_OPTION,
@@ -69,6 +92,7 @@ from services.questions import (
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
 from services.thinking import Thoughts, reported_tokens
 from services.usage import limits_event
+lazy from services import chat_peers
 
 _FILE_EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 _TODO_TOOL = "TodoWrite"
@@ -113,7 +137,7 @@ def _retry_status(data: dict) -> dict:
 
 def _refusal_fallback(data: dict, message_tools: dict[str, list[str]]) -> list[dict]:
     retracted = [uuid for uuid in data.get("retracted_message_uuids") or [] if isinstance(uuid, str)]
-    tools = [tool for uuid in retracted for tool in message_tools.get(uuid, [])]
+    tools = [*message_tools.get(uuid, []) for uuid in retracted]
     events = [{"type": "retract", "uuids": retracted, "tools": tools}] if retracted else []
     fallback = data.get("fallback_model")
     if data.get("scope") == "session" and isinstance(fallback, str) and fallback:
@@ -134,8 +158,6 @@ def _reportable_errors(errors: Any) -> list[str]:
 
 def _model_to_run(info: dict[str, Any], model: str | None, account: str | None) -> str:
     """The wanted model, or the account's default when it names none or one the account does not offer."""
-    from services import accounts
-
     fallback = accounts.model_for(account, cli_info.DEFAULT_MODEL)
     if not model or model == cli_info.DEFAULT_MODEL:
         return fallback
@@ -228,8 +250,6 @@ def _instructions(heading: str, lead: str, text: str) -> dict[str, str]:
 
 
 def system_guides(cwd: str | None, capabilities: list[str] | None, scope: dict) -> dict[str, str]:
-    from services import sessions
-
     caps = list(capabilities or ())
     in_app, guided = scope.get("chat", True), scope["guides"]
     equipped, personal = guided and scope["cconnect"], guided and scope["instructions"]
@@ -258,8 +278,6 @@ def system_guides(cwd: str | None, capabilities: list[str] | None, scope: dict) 
 
 def compact_settings(account: str | None, model: str | None) -> dict[str, Any]:
     """The CLI settings that say when a provider's chat compacts, none on Claude's own models."""
-    from services import accounts
-
     size = accounts.compact_window(account)
     if size is None:
         return {}
@@ -271,8 +289,6 @@ def compact_settings(account: str | None, model: str | None) -> dict[str, Any]:
 
 def _cli_settings(account: str | None, model: str | None) -> dict[str, Any]:
     """The CLI reads its auto-memory outside the setting sources, so it needs its own switch."""
-    from services import accounts
-
     scope = accounts.context_scope(account)
     deny = [*([] if scope["hosted"] else providers.HOSTED_TOOLS), *([] if scope["orchestration"] else providers.ORCHESTRATION_TOOLS)]
     overrides: dict[str, Any] = {"permissions": {"deny": deny}}
@@ -284,8 +300,6 @@ def _cli_settings(account: str | None, model: str | None) -> dict[str, Any]:
 
 
 def _shared_dir(cwd: str | None) -> Path:
-    from services import sessions, shared
-
     return shared.project_dir(sessions.project_key_for(cwd) if cwd else "")
 
 
@@ -370,8 +384,6 @@ def sent_to(name: str, tool_use_id: Any) -> dict:
 def _addressed(name: str, tool_use_id: Any, inp: Any) -> Any:
     if not (_outbound(name) and isinstance(inp, dict)):
         return inp
-    from services.chat_list import hub
-
     given = {key: value for key, value in inp.items() if key not in _ECHOED}
     to = str(given.get("to") or "")
     receiver = sent_to(name, tool_use_id).get("chat") or (peer_links.owner_of(to) if peer_links.is_address(to) else None)
@@ -867,8 +879,6 @@ class _Programs:
 
     def written(self, facts: list[dict]) -> list[dict]:
         """Events for what the transcript said about scripts, each settled script closed after its calls."""
-        from services import sessions
-
         events: list[dict] = []
         closing: list[dict] = []
         for fact in facts:
@@ -927,7 +937,7 @@ class _Programs:
     def _told(self, running: list[int], beside: list[int]) -> list[dict]:
         """What the CLI says of the scripts still pending: the ones running and the ones others run beside."""
         self._beside.update(self._evals[number] for number in beside if number in self._evals)
-        begun = [event for number in running if self._evals.get(number) in self._queued for event in self._begin(self._evals[number])]
+        begun = [*self._begin(self._evals[number]) for number in running if self._evals.get(number) in self._queued]
         return [*begun, *self._next()]
 
     def _next(self) -> list[dict]:
@@ -1026,10 +1036,10 @@ class _Programs:
     def finish(self) -> list[dict]:
         """At the end of the turn: the calls still held, the steps that keep running, and every script closed."""
         held, self._held = self._held, []
-        steps = [event for data in self._steps.values() for event in _system_events("task_started", {**data, "is_backgrounded": True})]
+        steps = [*_system_events("task_started", {**data, "is_backgrounded": True}) for data in self._steps.values()]
         self._steps.clear()
         self._queued.clear()
-        return [*map(self._placed, held), *steps, *(event for program in list(self._open) for event in self._close(program))]
+        return [*map(self._placed, held), *steps, *(*self._close(program) for program in list(self._open))]
 
 
 class _SubagentTails:
@@ -1058,8 +1068,6 @@ class _SubagentTails:
                     yield unread
 
     def _due(self, message: Any, parent: str | None) -> list[str]:
-        from claude_agent_sdk import AssistantMessage, SystemMessage
-
         if isinstance(message, SystemMessage):
             data = getattr(message, "data", None) or {}
             tool_use_id = data.get("tool_use_id")
@@ -1076,11 +1084,6 @@ class _SubagentTails:
         return []
 
     def _unread(self, tool_use_id: str, session_id: str | None) -> list[Any]:
-        from claude_agent_sdk import ClaudeSDKError
-        from claude_agent_sdk._internal.message_parser import parse_message
-
-        from services import sessions
-
         agent = self._agents.get(tool_use_id)
         if agent is None or tool_use_id in self._relayed or not session_id or not self._cwd:
             return []
@@ -1111,8 +1114,6 @@ def _build_can_use_tool(
     render_site: Callable[[str, str, dict], Awaitable[dict | None]] | None = None,
     yolo: Callable[[], bool] = _locked,
 ):
-    from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
-
     async def ask(payload: dict) -> dict:
         response = await ask_user(payload)
         if response.get("behavior") == "deny":
@@ -1266,8 +1267,6 @@ def _window_env(account_id: str | None, model: str | None) -> dict[str, str]:
 
 
 def _cli_env(account_id: str | None, kept: bool | None = None, model: str | None = None) -> dict[str, str]:
-    from services import accounts
-
     env = {**accounts.env_for(account_id), **_HOST_ENV}
     if not os.environ.get("HOME") and not env.get("HOME"):
         env["HOME"] = str(Path.home())
@@ -1312,7 +1311,6 @@ async def terminal_launch(
     if "devices" in capabilities:
         env.update(_adb_env())
     if settings_store.get("browser_view"):
-        from services import browser
         attach = await browser.ready_endpoint()
         if attach:
             env["CCONNECT_BROWSER_CDP"] = browser.http_endpoint()
@@ -1545,8 +1543,6 @@ async def _connect_resident(resident, options, servers: bool) -> None:
 
 async def _rewound(resident, cwd: str | None, session_id: str | None, anchor: str) -> bool:
     """Whether the standing CLI went back to the anchor by itself, keeping the tasks started before it."""
-    from services import sessions
-
     if not cwd or not session_id:
         return False
     prompts = await asyncio.to_thread(sessions.prompts_after, sessions.project_key_for(cwd), session_id, anchor)
@@ -1562,8 +1558,6 @@ def _idle(message: Any) -> bool:
 async def _resident_stream(resident, options, servers, prompt_arg, on_transport, adopt=False, retune=None) -> AsyncIterator[Any]:
     """Write the turn to the standing client and read until the session closes the input; adopting reads the turn the CLI already started."""
     await _connect_resident(resident, options, servers)
-    from claude_agent_sdk import ResultMessage
-
     client = resident.client
     if on_transport is not None:
         on_transport(CliControls(getattr(client, "_transport", None), lambda subtype, payload: mods.request(client, subtype, **payload)))
@@ -1637,19 +1631,6 @@ async def run_prompt(
     channel: str | None = None,
     warm: bool = False,
 ) -> AsyncIterator[dict]:
-    from claude_agent_sdk import (
-        AssistantMessage,
-        ClaudeAgentOptions,
-        HookMatcher,
-        RateLimitEvent,
-        ResultMessage,
-        StreamEvent,
-        SystemMessage,
-        UserMessage,
-        query,
-    )
-    from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
-
     control_requests.declare_host()
     info = await cli_info.server_info(account=account)
     model = _model_to_run(info, model, account)
@@ -1661,7 +1642,6 @@ async def run_prompt(
     if drain is not None:
         extra_args["replay-user-messages"] = None
 
-    from services import accounts
     scope = accounts.context_scope(account)
     append = system_append(cwd, capabilities, scope)
     system_prompt: dict | str | None = append or None
@@ -1725,7 +1705,6 @@ async def run_prompt(
     if scope["search"]:
         session_env["ENABLE_TOOL_SEARCH"] = "true"
     if settings_store.get("browser_view"):
-        from services import browser
         attach = await browser.ready_endpoint()
         if attach:
             session_env["CCONNECT_BROWSER_CDP"] = browser.http_endpoint()
@@ -1750,7 +1729,6 @@ async def run_prompt(
         hooks_map["PreToolUse"].append(HookMatcher(matcher=None, hooks=[_start_report(turn_emit)]))
         hooks_map["PostToolUse"] = [HookMatcher(matcher=control_requests.SHELL_TOOLS, hooks=[_shell_moved])]
     if turn_info is not None:
-        from services import chat_peers
         for hook_event, tool, hook in chat_peers.Mailroom(turn_info).hooks():
             hooks_map.setdefault(hook_event, []).append(HookMatcher(matcher=tool, hooks=[hook]))
     hooks_map.setdefault(notifications.HOOK, []).append(HookMatcher(matcher=notifications.TOOL, hooks=[notifications.shown]))
@@ -1819,14 +1797,12 @@ async def run_prompt(
     read_offsets: dict[str, int] = {}
     turn_started_ms = int(time.time() * 1000)
     if drain is not None and resume and cwd and not adopt:
-        from services import sessions as _seed
-        read_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
+        read_offsets[resume] = sessions.session_size(sessions.project_key_for(cwd), resume)
     elif adopt and resume and read_from is not None:
         read_offsets[resume], turn_started_ms = read_from, 0
     row_offsets = dict(read_offsets)
     if resume and cwd and resume not in row_offsets:
-        from services import sessions as _seed
-        row_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
+        row_offsets[resume] = sessions.session_size(sessions.project_key_for(cwd), resume)
     virtual_results = bool(cli_settings.get("code_mode"))
     media_awaited: dict[str, list[tuple[int, str | None]]] = {}
     media_offsets: dict[str, int] = {}
@@ -1834,8 +1810,7 @@ async def run_prompt(
     scripts_seen: set[str] = set()
     waiting: dict[str, Any] = {}
     if virtual_results and resume and cwd:
-        from services import sessions as _seed
-        media_offsets[resume] = script_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
+        media_offsets[resume] = script_offsets[resume] = sessions.session_size(sessions.project_key_for(cwd), resume)
 
     def _uuid_of(chip: dict) -> str | None:
         return (chip.get("item") or {}).get("cli_uuid")
@@ -1856,10 +1831,9 @@ async def run_prompt(
             waiting["taken"] = command_uuid
             events = _flush_users(current_sid)
             if chip in chips and chip["drained"] and chip.get("id") and not chip.get("joined"):
-                from services import sessions as _q
                 taken = [c for c in chips[:chips.index(chip) + 1] if c is chip or (c.get("joined") and c.get("started") and c["drained"])]
                 text = "\n".join(said for c in taken if (said := cross_messages.typed(c["item"].get("text") or "")))
-                replies = _q.reply_excerpts(cwd, current_sid, text) if cwd and current_sid else {}
+                replies = sessions.reply_excerpts(cwd, current_sid, text) if cwd and current_sid else {}
                 events.insert(0, {"type": "taken", "ids": [c["id"] for c in taken if c["id"]], "text": text, **replies, _QUICK_REPLY: _answered(taken)})
             return events
         if state == _QUEUED and chip is not None and chip.get("started"):
@@ -1912,8 +1886,7 @@ async def run_prompt(
     def _written_media(sid: str | None) -> list[dict]:
         if not media_awaited or not sid or not cwd:
             return []
-        from services import sessions as _m
-        contents, media_offsets[sid] = _m.contents_written(_m.project_key_for(cwd), sid, set(media_awaited), media_offsets.get(sid, 0))
+        contents, media_offsets[sid] = sessions.contents_written(sessions.project_key_for(cwd), sid, set(media_awaited), media_offsets.get(sid, 0))
         events: list[dict] = []
         for message_uuid, content in contents.items():
             for index, tuid in media_awaited.pop(message_uuid):
@@ -1923,8 +1896,6 @@ async def run_prompt(
                     events.extend(programs.place_result({"type": "tool_result", "tool_use_id": tuid, "media": media}))
         return events
 
-    emitting: set[asyncio.Task] = set()
-
     async def _emit_all(events: list[dict]) -> None:
         for event in events:
             await turn_emit(event)
@@ -1932,13 +1903,12 @@ async def run_prompt(
     def _written_scripts(sid: str | None) -> list[dict]:
         if not sid or not cwd:
             return []
-        from services import sessions as _m
-        found, script_offsets[sid] = _m.scripts_written(_m.project_key_for(cwd), sid, script_offsets.get(sid, 0))
+        found, script_offsets[sid] = sessions.scripts_written(sessions.project_key_for(cwd), sid, script_offsets.get(sid, 0))
         events: list[dict] = []
         for fact in found:
-            if fact["kind"] == _m.SCRIPT_ANSWER and fact["call"] in scripts_seen:
+            if fact["kind"] == sessions.SCRIPT_ANSWER and fact["call"] in scripts_seen:
                 events.extend(_answering_again())
-            elif fact["kind"] == _m.SCRIPT_CALL and fact["description"] is None and fact["call"] not in scripts_seen:
+            elif fact["kind"] == sessions.SCRIPT_CALL and fact["description"] is None and fact["call"] not in scripts_seen:
                 scripts_seen.add(fact["call"])
                 rested = waiting.get("message") is not None and waiting.get("resting") and not waiting.get("taken")
                 if not rested and programs.stopped_on(fact["message"]):
@@ -1962,8 +1932,7 @@ async def run_prompt(
     def _written_rows(sid: str | None) -> list[dict]:
         if not sid or not cwd:
             return []
-        from services import sessions as _m
-        rows, row_offsets[sid] = _m.mod_rows_written(_m.project_key_for(cwd), sid, row_offsets.get(sid, 0))
+        rows, row_offsets[sid] = sessions.mod_rows_written(sessions.project_key_for(cwd), sid, row_offsets.get(sid, 0))
         return rows
 
     def _transcript_written(written: set[str]) -> None:
@@ -1974,16 +1943,13 @@ async def run_prompt(
         if any(chip.get("started") for chip in chips):
             events.extend(_flush_users(current_sid))
         if events:
-            task = asyncio.ensure_future(_emit_all(events))
-            emitting.add(task)
-            task.add_done_callback(emitting.discard)
+            spawn(_emit_all(events))
 
     def _flush_users(sid: str | None) -> list[dict]:
         if drain is None or not sid or not cwd:
             return []
         try:
-            from services import sessions as _q
-            users, read_offsets[sid] = _q.user_messages_since(_q.project_key_for(cwd), sid, read_offsets.get(sid, 0))
+            users, read_offsets[sid] = sessions.user_messages_since(sessions.project_key_for(cwd), sid, read_offsets.get(sid, 0))
         except Exception:
             return []
         if on_read is not None:
@@ -1998,10 +1964,10 @@ async def run_prompt(
             text = u["text"]
             carried = (
                 u.get("carried")
-                or _q._notification_item(text)
-                or _q._plugin_message_item(text)
+                or sessions._notification_item(text)
+                or sessions._plugin_message_item(text)
                 or cross_messages.read(text)
-                or _q._agent_report_item(text)
+                or sessions._agent_report_item(text)
             )
             if carried is not None:
                 seen_users.add(uid)
@@ -2014,8 +1980,8 @@ async def run_prompt(
                     events.append(carried)
                     if carried["type"] == "notification":
                         events.extend(
-                            {"type": "agent_result", "id": tool_use_id, **_q._agent_result(result, visibility.EVERYTHING)}
-                            for tool_use_id, result in _q._notified_results(text).items()
+                            {"type": "agent_result", "id": tool_use_id, **sessions._agent_result(result, visibility.EVERYTHING)}
+                            for tool_use_id, result in sessions._notified_results(text).items()
                         )
                 continue
             if not chips:
@@ -2023,7 +1989,7 @@ async def run_prompt(
                     seen_users.add(uid)
                     events.append({
                         "type": "dequeued", "ids": [], "text": text, "consumed": 0, "ts": u.get("ts"),
-                        "uuid": uid, **_q.reply_excerpts(cwd, sid, text),
+                        "uuid": uid, **sessions.reply_excerpts(cwd, sid, text),
                     })
                 continue
             ids = (uid, u.get("source"))
@@ -2046,7 +2012,7 @@ async def run_prompt(
                 "consumed": 0,
                 "ts": u.get("ts") or next((c.get("ts") for c in taken if c.get("ts")), None),
                 "uuid": uid,
-                **_q.reply_excerpts(cwd, sid, text),
+                **sessions.reply_excerpts(cwd, sid, text),
                 _QUICK_REPLY: _answered(taken),
             })
         return events
@@ -2056,7 +2022,6 @@ async def run_prompt(
             author = {"isSynthetic": True} if synthetic else {"origin": _PERSON}
             yield {"type": "user", "message": {"role": "user", "content": content}, "uuid": seed["cli_uuid"], **author}
         if drain is not None:
-            from services import attachments as attachments_service
             async for item in drain:
                 atts = item.get("attachments")
                 if atts:
@@ -2100,9 +2065,7 @@ async def run_prompt(
     lazy = None
     relay = None
     current_sid: str | None = None
-    from services.chat_list import hub as transcripts
-
-    unfollow = transcripts.follow_transcripts(_transcript_written) if (virtual_results or drain is not None) and turn_emit is not None else None
+    unfollow = hub.follow_transcripts(_transcript_written) if (virtual_results or drain is not None) and turn_emit is not None else None
     try:
         transport = None
         if resident is not None:
@@ -2321,9 +2284,8 @@ async def run_prompt(
                     yield event
                 outcome = getattr(message, "tool_use_result", None)
                 if not parent and isinstance(outcome, dict) and outcome.get("agentId"):
-                    from services import sessions as _agents
                     for block in results:
-                        yield {"type": "agent_result", "id": getattr(block, "tool_use_id", None), **_agents._agent_result(outcome, visibility.EVERYTHING)}
+                        yield {"type": "agent_result", "id": getattr(block, "tool_use_id", None), **sessions._agent_result(outcome, visibility.EVERYTHING)}
             elif isinstance(message, SystemMessage):
                 subtype = getattr(message, "subtype", None)
                 data = getattr(message, "data", None)
@@ -2437,10 +2399,6 @@ async def run_prompt(
 
 async def fast_reply(prompt: str, system_prompt: str, account: str | None, chat_model: str | None = None) -> str:
     """A fast model's plain-text reply, or nothing when the request failed, from the isolated AI workspace."""
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, query
-
-    from services import accounts
-
     target = accounts.resolve(account)
     info = await cli_info.cached_info(target)
     chosen = chat_model if chat_model and cli_info.provider_model(chat_model, target) else accounts.model_for(target, "haiku")
@@ -2505,10 +2463,6 @@ async def ask_side_question(
 ) -> AsyncIterator[dict]:
     """Quick side question in an isolated, resumable session. ``context`` seeds the first turn,
     ``resume_id`` continues it for memory, ``ask_user`` surfaces permission prompts."""
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, HookMatcher, ResultMessage, StreamEvent, UserMessage, query
-
-    from services import accounts
-
     target = accounts.resolve(account)
     scope = accounts.context_scope(target)
     system = (

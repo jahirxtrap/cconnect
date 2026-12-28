@@ -19,6 +19,7 @@ from urllib.request import url2pathname
 
 import mcps
 from core import cli_manager, paths
+from core.background import spawn
 from core.config import BYPASS_MODE, FALLBACK_PERMISSION_MODE, PORT, YOLO_MODE, permission_modes, resolve_permission_mode
 from services import (
     accounts,
@@ -501,8 +502,8 @@ def _start(
     chat.held = held
     _chats.add(chat)
     chat.move(IDLE, None)
-    asyncio.create_task(_release(held, chat, mcp, lazy, folder, relay))
-    asyncio.create_task(_close_unwatched(held, chat))
+    spawn(_release(held, chat, mcp, lazy, folder, relay))
+    spawn(_close_unwatched(held, chat))
 
 
 def _private_folder() -> Path:
@@ -728,7 +729,7 @@ async def open_agent(
         "--allow-dir", str(shared.project_dir(sessions.project_key_for(cwd))),
         *(["--theme", theme] if theme and theme != AUTO_THEME else []),
         *(["--mode", mode] if mode else []),
-        *[part for option, value in remembered.items() for part in ("--option", f"{option}={value}")],
+        *(*("--option", f"{option}={value}") for option, value in remembered.items()),
     ]
     command = [client, *opened, "--", sys.executable, str(ACP_BRIDGE), _write(folder, "bridge.json", json.dumps(bridge))]
     try:
@@ -742,7 +743,7 @@ async def open_agent(
     held.channel = channel
     held.redraw = REDRAW_KEY
     _start(held, chat, mcp, None, folder)
-    asyncio.create_task(_drop_link(held, link))
+    spawn(_drop_link(held, link))
     return {**terminal.listed(held), "session": session}
 
 

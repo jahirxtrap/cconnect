@@ -12,12 +12,15 @@ from contextlib import suppress
 from functools import lru_cache
 from http import HTTPStatus
 from pathlib import Path
+lazy import winreg
 
 import psutil
 from loguru import logger
+lazy import pynvml
 
 from core import detached, log_files, paths
 from services import power
+lazy from services import network
 
 _READ_CAP = 64 * 1024
 _KEPT_LOGS = 5
@@ -191,7 +194,6 @@ def _gpu() -> dict | None:
         return None
     if _nvml is None:
         try:
-            import pynvml
             pynvml.nvmlInit()
             _nvml = pynvml
         except Exception:
@@ -260,7 +262,6 @@ def _os_name() -> str:
 def _cpu_name() -> str | None:
     try:
         if sys.platform == "win32":
-            import winreg
             key_path = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
                 return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip() or None
@@ -341,7 +342,6 @@ def snapshot() -> dict:
 
 
 def _network() -> dict:
-    from services import network
     if not network.SUPPORTED:
         return {"supported": False}
     try:
