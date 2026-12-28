@@ -1,5 +1,5 @@
 import { unwrapPastes } from "./pastedText";
-import { splitReply } from "./replyTo";
+import { withoutReplies } from "./replyTo";
 
 export type ElementSource = "device" | "server";
 
@@ -77,6 +77,6 @@ export const elementLabel = (element: PickedElement) => {
 };
 
 export const readableText = (text: string) => {
-  const split = splitElements(unwrapPastes(splitReply(text).text));
+  const split = splitElements(unwrapPastes(withoutReplies(text)));
   return [split.text, ...split.elements.map(elementLabel)].filter(Boolean).join("\n");
 };

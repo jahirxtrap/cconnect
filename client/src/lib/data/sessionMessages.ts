@@ -17,7 +17,7 @@ import {
 } from "./chatModels";
 import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import { findingsOf } from "./findings";
-import { excerptFrom } from "./replyTo";
+import { excerptsFrom } from "./replyTo";
 import { sentMessageOf } from "./sentMessage";
 import { list, number, text, type Wire } from "./wire";
 import { workflowRunIn } from "./workflowRun";
@@ -53,7 +53,7 @@ type MessageFields =
   | "timestamp"
   | "toolUseId"
   | "uuid"
-  | "reply"
+  | "replies"
   | "quickReply";
 
 export interface SessionMessage extends Pick<ChatMessage, MessageFields> {
@@ -227,7 +227,7 @@ export const parseSessionMessage = (raw: Wire): SessionMessage => {
     toolUseId: text(raw, "id"),
     toolChat: text(raw, "chat"),
     uuid: text(raw, "uuid"),
-    reply: excerptFrom(raw.reply),
+    replies: excerptsFrom(body, raw.reply, raw.joined_replies),
     quickReply: text(raw, "quick_reply"),
   };
 };

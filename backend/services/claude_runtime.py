@@ -1814,8 +1814,8 @@ async def run_prompt(
                 from services import sessions as _q
                 taken = [c for c in chips[:chips.index(chip) + 1] if c is chip or (c.get("joined") and c.get("started") and c["drained"])]
                 text = "\n".join(said for c in taken if (said := cross_messages.typed(c["item"].get("text") or "")))
-                reply = _q.reply_excerpt(cwd, current_sid, text) if cwd and current_sid else None
-                events.insert(0, {"type": "taken", "ids": [c["id"] for c in taken if c["id"]], "text": text, "reply": reply, _QUICK_REPLY: _answered(taken)})
+                replies = _q.reply_excerpts(cwd, current_sid, text) if cwd and current_sid else {}
+                events.insert(0, {"type": "taken", "ids": [c["id"] for c in taken if c["id"]], "text": text, **replies, _QUICK_REPLY: _answered(taken)})
             return events
         if state == _QUEUED and chip is not None and chip.get("started"):
             chip["started"] = chip["joined"] = False
@@ -1972,7 +1972,7 @@ async def run_prompt(
                     seen_users.add(uid)
                     events.append({
                         "type": "dequeued", "ids": [], "text": text, "consumed": 0, "ts": u.get("ts"),
-                        "uuid": uid, "reply": _q.reply_excerpt(cwd, sid, text),
+                        "uuid": uid, **_q.reply_excerpts(cwd, sid, text),
                     })
                 continue
             ids = (uid, u.get("source"))
@@ -1995,7 +1995,7 @@ async def run_prompt(
                 "consumed": 0,
                 "ts": u.get("ts") or next((c.get("ts") for c in taken if c.get("ts")), None),
                 "uuid": uid,
-                "reply": _q.reply_excerpt(cwd, sid, text),
+                **_q.reply_excerpts(cwd, sid, text),
                 _QUICK_REPLY: _answered(taken),
             })
         return events

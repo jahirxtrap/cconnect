@@ -38,7 +38,7 @@ import { CLIENT_CAPABILITIES } from "$lib/data/clientCapabilities";
 import { findingsOf, type Finding } from "$lib/data/findings";
 import type { Reload } from "$lib/data/reload";
 import { promptCacheOf, type PromptCache } from "$lib/data/promptCache";
-import { excerptFrom, type ReplyExcerpt } from "$lib/data/replyTo";
+import { excerptsFrom, type ReplyExcerpts } from "$lib/data/replyTo";
 import { sentMessageOf, type SentMessage } from "$lib/data/sentMessage";
 import { usageOf, type LimitWindow, type Usage } from "$lib/data/usageWindows";
 import {
@@ -250,11 +250,11 @@ export type ServerEvent =
       text: string | null;
       ts: number | null;
       uuid: string | null;
-      reply: ReplyExcerpt | null;
+      replies: ReplyExcerpts;
       quickReply: string | null;
       dropped: boolean;
     }
-  | { type: "taken"; ids: string[]; text: string; ts: number | null; reply: ReplyExcerpt | null; quickReply: string | null }
+  | { type: "taken"; ids: string[]; text: string; ts: number | null; replies: ReplyExcerpts; quickReply: string | null }
   | { type: "requeued"; ids: string[] }
   | { type: "shell_output"; stream: "stdout" | "stderr"; text: string }
   | { type: "shell_exit"; prompt: string }
@@ -1159,7 +1159,7 @@ export class ChatSocket {
           text: event.text ?? null,
           ts: event.ts ?? null,
           uuid: event.uuid ?? null,
-          reply: excerptFrom(event.reply),
+          replies: excerptsFrom(event.text ?? "", event.reply, event.joined_replies),
           quickReply: event.quick_reply ?? null,
           dropped: event.dropped === true,
         };
@@ -1169,7 +1169,7 @@ export class ChatSocket {
           ids: event.ids,
           text: event.text,
           ts: event.ts ?? null,
-          reply: excerptFrom(event.reply),
+          replies: excerptsFrom(event.text, event.reply, event.joined_replies),
           quickReply: event.quick_reply ?? null,
         };
       case "requeued":

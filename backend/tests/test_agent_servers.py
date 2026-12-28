@@ -1,5 +1,6 @@
 import asyncio
 import collections
+import sys
 
 import pytest
 
@@ -51,7 +52,7 @@ def opened(monkeypatch) -> list[Servers]:
 
 
 def _connection(name: str = agent_connections.CLAUDE_ADAPTER) -> agent_connections.AgentConnection:
-    agent = {"id": "agent", "source": "custom", "program": "python", "args": [], "env": {}, "user_env": {}}
+    agent = {"id": "agent", "source": "custom", "program": sys.executable, "args": [], "env": {}, "user_env": {}}
     connection = agent_connections.AgentConnection(agent, "folder", collections.deque())
     connection.info = {"agentInfo": {"name": name}}
     connection._peer = Peer()

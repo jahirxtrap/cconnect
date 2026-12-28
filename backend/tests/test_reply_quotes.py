@@ -45,6 +45,22 @@ def test_a_quoted_command_reads_as_it_was_typed(transcript):
     assert sessions._excerpt_in(transcript, COMMAND)["text"] == "/compact keep names"
 
 
+def test_messages_the_cli_joins_keep_the_quote_of_each(transcript):
+    first, second = f'<reply-to id="{QUOTED}">part</reply-to>\n\nabout this', f'<reply-to id="{LATER}"/>\n\nabout that'
+    _write(transcript, _entry(QUOTED, "assistant", "one"), _entry(LATER, "assistant", "two"))
+    rows = [{"type": "text", "role": "user", "text": text} for text in (f"{first}\n{second}", f"plain\n{second}", second, "plain")]
+    both, later, alone, plain = sessions._with_replies(rows, transcript)
+    assert (both["reply"]["text"], [reply["text"] for reply in both["joined_replies"]]) == ("one", ["two"])
+    assert later["reply"]["text"] == alone["reply"]["text"] == "two"
+    assert "joined_replies" not in later and "reply" not in plain
+    assert sessions.shown_prompt(both["text"]) == "about this\nabout that"
+
+
+def test_a_quoted_message_shows_what_it_says_and_not_what_it_quotes(transcript):
+    _write(transcript, _entry(LATER, "user", f'<reply-to id="{QUOTED}">{"part " * 100}</reply-to>\n\nmy question'))
+    assert sessions._excerpt_in(transcript, LATER)["text"] == "my question"
+
+
 def test_a_missing_message_is_looked_for_only_in_what_the_file_gains(transcript, monkeypatch):
     _write(transcript, *(_entry(f"m{number}", "user", "filler") for number in range(20)))
     assert sessions._excerpt_in(transcript, LATER) is None

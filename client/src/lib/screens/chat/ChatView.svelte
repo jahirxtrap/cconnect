@@ -1102,36 +1102,38 @@
         {/if}
       {/snippet}
       {@const queued = userContent({ ...item, images: null }, chat.environment)}
-      {@const mark = queued.reply}
-      {#if mark || queued.body}
+      {#if queued.said.some((part) => part.reply || part.body)}
         <CardPanel dense class="gap-1.5">
-          {#if mark}
-            <ReplyQuote
-              reply={mark}
-              excerpt={chat.replyExcerpt(mark.id)}
-              onSeek={() => {
-                void seekReply(mark);
-                queuedId = null;
-              }}
-              onView={() => {
-                void viewReply(mark);
-                queuedId = null;
-              }}
-              class="bg-hover"
-            />
-          {/if}
-          {#if queued.body}
-            <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
-              <UserText
-                runs={queued.runs}
-                onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
-                onMenu={(url, filename, at) => {
+          {#each queued.said as part, index (index)}
+            {#if part.reply}
+              {@const mark = part.reply}
+              <ReplyQuote
+                reply={mark}
+                excerpt={chat.replyExcerpt(mark.id)}
+                onSeek={() => {
+                  void seekReply(mark);
                   queuedId = null;
-                  sharedLink = { url, filename, at };
                 }}
+                onView={() => {
+                  void viewReply(mark);
+                  queuedId = null;
+                }}
+                class="bg-hover"
               />
-            </p>
-          {/if}
+            {/if}
+            {#if part.body}
+              <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
+                <UserText
+                  runs={part.runs}
+                  onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
+                  onMenu={(url, filename, at) => {
+                    queuedId = null;
+                    sharedLink = { url, filename, at };
+                  }}
+                />
+              </p>
+            {/if}
+          {/each}
         </CardPanel>
       {/if}
       {#if queued.elements.length}

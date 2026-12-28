@@ -203,38 +203,39 @@
   {@const shell = message.shell ?? shellRunOf(body)}
   {@const showTime = timestamps && message.timestamp !== null && settings.showTimestamps}
   {@const chips = content.attachments.length + content.elements.length}
+  {@const [first] = content.said}
+  {@const said = body === content.body ? content.said : [{ ...first, body, runs: [{ kind: "text" as const, text: body }] }]}
   {@const corners = joinedCorners(prevRole === "user", nextRole === "user", "panel")}
   <div class="w-full px-(--page-inset)">
     <div
       role="presentation"
       data-bubble
       oncontextmenu={openBubbleMenu}
-      class="flex w-full min-w-0 flex-col {corners} bg-surface-variant px-3 py-(--chat-pad-md) {chips || shell || content.reply
+      class="flex w-full min-w-0 flex-col {corners} bg-surface-variant px-3 py-(--chat-pad-md) {chips || shell || said.some((part) => part.reply)
         ? 'chat-gap'
         : ''}"
     >
-      {#if content.reply}
-        {@const mark = content.reply}
-        {@const target = mark.id}
-        <ReplyQuote
-          reply={mark}
-          excerpt={message.reply ?? quoted?.excerpt(target) ?? null}
-          seeking={quoted?.seeking === target}
-          onSeek={quoted ? () => quoted.seek(mark) : null}
-          onView={quoted ? () => quoted.view(mark) : null}
-          class="bg-hover"
-        />
-      {/if}
+      {#each said as part, index (index)}
+        {#if part.reply}
+          {@const mark = part.reply}
+          {@const target = mark.id}
+          <ReplyQuote
+            reply={mark}
+            excerpt={message.replies[target] ?? quoted?.excerpt(target) ?? null}
+            seeking={quoted?.seeking === target}
+            onSeek={quoted ? () => quoted.seek(mark) : null}
+            onView={quoted ? () => quoted.view(mark) : null}
+            class="bg-hover"
+          />
+        {/if}
+        {#if part.body && !shell}
+          <p data-reply-text class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">
+            <UserText runs={part.runs} onOpen={onSharedLink} onMenu={onSharedMenu} />
+          </p>
+        {/if}
+      {/each}
       {#if shell}
         <ShellOutput run={shell} />
-      {:else if body}
-        <p data-reply-text class="text-body-md leading-(--chat-line-body) wrap-anywhere whitespace-pre-wrap">
-          <UserText
-            runs={body === content.body ? content.runs : [{ kind: "text", text: body }]}
-            onOpen={onSharedLink}
-            onMenu={onSharedMenu}
-          />
-        </p>
       {/if}
       {#if chips || showTime || message.sendStatus === "error" || message.queued}
         <div class="flex w-full items-end">

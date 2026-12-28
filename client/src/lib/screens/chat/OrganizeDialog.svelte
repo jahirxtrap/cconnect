@@ -21,8 +21,8 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
-  import SwitchRow from "$lib/ui/SwitchRow.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import DeleteProjectDialog from "./DeleteProjectDialog.svelte";
   import ProjectPathDialog from "./ProjectPathDialog.svelte";
   import TrashDialog from "./TrashDialog.svelte";
   import { followPointer } from "$lib/ui/followPointer";
@@ -47,7 +47,6 @@
   let deletingCategory = $state<ChatCategory | null>(null);
   let colouringCategory = $state<ChatCategory | null>(null);
   let deletingProject = $state<ProjectInfo | null>(null);
-  let deletingChats = $state(false);
   let addingProject = $state(false);
   let trashOpen = $state(false);
   let draggingId = $state<string | null>(null);
@@ -132,9 +131,11 @@
 
   const deleteProject = async (project: ProjectInfo, withChats: boolean) => {
     const shown = chat.historyProject === project.projectKey;
-    if (!(await chat.deleteProject(project, withChats)) || !chat.agent) return;
+    const failure = await chat.deleteProject(project, withChats);
+    if (failure !== null || !chat.agent) return failure;
     if (shown) agentTabs.selectProject(chat, chat.contextProject);
     if (withChats && projectKeyOf(chat.cwd) === project.projectKey) agentTabs.restart(chat);
+    return null;
   };
 
   const ownerLabel = (category: ChatCategory) => {
@@ -341,10 +342,7 @@
           </TooltipIconButton>
           <TooltipIconButton
             label={t("DELETE")}
-            onclick={() => {
-              deletingChats = false;
-              deletingProject = project;
-            }}
+            onclick={() => (deletingProject = project)}
           >
             <Trash />
           </TooltipIconButton>
@@ -410,24 +408,10 @@
 
 {#if deletingProject}
   {@const target = deletingProject}
-  <ConfirmDialog
-    title={t("DELETE")}
-    text={t("DELETE_PROJECT_CONFIRM", projectLabel(target))}
-    confirmLabel={t("DELETE")}
-    danger={removableChats && deletingChats}
-    onConfirm={() => {
-      void deleteProject(target, removableChats && deletingChats);
-      deletingProject = null;
-    }}
+  <DeleteProjectDialog
+    project={target}
+    {removableChats}
+    onDelete={(withChats) => deleteProject(target, withChats)}
     onDismiss={() => (deletingProject = null)}
-  >
-    {#if removableChats}
-      <SwitchRow
-        title={t("DELETE_PROJECT_CHATS")}
-        summary={t("DELETE_PROJECT_CHATS_HINT")}
-        checked={deletingChats}
-        onChange={(checked) => (deletingChats = checked)}
-      />
-    {/if}
-  </ConfirmDialog>
+  />
 {/if}

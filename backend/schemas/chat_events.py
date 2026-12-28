@@ -825,6 +825,7 @@ class Dequeued(Event):
     text: Optional[str] = None
     uuid: Optional[str] = None
     reply: Optional[ReplyExcerpt] = None
+    joined_replies: list[Optional[ReplyExcerpt]] = []
     quick_reply: Optional[str] = None
     consumed: int = 0
     dropped: bool = False
@@ -837,6 +838,7 @@ class Taken(Event):
     ids: list[str]
     text: str
     reply: Optional[ReplyExcerpt] = None
+    joined_replies: list[Optional[ReplyExcerpt]] = []
     quick_reply: Optional[str] = None
 
 

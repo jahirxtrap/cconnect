@@ -3,7 +3,7 @@ import { fileNameOf } from "./paths";
 import { hasKnownEnding, previewKindOf } from "./previewKind";
 import { readableText, splitElements, type PickedElement } from "./pickedElements";
 import { unwrapPastes } from "./pastedText";
-import { splitReply, type ReplyExcerpt, type ReplyMark } from "./replyTo";
+import { splitReplies, type ReplyExcerpt, type ReplyMark } from "./replyTo";
 import { withFallback } from "./url";
 import type { Profile } from "$lib/services/backend.svelte";
 import { downloadUrl } from "$lib/services/sharedApi";
@@ -20,13 +20,19 @@ export type UserRun =
   | { kind: "file"; text: string; file: UserAttachment }
   | { kind: "link"; text: string; url: string };
 
+interface SaidPart {
+  reply: ReplyMark | null;
+  body: string;
+  draft: string;
+}
+
 export interface UserContent {
+  said: (SaidPart & { runs: UserRun[] })[];
   body: string;
   draft: string;
   runs: UserRun[];
   attachments: UserAttachment[];
   elements: PickedElement[];
-  reply: ReplyMark | null;
 }
 
 const IMAGE_MARKER_RE = /\[Image #\d+\]/g;
@@ -108,23 +114,34 @@ const withoutAttached = (text: string): { paths: string[]; text: string } => {
 };
 
 export interface UserParts {
+  said: SaidPart[];
   body: string;
   draft: string;
   paths: string[];
   elements: PickedElement[];
-  reply: ReplyMark | null;
 }
 
+const inLines = (texts: string[]) => texts.filter(Boolean).join("\n");
+
 export const userParts = (message: Pick<ChatMessage, "text" | "attachments">): UserParts => {
-  const replied = splitReply(message.text);
-  const split = splitElements(unwrapPastes(replied.text));
-  const attached = withoutAttached(split.text);
+  const parts = splitReplies(message.text).map(({ text, reply }) => {
+    const { text: typed, elements } = splitElements(unwrapPastes(text));
+    const attached = withoutAttached(typed);
+    const draft = attached.text.replace(IMAGE_MARKER_RE, "").trim();
+    return { said: { reply, draft, body: withNames(draft) }, elements, paths: attached.paths };
+  });
   const paths: string[] = [];
-  for (const path of [...(message.attachments ?? []), ...attached.paths]) {
+  for (const path of [...(message.attachments ?? []), ...parts.flatMap((part) => part.paths)]) {
     if (!paths.some((other) => other.endsWith(path) || path.endsWith(other))) paths.push(path);
   }
-  const draft = attached.text.replace(IMAGE_MARKER_RE, "").trim();
-  return { body: withNames(draft), draft, paths, elements: split.elements, reply: replied.reply };
+  const said = parts.map((part) => part.said);
+  return {
+    said,
+    body: inLines(said.map((part) => part.body)),
+    draft: inLines(said.map((part) => part.draft)),
+    paths,
+    elements: parts.flatMap((part) => part.elements),
+  };
 };
 
 const linkRuns = (text: string): UserRun[] => {
@@ -190,12 +207,12 @@ export const userContent = (
   }
 
   return {
+    said: parts.said.map((part) => ({ ...part, runs: runsOf(part.draft, profile) })),
     body: parts.body,
     draft: parts.draft,
     runs: runsOf(parts.draft, profile),
     attachments: [...media, ...files],
     elements: parts.elements,
-    reply: parts.reply,
   };
 };
 

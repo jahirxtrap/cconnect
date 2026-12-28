@@ -58,10 +58,19 @@ import type { PromptCache } from "$lib/data/promptCache";
 import { liveLimits } from "$lib/data/liveLimits.svelte";
 import { isVisible, parseSessionMessage, type SessionMessage } from "$lib/data/sessionMessages";
 import { withElements, type PickedElement } from "$lib/data/pickedElements";
-import { excerptOf, splitReply, withReply, type ReplyExcerpt, type ReplyTarget } from "$lib/data/replyTo";
+import {
+  excerptOf,
+  repliesIn,
+  withoutReplies,
+  withReply,
+  type ReplyExcerpt,
+  type ReplyExcerpts,
+  type ReplyTarget,
+} from "$lib/data/replyTo";
 import { userContent, userParts } from "$lib/data/userContent";
 import { reloadText } from "$lib/data/reload";
 import { settings } from "$lib/data/settings.svelte";
+import type { LocalFile } from "$lib/platform/deviceFile";
 import { readsNow, speech, speechKey } from "$lib/platform/speech.svelte";
 import { terminalTabs } from "$lib/data/terminalTabs.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
@@ -70,7 +79,6 @@ import { grownRun, type WorkflowRun } from "$lib/data/workflowRun";
 
 const NOTICE_TEXTS: Record<NonNullable<EventOf<"notice">["key"]>, string> = { disk_full: "NOTICE_DISK_FULL" };
 
-import type { LocalFile } from "$lib/platform/deviceFile";
 const failureText = ({ message, signedOut }: EventOf<"api_error">): string =>
   signedOut ? t("ACCOUNT_SIGNED_OUT", signedOut) : message;
 
@@ -1050,7 +1058,7 @@ export class ChatState {
 
   userHistory(): string[] {
     return this.#sentTexts()
-      .map((text) => promptLine(splitReply(text).text.trim()))
+      .map((text) => promptLine(withoutReplies(text).trim()))
       .reduce<string[]>((kept, text) => (text && text !== kept[kept.length - 1] ? [...kept, text] : kept), []);
   }
 
@@ -1187,13 +1195,13 @@ export class ChatState {
 
     if (silent) {
       const compacting = compacts(body);
-      const reply = this.#replyExcerptIn(body);
+      const replies = this.#excerptsIn(body);
       this.#breakStream();
       this.#openTurn(compacting);
-      if (!compacting) this.#showSent(id, body, attachments, reply);
+      if (!compacting) this.#showSent(id, body, attachments, replies);
     } else if (atOnce) {
       this.#breakStream();
-      this.#showSent(id, body, attachments, this.#replyExcerptIn(body));
+      this.#showSent(id, body, attachments, this.#excerptsIn(body));
     }
     this.#describeAgent();
     this.#pumpQueue();
@@ -1230,10 +1238,10 @@ export class ChatState {
     );
   }
 
-  #showSent(id: string, text: string, attachments: string[], reply: ReplyExcerpt | null) {
+  #showSent(id: string, text: string, attachments: string[], replies: ReplyExcerpts) {
     const messageId = this.#nextId++;
     this.#append(
-      newMessage(messageId, "user", { text, attachments: attachments.length ? attachments : null, reply }),
+      newMessage(messageId, "user", { text, attachments: attachments.length ? attachments : null, replies }),
     );
     this.#optimisticChipId = id;
     this.#optimisticMessageId = messageId;
@@ -1985,7 +1993,8 @@ export class ChatState {
   }
 
   #restored(text: string): string {
-    const { attachments, elements, reply, draft } = userContent({ text, attachments: null, images: null }, this.environment);
+    const { attachments, elements, draft } = userContent({ text, attachments: null, images: null }, this.environment);
+    const [reply] = repliesIn(text);
     this.addSharedAttachments(attachments);
     for (const element of elements) this.addElement(element);
     if (reply) this.replyTo ??= { ...reply, excerpt: this.replyExcerpt(reply.id) };
@@ -2436,26 +2445,23 @@ export class ChatState {
     await this.#sessions.renameProject(project.projectKey, clean, project.path);
   }
 
-  async deleteProject(project: ProjectInfo, withChats: boolean): Promise<boolean> {
+  async deleteProject(project: ProjectInfo, withChats: boolean): Promise<string | null> {
     const { projectKey } = project;
     const path = project.path ?? "";
     if (this.agent && withChats) {
       const deleted = await createAgentsApi(() => this.environment).forgetFolder(this.agent, path);
-      if (!deleted.ok) {
-        floatNotice.tell(deleted.failure ? agentFailureText(deleted.failure) : t("CONNECTION_ERROR"));
-        return false;
-      }
+      if (!deleted.ok) return deleted.failure ? agentFailureText(deleted.failure) : t("CONNECTION_ERROR");
     }
     const gone =
       this.agent || !withChats
         ? await this.#sessions.removeProject(projectKey, path)
         : await this.#sessions.deleteProject(projectKey);
-    if (!gone) return false;
+    if (!gone) return t("ACTION_FAILED");
     this.list?.forgetProject(projectKey);
-    if (this.agent) return true;
+    if (this.agent) return null;
     if (this.historyProject === projectKey) this.selectHistoryProject(null);
     if (withChats && this.projectKey === projectKey) this.newSession();
-    return true;
+    return null;
   }
 
   async move(session: SessionInfo, targetCwd: string): Promise<boolean> {
@@ -2913,7 +2919,7 @@ export class ChatState {
         images: this.#imageUrls(item.images, sessionId, projectKey),
         timestamp: item.timestamp,
         uuid: item.uuid,
-        reply: item.reply,
+        replies: item.replies,
         quickReply: item.quickReply,
       }),
       parent: item.parent,
@@ -3053,10 +3059,13 @@ export class ChatState {
     return names(last.attachments ?? []) === names(attachments) ? last : null;
   }
 
-  #replyExcerptIn(text: string): ReplyExcerpt | null {
-    const mark = splitReply(text).reply;
-    const target = mark && this.messages.find((item) => item.uuid === mark.id);
-    return target ? excerptOf(target) : null;
+  #excerptsIn(text: string): ReplyExcerpts {
+    return Object.fromEntries(
+      repliesIn(text).flatMap(({ id }) => {
+        const excerpt = this.replyExcerpt(id);
+        return excerpt ? [[id, excerpt]] : [];
+      }),
+    );
   }
 
   #onQuickReply(ids: string[], uuid: string | null, text: string) {
@@ -3083,7 +3092,7 @@ export class ChatState {
   #tagShown(
     ids: string[],
     uuid: string | null,
-    reply: ReplyExcerpt | null,
+    replies: ReplyExcerpts,
     ts: number | null,
     text = "",
     quickReply: string | null = null,
@@ -3097,7 +3106,7 @@ export class ChatState {
             ...item,
             text: text || item.text,
             uuid: uuid ?? item.uuid,
-            reply: reply ?? item.reply,
+            replies: { ...item.replies, ...replies },
             quickReply: quickReply ?? item.quickReply,
             timestamp: ts ?? item.timestamp,
           }
@@ -3110,7 +3119,7 @@ export class ChatState {
     text: string | null,
     ts: number | null,
     uuid: string | null,
-    reply: ReplyExcerpt | null,
+    replies: ReplyExcerpts,
     quickReply: string | null,
   ) {
     const body = text ?? "";
@@ -3128,7 +3137,7 @@ export class ChatState {
     if (body || attachments.length) {
       if (this.#shownRow(ids) === undefined) this.#answering = true;
       const compacting = compacts(body);
-      const excerpt = reply ?? this.#replyExcerptIn(body);
+      const excerpts = { ...this.#excerptsIn(body), ...replies };
       if (reconcile && this.#optimisticMessageId !== null) {
         const messageId = this.#optimisticMessageId;
         this.#openTurn(compacting);
@@ -3139,7 +3148,7 @@ export class ChatState {
                   ...item,
                   text: body,
                   uuid: uuid ?? item.uuid,
-                  reply: excerpt ?? item.reply,
+                  replies: { ...item.replies, ...excerpts },
                   quickReply: quickReply ?? item.quickReply,
                   timestamp: ts ?? item.timestamp,
                 }
@@ -3148,7 +3157,7 @@ export class ChatState {
           if (uuid === null) ids.forEach((id) => this.#shownChips.set(id, messageId));
         }
       } else if (this.#shownRow(ids) !== undefined) {
-        this.#tagShown(ids, uuid, excerpt, ts, compacting ? "" : body, quickReply);
+        this.#tagShown(ids, uuid, excerpts, ts, compacting ? "" : body, quickReply);
       } else {
         this.#breakStream();
         this.#openTurn(compacting);
@@ -3165,7 +3174,7 @@ export class ChatState {
               attachments: attachments.length ? attachments : null,
               timestamp: ts ?? Date.now(),
               uuid,
-              reply: excerpt,
+              replies: excerpts,
               quickReply,
             }),
           );
@@ -3173,7 +3182,7 @@ export class ChatState {
         }
       }
     } else if (uuid !== null) {
-      this.#tagShown(ids, uuid, reply, ts);
+      this.#tagShown(ids, uuid, replies, ts);
     }
 
     this.#forgetQueued(...ids);
@@ -3713,7 +3722,7 @@ export class ChatState {
           this.#sent.add(event.id);
           if (this.#takenAtOnce(event.text)) {
             this.#silent.add(event.id);
-            this.#showSent(event.id, event.text, [], this.#replyExcerptIn(event.text));
+            this.#showSent(event.id, event.text, [], this.#excerptsIn(event.text));
           }
           this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], upload: null, quickReply: null }];
         }
@@ -3727,10 +3736,10 @@ export class ChatState {
         break;
       case "dequeued":
         if (event.dropped) this.#forgetQueued(...event.ids);
-        else this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.reply, event.quickReply);
+        else this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.replies, event.quickReply);
         break;
       case "taken":
-        this.#onDequeued(event.ids, event.text, event.ts, null, event.reply, event.quickReply);
+        this.#onDequeued(event.ids, event.text, event.ts, null, event.replies, event.quickReply);
         break;
       case "requeued":
         this.#onRequeued(event.ids);

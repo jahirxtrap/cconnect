@@ -2708,6 +2708,20 @@
           ],
           "default": null
         },
+        "joined_replies": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ReplyExcerpt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
         "quick_reply": {
           "anyOf": [
             {
@@ -9271,6 +9285,20 @@
             }
           ],
           "default": null
+        },
+        "joined_replies": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ReplyExcerpt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
         },
         "quick_reply": {
           "anyOf": [

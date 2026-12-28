@@ -2,7 +2,7 @@ import type { ResultMedia as MediaRef } from "$lib/contract/chatEvents";
 import type { ColumnShape } from "./databaseModels";
 import type { Finding } from "./findings";
 import type { ModDrawn } from "./modModels";
-import type { ReplyExcerpt } from "./replyTo";
+import type { ReplyExcerpts } from "./replyTo";
 import type { SentMessage } from "./sentMessage";
 import type { ShellRun } from "./shellPrompt";
 import type { Usage } from "./usageWindows";
@@ -379,7 +379,7 @@ export interface ChatMessage {
   uuid: string | null;
   beforeCompaction: string | null;
   shell: ShellRun | null;
-  reply: ReplyExcerpt | null;
+  replies: ReplyExcerpts;
   quickReply: string | null;
   queued: string | null;
   upload: UploadProgress | null;
@@ -677,7 +677,7 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   uuid: null,
   beforeCompaction: null,
   shell: null,
-  reply: null,
+  replies: {},
   quickReply: null,
   queued: null,
   upload: null,

@@ -19,7 +19,14 @@ export interface ReplyTarget extends ReplyMark {
   excerpt: ReplyExcerpt | null;
 }
 
-const TAG = /^<reply-to id="([\w-]+)"(?:\/>|>([\s\S]*?)<\/reply-to>)\s*/;
+export interface RepliedText {
+  text: string;
+  reply: ReplyMark | null;
+}
+
+export type ReplyExcerpts = Record<string, ReplyExcerpt>;
+
+const TAG = /^<reply-to id="([\w-]+)"(?:\/>|>([\s\S]*?)<\/reply-to>)\s*/gm;
 const ROLES: ReplyRole[] = ["user", "assistant", "summary"];
 
 const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -30,14 +37,19 @@ const tagOf = ({ id, part }: ReplyMark) =>
 
 export const withReply = (text: string, reply: ReplyMark | null) => (reply ? `${tagOf(reply)}\n\n${text}` : text);
 
-export const splitReply = (text: string): { text: string; reply: ReplyMark | null } => {
-  const found = TAG.exec(text);
-  if (!found) return { text, reply: null };
-  return {
-    text: text.slice(found[0].length),
-    reply: { id: found[1], part: found[2] === undefined ? null : unescaped(found[2]) },
-  };
+export const splitReplies = (text: string): RepliedText[] => {
+  const tags = [...text.matchAll(TAG)];
+  const opening = text.slice(0, tags[0]?.index);
+  const replied = tags.map((tag, at) => ({
+    text: text.slice(tag.index + tag[0].length, tags[at + 1]?.index),
+    reply: { id: tag[1], part: tag[2] === undefined ? null : unescaped(tag[2]) },
+  }));
+  return opening || !replied.length ? [{ text: opening, reply: null }, ...replied] : replied;
 };
+
+export const repliesIn = (text: string): ReplyMark[] => splitReplies(text).flatMap(({ reply }) => reply ?? []);
+
+export const withoutReplies = (text: string): string => text.replace(TAG, "");
 
 export const excerptOf = (message: Pick<ChatMessage, "role" | "text" | "timestamp">): ReplyExcerpt => ({
   role: message.role === "user" ? "user" : "assistant",
@@ -45,10 +57,21 @@ export const excerptOf = (message: Pick<ChatMessage, "role" | "text" | "timestam
   timestamp: message.timestamp,
 });
 
-export const excerptFrom = (raw: unknown): ReplyExcerpt | null => {
+const excerptFrom = (raw: unknown): ReplyExcerpt | null => {
   const fields = (raw ?? {}) as Wire;
   const role = ROLES.find((known) => known === fields.role);
   return role ? { role, text: textOf(fields, "text") ?? "", timestamp: number(fields, "ts") } : null;
+};
+
+export const excerptsFrom = (text: string, reply: unknown, joined: unknown): ReplyExcerpts => {
+  const raw = [reply, ...(Array.isArray(joined) ? joined : [])];
+  if (!raw.some(Boolean)) return {};
+  return Object.fromEntries(
+    repliesIn(text).flatMap(({ id }, at) => {
+      const excerpt = excerptFrom(raw[at]);
+      return excerpt ? [[id, excerpt]] : [];
+    }),
+  );
 };
 
 export const replyTime = (millis: number): string =>

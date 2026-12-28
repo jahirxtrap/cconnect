@@ -67,7 +67,7 @@ _normalized_lock = threading.Lock()
 _normalizing: dict[tuple, tuple[tuple, Future]] = {}
 _CONVERSATIONS_KEPT = 2
 _FILE_MENTION_RE = re.compile(r'@"[^"\n]*[/\\]([^"/\\\n]+)"|@\S*[/\\]shared[/\\](?:[^\s/\\]+[/\\])*')
-_REPLY_RE = re.compile(r'<reply-to id="([\w-]+)"(?:/>|>[\s\S]*?</reply-to>)\s*')
+_REPLY_RE = re.compile(r'^<reply-to id="([\w-]+)"(?:/>|>[\s\S]*?</reply-to>)\s*', re.MULTILINE)
 REPLY_EXCERPT = 300
 _MESSAGE_BLOCK = 1 << 24
 _LINE_BLOCK = 1 << 16
@@ -1056,9 +1056,7 @@ async def name_untitled(project_key: str, session_id: str, account: str = "") ->
 
 def shown_prompt(text: str) -> str:
     """A prompt as a list shows it: a `!` command is the line that was typed."""
-    text = cross_messages.shown(text)
-    replied = _REPLY_RE.match(text)
-    text = text[replied.end():] if replied else text
+    text = _REPLY_RE.sub("", cross_messages.shown(text))
     found = _SHELL_INPUT_RE.match(text)
     return f"!{found.group(1).strip()}" if found else text
 
@@ -1501,11 +1499,6 @@ def _conversation_rows(file: Path, session_id: str) -> list[dict]:
         return closed + _segment_rows(current, session_id)
 
 
-def reply_target(text: str) -> Optional[str]:
-    found = _REPLY_RE.match(text)
-    return found.group(1) if found else None
-
-
 def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> Optional[dict]:
     """The transcript entry of one message, looked for from `end` back to `start`."""
     needle, at = uuid.encode(), end
@@ -1529,23 +1522,29 @@ def _excerpt_in(file: Path, uuid: str) -> Optional[dict]:
                 entry = _find_message(fh, uuid, read if read <= size else 0, size)
                 read = _line_start(fh, size, _LINE_BLOCK)
             row = _conversation_row(_as_typed(entry) if _typed_command(entry) is not None else entry) if entry else None
-            excerpt = {"role": row["role"], "text": row["text"][:REPLY_EXCERPT], "ts": row["ts"]} if row else None
+            if row:
+                text = _REPLY_RE.sub("", row["text"]) if row["role"] == "user" else row["text"]
+                excerpt = {"role": row["role"], "text": text[:REPLY_EXCERPT], "ts": row["ts"]}
         _quoted[key] = (excerpt, read)
         while len(_quoted) > _QUOTED_KEPT:
             _quoted.popitem(last=False)
         return excerpt
 
 
-def reply_excerpt(cwd: str, session_id: str, text: str) -> Optional[dict]:
-    target = reply_target(text)
-    file = _transcript(cwd, session_id) if target else None
-    return _excerpt_in(file, target) if target and file else None
+def _replies_in(file: Path, text: str) -> dict:
+    first, *joined = [_excerpt_in(file, target) for target in _REPLY_RE.findall(text)] or [None]
+    return {"reply": first, **({"joined_replies": joined} if joined else {})}
+
+
+def reply_excerpts(cwd: str, session_id: str, text: str) -> dict:
+    file = _transcript(cwd, session_id) if _REPLY_RE.search(text) else None
+    return _replies_in(file, text) if file else {}
 
 
 def _with_replies(items: list[dict], file: Path) -> list[dict]:
     for item in items:
-        if item.get("type") == "text" and item.get("role") == "user" and (target := reply_target(item.get("text") or "")):
-            item["reply"] = _excerpt_in(file, target)
+        if item.get("type") == "text" and item.get("role") == "user" and _REPLY_RE.search(item.get("text") or ""):
+            item.update(_replies_in(file, item["text"]))
     return items
 
 
