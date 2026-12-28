@@ -138,8 +138,8 @@ class Navigation {
       retreat();
     };
     host.__cconnectBackPull = (progress, edge) => {
-      if (progress === null) screenLayers.release();
-      else if (this.#leavesScreen) screenLayers.follow(progress, edge === RIGHT_EDGE ? -1 : 1);
+      if (progress === null) screenLayers.pull = null;
+      else if (this.#leavesScreen) screenLayers.pull = { progress, side: edge === RIGHT_EDGE ? -1 : 1 };
     };
 
     $effect(() => androidBack()?.handles(this.#handlesBack));

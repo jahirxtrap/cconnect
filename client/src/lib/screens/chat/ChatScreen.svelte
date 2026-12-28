@@ -370,7 +370,7 @@
 </script>
 
 {#if paneKept}
-  <ScreenLayer kept shown={paneLayer} bind:element={layerFrame} style="{rightAccent}; {layerArt ? lookCss : ''}">
+  <ScreenLayer shown={paneLayer} bind:element={layerFrame} style="{rightAccent}; {layerArt ? lookCss : ''}">
     <div data-art-host data-veil-card class="relative h-full {layerArt ? 'over-backdrop' : ''}">
       {#if layerArt && owner}
         {@render windowArt(owner)}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { BitsConfig } from "bits-ui";
-  import { onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
   import { activeScope } from "$lib/app/activeScope.svelte";
   import BatteryBorder from "$lib/app/BatteryBorder.svelte";
@@ -13,7 +13,6 @@
   import TitleBar from "$lib/app/TitleBar.svelte";
   import CompanionBubble from "$lib/app/CompanionBubble.svelte";
   import ScreenCropper from "$lib/app/ScreenCropper.svelte";
-  import { screenLayers } from "$lib/app/screenLayers.svelte";
   import ScreenStack from "$lib/app/ScreenStack.svelte";
   import { webCrop } from "$lib/platform/screenCapture.svelte";
   import { heldChatList } from "$lib/data/chatList.svelte";
@@ -70,9 +69,6 @@
   agentTabs.start();
   panes.start();
   serverStatus.start();
-  onMount(() => {
-    screenLayers.started = true;
-  });
   listenNativeContent(can.services ? takePacks : null, () => {
     navigation.navigate("/");
     if (panes.onTool && panes.focusedTab) panes.reveal(panes.focusedTab.id);

@@ -17,14 +17,25 @@ export const canRetreat = () => {
   return native ? native.canGoBack : window.history.length > 1;
 };
 
-export const canAdvance = () => {
-  observe();
-  return native?.canGoForward ?? false;
+const screenAhead = () => {
+  const next = native?.entries()[(native.currentEntry?.index ?? 0) + 1];
+  return !!next && !next.getState();
 };
 
-export const pushEntry = (state: unknown, url: string) => window.history.pushState(state, "", url);
+export const canAdvance = () => {
+  observe();
+  return screenAhead();
+};
 
-export const replaceEntry = (state: unknown, url: string) => window.history.replaceState(state, "", url);
+export const pushEntry = (state: unknown, url: string) => {
+  window.history.pushState(state, "", url);
+  native?.updateCurrentEntry({ state });
+};
+
+export const replaceEntry = (state: unknown, url: string) => {
+  window.history.replaceState(state, "", url);
+  native?.updateCurrentEntry({ state });
+};
 
 export const pendingRewind = () => rewinds.reduce((sum, steps) => sum + steps, 0);
 
@@ -39,7 +50,7 @@ export const retreat = () => {
 };
 
 export const advance = () => {
-  if (native?.canGoForward) quietly(native.forward());
+  if (native && screenAhead()) quietly(native.forward());
 };
 
 export const landed = () => rewinds.shift() !== undefined;
