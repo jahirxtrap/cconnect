@@ -26,10 +26,21 @@ class ServerUpdates {
     return localServer.native && info.managed && isLocalProfile(backend.active, info.port);
   }
 
+  async #look(key: string) {
+    this.#set(key, { checking: true });
+    this.#set(key, { repo: await systemApi.checkUpdate(), checking: false });
+  }
+
   async check() {
     const key = profileKey(backend.active);
-    this.#set(key, { checking: true, failure: null });
-    this.#set(key, { repo: await systemApi.checkUpdate(), checking: false });
+    this.#set(key, { failure: null });
+    await this.#look(key);
+  }
+
+  recheck() {
+    const key = profileKey(backend.active);
+    const known = this.#states[key];
+    if (known && !known.updating) void this.#look(key);
   }
 
   ensure() {

@@ -4,6 +4,7 @@ import type { ConnectionState } from "./chatModels";
 import { chatListFor } from "./chatList.svelte";
 import { compareVersions, satisfies } from "./compat";
 import { serverSettings } from "./serverSettings.svelte";
+import { serverUpdates } from "./serverUpdate.svelte";
 import { settings } from "./settings.svelte";
 import { isTauri } from "$lib/platform";
 import { onWake } from "$lib/platform/wake";
@@ -163,7 +164,9 @@ class ServerStatus {
     const runtime = `${version.boot}:${version.cliVersion}`;
     const seen = this.#runtimes.get(profile);
     this.#runtimes.set(profile, runtime);
-    if (seen !== undefined && seen !== runtime) void serverSettings.load();
+    if (seen === undefined || seen === runtime) return;
+    void serverSettings.load();
+    serverUpdates.recheck();
   }
 }
 
