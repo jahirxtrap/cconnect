@@ -85,7 +85,6 @@
   import { entryIcon, kindIcon, kindLabel } from "$lib/ui/fileIcons";
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import { MENU_ICON_SIZE, TOOLTIP_CLASS } from "$lib/ui/menuSurface";
@@ -1167,24 +1166,16 @@
         onclick={() => selectSort(key)}
       />
     {/each}
-    <MenuItem text={t("SORT_ASCENDING")} closeOnSelect={false} onclick={toggleSortDirection}>
-      {#snippet trailing()}
-        <CompactSwitch checked={sortAscending} onCheckedChange={toggleSortDirection} />
-      {/snippet}
-    </MenuItem>
+    <MenuItem text={t("SORT_ASCENDING")} checked={sortAscending} onclick={toggleSortDirection} />
   </MenuSub>
   <MenuSub text={t("SHOW_KINDS")} icon={Filter}>
     {#each FILE_KINDS as kind (kind)}
       <MenuItem
         text={t(kindLabel(kind))}
         icon={kindIcon(kind)}
-        closeOnSelect={false}
+        checked={!hiddenKinds.has(kind)}
         onclick={() => toggleKind(kind)}
-      >
-        {#snippet trailing()}
-          <CompactSwitch checked={!hiddenKinds.has(kind)} onCheckedChange={() => toggleKind(kind)} />
-        {/snippet}
-      </MenuItem>
+      />
     {/each}
   </MenuSub>
   {#if archive === null}

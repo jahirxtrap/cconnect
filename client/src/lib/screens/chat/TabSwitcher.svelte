@@ -9,10 +9,11 @@
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { afterPaint } from "$lib/platform/afterPaint";
-  import { focusFromKeyboard } from "$lib/ui/keyboardNavigation.svelte";
+  import { focusFromKeyboard } from "$lib/ui/keyboardFocus";
   import { ReorderDrag } from "$lib/ui/reorderDrag.svelte";
   import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
+  import { tabPress } from "$lib/ui/tabKeys";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ChatTabDot from "./ChatTabDot.svelte";
   import { leavingTab } from "./leavingTab.svelte";
@@ -156,7 +157,7 @@
     role="button"
     tabindex="0"
     onpointerdown={(event) => drag.onPointerDown(event, tab.id)}
-    onkeydown={(event) => event.key === "Enter" && pick(tab.id)}
+    onkeydown={tabPress(() => pick(tab.id), () => closeTab(tab.id))}
     style="transform: translate({shift.x}px, {shift.y}px); z-index: {tab.id === drag.draggingId
       ? 1
       : 0}; transition: {drag.transitionOf(tab.id)}"

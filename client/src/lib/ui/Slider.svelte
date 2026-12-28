@@ -78,6 +78,11 @@
     cursor: default;
   }
 
+  .cc-range:focus-visible + .cc-thumb {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+
   .cc-range::-webkit-slider-thumb {
     appearance: none;
     -webkit-appearance: none;

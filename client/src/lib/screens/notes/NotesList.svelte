@@ -2,10 +2,10 @@
   import NotepadText from "@lucide/svelte/icons/notepad-text";
   import { formatRecent } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
-  import { isTouch } from "$lib/platform";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
+  import { rowMenuReveal } from "$lib/ui/RowMenu.svelte";
   import { viewportScrollbar } from "$lib/ui/scrollbar";
   import { scrollMemory } from "$lib/ui/scrollMemory";
   import SearchBar from "$lib/ui/SearchBar.svelte";
@@ -28,7 +28,7 @@
 </script>
 
 {#snippet menu(note: Note, place: string, size: string)}
-  <div class="absolute {place} {isTouch || menuId === note.id ? '' : 'opacity-0 group-hover:opacity-100'}">
+  <div class="absolute {place} {rowMenuReveal(menuId === note.id)}">
     <NoteMenu
       {note}
       open={menuId === note.id}

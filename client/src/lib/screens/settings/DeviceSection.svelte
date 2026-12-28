@@ -12,7 +12,6 @@
   import { speech } from "$lib/platform/speech.svelte";
   import { onWake } from "$lib/platform/wake";
   import { deviceBrowsing } from "$lib/screens/browser/deviceEngine";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import DiscordIcon from "$lib/ui/DiscordIcon.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
@@ -51,27 +50,18 @@
       icon={BatteryCharging}
       title={t("BATTERY_OPTIMIZATION")}
       summary={t("BATTERY_OPTIMIZATION_SUMMARY")}
+      checked={batteryIgnored}
       onclick={() => androidBackground()?.requestIgnoreBatteryOptimization()}
-    >
-      {#snippet trailing()}
-        <CompactSwitch
-          checked={batteryIgnored}
-          onCheckedChange={() => androidBackground()?.requestIgnoreBatteryOptimization()}
-        />
-      {/snippet}
-    </PreferenceRow>
+    />
   {/if}
   {#if isDesktop}
     <PreferenceRow
       icon={Minimize2}
       title={t("MINIMIZE_TO_TRAY")}
       summary={rowHint("tray")}
+      checked={settings.minimizeToTray}
       onclick={() => (settings.minimizeToTray = !settings.minimizeToTray)}
-    >
-      {#snippet trailing()}
-        <CompactSwitch checked={settings.minimizeToTray} onCheckedChange={(value) => (settings.minimizeToTray = value)} />
-      {/snippet}
-    </PreferenceRow>
+    />
   {/if}
   {#if companionSettings()}
     <PreferenceRow icon={COMPANION_ICON} title={t("COMPANION")} summary={rowHint("companion")} onclick={() => (dialog = "companion")} />

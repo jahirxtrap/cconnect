@@ -102,10 +102,11 @@
 <SettingsGroup label={t("ABOUT")}>
   <Pressable
     onclick={() => open(release?.url ?? RELEASES_URL)}
+    trailingClass={PREFERENCE_TRAILING_CLASS}
     class="{PREFERENCE_ROW_CLASS} {flash ? 'flash-highlight' : ''}"
   >
-      <AppLogo size={PREFERENCE_ICON_SIZE} />
-      <div class="min-w-0 flex-1">
+    <AppLogo size={PREFERENCE_ICON_SIZE} />
+    <div class="min-w-0 flex-1">
       <p class="truncate text-item-title">{t("APP_NAME")}</p>
       <p class="truncate text-body-sm text-on-surface-variant">{t("VERSION_LABEL", APP_VERSION)}</p>
       {#if serverStatus.appOutdated}
@@ -114,19 +115,19 @@
       {#if serverStatus.serverOutdated}
         <ErrorText text={t("COMPAT_SERVER_OUTDATED")} />
       {/if}
-        {#if updateAvailable && release}
-          <p class="text-body-sm text-accent">{t("UPDATE_AVAILABLE", release.tag)}</p>
-        {:else if serverStatus.releaseFailed}
-          <p class="text-body-sm text-on-surface-variant">{t("UPDATE_CHECK_FAILED")}</p>
-        {:else if serverStatus.releaseChecked}
-          <p class="text-body-sm text-on-surface-variant">{t("UP_TO_DATE")}</p>
-        {/if}
-      </div>
-      <div class={PREFERENCE_TRAILING_CLASS}>
-        <TooltipIconButton label={t("CHANGELOG")} onclick={() => (changelogOpen = true)}>
-          <FileText size={18} />
-        </TooltipIconButton>
-      </div>
+      {#if updateAvailable && release}
+        <p class="text-body-sm text-accent">{t("UPDATE_AVAILABLE", release.tag)}</p>
+      {:else if serverStatus.releaseFailed}
+        <p class="text-body-sm text-on-surface-variant">{t("UPDATE_CHECK_FAILED")}</p>
+      {:else if serverStatus.releaseChecked}
+        <p class="text-body-sm text-on-surface-variant">{t("UP_TO_DATE")}</p>
+      {/if}
+    </div>
+    {#snippet trailing()}
+      <TooltipIconButton label={t("CHANGELOG")} onclick={() => (changelogOpen = true)}>
+        <FileText size={18} />
+      </TooltipIconButton>
+    {/snippet}
   </Pressable>
 
   <div class="flex flex-col gap-2.5 px-4 py-3">

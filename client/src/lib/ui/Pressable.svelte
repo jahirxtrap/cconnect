@@ -12,8 +12,11 @@
     oncontextmenu?: () => void;
     enabled?: boolean;
     hover?: boolean;
+    checked?: boolean;
     title?: string;
     class?: string;
+    trailingClass?: string;
+    trailing?: Snippet;
     children: Snippet;
   }
 
@@ -24,10 +27,16 @@
     oncontextmenu,
     enabled = true,
     hover = true,
+    checked,
     title,
     class: className = "",
+    trailingClass = "flex shrink-0 items-center",
+    trailing,
     children,
   }: Props = $props();
+
+  const pressable = $derived(!!(onclick || onlongclick || oncontextmenu));
+  const surfaceClass = $derived(`transition-colors ${hover && enabled ? "hover:bg-hover" : ""} ${className}`);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let fired = $state(false);
@@ -73,9 +82,11 @@
   };
 </script>
 
-{#if onclick || onlongclick || oncontextmenu}
+{#snippet button(look: string)}
   <button
     type="button"
+    role={checked === undefined ? undefined : "switch"}
+    aria-checked={checked}
     disabled={!enabled}
     {title}
     onclick={activate}
@@ -93,12 +104,24 @@
           oncontextmenu?.();
         }
       : undefined}
-    class="cursor-pointer text-left transition-colors disabled:cursor-default {hover
-      ? 'enabled:hover:bg-hover'
-      : ''} {className}"
+    class="cursor-pointer text-left disabled:cursor-default {look}"
   >
     {@render children()}
   </button>
+{/snippet}
+
+{#if !pressable}
+  <div {title} class={className}>
+    {@render children()}
+    {#if trailing}
+      <div class={trailingClass}>{@render trailing()}</div>
+    {/if}
+  </div>
+{:else if trailing}
+  <div data-press class="relative {surfaceClass}">
+    {@render button("press-cover flex min-w-0 flex-1 items-center gap-[inherit]")}
+    <div class="press-aside {trailingClass}">{@render trailing()}</div>
+  </div>
 {:else}
-  <div {title} class={className}>{@render children()}</div>
+  {@render button(surfaceClass)}
 {/if}

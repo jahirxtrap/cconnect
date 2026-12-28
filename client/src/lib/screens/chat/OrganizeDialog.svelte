@@ -256,15 +256,12 @@
             <PopupMenu
               open={ownerMenu === category.id}
               label={t("PROJECT")}
+              triggerClass="inline-flex h-7 max-w-32 cursor-pointer items-center gap-1.5 truncate rounded-full px-2.5 text-body-sm text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface"
               onOpenChange={(value) => (ownerMenu = value ? category.id : null)}
             >
               {#snippet trigger()}
-                <span
-                  class="inline-flex h-7 max-w-32 cursor-pointer items-center gap-1.5 truncate rounded-full px-2.5 text-body-sm text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface"
-                >
-                  <Folder size={14} class="shrink-0" />
-                  <span class="truncate">{ownerLabel(category)}</span>
-                </span>
+                <Folder size={14} class="shrink-0" />
+                <span class="truncate">{ownerLabel(category)}</span>
               {/snippet}
               <MenuItem
                 text={t("ALL_PROJECTS")}

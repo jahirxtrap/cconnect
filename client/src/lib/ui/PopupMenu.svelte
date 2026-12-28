@@ -2,7 +2,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { DropdownMenu } from "bits-ui";
   import { holdFocus } from "./keepFocus";
-  import { focusFromKeyboard } from "./keyboardNavigation.svelte";
+  import { focusFromKeyboard } from "./keyboardFocus";
   import type { Snippet } from "svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import MenuScrim from "./MenuScrim.svelte";

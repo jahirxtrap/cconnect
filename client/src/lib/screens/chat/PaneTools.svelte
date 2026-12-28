@@ -3,6 +3,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
+  import { tabKeys, tabPress } from "$lib/ui/tabKeys";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import PaneActions from "./PaneActions.svelte";
   import { PANE_HEADER_CLASS, paneDim } from "./paneChrome";
@@ -50,6 +51,7 @@
     <div
       {@attach bar.strip}
       {@attach hscrollbar({ wheel: true })}
+      {@attach tabKeys}
       role="tablist"
       data-strip={bar.group}
       class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-0.5"
@@ -57,21 +59,20 @@
       {#each paneViews.bar as view (view.kind)}
         {const active = $derived(panes.viewAt(role) === view.kind)}
         {const dragging = $derived(view.kind === held)}
-        <div
+        <TooltipIconButton
           {@attach drag.register(view.kind)}
+          label={t(view.label)}
+          selected={active}
           data-tab={view.kind}
           role="tab"
-          tabindex={active ? 0 : -1}
           aria-selected={active}
-          onpointerdown={(event) => drag.onPointerDown(event, view.kind)}
-          onkeydown={(event) => event.key === "Enter" && panes.setView(role, view.kind)}
+          onpointerdown={(event: PointerEvent) => drag.onPointerDown(event, view.kind)}
+          onkeydown={tabPress(() => panes.setView(role, view.kind))}
           style="transform: translateX({dragging ? drag.dx : 0}px); z-index: {dragging ? 1 : 0}"
-          class="flex shrink-0 touch-none select-none {drag.dragging ? 'pointer-events-none' : ''}"
+          class={drag.dragging ? "pointer-events-none" : ""}
         >
-          <TooltipIconButton label={t(view.label)} selected={active} tabindex={-1}>
-            <view.icon />
-          </TooltipIconButton>
-        </div>
+          <view.icon />
+        </TooltipIconButton>
       {/each}
     </div>
     <div class="flex items-center">{@render actions()}</div>

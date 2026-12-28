@@ -9,6 +9,7 @@
     PREFERENCE_ROW_CLASS,
     PREFERENCE_TRAILING_CLASS,
   } from "./preferenceRow";
+  import SwitchTrack from "./SwitchTrack.svelte";
 
   interface Props {
     icon: IconSource;
@@ -18,6 +19,7 @@
     alert?: string | null;
     enabled?: boolean;
     flash?: boolean;
+    checked?: boolean;
     onclick?: () => void;
     trailing?: Snippet;
     children?: Snippet;
@@ -31,6 +33,7 @@
     alert,
     enabled = true,
     flash = false,
+    checked,
     onclick,
     trailing,
     children,
@@ -39,8 +42,22 @@
   const stateClass = $derived(`${enabled ? "" : "opacity-40"} ${flash ? "flash-highlight" : ""}`);
 </script>
 
+{#snippet aside()}
+  {@render trailing?.()}
+  {#if checked !== undefined}
+    <SwitchTrack {checked} />
+  {/if}
+{/snippet}
+
 {#snippet row()}
-  <Pressable {onclick} {enabled} class="{PREFERENCE_ROW_CLASS} {children ? '' : stateClass}">
+  <Pressable
+    {onclick}
+    {enabled}
+    {checked}
+    trailing={trailing || checked !== undefined ? aside : undefined}
+    trailingClass={PREFERENCE_TRAILING_CLASS}
+    class="{PREFERENCE_ROW_CLASS} {children ? '' : stateClass}"
+  >
     <IconComponent size={PREFERENCE_ICON_SIZE} class="shrink-0 {accent ? 'text-accent' : 'text-on-surface-variant'}" />
     <div class="min-w-0 flex-1">
       <p class="truncate text-item-title">{title}</p>
@@ -51,9 +68,6 @@
         <ErrorText text={alert} />
       {/if}
     </div>
-    {#if trailing}
-      <div class={PREFERENCE_TRAILING_CLASS}>{@render trailing()}</div>
-    {/if}
   </Pressable>
 {/snippet}
 

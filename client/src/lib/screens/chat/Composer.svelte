@@ -887,13 +887,11 @@
             open={actionsOpen}
             side="top"
             label={t("ACTIONS")}
-            triggerClass="shrink-0"
+            triggerClass={ACTION_CLASS}
             onOpenChange={(open) => (actionsOpen = open)}
           >
             {#snippet trigger()}
-              <span title={t("ACTIONS")} class={ACTION_CLASS}>
-                <Plus size={ROUND_ICON_SIZE} />
-              </span>
+              <Plus size={ROUND_ICON_SIZE} />
             {/snippet}
             {#if phone}
               <MenuItem

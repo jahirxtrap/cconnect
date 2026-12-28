@@ -117,7 +117,7 @@
       {tone}
       expanded={isExpanded}
       expandable={!onOpen}
-      rounded={backed && !joins}
+      shape={joins ? "" : opened ? "rounded-t-panel" : "rounded-panel"}
       action={action && { ...action, run: () => change(action.run) }}
       onclick={toggle}
     />

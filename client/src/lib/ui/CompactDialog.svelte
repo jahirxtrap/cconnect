@@ -21,7 +21,7 @@
   import CenteredProgress from "./CenteredProgress.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { middleEllipsis } from "./ellipsis";
-  import { focusFromKeyboard } from "./keyboardNavigation.svelte";
+  import { focusFromKeyboard } from "./keyboardFocus";
   import { viewportScrollbar } from "./scrollbar";
 
   interface Props {

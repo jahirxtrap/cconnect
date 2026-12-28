@@ -6,6 +6,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import { StripDrag } from "$lib/ui/stripDrag.svelte";
+  import { tabKeys, tabPress } from "$lib/ui/tabKeys";
   import ChatTabDot from "./ChatTabDot.svelte";
   import { leavingTab } from "./leavingTab.svelte";
   import {
@@ -120,6 +121,7 @@
   <div
     bind:this={strip}
     {@attach hscrollbar({ wheel: true })}
+    {@attach tabKeys}
     role="tablist"
     data-strip={group}
     class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center gap-1"
@@ -131,10 +133,11 @@
         {@attach drag.register(tab.id)}
         data-tab={tab.id}
         role="tab"
-        tabindex={active ? 0 : -1}
+        tabindex="0"
         aria-selected={active}
+        aria-keyshortcuts="Delete"
         onpointerdown={(event) => drag.onPointerDown(event, tab.id)}
-        onkeydown={(event) => event.key === "Enter" && onSelect(tab.id)}
+        onkeydown={tabPress(() => onSelect(tab.id), () => onClose(tab.id))}
         style="transform: translateX({dragging ? drag.dx : 0}px); z-index: {dragging ? 1 : 0}"
         class="{TAB_PILL_CLASS} shrink-0 gap-2 {tabSizeClass(sub)} {paneTabClass(active, focused)}"
       >

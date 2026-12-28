@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import CompactSwitch from "./CompactSwitch.svelte";
+  import SwitchTrack from "./SwitchTrack.svelte";
 
   interface Props {
     title: string;
@@ -27,6 +27,8 @@
 
 <button
   type="button"
+  role="switch"
+  aria-checked={checked}
   disabled={!enabled}
   onclick={() => onChange(!checked)}
   class="flex min-h-13 w-full items-center rounded-md px-3 py-1.5 text-left transition-colors select-none enabled:cursor-pointer enabled:hover:bg-hover disabled:opacity-40 {className}"
@@ -43,6 +45,6 @@
     {/if}
   </span>
   <span class="ml-3 shrink-0">
-    <CompactSwitch {checked} {enabled} onCheckedChange={onChange} />
+    <SwitchTrack {checked} />
   </span>
 </button>

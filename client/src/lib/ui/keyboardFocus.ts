@@ -1,20 +1,14 @@
-let active = false;
+let tabbing = false;
 
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Tab") active = true;
+    if (event.key === "Tab") tabbing = true;
   });
   window.addEventListener("pointerdown", () => {
-    active = false;
+    tabbing = false;
   });
 }
 
 export const focusFromKeyboard = (event: Event) => {
-  if (!active) event.preventDefault();
-};
-
-export const keyboardNavigation = {
-  get value() {
-    return active;
-  },
+  if (!tabbing) event.preventDefault();
 };

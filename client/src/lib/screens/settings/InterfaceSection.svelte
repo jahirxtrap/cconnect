@@ -15,7 +15,6 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import SelectDialog from "$lib/ui/SelectDialog.svelte";
@@ -94,68 +93,47 @@
     icon={Clock}
     title={t("SHOW_TIMESTAMPS")}
     summary={rowHint("timestamps")}
+    checked={settings.showTimestamps}
     onclick={() => (settings.showTimestamps = !settings.showTimestamps)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch checked={settings.showTimestamps} onCheckedChange={(value) => (settings.showTimestamps = value)} />
-    {/snippet}
-  </PreferenceRow>
+  />
   <PreferenceRow
     icon={Timer}
     title={t("SHOW_ELAPSED_TIME")}
     summary={rowHint("elapsed_time")}
+    checked={settings.showElapsedTime}
     onclick={() => (settings.showElapsedTime = !settings.showElapsedTime)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch checked={settings.showElapsedTime} onCheckedChange={(value) => (settings.showElapsedTime = value)} />
-    {/snippet}
-  </PreferenceRow>
+  />
   <PreferenceRow
     icon={History}
     title={t("SHOW_LAST_USED")}
     summary={rowHint("last_used")}
+    checked={settings.showLastUsed}
     onclick={() => (settings.showLastUsed = !settings.showLastUsed)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch checked={settings.showLastUsed} onCheckedChange={(value) => (settings.showLastUsed = value)} />
-    {/snippet}
-  </PreferenceRow>
+  />
   {#if !layout.mobile}
     <PreferenceRow
       icon={UnfoldHorizontal}
       title={t("CHAT_FULL_WIDTH")}
       summary={rowHint("chat_width")}
       flash={highlight.is("chat_width")}
+      checked={settings.chatFullWidth}
       onclick={() => (settings.chatFullWidth = !settings.chatFullWidth)}
-    >
-      {#snippet trailing()}
-        <CompactSwitch checked={settings.chatFullWidth} onCheckedChange={(value) => (settings.chatFullWidth = value)} />
-      {/snippet}
-    </PreferenceRow>
+    />
   {/if}
   <PreferenceRow
     icon={ExternalLink}
     title={t("CONFIRM_EXTERNAL_LINKS")}
     summary={rowHint("external_links")}
+    checked={settings.confirmExternalLinks}
     onclick={() => (settings.confirmExternalLinks = !settings.confirmExternalLinks)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch
-        checked={settings.confirmExternalLinks}
-        onCheckedChange={(value) => (settings.confirmExternalLinks = value)}
-      />
-    {/snippet}
-  </PreferenceRow>
+  />
   <PreferenceRow
     icon={Puzzle}
     title={t("MOD_BAND_HANDLE")}
     summary={rowHint("mod_band_handle")}
+    checked={settings.modBandHandle}
     onclick={() => (settings.modBandHandle = !settings.modBandHandle)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch checked={settings.modBandHandle} onCheckedChange={(value) => (settings.modBandHandle = value)} />
-    {/snippet}
-  </PreferenceRow>
+  />
 </SettingsGroup>
 
 <SettingsGroup label={t("FILES")}>
@@ -164,23 +142,17 @@
       icon={Expand}
       title={t("CHAT_FILES")}
       summary={rowHint("chat_files")}
+      checked={settings.chatViewFull}
       onclick={() => (settings.chatViewFull = !settings.chatViewFull)}
-    >
-      {#snippet trailing()}
-        <CompactSwitch checked={settings.chatViewFull} onCheckedChange={(value) => (settings.chatViewFull = value)} />
-      {/snippet}
-    </PreferenceRow>
+    />
   {/if}
   <PreferenceRow
     icon={ListOrdered}
     title={t("LINE_NUMBERS")}
     summary={rowHint("line_numbers")}
+    checked={settings.codeLineNumbers}
     onclick={() => (settings.codeLineNumbers = !settings.codeLineNumbers)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch checked={settings.codeLineNumbers} onCheckedChange={(value) => (settings.codeLineNumbers = value)} />
-    {/snippet}
-  </PreferenceRow>
+  />
 </SettingsGroup>
 
 {#if dialog === "chat_open_mode"}

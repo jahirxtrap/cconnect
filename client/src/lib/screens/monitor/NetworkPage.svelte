@@ -17,7 +17,6 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import { viewportScrollbar } from "$lib/ui/scrollbar";
@@ -184,6 +183,7 @@
         icon={item.kind === "wifi" ? Wifi : Cable}
         title={item.name}
         summary={joined(item.network, item.linkSpeed) || null}
+        checked={controllable && busy !== item.name ? item.up : undefined}
         onclick={controllable && !busy
           ? () => void run(item.name, () => networkApi.setInterface(item.name, !item.up))
           : undefined}
@@ -191,12 +191,7 @@
         {#snippet trailing()}
           {#if busy === item.name}
             <StatusDot box={20} loading />
-          {:else if controllable}
-            <CompactSwitch
-              checked={item.up}
-              onCheckedChange={() => void run(item.name, () => networkApi.setInterface(item.name, !item.up))}
-            />
-          {:else}
+          {:else if !controllable}
             <StatusDot class={item.internet ? "bg-green" : item.up ? "bg-orange" : "bg-outline-variant"} box={20} />
           {/if}
         {/snippet}
@@ -215,16 +210,12 @@
       <PreferenceRow
         icon={Wifi}
         title={t("NETWORK_WIFI")}
+        checked={busy === "radio" ? undefined : radioOn}
         onclick={busy ? undefined : () => void run("radio", () => networkApi.setRadio(!radioOn))}
       >
         {#snippet trailing()}
           {#if busy === "radio"}
             <StatusDot box={20} loading />
-          {:else}
-            <CompactSwitch
-              checked={radioOn}
-              onCheckedChange={() => void run("radio", () => networkApi.setRadio(!radioOn))}
-            />
           {/if}
         {/snippet}
       </PreferenceRow>

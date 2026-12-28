@@ -38,10 +38,11 @@
   <Pressable
     {onclick}
     {enabled}
-    hover={false}
+    {trailing}
+    hover={!selected}
     class="flex min-h-10 w-full items-center gap-3 rounded-md py-2 pl-3 {trailing ? 'pr-1' : 'pr-3'} {selected
       ? 'bg-accent-soft'
-      : 'enabled:hover:bg-hover'} {enabled ? '' : 'opacity-40'}"
+      : ''} {enabled ? '' : 'opacity-40'}"
   >
     <SelectionDot {selected} />
     <div class="min-w-0 flex-1">
@@ -57,8 +58,5 @@
         <p class="truncate text-body-sm text-on-surface-variant">{subtitle}</p>
       {/if}
     </div>
-    {#if trailing}
-      <div class="flex shrink-0 items-center">{@render trailing()}</div>
-    {/if}
   </Pressable>
 </div>

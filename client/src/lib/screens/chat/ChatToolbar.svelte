@@ -36,7 +36,6 @@
     type Capabilities,
   } from "$lib/services/capabilitiesApi";
   import { accountIcon } from "$lib/ui/accountIcon";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuOptions from "$lib/ui/MenuOptions.svelte";
   import MenuSlider from "$lib/ui/MenuSlider.svelte";
@@ -210,11 +209,7 @@
   <div class={MENU_DIVIDER_CLASS}></div>
   <MenuSlider icon={Gauge} options={effortOptions} selected={effortSelected} onPick={onEffort} />
   {#if ultracodeOffered}
-    <MenuItem text={t("ULTRACODE")} icon={Workflow} closeOnSelect={false} onclick={() => onUltracode(!ultracode)}>
-      {#snippet trailing()}
-        <CompactSwitch checked={ultracode} onCheckedChange={onUltracode} />
-      {/snippet}
-    </MenuItem>
+    <MenuItem text={t("ULTRACODE")} icon={Workflow} checked={ultracode} onclick={() => onUltracode(!ultracode)} />
   {/if}
 {/snippet}
 

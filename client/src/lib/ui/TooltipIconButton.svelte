@@ -4,7 +4,6 @@
   import { isTouch } from "$lib/platform";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import ContextMenu from "./ContextMenu.svelte";
-  import { keyboardNavigation } from "./keyboardNavigation.svelte";
   import { ON_MEDIA_CLASS } from "./mediaFrame";
   import { menuPointOf } from "./menuSurface";
   import { LONG_PRESS_MS, NEUTRAL_PRESS_CLASS } from "./press";
@@ -81,12 +80,6 @@
 
   const ownNode = (event: Event) => event.currentTarget as HTMLElement;
 
-  const onFocus = (event: FocusEvent) => {
-    const target = ownNode(event);
-    windowTips.unpoint(target);
-    if (!keyboardNavigation.value) target.blur();
-  };
-
   const leave = (event: PointerEvent) => {
     lastX = Number.NaN;
     lastY = Number.NaN;
@@ -158,7 +151,6 @@
   const pointerHandlers = {
     onpointermove: show,
     onpointerleave: leave,
-    onfocus: onFocus,
     onblur: (event: FocusEvent) => windowTips.unpoint(ownNode(event)),
   };
 

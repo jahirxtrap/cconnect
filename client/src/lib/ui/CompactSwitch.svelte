@@ -1,23 +1,24 @@
 <script lang="ts">
-  import { Switch } from "bits-ui";
+  import SwitchTrack from "./SwitchTrack.svelte";
 
   interface Props {
+    label: string;
     checked: boolean;
     onCheckedChange: (checked: boolean) => void;
     enabled?: boolean;
   }
 
-  const { checked, onCheckedChange, enabled = true }: Props = $props();
+  const { label, checked, onCheckedChange, enabled = true }: Props = $props();
 </script>
 
-<Switch.Root
-  {checked}
-  {onCheckedChange}
+<button
+  type="button"
+  role="switch"
+  aria-label={label}
+  aria-checked={checked}
   disabled={!enabled}
-  onclick={(event) => event.stopPropagation()}
-  class="inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors data-[state=checked]:bg-accent data-[state=unchecked]:bg-outline-variant disabled:cursor-default disabled:opacity-40"
+  onclick={() => onCheckedChange(!checked)}
+  class="flex shrink-0 cursor-pointer rounded-full disabled:cursor-default disabled:opacity-40"
 >
-  <Switch.Thumb
-    class="pointer-events-none block size-3.5 rounded-full bg-surface transition-transform data-[state=checked]:translate-x-4.75 data-[state=unchecked]:translate-x-0.75"
-  />
-</Switch.Root>
+  <SwitchTrack {checked} />
+</button>

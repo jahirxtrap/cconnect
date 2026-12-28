@@ -9,6 +9,7 @@
   import { revealRow } from "./menuReveal";
   import { MENU_ICON_SIZE, MENU_ITEM_CLASS, MENU_VALUE_CLASS, menuIconClass } from "./menuSurface";
   import MenuWords from "./MenuWords.svelte";
+  import SwitchTrack from "./SwitchTrack.svelte";
 
   interface Props {
     text: string;
@@ -18,6 +19,7 @@
     danger?: boolean;
     onclick?: () => void;
     selected?: boolean;
+    checked?: boolean;
     enabled?: boolean;
     needsServer?: boolean;
     closeOnSelect?: boolean;
@@ -35,9 +37,10 @@
     danger = false,
     onclick,
     selected = false,
+    checked,
     enabled = true,
     needsServer = false,
-    closeOnSelect = true,
+    closeOnSelect = checked === undefined,
     textClass = "",
     words,
     leading,
@@ -57,6 +60,8 @@
   bind:ref={row}
   disabled={!enabled || !serverStatus.allows(needsServer)}
   aria-keyshortcuts={shortcut ? shortcuts.aria(shortcut) : undefined}
+  role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+  aria-checked={checked}
   {closeOnSelect}
   onSelect={onclick}
   onmousedown={holdFocus}
@@ -79,4 +84,7 @@
     <span class={MENU_VALUE_CLASS}>{hint}</span>
   {/if}
   {@render trailing?.()}
+  {#if checked !== undefined}
+    <SwitchTrack {checked} />
+  {/if}
 </DropdownMenu.Item>

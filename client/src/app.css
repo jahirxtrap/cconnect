@@ -26,9 +26,44 @@ body,
   outline-style: none;
 }
 
-:focus-visible:not(input, textarea, [contenteditable], [tabindex="-1"], [data-highlighted]) {
+:where(a, button, summary, [role="tab"], [role="button"]):where(:not(.press-cover, [data-highlighted])):focus-visible,
+.press-cover:focus-visible::after {
   outline: 2px solid var(--c-accent);
   outline-offset: -2px;
+}
+
+.bg-accent:focus-visible {
+  outline-offset: 2px;
+}
+
+@layer base {
+  button,
+  summary,
+  [role="tab"],
+  [role="button"] {
+    border-radius: inherit;
+  }
+
+  a,
+  summary {
+    border-radius: var(--radius-xs);
+  }
+}
+
+.press-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.press-aside {
+  position: relative;
+  pointer-events: none;
+}
+
+.press-aside :is(a, button, input) {
+  pointer-events: auto;
 }
 
 html {
@@ -526,68 +561,27 @@ html.collapsed .companion-bubble {
 }
 
 .rounded-viewport {
-  --viewport-left: calc(var(--viewport-inset, var(--page-inset)) + var(--viewport-shift, 0px));
-  --viewport-right: calc(
-    var(--viewport-inset, var(--page-inset)) + var(--scrollbar-width, 0px) - var(--viewport-shift, 0px)
+  --view-bar: var(--scrollbar-width, 0px);
+  --view-left: calc(var(--viewport-inset, var(--page-inset)) + var(--viewport-shift, 0px));
+  --view-right: calc(100% - var(--viewport-inset, var(--page-inset)) - var(--view-bar) + var(--viewport-shift, 0px));
+  --view-top: var(--viewport-radius, var(--radius-panel));
+  --view-end: var(--viewport-radius-end, var(--view-top));
+  clip-path: shape(
+    from var(--view-left) var(--view-top),
+    arc to calc(var(--view-left) + var(--view-top)) 0 of var(--view-top) cw,
+    hline to calc(var(--view-right) - var(--view-top)),
+    arc to var(--view-right) var(--view-top) of var(--view-top) cw,
+    vline to calc(100% - var(--view-end)),
+    arc to calc(var(--view-right) - var(--view-end)) 100% of var(--view-end) cw,
+    hline to calc(var(--view-left) + var(--view-end)),
+    arc to var(--view-left) calc(100% - var(--view-end)) of var(--view-end) cw,
+    close,
+    move to calc(100% - var(--view-bar)) 0,
+    hline to 100%,
+    vline to 100%,
+    hline to calc(100% - var(--view-bar)),
+    close
   );
-  --viewport-round: var(--viewport-radius, var(--radius-panel));
-  --viewport-round-end: var(--viewport-radius-end, var(--viewport-round));
-  --viewport-reach: max(var(--viewport-round), var(--viewport-round-end));
-  --viewport-overlap: var(--px-grid, 1px);
-  --viewport-fade: calc(var(--px-grid, 1px) / 2);
-  --viewport-center: calc(var(--viewport-round) + var(--viewport-overlap));
-  --viewport-square: calc(var(--viewport-round) + 2 * var(--viewport-overlap));
-  --viewport-corner:
-    #000 calc(var(--viewport-round) + var(--viewport-fade)),
-    transparent calc(var(--viewport-round) + var(--viewport-fade) + 0.5px);
-  --viewport-center-end: calc(var(--viewport-round-end) + var(--viewport-overlap));
-  --viewport-square-end: calc(var(--viewport-round-end) + 2 * var(--viewport-overlap));
-  --viewport-corner-end:
-    #000 calc(var(--viewport-round-end) + var(--viewport-fade)),
-    transparent calc(var(--viewport-round-end) + var(--viewport-fade) + 0.5px);
-  mask-image:
-    linear-gradient(#000 0 0),
-    linear-gradient(#000 0 0),
-    linear-gradient(#000 0 0),
-    linear-gradient(#000 0 0),
-    radial-gradient(circle at var(--viewport-center) var(--viewport-center), var(--viewport-corner)),
-    radial-gradient(circle at var(--viewport-overlap) var(--viewport-center), var(--viewport-corner)),
-    radial-gradient(circle at var(--viewport-center-end) var(--viewport-overlap), var(--viewport-corner-end)),
-    radial-gradient(circle at var(--viewport-overlap) var(--viewport-overlap), var(--viewport-corner-end));
-  mask-size:
-    100% calc(100% - var(--viewport-round) - var(--viewport-round-end)),
-    calc(var(--viewport-left) - var(--viewport-overlap)) 100%,
-    calc(var(--viewport-right) - var(--viewport-overlap)) 100%,
-    calc(100% - var(--viewport-left) - var(--viewport-right) - 2 * var(--viewport-reach)) 100%,
-    var(--viewport-square) var(--viewport-square),
-    var(--viewport-square) var(--viewport-square),
-    var(--viewport-square-end) var(--viewport-square-end),
-    var(--viewport-square-end) var(--viewport-square-end);
-  mask-position:
-    left 0 top var(--viewport-round),
-    left top,
-    right top,
-    left calc(var(--viewport-left) + var(--viewport-reach)) top 0,
-    left calc(var(--viewport-left) - var(--viewport-overlap)) top calc(-1 * var(--viewport-overlap)),
-    right calc(var(--viewport-right) - var(--viewport-overlap)) top calc(-1 * var(--viewport-overlap)),
-    left calc(var(--viewport-left) - var(--viewport-overlap)) bottom calc(-1 * var(--viewport-overlap)),
-    right calc(var(--viewport-right) - var(--viewport-overlap)) bottom calc(-1 * var(--viewport-overlap));
-  mask-repeat: no-repeat;
-}
-
-@supports (width: round(1px, 1px)) {
-  .rounded-viewport {
-    --viewport-left: round(
-      var(--viewport-inset, var(--page-inset)) + var(--viewport-shift, 0px),
-      var(--px-grid, 1px)
-    );
-    --viewport-right: round(
-      var(--viewport-inset, var(--page-inset)) + var(--scrollbar-width, 0px) - var(--viewport-shift, 0px),
-      var(--px-grid, 1px)
-    );
-    --viewport-round: round(up, var(--viewport-radius, var(--radius-panel)), var(--px-grid, 1px));
-    --viewport-round-end: round(up, var(--viewport-radius-end, var(--viewport-round)), var(--px-grid, 1px));
-  }
 }
 
 .dot-ring {

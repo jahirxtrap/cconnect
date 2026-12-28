@@ -21,7 +21,6 @@
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import ChangelogDialog from "$lib/ui/ChangelogDialog.svelte";
   import ClaudeIcon from "$lib/ui/ClaudeIcon.svelte";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
@@ -124,12 +123,9 @@
     title={t("SDK_AUTO_UPDATE")}
     summary={t("SDK_AUTO_UPDATE_SUMMARY")}
     {enabled}
+    checked={sdkAutoUpdate}
     onclick={() => setSdkAutoUpdate(!sdkAutoUpdate)}
-  >
-    {#snippet trailing()}
-      <CompactSwitch checked={sdkAutoUpdate} onCheckedChange={setSdkAutoUpdate} {enabled} />
-    {/snippet}
-  </PreferenceRow>
+  />
   <div class="px-4 py-3">
     <ActionButton
       text={sdkUpdating ? t("SDK_UPDATING") : t("SDK_UPDATE")}

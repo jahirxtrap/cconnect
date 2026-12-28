@@ -9,7 +9,6 @@
   import { onWake } from "$lib/platform/wake";
   import { backend } from "$lib/services/backend.svelte";
   import { localServer, localServerStateOf } from "$lib/services/localServer.svelte";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
@@ -77,21 +76,12 @@
   <PreferenceRow
     icon={Play}
     title={t("LOCAL_SERVER_START")}
+    checked={autoStart}
     onclick={() => {
       autoStart = !autoStart;
       settings.localServerEnabled = autoStart;
     }}
-  >
-    {#snippet trailing()}
-      <CompactSwitch
-        checked={autoStart}
-        onCheckedChange={(value) => {
-          autoStart = value;
-          settings.localServerEnabled = value;
-        }}
-      />
-    {/snippet}
-  </PreferenceRow>
+  />
 </SettingsGroup>
 
 {#if dialog}

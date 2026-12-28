@@ -46,6 +46,7 @@
   {onclick}
   {onlongclick}
   {oncontextmenu}
+  {trailing}
   class="flex min-h-10 w-full items-center rounded-md {padding ?? `py-2 pl-3 ${trailing ? 'pr-1' : 'pr-3'}`} {className}"
 >
   <div class="flex min-w-0 flex-1 items-center {dim ? 'opacity-40' : ''}">
@@ -76,7 +77,4 @@
       {/if}
     </div>
   </div>
-  {#if trailing}
-    <div class="flex shrink-0 items-center">{@render trailing()}</div>
-  {/if}
 </Pressable>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useTabShortcuts } from "$lib/platform/useShortcut.svelte";
+  import { tabKeys } from "./tabKeys";
 
   interface Props {
     options: string[];
@@ -21,24 +22,7 @@
     class: className = "",
   }: Props = $props();
 
-  const ARROW_KEYS: Record<string, (index: number, total: number) => number> = {
-    ArrowRight: (index, total) => (index + 1) % total,
-    ArrowLeft: (index, total) => (index - 1 + total) % total,
-    Home: () => 0,
-    End: (_index, total) => total - 1,
-  };
-
-  const buttons = $state<HTMLButtonElement[]>([]);
-
   const step = (delta: number) => onSelect((selected + delta + options.length) % options.length);
-
-  const onKeydown = (event: KeyboardEvent) => {
-    const next = ARROW_KEYS[event.key]?.(selected, options.length);
-    if (next === undefined) return;
-    event.preventDefault();
-    onSelect(next);
-    buttons[next]?.focus();
-  };
 
   useTabShortcuts("global", { step, canStep: () => shortcuts });
 </script>
@@ -46,18 +30,15 @@
 <div
   class="{fill ? 'flex w-full' : 'inline-flex'} shrink-0 gap-0.5 rounded-full bg-surface-variant p-0.5 {className}"
   role="tablist"
-  tabindex="-1"
   data-press="off"
-  onkeydown={onKeydown}
+  {@attach tabKeys}
 >
   {#each options as option, index (option)}
     {const count = $derived(counts[index] ?? null)}
     <button
-      bind:this={buttons[index]}
       type="button"
       role="tab"
       aria-selected={index === selected}
-      tabindex={index === selected ? 0 : -1}
       onclick={() => onSelect(index)}
       class="inline-flex h-7 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-body-sm whitespace-nowrap transition-colors select-none {fill
         ? 'flex-1'

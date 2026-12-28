@@ -18,15 +18,20 @@
   let open = $state(false);
 </script>
 
-<PopupMenu {open} side="top" label={text === undefined ? label : undefined} triggerClass={CHIP_SLOT} onOpenChange={(value) => (open = value)}>
-  {#snippet trigger()}
+<PopupMenu {open} side="top" onOpenChange={(value) => (open = value)}>
+  {#snippet triggerChild(props)}
     <TooltipWrap {label} class={CHIP_SLOT}>
-      <span class={text === undefined ? chipToggleClass(false) : CHIP_ITEM_CLASS}>
+      <button
+        type="button"
+        {...props}
+        aria-label={text === undefined ? label : undefined}
+        class={text === undefined ? chipToggleClass(false) : CHIP_ITEM_CLASS}
+      >
         <Icon size={CHIP_ICON_SIZE} class="shrink-0 {iconClass}" />
         {#if text !== undefined}
           <span class="whitespace-nowrap">{text}</span>
         {/if}
-      </span>
+      </button>
     </TooltipWrap>
   {/snippet}
   {@render children()}

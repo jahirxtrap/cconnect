@@ -28,7 +28,6 @@
   import { type SettingsPatch } from "$lib/services/settingsApi";
   import { permissionWarning } from "$lib/screens/chat/permissionStyle";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
-  import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import PreferenceSelect from "$lib/ui/PreferenceSelect.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
@@ -278,12 +277,9 @@
       summary={rowSummary("mod_surfaces")}
       enabled={ready}
       flash={highlight.is("mod_surfaces")}
+      checked={modsOn}
       onclick={() => void apply({ mod_surfaces: !modsOn })}
-    >
-      {#snippet trailing()}
-        <CompactSwitch checked={modsOn} onCheckedChange={(value) => void apply({ mod_surfaces: value })} />
-      {/snippet}
-    </PreferenceRow>
+    />
   {/if}
 
   {#if (capabilities?.accounts.length ?? 0) > 1}

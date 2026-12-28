@@ -1,9 +1,9 @@
 <script lang="ts">
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import FolderClosed from "@lucide/svelte/icons/folder-closed";
   import Plus from "@lucide/svelte/icons/plus";
   import { projectLabel, type ProjectInfo } from "$lib/data/models";
   import { t } from "$lib/i18n/index.svelte";
-  import DropdownRow from "$lib/ui/DropdownRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import ProjectPathDialog from "./ProjectPathDialog.svelte";
@@ -36,6 +36,9 @@
     class: className = "",
   }: Props = $props();
 
+  const ICON_SIZE = 16;
+  const ROW_CLASS = "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-on-surface-variant";
+
   let open = $state(false);
   let adding = $state(false);
 
@@ -49,12 +52,23 @@
   const label = $derived(shown ?? nameOf(selected));
 </script>
 
+{#snippet content()}
+  <FolderClosed size={ICON_SIZE} class="shrink-0" />
+  <span class="min-w-0 flex-1 truncate text-left text-item-title text-on-surface">{label}</span>
+{/snippet}
+
 {#if (owner ?? tabs.state).lockedProject}
-  <DropdownRow {label} icon={FolderClosed} menu={false} class={className} />
+  <div class="{ROW_CLASS} {className}">{@render content()}</div>
 {:else}
-<PopupMenu {open} matchTriggerWidth triggerClass="w-full" onOpenChange={(value) => (open = value)}>
+<PopupMenu
+  {open}
+  matchTriggerWidth
+  triggerClass="{ROW_CLASS} cursor-pointer transition-colors hover:bg-hover {className}"
+  onOpenChange={(value) => (open = value)}
+>
   {#snippet trigger()}
-    <DropdownRow {label} icon={FolderClosed} class={className} />
+    {@render content()}
+    <ChevronDown size={ICON_SIZE} class="shrink-0" />
   {/snippet}
   {#if onFollow}
     <MenuItem

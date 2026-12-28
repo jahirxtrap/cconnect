@@ -1504,6 +1504,7 @@
 
 {#snippet pluginSwitch(plugin: Plugin)}
   <CompactSwitch
+    label={plugin.name}
     checked={plugin.enabled}
     enabled={!busy && !pendingOf(plugin)}
     onCheckedChange={() => {
@@ -1911,6 +1912,7 @@
 {#snippet mcpSwitch(server: McpServer)}
   {#if server.source === MCP_USER_SOURCE}
     <CompactSwitch
+      label={server.label}
       checked={server.enabled}
       enabled={!busy}
       onCheckedChange={() => {

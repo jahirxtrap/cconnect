@@ -103,7 +103,7 @@
               data-press="off"
               onclick={() => feedback.copy(id.value)}
               style="transition-duration: {PRESS_FADE_MS}ms"
-              class="{SUBTITLE_TYPE} min-w-0 cursor-pointer text-left transition-colors {feedback.copied
+              class="{SUBTITLE_TYPE} min-w-0 cursor-pointer rounded-xs text-left transition-colors {feedback.copied
                 ? 'text-on-surface'
                 : 'text-on-surface-variant'}"
             >
