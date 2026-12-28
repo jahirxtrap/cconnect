@@ -371,6 +371,7 @@ open class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(BubbleBridge(), "AndroidBubble")
     webView.addJavascriptInterface(screenShot, "AndroidScreen")
     PastedContent(webView).install()
+    FileUploads(webView).install()
     RawKeys(webView).install()
     deliverShare()
   }

@@ -1,3 +1,4 @@
+import type { LocalFile } from "$lib/platform/deviceFile";
 import { store } from "$lib/platform/storage";
 import type { ClashPolicy } from "$lib/services/sharedApi";
 import { sharedUploads, uploadFile, type UploadTarget } from "$lib/services/uploadApi";
@@ -84,7 +85,7 @@ class TransferManager {
     );
   }
 
-  async upload(file: File, dir: string, policy: ClashPolicy = "keep", target: UploadTarget = sharedUploads()): Promise<string | null> {
+  async upload(file: LocalFile, dir: string, policy: ClashPolicy = "keep", target: UploadTarget = sharedUploads()): Promise<string | null> {
     const id = this.#start("upload", file.name, dir, "", target.key);
     const abort = new AbortController();
     this.#aborts.set(id, abort);

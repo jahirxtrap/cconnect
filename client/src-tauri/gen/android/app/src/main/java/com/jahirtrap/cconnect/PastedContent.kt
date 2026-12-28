@@ -70,11 +70,10 @@ class PastedContent(private val webView: WebView) : OnReceiveContentListener {
         private fun read(context: Context, uri: Uri): JSONObject? = runCatching {
             val resolver: ContentResolver = context.contentResolver
             val mime = resolver.getType(uri) ?: "application/octet-stream"
-            val input = resolver.openInputStream(uri) ?: return null
-            JSONObject()
+            val source = resolver.openAssetFileDescriptor(uri, "r") ?: return null
+            ReceivedFiles.offer(source)
                 .put("name", nameOf(context, uri, mime))
                 .put("mime", mime)
-                .put("url", ReceivedFiles.offer(input))
         }.getOrNull()
 
         private fun nameOf(context: Context, uri: Uri, mime: String): String {

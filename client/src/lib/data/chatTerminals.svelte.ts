@@ -1,5 +1,6 @@
 import { t } from "$lib/i18n/index.svelte";
 import { platformName } from "$lib/platform";
+import type { LocalFile } from "$lib/platform/deviceFile";
 import type { ChatState, ListedEntry } from "$lib/screens/chat/state.svelte";
 import type { Profile } from "$lib/services/backend.svelte";
 import { AWAITING_TITLES, notifier } from "$lib/services/notifier.svelte";
@@ -21,7 +22,7 @@ export interface ChatTerminal {
   agent: string | null;
   screen: ChatTerminalScreen;
   connect: TerminalConnector;
-  upload: (file: File) => Promise<string | null>;
+  upload: (file: LocalFile) => Promise<string | null>;
   profile: Profile;
 }
 

@@ -1,15 +1,21 @@
 import { untrack } from "svelte";
 import { decodeBase64 } from "$lib/data/base64";
-import { pastedName } from "$lib/data/pastedFile";
+import { carryFiles, pastedName, uniqueName } from "$lib/data/pastedFile";
+import { plainName } from "$lib/data/paths";
 import { t } from "$lib/i18n/index.svelte";
 import { isDesktop, systemName } from "$lib/platform";
+import { DeviceFile, fetchedFile, type LocalFile } from "$lib/platform/deviceFile";
 import { canvasPng } from "$lib/services/imageSize";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
 
 const PASTED_IMAGE = "image.png";
 const PNG_TYPE = "image/png";
 
-type NativeFile = { name: string; mime: string } & ({ data: string; url?: undefined } | { url: string });
+type NativeFile = { name: string; mime: string } & (
+  | { data: string }
+  | { url: string }
+  | { url: string; id: string; size: number }
+);
 
 interface NativeContent {
   text: string;
@@ -18,7 +24,7 @@ interface NativeContent {
 
 export interface SharedContent {
   text: string;
-  files: File[];
+  files: LocalFile[];
 }
 
 type Host = {
@@ -28,24 +34,26 @@ type Host = {
   AndroidClipboard?: { read: () => void };
 };
 
-type Route = (files: File[]) => Promise<File[]>;
+type Route = (files: LocalFile[]) => Promise<LocalFile[]>;
 
 type Receiver = (content: SharedContent) => boolean;
 
 const OPENED_EVENT = "opened-files";
 
-const fileOf = async (item: NativeFile): Promise<File> => {
-  const content = item.url === undefined ? decodeBase64(item.data) : await (await fetch(item.url)).blob();
-  return new File([content], item.name, { type: item.mime });
+const fileOf = async (item: NativeFile): Promise<LocalFile> => {
+  const name = plainName(item.name, uniqueName("pasted", "bin"));
+  if ("data" in item) return new File([decodeBase64(item.data)], name, { type: item.mime });
+  if ("id" in item) return DeviceFile.received(name, item.mime, item.size, { id: item.id, url: item.url });
+  return fetchedFile(item.url, name, item.mime);
 };
 
-const decoded = async (items: NativeFile[]): Promise<File[]> => {
+const decoded = async (items: NativeFile[]): Promise<LocalFile[]> => {
   const read = await Promise.allSettled(items.map(fileOf));
   if (read.some((item) => item.status === "rejected")) floatNotice.tell(t("ACTION_FAILED"));
   return read.flatMap((item) => (item.status === "fulfilled" ? [item.value] : []));
 };
 
-let attach: ((files: File[]) => void) | null = null;
+let attach: ((files: LocalFile[]) => void) | null = null;
 let receiver: Receiver | null = null;
 let waiting: SharedContent[] = [];
 
@@ -54,7 +62,7 @@ const settle = () => {
 };
 
 export const listenNativeContent = (route: Route | null, onArrive: () => void) => {
-  const hand = (files: File[], text = "") => {
+  const hand = (files: LocalFile[], text = "") => {
     if (!files.length && !text) return;
     waiting = [...waiting, { files, text }];
     onArrive();
@@ -74,14 +82,14 @@ export const listenNativeContent = (route: Route | null, onArrive: () => void) =
   if (isDesktop && route) void openedOnDesktop(route, hand);
 };
 
-const openedOnDesktop = async (route: Route, hand: (files: File[]) => void) => {
+const openedOnDesktop = async (route: Route, hand: (files: LocalFile[]) => void) => {
   const [{ invoke }, { listen }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/api/event")]);
   const take = async () => hand(await route(await decoded(await invoke<NativeFile[]>("opened_files"))));
   await listen(OPENED_EVENT, () => void take());
   await take();
 };
 
-const pluginImage = async (): Promise<File[]> => {
+const pluginImage = async (): Promise<LocalFile[]> => {
   const { readImage } = await import("@tauri-apps/plugin-clipboard-manager");
   const image = await readImage();
   const [{ width, height }, rgba] = await Promise.all([image.size(), image.rgba()]);
@@ -92,7 +100,7 @@ const pluginImage = async (): Promise<File[]> => {
   return [pastedName(new File([await canvasPng(canvas)], PASTED_IMAGE, { type: PNG_TYPE }))];
 };
 
-export const clipboardImages = async (): Promise<File[]> => {
+export const clipboardImages = async (): Promise<LocalFile[]> => {
   if (!isDesktop) return [];
   try {
     if (systemName() !== "linux") return await pluginImage();
@@ -107,7 +115,7 @@ const heldTransfer = async (payload: string): Promise<DataTransfer> => {
   const held = JSON.parse(payload) as NativeContent;
   const data = new DataTransfer();
   if (held.text) data.setData("text/plain", held.text);
-  for (const file of await decoded(held.files)) data.items.add(file);
+  carryFiles(data, await decoded(held.files));
   return data;
 };
 
@@ -149,7 +157,7 @@ export const followSystemClipboard = () => {
   );
 };
 
-export const onNativePaste = (handler: (files: File[]) => void): (() => void) => {
+export const onNativePaste = (handler: (files: LocalFile[]) => void): (() => void) => {
   attach = handler;
   return () => {
     if (attach === handler) attach = null;

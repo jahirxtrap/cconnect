@@ -2,13 +2,16 @@ import { isArchive } from "$lib/data/archives";
 import { fileKindOf, isPreviewable } from "$lib/data/previewKind";
 import { settings } from "$lib/data/settings.svelte";
 import { isPackFile } from "$lib/design/packs/schema";
+import { t } from "$lib/i18n/index.svelte";
 import { copyText } from "$lib/platform/clipboard";
+import { DeviceFile } from "$lib/platform/deviceFile";
 import { layout } from "$lib/platform/layout.svelte";
 import { panes } from "$lib/screens/chat/panes.svelte";
 import { offerShared } from "$lib/screens/packs/packIntake";
 import { servedFileName } from "$lib/services/fileLinks";
 import { projectFileOf } from "$lib/services/projectFilesApi";
 import { relativeFromUrl, sharedApi } from "$lib/services/sharedApi";
+import { floatNotice } from "$lib/ui/floatNotice.svelte";
 import { copyImageEntries, FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
 import { navigation, type PreviewRequest } from "./navigation.svelte";
 import { opened, openProjectFile } from "./viewer.svelte";
@@ -70,7 +73,13 @@ export const localPreview = (file: Blob, name: string): PreviewRequest => {
   return { url: localUrl, name, onDelete: null, file };
 };
 
-export const openLocalPreview = (file: Blob, name: string) => openFilePreview(localPreview(file, name));
+export const openLocalPreview = async (file: Blob | DeviceFile, name: string) => {
+  try {
+    openFilePreview(localPreview(file instanceof DeviceFile ? await file.content() : file, name));
+  } catch {
+    floatNotice.tell(t("ACTION_FAILED"));
+  }
+};
 
 export const showGalleryItem = (index: number) => {
   const gallery = navigation.preview?.gallery;

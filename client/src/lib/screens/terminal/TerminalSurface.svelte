@@ -17,6 +17,7 @@
   import { suggestionOfLink, type SuggestionItem } from "$lib/markdown/cconnectBlock";
   import { isDesktop, isTouch } from "$lib/platform";
   import { rawKeys } from "$lib/platform/androidKeys";
+  import type { LocalFile } from "$lib/platform/deviceFile";
   import { copyText, pasteText } from "$lib/platform/clipboard";
   import { clipboardImages, type SharedContent } from "$lib/platform/pastedContent";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
@@ -42,7 +43,7 @@
     autofocus?: boolean;
     appShortcuts?: string[];
     pty?: PtyInfo | null;
-    upload?: ((file: File) => Promise<string | null>) | null;
+    upload?: ((file: LocalFile) => Promise<string | null>) | null;
     server?: Profile | null;
     onStatus?: (status: TerminalStatus) => void;
     onTitle?: (title: string) => void;
@@ -211,7 +212,7 @@
 
   const mention = (paths: string[]) => paste(`${paths.map(quoted).join(" ")} `);
 
-  const sendFiles = async (files: File[]) => {
+  const sendFiles = async (files: LocalFile[]) => {
     if (!upload || !files.length) return;
     const paths = (await Promise.all(files.map(upload))).filter((path): path is string => path !== null);
     if (paths.length) mention(paths);

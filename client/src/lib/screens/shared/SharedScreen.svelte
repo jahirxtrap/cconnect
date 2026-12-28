@@ -41,6 +41,7 @@
   import { Ticker } from "$lib/data/ticker.svelte";
   import { transfers } from "$lib/data/transfers.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
+  import type { LocalFile } from "$lib/platform/deviceFile";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
   import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
   import { kindAt } from "$lib/services/fileText";
@@ -203,7 +204,7 @@
   let sortAscending = $state(settings.sharedSortAscending);
   let hiddenKinds = $state(new Set(settings.sharedHiddenKinds));
   let clashing = $state<string[] | null>(null);
-  let uploading = $state<File[] | null>(null);
+  let uploading = $state<LocalFile[] | null>(null);
   let deleting = $state<SharedEntry[] | null>(null);
   let renaming = $state<SharedEntry | null>(null);
   let expiring = $state<TempHolder | null>(null);
@@ -216,7 +217,7 @@
   let rowMenu = $state<{ entry: SharedEntry; anchor: HTMLElement } | null>(null);
   let rowMenuOpen = $state(false);
   let bottomBar = $state(0);
-  let pendingUploads = $state<File[]>([]);
+  let pendingUploads = $state<LocalFile[]>([]);
   let picker = $state<HTMLInputElement | null>(null);
   let dropTarget = $state<string | null>(null);
   let dragging = $state<string[] | null>(null);

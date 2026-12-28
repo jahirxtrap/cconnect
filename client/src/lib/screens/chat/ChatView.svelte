@@ -24,6 +24,7 @@
   import { userContent } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
   import { can } from "$lib/platform/appWindow";
+  import type { LocalFile } from "$lib/platform/deviceFile";
   import { layout } from "$lib/platform/layout.svelte";
   import { provideMediaSource } from "$lib/platform/nowPlaying";
   import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
@@ -243,7 +244,7 @@
     if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) chat.setPermissionMode(mode);
   };
 
-  const attachPasted = (files: File[]) => {
+  const attachPasted = (files: LocalFile[]) => {
     if (!files.length || !canAttach || dialogOpen) return;
     chat.addAttachments(files);
     composer?.focusEnd();
@@ -865,7 +866,7 @@
         onRemoveAttachment={(id) => chat.removeAttachment(id)}
         onOpenAttachment={(item) =>
           item.file
-            ? openLocalPreview(item.file, item.name)
+            ? void openLocalPreview(item.file, item.name)
             : openFilePreview({ url: downloadUrl(item.path, chat.environment), name: item.name, onDelete: null })}
         onCloseSide={chat.sideOpen ? closeSide : null}
         sessionColor={chat.sessionColor}

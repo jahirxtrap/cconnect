@@ -70,6 +70,7 @@ import { grownRun, type WorkflowRun } from "$lib/data/workflowRun";
 
 const NOTICE_TEXTS: Record<NonNullable<EventOf<"notice">["key"]>, string> = { disk_full: "NOTICE_DISK_FULL" };
 
+import type { LocalFile } from "$lib/platform/deviceFile";
 const failureText = ({ message, signedOut }: EventOf<"api_error">): string =>
   signedOut ? t("ACCOUNT_SIGNED_OUT", signedOut) : message;
 
@@ -293,7 +294,7 @@ interface AttachmentBase {
 }
 
 export type Attachment =
-  | (AttachmentBase & { file: File; path?: undefined })
+  | (AttachmentBase & { file: LocalFile; path?: undefined })
   | (AttachmentBase & { path: string; file?: undefined });
 
 interface Visit {
@@ -928,7 +929,7 @@ export class ChatState {
     ];
   }
 
-  addAttachments(files: File[]) {
+  addAttachments(files: LocalFile[]) {
     this.attachments = [
       ...this.attachments,
       ...files.map((file) => ({

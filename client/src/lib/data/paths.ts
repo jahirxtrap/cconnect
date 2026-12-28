@@ -36,6 +36,15 @@ const decoded = (text: string) => {
 
 export const encodePath = (path: string) => path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 
+const PATH_STEPS = [".", ".."];
+
+export const hasSteps = (path: string): boolean => path.split(/[\\/]/).some((part) => PATH_STEPS.includes(part));
+
+export const plainName = (name: string, fallback: string): string => {
+  const last = name.split(/[\\/]/).at(-1)?.trim() ?? "";
+  return !last || hasSteps(last) ? fallback : last;
+};
+
 export const decodePath = (path: string) => path.split("/").map(decoded).join("/");
 
 export const numberedName = (name: string, copy: number): string => {

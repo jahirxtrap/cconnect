@@ -37,6 +37,7 @@
   import { ringVars } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch, systemName } from "$lib/platform";
+  import type { LocalFile } from "$lib/platform/deviceFile";
   import { captureScreen, screenCapture } from "$lib/platform/screenCapture.svelte";
   import { startDictation, voiceAvailable } from "$lib/platform/voice";
   import { floatNotice } from "$lib/ui/floatNotice.svelte";
@@ -89,7 +90,7 @@
     onSend: (text: string) => void;
     history: () => string[];
     onInterrupt: () => void;
-    onAttach?: ((files: File[]) => void) | null;
+    onAttach?: ((files: LocalFile[]) => void) | null;
     onRemoveAttachment: (id: number) => void;
     onOpenAttachment?: ((item: Attachment) => void) | null;
     onCloseSide?: (() => void) | null;
