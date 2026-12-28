@@ -50,7 +50,7 @@
     "js-yaml": "^5.6.1",
     "jxl-oxide-wasm": "^0.12.6",
     "katex": "^0.19.1",
-    "markdown-it": "^15.2.1",
+    "markdown-it": "^15.2.2",
     "markdown-it-cjk-friendly": "^3.0.0",
     "markdown-it-emoji": "^3.1.0",
     "mermaid": "^13.0.0",

@@ -11,11 +11,11 @@ from typing import Any, AsyncIterator, Optional
 
 import anyio
 import httpx2
-import orjson
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import Response, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
+from core import json_codec
 from core.config import PORT
 from services import accounts, cli_info, openai_replies, openai_requests, providers
 
@@ -73,7 +73,7 @@ class Failure(Exception):
         headers = {"x-should-retry": "true" if self.status in _PASSING else "false"}
         if self.retry_after:
             headers["retry-after"] = self.retry_after
-        return Response(orjson.dumps(self.body), self.status, headers, "application/json")
+        return Response(json_codec.encode(self.body), self.status, headers, "application/json")
 
 
 def door(account: str) -> str:
@@ -168,7 +168,7 @@ async def _unless_gone(request: Request, work: Any) -> Any:
 async def _events(response: httpx2.Response) -> AsyncIterator[dict[str, Any]]:
     """The JSON events of a stream, or the one answer of a provider that does not stream."""
     if "json" in response.headers.get("content-type", ""):
-        yield orjson.loads(await response.aread())
+        yield json_codec.decode(await response.aread())
         return
     data: list[str] = []
     async for line in response.aiter_lines():
@@ -179,7 +179,7 @@ async def _events(response: httpx2.Response) -> AsyncIterator[dict[str, Any]]:
                 if text == "[DONE]":
                     return
                 try:
-                    event = orjson.loads(text)
+                    event = json_codec.decode(text)
                 except ValueError:
                     data = [text]
                     continue
@@ -207,7 +207,7 @@ class _Exchange:
         limits = cli_info.provider_limits(self.body["model"], self.account) or {}
         self.origin = openai_requests.origin_of(self.provider, self.body["model"], refused)
         self.sent = openai_requests.build(self.body, self.origin, limits, refused)
-        content = orjson.dumps(self.sent.payload)
+        content = json_codec.encode(self.sent.payload)
         self.size = len(content)
         return content
 
@@ -254,7 +254,7 @@ class _Exchange:
         finally:
             await response.aclose()
         try:
-            raw = orjson.loads(text)
+            raw = json_codec.decode(text)
         except ValueError:
             raw = "" if "<html" in text.lower() else text
         failure = _failure(response.status_code, raw, self.output, self.secret, response.headers.get("retry-after"))
@@ -303,15 +303,15 @@ class _Exchange:
 
 async def _encoded(events: AsyncIterator[dict[str, Any]]) -> AsyncIterator[bytes]:
     async for event in events:
-        yield b"event: " + event["type"].encode() + b"\ndata: " + orjson.dumps(event) + b"\n\n"
+        yield b"event: " + event["type"].encode() + b"\ndata: " + json_codec.encode(event) + b"\n\n"
 
 
 async def _whole(events: AsyncIterator[dict[str, Any]]) -> Response:
     written = [event async for event in events]
     failed = next((event for event in written if event["type"] == "error"), None)
     if failed:
-        return Response(orjson.dumps(failed), next((code for code, kind in _KINDS.items() if kind == failed["error"]["type"]), 500), media_type="application/json")
-    return Response(orjson.dumps(openai_replies.message_of(written)), media_type="application/json")
+        return Response(json_codec.encode(failed), next((code for code, kind in _KINDS.items() if kind == failed["error"]["type"]), 500), media_type="application/json")
+    return Response(json_codec.encode(openai_replies.message_of(written)), media_type="application/json")
 
 
 async def _answer(request: Request, account: str) -> Response:
@@ -319,7 +319,7 @@ async def _answer(request: Request, account: str) -> Response:
     if request.method != "POST" or not request.url.path.endswith(_MESSAGES) or providers.format_of(provider) == providers.ANTHROPIC:
         return Failure(404, "Not found").response
     try:
-        body = orjson.loads(await request.body())
+        body = json_codec.decode(await request.body())
         exchange = _Exchange(account, provider, body)
     except (ValueError, KeyError, TypeError):
         return Failure(400, "The request is not a Messages request").response

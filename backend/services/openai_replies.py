@@ -7,8 +7,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-import orjson
-
+from core import json_codec
 from services import providers
 from services.openai_requests import REASONING_DETAILS, REASONING_FIELDS, Origin, seal
 
@@ -43,7 +42,7 @@ class _Call:
     @property
     def whole(self) -> bool:
         try:
-            return isinstance(orjson.loads(self.arguments), dict)
+            return isinstance(json_codec.decode(self.arguments), dict)
         except ValueError:
             return False
 
@@ -368,7 +367,7 @@ class ChatReply(_Reply):
         call.wanted = call.wanted or piece.get("id") or ""
         call.name = call.name or function.get("name") or ""
         arguments = function.get("arguments")
-        call.arguments += arguments if isinstance(arguments, str) else orjson.dumps(arguments).decode() if arguments else ""
+        call.arguments += arguments if isinstance(arguments, str) else json_codec.encode(arguments).decode() if arguments else ""
         extras = {
             "call": {key: value for key, value in piece.items() if key not in ("index", "id", "type", "function") and value is not None},
             "function": {key: value for key, value in function.items() if key not in ("name", "arguments") and value is not None},
@@ -474,7 +473,7 @@ def message_of(events: list[dict[str, Any]]) -> dict[str, Any]:
                 if key in delta:
                     content[-1][key] += delta[key]
         elif kind == "content_block_stop" and content[-1]["type"] == "tool_use":
-            content[-1]["input"] = orjson.loads("".join(pieces) or "{}")
+            content[-1]["input"] = json_codec.decode("".join(pieces) or "{}")
         elif kind == "message_delta":
             message.update(event["delta"], usage=event["usage"])
     return {**message, "content": content}

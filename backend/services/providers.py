@@ -7,10 +7,9 @@ from typing import Any, Callable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx2
-import orjson
 from loguru import logger
 
-from core import display
+from core import display, json_codec
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
@@ -157,9 +156,9 @@ def read_error(raw: Any) -> tuple[str, str, str]:
     error = raw.get("error", raw) if isinstance(raw, dict) else raw
     if not isinstance(error, dict):
         return str(error or ""), "", ""
-    message = error.get("message") or error.get("detail") or error.get("msg") or orjson.dumps(error).decode()
+    message = error.get("message") or error.get("detail") or error.get("msg") or json_codec.encode(error).decode()
     code = " ".join(str(error[key]) for key in ("code", "type") if error.get(key))
-    return message if isinstance(message, str) else orjson.dumps(message).decode(), code, str(error.get("param") or "")
+    return message if isinstance(message, str) else json_codec.encode(message).decode(), code, str(error.get("param") or "")
 
 
 def error_text(response: httpx2.Response, auth: dict) -> str:

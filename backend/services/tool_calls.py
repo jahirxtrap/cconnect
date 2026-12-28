@@ -8,7 +8,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Iterable, Optional
 
-import orjson
+from core import json_codec
 
 _BUDGET = 64 * 1024 * 1024
 _INLINE_LINE = 16 * 1024
@@ -146,7 +146,7 @@ def remember(tool_use_id: Any, **fields: Any) -> None:
             _calls.move_to_end(tool_use_id)
             return
         call = {**(known or {}), **given}
-        size = len(orjson.dumps(call, default=str))
+        size = len(json_codec.encode(call, fallback=str))
         _total += size - _sizes.get(tool_use_id, 0)
         _calls[tool_use_id] = call
         _sizes[tool_use_id] = size
@@ -201,8 +201,8 @@ def _read_output(tool_use_id: str, line: OutputLine) -> Any:
     try:
         with open(line.path, "rb") as fh:
             fh.seek(line.offset)
-            entry = orjson.loads(fh.readline())
-    except (OSError, orjson.JSONDecodeError):
+            entry = json_codec.decode(fh.readline())
+    except (OSError, ValueError):
         return None
     content = (entry.get("message") or {}).get("content") if isinstance(entry, dict) else None
     if not isinstance(content, list) or not any(isinstance(block, dict) and block.get("tool_use_id") == tool_use_id for block in content):

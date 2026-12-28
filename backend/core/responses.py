@@ -7,12 +7,11 @@ from math import ceil
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Iterable, Optional
 
-import orjson
 from fastapi import HTTPException, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.staticfiles import NotModifiedResponse
 
+from core import json_codec
 from services.files import StoredFile
 
 FILE_HEADERS = {"Content-Encoding": "identity", "Cache-Control": "no-cache"}
@@ -96,13 +95,9 @@ def file_response(request: Request, path: Path, **options: Any) -> Response:
     return response
 
 
-class ORJSONResponse(JSONResponse):
-    """orjson serializes plain payloads; jsonable_encoder covers the types it rejects."""
-
-    media_type = "application/json"
-
+class ApiResponse(JSONResponse):
     def render(self, content: Any) -> bytes:
-        return orjson.dumps(content, default=jsonable_encoder)
+        return json_codec.encode(content)
 
 
 def _default_message_for(status: int) -> str:
@@ -117,7 +112,7 @@ def api_response(
     message: Optional[str] = None,
     status: int = 200,
     success: Optional[bool] = None,
-) -> ORJSONResponse:
+) -> ApiResponse:
     """Standardized envelope: {success, status, message, data}. data omitted when None."""
     resolved_success = success if success is not None else (200 <= status < 300)
     resolved_message = message if message is not None else _default_message_for(status)
@@ -128,7 +123,7 @@ def api_response(
     }
     if data is not None:
         body["data"] = data
-    return ORJSONResponse(content=body, status_code=status)
+    return ApiResponse(content=body, status_code=status)
 
 
 def paginated_response(
@@ -137,7 +132,7 @@ def paginated_response(
     page: int,
     per_page: int,
     message: Optional[str] = None,
-) -> ORJSONResponse:
+) -> ApiResponse:
     """Wrap a paginated list in the standard envelope. Data payload shape:
     {items, total, page, per_page, total_pages}."""
     return api_response(

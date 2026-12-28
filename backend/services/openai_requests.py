@@ -8,8 +8,7 @@ import re
 from base64 import b64decode, urlsafe_b64decode, urlsafe_b64encode
 from typing import Any, Iterator, NamedTuple, Optional
 
-import orjson
-
+from core import json_codec
 from services import providers
 
 _SEAL = "cconnect1."
@@ -55,7 +54,7 @@ def origin_of(provider: dict, model: str, refused: frozenset[str]) -> Origin:
 
 def seal(origin: Origin, data: dict[str, Any]) -> str:
     """Opaque provider data as a thinking signature, which the CLI keeps and sends back."""
-    return _SEAL + urlsafe_b64encode(orjson.dumps([*origin, data])).decode()
+    return _SEAL + urlsafe_b64encode(json_codec.encode([*origin, data])).decode()
 
 
 def unseal(origin: Origin, block: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -63,7 +62,7 @@ def unseal(origin: Origin, block: dict[str, Any]) -> Optional[dict[str, Any]]:
     if not raw.startswith(_SEAL):
         return None
     try:
-        *written, data = orjson.loads(urlsafe_b64decode(raw[len(_SEAL):]))
+        *written, data = json_codec.decode(urlsafe_b64decode(raw[len(_SEAL):]))
     except ValueError:
         return None
     return data if tuple(written) == origin and isinstance(data, dict) else None
@@ -163,7 +162,7 @@ def _result_parts(result: dict[str, Any], refused: frozenset[str]) -> list[dict[
 
 
 def _arguments(block: dict[str, Any]) -> str:
-    return orjson.dumps(block.get("input") or {}).decode()
+    return json_codec.encode(block.get("input") or {}).decode()
 
 
 def _chat_content(parts: list[dict[str, Any]]) -> Any:

@@ -1,16 +1,15 @@
-"""WebSocket frames: orjson instead of the stdlib encoder Starlette's send_json uses."""
+"""WebSocket frames and handshakes."""
 
 import asyncio
 import json
 from contextlib import suppress
 from typing import Any, Callable, Optional, Protocol
 
-import orjson
 from fastapi import WebSocket, WebSocketDisconnect, status
-from fastapi.encoders import jsonable_encoder
 from loguru import logger
 from pydantic import TypeAdapter, ValidationError
 
+from core import json_codec
 from core.access import key_matches
 from middleware.public_auth import ws_bearer_ok
 
@@ -24,7 +23,7 @@ class WatchHub(Protocol):
 
 
 async def send_event(ws: WebSocket, payload: Any) -> None:
-    await ws.send_text(orjson.dumps(payload, default=jsonable_encoder).decode())
+    await ws.send_text(json_codec.encode(payload).decode())
 
 
 class SocketWriter:

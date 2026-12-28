@@ -15,9 +15,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import IO, Any, Callable, Iterable, Optional
 
-import orjson
-
-from core import paths
+from core import json_codec, paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
 from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, stopped_calls, tool_calls, visibility, workflows
 from services.api_errors import api_error
@@ -174,8 +172,8 @@ def _trash_dir(project_key: str) -> Path:
 
 def _parse(line: bytes) -> Any:
     try:
-        return orjson.loads(line)
-    except orjson.JSONDecodeError:
+        return json_codec.decode(line)
+    except ValueError:
         try:
             return json.loads(line)
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -393,7 +391,7 @@ def _block_media_bytes(block: Any) -> int:
     if not isinstance(block, dict):
         return 0
     if block.get("type") in _MEDIA_TYPES:
-        return len(orjson.dumps(block))
+        return len(json_codec.encode(block))
     if block.get("type") == "tool_result" and isinstance(block.get("content"), list):
         return sum(_block_media_bytes(item) for item in block["content"])
     return 0

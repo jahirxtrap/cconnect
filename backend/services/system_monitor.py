@@ -9,6 +9,7 @@ import sys
 import time
 from contextlib import suppress
 from functools import lru_cache
+from http import HTTPStatus
 from pathlib import Path
 from typing import Callable
 
@@ -41,6 +42,10 @@ _SECRET_QUERY = re.compile(rf"([?&](?:{'|'.join(_SECRET_PARAMS)})=)[^&\s\"'#]+",
 _SECRET_SCHEME = re.compile(r"\b(Bearer|Basic)\s+[\w.~+/=-]+", re.IGNORECASE)
 _URL_LOGIN = re.compile(r"(\b[a-z][\w+.-]*://)[^/\s:@]+:[^/\s@]+@", re.IGNORECASE)
 _token_paths: re.Pattern[str] | None = None
+_mcp_paths: tuple[str, ...] = ()
+_ACCESS_LOGGER = "uvicorn.access"
+_QUIET_PATHS = ("/api/system", "/api/health")
+_SOCKET_ECHOES = ("connection open", "connection closed")
 
 
 def _token_pattern(token_paths: tuple[str, ...]) -> re.Pattern[str]:
@@ -100,11 +105,20 @@ def _sink(message) -> None:
         listener(entry)
 
 
+def _routine(record: logging.LogRecord) -> bool:
+    if record.name != _ACCESS_LOGGER:
+        return record.msg in _SOCKET_ECHOES
+    _client, method, path, _version, status = record.args
+    if method == "OPTIONS" or path.startswith(_QUIET_PATHS):
+        return status < HTTPStatus.BAD_REQUEST
+    return status <= HTTPStatus.BAD_REQUEST and path.startswith(_mcp_paths)
+
+
 class _InterceptHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
-        message = record.getMessage()
-        if record.name == "uvicorn.access" and "/api/system" in message:
+        if _routine(record):
             return
+        message = record.getMessage()
         try:
             level = logger.level(record.levelname).name
         except ValueError:
@@ -112,19 +126,20 @@ class _InterceptHandler(logging.Handler):
         logger.opt(depth=6, exception=record.exc_info).log(level, message)
 
 
-def setup_log_capture(token_paths: tuple[str, ...]) -> None:
-    global _capture_installed, _token_paths
+def setup_log_capture(token_paths: tuple[str, ...], mcp_paths: tuple[str, ...]) -> None:
+    global _capture_installed, _token_paths, _mcp_paths
     if _capture_installed:
         return
     _capture_installed = True
     _token_paths = _token_pattern(token_paths)
+    _mcp_paths = mcp_paths
     logger.remove()
     if sys.stderr:
         logger.add(sys.stderr, diagnose=False)
         logger.add(lambda _: detached.cap_log(), format="{message}")
     logger.configure(patcher=_redact)
     logger.add(_sink, level="INFO", format="{message}")
-    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+    for name in ("uvicorn", "uvicorn.error", _ACCESS_LOGGER):
         std = logging.getLogger(name)
         std.handlers = [_InterceptHandler()]
         std.propagate = False

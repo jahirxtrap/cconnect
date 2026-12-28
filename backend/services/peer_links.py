@@ -3,11 +3,10 @@
 import re
 from typing import Any
 
-import orjson
 import psutil
 from sqlalchemy import or_
 
-from core import paths
+from core import json_codec, paths
 from core.db import Session
 from core.models import PeerGrant, PeerMessage, PeerWriter
 from services.cross_messages import ORIGIN
@@ -21,7 +20,7 @@ def running() -> dict[str, dict]:
     cards: dict[str, dict] = {}
     for file in (paths.CLAUDE_HOME / "sessions").glob("*.json"):
         try:
-            card = orjson.loads(file.read_bytes())
+            card = json_codec.decode(file.read_bytes())
         except (OSError, ValueError):
             continue
         if card.get("sessionId") and psutil.pid_exists(int(card.get("pid") or 0)):
