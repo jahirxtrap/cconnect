@@ -4,7 +4,6 @@ import ctypes
 import os
 import string
 from pathlib import Path
-from typing import Optional
 
 
 def _roots() -> list[str]:
@@ -14,7 +13,7 @@ def _roots() -> list[str]:
     return [f"{letter}:\\" for index, letter in enumerate(string.ascii_uppercase) if present >> index & 1]
 
 
-def listing(path: Optional[str] = None, files: bool = False) -> dict:
+def listing(path: str | None = None, files: bool = False) -> dict:
     """What is inside `path` (the home directory when empty), with its parent and the roots."""
     target = Path(path).expanduser() if path else Path.home()
     try:

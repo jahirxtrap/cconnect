@@ -1,17 +1,12 @@
 """Responses compressed with zstd, or with gzip for a client that does not take zstd."""
 
-import sys
+from compression import zstd
 
 import anyio.to_thread
 from fastapi import FastAPI
 from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipResponder, IdentityResponder
 from starlette.types import ASGIApp, Receive, Scope, Send
-
-if sys.version_info >= (3, 14):
-    from compression import zstd
-else:
-    from backports import zstd
 
 ZSTD = "zstd"
 GZIP = "gzip"

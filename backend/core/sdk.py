@@ -5,7 +5,6 @@ import importlib.metadata
 import os
 import subprocess
 import sys
-from typing import Optional
 
 from loguru import logger
 
@@ -16,7 +15,7 @@ SDK_MODULE = "claude_agent_sdk"
 SETTING = "sdk_auto_update"
 _INHERITED_AUTH = ("ANTHROPIC_API_KEY", "CLAUDE_SECURESTORAGE_CONFIG_DIR")
 _installing = asyncio.Lock()
-_updating: Optional[asyncio.Task] = None
+_updating: asyncio.Task | None = None
 
 
 def ensure_subscription_auth():

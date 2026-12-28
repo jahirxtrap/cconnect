@@ -1,7 +1,7 @@
 """adb's Wi-Fi debugging services on the local network, found by this process on every interface, which adb's own discovery misses."""
 
 import asyncio
-from typing import Callable
+from collections.abc import Callable
 
 from zeroconf import InterfaceChoice, IPVersion, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf

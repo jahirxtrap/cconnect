@@ -1,12 +1,10 @@
 """The models a provider serves that make pictures, videos or sound, and what they make."""
 
-from __future__ import annotations
-
 import asyncio
 import time
 from base64 import b64decode, b64encode
 from pathlib import Path
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple
 
 import httpx2
 
@@ -52,7 +50,7 @@ _BRANDS = {b"M4A ": "m4a", b"qt  ": "mov"}
 
 class Generated(NamedTuple):
     files: list[tuple[bytes, str]]
-    cost: Optional[float]
+    cost: float | None
 
 
 class Refused(Exception):
@@ -87,7 +85,7 @@ def _modalities(raw: dict) -> tuple[list[str], list[str]]:
     return shape.get("input_modalities") or [], shape.get("output_modalities") or []
 
 
-def _read_image(raw: dict, route: str) -> Optional[dict]:
+def _read_image(raw: dict, route: str) -> dict | None:
     """A listed model that draws from a description, none for any other."""
     takes, gives = _modalities(raw)
     if not raw.get("id") or IMAGE not in gives or _TEXT not in takes:
@@ -108,7 +106,7 @@ def _read_image(raw: dict, route: str) -> Optional[dict]:
     )
 
 
-def _catalog(raw: dict, wanted: set[str]) -> Optional[dict]:
+def _catalog(raw: dict, wanted: set[str]) -> dict | None:
     """The parameters a media catalog entry declares for its first wanted output, when text alone drives it."""
     outputs = [item for item in raw.get("output_modalities") or [] if isinstance(item, dict) and item.get("type") in wanted]
     taken = [item.get("type") for item in raw.get("input_modalities") or [] if isinstance(item, dict)]
@@ -123,13 +121,13 @@ def _from_catalog(raw: dict, route: str, parameters: dict) -> dict:
     return _entry(raw, route, [option for name, declared in known.items() for option in _option(name, _values(declared))], declared=known)
 
 
-def _read_video(raw: dict, route: str) -> Optional[dict]:
+def _read_video(raw: dict, route: str) -> dict | None:
     """A listed model that films a description, with the choices it declares."""
     parameters = _catalog(raw, {VIDEO})
     return None if parameters is None else _from_catalog(raw, route, parameters)
 
 
-def _read_audio(raw: dict, route: str) -> Optional[dict]:
+def _read_audio(raw: dict, route: str) -> dict | None:
     """A listed model that speaks a text or plays a description, with its voices."""
     parameters = _catalog(raw, _SOUNDS)
     if parameters is not None:
@@ -160,7 +158,7 @@ async def models(provider: dict) -> dict[str, list[dict]]:
     return dict(zip(KINDS, found))
 
 
-def kind_of(data: bytes) -> Optional[str]:
+def kind_of(data: bytes) -> str | None:
     """The format of a picture, a video or a sound, from its own first bytes."""
     if data[:4] == b"RIFF" and data[8:12] in _CONTAINERS:
         return _CONTAINERS[data[8:12]]
@@ -189,7 +187,7 @@ def chosen(model: dict, options: dict[str, str]) -> dict[str, str]:
     return {option["name"]: options[option["name"]] for option in model["options"] if options.get(option["name"]) in option["values"]}
 
 
-def _cost(body: dict) -> Optional[float]:
+def _cost(body: dict) -> float | None:
     cost = (body.get("usage") or {}).get("cost") if isinstance(body, dict) else None
     return float(cost) if isinstance(cost, (int, float)) else None
 

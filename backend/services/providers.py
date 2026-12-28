@@ -1,9 +1,8 @@
 """The model provider an account points at: its API format, its addresses and the models it serves."""
 
-from __future__ import annotations
-
 import re
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx2
@@ -307,7 +306,7 @@ async def listing(client: httpx2.AsyncClient, url: str, read: Callable[[dict], d
     return _entries(await _get(client, url), "data", read)
 
 
-async def models(base_url: str, headers: Optional[dict] = None, api_format: str = ANTHROPIC) -> list[dict]:
+async def models(base_url: str, headers: dict | None = None, api_format: str = ANTHROPIC) -> list[dict]:
     if not base_url:
         return []
     root = base_url.rstrip("/")
@@ -354,7 +353,7 @@ async def _locate(base_url: str, headers: dict, api_format: str) -> tuple[str, s
     return known_format(api_format), base_url, anywhere if anywhere in _LOCKED else 0
 
 
-async def detect(base_url: str = "", headers: Optional[dict] = None, api_format: str = "") -> dict:
+async def detect(base_url: str = "", headers: dict | None = None, api_format: str = "") -> dict:
     """The models at an address and the format it speaks, left empty while nothing answers there."""
     url = (base_url or DEFAULT_BASE_URL).strip().rstrip("/")
     try:

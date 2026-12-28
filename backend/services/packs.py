@@ -2,7 +2,6 @@ import io
 import os
 import zipfile
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx2
@@ -14,22 +13,22 @@ from services.pack_format import EXTENSION, SCHEMA, PackFormatError, preview_of,
 _SECURE = "https"
 _FETCH_TIMEOUT = 30
 
-_read: dict[str, tuple[int, int, Optional[dict]]] = {}
+_read: dict[str, tuple[int, int, dict | None]] = {}
 
 
-def file_of(name: str) -> Optional[Path]:
+def file_of(name: str) -> Path | None:
     target = paths.PACKS_DIR / name
     inside = target.parent == paths.PACKS_DIR and name.endswith(EXTENSION)
     return target if inside and target.is_file() else None
 
 
-def _info(file: Path) -> Optional[dict]:
+def _info(file: Path) -> dict | None:
     stat = file.stat()
     cached = _read.get(file.name)
     if cached is not None and cached[:2] == (stat.st_mtime_ns, stat.st_size):
         return cached[2]
     try:
-        info: Optional[dict] = read_pack(file.read_bytes())
+        info: dict | None = read_pack(file.read_bytes())
     except (PackFormatError, OSError):
         info = None
     _read[file.name] = (stat.st_mtime_ns, stat.st_size, info)
@@ -95,7 +94,7 @@ def remove(name: str) -> bool:
     return True
 
 
-def preview(name: str) -> Optional[tuple[bytes, str]]:
+def preview(name: str) -> tuple[bytes, str] | None:
     target = file_of(name)
     if target is None:
         return None

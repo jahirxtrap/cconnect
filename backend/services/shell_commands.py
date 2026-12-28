@@ -1,14 +1,12 @@
 """`!` commands typed in a chat: one run of a command in a folder, as the CLI writes it into the chat."""
 
-from __future__ import annotations
-
 import asyncio
 import codecs
 import os
 import re
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Awaitable, Callable
 
 from core import process_tree
 from services import terminal

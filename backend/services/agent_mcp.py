@@ -1,12 +1,11 @@
 """The cconnect MCP server an ACP agent reaches over HTTP: its tools and how to use the app."""
 
-from __future__ import annotations
-
 import asyncio
 import hmac
 import secrets
 import sys
-from typing import Any, Callable, Iterable, Optional
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -22,7 +21,7 @@ NAME = "cconnect"
 BRIDGE_SCRIPT = paths.SCRIPTS_DIR / "mcp_bridge.py"
 URL_VARIABLE = "CCONNECT_MCP_URL"
 
-_served: dict[str, "AgentMcp"] = {}
+_served: dict[str, AgentMcp] = {}
 
 
 class AgentMcp:
@@ -30,7 +29,7 @@ class AgentMcp:
         self,
         context: dict,
         instructions: str,
-        only: Optional[Iterable[str]] = (SHARE_TOOL,),
+        only: Iterable[str] | None = (SHARE_TOOL,),
         exclude: Iterable[str] = (),
         guides: Callable[[], dict[str, str]] = dict,
     ):
@@ -42,7 +41,7 @@ class AgentMcp:
         self.token = secrets.token_urlsafe(24)
         self._manager = StreamableHTTPSessionManager(app=server, stateless=True, json_response=True)
         self._stop = asyncio.Event()
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
 
     @property
     def url(self) -> str:
@@ -90,7 +89,7 @@ class AgentMcp:
         await JSONResponse(told)(scope, receive, send)
 
 
-def _find(token: str) -> Optional[AgentMcp]:
+def _find(token: str) -> AgentMcp | None:
     return next((served for key, served in _served.items() if token and hmac.compare_digest(key, token)), None)
 
 

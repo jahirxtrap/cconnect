@@ -1,8 +1,9 @@
 import asyncio
 import json
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
-from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -165,7 +166,7 @@ class Answering:
             for task in list(self._pending.values()):
                 task.cancel()
 
-    async def ask(self, subtype: str, timeout: float, **payload) -> Optional[dict]:
+    async def ask(self, subtype: str, timeout: float, **payload) -> dict | None:
         """A control request this host sends the CLI, and its answer; None on an error or no answer."""
         request_id = f"req_{subtype}_{uuid.uuid4().hex[:8]}"
         future = asyncio.get_running_loop().create_future()

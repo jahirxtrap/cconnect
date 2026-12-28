@@ -1,13 +1,11 @@
 """The operating system's own low-memory signal, waited on in a sleeping thread, which lets idle chats go."""
 
-from __future__ import annotations
-
 import asyncio
 import os
 import select
 import sys
 import threading
-from typing import Callable
+from collections.abc import Callable
 
 from loguru import logger
 

@@ -2,7 +2,7 @@
 
 import asyncio
 import threading
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from services import processes, system_monitor
 
@@ -20,13 +20,13 @@ def _log_key(entry: dict) -> tuple:
 class SystemWatchHub:
     def __init__(self):
         self._subscribers: set[asyncio.Queue] = set()
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
-        self._running: Optional[threading.Event] = None
+        self._running: threading.Event | None = None
         self._history: list[dict] = []
         self._logs: list[dict] = []
-        self._processes: Optional[dict] = None
-        self._unfollow: Optional[Callable[[], None]] = None
+        self._processes: dict | None = None
+        self._unfollow: Callable[[], None] | None = None
 
     async def start(self):
         self._loop = asyncio.get_running_loop()

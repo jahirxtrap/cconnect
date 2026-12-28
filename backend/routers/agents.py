@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from typing import Literal, Optional
+from typing import Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Header, HTTPException, Request, WebSocket
@@ -36,16 +36,16 @@ class CustomAgent(BaseModel):
 
 
 class AgentChanges(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=120)
-    protocol: Optional[Literal[agents.ACP, agents.COMMAND]] = None
-    purpose: Optional[str] = Field(None, max_length=400)
-    program: Optional[str] = Field(None, min_length=1, max_length=4096)
-    args: Optional[list[str]] = None
-    edit_args: Optional[list[str]] = None
-    bypass_args: Optional[list[str]] = None
-    model_args: Optional[list[str]] = None
-    env: Optional[dict[str, str]] = None
-    enabled: Optional[bool] = None
+    name: str | None = Field(None, min_length=1, max_length=120)
+    protocol: Literal[agents.ACP, agents.COMMAND] | None = None
+    purpose: str | None = Field(None, max_length=400)
+    program: str | None = Field(None, min_length=1, max_length=4096)
+    args: list[str] | None = None
+    edit_args: list[str] | None = None
+    bypass_args: list[str] | None = None
+    model_args: list[str] | None = None
+    env: dict[str, str] | None = None
+    enabled: bool | None = None
 
 
 class TerminalLogin(BaseModel):
@@ -265,8 +265,8 @@ async def agent_session_close(agent_id: str, session: str):
 
 class SessionPlace(BaseModel):
     session: str = Field(min_length=1)
-    category_id: Optional[str] = None
-    index: Optional[int] = None
+    category_id: str | None = None
+    index: int | None = None
 
 
 @router.post("/agents/{agent_id}/sessions/category")

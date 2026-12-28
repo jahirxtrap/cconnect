@@ -1,11 +1,10 @@
 """CLI processes kept connected between turns, and the settings that govern them."""
 
-from __future__ import annotations
-
 import asyncio
 import itertools
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
-from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+from typing import Any
 
 import psutil
 from loguru import logger
@@ -43,25 +42,25 @@ class TurnBinding:
 class PersistentSession:
     def __init__(self, shape: dict):
         self.shape = shape
-        self.mark: Optional[dict] = None
+        self.mark: dict | None = None
         self.restart_pending = False
         self.features: frozenset[str] = frozenset()
         self.connecting = asyncio.Lock()
         self._passing = asyncio.Lock()
         self.client: Any = None
-        self.inbox: Optional[asyncio.Queue] = None
-        self.turn: Optional[TurnBinding] = None
-        self.listener: Optional[Callable[[dict], Awaitable[None]]] = None
-        self.answerer: Optional[mods.Answerer] = None
-        self.changed: Optional[Callable[[], None]] = None
-        self.runner: Optional[Callable[..., Awaitable[bool]]] = None
+        self.inbox: asyncio.Queue | None = None
+        self.turn: TurnBinding | None = None
+        self.listener: Callable[[dict], Awaitable[None]] | None = None
+        self.answerer: mods.Answerer | None = None
+        self.changed: Callable[[], None] | None = None
+        self.runner: Callable[..., Awaitable[bool]] | None = None
         self.lazy: Any = None
         self.relay: Any = None
         self.surface = False
         self._attaching = asyncio.Lock()
-        self._reattach: Optional[asyncio.Task] = None
-        self._reader: Optional[asyncio.Task] = None
-        self._owner: Optional[asyncio.Task] = None
+        self._reattach: asyncio.Task | None = None
+        self._reader: asyncio.Task | None = None
+        self._owner: asyncio.Task | None = None
         self._stop = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
@@ -108,7 +107,7 @@ class PersistentSession:
         if turn is not None and turn.request_compact is not None:
             turn.request_compact(instructions, then)
 
-    async def reload_turn(self, kind: str) -> Optional[dict]:
+    async def reload_turn(self, kind: str) -> dict | None:
         turn = self.turn
         if turn is None or turn.reload is None:
             return None
@@ -196,7 +195,7 @@ class PersistentSession:
             await self._notify(mods.commands((info or {}).get("commands")))
             return True
 
-    async def _answer(self, subtype: str, data: dict) -> Optional[dict]:
+    async def _answer(self, subtype: str, data: dict) -> dict | None:
         answerer = self.answerer
         return await answerer(subtype, data) if self.surface and answerer is not None else None
 
@@ -215,7 +214,7 @@ class PersistentSession:
 
         try:
             await asyncio.wait_for(self._idle.wait(), OWN_TURN_TIMEOUT)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.warning("the CLI's own turn did not end; writing the next one anyway")
         inbox = self.inbox
         async with self._passing:
@@ -230,7 +229,7 @@ class PersistentSession:
     async def _pass_loose(self, message: Any) -> None:
         await self._notify({"type": "loose_system", "subtype": message.subtype, "data": message.data})
 
-    async def _pass_unread(self, inbox: Optional[asyncio.Queue]) -> None:
+    async def _pass_unread(self, inbox: asyncio.Queue | None) -> None:
         from claude_agent_sdk import SystemMessage
 
         async with self._passing:
@@ -289,12 +288,12 @@ class PersistentSession:
             self.surface = False
             await self._notify({"type": "mod_surface", "attached": False})
 
-    async def request(self, subtype: str, **payload) -> Optional[dict]:
+    async def request(self, subtype: str, **payload) -> dict | None:
         if self.client is None:
             return None
         return await mods.request(self.client, subtype, **payload)
 
-    async def answer_aside(self, question: str, history: list[dict]) -> Optional[str]:
+    async def answer_aside(self, question: str, history: list[dict]) -> str | None:
         """The CLI's answer to a question asked beside its conversation, None when it gave none."""
         client = self.client
         if client is None:
@@ -307,7 +306,7 @@ class PersistentSession:
         text = answer.get("response")
         return text if isinstance(text, str) and text.strip() and not answer.get("synthetic") else None
 
-    async def reload(self, subtype: str, hold: bool = False) -> Optional[dict]:
+    async def reload(self, subtype: str, hold: bool = False) -> dict | None:
         return await self.request(subtype, **({"hold_on_cache_impact": True} if hold else {}))
 
     async def prune_servers(self) -> None:
@@ -374,7 +373,7 @@ def memory_short() -> bool:
     return reserve > 0 and psutil.virtual_memory().available < reserve
 
 
-def shape_of(cwd: str, account: Optional[str], scope_id: str) -> dict:
+def shape_of(cwd: str, account: str | None, scope_id: str) -> dict:
     return {"cwd": cwd or "", "account": account or "", "scope": scope_id or ""}
 
 
@@ -382,7 +381,7 @@ class SessionPool:
     def __init__(self):
         self._sessions: dict[str, PersistentSession] = {}
 
-    def get(self, key: str) -> Optional[PersistentSession]:
+    def get(self, key: str) -> PersistentSession | None:
         return self._sessions.get(key)
 
     def keys(self) -> list[str]:

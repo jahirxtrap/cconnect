@@ -4,7 +4,7 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, BinaryIO, Optional, Protocol
+from typing import Any, BinaryIO, Protocol
 
 from services import file_kinds
 
@@ -68,18 +68,18 @@ def count_children(path: Path) -> int:
         return 0
 
 
-def kind_of(source: StoredFile) -> Optional[str]:
+def kind_of(source: StoredFile) -> str | None:
     """What a file is by its first bytes, None when they say nothing."""
     with source.open("rb") as handle:
         return file_kinds.told_by(handle.read(file_kinds.HEAD_BYTES), source.name)
 
 
 @lru_cache(maxsize=_REMEMBERED_KINDS)
-def _kind_of_version(path: Path, _modified: int, _size: int) -> Optional[str]:
+def _kind_of_version(path: Path, _modified: int, _size: int) -> str | None:
     return kind_of(path)
 
 
-def _shown_kind(path: Path, stat: os.stat_result) -> Optional[str]:
+def _shown_kind(path: Path, stat: os.stat_result) -> str | None:
     """What a file with an ambiguous extension is, read once for each version of it."""
     if not file_kinds.is_ambiguous(path.name):
         return None

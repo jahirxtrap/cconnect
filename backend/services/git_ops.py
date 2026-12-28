@@ -4,7 +4,6 @@ import re
 import subprocess
 import threading
 from pathlib import Path
-from typing import Optional
 
 from services import git, project_files
 
@@ -30,7 +29,7 @@ def lock_for(repo: Path) -> threading.Lock:
         return _locks.setdefault(str(repo), threading.Lock())
 
 
-def _read(repo: Path, *args: str, timeout: int = _TIMEOUT) -> Optional[str]:
+def _read(repo: Path, *args: str, timeout: int = _TIMEOUT) -> str | None:
     try:
         result = git.run(repo, *args, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
@@ -95,7 +94,7 @@ def _relative_root(root: Path, repo: Path) -> str:
         return ""
 
 
-def resolve(root: Path, repo_path: str) -> Optional[Path]:
+def resolve(root: Path, repo_path: str) -> Path | None:
     """The repository a request names, rejected unless it is one this root owns."""
     wanted = Path(repo_path) if repo_path else None
     for repo in project_files._repos_under(root):

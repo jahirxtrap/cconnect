@@ -66,7 +66,7 @@ def _describe(meta: dict, session: str) -> str:
 
 
 def _typed(term: terminal.Terminal, command: str) -> None:
-    term.write(f"{command}\r".encode("utf-8"))
+    term.write(f"{command}\r".encode())
 
 
 def make_tools(context: dict) -> list:

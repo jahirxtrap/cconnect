@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 
 INTERRUPTED = "interrupted"
 DENIED = "denied"
@@ -10,7 +9,7 @@ _CUT_SHORT = re.compile(r"Still running when the code stopped|\[Tool call interr
 _REFUSED = re.compile(r"Permission (?:for|to use) [^\n]*?(?:denied|not settled)|Claude requested permissions ")
 
 
-def cause(text: str) -> Optional[str]:
+def cause(text: str) -> str | None:
     text = text.strip()
     if _REJECTED.match(text):
         return DENIED if _SAID_WHY in text else INTERRUPTED
@@ -19,5 +18,5 @@ def cause(text: str) -> Optional[str]:
     return DENIED if _REFUSED.match(text) else None
 
 
-def failure(stopped: Optional[str]) -> dict:
+def failure(stopped: str | None) -> dict:
     return {"is_error": True, **({"stopped": stopped} if stopped else {})}

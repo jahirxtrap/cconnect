@@ -1,6 +1,5 @@
 """Project metadata: the display name, and the projects the user registered by path."""
 
-from typing import Optional
 
 from core.db import Session
 from core.models import ProjectMeta
@@ -16,7 +15,7 @@ def snapshot() -> dict[str, dict]:
         return {row.project_key: _dict(row) for row in s.query(ProjectMeta).all()}
 
 
-def register(path: str, name: Optional[str] = None) -> dict:
+def register(path: str, name: str | None = None) -> dict:
     """Add a project by its working directory, so it lists before holding any chat."""
     clean = (path or "").strip().rstrip("/\\")
     if not clean:
@@ -37,7 +36,7 @@ def register(path: str, name: Optional[str] = None) -> dict:
         return _dict(row)
 
 
-def rename(project_key: str, name: str, path: Optional[str] = None) -> Optional[dict]:
+def rename(project_key: str, name: str, path: str | None = None) -> dict | None:
     """Set the display name; an empty one clears it, back to the folder's own name."""
     clean = (name or "").strip() or None
     with Session() as s:

@@ -4,8 +4,9 @@ import asyncio
 import re
 import time
 from collections import Counter, deque
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -32,7 +33,7 @@ _WHICH = (
     " else ask the user which, telling them what each is about"
 )
 
-_sent: deque[tuple[str, Optional[str], str]] = deque(maxlen=_KEPT)
+_sent: deque[tuple[str, str | None, str]] = deque(maxlen=_KEPT)
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,7 @@ class Peer:
         return " ".join((self.title or self.name).split())
 
 
-def peers(cards: Optional[dict[str, dict]] = None, project: Optional[str] = None) -> list[Peer]:
+def peers(cards: dict[str, dict] | None = None, project: str | None = None) -> list[Peer]:
     """Every chat a message can reach, the last used first; only the project's when one is locked."""
     cards = peer_links.running() if cards is None else cards
     found = [
@@ -136,7 +137,7 @@ async def open_chat(session_id: str, like=None):
     return session
 
 
-async def wake(session_id: str, like=None) -> Optional[str]:
+async def wake(session_id: str, like=None) -> str | None:
     """Start the process of a chat; what stopped it when it could not."""
     if not persistent_sessions.enabled():
         return "persistent sessions are off in Settings, so a chat has a process only while it answers"
@@ -157,12 +158,12 @@ async def wake(session_id: str, like=None) -> Optional[str]:
     return None
 
 
-def _remember(sender: Optional[str], receiver: Optional[str], text: str) -> None:
+def _remember(sender: str | None, receiver: str | None, text: str) -> None:
     if sender and text:
         _sent.append((sender, receiver, text.strip()))
 
 
-def sender_of(receiver: Optional[str], text: Optional[str]) -> Optional[str]:
+def sender_of(receiver: str | None, text: str | None) -> str | None:
     """The chat of this server that wrote a message Claude Code holds in another one."""
     start = (text or "").strip()[:_MATCHED]
     if not start:
@@ -181,7 +182,7 @@ def _choices(given: str, found: list[Peer]) -> str:
     )
 
 
-def _roster(own: Optional[str], locked: Optional[str]) -> str:
+def _roster(own: str | None, locked: str | None) -> str:
     """The chats Claude Code cannot list, and what tells apart the ones that share a name."""
     known = [peer for peer in peers(project=locked) if peer.name and peer.session_id != own]
     stopped = [peer for peer in known if not peer.running]
@@ -214,7 +215,7 @@ class Mailroom:
         self._session_info = session_info
         self._agents: set[str] = set()
 
-    def _own(self) -> tuple[Optional[str], Optional[str]]:
+    def _own(self) -> tuple[str | None, str | None]:
         info = self._session_info()
         return info.get("session_id"), info.get("locked_project")
 

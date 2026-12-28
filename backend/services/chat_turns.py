@@ -1,19 +1,11 @@
 """The turns of a chat over its live session, and the state each chat runs them with."""
 
 import asyncio
-from typing import Optional
 
 from core.config import DEFAULT_CWD, resolve_permission_mode
-from services import accounts
-from services import agent_sessions
-from services import chat_list
-from services import cli_info
-from services import cross_messages
-from services import media_chats
-from services import projects
+from services import accounts, agent_sessions, chat_list, cli_info, cross_messages, media_chats, projects, settings_store, shell_commands
 from services import rewind as rewind_service
 from services import sessions as sessions_service
-from services import settings_store, shell_commands
 from services.claude_runtime import run_prompt
 
 CHOSEN_FIELDS = ("account", "model", "effort", "ultracode", "permission_mode")
@@ -34,11 +26,11 @@ class ChatState:
         self.locale: str | None = None
         self.side_of: str | None = None
         self.locked_project: str | None = None
-        self.media: Optional[str] = None
+        self.media: str | None = None
         self.media_options: dict[str, str] = {}
         self.chosen: set[str] = set()
 
-    def make(self, kind: Optional[str], options: dict[str, str]) -> None:
+    def make(self, kind: str | None, options: dict[str, str]) -> None:
         """Make this a chat that generates that kind of media, with the options its next prompt uses."""
         self.media, self.media_options = kind or None, dict(options) if kind else {}
 
@@ -52,7 +44,7 @@ class ChatState:
         """Remember which generation fields a client picked by hand, not left to the server."""
         self.chosen |= {name for name in fields if getattr(said, name, None) not in (None, "")}
 
-    def inherit(self, other: Optional["ChatState"]) -> None:
+    def inherit(self, other: ChatState | None) -> None:
         """Run the way another chat does, as a tab opened from it, or as Settings say without one."""
         if other is None:
             self.permission_mode = resolve_permission_mode(settings_store.get("permission_mode"), self.account)
@@ -64,7 +56,7 @@ class ChatState:
         self.chosen = set(other.chosen)
 
 
-def reopened(session_id: str, like: Optional[ChatState] = None) -> Optional[ChatState]:
+def reopened(session_id: str, like: ChatState | None = None) -> ChatState | None:
     """The state of a chat nobody has open, which goes on the way the one that opens it runs."""
     cwd = sessions_service.find_session_cwd(session_id)
     if cwd is None:

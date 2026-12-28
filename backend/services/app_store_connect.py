@@ -2,8 +2,8 @@ import asyncio
 import base64
 import json
 import time
-from datetime import datetime, timedelta, timezone
-from typing import NamedTuple, Optional
+from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 import httpx2
 from cryptography import x509
@@ -87,7 +87,7 @@ def _token(credentials: Credentials) -> str:
 
 def _moment(value: object) -> datetime:
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc)
+        return datetime.fromisoformat(str(value)).astimezone(UTC)
     except ValueError as exc:
         raise AppleError(f"unexpected date from Apple: {value}") from exc
 
@@ -105,7 +105,7 @@ class _Client:
     def __init__(self, credentials: Credentials):
         self._credentials = credentials
 
-    async def call(self, method: str, path: str, body: Optional[dict] = None, params: Optional[dict] = None) -> dict:
+    async def call(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> dict:
         headers = {"Authorization": f"Bearer {_token(self._credentials)}"}
         try:
             async with httpx2.AsyncClient(base_url=API, timeout=_TIMEOUT, headers=headers) as client:
@@ -129,13 +129,13 @@ def _row(row: AppStoreConnectKey) -> dict:
     }
 
 
-def stored() -> Optional[dict]:
+def stored() -> dict | None:
     with Session() as session:
         row = session.query(AppStoreConnectKey).first()
         return _row(row) if row is not None else None
 
 
-def configured() -> Optional[dict]:
+def configured() -> dict | None:
     found = stored()
     return {"key_id": found["key_id"], "issuer_id": found["issuer_id"]} if found else None
 
@@ -184,17 +184,17 @@ def _team_of(certificate: x509.Certificate) -> str:
     return str(units[0].value)
 
 
-def _stored_identity(found: dict) -> Optional[Identity]:
+def _stored_identity(found: dict) -> Identity | None:
     if not (found["certificate_id"] and found["certificate"] and found["certificate_key"] and found["certificate_expires"]):
         return None
-    expires = found["certificate_expires"].replace(tzinfo=found["certificate_expires"].tzinfo or timezone.utc)
-    if expires - RENEW_BEFORE <= datetime.now(timezone.utc):
+    expires = found["certificate_expires"].replace(tzinfo=found["certificate_expires"].tzinfo or UTC)
+    if expires - RENEW_BEFORE <= datetime.now(UTC):
         return None
     team = _team_of(x509.load_pem_x509_certificate(found["certificate"].encode()))
     return Identity(found["certificate_id"], found["certificate"], found["certificate_key"], team, expires)
 
 
-async def _new_identity(client: _Client, previous: Optional[str]) -> Identity:
+async def _new_identity(client: _Client, previous: str | None) -> Identity:
     key = rsa.generate_private_key(public_exponent=65537, key_size=_RSA_BITS)
     request = (
         x509.CertificateSigningRequestBuilder()
@@ -244,7 +244,7 @@ async def _device(client: _Client, udid: str, name: str) -> str:
 
 
 async def _profile(client: _Client, bundle: str, identity: Identity, device: str, identifier: str) -> tuple[bytes, datetime]:
-    name = f"{_COMMON_NAME} {identifier} {datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+    name = f"{_COMMON_NAME} {identifier} {datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
     body = {
         "data": {
             "type": "profiles",

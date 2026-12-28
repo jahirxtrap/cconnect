@@ -9,7 +9,6 @@ still-pending permission prompt re-emitted.
 
 import asyncio
 import json
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from loguru import logger
@@ -22,14 +21,9 @@ from core.responses import api_response
 from core.ws import SocketWriter, accept_authorized
 from schemas.chat import ChatMessage, ModRenderMessage
 from schemas.chat_events import CHAT_EVENT
-from services import accounts
-from services import agent_sessions
-from services import blocks
-from services import cli_info
+from services import accounts, agent_sessions, blocks, chat_terminal, cli_info, notifications, settings_store, usage, visibility
 from services import sessions as sessions_service
-from services import chat_terminal, notifications, settings_store, visibility
 from services import todos as todos_store
-from services import usage
 from services.chat_turns import ChatState, committed_index, media_choice, resolve_model, session_info, start_turn
 from services.claude_runtime import needs_key_to_send
 from services.event_rows import page, visible_rows
@@ -114,7 +108,7 @@ async def _run_usage(send, account: str | None = None, capabilities=None, locale
         logger.debug(f"usage report ended: {type(exc).__name__}: {exc}")
 
 
-def _mod_tree(rid, component, instance_id, session, drawn: Optional[dict] = None) -> dict:
+def _mod_tree(rid, component, instance_id, session, drawn: dict | None = None) -> dict:
     return {
         "type": "mod_tree",
         "rid": rid,

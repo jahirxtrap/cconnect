@@ -2,7 +2,7 @@ import json
 import math
 import random
 from collections import OrderedDict, deque, namedtuple
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from uuid import UUID
 
@@ -33,7 +33,7 @@ class Odd:
         ({1: "a"}, '{"1":"a"}'),
         ([{1}, (1, 2), Point(1, 2), deque([1]), OrderedDict(a=1)], '[[1],[1,2],[1,2],[1],{"a":1}]'),
         ([Shown(), UUID(int=1), PurePosixPath("/a/b"), b"abc"], '[{"name":"a"},"00000000-0000-0000-0000-000000000001","/a/b","abc"]'),
-        (datetime(2026, 1, 1, tzinfo=timezone.utc), '"2026-01-01T00:00:00Z"'),
+        (datetime(2026, 1, 1, tzinfo=UTC), '"2026-01-01T00:00:00Z"'),
     ],
 )
 def test_what_the_server_sends_reads_the_same_everywhere(value, written):

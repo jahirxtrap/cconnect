@@ -1,6 +1,6 @@
 """Outbound WebSocket events of the chat channel, the contract the app's types are generated from."""
 
-from typing import Annotated, Any, Literal, Optional, Union
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, WithJsonSchema
 
@@ -14,29 +14,29 @@ class Shape(BaseModel):
 
 
 class Event(Shape):
-    seq: Optional[int] = None
-    ts: Optional[int] = None
-    channel: Optional[str] = None
-    parent: Optional[str] = None
-    before: Optional[str] = None
-    replay: Optional[bool] = None
+    seq: int | None = None
+    ts: int | None = None
+    channel: str | None = None
+    parent: str | None = None
+    before: str | None = None
+    replay: bool | None = None
 
 
 class QueuedItem(Shape):
-    id: Optional[str] = None
+    id: str | None = None
     text: str = ""
     attachments: list[str] = []
-    ts: Optional[int] = None
-    cli_uuid: Optional[str] = None
-    taken: Optional[bool] = None
-    withdrawn: Optional[bool] = None
-    quick_reply: Optional[str] = None
+    ts: int | None = None
+    cli_uuid: str | None = None
+    taken: bool | None = None
+    withdrawn: bool | None = None
+    quick_reply: str | None = None
 
 
 class ReplyExcerpt(Shape):
     role: str
     text: str
-    ts: Optional[int] = None
+    ts: int | None = None
 
 
 class DiffLine(Shape):
@@ -52,8 +52,8 @@ class SharedFile(Shape):
 class QueryCall(Shape):
     connection: str
     name: str
-    database: Optional[str] = None
-    schema_name: Optional[str] = Field(default=None, alias="schema")
+    database: str | None = None
+    schema_name: str | None = Field(default=None, alias="schema")
     sql: str
     writes: bool
     saved: bool
@@ -65,13 +65,13 @@ class QueryColumn(Shape):
     primary_key: bool
     nullable: bool
     auto: bool
-    default: Optional[str] = None
+    default: str | None = None
 
 
 class QueryEffect(Shape):
     action: Literal["inserted", "updated", "deleted", "created", "altered", "dropped"]
     object: str
-    schema_name: Optional[str] = Field(default=None, alias="schema")
+    schema_name: str | None = Field(default=None, alias="schema")
     name: str
 
 
@@ -80,36 +80,36 @@ class QueryColumnChange(Shape):
     name: str
     type: str
     nullable: bool
-    default: Optional[str] = None
-    was_type: Optional[str] = None
+    default: str | None = None
+    was_type: str | None = None
 
 
 class QueryStatement(Shape):
     kind: Literal["rows", "changed", "structure", "done"]
-    columns: Optional[list[str]] = None
-    rows: Optional[list[list[Optional[str]]]] = None
-    affected: Optional[int] = None
+    columns: list[str] | None = None
+    rows: list[list[str | None]] | None = None
+    affected: int | None = None
     more: bool = False
-    structure: Optional[list[QueryColumn]] = None
-    changes: Optional[list[QueryColumnChange]] = None
-    effect: Optional[QueryEffect] = None
+    structure: list[QueryColumn] | None = None
+    changes: list[QueryColumnChange] | None = None
+    effect: QueryEffect | None = None
 
 
 class Finding(Shape):
-    file: Optional[str] = None
-    line: Optional[int] = None
-    summary: Optional[str] = None
-    failure_scenario: Optional[str] = None
-    severity: Optional[str] = None
-    verdict: Optional[str] = None
-    outcome: Optional[str] = None
+    file: str | None = None
+    line: int | None = None
+    summary: str | None = None
+    failure_scenario: str | None = None
+    severity: str | None = None
+    verdict: str | None = None
+    outcome: str | None = None
 
 
 class SentMessage(Shape):
-    to: Optional[str] = None
+    to: str | None = None
     agent: bool
     new: bool
-    server: Optional[str] = None
+    server: str | None = None
     text: str
     files: list[str]
 
@@ -122,21 +122,21 @@ class WorkflowPhase(Shape):
 class WorkflowAgent(Shape):
     index: int
     label: str
-    phase: Optional[int] = None
+    phase: int | None = None
     state: Literal["waiting", "running", "done", "failed"]
-    model: Optional[str] = None
-    tokens: Optional[int] = None
-    duration_ms: Optional[int] = None
-    step: Optional[str] = None
-    prompt: Optional[str] = None
-    result: Optional[str] = None
+    model: str | None = None
+    tokens: int | None = None
+    duration_ms: int | None = None
+    step: str | None = None
+    prompt: str | None = None
+    result: str | None = None
 
 
 class WorkflowRun(Shape):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    status: Optional[str] = None
-    duration_ms: Optional[int] = None
+    name: str | None = None
+    description: str | None = None
+    status: str | None = None
+    duration_ms: int | None = None
     phases: list[WorkflowPhase]
     agents: list[WorkflowAgent]
 
@@ -144,19 +144,19 @@ class WorkflowRun(Shape):
 class TodoItem(Shape):
     content: str
     status: str
-    active_form: Optional[str] = None
+    active_form: str | None = None
 
 
 class LimitWindow(Shape):
     id: str
     percent: float
-    resets_at: Optional[int] = None
-    severity: Optional[str] = None
+    resets_at: int | None = None
+    severity: str | None = None
 
 
 class StatusLine(Shape):
     plugin: str
-    text: Optional[str] = None
+    text: str | None = None
 
 
 class ResultMedia(Shape):
@@ -168,15 +168,15 @@ class PlacedRow(Shape):
     plugin: str
     id: str
     request_id: str
-    after_uuid: Optional[str] = None
+    after_uuid: str | None = None
 
 
 class InteractionOption(Shape):
     id: str
-    label: Optional[str] = None
-    description: Optional[str] = None
-    preview: Optional[str] = None
-    kind: Optional[str] = None
+    label: str | None = None
+    description: str | None = None
+    preview: str | None = None
+    kind: str | None = None
     quick: bool = False
 
 
@@ -186,25 +186,25 @@ class AgentAccount(Shape):
 
 class Ready(Event):
     type: Literal["ready"]
-    session_id: Optional[str] = None
-    project: Optional[str] = None
-    cwd: Optional[str] = None
-    account: Optional[str] = None
-    model: Optional[str] = None
-    effort: Optional[str] = None
-    ultracode: Optional[bool] = None
-    permission_mode: Optional[str] = None
-    media: Optional[str] = None
-    media_options: Optional[dict[str, str]] = None
+    session_id: str | None = None
+    project: str | None = None
+    cwd: str | None = None
+    account: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    ultracode: bool | None = None
+    permission_mode: str | None = None
+    media: str | None = None
+    media_options: dict[str, str] | None = None
     running: bool
-    activity: Optional[str] = None
+    activity: str | None = None
     resident: bool
     resumed: bool
     stale: bool = False
-    committed_count: Optional[int] = None
+    committed_count: int | None = None
     queued: list[QueuedItem]
     quick_reply: bool = False
-    agent: Optional[str] = None
+    agent: str | None = None
     unlocked: bool = False
 
 
@@ -215,25 +215,25 @@ class PermissionMode(Event):
 
 class Generation(Event):
     type: Literal["generation"]
-    account: Optional[str] = None
-    model: Optional[str] = None
-    effort: Optional[str] = None
-    ultracode: Optional[bool] = None
-    permission_mode: Optional[str] = None
-    media: Optional[str] = None
-    media_options: Optional[dict[str, str]] = None
+    account: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    ultracode: bool | None = None
+    permission_mode: str | None = None
+    media: str | None = None
+    media_options: dict[str, str] | None = None
 
 
 class Rejected(Event):
     type: Literal["rejected"]
-    request: Optional[str] = None
-    id: Optional[str] = None
+    request: str | None = None
+    id: str | None = None
     message: str
 
 
 class RequestOption(Shape):
     id: str
-    label: Optional[str] = None
+    label: str | None = None
 
 
 class PermissionRequest(Shape):
@@ -246,30 +246,30 @@ class Activity(Event):
     type: Literal["activity"]
     state: str
     resident: bool
-    awaiting: Optional[Awaiting] = None
-    request: Optional[PermissionRequest] = None
-    account: Optional[str] = None
+    awaiting: Awaiting | None = None
+    request: PermissionRequest | None = None
+    account: str | None = None
 
 
 class AgentState(Event):
     type: Literal["agent_state"]
-    agent: Optional[str] = None
-    status: Optional[str] = None
-    reason: Optional[str] = None
-    detail: Optional[str] = None
-    session_id: Optional[str] = None
-    title: Optional[str] = None
-    options: Optional[list[dict]] = None
-    commands: Optional[list[dict]] = None
-    usage: Optional[dict] = None
-    methods: Optional[list[dict]] = None
+    agent: str | None = None
+    status: str | None = None
+    reason: str | None = None
+    detail: str | None = None
+    session_id: str | None = None
+    title: str | None = None
+    options: list[dict] | None = None
+    commands: list[dict] | None = None
+    usage: dict | None = None
+    methods: list[dict] | None = None
     signing_in: Unknown = None
-    login_url: Optional[str] = None
+    login_url: str | None = None
     prompt: Unknown = None
-    sessions: Optional[dict] = None
-    logout: Optional[bool] = None
-    info: Optional[dict] = None
-    accounts: Optional[list[dict]] = None
+    sessions: dict | None = None
+    logout: bool | None = None
+    info: dict | None = None
+    accounts: list[dict] | None = None
 
 
 class History(Event):
@@ -281,23 +281,23 @@ class History(Event):
 
 class Stop(Event):
     type: Literal["stop"]
-    reason: Optional[str] = None
-    severity: Optional[str] = None
+    reason: str | None = None
+    severity: str | None = None
 
 
 class TerminalOpened(Event):
     type: Literal["terminal_opened"]
     id: str
-    title: Optional[str] = None
-    cwd: Optional[str] = None
-    shell: Optional[str] = None
+    title: str | None = None
+    cwd: str | None = None
+    shell: str | None = None
     pty: Unknown = None
-    cols: Optional[int] = None
-    rows: Optional[int] = None
-    alive: Optional[bool] = None
-    busy: Optional[bool] = None
-    exit_status: Optional[int] = None
-    created_at: Optional[float] = None
+    cols: int | None = None
+    rows: int | None = None
+    alive: bool | None = None
+    busy: bool | None = None
+    exit_status: int | None = None
+    created_at: float | None = None
 
 
 class AssistantText(Event):
@@ -307,34 +307,34 @@ class AssistantText(Event):
 
 class Thinking(Event):
     type: Literal["thinking"]
-    text: Optional[str] = None
-    more: Optional[bool] = None
-    label: Optional[bool] = None
+    text: str | None = None
+    more: bool | None = None
+    label: bool | None = None
 
 
 class Working(Event):
     type: Literal["working"]
-    id: Optional[str] = None
-    tool: Optional[str] = None
-    input: Optional[str] = None
-    thinking: Optional[bool] = None
+    id: str | None = None
+    tool: str | None = None
+    input: str | None = None
+    thinking: bool | None = None
 
 
 class ToolUse(Event):
     type: Literal["tool_use"]
-    id: Optional[str] = None
-    name: Optional[str] = None
-    mcp: Optional[bool] = None
+    id: str | None = None
+    name: str | None = None
+    mcp: bool | None = None
     standalone: bool = False
-    input: Optional[str] = None
-    result: Optional[str] = None
-    result_media: Optional[list[ResultMedia]] = None
-    ms: Optional[int] = None
-    query: Optional[QueryCall] = None
-    statements: Optional[list[QueryStatement]] = None
-    findings: Optional[list[Finding]] = None
-    sent: Optional[SentMessage] = None
-    chat: Optional[str] = None
+    input: str | None = None
+    result: str | None = None
+    result_media: list[ResultMedia] | None = None
+    ms: int | None = None
+    query: QueryCall | None = None
+    statements: list[QueryStatement] | None = None
+    findings: list[Finding] | None = None
+    sent: SentMessage | None = None
+    chat: str | None = None
 
 
 class Workflow(Event):
@@ -353,7 +353,7 @@ class Calls(Event):
 class ScheduledPrompt(Shape):
     id: str
     text: str
-    at: Optional[int] = None
+    at: int | None = None
     repeats: bool
     paced: bool
 
@@ -366,32 +366,32 @@ class Scheduled(Event):
 
 class ToolResult(Event):
     type: Literal["tool_result"]
-    tool_use_id: Optional[str] = None
-    content: Optional[str] = None
-    media: Optional[list[ResultMedia]] = None
-    ms: Optional[int] = None
-    is_error: Optional[bool] = None
-    blocked_by: Optional[str] = None
-    stopped: Optional[Literal["interrupted", "denied"]] = None
-    statements: Optional[list[QueryStatement]] = None
-    chat: Optional[str] = None
-    to: Optional[str] = None
+    tool_use_id: str | None = None
+    content: str | None = None
+    media: list[ResultMedia] | None = None
+    ms: int | None = None
+    is_error: bool | None = None
+    blocked_by: str | None = None
+    stopped: Literal["interrupted", "denied"] | None = None
+    statements: list[QueryStatement] | None = None
+    chat: str | None = None
+    to: str | None = None
 
 
 class FileChange(Event):
     type: Literal["file_change"]
-    id: Optional[str] = None
-    name: Optional[str] = None
+    id: str | None = None
+    name: str | None = None
     path: str
     diff_lines: list[DiffLine] = []
-    label: Optional[bool] = None
-    cell_id: Optional[str] = None
-    edit_mode: Optional[str] = None
+    label: bool | None = None
+    cell_id: str | None = None
+    edit_mode: str | None = None
 
 
 class Shared(Event):
     type: Literal["shared"]
-    id: Optional[str] = None
+    id: str | None = None
     files: list[SharedFile]
 
 
@@ -406,7 +406,7 @@ class Media(Event):
     options: dict[str, str] = {}
     pending: int = 0
     files: list[str] = []
-    cost: Optional[float] = None
+    cost: float | None = None
 
 
 class Compacting(Event):
@@ -422,32 +422,32 @@ class Status(Event):
 
     type: Literal["status"]
     kind: str
-    resting: Optional[bool] = None
-    attempt: Optional[int] = None
-    max_retries: Optional[int] = None
-    retry_delay_ms: Optional[float] = None
-    error_status: Optional[int] = None
-    error: Optional[str] = None
+    resting: bool | None = None
+    attempt: int | None = None
+    max_retries: int | None = None
+    retry_delay_ms: float | None = None
+    error_status: int | None = None
+    error: str | None = None
     no_response: Unknown = None
-    resets_at: Optional[float] = None
+    resets_at: float | None = None
 
 
 class Compact(Event):
     type: Literal["compact"]
-    earlier: Optional[str] = None
-    trigger: Optional[str] = None
-    pre_tokens: Optional[int] = None
-    post_tokens: Optional[int] = None
-    summary: Optional[str] = None
+    earlier: str | None = None
+    trigger: str | None = None
+    pre_tokens: int | None = None
+    post_tokens: int | None = None
+    summary: str | None = None
 
 
 class CompactSummary(Event):
     type: Literal["compact_summary"]
-    earlier: Optional[str] = None
-    trigger: Optional[str] = None
-    pre_tokens: Optional[int] = None
-    post_tokens: Optional[int] = None
-    summary: Optional[str] = None
+    earlier: str | None = None
+    trigger: str | None = None
+    pre_tokens: int | None = None
+    post_tokens: int | None = None
+    summary: str | None = None
 
 
 class AskText(Event):
@@ -467,106 +467,106 @@ class AskSession(Event):
 class Command(Event):
     type: Literal["command"]
     markdown: str
-    local: Optional[bool] = None
+    local: bool | None = None
 
 
 class Usage(Event):
     type: Literal["usage"]
-    plan: Optional[str] = None
-    windows: Optional[list[dict]] = None
-    error: Optional[str] = None
-    reason: Optional[str] = None
-    retry_at: Optional[int] = None
-    local: Optional[bool] = None
+    plan: str | None = None
+    windows: list[dict] | None = None
+    error: str | None = None
+    reason: str | None = None
+    retry_at: int | None = None
+    local: bool | None = None
 
 
 class SessionInfo(Event):
     type: Literal["session_info"]
-    session_id: Optional[str] = None
-    cwd: Optional[str] = None
-    account: Optional[str] = None
-    email: Optional[str] = None
-    plan: Optional[str] = None
-    model: Optional[str] = None
-    effort: Optional[str] = None
-    ultracode: Optional[bool] = None
-    permission_mode: Optional[str] = None
+    session_id: str | None = None
+    cwd: str | None = None
+    account: str | None = None
+    email: str | None = None
+    plan: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    ultracode: bool | None = None
+    permission_mode: str | None = None
 
 
 class Component(Event):
     type: Literal["component"]
-    block_id: Optional[str] = None
-    title: Optional[str] = None
-    title_key: Optional[str] = None
-    icon: Optional[str] = None
+    block_id: str | None = None
+    title: str | None = None
+    title_key: str | None = None
+    icon: str | None = None
     blocks: list[dict]
-    local: Optional[bool] = None
+    local: bool | None = None
 
 
 class Reloaded(Event):
     type: Literal["reloaded"]
     command: str
     resident: bool
-    failed: Optional[bool] = None
-    plugins: Optional[int] = None
-    commands: Optional[int] = None
-    agents: Optional[int] = None
-    mcp_servers: Optional[int] = None
-    errors: Optional[int] = None
-    held: Optional[bool] = None
-    pending: Optional[bool] = None
+    failed: bool | None = None
+    plugins: int | None = None
+    commands: int | None = None
+    agents: int | None = None
+    mcp_servers: int | None = None
+    errors: int | None = None
+    held: bool | None = None
+    pending: bool | None = None
 
 
 class Agent(Event):
     type: Literal["agent"]
-    id: Optional[str] = None
-    subagent_type: Optional[str] = None
-    description: Optional[str] = None
-    model: Optional[str] = None
-    effort: Optional[str] = None
-    agent: Optional[str] = None
-    account: Optional[AgentAccount] = None
+    id: str | None = None
+    subagent_type: str | None = None
+    description: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    agent: str | None = None
+    account: AgentAccount | None = None
 
 
 class Program(Event):
     type: Literal["program"]
     id: str
     name: str
-    description: Optional[str] = None
+    description: str | None = None
 
 
 class TaskRunning(Event):
     type: Literal["task_running"]
-    id: Optional[str] = None
-    task: Optional[str] = None
+    id: str | None = None
+    task: str | None = None
     agent: bool = False
-    description: Optional[str] = None
-    tokens: Optional[int] = None
-    tool_uses: Optional[int] = None
-    duration_ms: Optional[int] = None
+    description: str | None = None
+    tokens: int | None = None
+    tool_uses: int | None = None
+    duration_ms: int | None = None
 
 
 class TaskProgress(Event):
     type: Literal["task_progress"]
-    id: Optional[str] = None
-    tokens: Optional[int] = None
-    tool_uses: Optional[int] = None
-    duration_ms: Optional[int] = None
+    id: str | None = None
+    tokens: int | None = None
+    tool_uses: int | None = None
+    duration_ms: int | None = None
 
 
 class AgentResult(Event):
     type: Literal["agent_result"]
-    id: Optional[str] = None
-    status: Optional[str] = None
-    duration_ms: Optional[int] = None
-    tokens: Optional[int] = None
-    tool_uses: Optional[int] = None
+    id: str | None = None
+    status: str | None = None
+    duration_ms: int | None = None
+    tokens: int | None = None
+    tool_uses: int | None = None
 
 
 class ThinkingTokens(Event):
     type: Literal["thinking_tokens"]
     tokens: int
-    final: Optional[bool] = None
+    final: bool | None = None
 
 
 class ThinkingTime(Event):
@@ -576,36 +576,36 @@ class ThinkingTime(Event):
 
 class Hook(Event):
     type: Literal["hook"]
-    event: Optional[str] = None
-    matcher: Optional[str] = None
+    event: str | None = None
+    matcher: str | None = None
     text: str
-    level: Optional[Literal["warning"]] = None
+    level: Literal["warning"] | None = None
     raw: bool = False
 
 
 class Notification(Event):
     type: Literal["notification"]
     text: str
-    result: Optional[str] = None
+    result: str | None = None
 
 
 class Notice(Event):
     type: Literal["notice"]
-    name: Optional[str] = None
+    name: str | None = None
     text: str
-    key: Optional[Literal["disk_full"]] = None
-    level: Optional[str] = None
-    uuid: Optional[str] = None
-    mod_row: Optional[str] = None
+    key: Literal["disk_full"] | None = None
+    level: str | None = None
+    uuid: str | None = None
+    mod_row: str | None = None
 
 
 class Mods(Event):
     type: Literal["mods"]
     surface: bool
     panes: list[dict]
-    shown_id: Optional[str] = None
-    focused_id: Optional[str] = None
-    focus_requested_id: Optional[str] = None
+    shown_id: str | None = None
+    focused_id: str | None = None
+    focus_requested_id: str | None = None
     status: list[StatusLine]
     commands: list[dict]
     placed: list[PlacedRow] = []
@@ -618,43 +618,43 @@ class Commands(Event):
 
 class ModToast(Event):
     type: Literal["mod_toast"]
-    plugin: Optional[str] = None
+    plugin: str | None = None
     text: str
-    timeout_ms: Optional[int] = None
+    timeout_ms: int | None = None
 
 
 class ModNotify(Event):
     type: Literal["mod_notify"]
-    plugin: Optional[str] = None
+    plugin: str | None = None
     source: str
-    title: Optional[str] = None
+    title: str | None = None
     text: str
-    key: Optional[str] = None
-    delay_ms: Optional[int] = None
-    at: Optional[int] = None
+    key: str | None = None
+    delay_ms: int | None = None
+    at: int | None = None
     until_back: bool = False
 
 
 class ModNotifyCancel(Event):
     type: Literal["mod_notify_cancel"]
     source: str
-    key: Optional[str] = None
+    key: str | None = None
 
 
 class ModInvalidate(Event):
     type: Literal["mod_invalidate"]
-    instances: Optional[list[dict]] = None
+    instances: list[dict] | None = None
 
 
 class ModTree(Event):
     type: Literal["mod_tree"]
-    rid: Optional[int] = None
-    component: Optional[str] = None
-    instance_id: Optional[str] = None
-    tree: Optional[dict] = None
-    props: Optional[dict] = None
-    hooked: Optional[bool] = None
-    client_modules: Optional[dict] = None
+    rid: int | None = None
+    component: str | None = None
+    instance_id: str | None = None
+    tree: dict | None = None
+    props: dict | None = None
+    hooked: bool | None = None
+    client_modules: dict | None = None
 
 
 class ModReply(Event):
@@ -667,38 +667,38 @@ class ModRequest(Event):
     type: Literal["mod_request"]
     id: str
     kind: str
-    text: Optional[str] = None
-    mode: Optional[str] = None
-    plugin: Optional[str] = None
-    agent_id: Optional[str] = None
+    text: str | None = None
+    mode: str | None = None
+    plugin: str | None = None
+    agent_id: str | None = None
 
 
 class ModFocus(Event):
     type: Literal["mod_focus"]
-    component: Optional[str] = None
-    instance_id: Optional[str] = None
-    plugin: Optional[str] = None
-    key: Optional[str] = None
+    component: str | None = None
+    instance_id: str | None = None
+    plugin: str | None = None
+    key: str | None = None
 
 
 class ModScroll(Event):
     type: Literal["mod_scroll"]
-    component: Optional[str] = None
-    instance_id: Optional[str] = None
+    component: str | None = None
+    instance_id: str | None = None
     offset: int = 0
-    follow_end: Optional[bool] = None
+    follow_end: bool | None = None
 
 
 class SessionMessage(Event):
     type: Literal["session_message"]
-    name: Optional[str] = None
+    name: str | None = None
     text: str
-    chat: Optional[str] = None
+    chat: str | None = None
 
 
 class PluginMessage(Event):
     type: Literal["plugin_message"]
-    name: Optional[str] = None
+    name: str | None = None
     text: str
 
 
@@ -709,7 +709,7 @@ class ScheduledMessage(Event):
 
 class AgentReport(Event):
     type: Literal["agent_report"]
-    name: Optional[str] = None
+    name: str | None = None
     text: str
 
 
@@ -721,34 +721,34 @@ class Todos(Event):
 class Task(Event):
     type: Literal["task"]
     id: str
-    content: Optional[str] = None
-    status: Optional[str] = None
+    content: str | None = None
+    status: str | None = None
 
 
 class SessionStarted(Event):
     type: Literal["session_started"]
-    session_id: Optional[str] = None
+    session_id: str | None = None
 
 
 class Result(Event):
     type: Literal["result"]
-    session_id: Optional[str] = None
-    cost_usd: Optional[float] = None
-    is_error: Optional[bool] = None
+    session_id: str | None = None
+    cost_usd: float | None = None
+    is_error: bool | None = None
 
 
 class Context(Event):
     type: Literal["context"]
-    context_tokens: Optional[int] = None
-    context_window: Optional[int] = None
-    media_bytes: Optional[int] = None
+    context_tokens: int | None = None
+    context_window: int | None = None
+    media_bytes: int | None = None
 
 
 class CompactLimit(Event):
     type: Literal["compact_limit"]
     model: str
-    compact_at: Optional[int] = None
-    context_window: Optional[int] = None
+    compact_at: int | None = None
+    context_window: int | None = None
 
 
 class RateLimit(Event):
@@ -758,7 +758,7 @@ class RateLimit(Event):
 
 class Cache(Event):
     type: Literal["cache"]
-    cache: Optional[dict] = None
+    cache: dict | None = None
 
 
 class Anchor(Event):
@@ -792,15 +792,15 @@ class Error(Event):
 class ApiError(Event):
     type: Literal["api_error"]
     text: str
-    severity: Optional[str] = None
-    resume: Optional[Literal["continue", "retry"]] = None
-    uuid: Optional[str] = None
-    signed_out: Optional[str] = None
+    severity: str | None = None
+    resume: Literal["continue", "retry"] | None = None
+    uuid: str | None = None
+    signed_out: str | None = None
 
 
 class Queued(Event):
     type: Literal["queued"]
-    id: Optional[str] = None
+    id: str | None = None
     text: str
 
 
@@ -815,18 +815,18 @@ class QuickReply(Event):
 
     type: Literal["quick_reply"]
     ids: list[str]
-    uuid: Optional[str] = None
+    uuid: str | None = None
     text: str
 
 
 class Dequeued(Event):
     type: Literal["dequeued"]
-    ids: list[Optional[str]]
-    text: Optional[str] = None
-    uuid: Optional[str] = None
-    reply: Optional[ReplyExcerpt] = None
-    joined_replies: list[Optional[ReplyExcerpt]] = []
-    quick_reply: Optional[str] = None
+    ids: list[str | None]
+    text: str | None = None
+    uuid: str | None = None
+    reply: ReplyExcerpt | None = None
+    joined_replies: list[ReplyExcerpt | None] = []
+    quick_reply: str | None = None
     consumed: int = 0
     dropped: bool = False
 
@@ -837,9 +837,9 @@ class Taken(Event):
     type: Literal["taken"]
     ids: list[str]
     text: str
-    reply: Optional[ReplyExcerpt] = None
-    joined_replies: list[Optional[ReplyExcerpt]] = []
-    quick_reply: Optional[str] = None
+    reply: ReplyExcerpt | None = None
+    joined_replies: list[ReplyExcerpt | None] = []
+    quick_reply: str | None = None
 
 
 class Requeued(Event):
@@ -866,7 +866,7 @@ class HistoryChunk(Event):
     items: list[dict]
     start_index: int
     has_more: bool
-    earlier: Optional[str] = None
+    earlier: str | None = None
     earlier_prompts: list[str] = []
 
 
@@ -880,33 +880,33 @@ class InteractionRequest(Event):
     id: str
     kind: str
     awaiting: Awaiting
-    tool_name: Optional[str] = None
-    tool_kind: Optional[str] = None
-    tool_use_id: Optional[str] = None
-    input: Optional[str] = None
-    summary: Optional[str] = None
-    reason: Optional[str] = None
+    tool_name: str | None = None
+    tool_kind: str | None = None
+    tool_use_id: str | None = None
+    input: str | None = None
+    summary: str | None = None
+    reason: str | None = None
     options: list[InteractionOption] = []
     free_text: Unknown = None
-    title: Optional[str] = None
-    title_key: Optional[str] = None
-    icon: Optional[str] = None
+    title: str | None = None
+    title_key: str | None = None
+    icon: str | None = None
     blocks: list[dict] = []
-    submit: Optional[str] = None
-    submit_key: Optional[str] = None
-    dismiss: Optional[dict] = None
-    present: Optional[str] = None
-    variant: Optional[str] = None
-    mod: Optional[dict] = None
-    block_id: Optional[str] = None
+    submit: str | None = None
+    submit_key: str | None = None
+    dismiss: dict | None = None
+    present: str | None = None
+    variant: str | None = None
+    mod: dict | None = None
+    block_id: str | None = None
 
 
 class InteractionResolved(Event):
     type: Literal["interaction_resolved"]
     id: str
-    option_id: Optional[str] = None
+    option_id: str | None = None
     values: Unknown = None
-    dismissed: Optional[bool] = None
+    dismissed: bool | None = None
 
 
 class Pong(Event):
@@ -915,16 +915,7 @@ class Pong(Event):
 
 
 ChatEvent = Annotated[
-    Union[
-        Ready, PermissionMode, Generation, Rejected, Activity, AgentState, History, Stop, TerminalOpened,
-        AssistantText, Media, Thinking, Working, ToolUse, Workflow, Calls, Scheduled, ToolResult, FileChange, Shared, Compacting, CompactingEnded,
-        Status, Compact, CompactSummary, AskText, AskWorking, AskSession, Command, Usage, SessionInfo, Component,
-        Reloaded, Agent, Program, TaskRunning, TaskProgress, AgentResult, ThinkingTokens, ThinkingTime, Hook, Notification, Notice, Mods, Commands,
-        ModToast, ModNotify, ModNotifyCancel, ModInvalidate, ModTree, ModReply, ModRequest, ModFocus, ModScroll, SessionMessage,
-        PluginMessage, ScheduledMessage, AgentReport, Todos, Task, SessionStarted, Result, Context, CompactLimit, RateLimit, Cache, Anchor, Retract,
-        Done, Interrupted, Attached, Error, ApiError, Queued, Queue, QuickReply, Dequeued, Taken, Requeued, ShellOutput, ShellExit, HistoryChunk, Tail,
-        InteractionRequest, InteractionResolved, Pong,
-    ],
+    Ready | PermissionMode | Generation | Rejected | Activity | AgentState | History | Stop | TerminalOpened | AssistantText | Media | Thinking | Working | ToolUse | Workflow | Calls | Scheduled | ToolResult | FileChange | Shared | Compacting | CompactingEnded | Status | Compact | CompactSummary | AskText | AskWorking | AskSession | Command | Usage | SessionInfo | Component | Reloaded | Agent | Program | TaskRunning | TaskProgress | AgentResult | ThinkingTokens | ThinkingTime | Hook | Notification | Notice | Mods | Commands | ModToast | ModNotify | ModNotifyCancel | ModInvalidate | ModTree | ModReply | ModRequest | ModFocus | ModScroll | SessionMessage | PluginMessage | ScheduledMessage | AgentReport | Todos | Task | SessionStarted | Result | Context | CompactLimit | RateLimit | Cache | Anchor | Retract | Done | Interrupted | Attached | Error | ApiError | Queued | Queue | QuickReply | Dequeued | Taken | Requeued | ShellOutput | ShellExit | HistoryChunk | Tail | InteractionRequest | InteractionResolved | Pong,
     Field(discriminator="type"),
 ]
 

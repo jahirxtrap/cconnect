@@ -4,7 +4,6 @@ import asyncio
 import json
 import shutil
 import subprocess
-from typing import Optional
 
 import httpx2
 
@@ -17,7 +16,7 @@ _PROBE_SECONDS = 2.5
 _HEALTH = "/api/health"
 
 
-def _status() -> Optional[dict]:
+def _status() -> dict | None:
     executable = shutil.which(TAILSCALE)
     if executable is None:
         return None
@@ -31,7 +30,7 @@ def _status() -> Optional[dict]:
         return None
 
 
-def _machine(node: dict, own: bool) -> Optional[dict]:
+def _machine(node: dict, own: bool) -> dict | None:
     dns = str(node.get("DNSName") or "").rstrip(".")
     ipv4 = next((address for address in node.get("TailscaleIPs") or [] if "." in address), None)
     if not dns or ipv4 is None:
@@ -47,7 +46,7 @@ def _machine(node: dict, own: bool) -> Optional[dict]:
     }
 
 
-async def _cconnect(client: httpx2.AsyncClient, machine: dict) -> Optional[dict]:
+async def _cconnect(client: httpx2.AsyncClient, machine: dict) -> dict | None:
     """The CConnect a machine serves, through tailscale serve or on the default port, if any."""
     for url in (f"https://{machine['dns']}", f"http://{machine['address']}:{DEFAULT_PORT}"):
         try:
@@ -60,7 +59,7 @@ async def _cconnect(client: httpx2.AsyncClient, machine: dict) -> Optional[dict]
     return None
 
 
-async def machines() -> Optional[list[dict]]:
+async def machines() -> list[dict] | None:
     """The tailnet's machines, this server first, or None when Tailscale is not installed or running."""
     status = await asyncio.to_thread(_status)
     if status is None:

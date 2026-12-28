@@ -2,8 +2,9 @@ import asyncio
 import hashlib
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from core.config import CLAUDE_PROJECTS_DIR
 from services import sessions

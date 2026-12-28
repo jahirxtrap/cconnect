@@ -3,7 +3,7 @@
 import json
 import re
 from pathlib import PurePath
-from typing import Any, Optional
+from typing import Any
 
 from core.paths import FILE_CONTENTS_FILE
 
@@ -24,7 +24,7 @@ def is_ambiguous(name: str) -> bool:
     return _extension(name) in _AMBIGUOUS
 
 
-def told_by(head: bytes, name: str) -> Optional[str]:
+def told_by(head: bytes, name: str) -> str | None:
     """What the first bytes of a file say it is, None when they say nothing."""
     signs = head[:HEAD_BYTES].decode("latin-1")
     extension = _extension(name)

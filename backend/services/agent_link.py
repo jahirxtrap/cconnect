@@ -6,7 +6,7 @@ import itertools
 import json
 import secrets
 from contextlib import suppress
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -55,7 +55,7 @@ class Link:
 _links: dict[str, Link] = {}
 
 
-def _find(token: str) -> Optional[Link]:
+def _find(token: str) -> Link | None:
     return next((link for key, link in _links.items() if token and hmac.compare_digest(key, token)), None)
 
 
@@ -70,11 +70,11 @@ def _result_text(update: dict) -> str:
 
 
 class _Session:
-    def __init__(self, line: "_Line", session_id: str):
+    def __init__(self, line: _Line, session_id: str):
         self.line = line
         self.session_id = session_id
         self.blocks = blocks.BlockStream(terminal=True)
-        self.chunk: Optional[dict] = None
+        self.chunk: dict | None = None
         self.calls: dict[str, tuple[str, dict]] = {}
 
     async def _send(self, update: dict) -> None:

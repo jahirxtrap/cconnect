@@ -1,7 +1,7 @@
 import asyncio
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 from loguru import logger
 from watchfiles import watch
@@ -17,11 +17,11 @@ class DirectoryWatchHub:
         self._subscribers: dict[asyncio.Queue, str] = {}
         self._sent: dict[asyncio.Queue, dict] = {}
         self._answers: set[asyncio.Task] = set()
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self._broadcasting = threading.Lock()
         self._lifecycle = threading.Lock()
-        self._halted: Optional[threading.Event] = None
+        self._halted: threading.Event | None = None
 
     async def start(self):
         self._loop = asyncio.get_running_loop()

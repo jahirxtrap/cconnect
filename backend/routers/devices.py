@@ -1,7 +1,8 @@
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any
 
 from fastapi import APIRouter, Header, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
@@ -51,7 +52,7 @@ class AddressRequest(BaseModel):
 
 
 class SavedConnectRequest(BaseModel):
-    address: Optional[str] = Field(None, min_length=1, max_length=255)
+    address: str | None = Field(None, min_length=1, max_length=255)
 
 
 class NameRequest(BaseModel):
@@ -67,7 +68,7 @@ class ScreenshotRequest(BaseModel):
 
 
 class PackageRequest(BaseModel):
-    project: Optional[str] = None
+    project: str | None = None
     path: str = Field(min_length=1, max_length=4096)
 
 
@@ -76,7 +77,7 @@ class CreateRequest(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=120)
     accept: list[str] = []
-    archive: Optional[PackageRequest] = None
+    archive: PackageRequest | None = None
 
 
 class ShareRequest(BaseModel):
@@ -123,7 +124,7 @@ async def _pair(address: str, code: str) -> None:
         await devices.pair(address, code)
 
 
-async def _connect_saved(device_id: str, written: Optional[str]) -> None:
+async def _connect_saved(device_id: str, written: str | None) -> None:
     entry = await asyncio.to_thread(devices.find_saved, device_id)
     address = written or hub.address_for(entry)
     if not address:
@@ -162,7 +163,7 @@ async def _screenshot(serial: str, project: str) -> dict:
     return {"path": shared.relative(target)}
 
 
-def _package(body: PackageRequest) -> Optional[Path]:
+def _package(body: PackageRequest) -> Path | None:
     direct = Path(body.path)
     if body.project is None and direct.is_absolute():
         return direct if direct.is_file() else None
@@ -433,7 +434,7 @@ async def device_screen_ws(ws: WebSocket, serial: str):
     opening = await keyed_opening(ws)
     if opening is None:
         return
-    session: Optional[Screen] = None
+    session: Screen | None = None
     viewer: asyncio.Queue = asyncio.Queue()
 
     async def outgoing():

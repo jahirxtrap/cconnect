@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -27,7 +27,7 @@ MODEL_VARIANT = re.compile(r"\[[^\]]*\]$")
 _snapshots: dict[str, tuple[tuple, dict[str, Any]]] = {}
 _reading: dict[str, asyncio.Task] = {}
 _shared: tuple[tuple, dict[str, Any]] = ((), {})
-_shared_reading: Optional[asyncio.Task] = None
+_shared_reading: asyncio.Task | None = None
 _generation = 0
 _windows: dict[str, int] = {}
 _compacts: dict[str, dict[str, int]] = {}
@@ -81,12 +81,12 @@ def _measured_compacts(account: str) -> dict[str, int]:
     return _compacts.setdefault(account, {})
 
 
-def _window_of(usage: dict) -> Optional[int]:
+def _window_of(usage: dict) -> int | None:
     size = usage.get("rawMaxTokens") or usage.get("maxTokens")
     return size if isinstance(size, int) and size > 0 else None
 
 
-def observe_compact(account: Optional[str], usage: Any) -> Optional[dict]:
+def observe_compact(account: str | None, usage: Any) -> dict | None:
     """The window and compaction point of the model a chat's CLI runs, read after an API request."""
     model = usage.get("model") if isinstance(usage, dict) else None
     if not isinstance(model, str) or not model:
@@ -110,7 +110,7 @@ def observe_compact(account: Optional[str], usage: Any) -> Optional[dict]:
     return {"type": "compact_limit", "model": model, "compact_at": value or None, "context_window": window}
 
 
-def _options(account: Optional[str] = None, own: bool = False):
+def _options(account: str | None = None, own: bool = False):
     from claude_agent_sdk import ClaudeAgentOptions
 
     from services import accounts
@@ -216,7 +216,7 @@ def _unprobed(listed: list[dict]) -> list[str]:
     return [entry["id"] for entry in listed if entry["context_window"] is None and entry["id"] not in _windows]
 
 
-async def warm_windows(listed: list[dict], account: Optional[str] = None) -> None:
+async def warm_windows(listed: list[dict], account: str | None = None) -> None:
     """Probe through one CLI each model's unknown context window."""
     from claude_agent_sdk import ClaudeSDKClient
 
@@ -249,7 +249,7 @@ def _schedule_warm(listed: list[dict], account: str) -> None:
     task.add_done_callback(_warm_tasks.discard)
 
 
-def _stat(path: Path) -> Optional[tuple[int, int]]:
+def _stat(path: Path) -> tuple[int, int] | None:
     try:
         found = path.stat()
     except OSError:
@@ -292,13 +292,13 @@ def _reread(target: str, fresh: bool = False) -> asyncio.Task:
     return task
 
 
-def _target(account: Optional[str]) -> str:
+def _target(account: str | None) -> str:
     from services import accounts
 
     return accounts.resolve(account) if account else accounts.default_account()
 
 
-async def server_info(refresh: bool = False, account: Optional[str] = None) -> dict[str, Any]:
+async def server_info(refresh: bool = False, account: str | None = None) -> dict[str, Any]:
     target = _target(account)
     known = _snapshots.get(target)
     if refresh or known is None or known[0] != await asyncio.to_thread(_stamp):
@@ -307,7 +307,7 @@ async def server_info(refresh: bool = False, account: Optional[str] = None) -> d
     return known[1]
 
 
-async def cached_info(account: Optional[str] = None) -> dict[str, Any]:
+async def cached_info(account: str | None = None) -> dict[str, Any]:
     target = _target(account)
     known = _snapshots.get(target)
     if known is None:
@@ -338,16 +338,16 @@ async def _read_provider(target: str, provider: dict, generation: int) -> None:
         _media_models[target] = making
 
 
-def media_models(account: Optional[str] = None) -> dict[str, list[dict]]:
+def media_models(account: str | None = None) -> dict[str, list[dict]]:
     """The models of the account's provider that make images, videos and sound, by kind."""
     return _media_models.get(_target(account)) or {}
 
 
-def media_model(kind: Optional[str], model: Optional[str], account: Optional[str] = None) -> Optional[dict]:
+def media_model(kind: str | None, model: str | None, account: str | None = None) -> dict | None:
     return next((entry for entry in media_models(account).get(kind or "", []) if entry["id"] == model), None)
 
 
-async def provider_models(account: Optional[str] = None) -> None:
+async def provider_models(account: str | None = None) -> None:
     """Read the provider's models again, going on with the known ones while a slow provider answers."""
     from services import accounts
 
@@ -361,7 +361,7 @@ async def provider_models(account: Optional[str] = None) -> None:
     await asyncio.wait({task}, timeout=_PROVIDER_PATIENCE if target in _provider_models else None)
 
 
-def observe_init(account: Optional[str], data: dict) -> None:
+def observe_init(account: str | None, data: dict) -> None:
     known = _snapshots.get(_target(account))
     if known is not None and "fast_mode_state" in data:
         known[1].update(fast_mode_state=data["fast_mode_state"], fast_mode_disabled_reason=data.get("fast_mode_disabled_reason"))
@@ -373,7 +373,7 @@ def refresh() -> asyncio.Task:
     return _reread(_target(None))
 
 
-def refresh_later(account: Optional[str] = None, shared: bool = False) -> None:
+def refresh_later(account: str | None = None, shared: bool = False) -> None:
     _reread(_target(account), shared)
 
 
@@ -389,7 +389,7 @@ def invalidate() -> None:
     load_windows()
 
 
-def _snapshot(account: Optional[str]) -> dict[str, Any]:
+def _snapshot(account: str | None) -> dict[str, Any]:
     return (_snapshots.get(_target(account)) or ((), {}))[1]
 
 
@@ -409,7 +409,7 @@ def ultracode_available(info: dict[str, Any]) -> bool:
     return info.get(_ULTRACODE) is not False
 
 
-def bypass_disabled(account: Optional[str] = None) -> bool:
+def bypass_disabled(account: str | None = None) -> bool:
     return _snapshot(account).get(_BYPASS_OFF) is True
 
 
@@ -422,30 +422,30 @@ def subagent_efforts(info: dict[str, Any]) -> list[str]:
     return max((_supported(entry) for entry in _entries(info)), key=len, default=[])
 
 
-def effort_levels_for(model: Optional[str], account: Optional[str] = None) -> list[str]:
+def effort_levels_for(model: str | None, account: str | None = None) -> list[str]:
     target = _target(account)
     listed = models(_snapshot(target), target)
     entry = next((item for item in listed if item["id"] == model), None)
     return entry["effort_levels"] if entry else []
 
 
-def _provider_entry(model: Optional[str], account: Optional[str] = None) -> Optional[dict]:
+def _provider_entry(model: str | None, account: str | None = None) -> dict | None:
     listed = _provider_models.get(_target(account))
     return next((item for item in listed or [] if item["id"] == model), None) if model else None
 
 
-def provider_limits(model: Optional[str], account: Optional[str] = None) -> Optional[dict]:
+def provider_limits(model: str | None, account: str | None = None) -> dict | None:
     """What the provider declares of the named model, or of the account's own behind an alias."""
     from services import accounts
 
     return _provider_entry(model, account) or _provider_entry(accounts.model_for(_target(account), ""), account)
 
 
-def provider_model(model: Optional[str], account: Optional[str] = None) -> bool:
+def provider_model(model: str | None, account: str | None = None) -> bool:
     return _provider_entry(model, account) is not None
 
 
-def served_model(listed: list[dict], model: str, account: Optional[str] = None) -> str:
+def served_model(listed: list[dict], model: str, account: str | None = None) -> str:
     """The model a chat of the account runs when it names none."""
     from services import accounts
 
@@ -467,7 +467,7 @@ def _provider_levels(entry: dict, levels: list[str]) -> list[str]:
     return [*levels[:1], *taken] if taken else []
 
 
-def _provider_model(entry: dict, info: dict[str, Any], levels: list[str], compact_at: Optional[int]) -> dict:
+def _provider_model(entry: dict, info: dict[str, Any], levels: list[str], compact_at: int | None) -> dict:
     taken = _provider_levels(entry, levels)
     return {
         "id": entry["id"],
@@ -490,7 +490,7 @@ def _offered(target: str) -> list[dict]:
     return providers.offered(_provider_models.get(target) or [], accounts.model_for(target, ""))
 
 
-async def offered_models(account: Optional[str] = None) -> list[dict]:
+async def offered_models(account: str | None = None) -> list[dict]:
     """The provider models a chat of the account can pick, read once when nothing asked for them yet."""
     target = _target(account)
     if target not in _provider_models:
@@ -498,7 +498,7 @@ async def offered_models(account: Optional[str] = None) -> list[dict]:
     return _offered(target)
 
 
-def models(info: dict[str, Any], account: Optional[str] = None) -> list[dict]:
+def models(info: dict[str, Any], account: str | None = None) -> list[dict]:
     """The CLI's model lineup in the capabilities shape."""
     from services import accounts, providers
 
@@ -600,13 +600,13 @@ def agents(info: dict[str, Any]) -> list[dict]:
     return [a for a in listed if isinstance(a, dict) and isinstance(a.get("name"), str)] if isinstance(listed, list) else []
 
 
-def known_model(info: dict[str, Any], model: Optional[str]) -> bool:
+def known_model(info: dict[str, Any], model: str | None) -> bool:
     """Whether the CLI still lists this model, anything goes while it reports no lineup."""
     entries = _entries(info)
     return not entries or model is None or any(entry["value"] == model for entry in entries)
 
 
-def exact_model(info: dict[str, Any], model: str, account: Optional[str] = None) -> str:
+def exact_model(info: dict[str, Any], model: str, account: str | None = None) -> str:
     """The id a Claude account's lineup resolves a choice to, keeping a variant the id lacks."""
     from services import accounts
 
@@ -620,10 +620,10 @@ def exact_model(info: dict[str, Any], model: str, account: Optional[str] = None)
 
 def effort_for(
     info: dict[str, Any],
-    model: Optional[str],
-    effort: Optional[str],
-    account: Optional[str] = None,
-) -> Optional[str]:
+    model: str | None,
+    effort: str | None,
+    account: str | None = None,
+) -> str | None:
     """The `--effort` value to send, or None when this model does not list that level."""
     if effort in (None, "", "default"):
         return None
@@ -636,25 +636,25 @@ def effort_for(
     return effort
 
 
-def ultracode_for(info: dict[str, Any], model: Optional[str], account: Optional[str] = None) -> bool:
+def ultracode_for(info: dict[str, Any], model: str | None, account: str | None = None) -> bool:
     listed = next((entry for entry in models(info, account) if entry["id"] == (model or DEFAULT_MODEL)), None)
     return bool(listed and listed["ultracode"])
 
 
-def ultracode_offered(model: Optional[str], account: Optional[str] = None) -> bool:
+def ultracode_offered(model: str | None, account: str | None = None) -> bool:
     target = _target(account)
     return ultracode_for(_snapshot(target), model, target)
 
 
 def effort_settings(
     info: dict[str, Any],
-    model: Optional[str],
-    effort: Optional[str],
+    model: str | None,
+    effort: str | None,
     ultracode: bool,
-    account: Optional[str] = None,
-) -> tuple[Optional[str], bool]:
+    account: str | None = None,
+) -> tuple[str | None, bool]:
     return effort_for(info, model, effort, account), ultracode and ultracode_for(info, model, account)
 
 
-def effort_flags(level: Optional[str], ultracode: bool) -> dict[str, Any]:
+def effort_flags(level: str | None, ultracode: bool) -> dict[str, Any]:
     return {"effortLevel": level, "ultracode": ultracode}

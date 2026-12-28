@@ -3,8 +3,8 @@
 import re
 import subprocess
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional, TypeVar
 
 from loguru import logger
 
@@ -16,17 +16,15 @@ _CONTIGUOUS_BONUS = 4
 _NAME_BONUS = 200
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))?")
 
-_repos: dict[str, Optional[Path]] = {}
-_indexes: dict[str, Optional[set[str]]] = {}
+_repos: dict[str, Path | None] = {}
+_indexes: dict[str, set[str] | None] = {}
 _statuses: dict[str, dict[str, str]] = {}
 _generations: dict[str, int] = {}
 _builds: dict[tuple[int, str], threading.Lock] = {}
 _guard = threading.Lock()
 
-Cached = TypeVar("Cached")
 
-
-def root_for(project_key: str) -> Optional[Path]:
+def root_for(project_key: str) -> Path | None:
     entry = next(
         (item for item in chat_list.hub.projects() if item["project_key"] == project_key), None
     )
@@ -34,13 +32,13 @@ def root_for(project_key: str) -> Optional[Path]:
     return path if path and path.is_dir() else None
 
 
-def repo_of(folder: Path) -> Optional[Path]:
+def repo_of(folder: Path) -> Path | None:
     """The repository a folder belongs to, walked up without spawning git."""
     key = str(folder)
     if key in _repos:
         return _repos[key]
     current = folder
-    found: Optional[Path] = None
+    found: Path | None = None
     while True:
         if (current / ".git").exists():
             found = current
@@ -52,7 +50,7 @@ def repo_of(folder: Path) -> Optional[Path]:
     return found
 
 
-def _git(root: Path, *args: str) -> Optional[str]:
+def _git(root: Path, *args: str) -> str | None:
     try:
         result = git.run(root, *args, timeout=_GIT_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -61,7 +59,7 @@ def _git(root: Path, *args: str) -> Optional[str]:
     return result.stdout if result.returncode == 0 else None
 
 
-def _build_index(repo: Path) -> Optional[set[str]]:
+def _build_index(repo: Path) -> set[str] | None:
     listed = _git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     if listed is None:
         return None
@@ -74,7 +72,7 @@ def _build_index(repo: Path) -> Optional[set[str]]:
     return tracked
 
 
-def _cached(cache: dict[str, Cached], repo: Path, build: Callable[[Path], Cached]) -> Cached:
+def _cached[Cached](cache: dict[str, Cached], repo: Path, build: Callable[[Path], Cached]) -> Cached:
     key = str(repo)
     if key in cache:
         return cache[key]
@@ -91,7 +89,7 @@ def _cached(cache: dict[str, Cached], repo: Path, build: Callable[[Path], Cached
         return value
 
 
-def index_of(repo: Path) -> Optional[set[str]]:
+def index_of(repo: Path) -> set[str] | None:
     return _cached(_indexes, repo, _build_index)
 
 
@@ -130,11 +128,11 @@ def _relative(base: Path, path: Path) -> str:
     return "" if path == base else path.relative_to(base).as_posix()
 
 
-def _tracked(index: Optional[set[str]], relpath: str, is_dir: bool) -> bool:
+def _tracked(index: set[str] | None, relpath: str, is_dir: bool) -> bool:
     return index is not None and (f"{relpath}/" in index if is_dir else relpath in index)
 
 
-def _visible(index: Optional[set[str]], relpath: str, name: str, is_dir: bool, unlocked: bool) -> bool:
+def _visible(index: set[str] | None, relpath: str, name: str, is_dir: bool, unlocked: bool) -> bool:
     """Ignored entries need the key; with no repo to ask, the dot convention takes over."""
     if unlocked:
         return True
@@ -143,7 +141,7 @@ def _visible(index: Optional[set[str]], relpath: str, name: str, is_dir: bool, u
     return _tracked(index, relpath, is_dir)
 
 
-def _children(folder: Path, repo: Optional[Path], index, unlocked: bool) -> list[Path]:
+def _children(folder: Path, repo: Path | None, index, unlocked: bool) -> list[Path]:
     listed = []
     for child in folder.iterdir():
         try:
@@ -155,7 +153,7 @@ def _children(folder: Path, repo: Optional[Path], index, unlocked: bool) -> list
     return listed
 
 
-def _compact(folder: Path, repo: Optional[Path], index, unlocked: bool) -> tuple[str, Path]:
+def _compact(folder: Path, repo: Path | None, index, unlocked: bool) -> tuple[str, Path]:
     """A chain of folders holding nothing but one folder reads as one row, like an IDE."""
     name = folder.name
     current = folder
@@ -202,7 +200,7 @@ def listing(root: Path, relpath: str = "", unlocked: bool = False) -> dict:
     }
 
 
-def _match(path: str, needle: str, at: int) -> Optional[tuple[int, int]]:
+def _match(path: str, needle: str, at: int) -> tuple[int, int] | None:
     score = 0
     streak = 0
     start = -1
@@ -218,9 +216,9 @@ def _match(path: str, needle: str, at: int) -> Optional[tuple[int, int]]:
     return score, start
 
 
-def _score(path: str, needle: str) -> Optional[int]:
+def _score(path: str, needle: str) -> int | None:
     name_at = path.rfind("/") + 1
-    best: Optional[int] = None
+    best: int | None = None
     for offset in {0, name_at}:
         found = _match(path, needle, offset)
         if found is None:
@@ -264,7 +262,7 @@ def _repos_under(root: Path) -> list[Path]:
         return []
 
 
-def base_holding(folder: Path, relpaths: list[str]) -> Optional[Path]:
+def base_holding(folder: Path, relpaths: list[str]) -> Path | None:
     held = {base: sum((base / path).is_file() for path in relpaths) for base in (folder, *_repos_under(folder))}
     most = max(held.values())
     best = [base for base, count in held.items() if count == most]
@@ -291,7 +289,7 @@ def changes(root: Path) -> list[dict]:
     return listed
 
 
-def resolve_file(root: Path, relpath: str, unlocked: bool = False) -> Optional[Path]:
+def resolve_file(root: Path, relpath: str, unlocked: bool = False) -> Path | None:
     path = files.resolve(root, relpath)
     if not path.is_file():
         return None
@@ -303,14 +301,14 @@ def resolve_file(root: Path, relpath: str, unlocked: bool = False) -> Optional[P
     return path
 
 
-def located(project: Optional[str], relpath: str, unlocked: bool) -> Optional[Path]:
+def located(project: str | None, relpath: str, unlocked: bool) -> Path | None:
     if project is None:
         return shared.resolve_file(relpath)
     root = root_for(project)
     return resolve_file(root, relpath, unlocked) if root else None
 
 
-def server_file(path: str) -> Optional[Path]:
+def server_file(path: str) -> Path | None:
     """A file named by its absolute path on the server or by its path in Shared."""
     direct = Path(path).expanduser()
     return direct if direct.is_absolute() else located(None, path, True)
@@ -365,7 +363,7 @@ def diff(root: Path, relpath: str) -> dict:
     return {"added": added, "removed": {str(key): value for key, value in removed.items()}}
 
 
-def at_head(path: Path) -> Optional[str]:
+def at_head(path: Path) -> str | None:
     repo = repo_of(path.parent)
     return _git(repo, "show", f"HEAD:{_relative(repo, path)}") if repo else None
 
@@ -392,7 +390,7 @@ def _drop(stale: set[str], overtake: bool) -> None:
                 _generations[key] = _generations.get(key, 0) + 1
 
 
-def invalidate(touched: Optional[list[Path]] = None) -> None:
+def invalidate(touched: list[Path] | None = None) -> None:
     _repos.clear()
     with _guard:
         known = set(_indexes) | set(_statuses) | {key for _, key in _builds}

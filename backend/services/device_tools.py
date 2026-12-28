@@ -6,7 +6,6 @@ import sys
 import zipfile
 from contextlib import suppress
 from pathlib import Path
-from typing import Optional
 
 from core import paths
 from core.pinned_tools import BROKEN, DOWNLOAD_FAILED, PinnedTool, ToolsError, fetch, make_executable
@@ -28,7 +27,7 @@ _MACOS = sys.platform == "darwin"
 _SUFFIX = ".exe" if _WINDOWS else ""
 
 CATALOG = json.loads(paths.DEVICE_TOOLS_FILE.read_text(encoding="utf-8"))
-_ADB_ARCHIVE: Optional[dict] = CATALOG[ADB]["archives"].get(sys.platform)
+_ADB_ARCHIVE: dict | None = CATALOG[ADB]["archives"].get(sys.platform)
 _SERVER_FILE = paths.ANDROID_TOOLS_DIR / f"scrcpy-server-v{CATALOG[SCRCPY]['version']}"
 _GO_IOS_TOOL = PinnedTool(GO_IOS, paths.DEVICE_TOOLS_FILE, paths.IOS_TOOLS_DIR)
 _WEBDRIVERAGENT_FILE = paths.IOS_TOOLS_DIR / f"WebDriverAgentRunner-Runner-{CATALOG[WEBDRIVERAGENT]['version']}.zip"
@@ -50,7 +49,7 @@ def sdk_homes() -> list[Path]:
     return [home for home in _sdk_homes() if home.is_dir()]
 
 
-def sdk_root() -> Optional[Path]:
+def sdk_root() -> Path | None:
     return next(iter(sdk_homes()), None)
 
 
@@ -63,13 +62,13 @@ def sdk_home() -> Path:
     return paths.ANDROID_TOOLS_DIR
 
 
-def _downloaded_adb() -> Optional[Path]:
+def _downloaded_adb() -> Path | None:
     if _ADB_ARCHIVE is None:
         return None
     return paths.ANDROID_TOOLS_DIR / CATALOG[ADB]["folder"] / _ADB_ARCHIVE["executable"]
 
 
-def adb_path() -> Optional[str]:
+def adb_path() -> str | None:
     found = shutil.which(ADB)
     if found:
         return found
@@ -81,7 +80,7 @@ def adb_path() -> Optional[str]:
     return str(own) if own is not None and own.is_file() else None
 
 
-def scrcpy_server() -> Optional[Path]:
+def scrcpy_server() -> Path | None:
     return _SERVER_FILE if _SERVER_FILE.is_file() else None
 
 
@@ -93,7 +92,7 @@ def _emulator_in(home: Path) -> Path:
     return home / _EMULATOR / f"{_EMULATOR}{_SUFFIX}"
 
 
-def emulator_path() -> Optional[str]:
+def emulator_path() -> str | None:
     return next((str(_emulator_in(home)) for home in sdk_homes() if _emulator_in(home).is_file()), None)
 
 
@@ -112,7 +111,7 @@ def properties(path: Path) -> dict[str, str]:
     return {}
 
 
-def emulator_revision() -> Optional[tuple[int, ...]]:
+def emulator_revision() -> tuple[int, ...] | None:
     executable = emulator_path()
     if executable is None:
         return None
@@ -120,12 +119,12 @@ def emulator_revision() -> Optional[tuple[int, ...]]:
     return tuple(int(part) for part in revision.split(".") if part.isdigit()) or None
 
 
-def go_ios_path() -> Optional[str]:
+def go_ios_path() -> str | None:
     found = _GO_IOS_TOOL.path()
     return str(found) if found else None
 
 
-def webdriveragent_package() -> Optional[Path]:
+def webdriveragent_package() -> Path | None:
     return _WEBDRIVERAGENT_FILE if _WEBDRIVERAGENT_FILE.is_file() else None
 
 

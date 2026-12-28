@@ -9,7 +9,6 @@ import tempfile
 import time
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Optional
 
 import psutil
 
@@ -47,9 +46,9 @@ _SECTION = re.compile(r"^\s*\[(\w+)\]\s*$")
 _SETTING = re.compile(r"^\s*(\w+)\s*=\s*(.*?)\s*$")
 _REQUIRED = {"Interface": ("PrivateKey", "Address"), "Peer": ("PublicKey", "Endpoint")}
 _SYSTEM_KINDS = (
-    (re.compile(r"wireguard|^wg\d*$|nordlynx|mullvad", re.I), WIREGUARD),
-    (re.compile(r"openvpn|tap-windows|ovpn|data channel offload|^tun\d+$|^tap\d+$", re.I), OPENVPN),
-    (re.compile(r"^ppp\d+$|ipsec|anyconnect|globalprotect|fortinet|forticlient|pangp|cisco", re.I), "VPN"),
+    (re.compile(r"wireguard|^wg\d*$|nordlynx|mullvad", re.IGNORECASE), WIREGUARD),
+    (re.compile(r"openvpn|tap-windows|ovpn|data channel offload|^tun\d+$|^tap\d+$", re.IGNORECASE), OPENVPN),
+    (re.compile(r"^ppp\d+$|ipsec|anyconnect|globalprotect|fortinet|forticlient|pangp|cisco", re.IGNORECASE), "VPN"),
 )
 _NM_VPN_TYPES = {"vpn", "wireguard"}
 _NM_SERVICES = {"openvpn": OPENVPN, "wireguard": WIREGUARD, "openconnect": "OpenConnect", "l2tp": "L2TP", "pptp": "PPTP", "strongswan": "IPsec", "libreswan": "IPsec"}
@@ -74,7 +73,7 @@ _running: dict[str, _Running] = {}
 
 def _sections(config: str) -> dict[str, dict[str, str]]:
     found: dict[str, dict[str, str]] = {}
-    current: Optional[dict[str, str]] = None
+    current: dict[str, str] | None = None
     for line in config.splitlines():
         text = line.split("#", 1)[0]
         if not text.strip():
@@ -117,14 +116,14 @@ def config_at(path: str) -> str:
         raise VpnError(MISSING, path)
 
 
-def _address(config: str) -> Optional[str]:
+def _address(config: str) -> str | None:
     with suppress(VpnError):
         value = _sections(config).get("Interface", {}).get("Address", "")
         return value.split(",")[0].split("/")[0].strip() or None
     return None
 
 
-def _alive(vpn_id: str) -> Optional[_Running]:
+def _alive(vpn_id: str) -> _Running | None:
     running = _running.get(vpn_id)
     if running is not None and running.process.poll() is None:
         return running
@@ -140,7 +139,7 @@ def _entry(row: Vpn) -> dict:
     return {"id": row.id, "name": row.name, "address": _address(row.config), "claude": row.claude, "connected": _alive(row.id) is not None}
 
 
-def _required(row: Optional[Vpn], vpn_id: str) -> Vpn:
+def _required(row: Vpn | None, vpn_id: str) -> Vpn:
     if row is None:
         raise VpnError(MISSING, vpn_id)
     return row
@@ -172,7 +171,7 @@ def add(name: str, config: str, claude: bool) -> dict:
         return _entry(row)
 
 
-def update(vpn_id: str, name: str, config: Optional[str], claude: bool) -> dict:
+def update(vpn_id: str, name: str, config: str | None, claude: bool) -> dict:
     with Session() as session:
         row = _required(session.get(Vpn, vpn_id), vpn_id)
         row.name = _name(name)
@@ -257,7 +256,7 @@ def disconnect(vpn_id: str) -> None:
         running.process.kill()
 
 
-def proxy_port(vpn_id: str) -> Optional[int]:
+def proxy_port(vpn_id: str) -> int | None:
     running = _alive(vpn_id)
     return running.port if running is not None else None
 
@@ -272,7 +271,7 @@ def _run(args: list[str]) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
-def _kind_of(name: str) -> Optional[str]:
+def _kind_of(name: str) -> str | None:
     return next((kind for pattern, kind in _SYSTEM_KINDS if pattern.search(name)), None)
 
 

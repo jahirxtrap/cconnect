@@ -1,7 +1,7 @@
 import asyncio
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -22,7 +22,7 @@ def database():
 
 
 def _entry(kind: str, uuid: str, content, ago: float = 0, **fields) -> dict:
-    written = datetime.fromtimestamp(time.time() - ago, timezone.utc).isoformat().replace("+00:00", "Z")
+    written = datetime.fromtimestamp(time.time() - ago, UTC).isoformat().replace("+00:00", "Z")
     return {"type": kind, "uuid": uuid, "timestamp": written, "sessionId": CHAT, "message": {"role": kind, "content": content}, **fields}
 
 

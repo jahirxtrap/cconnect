@@ -5,8 +5,9 @@ import shlex
 import shutil
 import subprocess
 from collections import deque
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, Awaitable, Callable, NamedTuple, Optional
+from typing import Any, NamedTuple
 
 from core import cli_manager
 from core.config import BYPASS_MODE, YOLO_ENV, YOLO_MODE, cli_permission_mode
@@ -56,9 +57,9 @@ class Turn(NamedTuple):
     cwd: str
     report: Report
     mode: str = DEFAULT_MODE
-    ask: Optional[Ask] = None
+    ask: Ask | None = None
     tools: bool = True
-    model: Optional[str] = None
+    model: str | None = None
 
 
 def _named(name: str, tool: str) -> str:
@@ -74,7 +75,7 @@ def _asking_as(name: str, ask: Ask) -> Ask:
     return asked
 
 
-def _allowed_kinds(mode: str) -> Optional[frozenset]:
+def _allowed_kinds(mode: str) -> frozenset | None:
     if cli_permission_mode(mode) == BYPASS_MODE:
         return None
     return EDIT_KINDS if mode in EDIT_MODES else READ_KINDS
@@ -113,7 +114,7 @@ async def _stream(options: Any, task: str, report: Report) -> str:
     return final
 
 
-def _model_of(account: str, wanted: Optional[str]) -> str:
+def _model_of(account: str, wanted: str | None) -> str:
     return wanted or accounts.model_for(account, settings_store.get("model"))
 
 
@@ -325,7 +326,7 @@ async def check(destination: dict, cwd: str) -> None:
         lead = "" if key == "args" else f"with {key}, "
         try:
             answer = await asyncio.wait_for(run(destination, CHECK_TASK, Turn(cwd, _ignore, mode)), CHECK_SECONDS)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             raise DelegateError(f"{lead}it gave no answer within {int(CHECK_SECONDS)} seconds") from None
         except (OSError, DelegateError) as exc:
             raise DelegateError(f"{lead}{exc}") from None

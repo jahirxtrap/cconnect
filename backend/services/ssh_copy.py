@@ -12,7 +12,7 @@ from contextlib import aclosing, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any, BinaryIO, Optional, Protocol, TypeVar
+from typing import Any, BinaryIO, Protocol
 
 from core import paths
 from services import file_tree, shared, ssh_files, ssh_hosts
@@ -33,15 +33,13 @@ _AT_ONCE = 8
 _PERMISSIONS = 0o777
 _NEW_FILE = 0o666
 
-T = TypeVar("T")
-
 
 @dataclass(frozen=True)
 class Entry:
     path: str
     name: str
     kind: str
-    mode: Optional[int] = None
+    mode: int | None = None
     link: bool = False
 
 
@@ -79,7 +77,7 @@ class _Side(Protocol):
 
     def named(self, name: str) -> str: ...
 
-    async def look(self, path: str) -> Optional[Entry]: ...
+    async def look(self, path: str) -> Entry | None: ...
 
     async def children(self, folder: str) -> list[Entry]: ...
 
@@ -87,7 +85,7 @@ class _Side(Protocol):
 
     def read(self, path: str) -> AsyncIterator[bytes]: ...
 
-    async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: Optional[int]) -> None: ...
+    async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: int | None) -> None: ...
 
 
 def _named(name: str, windows: bool) -> str:
@@ -96,7 +94,7 @@ def _named(name: str, windows: bool) -> str:
     return "_" if kept in _NO_NAMES else kept
 
 
-async def _on_disk(path: str, work: Callable[..., T], *args: Any) -> T:
+async def _on_disk[T](path: str, work: Callable[..., T], *args: Any) -> T:
     try:
         return await asyncio.to_thread(work, *args)
     except OSError as exc:
@@ -109,7 +107,7 @@ class _Disk:
 
     caseless = sys.platform in ("win32", "darwin")
 
-    def __init__(self, cwd: str, limits: Optional[list[str]]):
+    def __init__(self, cwd: str, limits: list[str] | None):
         self._cwd = cwd
         self._limits = limits
 
@@ -150,13 +148,13 @@ class _Disk:
         except OSError:
             return Entry(path, os.path.basename(path), _OTHER, link=link)
 
-    def _look(self, path: str) -> Optional[Entry]:
+    def _look(self, path: str) -> Entry | None:
         try:
             return self._entry(path, os.stat(path), False)
         except (FileNotFoundError, NotADirectoryError):
             return None
 
-    async def look(self, path: str) -> Optional[Entry]:
+    async def look(self, path: str) -> Entry | None:
         return await _on_disk(path, self._look, path)
 
     async def children(self, folder: str) -> list[Entry]:
@@ -173,7 +171,7 @@ class _Disk:
         finally:
             await asyncio.to_thread(handle.close)
 
-    async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: Optional[int]) -> None:
+    async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: int | None) -> None:
         """Fills a hidden file that takes the path, and what it replaces' permissions, once whole."""
         target = Path(self.allowed(path))
         part = target.with_name(f".{secrets.token_hex(16)}.part")
@@ -215,7 +213,7 @@ def _on_host(path: str) -> Iterator[None]:
 class _Remote:
     """The host's files over SFTP."""
 
-    def __init__(self, sftp: asyncssh.SFTPClient, system: Optional[str], home: str):
+    def __init__(self, sftp: asyncssh.SFTPClient, system: str | None, home: str):
         self._sftp = sftp
         self._windows = system == WINDOWS
         self._home = home
@@ -253,7 +251,7 @@ class _Remote:
         except asyncssh.SFTPError:
             return Entry(path, posixpath.basename(path), _OTHER, link=True)
 
-    async def look(self, path: str) -> Optional[Entry]:
+    async def look(self, path: str) -> Entry | None:
         with _on_host(path):
             try:
                 return self._entry(path, await self._sftp.stat(path), False)
@@ -275,12 +273,12 @@ class _Remote:
                 async for chunk in chunks:
                     yield chunk
 
-    async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: Optional[int]) -> None:
+    async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: int | None) -> None:
         with _on_host(path):
             await ssh_files.write(self._sftp, path, chunks, new, mode)
 
 
-async def _spread(items: Iterable[T], work: Callable[[T], Awaitable[None]]) -> None:
+async def _spread[T](items: Iterable[T], work: Callable[[T], Awaitable[None]]) -> None:
     """Does the same to every item, a few at a time, and stops them all when one fails."""
     left = iter(items)
 
@@ -298,7 +296,7 @@ async def _spread(items: Iterable[T], work: Callable[[T], Awaitable[None]]) -> N
 
 
 class _Copy:
-    def __init__(self, source: _Side, dest: _Side, policy: Optional[str], report: Report):
+    def __init__(self, source: _Side, dest: _Side, policy: str | None, report: Report):
         self._source = source
         self._dest = dest
         self._policy = policy
@@ -403,9 +401,9 @@ async def copy(
     given: list[str],
     folder: str,
     name: str = "",
-    policy: Optional[str] = None,
+    policy: str | None = None,
     cwd: str = "",
-    limits: Optional[list[str]] = None,
+    limits: list[str] | None = None,
 ) -> Report:
     """Copies for Claude; without a policy, a file already there leaves everything as it was."""
     if not all((folder, *given)) or "\0" in "".join((folder, name, *given)):

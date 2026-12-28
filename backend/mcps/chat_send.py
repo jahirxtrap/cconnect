@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from core.access import key_matches
 from mcps import connections
@@ -147,7 +147,7 @@ def make_tools(context: dict) -> list:
             **picked,
         )
 
-    async def _steps(args: dict, wait: bool, info: dict, writer: Optional[LiveSession]) -> tuple[AsyncIterator[dict[str, Any]], str]:
+    async def _steps(args: dict, wait: bool, info: dict, writer: LiveSession | None) -> tuple[AsyncIterator[dict[str, Any]], str]:
         server = str(args.get("server") or "") if servers else ""
         if not server:
             unlocked = key_matches("") or bool(writer and writer.unlocked)

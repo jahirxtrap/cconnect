@@ -53,7 +53,7 @@ async def _settled(base_url: str, model: str, auth: dict, api_format: str) -> tu
     url, model = base_url.strip(), model.strip()
     spoken = api_format or (providers.ANTHROPIC if providers.preset_for(url) else "")
     pins = providers.pins_model(url)
-    if not url or spoken and (model or not pins):
+    if not url or (spoken and (model or not pins)):
         return url, model, spoken
     found = await providers.detect(url, accounts.auth_headers(auth), spoken)
     return found["base_url"], model or (next(iter(found["models"]), "") if pins else ""), found["api_format"]

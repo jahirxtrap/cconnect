@@ -2,7 +2,7 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import suppress
-from typing import Any, Optional
+from typing import Any
 
 from services import ssh_copy, ssh_files, ssh_hosts
 from services.chat_delivery import NotDelivered, Order
@@ -18,7 +18,7 @@ _REASONS = {
 }
 
 
-async def _brought(host_id: str, files: list[str]) -> tuple[Optional[str], list[str]]:
+async def _brought(host_id: str, files: list[str]) -> tuple[str | None, list[str]]:
     if not files:
         return None, []
     folder = f"~/.cconnect-{uuid.uuid4().hex}"
@@ -29,7 +29,7 @@ async def _brought(host_id: str, files: list[str]) -> tuple[Optional[str], list[
     return folder, report.landed
 
 
-async def _cleared(host_id: str, folder: Optional[str]) -> None:
+async def _cleared(host_id: str, folder: str | None) -> None:
     if folder is None:
         return
     with suppress(SshError):

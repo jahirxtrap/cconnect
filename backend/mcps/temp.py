@@ -2,7 +2,7 @@
 
 import asyncio
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from mcps.definition import Definition, reply
@@ -68,7 +68,7 @@ def make_tools(context: dict) -> list:
         if not name:
             items = await asyncio.to_thread(temp.track, folder)
             listed = "\n".join(
-                f"{item}: {temp.stamp(datetime.fromtimestamp(expiry, timezone.utc))}"
+                f"{item}: {temp.stamp(datetime.fromtimestamp(expiry, UTC))}"
                 for item, expiry in sorted(items.items(), key=lambda pair: pair[1])
             )
             return reply(f"{folder}, now {temp.stamp(temp.now())}:\n{listed or '(empty)'}")

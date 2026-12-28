@@ -1,7 +1,6 @@
 """Browse Claude Code projects and session transcripts."""
 
 import asyncio
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -9,14 +8,11 @@ from pydantic import BaseModel
 from core.config import COLORS
 from core.responses import api_response, fixed_response
 from services import categories as categories_service
-from services import chat_list
-from services import chat_terminal
-from services import control_requests
-from services import finding_changes
+from services import chat_list, chat_terminal, control_requests, finding_changes
 from services import projects as projects_service
-from services import trash as trash_service
 from services import rewind as rewind_service
 from services import sessions as sessions_service
+from services import trash as trash_service
 from services.event_rows import page
 from services.live_sessions import registry
 from services.tool_calls import READ_PART, SVG_TYPE
@@ -46,25 +42,25 @@ class MoveBody(BaseModel):
 
 
 class CategoryBody(BaseModel):
-    name: Optional[str] = None
-    color: Optional[str] = None
-    index: Optional[int] = None
-    project_key: Optional[str] = None
+    name: str | None = None
+    color: str | None = None
+    index: int | None = None
+    project_key: str | None = None
 
 
 class PlacementBody(BaseModel):
-    category_id: Optional[str] = None
-    index: Optional[int] = None
+    category_id: str | None = None
+    index: int | None = None
 
 
 class NewProjectBody(BaseModel):
     path: str
-    name: Optional[str] = None
+    name: str | None = None
 
 
 class ProjectNameBody(BaseModel):
     name: str
-    path: Optional[str] = None
+    path: str | None = None
 
 
 @router.get("/sessions/categories")
@@ -285,8 +281,8 @@ def set_session_color(session_id: str, body: ColorBody):
 
 class ForkBody(BaseModel):
     project: str
-    up_to: Optional[str] = None
-    title: Optional[str] = None
+    up_to: str | None = None
+    title: str | None = None
 
 
 @router.post("/sessions/{session_id}/fork")

@@ -13,8 +13,8 @@ import urllib.request
 import uuid
 import xml.etree.ElementTree as ElementTree
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 from core import paths
 from core.packages import NO_WINDOW
@@ -75,16 +75,16 @@ def _local(tag: str) -> str:
     return tag.rpartition("}")[2]
 
 
-def _child(element: Optional[ElementTree.Element], name: str) -> Optional[ElementTree.Element]:
+def _child(element: ElementTree.Element | None, name: str) -> ElementTree.Element | None:
     return next((item for item in element if _local(item.tag) == name), None) if element is not None else None
 
 
-def _text(element: Optional[ElementTree.Element], name: str) -> str:
+def _text(element: ElementTree.Element | None, name: str) -> str:
     found = _child(element, name)
     return (found.text or "").strip() if found is not None else ""
 
 
-def _revision(element: Optional[ElementTree.Element]) -> tuple[int, ...]:
+def _revision(element: ElementTree.Element | None) -> tuple[int, ...]:
     if element is None:
         return ()
     return tuple(int(_text(element, part) or 0) for part in ("major", "minor", "micro"))
@@ -108,7 +108,7 @@ def _ref(package: ElementTree.Element, name: str) -> str:
     return found.get("ref", "") if found is not None else ""
 
 
-def _archive(package: ElementTree.Element, base: str) -> Optional[dict]:
+def _archive(package: ElementTree.Element, base: str) -> dict | None:
     for archive in _child(package, "archives") or []:
         host, arch = _text(archive, "host-os"), _text(archive, "host-arch")
         complete = _child(archive, "complete")
@@ -175,7 +175,7 @@ def _remote() -> tuple[dict[str, dict], dict[str, str]]:
     return images, licenses
 
 
-def _emulator_offer() -> tuple[Optional[dict], dict[str, str]]:
+def _emulator_offer() -> tuple[dict | None, dict[str, str]]:
     root = _fetch(REPOSITORY + PACKAGES_FILE)
     for package in _packages(root):
         if package.get("path") == EMULATOR_PACKAGE and _ref(package, "channelRef") == STABLE_CHANNEL:
@@ -205,7 +205,7 @@ def _accept(license_id: str, text: str) -> None:
         file.write(f"\n{_license_hash(text)}")
 
 
-def acceleration() -> Optional[dict]:
+def acceleration() -> dict | None:
     """Whether the emulator can use the machine's hypervisor, as -accel-check reports it."""
     executable = device_tools.emulator_path()
     if executable is None:
@@ -233,7 +233,7 @@ def _emulator_needed(minimum: tuple[int, ...]) -> bool:
 class Plan:
     """What creating an emulator from one image takes: the downloads and the licenses they carry."""
 
-    def __init__(self, image: dict, emulator: Optional[dict], licenses: dict[str, str]):
+    def __init__(self, image: dict, emulator: dict | None, licenses: dict[str, str]):
         self.image = image
         self.emulator = emulator if emulator and _emulator_needed(image.get("emulator", ())) else None
         needed = [image.get("license") if image.get("archive") else None, self.emulator["license"] if self.emulator else None]
@@ -257,7 +257,7 @@ def _host_check() -> None:
         raise CatalogError(CATALOG_FAILED, f"the emulator does not run on {sys.platform} {_MACHINE}")
 
 
-def _offers(remote: bool = True) -> tuple[dict[str, dict], Optional[dict], dict[str, str], Optional[str]]:
+def _offers(remote: bool = True) -> tuple[dict[str, dict], dict | None, dict[str, str], str | None]:
     _host_check()
     installed = {image_id: {**image, "archive": None} for image_id, image in _installed().items()}
     if not remote:

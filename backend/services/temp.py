@@ -4,9 +4,9 @@ import asyncio
 import os
 import shutil
 import threading
-from datetime import datetime, timedelta, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Callable, Optional
 
 from loguru import logger
 from watchfiles import Change, watch
@@ -29,11 +29,11 @@ def _base() -> Path:
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def stamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def lifetime() -> timedelta:
@@ -51,7 +51,7 @@ def is_folder(path: Path) -> bool:
     return placed.name == FOLDER and placed.parent.parent == _base() and placed.is_dir() and not placed.is_symlink()
 
 
-def item_of(path: Path) -> Optional[Path]:
+def item_of(path: Path) -> Path | None:
     """The item a path belongs to, when it lies inside a project's temp folder."""
     try:
         parts = _place(path).relative_to(_base()).parts
@@ -147,13 +147,13 @@ def moved(source: Path, target: Path) -> None:
     schedule()
 
 
-def expiry_of(item: Path) -> Optional[datetime]:
+def expiry_of(item: Path) -> datetime | None:
     with Session() as session:
         row = session.get(TempItem, _key(item))
     return row.expires_at if row is not None else None
 
 
-def holder_of(folder: Path) -> Optional[dict]:
+def holder_of(folder: Path) -> dict | None:
     """The item a folder lies in, by its Shared path, and when it goes with everything inside."""
     item = item_of(folder)
     if item is None:
@@ -197,7 +197,7 @@ def _newest(path: Path) -> datetime:
     stamps = [path.lstat().st_mtime]
     if path.is_dir() and not path.is_symlink():
         stamps.extend(child.lstat().st_mtime for child in path.rglob("*"))
-    return datetime.fromtimestamp(max(stamps), timezone.utc)
+    return datetime.fromtimestamp(max(stamps), UTC)
 
 
 def _delete(path: Path) -> None:
@@ -235,7 +235,7 @@ def expire() -> None:
         _tell()
 
 
-def _next() -> Optional[datetime]:
+def _next() -> datetime | None:
     with Session() as session:
         row = session.query(TempItem).order_by(TempItem.expires_at).first()
     return row.expires_at if row is not None else None
@@ -245,10 +245,10 @@ class _Keeper:
     """One alarm for the next item due and a watch on every temp folder, never polling."""
 
     def __init__(self):
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._timer: Optional[asyncio.TimerHandle] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._timer: asyncio.TimerHandle | None = None
         self._lock = threading.Lock()
-        self._stop: Optional[threading.Event] = None
+        self._stop: threading.Event | None = None
         self._watched: tuple[str, ...] = ()
 
     async def start(self):

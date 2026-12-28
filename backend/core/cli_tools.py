@@ -9,7 +9,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx2
@@ -51,7 +51,7 @@ def _client_row(client: dict) -> tuple[str, str]:
 
 
 @contextmanager
-def _backend(timeout: Optional[float]) -> Iterator[httpx2.Client]:
+def _backend(timeout: float | None) -> Iterator[httpx2.Client]:
     live = detached.runtime()
     if not live:
         abort("No backend is running.")
@@ -65,7 +65,7 @@ def _backend(timeout: Optional[float]) -> Iterator[httpx2.Client]:
         abort(f"the backend did not answer: {str(exc) or type(exc).__name__}")
 
 
-def _ask_backend(method: str, path: str, body: Optional[dict] = None, timeout: Optional[float] = _ANSWER_TIMEOUT) -> httpx2.Response:
+def _ask_backend(method: str, path: str, body: dict | None = None, timeout: float | None = _ANSWER_TIMEOUT) -> httpx2.Response:
     """The running backend's answer to a route, as the owner of this machine asks it."""
     with _backend(timeout) as client:
         return client.request(method, path, json=body)
@@ -111,7 +111,7 @@ def _print_list(args: argparse.Namespace) -> None:
 
 def _send(args: argparse.Namespace) -> None:
     text = args.chat if args.new else args.text
-    if text == "-" or not text and not sys.stdin.isatty():
+    if text == "-" or (not text and not sys.stdin.isatty()):
         text = sys.stdin.read()
     if not text.strip():
         abort("There is no message to send.")

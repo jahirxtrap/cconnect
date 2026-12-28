@@ -3,7 +3,7 @@ image's camera, the streams and tags of audio or video, or a PDF's document prop
 
 import mimetypes
 from datetime import datetime
-from typing import Any, BinaryIO, Optional
+from typing import Any, BinaryIO
 
 from services.files import StoredFile
 from services.media_formats import AUDIO, VIDEO, is_common_sound, kind_of, open_picture
@@ -40,7 +40,7 @@ def _present(values: dict) -> dict:
     return {key: value for key, value in values.items() if value not in (None, "", {}, [])}
 
 
-def _text(value: Any) -> Optional[str]:
+def _text(value: Any) -> str | None:
     if value is None:
         return None
     if isinstance(value, bytes):
@@ -48,14 +48,14 @@ def _text(value: Any) -> Optional[str]:
     return str(value).strip("\x00 ") or None
 
 
-def _number(value: Any) -> Optional[float]:
+def _number(value: Any) -> float | None:
     try:
         return float(value)
     except (TypeError, ValueError, ZeroDivisionError):
         return None
 
 
-def _image(handle: BinaryIO, name: str) -> Optional[dict]:
+def _image(handle: BinaryIO, name: str) -> dict | None:
     try:
         with open_picture(handle, name) as img:
             frames = getattr(img, "n_frames", 1)
@@ -72,7 +72,7 @@ def _image(handle: BinaryIO, name: str) -> Optional[dict]:
         return None
 
 
-def _dpi(dpi: Any) -> Optional[int]:
+def _dpi(dpi: Any) -> int | None:
     horizontal = _number(dpi[0]) if dpi else None
     return round(horizontal) if horizontal else None
 
@@ -97,7 +97,7 @@ def _exif(exif) -> dict:
     }
 
 
-def _taken(stamp: Optional[str], offset: Optional[str]) -> Optional[str]:
+def _taken(stamp: str | None, offset: str | None) -> str | None:
     if not stamp:
         return None
     try:
@@ -107,7 +107,7 @@ def _taken(stamp: Optional[str], offset: Optional[str]) -> Optional[str]:
     return f"{taken}{offset}" if offset else taken
 
 
-def _location(gps: dict) -> Optional[dict]:
+def _location(gps: dict) -> dict | None:
     from PIL import ExifTags
     tag = ExifTags.GPS
     latitude = _degrees(gps.get(tag.GPSLatitude), gps.get(tag.GPSLatitudeRef), "S")
@@ -117,7 +117,7 @@ def _location(gps: dict) -> Optional[dict]:
     return {"latitude": latitude, "longitude": longitude}
 
 
-def _degrees(parts: Any, ref: Any, negative: str) -> Optional[float]:
+def _degrees(parts: Any, ref: Any, negative: str) -> float | None:
     try:
         degrees, minutes, seconds = (float(part) for part in parts)
     except (TypeError, ValueError, ZeroDivisionError):
@@ -126,7 +126,7 @@ def _degrees(parts: Any, ref: Any, negative: str) -> Optional[float]:
     return -value if _text(ref) == negative else value
 
 
-def _media(handle: BinaryIO) -> Optional[dict]:
+def _media(handle: BinaryIO) -> dict | None:
     try:
         import av
         with av.open(handle) as container:
@@ -150,7 +150,7 @@ def _media(handle: BinaryIO) -> Optional[dict]:
         return None
 
 
-def _codec_name(name: Optional[str]) -> Optional[str]:
+def _codec_name(name: str | None) -> str | None:
     return name.split(" / ")[0] if name else None
 
 
@@ -176,7 +176,7 @@ def _audio(stream) -> dict:
     })
 
 
-def _pdf(handle: BinaryIO) -> Optional[dict]:
+def _pdf(handle: BinaryIO) -> dict | None:
     try:
         from pypdf import PdfReader
         reader = PdfReader(handle)
@@ -196,11 +196,11 @@ def _pdf(handle: BinaryIO) -> Optional[dict]:
         return None
 
 
-def _pdf_version(reader) -> Optional[str]:
+def _pdf_version(reader) -> str | None:
     return reader.pdf_header.removeprefix("%PDF-") or None
 
 
-def _pdf_date(meta, name: str) -> Optional[str]:
+def _pdf_date(meta, name: str) -> str | None:
     try:
         stamp = getattr(meta, name, None) if meta else None
     except Exception:

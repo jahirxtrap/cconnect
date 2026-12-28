@@ -1,7 +1,8 @@
 import hashlib
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, NamedTuple, Optional
+from typing import Any, NamedTuple
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL, Engine, make_url
@@ -26,7 +27,7 @@ CONNECT_FAILED = "connect"
 
 
 class DatabaseError(Exception):
-    def __init__(self, reason: str, detail: str = "", statement: Optional[int] = None):
+    def __init__(self, reason: str, detail: str = "", statement: int | None = None):
         super().__init__(detail or reason)
         self.reason = reason
         self.detail = detail
@@ -35,8 +36,8 @@ class DatabaseError(Exception):
 
 class Scope(NamedTuple):
     connection: str
-    database: Optional[str] = None
-    schema: Optional[str] = None
+    database: str | None = None
+    schema: str | None = None
 
 
 def detail_of(exc: Exception) -> str:
@@ -47,7 +48,7 @@ def _text(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def _port(value: Any) -> Optional[int]:
+def _port(value: Any) -> int | None:
     try:
         number = int(value)
     except (TypeError, ValueError):
@@ -55,7 +56,7 @@ def _port(value: Any) -> Optional[int]:
     return number if 0 < number <= MAX_PORT else None
 
 
-def _ssh(raw: Any) -> Optional[dict]:
+def _ssh(raw: Any) -> dict | None:
     if not isinstance(raw, dict) or not _text(raw.get("host")):
         return None
     return {"host": _text(raw["host"]), "port": _port(raw.get("port")), "user": _text(raw.get("user")), "key": _text(raw.get("key"))}
@@ -82,7 +83,7 @@ def _split_url(raw: Any, password: str) -> tuple[str, str]:
     return bare.render_as_string(hide_password=False), password or made.password
 
 
-def clean(raw: Any) -> Optional[dict]:
+def clean(raw: Any) -> dict | None:
     if not isinstance(raw, dict):
         return None
     engine = raw.get("engine")
@@ -119,7 +120,7 @@ def clean(raw: Any) -> Optional[dict]:
     return entry
 
 
-def _entry(row: DatabaseConnection) -> Optional[dict]:
+def _entry(row: DatabaseConnection) -> dict | None:
     ssh = {"host": row.ssh_host, "port": row.ssh_port, "user": row.ssh_user, "key": row.ssh_key} if row.ssh_host else None
     return clean({
         "id": row.id,
@@ -170,13 +171,13 @@ def load() -> list[dict]:
 _files: dict[str, dict] = {}
 
 
-def _saved(connection_id: str) -> Optional[dict]:
+def _saved(connection_id: str) -> dict | None:
     with Session() as session:
         row = session.get(DatabaseConnection, connection_id)
     return _entry(row) if row is not None else None
 
 
-def find(connection_id: str) -> Optional[dict]:
+def find(connection_id: str) -> dict | None:
     return _saved(connection_id) or _files.get(connection_id)
 
 
@@ -204,7 +205,7 @@ def open_path(found: Path) -> dict:
     return entry
 
 
-def open_file(project: Optional[str], relpath: str, unlocked: bool) -> dict:
+def open_file(project: str | None, relpath: str, unlocked: bool) -> dict:
     try:
         found = project_files.located(project, relpath, unlocked)
     except ValueError as exc:
@@ -233,7 +234,7 @@ def scoped(scope: Scope) -> dict:
     return {**entry, "database": scope.database}
 
 
-def _merged(fields: dict, current: Optional[dict] = None) -> dict:
+def _merged(fields: dict, current: dict | None = None) -> dict:
     changes = {key: value for key, value in fields.items() if key in FIELDS}
     entry = clean({**(current or {}), **changes, "id": (current or {}).get("id") or fields.get("id")})
     if entry is None:
@@ -268,18 +269,18 @@ def remove(connection_id: str) -> None:
     close(connection_id)
 
 
-_engines: dict[tuple[str, str], tuple[Engine, Optional[database_tunnels.Tunnel]]] = {}
+_engines: dict[tuple[str, str], tuple[Engine, database_tunnels.Tunnel | None]] = {}
 _lock = threading.Lock()
 
 
-def _target(entry: dict, item: dict) -> tuple[str, Optional[int]]:
+def _target(entry: dict, item: dict) -> tuple[str, int | None]:
     if item["form"] != database_engines.URL_FORM:
         return entry["host"], entry["port"] or item["port"]
     made = make_url(entry["url"])
     return made.host or "", made.port or (database_engines.backend_spec(entry["url"]) or {}).get("port")
 
 
-def _open(entry: dict) -> tuple[Engine, Optional[database_tunnels.Tunnel]]:
+def _open(entry: dict) -> tuple[Engine, database_tunnels.Tunnel | None]:
     item = database_engines.spec_of(entry)
     if not database_engines.driver_ready(entry):
         raise DatabaseError(DRIVER, " ".join(entry["packages"]) or entry["engine"])
@@ -312,7 +313,7 @@ def _tunnels_changed() -> None:
     connections.hub.changed()
 
 
-def _dispose(held: tuple[Engine, Optional[database_tunnels.Tunnel]]) -> None:
+def _dispose(held: tuple[Engine, database_tunnels.Tunnel | None]) -> None:
     engine, tunnel = held
     engine.dispose()
     if tunnel is not None:
@@ -373,7 +374,7 @@ def close_all() -> None:
     _release(lambda slot: True)
 
 
-def test(fields: dict, connection_id: Optional[str] = None) -> dict:
+def test(fields: dict, connection_id: str | None = None) -> dict:
     current = find(connection_id) if connection_id else None
     probe = {"id": FALLBACK_ID, "name": FALLBACK_ID}
     entry = _merged({**fields, **probe}, {**current, **probe} if current else None)

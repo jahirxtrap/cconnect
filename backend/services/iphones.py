@@ -10,11 +10,12 @@ import subprocess
 import sys
 import tempfile
 from collections import deque
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Awaitable, Callable, NoReturn, Optional, TypeVar
+from typing import NoReturn
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
@@ -22,8 +23,8 @@ import httpx2
 from core import paths
 from core.packages import NO_WINDOW
 from services import app_store_connect, bridge_pairing, bridge_tls, device_tools, devices, frames, usbmux, wda
-from services.devices import UNPAIRED, DeviceError, hub
 from services.device_screen import FRAME, STATE
+from services.devices import UNPAIRED, DeviceError, hub
 from services.iphone_screen import SIZE_PARAM, IphoneScreen
 
 NETWORK = "network"
@@ -85,8 +86,6 @@ _JSON_HEAD = b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: 
 _UNAUTHORIZED = b"HTTP/1.0 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 _FORBIDDEN = b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 
-Result = TypeVar("Result")
-
 
 class NotIphone(Exception):
     pass
@@ -102,18 +101,18 @@ class Cable:
     state: str = devices.BOOTING
     detail: str = ""
     shared: bool = False
-    port: Optional[int] = None
+    port: int | None = None
     token: str = ""
     certificate: str = ""
-    tls: Optional[ssl.SSLContext] = None
+    tls: ssl.SSLContext | None = None
     code: str = ""
     misses: int = 0
     locked: bool = False
-    pending: Optional[bridge_pairing.Pending] = None
-    renewal: Optional[asyncio.TimerHandle] = None
-    setup: Optional[asyncio.Task] = None
-    runner: Optional[asyncio.subprocess.Process] = None
-    bridge: Optional[asyncio.AbstractServer] = None
+    pending: bridge_pairing.Pending | None = None
+    renewal: asyncio.TimerHandle | None = None
+    setup: asyncio.Task | None = None
+    runner: asyncio.subprocess.Process | None = None
+    bridge: asyncio.AbstractServer | None = None
     connections: set[asyncio.StreamWriter] = field(default_factory=set)
     gone: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -127,7 +126,7 @@ class Remote:
     version: str
     token: str
     certificate: str
-    task: Optional[asyncio.Task] = None
+    task: asyncio.Task | None = None
 
 
 def _text(raw: bytes) -> str:
@@ -235,9 +234,9 @@ class Iphones:
         self._ids: dict[int, str] = {}
         self._remotes: dict[str, Remote] = {}
         self._screens: dict[str, IphoneScreen] = {}
-        self._listener: Optional[asyncio.Task] = None
-        self._failure: Optional[str] = None
-        self._signing: Optional[dict] = None
+        self._listener: asyncio.Task | None = None
+        self._failure: str | None = None
+        self._signing: dict | None = None
         self._recalled = False
 
     def start(self) -> None:
@@ -263,10 +262,10 @@ class Iphones:
             if remote.task is not None:
                 remote.task.cancel()
 
-    def failure(self) -> Optional[str]:
+    def failure(self) -> str | None:
         return self._failure if sys.platform == "win32" else None
 
-    def signing(self) -> Optional[dict]:
+    def signing(self) -> dict | None:
         return self._signing
 
     async def set_signing(self, key_id: str, issuer_id: str, private_key: str) -> None:
@@ -448,7 +447,7 @@ class Iphones:
 
     async def _expiring(self, cable: Cable) -> bool:
         expires = await asyncio.to_thread(devices.control_expiry, cable.udid)
-        return expires is not None and expires - app_store_connect.RENEW_BEFORE <= datetime.now(timezone.utc)
+        return expires is not None and expires - app_store_connect.RENEW_BEFORE <= datetime.now(UTC)
 
     async def _install_control(self, cable: Cable) -> None:
         package = device_tools.webdriveragent_package()
@@ -486,7 +485,7 @@ class Iphones:
         expires = await asyncio.to_thread(devices.control_expiry, cable.udid)
         if self._signing is None or expires is None:
             return
-        delay = (expires - app_store_connect.RENEW_BEFORE - datetime.now(timezone.utc)).total_seconds()
+        delay = (expires - app_store_connect.RENEW_BEFORE - datetime.now(UTC)).total_seconds()
         if delay > 0:
             cable.renewal = asyncio.get_running_loop().call_later(delay, self.prepare, cable.udid)
 
@@ -512,7 +511,7 @@ class Iphones:
         finally:
             await control.close()
 
-    async def _runner(self, cable: Cable) -> Optional[str]:
+    async def _runner(self, cable: Cable) -> str | None:
         code, output, errors = await _go_ios("apps", "--udid", cable.udid)
         if code:
             raise DeviceError(GO_IOS_FAILED, _failure_text(errors))
@@ -532,7 +531,7 @@ class Iphones:
         asyncio.create_task(self._follow(cable, process, ready))
         try:
             await asyncio.wait_for(asyncio.shield(ready), _READY_DEADLINE)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             if not await self._answers(cable):
                 raise DeviceError(WDA_FAILED, "WebDriverAgent did not start") from None
 
@@ -625,7 +624,7 @@ class Iphones:
         hub.changed()
         await writer.drain()
 
-    async def _pairing_started(self, cable: Cable, message: str) -> Optional[dict]:
+    async def _pairing_started(self, cable: Cable, message: str) -> dict | None:
         if not (cable.shared and cable.code):
             return None
         try:
@@ -635,7 +634,7 @@ class Iphones:
         cable.pending = bridge_pairing.Pending(secrets.token_urlsafe(_SESSION_BYTES), key)
         return {"session": cable.pending.session, "message": reply}
 
-    def _pairing_finished(self, cable: Cable, session: str, offered: str) -> Optional[dict]:
+    def _pairing_finished(self, cable: Cable, session: str, offered: str) -> dict | None:
         pending = cable.pending
         if pending is None or not cable.code or not hmac.compare_digest(session.encode(), pending.session.encode()):
             return None
@@ -711,7 +710,7 @@ class Iphones:
             found = self._screens[serial] = IphoneScreen(serial, self._link(serial), CAPTURE_PATH if cabled else SCREEN_PATH, cabled)
         return found
 
-    async def drive(self, serial: str, work: Callable[[wda.Wda, float], Awaitable[Result]]) -> Result:
+    async def drive[Result](self, serial: str, work: Callable[[wda.Wda, float], Awaitable[Result]]) -> Result:
         hub.ready_device(serial)
         control = wda.Wda(self._link(serial))
         try:
@@ -886,7 +885,7 @@ class Iphones:
         except httpx2.HTTPError as exc:
             if not opened.done():
                 opened.set_exception(DeviceError(UNPAIRED, address) if bridge_tls.rejected(exc) else NotIphone(str(exc) or type(exc).__name__))
-        except (ValueError, KeyError, TypeError, StopAsyncIteration, asyncio.TimeoutError, NotIphone) as exc:
+        except (TimeoutError, ValueError, KeyError, TypeError, StopAsyncIteration, NotIphone) as exc:
             if not opened.done():
                 opened.set_exception(NotIphone(str(exc) or type(exc).__name__))
         finally:

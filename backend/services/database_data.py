@@ -7,11 +7,13 @@ import threading
 import time
 import uuid
 import warnings
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import date, datetime, time as clock, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as clock
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Callable, Iterator, Optional
+from typing import Any
 
 import sqlglot
 from sqlalchemy import Column, MetaData, Table, and_, delete, func, insert, inspect, select, text, types, update
@@ -143,7 +145,7 @@ def _type_text(sqltype: Any) -> str:
         return type(sqltype).__name__
 
 
-def _binary(value: Any) -> Optional[bytes]:
+def _binary(value: Any) -> bytes | None:
     return bytes(value) if isinstance(value, (bytes, bytearray, memoryview)) else None
 
 
@@ -212,7 +214,7 @@ def statements(sql: str, dialect: str) -> list[str]:
     return [part.strip() for part in parts if part.strip()]
 
 
-def _parsed(statement: str, dialect: str) -> Optional[exp.Expression]:
+def _parsed(statement: str, dialect: str) -> exp.Expression | None:
     try:
         return sqlglot.parse_one(statement, read=dialect)
     except (ParseError, TokenError):
@@ -236,7 +238,7 @@ def reads(statement: str, dialect: str) -> bool:
     return isinstance(tree, READ_TREES) and tree.find(*WRITE_NODES) is None
 
 
-def _effect_of(tree: Optional[exp.Expression], schema: Optional[str] = None) -> Optional[dict]:
+def _effect_of(tree: exp.Expression | None, schema: str | None = None) -> dict | None:
     action = CHANGES.get(type(tree)) or DEFINITIONS.get(type(tree))
     if action is None:
         return None
@@ -249,11 +251,11 @@ def _effect_of(tree: Optional[exp.Expression], schema: Optional[str] = None) -> 
     return {"action": action, "object": kind, "schema": target.db or (schema if kind in SHAPED else None), "name": target.name}
 
 
-def _effects_in(sql: str, dialect: str, schema: Optional[str]) -> list[Optional[dict]]:
+def _effects_in(sql: str, dialect: str, schema: str | None) -> list[dict | None]:
     return [_effect_of(_parsed(part, dialect), schema) for part in statements(sql, dialect)]
 
 
-def effects(connection_id: str, sql: str, schema: Optional[str] = None) -> list[Optional[dict]]:
+def effects(connection_id: str, sql: str, schema: str | None = None) -> list[dict | None]:
     found = databases.find(connection_id)
     return _effects_in(sql, database_engines.spec_of(found)["sqlglot"] if found else "", schema)
 
@@ -288,7 +290,7 @@ def _enter_schema(connection: Connection, entry: dict, schema: str, autocommit: 
 
 @contextmanager
 def _session(
-    engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECONDS, autocommit: bool = False, schema: Optional[str] = None,
+    engine: Engine, entry: dict, write: bool, seconds: int = QUERY_SECONDS, autocommit: bool = False, schema: str | None = None,
 ) -> Iterator[Connection]:
     item = database_engines.spec_of(entry)
     lasting = False
@@ -380,11 +382,11 @@ def _inspected(scope: databases.Scope, read: Callable[[Any], Any], fallback: Any
     return _probe(scope, lambda connection: read(inspect(connection)), fallback)
 
 
-def _materialized(scope: databases.Scope, schema: Optional[str]) -> list[str]:
+def _materialized(scope: databases.Scope, schema: str | None) -> list[str]:
     return _inspected(scope, lambda inspector: inspector.get_materialized_view_names(schema=schema), [])
 
 
-def objects(scope: databases.Scope, schema: Optional[str]) -> dict:
+def objects(scope: databases.Scope, schema: str | None) -> dict:
     with _reading(scope) as connection:
         inspector = inspect(connection)
         tables = inspector.get_table_names(schema=schema)
@@ -396,7 +398,7 @@ def _catalog_query(item: dict, key: str) -> str:
     return item[key].format(table=item["table_filter"])
 
 
-def _columns(connection: Connection, item: dict, schema: Optional[str], name: str) -> list[dict]:
+def _columns(connection: Connection, item: dict, schema: str | None, name: str) -> list[dict]:
     if item["columns"]:
         found = connection.execute(text(_catalog_query(item, "columns")), {"name": name, "schema": schema}).mappings().all()
         if not found:
@@ -408,7 +410,7 @@ def _columns(connection: Connection, item: dict, schema: Optional[str], name: st
         raise databases.DatabaseError(databases.MISSING, name) from exc
 
 
-def _primary(connection: Connection, item: dict, schema: Optional[str], name: str) -> list[str]:
+def _primary(connection: Connection, item: dict, schema: str | None, name: str) -> list[str]:
     if item["primary_key"]:
         return list(connection.execute(text(_catalog_query(item, "primary_key")), {"name": name, "schema": schema}).scalar() or [])
     return inspect(connection).get_pk_constraint(name, schema=schema).get("constrained_columns") or []
@@ -447,7 +449,7 @@ def _index(index: dict) -> dict:
     return {"name": index.get("name"), "columns": [str(column) for column in index.get("column_names") or [] if column], "unique": bool(index.get("unique"))}
 
 
-def table(scope: databases.Scope, schema: Optional[str], name: str) -> dict:
+def table(scope: databases.Scope, schema: str | None, name: str) -> dict:
     entry = databases.require(scope.connection)
     item = database_engines.spec_of(entry)
     with _reading(scope) as connection:
@@ -469,7 +471,7 @@ def table(scope: databases.Scope, schema: Optional[str], name: str) -> dict:
     }
 
 
-def _reflect(scope: databases.Scope, connection: Connection, schema: Optional[str], name: str) -> Table:
+def _reflect(scope: databases.Scope, connection: Connection, schema: str | None, name: str) -> Table:
     item = database_engines.spec_of(databases.require(scope.connection))
     primary = _primary(connection, item, schema, name)
     columns = [Column(column["name"], column["type"], primary_key=column["name"] in primary) for column in _columns(connection, item, schema, name)]
@@ -487,14 +489,14 @@ def _filtered(scope: databases.Scope, reflected: Table, where: str):
     return query.where(text(f"({where.replace(COLON, ESCAPED_COLON)}\n)"))
 
 
-def _ordered(query: Any, reflected: Table, sort: Optional[str], descending: bool):
+def _ordered(query: Any, reflected: Table, sort: str | None, descending: bool):
     if sort and sort in reflected.c:
         column = reflected.c[sort]
         return query.order_by(column.desc() if descending else column.asc())
     return query.order_by(*(list(reflected.primary_key.columns) or list(reflected.columns)[:1]))
 
 
-def rows(scope: databases.Scope, schema: Optional[str], name: str, page: int, size: int, sort: Optional[str], descending: bool, where: str) -> dict:
+def rows(scope: databases.Scope, schema: str | None, name: str, page: int, size: int, sort: str | None, descending: bool, where: str) -> dict:
     size = size if size in PAGE_SIZES else DEFAULT_PAGE
     page = max(page, 1)
     with _reading(scope) as connection:
@@ -523,7 +525,7 @@ def _skip(result: Any, count: int) -> None:
         count -= taken
 
 
-def _counted(result: Any) -> Optional[int]:
+def _counted(result: Any) -> int | None:
     return result.rowcount if result.rowcount is not None and result.rowcount >= 0 else None
 
 
@@ -541,7 +543,7 @@ def _statement_result(result: Any, limit: int, offset: int, changes: bool) -> di
     }
 
 
-def _returning(tree: Optional[exp.Expression], item: dict) -> Optional[str]:
+def _returning(tree: exp.Expression | None, item: dict) -> str | None:
     if type(tree) not in CHANGES or any(tree.args.get(key) for key in ("returning", "order", "limit")):
         return None
     return item["returning"]
@@ -577,7 +579,7 @@ def _changed_result(result: Any, mode: str, limit: int) -> dict:
     }
 
 
-def _columns_now(scope: databases.Scope, connection: Connection, found: Optional[dict], actions: tuple) -> Optional[list[dict]]:
+def _columns_now(scope: databases.Scope, connection: Connection, found: dict | None, actions: tuple) -> list[dict] | None:
     if not found or found["action"] not in actions or found["object"] not in SHAPED or not found["name"]:
         return None
     item = database_engines.spec_of(databases.require(scope.connection))
@@ -608,7 +610,7 @@ def _column_changes(before: list[dict], after: list[dict]) -> list[dict]:
     return changes
 
 
-def _shaped(before: Optional[list[dict]], columns: Optional[list[dict]]) -> dict:
+def _shaped(before: list[dict] | None, columns: list[dict] | None) -> dict:
     if not columns:
         return {"structure": None, "changes": None}
     changes = _column_changes(before, columns) if before is not None else None
@@ -678,13 +680,13 @@ def _one(result: Any) -> None:
         raise databases.DatabaseError(ROWS_CHANGED, str(result.rowcount))
 
 
-def insert_row(scope: databases.Scope, schema: Optional[str], name: str, values: dict) -> None:
+def insert_row(scope: databases.Scope, schema: str | None, name: str, values: dict) -> None:
     with _writing(scope) as connection:
         reflected = _reflect(scope, connection, schema, name)
         connection.execute(insert(reflected).values(**_values(reflected, values)))
 
 
-def update_row(scope: databases.Scope, schema: Optional[str], name: str, key: dict, values: dict) -> None:
+def update_row(scope: databases.Scope, schema: str | None, name: str, key: dict, values: dict) -> None:
     if not values:
         return
     with _writing(scope) as connection:
@@ -692,7 +694,7 @@ def update_row(scope: databases.Scope, schema: Optional[str], name: str, key: di
         _one(connection.execute(update(reflected).where(_keyed(reflected, key)).values(**_values(reflected, values))))
 
 
-def delete_row(scope: databases.Scope, schema: Optional[str], name: str, key: dict) -> None:
+def delete_row(scope: databases.Scope, schema: str | None, name: str, key: dict) -> None:
     with _writing(scope) as connection:
         reflected = _reflect(scope, connection, schema, name)
         _one(connection.execute(delete(reflected).where(_keyed(reflected, key))))
@@ -750,7 +752,7 @@ def _renderer(column: Any, engine: Engine, binary: str) -> Callable[[Any], str]:
     return render
 
 
-def _quoted(engine: Engine, schema: Optional[str], name: str) -> str:
+def _quoted(engine: Engine, schema: str | None, name: str) -> str:
     quote = engine.dialect.identifier_preparer.quote
     return ".".join(quote(part) for part in (schema, name) if part)
 
@@ -797,7 +799,7 @@ def _column_ddl(engine: Engine, column: dict, auto_increment: str) -> str:
     return " ".join(parts)
 
 
-def _table_ddl(engine: Engine, item: dict, connection: Connection, schema: Optional[str], name: str) -> tuple[list[str], list[str]]:
+def _table_ddl(engine: Engine, item: dict, connection: Connection, schema: str | None, name: str) -> tuple[list[str], list[str]]:
     inspector = inspect(connection)
     primary = _optional(lambda: _primary(connection, item, schema, name), [])
     columns = [_column(column, primary) for column in _columns(connection, item, schema, name)]
@@ -824,7 +826,7 @@ def _identity_lines(item: dict, key: str, table: str, columns: list[str]) -> lis
     return [template.format(table=table, column=column) for column in columns]
 
 
-def _view_ddl(engine: Engine, connection: Connection, schema: Optional[str], name: str) -> Optional[str]:
+def _view_ddl(engine: Engine, connection: Connection, schema: str | None, name: str) -> str | None:
     definition = _optional(lambda: inspect(connection).get_view_definition(name, schema=schema))
     if not definition:
         return None
@@ -834,7 +836,7 @@ def _view_ddl(engine: Engine, connection: Connection, schema: Optional[str], nam
     return f"CREATE VIEW {_quoted(engine, schema, name)} AS {body};"
 
 
-def _dependency_order(connection: Connection, schema: Optional[str], names: list[str]) -> list[str]:
+def _dependency_order(connection: Connection, schema: str | None, names: list[str]) -> list[str]:
     inspector = inspect(connection)
     needs = {
         name: {
@@ -853,14 +855,14 @@ def _dependency_order(connection: Connection, schema: Optional[str], names: list
     return ordered
 
 
-def _catalog(connection: Connection, scope: databases.Scope, schema: Optional[str]) -> tuple[list[str], list[str]]:
+def _catalog(connection: Connection, scope: databases.Scope, schema: str | None) -> tuple[list[str], list[str]]:
     inspector = inspect(connection)
     tables = sorted(inspector.get_table_names(schema=schema))
     views = sorted({*inspector.get_view_names(schema=schema), *_materialized(scope, schema)})
     return tables, views
 
 
-def _dump_schemas(scope: databases.Scope, schema: Optional[str], name: Optional[str]) -> list[Optional[str]]:
+def _dump_schemas(scope: databases.Scope, schema: str | None, name: str | None) -> list[str | None]:
     listed = schemas(scope)
     if listed["databases"] is not None:
         raise databases.DatabaseError(INVALID)
@@ -870,9 +872,9 @@ def _dump_schemas(scope: databases.Scope, schema: Optional[str], name: Optional[
 
 def export_dump(
     scope: databases.Scope,
-    schema: Optional[str] = None,
-    name: Optional[str] = None,
-    sort: Optional[str] = None,
+    schema: str | None = None,
+    name: str | None = None,
+    sort: str | None = None,
     descending: bool = False,
     where: str = "",
     project: str = "",
@@ -909,9 +911,9 @@ def export_dump(
 
 def export_table(
     scope: databases.Scope,
-    schema: Optional[str],
+    schema: str | None,
     name: str,
-    sort: Optional[str],
+    sort: str | None,
     descending: bool,
     where: str,
     format: str,

@@ -8,11 +8,22 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
+from core.config import DEFAULT_CWD
 from core.responses import api_response, derived_response, fixed_response
 from schemas.accounts import ProviderAuth
-from services import asset_icons, claude_assets, claude_manage, plugin_secrets, plugin_updates
-from core.config import DEFAULT_CWD
-from services import claude_custom, claude_status, mcp_lazy, mcp_remote, mcp_skills, usage_sources
+from services import (
+    asset_icons,
+    claude_assets,
+    claude_custom,
+    claude_manage,
+    claude_status,
+    mcp_lazy,
+    mcp_remote,
+    mcp_skills,
+    plugin_secrets,
+    plugin_updates,
+    usage_sources,
+)
 from services import usage as usage_service
 
 router = APIRouter(tags=["Claude"])

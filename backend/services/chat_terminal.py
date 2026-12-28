@@ -1,7 +1,5 @@
 """Chats opened as Claude Code itself in a terminal, with CConnect's tools and instructions."""
 
-from __future__ import annotations
-
 import asyncio
 import functools
 import json
@@ -13,9 +11,9 @@ import sysconfig
 import tempfile
 import time
 import uuid
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import AsyncIterator, Callable, Optional
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
@@ -34,10 +32,10 @@ from services import (
     cli_info,
     cli_settings,
     files,
-    media_chats,
-    media_formats,
     live_sessions,
     mcp_lazy,
+    media_chats,
+    media_formats,
     notifications,
     persistent_sessions,
     prompt_updates,
@@ -97,7 +95,7 @@ TYPED = (None, "user")
 PERMISSION_HOOK = "PermissionRequest"
 REST_HOOK = "Stop"
 GUARD_EVENT = "PreToolUse"
-_HOOKED: dict[str, Optional[str]] = {
+_HOOKED: dict[str, str | None] = {
     PROMPT_HOOK: None,
     "PostToolUse": None,
     "PostToolUseFailure": None,
@@ -107,7 +105,7 @@ _HOOKED: dict[str, Optional[str]] = {
     "StopFailure": None,
     MODEL_HOOK: None,
 }
-_STATES: dict[str, tuple[str, Optional[str]]] = {
+_STATES: dict[str, tuple[str, str | None]] = {
     PROMPT_HOOK: (WORKING, None),
     "PostToolUse": (WORKING, None),
     "PostToolUseFailure": (WORKING, None),
@@ -118,7 +116,7 @@ _STATES: dict[str, tuple[str, Optional[str]]] = {
 }
 
 
-Publish = Callable[[str, Optional[str], Optional[str], bool], None]
+Publish = Callable[[str, str | None, str | None, bool], None]
 
 
 class _Chat:
@@ -126,8 +124,8 @@ class _Chat:
 
     def __init__(
         self,
-        session_id: Optional[str],
-        agent: Optional[str],
+        session_id: str | None,
+        agent: str | None,
         publish: Publish,
         refresh: Callable[[], None] = lambda: None,
     ):
@@ -136,17 +134,17 @@ class _Chat:
         self.token = secrets.token_urlsafe(24)
         self.publish = publish
         self.refresh = refresh
-        self.held: Optional[terminal.Terminal] = None
-        self.activity: Optional[str] = None
-        self.awaiting: Optional[str] = None
+        self.held: terminal.Terminal | None = None
+        self.activity: str | None = None
+        self.awaiting: str | None = None
         self.kept = False
         self.idle_at = time.monotonic()
         self.changed = asyncio.Event()
         self._busy_title = False
-        self.account: Optional[str] = None
+        self.account: str | None = None
         self.yolo = False
-        self.tuning: dict[str, Optional[str]] = {}
-        self.ask_session: Optional[str] = None
+        self.tuning: dict[str, str | None] = {}
+        self.ask_session: str | None = None
         self.guides: Callable[[], dict[str, str]] = dict
 
     def from_cli(self, client: tuple[str, int]) -> bool:
@@ -171,7 +169,7 @@ class _Chat:
             self.tuning.update(changed)
             self.held.announce({"type": "generation", **changed})
 
-    def move(self, activity: str, awaiting: Optional[str], kept: Optional[bool] = None) -> None:
+    def move(self, activity: str, awaiting: str | None, kept: bool | None = None) -> None:
         kept = self.kept if kept is None else kept
         if (activity, awaiting, kept) == (self.activity, self.awaiting, self.kept):
             return
@@ -205,13 +203,13 @@ class _Chat:
 _chats: set[_Chat] = set()
 
 
-def _listed(session_id: str, activity: Optional[str], awaiting: Optional[str], kept: bool) -> None:
+def _listed(session_id: str, activity: str | None, awaiting: str | None, kept: bool) -> None:
     chat_list.hub.set_activity(session_id, activity, activity is not None, awaiting, kept)
 
 
 def _hooks(url: str, yolo: bool) -> dict:
     """The status hooks and the tool guard; YOLO goes without PermissionRequest."""
-    def entry(matcher: Optional[str]) -> dict:
+    def entry(matcher: str | None) -> dict:
         hook = {"hooks": [{"type": "http", "url": url, "async": True, "timeout": HOOK_TIMEOUT}]}
         return {"matcher": matcher, **hook} if matcher else hook
 
@@ -223,7 +221,7 @@ def _hooks(url: str, yolo: bool) -> dict:
     return hooks
 
 
-def _by_token(token: str) -> Optional[_Chat]:
+def _by_token(token: str) -> _Chat | None:
     return next((chat for chat in list(_chats) if secrets.compare_digest(chat.token, token)), None)
 
 
@@ -267,35 +265,35 @@ def tool_ran(token: str) -> bool:
     return True
 
 
-def block_markdown(token: str, source: str) -> Optional[str]:
+def block_markdown(token: str, source: str) -> str | None:
     """A terminal chat's cconnect block as the Markdown links a terminal draws, for its own chat only."""
     return blocks.degrade_text(f"{blocks.OPENER}\n{source}\n```", terminal=True).strip("\n") if _by_token(token) else None
 
 
-def tool_markdown(token: str, tool: str, args: dict, result: str) -> Optional[str]:
+def tool_markdown(token: str, tool: str, args: dict, result: str) -> str | None:
     """A cconnect tool call as a terminal chat draws it, for its own chat only."""
     chat = _by_token(token)
     folder = chat.held.cwd if chat is not None and chat.held is not None else None
     return mcps.terminal_markdown(tool, args, result, sessions.project_key_for(folder) if folder else "") if chat else None
 
 
-async def guard(token: str, body: dict) -> Optional[dict]:
+async def guard(token: str, body: dict) -> dict | None:
     """CConnect's own tool guard for a call a terminal chat makes."""
     return await claude_runtime.block_stale_shared(body, None, None) if _by_token(token) else None
 
 
-async def notification(token: str, body: dict) -> Optional[dict]:
+async def notification(token: str, body: dict) -> dict | None:
     return await notifications.shown(body) if _by_token(token) else None
 
 
-async def instructions(token: str, body: dict, part: int) -> Optional[dict]:
+async def instructions(token: str, body: dict, part: int) -> dict | None:
     chat = _by_token(token)
     if chat is None or part not in prompt_updates.PARTS:
         return None
     return await asyncio.to_thread(lambda: prompt_updates.answer(body.get("transcript_path"), chat.guides(), part))
 
 
-def ask(token: str, client: tuple[str, int], question: str) -> Optional[AsyncIterator[str]]:
+def ask(token: str, client: tuple[str, int], question: str) -> AsyncIterator[str] | None:
     """A quick side question from a terminal chat, answered in NDJSON lines as it streams."""
     chat = _by_token(token)
     if chat is None or chat.agent is not None or not question.strip() or not chat.from_cli(client):
@@ -331,12 +329,12 @@ def _signed_in() -> list[dict]:
     return [{"id": item["id"], "label": item["label"]} for item in accounts.list_accounts() if item["logged_in"]]
 
 
-def _without_yolo(account: Optional[str]) -> str:
+def _without_yolo(account: str | None) -> str:
     mode = resolve_permission_mode(settings_store.get("permission_mode"), account)
     return resolve_permission_mode(FALLBACK_PERMISSION_MODE, account) if mode == YOLO_MODE else mode
 
 
-async def generation_of(token: str, client: tuple[str, int], with_models: bool) -> Optional[dict]:
+async def generation_of(token: str, client: tuple[str, int], with_models: bool) -> dict | None:
     """What a terminal chat's commands offer, asked by its CLI: accounts, YOLO and models."""
     chat = _by_token(token)
     if chat is None or chat.agent is not None or not chat.from_cli(client):
@@ -353,7 +351,7 @@ async def generation_of(token: str, client: tuple[str, int], with_models: bool) 
     }
 
 
-def retune(token: str, client: tuple[str, int], account: Optional[str], yolo: Optional[bool]) -> Optional[bool]:
+def retune(token: str, client: tuple[str, int], account: str | None, yolo: bool | None) -> bool | None:
     """Asks the devices showing a terminal chat to open it again on another account or with YOLO switched."""
     chat = _by_token(token)
     if chat is None or chat.held is None or chat.agent is not None:
@@ -376,17 +374,17 @@ def retune(token: str, client: tuple[str, int], account: Optional[str], yolo: Op
     return True
 
 
-def _chat_of(session_id: Optional[str], agent: Optional[str]) -> Optional[_Chat]:
+def _chat_of(session_id: str | None, agent: str | None) -> _Chat | None:
     return next((chat for chat in list(_chats) if session_id and chat.session_id == session_id and chat.agent == agent), None)
 
 
-def state_of(session_id: Optional[str], agent: Optional[str] = None) -> Optional[tuple[Optional[str], Optional[str], bool]]:
+def state_of(session_id: str | None, agent: str | None = None) -> tuple[str | None, str | None, bool] | None:
     """The activity, awaited answer and `kept` of a chat open in a terminal, None for any other chat."""
     chat = _chat_of(session_id, agent)
     return (chat.activity, chat.awaiting, chat.kept) if chat is not None else None
 
 
-def holds(session_id: Optional[str], agent: Optional[str] = None) -> bool:
+def holds(session_id: str | None, agent: str | None = None) -> bool:
     return _chat_of(session_id, agent) is not None
 
 
@@ -399,7 +397,7 @@ def suggest(held: terminal.Terminal, text: str) -> bool:
     return True
 
 
-async def rested(session_id: Optional[str], agent: Optional[str] = None) -> None:
+async def rested(session_id: str | None, agent: str | None = None) -> None:
     """Wait until the terminal a chat is open in stops working, or closes."""
     while (chat := _chat_of(session_id, agent)) is not None:
         chat.changed.clear()
@@ -427,7 +425,7 @@ def _sweep() -> None:
             shutil.rmtree(stale, ignore_errors=True)
 
 
-def pasted_image(uri: str) -> Optional[Path]:
+def pasted_image(uri: str) -> Path | None:
     """The image a chat's CLI links in its transcript, only from its own temp folder and an open chat."""
     parsed = urlparse(uri)
     if parsed.scheme != "file":
@@ -440,11 +438,11 @@ def pasted_image(uri: str) -> Optional[Path]:
     return path if terminal.for_chat(session_folder.name) is not None else None
 
 
-def channel_of(session_id: str, agent: Optional[str] = None) -> str:
+def channel_of(session_id: str, agent: str | None = None) -> str:
     return f"{CHANNEL_PREFIX}{agent}:{session_id}" if agent else f"{CHANNEL_PREFIX}{session_id}"
 
 
-def held_on(channel: Optional[str]) -> Optional[terminal.Terminal]:
+def held_on(channel: str | None) -> terminal.Terminal | None:
     """The chat terminal whose processes carry this channel."""
     if not channel or not channel.startswith(CHANNEL_PREFIX):
         return None
@@ -471,9 +469,9 @@ async def _release(
     held: terminal.Terminal,
     chat: _Chat,
     mcp: AgentMcp,
-    lazy: Optional[mcp_lazy.LazyServers],
+    lazy: mcp_lazy.LazyServers | None,
     folder: Path,
-    relay: Optional[adb_relay.Relay] = None,
+    relay: adb_relay.Relay | None = None,
 ) -> None:
     await held.exited.wait()
     chat.changed.set()
@@ -485,7 +483,7 @@ async def _release(
     await _discard(mcp, lazy, folder, relay)
 
 
-def _reopen_in_app(session_id: str, agent: Optional[str]) -> None:
+def _reopen_in_app(session_id: str, agent: str | None) -> None:
     """An agent chat the app holds open loads again once its terminal closes, so it shows the latest."""
     live = live_sessions.registry.get_by_session(session_id, agent)
     if live is not None and live.agent is not None and not live.agent.holding:
@@ -496,9 +494,9 @@ def _start(
     held: terminal.Terminal,
     chat: _Chat,
     mcp: AgentMcp,
-    lazy: Optional[mcp_lazy.LazyServers],
+    lazy: mcp_lazy.LazyServers | None,
     folder: Path,
-    relay: Optional[adb_relay.Relay] = None,
+    relay: adb_relay.Relay | None = None,
 ) -> None:
     chat.held = held
     _chats.add(chat)
@@ -516,7 +514,7 @@ def _private_folder() -> Path:
     return folder
 
 
-async def _discard(mcp: AgentMcp, lazy: Optional[mcp_lazy.LazyServers], folder: Path, relay: Optional[adb_relay.Relay] = None) -> None:
+async def _discard(mcp: AgentMcp, lazy: mcp_lazy.LazyServers | None, folder: Path, relay: adb_relay.Relay | None = None) -> None:
     await mcp.close()
     if lazy is not None:
         await lazy.close()
@@ -530,13 +528,13 @@ class ChatBusy(Exception):
     """The chat is working in the app and the terminal was asked not to take it."""
 
 
-def _check_free(session: Optional[str], agent: Optional[str], take: bool) -> None:
+def _check_free(session: str | None, agent: str | None, take: bool) -> None:
     live = live_sessions.registry.get_by_session(session, agent)
     if not take and live is not None and live.working:
         raise ChatBusy(session)
 
 
-async def _released_from_app(session: Optional[str], agent: Optional[str]) -> None:
+async def _released_from_app(session: str | None, agent: str | None) -> None:
     live = live_sessions.registry.get_by_session(session, agent)
     if live is None:
         return
@@ -547,7 +545,7 @@ async def _released_from_app(session: Optional[str], agent: Optional[str]) -> No
         live.agent.outdate()
 
 
-async def close_held(session_id: Optional[str], agent: Optional[str] = None) -> bool:
+async def close_held(session_id: str | None, agent: str | None = None) -> bool:
     """Close the terminal a chat is open in and wait until it exits."""
     held = terminal.for_chat(session_id, agent)
     if held is None:
@@ -563,7 +561,7 @@ _opening: dict[str, asyncio.Lock] = {}
 def _one_open_per_chat(opener):
     """Two devices opening one chat at once get the same terminal instead of two CLIs."""
     @functools.wraps(opener)
-    async def opened(session: Optional[str], *args, **kwargs):
+    async def opened(session: str | None, *args, **kwargs):
         if not session:
             return await opener(session, *args, **kwargs)
         async with _opening.setdefault(session, asyncio.Lock()):
@@ -574,15 +572,15 @@ def _one_open_per_chat(opener):
 
 @_one_open_per_chat
 async def open_chat(
-    session: Optional[str],
+    session: str | None,
     cwd: str,
-    account: Optional[str],
-    model: Optional[str],
-    effort: Optional[str],
+    account: str | None,
+    model: str | None,
+    effort: str | None,
     ultracode: bool,
     permission_mode: str,
     capabilities: list[str],
-    title: Optional[str] = None,
+    title: str | None = None,
     cols: int = 0,
     rows: int = 0,
     screen: str = FULLSCREEN,
@@ -660,22 +658,22 @@ async def open_chat(
     return {**terminal.listed(held), "session": session_id}
 
 
-def _terminal_client() -> Optional[str]:
+def _terminal_client() -> str | None:
     """cconnect-acp from this server's own environment, where its package installs it, else from the PATH."""
     return shutil.which(TERMINAL_CLIENT, path=sysconfig.get_path("scripts")) or shutil.which(TERMINAL_CLIENT)
 
 
 async def open_agent(
     agent_id: str,
-    session: Optional[str],
+    session: str | None,
     cwd: str,
     capabilities: list[str],
-    title: Optional[str] = None,
+    title: str | None = None,
     cols: int = 0,
     rows: int = 0,
     screen: str = FULLSCREEN,
     take: bool = True,
-    permission_mode: Optional[str] = None,
+    permission_mode: str | None = None,
 ) -> dict:
     """A chat with an Agent Client Protocol agent, in cconnect-acp through CConnect's bridge."""
     held = terminal.for_chat(session, agent_id)

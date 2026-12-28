@@ -3,7 +3,7 @@ import json
 import re
 from importlib import metadata
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError, NoSuchModuleError
@@ -57,7 +57,7 @@ def spec(engine: str) -> dict[str, Any]:
     return found
 
 
-def backend_spec(url: str) -> Optional[dict[str, Any]]:
+def backend_spec(url: str) -> dict[str, Any] | None:
     try:
         backend = make_url(url).get_backend_name()
     except ArgumentError:
@@ -98,7 +98,7 @@ def file_engine(path: Path) -> str:
     return found
 
 
-def _version(distribution: str) -> Optional[str]:
+def _version(distribution: str) -> str | None:
     try:
         return metadata.version(distribution)
     except metadata.PackageNotFoundError:
@@ -125,7 +125,7 @@ def _size(distribution: str) -> int:
     return sum(file.size or 0 for file in metadata.distribution(distribution).files or [])
 
 
-def size(engine: str) -> Optional[int]:
+def size(engine: str) -> int | None:
     """Bytes the driver's distributions take, from their RECORD; None when built in or missing."""
     names = spec(engine)["distributions"]
     return sum(_size(name) for name in names) if names and installed(engine) else None
@@ -204,7 +204,7 @@ def connect_args(item: dict) -> dict:
     return {**item["connect_args"], **timeout}
 
 
-def url(entry: dict, host: Optional[str] = None, port: Optional[int] = None) -> URL:
+def url(entry: dict, host: str | None = None, port: int | None = None) -> URL:
     item = spec_of(entry)
     if item["form"] == URL_FORM:
         made = make_url(entry["url"])

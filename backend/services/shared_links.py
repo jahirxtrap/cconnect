@@ -4,7 +4,6 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Optional
 
 SUFFIX = ".ccref"
 _MARK = re.compile(re.escape(SUFFIX), re.IGNORECASE)
@@ -29,7 +28,7 @@ def link_name(name: str) -> str:
     return f"{name}{SUFFIX}"
 
 
-def target_of(path: Path) -> Optional[Path]:
+def target_of(path: Path) -> Path | None:
     """The file a reference points at, straight from its own text."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

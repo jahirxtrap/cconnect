@@ -39,6 +39,6 @@ def classify(lines: list[str]) -> list[dict[str, str]]:
         elif line.startswith("-"):
             out.append({"kind": "del", "text": line[1:]})
         else:
-            out.append({"kind": "ctx", "text": line[1:] if line.startswith(" ") else line})
+            out.append({"kind": "ctx", "text": line.removeprefix(" ")})
         i += 1
     return out

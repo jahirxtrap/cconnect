@@ -6,7 +6,6 @@ import re
 import shutil
 from dataclasses import replace
 from pathlib import Path
-from typing import Optional
 from urllib.parse import quote
 
 from core.config import SHARED_SCHEME
@@ -21,7 +20,7 @@ CARDS = "media.files"
 SHARED_LINK = re.compile(rf"\[([^\]\n]+)\]\(({re.escape(SHARED_SCHEME)}[^)\s]*)\)")
 
 
-def _terminal(args: dict, result: str, project_key: str) -> Optional[str]:
+def _terminal(args: dict, result: str, project_key: str) -> str | None:
     found = SHARED_LINK.findall(result) or [(item["name"], item["url"]) for item in listing(args, project_key)]
     return ", ".join(f"[{name}]({url})" for name, url in found) or None
 

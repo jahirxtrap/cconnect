@@ -7,7 +7,6 @@ import shlex
 import struct
 import time
 from collections.abc import AsyncIterator
-from typing import Optional
 
 from services import adb, file_tree, files, remote_storage, shared
 from services.devices import INVALID, MISSING, DeviceError
@@ -108,7 +107,7 @@ async def _supports(serial: str, feature: str) -> bool:
     return feature in _features[serial]
 
 
-async def _shell(serial: str, command: str, timeout: Optional[float] = adb.COMMAND_TIMEOUT) -> str:
+async def _shell(serial: str, command: str, timeout: float | None = adb.COMMAND_TIMEOUT) -> str:
     output = (await adb.exec_out(serial, f"{command} 2>&1; echo {_EXIT}$?", timeout)).decode("utf-8", "replace")
     body, _, code = output.rpartition(_EXIT)
     if code.strip() != "0":
@@ -121,7 +120,7 @@ class _Sync:
         self._link = link
 
     @classmethod
-    async def open(cls, serial: str) -> "_Sync":
+    async def open(cls, serial: str) -> _Sync:
         link = await adb.transport(serial)
         try:
             await link.request("sync:")
@@ -130,7 +129,7 @@ class _Sync:
             raise
         return cls(link)
 
-    async def __aenter__(self) -> "_Sync":
+    async def __aenter__(self) -> _Sync:
         return self
 
     async def __aexit__(self, *_) -> None:
@@ -170,7 +169,7 @@ class _Sync:
             if not error and name not in (".", ".."):
                 found.append((name, mode, size, mtime))
 
-    async def stat(self, path: str, v2: bool) -> Optional[tuple[int, int, int]]:
+    async def stat(self, path: str, v2: bool) -> tuple[int, int, int] | None:
         if v2:
             await self._ask(b"STA2", path.encode("utf-8"))
             _, error, _, _, mode, _, _, _, size, _, mtime, _ = _STAT_V2_REPLY.unpack(await self._read(_STAT_V2_REPLY.size))
@@ -191,7 +190,7 @@ class _Sync:
                 raise await self._failure(length)
 
     async def send(self, path: str, chunks: AsyncIterator[bytes]) -> None:
-        await self._ask(b"SEND", f"{path},{_FILE_MODE}".encode("utf-8"))
+        await self._ask(b"SEND", f"{path},{_FILE_MODE}".encode())
         async for chunk in chunks:
             for start in range(0, len(chunk), CHUNK):
                 await self._ask(b"DATA", chunk[start:start + CHUNK])
@@ -235,7 +234,7 @@ class _Phone(PosixNames):
     async def children(self, folder: str) -> list[str]:
         return [self.child(folder, name) for name in await self._modes(folder)]
 
-    async def taken(self, folder: str, name: str) -> Optional[str]:
+    async def taken(self, folder: str, name: str) -> str | None:
         return self.child(folder, name) if name in await self._modes(folder) else None
 
     async def free(self, folder: str, name: str) -> str:

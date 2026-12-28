@@ -1,9 +1,8 @@
 """Deleted chats kept aside instead of removed, when the `trash_enabled` setting says so."""
 
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 from core import paths
 from core.config import CLAUDE_PROJECTS_DIR
@@ -41,10 +40,10 @@ def store(
     project_key: str,
     session_id: str,
     file: Path,
-    title: Optional[str],
-    path: Optional[str],
-    category_id: Optional[str] = None,
-    position: Optional[float] = None,
+    title: str | None,
+    path: str | None,
+    category_id: str | None = None,
+    position: float | None = None,
 ) -> bool:
     """Move a transcript (and its sibling folder) into the trash and remember where it came from."""
     target_dir = trash_root() / project_key
@@ -62,20 +61,20 @@ def store(
     with Session() as s:
         row = s.get(TrashedSession, session_id)
         if row is None:
-            row = TrashedSession(session_id=session_id, project_key=project_key, title=title, path=path, deleted_at=datetime.now(timezone.utc))
+            row = TrashedSession(session_id=session_id, project_key=project_key, title=title, path=path, deleted_at=datetime.now(UTC))
             s.add(row)
         else:
             row.project_key = project_key
             row.title = title
             row.path = path
-            row.deleted_at = datetime.now(timezone.utc)
+            row.deleted_at = datetime.now(UTC)
         row.category_id = category_id
         row.position = position
         s.commit()
     return True
 
 
-def restore(session_id: str) -> Optional[str]:
+def restore(session_id: str) -> str | None:
     """Put a chat back in its project — and in the category it sat in — returning that project key."""
     from services import categories
 

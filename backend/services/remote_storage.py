@@ -7,7 +7,7 @@ import os
 import posixpath
 from collections.abc import AsyncIterator, Awaitable, Callable
 from types import SimpleNamespace
-from typing import BinaryIO, Optional, Protocol
+from typing import BinaryIO, Protocol
 
 from services import file_tree, shared
 from services.files import StoredStat
@@ -93,7 +93,7 @@ class RemoteTree(file_tree.Tree[str], Protocol):
     def missing(self, node: str) -> Exception: ...
 
 
-async def landing(tree: RemoteTree, target: str, policy: str) -> Optional[str]:
+async def landing(tree: RemoteTree, target: str, policy: str) -> str | None:
     """Where an upload goes under a policy, None when it is skipped."""
     folder, name = tree.parent(target), tree.name(target)
     taken = await tree.taken(folder, name)

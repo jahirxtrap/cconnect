@@ -7,7 +7,6 @@ import sys
 from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Optional
 
 import psutil
 
@@ -78,7 +77,7 @@ async def listed() -> list[dict]:
     return await asyncio.to_thread(_described, await processes.owners())
 
 
-async def reach(port: int) -> Optional[tuple[asyncio.StreamReader, asyncio.StreamWriter]]:
+async def reach(port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter] | None:
     """A connection to a port of this machine, first over the loopback address that answered last."""
     last = _reached.get(port)
     for address in sorted(_LOOPBACKS, key=lambda item: item != last):

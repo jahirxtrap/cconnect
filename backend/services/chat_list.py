@@ -11,8 +11,8 @@ clients, and tells whoever follows a transcript that it was written.
 import asyncio
 import threading
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Callable, Iterable, Optional
 
 from loguru import logger
 from watchfiles import watch
@@ -26,7 +26,7 @@ _DEBOUNCE_MS = 500
 _POLL_SECONDS = 2.0
 _TRANSCRIPT = ".jsonl"
 
-Folder = tuple[Optional[dict], dict[str, dict], set[str]]
+Folder = tuple[dict | None, dict[str, dict], set[str]]
 
 
 def _session_sig(s: dict) -> tuple:
@@ -53,9 +53,9 @@ def _parts(base: Path, path: str) -> tuple[str, ...]:
         return ()
 
 
-def _touched(changed: Iterable[tuple[str, ...]]) -> dict[str, Optional[set[str]]]:
+def _touched(changed: Iterable[tuple[str, ...]]) -> dict[str, set[str] | None]:
     """Per project folder, the transcripts a batch of changes wrote, or None when the folder itself came or went."""
-    touched: dict[str, Optional[set[str]]] = {}
+    touched: dict[str, set[str] | None] = {}
     for parts in changed:
         if len(parts) == 1:
             touched[parts[0]] = None
@@ -84,13 +84,13 @@ class ChatListHub:
         self._resident: set[str] = set()
         self._kept: set[str] = set()
         self._hidden: set[str] = set()
-        self._listing: dict[str, Optional[str]] = {}
+        self._listing: dict[str, str | None] = {}
         self._projects: dict[str, dict] = {}
         self._sig_cache: dict[tuple[str, str], tuple] = {}
         self._folders: dict[str, Folder] = {}
         self._followers: set[Callable[[set[str]], None]] = set()
         self._subscribers: set[asyncio.Queue] = set()
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self._scanning = threading.Lock()
         self._stop = threading.Event()
@@ -137,12 +137,12 @@ class ChatListHub:
     def publish(self, events: list[dict]):
         self._emit(events)
 
-    def projects(self, locked: Optional[str] = None) -> list[dict]:
+    def projects(self, locked: str | None = None) -> list[dict]:
         """The projects a chat sees: every one, or only the one its environment is locked to."""
         with self._lock:
             return [item for item in self._projects.values() if locked in (None, item.get("project_key"))]
 
-    def sessions(self, locked: Optional[str] = None) -> list[dict]:
+    def sessions(self, locked: str | None = None) -> list[dict]:
         """The chats another chat sees: every one, or only those of the project its environment is locked to."""
         with self._lock:
             return [item for item in self._sessions.values() if locked in (None, item.get("project_key"))]
@@ -161,12 +161,12 @@ class ChatListHub:
 
     def set_activity(
         self,
-        session_id: Optional[str],
-        activity: Optional[str],
-        resident: Optional[bool] = None,
-        awaiting: Optional[str] = None,
-        kept: Optional[bool] = None,
-        request: Optional[dict] = None,
+        session_id: str | None,
+        activity: str | None,
+        resident: bool | None = None,
+        awaiting: str | None = None,
+        kept: bool | None = None,
+        request: dict | None = None,
     ):
         """Store a chat's live state; `kept` means its process holds work that waits its turn."""
         if not session_id:
@@ -204,7 +204,7 @@ class ChatListHub:
         if activity not in BUSY_ACTIVITIES | PASSING_ACTIVITIES:
             claims.rested(session_id)
 
-    def activity_of(self, session_id: str) -> Optional[str]:
+    def activity_of(self, session_id: str) -> str | None:
         with self._lock:
             return self._activity.get(session_id)
 
@@ -252,7 +252,7 @@ class ChatListHub:
             updated["rewind"] = anchor
         return updated
 
-    def restore_activity(self, session_id: Optional[str]):
+    def restore_activity(self, session_id: str | None):
         from services import chat_terminal
         from services.live_sessions import registry
 
@@ -278,7 +278,7 @@ class ChatListHub:
         await self.resync()
         _relist_agents()
 
-    async def settle_activity(self, session_id: Optional[str]):
+    async def settle_activity(self, session_id: str | None):
         await asyncio.to_thread(self._refresh, True)
         self.restore_activity(session_id)
 
@@ -333,7 +333,7 @@ class ChatListHub:
         for follower in list(self._followers):
             loop.call_soon_threadsafe(follower, written)
 
-    def _session_of(self, file: Path, pkey: str, live: set[str]) -> tuple[bool, Optional[dict]]:
+    def _session_of(self, file: Path, pkey: str, live: set[str]) -> tuple[bool, dict | None]:
         try:
             st = file.stat()
         except OSError:
@@ -363,7 +363,7 @@ class ChatListHub:
         self._sig_cache[(pkey, sid)] = (sig, meta)
         return True, meta
 
-    def _scan_folder(self, directory: Path, live: set[str], known: Optional[Folder], names: Optional[set[str]]) -> Folder:
+    def _scan_folder(self, directory: Path, live: set[str], known: Folder | None, names: set[str] | None) -> Folder:
         pkey = directory.name
         if known is None or names is None:
             listed: dict[str, dict] = {}
@@ -394,7 +394,7 @@ class ChatListHub:
         }
         return project, listed, found
 
-    def _scan(self, touched: Optional[dict[str, Optional[set[str]]]] = None) -> tuple[dict, dict]:
+    def _scan(self, touched: dict[str, set[str] | None] | None = None) -> tuple[dict, dict]:
         from services.live_sessions import registry
 
         live = registry.live_session_ids()
@@ -446,11 +446,11 @@ class ChatListHub:
                 found["custom_name"] = True
         return projects, sessions
 
-    def _refresh(self, broadcast: bool, touched: Optional[dict[str, Optional[set[str]]]] = None):
+    def _refresh(self, broadcast: bool, touched: dict[str, set[str] | None] | None = None):
         with self._scanning:
             self._rescan(broadcast, touched)
 
-    def _rescan(self, broadcast: bool, touched: Optional[dict[str, Optional[set[str]]]]):
+    def _rescan(self, broadcast: bool, touched: dict[str, set[str] | None] | None):
         from services import categories
         from services.live_sessions import registry
 

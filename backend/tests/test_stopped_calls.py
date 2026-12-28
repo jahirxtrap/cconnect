@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from schemas.chat_events import CHAT_EVENT
-from services import acp_events, claude_runtime, event_rows, sessions, stopped_calls
+from services import acp_events, claude_runtime, event_rows, sessions
 
 REJECTED = (
     "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string "

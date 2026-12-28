@@ -2,8 +2,8 @@
 
 import asyncio
 import subprocess
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import AsyncIterator, Optional
 
 from core.packages import NO_WINDOW
 from services import device_tools
@@ -84,7 +84,7 @@ async def run(*args: str, timeout: float = COMMAND_TIMEOUT) -> str:
     )
     try:
         output, _ = await asyncio.wait_for(process.communicate(), timeout)
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         process.kill()
         raise AdbError(FAILED, f"adb {' '.join(args)} did not finish") from exc
     text = output.decode("utf-8", "replace").strip()
@@ -138,12 +138,12 @@ async def transport(serial: str) -> Connection:
     return link
 
 
-async def exec_out(serial: str, command: str, timeout: Optional[float] = COMMAND_TIMEOUT) -> bytes:
+async def exec_out(serial: str, command: str, timeout: float | None = COMMAND_TIMEOUT) -> bytes:
     link = await transport(serial)
     try:
         await link.request(f"exec:{command}")
         return await asyncio.wait_for(link.read_all(), timeout)
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         raise AdbError(FAILED, f"{command} did not finish") from exc
     finally:
         link.close()
@@ -248,13 +248,13 @@ async def console(port: int, command: str) -> str:
     try:
         await _console_reply(reader)
         if _CONSOLE_TOKEN_FILE.is_file():
-            writer.write(f"auth {_CONSOLE_TOKEN_FILE.read_text(encoding='utf-8').strip()}\n".encode("utf-8"))
+            writer.write(f"auth {_CONSOLE_TOKEN_FILE.read_text(encoding='utf-8').strip()}\n".encode())
             await writer.drain()
             await _console_reply(reader)
-        writer.write(f"{command}\n".encode("utf-8"))
+        writer.write(f"{command}\n".encode())
         await writer.drain()
         return (await _console_reply(reader)).strip()
-    except asyncio.TimeoutError as exc:
+    except TimeoutError as exc:
         raise AdbError(FAILED, f"the emulator console on {port} did not answer") from exc
     finally:
         writer.close()

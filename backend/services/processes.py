@@ -3,7 +3,6 @@ import os
 import posixpath
 import re
 import shlex
-from typing import Optional
 
 import psutil
 
@@ -47,7 +46,7 @@ _DETAIL_LIMIT = 80
 _tracked: dict[int, psutil.Process] = {}
 
 
-def _project_key(cwd: str, roots: list[tuple[str, str]]) -> Optional[str]:
+def _project_key(cwd: str, roots: list[tuple[str, str]]) -> str | None:
     if not cwd:
         return None
     folder = files.folder_key(cwd)
@@ -57,7 +56,7 @@ def _project_key(cwd: str, roots: list[tuple[str, str]]) -> Optional[str]:
     return sessions.project_key_for(cwd)
 
 
-def _chat(session_id: Optional[str], cwd: str, titles: dict, projects: dict, roots: list[tuple[str, str]]) -> dict:
+def _chat(session_id: str | None, cwd: str, titles: dict, projects: dict, roots: list[tuple[str, str]]) -> dict:
     listed = titles.get(session_id) or {}
     return {
         "kind": "chat",
@@ -134,7 +133,7 @@ async def owners() -> dict:
     return {"chats": chats, "sides": sides, "pids": pids, "hosts": hosts}
 
 
-def _parent_pid(process: psutil.Process) -> Optional[int]:
+def _parent_pid(process: psutil.Process) -> int | None:
     try:
         return process.ppid()
     except psutil.Error:
@@ -157,7 +156,7 @@ def _own_memory(process: psutil.Process) -> int:
     return getattr(info, "pss", info.uss)
 
 
-def _usage(process: psutil.Process) -> Optional[dict]:
+def _usage(process: psutil.Process) -> dict | None:
     try:
         tracked = _tracked_process(process)
         with tracked.oneshot():
@@ -205,7 +204,7 @@ def _shell_command(script: str) -> str:
     return " ".join(command.split())[:_DETAIL_LIMIT]
 
 
-def _launched(cmdline: list[str], fallback: str) -> tuple[str, Optional[str]]:
+def _launched(cmdline: list[str], fallback: str) -> tuple[str, str | None]:
     if not cmdline:
         return _program(fallback), None
     started_as = _program(cmdline[0])
@@ -244,7 +243,7 @@ def _launched(cmdline: list[str], fallback: str) -> tuple[str, Optional[str]]:
     return program, None
 
 
-def label(process: psutil.Process) -> tuple[str, Optional[str]]:
+def label(process: psutil.Process) -> tuple[str, str | None]:
     try:
         cmdline = [part for part in process.cmdline() if part]
         if len(cmdline) == 1 and " " in cmdline[0] and not os.path.exists(cmdline[0]):
@@ -254,7 +253,7 @@ def label(process: psutil.Process) -> tuple[str, Optional[str]]:
         return process.name(), None
 
 
-def _part(root: psutil.Process, usages: list[dict], server: Optional[str] = None) -> dict:
+def _part(root: psutil.Process, usages: list[dict], server: str | None = None) -> dict:
     name, detail = (server, None) if server else label(root)
     return {
         "pid": usages[0]["pid"],
@@ -275,11 +274,11 @@ def _environ(process: psutil.Process) -> dict[str, str]:
         return {}
 
 
-def channel_of(process: psutil.Process) -> Optional[str]:
+def channel_of(process: psutil.Process) -> str | None:
     return _environ(process).get(CHANNEL_ENV)
 
 
-def launcher(process: psutil.Process, found: dict) -> Optional[dict]:
+def launcher(process: psutil.Process, found: dict) -> dict | None:
     """The chat, agent or terminal a program was started from, None when it was anything else."""
     environ = _environ(process)
     channel = environ.get(CHANNEL_ENV)
@@ -300,7 +299,7 @@ def launcher(process: psutil.Process, found: dict) -> Optional[dict]:
     return _OUTSIDE if started else None
 
 
-def _owner(process: psutil.Process, channel: Optional[str], found: dict) -> tuple[int | str, dict]:
+def _owner(process: psutil.Process, channel: str | None, found: dict) -> tuple[int | str, dict]:
     known = found["pids"].get(process.pid)
     if known is not None:
         return process.pid, known
@@ -351,9 +350,9 @@ def snapshot(found: dict) -> dict:
             found_below.extend(below(child.pid))
         return found_below
 
-    usages: dict[int, Optional[dict]] = {}
+    usages: dict[int, dict | None] = {}
 
-    def usage_of(process: psutil.Process) -> Optional[dict]:
+    def usage_of(process: psutil.Process) -> dict | None:
         if process.pid not in usages:
             usages[process.pid] = _usage(process)
         return usages[process.pid]
@@ -403,7 +402,7 @@ def snapshot(found: dict) -> dict:
     }
 
 
-def _chat_channel(pid: int) -> Optional[str]:
+def _chat_channel(pid: int) -> str | None:
     try:
         process = next((child for child in psutil.Process(os.getpid()).children(recursive=True) if child.pid == pid), None)
     except psutil.Error:

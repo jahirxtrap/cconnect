@@ -1,13 +1,11 @@
 """Settings the app surfaces but the CLI owns, read and written only in its settings.json."""
 
-from __future__ import annotations
-
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from services import files, settings_store
 
@@ -42,16 +40,16 @@ class CliSettingDef:
     default: Any
     type: type
     description: str
-    minimum: Optional[int] = None
-    maximum: Optional[int] = None
+    minimum: int | None = None
+    maximum: int | None = None
     unset_by: Any = None
-    read: Optional[Callable[[dict], Any]] = None
-    write: Optional[Callable[[dict, Any], None]] = None
+    read: Callable[[dict], Any] | None = None
+    write: Callable[[dict, Any], None] | None = None
     choices: tuple[str, ...] = ()
-    inherited: Optional[Callable[[], Any]] = None
+    inherited: Callable[[], Any] | None = None
 
 
-def _attributed(data: dict) -> Optional[bool]:
+def _attributed(data: dict) -> bool | None:
     """Whether commits carry the trailer: the CLI hides it with empty commit and pr texts."""
     stored = data.get(_ATTRIBUTION)
     if isinstance(stored, dict):
@@ -62,7 +60,7 @@ def _attributed(data: dict) -> Optional[bool]:
     return legacy if isinstance(legacy, bool) else None
 
 
-def _attribute(data: dict, enabled: Optional[bool]) -> None:
+def _attribute(data: dict, enabled: bool | None) -> None:
     stored = data.get(_ATTRIBUTION)
     kept = {key: value for key, value in stored.items() if key not in _ATTRIBUTION_PARTS} if isinstance(stored, dict) else {}
     data.pop(_LEGACY_ATTRIBUTION, None)
@@ -79,7 +77,7 @@ def _model_settings(data: dict) -> dict[str, dict]:
     return {model: entry for model, entry in stored.items() if isinstance(entry, dict)} if isinstance(stored, dict) else {}
 
 
-def _compact_everywhere(data: dict, size: Optional[int]) -> None:
+def _compact_everywhere(data: dict, size: int | None) -> None:
     """Sets the size every model compacts at, dropping the ones set for a single model."""
     if size is None and _COMPACT_WINDOW not in data:
         return
@@ -111,14 +109,14 @@ def _shared_level(data: dict) -> str:
     return _sharing_in(_env_of(data))
 
 
-def _share(data: dict, level: Optional[str]) -> None:
+def _share(data: dict, level: str | None) -> None:
     for name in (_ESSENTIAL_VAR, _TELEMETRY_VAR, _DO_NOT_TRACK_VAR):
         discard(data, f"{_ENV}.{name}")
     if level in _LEVEL_VARS:
         assign(data, f"{_ENV}.{_LEVEL_VARS[level]}", "1")
 
 
-def _inherited_level() -> Optional[str]:
+def _inherited_level() -> str | None:
     level = _sharing_in(os.environ)
     return None if level == "full" else level
 
@@ -127,22 +125,22 @@ def _reports_errors(data: dict) -> bool:
     return not _env_of(data).get(_ERROR_REPORTING_VAR)
 
 
-def _report_errors(data: dict, enabled: Optional[bool]) -> None:
+def _report_errors(data: dict, enabled: bool | None) -> None:
     if enabled is False:
         assign(data, f"{_ENV}.{_ERROR_REPORTING_VAR}", "1")
     else:
         discard(data, f"{_ENV}.{_ERROR_REPORTING_VAR}")
 
 
-def _inherited_reports() -> Optional[bool]:
+def _inherited_reports() -> bool | None:
     return False if os.environ.get(_ERROR_REPORTING_VAR) else None
 
 
-def _switch(name: str) -> tuple[Callable[[dict], bool], Callable[[dict, Optional[bool]], None]]:
+def _switch(name: str) -> tuple[Callable[[dict], bool], Callable[[dict, bool | None], None]]:
     def read(data: dict) -> bool:
         return str(_env_of(data).get(name) or "").strip().lower() in _SWITCHED_ON
 
-    def write(data: dict, enabled: Optional[bool]) -> None:
+    def write(data: dict, enabled: bool | None) -> None:
         if enabled:
             assign(data, f"{_ENV}.{name}", "1")
         else:
@@ -380,7 +378,7 @@ def declare_auto_update(name: str, enabled: bool) -> None:
     _write(data)
 
 
-def theme() -> Optional[str]:
+def theme() -> str | None:
     value = _read().get("theme")
     return value if isinstance(value, str) else None
 

@@ -3,9 +3,9 @@ so the store caches them in memory and only hits the DB on writes and at startup
 keeping reads off the event loop without an async driver."""
 
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from alembic import command
 from alembic.config import Config
@@ -43,13 +43,13 @@ class Timestamp(TypeDecorator):
     impl = String
     cache_ok = True
 
-    def process_bind_param(self, value: Optional[datetime], dialect: Any) -> Optional[str]:
+    def process_bind_param(self, value: datetime | None, dialect: Any) -> str | None:
         if value is None:
             return None
-        moment = value.astimezone(timezone.utc)
+        moment = value.astimezone(UTC)
         return f"{moment:%Y-%m-%dT%H:%M:%S}.{moment.microsecond // 1000:03d}Z"
 
-    def process_result_value(self, value: Optional[str], dialect: Any) -> Optional[datetime]:
+    def process_result_value(self, value: str | None, dialect: Any) -> datetime | None:
         return None if value is None else datetime.fromisoformat(value)
 
 
@@ -64,7 +64,7 @@ def _checksum(source: str) -> str:
     return hashlib.sha256(Path(source).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
-def _hold_to_source(connection: Connection, scripts: ScriptDirectory, current: Optional[str]) -> None:
+def _hold_to_source(connection: Connection, scripts: ScriptDirectory, current: str | None) -> None:
     recorded = dict(connection.execute(select(_applied.c.revision, _applied.c.checksum)).all())
     for script in scripts.iterate_revisions(current, "base") if current else ():
         checksum = _checksum(script.path)

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from mcps import databases
 from services import project_files, workflows
@@ -17,7 +17,7 @@ def _finding(raw: dict) -> dict:
     }
 
 
-def _findings(raw: Any, cwd: Optional[str]) -> list[dict]:
+def _findings(raw: Any, cwd: str | None) -> list[dict]:
     listed = raw.get("findings") if isinstance(raw, dict) else None
     findings = [_finding(item) for item in listed if isinstance(item, dict)] if isinstance(listed, list) else []
     relative = {item["file"] for item in findings if item["file"] and not Path(item["file"]).is_absolute()}
@@ -25,7 +25,7 @@ def _findings(raw: Any, cwd: Optional[str]) -> list[dict]:
     return [{**item, "file": str(base / item["file"])} if base and item["file"] in relative else item for item in findings]
 
 
-def of_call(name: str, raw: Any, cwd: Optional[str]) -> dict:
+def of_call(name: str, raw: Any, cwd: str | None) -> dict:
     return {"findings": _findings(raw, cwd)} if name == FINDINGS else databases.query_view(name, raw)
 
 

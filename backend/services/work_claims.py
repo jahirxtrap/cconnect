@@ -1,8 +1,9 @@
 """Which chats are working with a shared device or terminal, for as long as they keep working."""
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
-from services.chat_list import BUSY_ACTIVITIES, hub as chats
+from services.chat_list import BUSY_ACTIVITIES
+from services.chat_list import hub as chats
 
 DEVICE = "device"
 TERMINAL = "terminal"
@@ -36,7 +37,7 @@ class Claims:
             for callback in self._watchers.get(kind, ()):
                 callback()
 
-    def holders(self, kind: str, target: str, besides: Optional[str] = None) -> list[str]:
+    def holders(self, kind: str, target: str, besides: str | None = None) -> list[str]:
         """The chats working with it right now, the one asking left out."""
         return [
             session
@@ -44,10 +45,10 @@ class Claims:
             if session != besides and chats.activity_of(session) in BUSY_ACTIVITIES
         ]
 
-    def titles(self, kind: str, target: str, besides: Optional[str] = None) -> list[str]:
+    def titles(self, kind: str, target: str, besides: str | None = None) -> list[str]:
         return [chats.label_of(session) for session in self.holders(kind, target, besides)]
 
-    def take(self, kind: str, target: str, session: Optional[str]) -> list[str]:
+    def take(self, kind: str, target: str, session: str | None) -> list[str]:
         """Joins this chat to it, unless other chats it was not yet told about are working with it."""
         if not session:
             return []

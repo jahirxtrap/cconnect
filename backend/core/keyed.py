@@ -1,6 +1,7 @@
 """Answers of the routes behind the security key, with their services' failures told as reasons."""
 
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi.responses import Response
 

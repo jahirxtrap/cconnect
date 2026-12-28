@@ -1,7 +1,7 @@
 import asyncio
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import yaml
 
@@ -45,13 +45,13 @@ def _same(first: Path, second: Path) -> bool:
     return os.path.normcase(first.resolve()) == os.path.normcase(second.resolve())
 
 
-def _roots(cwd: Optional[str]) -> dict[str, Optional[Path]]:
+def _roots(cwd: str | None) -> dict[str, Path | None]:
     user = paths.CLAUDE_HOME
     project = Path(claude_assets.project_folder(cwd)) / paths.CLAUDE_FOLDER
     return {_USER: user, _PROJECT: None if _same(project, user) else project}
 
 
-def _folder(kind: str, scope: str, cwd: Optional[str]) -> Path:
+def _folder(kind: str, scope: str, cwd: str | None) -> Path:
     if kind not in FOLDERS or scope not in SCOPES:
         raise ValueError("invalid kind or scope")
     root = _roots(cwd)[scope]
@@ -60,7 +60,7 @@ def _folder(kind: str, scope: str, cwd: Optional[str]) -> Path:
     return (root / FOLDERS[kind]).resolve()
 
 
-def _text(value: Any) -> Optional[str]:
+def _text(value: Any) -> str | None:
     text = str(value).strip() if value is not None else ""
     return text or None
 
@@ -80,7 +80,7 @@ def _name(kind: str, header: dict, file: str) -> str:
     return _text(header.get("name")) or stem.rsplit("/", 1)[-1]
 
 
-def _item(kind: str, path: Path, folder: Path, source: str, plugin: Optional[dict] = None) -> Optional[dict]:
+def _item(kind: str, path: Path, folder: Path, source: str, plugin: dict | None = None) -> dict | None:
     try:
         header, body = claude_assets.frontmatter(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
@@ -122,7 +122,7 @@ def _plugin_items(kind: str, plugin: dict) -> list[dict]:
     return [item for item in items if item]
 
 
-def _scope_items(kind: str, roots: dict[str, Optional[Path]]) -> list[dict]:
+def _scope_items(kind: str, roots: dict[str, Path | None]) -> list[dict]:
     items = []
     for scope, root in roots.items():
         folder = (root / FOLDERS[kind]).resolve() if root else None
@@ -152,7 +152,7 @@ def _sorted(kind: str, items: list[dict]) -> list[dict]:
     return sorted(items, key=lambda item: (order.index(item["source"]), item["source"] == _BUILTIN or item["name"].lower()))
 
 
-def _listing(cwd: Optional[str], info: dict) -> dict:
+def _listing(cwd: str | None, info: dict) -> dict:
     roots = _roots(cwd)
     plugins = [plugin for plugin in claude_assets.list_plugins() if plugin["enabled"] and plugin["install_path"]]
     shown, folders = {}, {}
@@ -164,7 +164,7 @@ def _listing(cwd: Optional[str], info: dict) -> dict:
     return {**shown, "folders": folders, "project": project.parent.name if project else None}
 
 
-async def listing(cwd: Optional[str]) -> dict:
+async def listing(cwd: str | None) -> dict:
     return await asyncio.to_thread(_listing, cwd, await cli_info.cached_info())
 
 
@@ -183,8 +183,8 @@ def _markdown(header: dict, body: str) -> str:
 def save(
     kind: str,
     scope: str,
-    cwd: Optional[str],
-    file: Optional[str],
+    cwd: str | None,
+    file: str | None,
     name: str,
     description: str,
     keep_coding: bool,
@@ -217,7 +217,7 @@ def save(
     return {"ok": True, "file": target.relative_to(folder).as_posix()}
 
 
-def delete(kind: str, scope: str, cwd: Optional[str], file: str) -> bool:
+def delete(kind: str, scope: str, cwd: str | None, file: str) -> bool:
     folder = _folder(kind, scope, cwd)
     path = _inside(folder, file)
     if not path.is_file():

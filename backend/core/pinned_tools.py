@@ -15,7 +15,6 @@ import zipfile
 from contextlib import suppress
 from http.client import HTTPException
 from pathlib import Path
-from typing import Optional
 
 DOWNLOAD_FAILED = "install"
 
@@ -64,7 +63,7 @@ class PinnedTool:
     def __init__(self, name: str, catalog: Path, parent: Path):
         entry = json.loads(catalog.read_text(encoding="utf-8"))[name]
         self.name = name
-        self._build: Optional[dict] = entry["archives"].get(sys.platform, {}).get(_MACHINES.get(platform.machine().lower(), ""))
+        self._build: dict | None = entry["archives"].get(sys.platform, {}).get(_MACHINES.get(platform.machine().lower(), ""))
         self._folder = parent / f"{entry['folder']}-{entry['version']}"
 
     @property
@@ -75,7 +74,7 @@ class PinnedTool:
     def size(self) -> int:
         return (self._build or {}).get("size", 0)
 
-    def path(self) -> Optional[Path]:
+    def path(self) -> Path | None:
         if self._build is None:
             found = shutil.which(self.name)
             return Path(found) if found else None

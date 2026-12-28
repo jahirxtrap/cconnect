@@ -5,7 +5,7 @@ Defaults and descriptions live in code (synced into the DB, never authored there
 track app versions; the effective value is always `stored override ?? default here`."""
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 from core.config import DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_PERMISSION_MODE
 
@@ -15,7 +15,7 @@ class SettingDef:
     default: Any
     type: type
     description: str
-    allowed: Optional[tuple] = None
+    allowed: tuple | None = None
 
 
 _SHOW_MODES = ("full", "label", "off")

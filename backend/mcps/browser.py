@@ -1,7 +1,6 @@
 """The browser panel on the user's machine, for the clients that can show it."""
 
 import base64
-from typing import Optional
 
 from mcps.definition import Definition, reply
 from services import browser, settings_store
@@ -51,7 +50,7 @@ BROWSER_READ = Definition(
 )
 
 
-async def _blocked() -> Optional[dict]:
+async def _blocked() -> dict | None:
     if browser.executable() is None:
         return reply("There is no browser installed on the machine running CConnect.")
     if not browser.session.running and not await browser.ready_endpoint():

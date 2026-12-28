@@ -17,10 +17,11 @@ import shutil
 import subprocess
 import sys
 import threading
+from collections.abc import AsyncIterator
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncIterator, Optional
+from typing import Any
 from urllib.parse import quote, unquote_to_bytes
 
 import httpx2
@@ -29,8 +30,6 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from core import paths, process_job, process_tree
-from services import frames
-from services.remote_files import RemoteFile
 from core.config import (
     BROWSER_DEBUG_PORT,
     BROWSER_EXECUTABLE,
@@ -38,6 +37,8 @@ from core.config import (
     BROWSER_QUALITY,
     PORT,
 )
+from services import frames
+from services.remote_files import RemoteFile
 
 FEED_PATH = "/api/browser/feed"
 _LOOPBACK = ("127.0.0.1", "::1")
@@ -231,7 +232,7 @@ _MACOS_CANDIDATES = (
 _LINUX_CANDIDATES = ("google-chrome", "chromium", "chromium-browser", "microsoft-edge")
 
 
-def executable() -> Optional[str]:
+def executable() -> str | None:
     if BROWSER_EXECUTABLE and Path(BROWSER_EXECUTABLE).is_file():
         return BROWSER_EXECUTABLE
     if os.name == "nt":
@@ -259,7 +260,7 @@ async def ready_endpoint() -> str:
     return await endpoint()
 
 
-def _settle(announced: asyncio.Future, target: Optional[str]) -> None:
+def _settle(announced: asyncio.Future, target: str | None) -> None:
     if not announced.done():
         announced.set_result(target)
 
@@ -273,7 +274,7 @@ def _watch_stderr(stream: Any, loop: asyncio.AbstractEventLoop, announced: async
     loop.call_soon_threadsafe(_settle, announced, None)
 
 
-async def _endpoint(port: int) -> Optional[str]:
+async def _endpoint(port: int) -> str | None:
     try:
         async with httpx2.AsyncClient(timeout=_DEBUG_TIMEOUT, trust_env=False) as client:
             response = await client.get(f"http://127.0.0.1:{port}/json/version")
@@ -360,10 +361,10 @@ class _Stream:
     url: str
     headers: dict[str, str]
     paused: str = ""
-    data: Optional[bytes] = None
+    data: bytes | None = None
 
 
-def _data_stream(url: str) -> Optional[_Stream]:
+def _data_stream(url: str) -> _Stream | None:
     header, separator, payload = url.removeprefix("data:").partition(",")
     if not separator:
         return None
@@ -427,14 +428,14 @@ class _Cdp:
         self.waiting: asyncio.Queue = asyncio.Queue()
         self.closed = False
 
-    def _envelope(self, method: str, params: Optional[dict], session: str) -> dict:
+    def _envelope(self, method: str, params: dict | None, session: str) -> dict:
         self._last_id += 1
         message: dict[str, Any] = {"id": self._last_id, "method": method, "params": params or {}}
         if session:
             message["sessionId"] = session
         return message
 
-    async def call(self, method: str, params: Optional[dict] = None, session: str = "") -> dict:
+    async def call(self, method: str, params: dict | None = None, session: str = "") -> dict:
         if self.closed:
             raise RuntimeError("cdp closed")
         message = self._envelope(method, params, session)
@@ -443,7 +444,7 @@ class _Cdp:
         await self._socket.send(json.dumps(message))
         return await future
 
-    async def post(self, method: str, params: Optional[dict] = None, session: str = ""):
+    async def post(self, method: str, params: dict | None = None, session: str = ""):
         if self.closed:
             raise RuntimeError("cdp closed")
         await self._socket.send(json.dumps(self._envelope(method, params, session)))
@@ -477,8 +478,8 @@ class _Cdp:
 
 class BrowserSession:
     def __init__(self):
-        self._process: Optional[subprocess.Popen] = None
-        self._cdp: Optional[_Cdp] = None
+        self._process: subprocess.Popen | None = None
+        self._cdp: _Cdp | None = None
         self._tasks: list[asyncio.Task] = []
         self._tabs: dict[str, _Tab] = {}
         self._known: set[str] = set()
@@ -493,7 +494,7 @@ class BrowserSession:
         self._scale = 1.0
         self._device = ""
         self._picking = False
-        self._settling: Optional[asyncio.Task] = None
+        self._settling: asyncio.Task | None = None
         self._load_pending = False
         self._loaded = asyncio.Event()
         self._back = False
@@ -515,14 +516,14 @@ class BrowserSession:
         self._inner = (0, 0)
         self._downloads: dict[str, _Stream] = {}
         self._contexts: dict[str, tuple[str, int]] = {}
-        self._driver: Optional[asyncio.Queue] = None
+        self._driver: asyncio.Queue | None = None
 
     @property
     def running(self) -> bool:
         return self._cdp is not None and not self._cdp.closed
 
     @property
-    def pid(self) -> Optional[int]:
+    def pid(self) -> int | None:
         return self._process.pid if self._process is not None and self._process.poll() is None else None
 
     @property
@@ -668,7 +669,7 @@ class BrowserSession:
     async def await_load(self, timeout: float = _LOAD_TIMEOUT) -> bool:
         try:
             await asyncio.wait_for(self._loaded.wait(), timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
         await self._refresh()
         return True
@@ -863,7 +864,7 @@ class BrowserSession:
         threading.Thread(target=_watch_stderr, args=(self._process.stderr, loop, announced), daemon=True).start()
         try:
             target = await asyncio.wait_for(announced, _LAUNCH_TIMEOUT)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             target = None
         if target is None:
             await self._teardown()
@@ -918,11 +919,11 @@ class BrowserSession:
         if not self._active and self._tabs:
             self._active = next(iter(self._tabs))
 
-    async def _register(self, target_id: str, url: str = "", title: str = "") -> Optional[_Tab]:
+    async def _register(self, target_id: str, url: str = "", title: str = "") -> _Tab | None:
         async with self._registry:
             return await self._attach(target_id, url, title)
 
-    async def _attach(self, target_id: str, url: str, title: str) -> Optional[_Tab]:
+    async def _attach(self, target_id: str, url: str, title: str) -> _Tab | None:
         if target_id in self._known:
             return None
         self._known.add(target_id)
@@ -1261,7 +1262,7 @@ class BrowserSession:
         with suppress(RuntimeError, ConnectionClosed, OSError):
             await cdp.call("Runtime.runIfWaitingForDebugger", {}, session)
 
-    def _forget_contexts(self, session: str, context: Optional[int] = None):
+    def _forget_contexts(self, session: str, context: int | None = None):
         for frame, (owner, kept) in list(self._contexts.items()):
             if owner == session and context in (None, kept):
                 del self._contexts[frame]
@@ -1444,7 +1445,7 @@ class BrowserSession:
         }
         return RemoteFile(status=200, headers=headers, body=self._read(stream))
 
-    async def _load(self, url: str, session: str) -> Optional[_Stream]:
+    async def _load(self, url: str, session: str) -> _Stream | None:
         if self._cdp is None or not session:
             return None
         try:
@@ -1464,11 +1465,11 @@ class BrowserSession:
         headers = {str(name).lower(): str(value) for name, value in (resource.get("headers") or {}).items()}
         return _Stream(handle=resource["stream"], session=session, url=url, headers=headers)
 
-    async def open_file(self, url: str) -> Optional[RemoteFile]:
+    async def open_file(self, url: str) -> RemoteFile | None:
         stream = await self._load(url, self._page)
         return None if stream is None else self._served(stream)
 
-    def take_download(self, token: str) -> Optional[RemoteFile]:
+    def take_download(self, token: str) -> RemoteFile | None:
         stream = self._downloads.pop(token, None)
         return None if stream is None else self._served(stream)
 
@@ -1496,14 +1497,14 @@ class BrowserSession:
         )
 
     @staticmethod
-    async def _object(cdp: _Cdp, expression: str, session: str, context: Optional[int] = None) -> Optional[str]:
+    async def _object(cdp: _Cdp, expression: str, session: str, context: int | None = None) -> str | None:
         params: dict[str, Any] = {"expression": expression, "awaitPromise": True}
         if context is not None:
             params["contextId"] = context
         found = await cdp.call("Runtime.evaluate", params, session)
         return None if found.get("exceptionDetails") else (found.get("result") or {}).get("objectId")
 
-    async def _blob(self, url: str, frame: str) -> Optional[_Stream]:
+    async def _blob(self, url: str, frame: str) -> _Stream | None:
         cdp = self._cdp
         session, context = self._contexts.get(frame, (self._page, None))
         if cdp is None or not session:
@@ -1586,7 +1587,7 @@ class BrowserSession:
         if cdp is not None:
             try:
                 await asyncio.wait_for(cdp.call("Browser.close"), _CLOSE_TIMEOUT)
-            except (ConnectionClosed, OSError, RuntimeError, asyncio.TimeoutError):
+            except (TimeoutError, ConnectionClosed, OSError, RuntimeError):
                 pass
         for task in [*tasks, *self._icons]:
             task.cancel()
@@ -1598,7 +1599,7 @@ class BrowserSession:
         if process is not None and process.poll() is None:
             try:
                 await asyncio.wait_for(asyncio.to_thread(process.wait), _CLOSE_TIMEOUT)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 await asyncio.to_thread(process_tree.terminate, process.pid, _CLOSE_TIMEOUT)
 
 

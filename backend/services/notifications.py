@@ -1,6 +1,6 @@
 from collections import deque
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from services import clients
 from services.chat_list import hub
@@ -42,7 +42,7 @@ def missed(client: int) -> list[dict]:
     return found
 
 
-def read(session_id: Optional[str]) -> None:
+def read(session_id: str | None) -> None:
     if session_id:
         hub.publish([{"type": READ, "session_id": session_id}])
 

@@ -1,15 +1,17 @@
 """Plays the audio and video no browser decodes, as segments made while the player asks for them."""
 
 import io
+import itertools
 import secrets
 import threading
 from collections import OrderedDict
+from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil
 from pathlib import PurePosixPath
-from typing import Any, Iterator, Optional
+from typing import Any
 
 from services.files import StoredFile
 
@@ -56,8 +58,8 @@ class _Track:
 @dataclass(frozen=True)
 class _Media:
     duration: float
-    video: Optional[_Track]
-    audio: Optional[_Track]
+    video: _Track | None
+    audio: _Track | None
     rate: Fraction
 
 
@@ -141,7 +143,7 @@ class _Pictures:
 
     def __init__(self, stream, track: _Track, rate: Fraction, start: float):
         self.stream, self.track, self.rate, self.start = stream, track, rate, start
-        self.size: Optional[tuple[int, int]] = None
+        self.size: tuple[int, int] | None = None
         self.shape: Any = None
         self.graph: Any = None
 
@@ -212,7 +214,7 @@ class _Sound:
             graph.add("asetnsamples", str(_AUDIO_FRAME)),
             graph.add("abuffersink"),
         ]
-        for node, after in zip(nodes, nodes[1:]):
+        for node, after in itertools.pairwise(nodes):
             node.link_to(after)
         graph.configure()
         self.graph = graph
@@ -273,7 +275,7 @@ class MediaStream:
         rows = [f"#EXTINF:{length:.3f},\n{base}/{number}.ts" for number, length in enumerate(lengths)]
         return "\n".join([*head, *rows, "#EXT-X-ENDLIST", ""])
 
-    def segment(self, number: int) -> Optional[bytes]:
+    def segment(self, number: int) -> bytes | None:
         """The segment with that number, once it is made; None when the player asks for another place."""
         if not 0 <= number < self.count:
             return None
@@ -504,7 +506,7 @@ class _Streams:
             old.close()
         return key, stream
 
-    def get(self, key: str) -> Optional[MediaStream]:
+    def get(self, key: str) -> MediaStream | None:
         with self.lock:
             if key in self.open:
                 self.open.move_to_end(key)

@@ -6,8 +6,9 @@ import queue
 import secrets
 import struct
 import threading
+from collections.abc import Callable
 from contextlib import suppress
-from typing import Any, Callable, Optional
+from typing import Any
 
 import av
 from loguru import logger
@@ -143,7 +144,7 @@ class _JpegDecoder:
     def close(self) -> None:
         self._queue.put(None)
 
-    def _pending(self) -> Optional[list[bytes]]:
+    def _pending(self) -> list[bytes] | None:
         chunk = [self._queue.get()]
         with suppress(queue.Empty):
             while True:
@@ -175,19 +176,19 @@ class ScreenSession:
         self._subscribers: dict[asyncio.Queue, bool] = {}
         self._lock = asyncio.Lock()
         self._running = False
-        self._failure: Optional[str] = None
+        self._failure: str | None = None
         self._name = ""
         self._size = (0, 0)
         self._config = b""
         self._codec = ""
-        self._shell: Optional[adb.Connection] = None
-        self._video: Optional[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = None
-        self._control: Optional[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = None
-        self._listener: Optional[asyncio.AbstractServer] = None
+        self._shell: adb.Connection | None = None
+        self._video: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
+        self._control: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
+        self._listener: asyncio.AbstractServer | None = None
         self._accepted: asyncio.Queue = asyncio.Queue()
-        self._tunnel: Optional[tuple[str, Any]] = None
+        self._tunnel: tuple[str, Any] | None = None
         self._tasks: list[asyncio.Task] = []
-        self._decoder: Optional[_JpegDecoder] = None
+        self._decoder: _JpegDecoder | None = None
 
     @property
     def running(self) -> bool:
@@ -285,7 +286,7 @@ class ScreenSession:
                 reader = self._video[0]
                 self._name = (await reader.readexactly(_DEVICE_NAME_BYTES)).split(b"\0", 1)[0].decode("utf-8", "replace")
                 await reader.readexactly(_CODEC_BYTES)
-            except (adb.AdbError, DeviceError, asyncio.IncompleteReadError, asyncio.TimeoutError, OSError) as exc:
+            except (TimeoutError, adb.AdbError, DeviceError, asyncio.IncompleteReadError, OSError) as exc:
                 await self._teardown()
                 detail = exc.detail if isinstance(exc, (adb.AdbError, DeviceError)) else str(exc) or type(exc).__name__
                 self._failure = detail

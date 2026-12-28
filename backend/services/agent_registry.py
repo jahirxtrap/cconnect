@@ -2,7 +2,7 @@
 
 import platform
 import shutil
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 import httpx2
 
@@ -25,18 +25,18 @@ class RegistryError(Exception):
 
 
 class Runnable(NamedTuple):
-    kind: Optional[str]
-    spec: Optional[dict]
-    needs: Optional[str]
+    kind: str | None
+    spec: dict | None
+    needs: str | None
 
 
-def platform_key() -> Optional[str]:
+def platform_key() -> str | None:
     system = SYSTEMS.get(platform.system())
     arch = ARCHES.get(platform.machine().lower())
     return f"{system}-{arch}" if system and arch else None
 
 
-def node_tools() -> Optional[tuple[str, str]]:
+def node_tools() -> tuple[str, str] | None:
     node, npm = shutil.which("node"), shutil.which("npm")
     return (node, npm) if node and npm else None
 
@@ -53,7 +53,7 @@ def catalog() -> list[dict]:
     return [item for item in agents if isinstance(item, dict) and item.get("id") and item.get("version")]
 
 
-def entry(agent_id: str) -> Optional[dict]:
+def entry(agent_id: str) -> dict | None:
     return next((item for item in catalog() if item["id"] == agent_id), None)
 
 
@@ -72,7 +72,7 @@ def runnable(item: dict) -> Runnable:
     return Runnable(None, None, NEEDS_PLATFORM)
 
 
-def icon(item: dict) -> Optional[bytes]:
+def icon(item: dict) -> bytes | None:
     url = item.get("icon")
     if not isinstance(url, str) or not url:
         return None

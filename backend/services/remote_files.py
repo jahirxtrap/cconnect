@@ -3,8 +3,8 @@
 import asyncio
 import ipaddress
 import socket
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import AsyncIterator, Optional
 from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 import httpx2
@@ -54,7 +54,7 @@ async def _pinned(client: httpx2.AsyncClient, url: str, headers: dict[str, str])
     return await client.send(request, stream=True)
 
 
-async def open_remote(url: str, byte_range: Optional[str]) -> Optional[RemoteFile]:
+async def open_remote(url: str, byte_range: str | None) -> RemoteFile | None:
     """The file at a public address, following redirects only to public addresses; NotPublic otherwise."""
     client = httpx2.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
     headers = {"Accept-Encoding": "identity", **({"Range": byte_range} if byte_range else {})}

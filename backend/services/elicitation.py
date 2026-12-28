@@ -1,5 +1,6 @@
+from collections.abc import Awaitable, Callable
 from functools import partial
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any
 
 SUBTYPE = "elicitation"
 ACCEPT = "accept"
@@ -102,7 +103,7 @@ def _properties(request: dict) -> dict:
     return {str(name): spec for name, spec in properties.items() if isinstance(spec, dict)}
 
 
-def form(request: dict, source: Optional[str] = None) -> dict:
+def form(request: dict, source: str | None = None) -> dict:
     message = str(request.get("message") or "")
     lead = [{"type": "text", "text": message}] if source and message else []
     title = source or message
@@ -157,5 +158,5 @@ async def asked(ask: Ask, data: dict) -> dict:
     return answer(await ask(form(request, data.get("mcp_server_name"))), request)
 
 
-def answers(ask: Optional[Ask]) -> dict[str, Callable[[dict], Awaitable[dict]]]:
+def answers(ask: Ask | None) -> dict[str, Callable[[dict], Awaitable[dict]]]:
     return {SUBTYPE: partial(asked, ask)} if ask is not None else {}

@@ -7,7 +7,6 @@ import shlex
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from typing import Optional
 
 from services import file_tree, files, remote_storage, shared, ssh_hosts
 from services.remote_storage import SEARCH_LIMIT, PosixNames, RemoteFile
@@ -84,7 +83,7 @@ async def session(host_id: str, for_claude: bool = False) -> AsyncIterator[async
         raise failed from exc
 
 
-async def _attrs(sftp: asyncssh.SFTPClient, path: str) -> Optional[asyncssh.SFTPAttrs]:
+async def _attrs(sftp: asyncssh.SFTPClient, path: str) -> asyncssh.SFTPAttrs | None:
     """What is at a path, a link as itself, or None when nothing is."""
     try:
         return await sftp.lstat(path)
@@ -92,7 +91,7 @@ async def _attrs(sftp: asyncssh.SFTPClient, path: str) -> Optional[asyncssh.SFTP
         return None
 
 
-def _is_dir(attrs: Optional[asyncssh.SFTPAttrs]) -> bool:
+def _is_dir(attrs: asyncssh.SFTPAttrs | None) -> bool:
     return attrs is not None and attrs.type == asyncssh.FILEXFER_TYPE_DIRECTORY
 
 
@@ -114,7 +113,7 @@ class _Host(PosixNames):
     async def children(self, folder: str) -> list[str]:
         return [self.child(folder, name) for name in await self._sftp.listdir(folder) if name not in _HERE]
 
-    async def taken(self, folder: str, name: str) -> Optional[str]:
+    async def taken(self, folder: str, name: str) -> str | None:
         node = self.child(folder, name)
         return node if await _attrs(self._sftp, node) is not None else None
 
@@ -142,7 +141,7 @@ class _Host(PosixNames):
             await self._sftp.rmdir(folder)
 
 
-async def _entry(sftp: asyncssh.SFTPClient, path: str, name: str, attrs: asyncssh.SFTPAttrs) -> Optional[dict]:
+async def _entry(sftp: asyncssh.SFTPClient, path: str, name: str, attrs: asyncssh.SFTPAttrs) -> dict | None:
     """One row of a listing: a link shows what it points at and where, or that it leads nowhere."""
     link, missing = "", False
     if attrs.type == asyncssh.FILEXFER_TYPE_SYMLINK:
@@ -193,7 +192,7 @@ def _find_command(base: str, query: str) -> str:
     return f"sh -c {shlex.quote(script)}"
 
 
-async def _found_by_shell(host_id: str, base: str, query: str) -> Optional[list[str]]:
+async def _found_by_shell(host_id: str, base: str, query: str) -> list[str] | None:
     """The paths the host's own `find` gives, None where it has no shell that runs it."""
     if (await asyncio.to_thread(ssh_hosts.find, host_id))["os"] == WINDOWS:
         return None
@@ -298,7 +297,7 @@ async def _blocks(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
         yield bytes(held)
 
 
-async def write(sftp: asyncssh.SFTPClient, path: str, chunks: AsyncIterator[bytes], fresh: bool, mode: Optional[int] = None) -> None:
+async def write(sftp: asyncssh.SFTPClient, path: str, chunks: AsyncIterator[bytes], fresh: bool, mode: int | None = None) -> None:
     """Fills a file, one the host did not have taking the mode and going away when it breaks."""
     try:
         async with sftp.open(path, "wb", asyncssh.SFTPAttrs(permissions=mode)) as handle:

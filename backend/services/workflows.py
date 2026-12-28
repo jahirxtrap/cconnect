@@ -2,7 +2,7 @@ import json
 import re
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 TOOL = "Workflow"
 TASK = "local_workflow"
@@ -18,11 +18,11 @@ _KEPT_RUNS = 50
 _runs: OrderedDict[str, dict] = OrderedDict()
 
 
-def _text(value: Any) -> Optional[str]:
+def _text(value: Any) -> str | None:
     return value.strip()[:_TEXT_LIMIT] or None if isinstance(value, str) else None
 
 
-def _count(value: Any) -> Optional[int]:
+def _count(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
@@ -73,7 +73,7 @@ def trimmed(run: dict, vis: dict) -> dict:
     return {**run, **{key: None for key in hidden if key in run}, "agents": [{**agent, **hidden} for agent in run["agents"]]}
 
 
-def progressed(data: dict) -> Optional[dict]:
+def progressed(data: dict) -> dict | None:
     call = data.get("tool_use_id")
     if not isinstance(call, str) or not (call in _runs or data.get("task_type") == TASK):
         return None

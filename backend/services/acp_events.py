@@ -3,7 +3,8 @@
 import base64
 import hashlib
 import json
-from typing import Any, Awaitable, Callable, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import mcps
 from mcps import databases as database_tools
@@ -30,7 +31,7 @@ COMPACTION_DONE = "completed"
 COMPACTION_RUNNING = "in_progress"
 PERMISSION_IDS = {"allow_once": ALLOW_OPTION, "allow_always": ALWAYS_OPTION, "reject_once": DENY_OPTION, "reject_always": DENY_OPTION}
 
-Share = Callable[[bytes, str, str], Awaitable[Optional[dict]]]
+Share = Callable[[bytes, str, str], Awaitable[dict | None]]
 Watch = Callable[[str, str], None]
 
 
@@ -40,7 +41,7 @@ def _tool_names(update: dict) -> list[str]:
     return [name for name in (update.get("name"), *named) if isinstance(name, str) and name]
 
 
-def own_tool(update: dict) -> Optional[str]:
+def own_tool(update: dict) -> str | None:
     """The cconnect tool an agent's call runs, whatever name, title or metadata the agent gives it."""
     return mcps.named_tool(*_tool_names(update), update.get("title"))
 
@@ -236,7 +237,7 @@ class UpdateReader:
                 events.append({"type": "tool_result", "tool_use_id": record["id"], **failed})
         return events
 
-    def _stopped(self, record: dict) -> Optional[str]:
+    def _stopped(self, record: dict) -> str | None:
         if record["denied"]:
             return stopped_calls.DENIED
         if self._cancelled():
@@ -337,12 +338,12 @@ def permission_outcome(answer: dict, params: dict) -> dict:
     return {"outcome": {"outcome": "cancelled"}}
 
 
-def deny(params: dict, resolved: Optional[str], tools: dict[str, dict]) -> None:
+def deny(params: dict, resolved: str | None, tools: dict[str, dict]) -> None:
     record = tools.get(str((params.get("toolCall") or {}).get("toolCallId")))
     if record is not None and resolved == DENY_OPTION:
         record["denied"] = True
 
 
-def resolved_id(option_id: Optional[str], options: list) -> Optional[str]:
+def resolved_id(option_id: str | None, options: list) -> str | None:
     kind = next((option.get("kind") for option in options if isinstance(option, dict) and option.get("id") == option_id), None)
     return PERMISSION_IDS.get(kind or "", option_id)

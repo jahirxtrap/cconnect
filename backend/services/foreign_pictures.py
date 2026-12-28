@@ -1,6 +1,7 @@
 """Pictures Pillow does not read: the ones made of light, and what cameras leave in their raw files."""
 
 import io
+import itertools
 from collections.abc import Iterator
 from contextlib import suppress
 from typing import Any, BinaryIO
@@ -34,7 +35,7 @@ def open_light(handle: BinaryIO, name: str) -> Any:
             graph.add("format", "rgb24"),
             graph.add("buffersink"),
         ]
-        for node, after in zip(nodes, nodes[1:]):
+        for node, after in itertools.pairwise(nodes):
             node.link_to(after)
         graph.configure()
         graph.vpush(frame)

@@ -6,7 +6,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from core.responses import api_response
 from core.ws import accept_authorized, send_event
-from schemas.network import SudoRequest, WifiConnectRequest, InterfaceRequest, RadioRequest
+from schemas.network import InterfaceRequest, RadioRequest, SudoRequest, WifiConnectRequest
 from services import network, speedtest
 
 router = APIRouter(tags=["network"])

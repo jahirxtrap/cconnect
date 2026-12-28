@@ -3,7 +3,7 @@
 import re
 import socket
 import warnings
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from cryptography.utils import CryptographyDeprecationWarning
 from python_socks import ProxyError, ProxyType
@@ -53,7 +53,7 @@ def _pattern(host: str, port: int) -> str:
     return host if port == DEFAULT_PORT else f"[{host}]:{port}"
 
 
-def _options(target: dict, key: Optional[asyncssh.SSHKey]) -> dict:
+def _options(target: dict, key: asyncssh.SSHKey | None) -> dict:
     known = asyncssh.import_known_hosts(f"{_pattern(target['host'], target['port'])} {target['host_key']}\n") if target.get("host_key") else None
     return {
         "username": target["user"],
@@ -67,7 +67,7 @@ def _options(target: dict, key: Optional[asyncssh.SSHKey]) -> dict:
     }
 
 
-async def _socket(target: dict, proxy_port: Optional[int]) -> Optional[socket.socket]:
+async def _socket(target: dict, proxy_port: int | None) -> socket.socket | None:
     if proxy_port is None:
         return None
     proxy = Proxy(ProxyType.SOCKS5, LOOPBACK, proxy_port, rdns=True)
@@ -81,7 +81,7 @@ def _line(key: asyncssh.SSHKey) -> str:
     return key.export_public_key().decode().strip()
 
 
-async def _key_changed(target: dict, proxy_port: Optional[int]) -> SshError:
+async def _key_changed(target: dict, proxy_port: int | None) -> SshError:
     """What says a host changed its key, with the fingerprint and the key it presents now."""
     try:
         found = await asyncssh.get_server_host_key(target["host"], target["port"], sock=await _socket(target, proxy_port), config=None)
@@ -92,8 +92,8 @@ async def _key_changed(target: dict, proxy_port: Optional[int]) -> SshError:
 
 async def connect(
     target: dict,
-    key: Optional[asyncssh.SSHKey],
-    proxy_port: Optional[int],
+    key: asyncssh.SSHKey | None,
+    proxy_port: int | None,
     trusted: Callable[[str], None],
 ) -> asyncssh.SSHClientConnection:
     """Signs in to a host, trusting the key it presents the first time and only that key afterwards."""
@@ -112,11 +112,11 @@ async def connect(
     return connection
 
 
-def _os_of_banner(version: str) -> Optional[str]:
+def _os_of_banner(version: str) -> str | None:
     return WINDOWS if WINDOWS in version.lower() else None
 
 
-def _os_of(text: str) -> Optional[str]:
+def _os_of(text: str) -> str | None:
     if not text.strip():
         return WINDOWS
     upper = text.upper()
@@ -133,7 +133,7 @@ def _os_of(text: str) -> Optional[str]:
     return _LINUX if "LINUX" in upper else None
 
 
-async def probe_os(connection: asyncssh.SSHClientConnection) -> Optional[str]:
+async def probe_os(connection: asyncssh.SSHClientConnection) -> str | None:
     """The host's system, from its SSH banner when it names Windows, else from a POSIX command."""
     named = _os_of_banner(connection.get_extra_info("server_version") or "")
     if named:

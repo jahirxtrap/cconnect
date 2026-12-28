@@ -3,7 +3,6 @@
 import base64
 import hashlib
 from pathlib import Path
-from typing import Optional
 from urllib.parse import unquote_to_bytes, urlparse
 
 import httpx2
@@ -23,7 +22,7 @@ _HTTPS = "https"
 _BASE64 = ";base64"
 
 
-def file_of(root: Path, manifest: dict) -> Optional[Path]:
+def file_of(root: Path, manifest: dict) -> Path | None:
     declared = manifest.get("icon")
     if not isinstance(declared, str) or not declared:
         return None
@@ -41,7 +40,7 @@ def uri_version(uri: str) -> str:
     return hashlib.sha256(uri.encode()).hexdigest()[:_VERSION_CHARS]
 
 
-def _declared_uri(catalog: dict) -> Optional[str]:
+def _declared_uri(catalog: dict) -> str | None:
     info = (catalog.get("initialize") or {}).get("serverInfo") or {}
     icons = info.get("icons")
     sources = (icon.get("src") for icon in icons if isinstance(icon, dict)) if isinstance(icons, list) else ()
@@ -54,7 +53,7 @@ def declared_uris(names: list[str]) -> dict[str, str]:
     return {name: uri for name, catalog in rows if (uri := _declared_uri(catalog))}
 
 
-def fetched(uri: str) -> Optional[bytes]:
+def fetched(uri: str) -> bytes | None:
     scheme = urlparse(uri).scheme
     if scheme == _DATA:
         header, _, body = uri.partition(",")
@@ -83,7 +82,7 @@ def _is_svg(data: bytes) -> bool:
     return head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head)
 
 
-def rendered(data: Optional[bytes]) -> Optional[tuple[str, bytes]]:
+def rendered(data: bytes | None) -> tuple[str, bytes] | None:
     """An SVG as it is, any other image decoded and encoded again; None for anything that is not an image."""
     if not data or len(data) > MAX_BYTES:
         return None

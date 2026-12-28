@@ -1,13 +1,12 @@
 """Bandwidth measured against Cloudflare's speed test endpoints, and against M-Lab's ndt7 servers when Cloudflare cannot be reached, with nothing to install."""
 
-from __future__ import annotations
-
 import asyncio
+import itertools
 import json
 import re
 import statistics
 import time
-from typing import AsyncIterator, Awaitable, Callable, Optional
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import httpx2
 from websockets.asyncio.client import ClientConnection, connect
@@ -96,7 +95,7 @@ async def _throughput(client: httpx2.AsyncClient, stage: str, transfer: Transfer
     moved = [0]
     started = loop.time()
     tasks = [asyncio.create_task(transfer(client, moved, started + _PHASE_SECONDS)) for _ in range(_STREAMS)]
-    base: Optional[tuple[float, int]] = None
+    base: tuple[float, int] | None = None
     try:
         while True:
             done, _ = await asyncio.wait(tasks, timeout=_TICK_SECONDS)
@@ -136,7 +135,7 @@ async def _cloudflare() -> AsyncIterator[dict]:
         "download": measured.get("download"),
         "upload": measured.get("upload"),
         "ping": statistics.median(samples),
-        "jitter": statistics.fmean(abs(a - b) for a, b in zip(samples, samples[1:])),
+        "jitter": statistics.fmean(abs(a - b) for a, b in itertools.pairwise(samples)),
         "server": f"Cloudflare {colo['city']}" if colo.get("city") else "Cloudflare",
         "isp": meta.get("asOrganization"),
     }

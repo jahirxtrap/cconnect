@@ -1,13 +1,11 @@
 """Plan token usage (session and weekly windows) as a markdown report."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 import logging
 import time
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 import httpx2
 
@@ -49,7 +47,7 @@ def live_windows(account: str) -> list[dict]:
     return _live_windows.get(account, [])
 
 
-def limits_event(info: Any) -> Optional[dict]:
+def limits_event(info: Any) -> dict | None:
     """The plan windows the CLI reports whenever they change, None when it names none."""
     unified = (getattr(info, "raw", None) or {}).get("unifiedWindows")
     limited = _RATE_WINDOWS.get(getattr(info, "rate_limit_type", None) or "")
@@ -257,14 +255,14 @@ def _resets_hint(value) -> str:
     dt = None
     try:
         if isinstance(value, (int, float)):
-            dt = datetime.fromtimestamp(value, tz=timezone.utc)
+            dt = datetime.fromtimestamp(value, tz=UTC)
         elif isinstance(value, str) and value:
-            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            dt = datetime.fromisoformat(value)
     except (ValueError, OSError, OverflowError):
         return ""
     if dt is None:
         return ""
-    secs = (dt - datetime.now(timezone.utc)).total_seconds()
+    secs = (dt - datetime.now(UTC)).total_seconds()
     if secs <= 0:
         return "resets now"
     d, rem = divmod(int(secs), 86400)

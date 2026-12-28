@@ -2,10 +2,10 @@
 
 import secrets
 import threading
+from collections.abc import Callable
 from contextlib import suppress
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
-from typing import Callable
 
 from core import paths
 from services import files

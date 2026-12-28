@@ -5,7 +5,7 @@ conversation restores via ``--resume-session-at`` on the NEXT turn (it branches 
 same transcript), so the chosen anchor stays pending here until that turn runs.
 """
 
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -14,7 +14,7 @@ from core.models import PendingRewind
 from services import control_requests
 
 
-def get_pending(session_id: Optional[str]) -> Optional[str]:
+def get_pending(session_id: str | None) -> str | None:
     if not session_id:
         return None
     with Session() as session:
@@ -28,7 +28,7 @@ def set_pending(session_id: str, anchor_uuid: str) -> None:
         session.commit()
 
 
-def clear_pending(session_id: Optional[str]) -> None:
+def clear_pending(session_id: str | None) -> None:
     if not session_id:
         return
     with Session() as session:

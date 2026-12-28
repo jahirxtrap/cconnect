@@ -8,16 +8,31 @@ import shutil
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable, Iterable
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from textwrap import dedent
-from typing import IO, Any, Callable, Iterable, Optional
+from typing import IO, Any
 
 from core import json_codec, paths
 from core.config import CLAUDE_PROJECTS_DIR, MEDIA_LIMIT_BYTES
-from services import claude_assets, cross_messages, delegate_runs, delegates, hook_events, mods, peer_links, prompt_cache, rewind, stopped_calls, tool_calls, visibility, workflows
+from services import (
+    claude_assets,
+    cross_messages,
+    delegate_runs,
+    delegates,
+    hook_events,
+    mods,
+    peer_links,
+    prompt_cache,
+    rewind,
+    stopped_calls,
+    tool_calls,
+    visibility,
+    workflows,
+)
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.questions import DECLINE_MARK, DISMISS, SUBMIT_KEY, questions_to_blocks, values_from_answers
@@ -60,7 +75,7 @@ _media_totals: dict[str, tuple[int, int]] = {}
 _task_scans: dict[str, tuple[int, dict, dict, bool]] = {}
 _task_lock = threading.Lock()
 _NORMALIZED_KEPT = 8
-_normalized: "OrderedDict[tuple, tuple[tuple, list[dict], list[str], Optional[str]]]" = OrderedDict()
+_normalized: OrderedDict[tuple, tuple[tuple, list[dict], list[str], str | None]] = OrderedDict()
 _normalized_lock = threading.Lock()
 _normalizing: dict[tuple, tuple[tuple, Future]] = {}
 _CONVERSATIONS_KEPT = 2
@@ -70,14 +85,14 @@ REPLY_EXCERPT = 300
 _MESSAGE_BLOCK = 1 << 24
 _LINE_BLOCK = 1 << 16
 _QUOTED_KEPT = 512
-_quoted: "OrderedDict[tuple[str, str], tuple[Optional[dict], int]]" = OrderedDict()
+_quoted: OrderedDict[tuple[str, str], tuple[dict | None, int]] = OrderedDict()
 _quoted_lock = threading.Lock()
-_conversations: "OrderedDict[str, tuple[int, list[dict], list[dict]]]" = OrderedDict()
+_conversations: OrderedDict[str, tuple[int, list[dict], list[dict]]] = OrderedDict()
 _BOUNDARY_SCANS_KEPT = 4
-_boundary_scans: "OrderedDict[str, tuple[int, list[tuple[int, dict]]]]" = OrderedDict()
+_boundary_scans: OrderedDict[str, tuple[int, list[tuple[int, dict]]]] = OrderedDict()
 _boundary_lock = threading.Lock()
 _COMPACT_SCANS_KEPT = 64
-_compact_scans: "OrderedDict[str, tuple[tuple[int, int], int, int]]" = OrderedDict()
+_compact_scans: OrderedDict[str, tuple[tuple[int, int], int, int]] = OrderedDict()
 _compact_lock = threading.Lock()
 _conversation_lock = threading.Lock()
 
@@ -180,7 +195,7 @@ def _parse(line: bytes) -> Any:
             return None
 
 
-def _located_lines(path: Path, offset: int = 0, end: Optional[int] = None):
+def _located_lines(path: Path, offset: int = 0, end: int | None = None):
     with path.open("rb") as fh:
         if offset:
             fh.seek(offset)
@@ -197,7 +212,7 @@ def _located_lines(path: Path, offset: int = 0, end: Optional[int] = None):
                 yield start, len(raw), entry
 
 
-def _iter_lines(path: Path, offset: int = 0, end: Optional[int] = None):
+def _iter_lines(path: Path, offset: int = 0, end: int | None = None):
     return (entry for _, _, entry in _located_lines(path, offset, end))
 
 
@@ -224,7 +239,7 @@ def _is_boundary(entry: dict) -> bool:
     return entry.get("type") == "system" and entry.get("subtype") == "compact_boundary"
 
 
-def _earlier_of(boundary: Optional[dict]) -> Optional[str]:
+def _earlier_of(boundary: dict | None) -> str | None:
     return boundary.get("uuid") if boundary and boundary.get("logicalParentUuid") else None
 
 
@@ -247,7 +262,7 @@ def _boundaries(path: Path) -> list[tuple[int, dict]]:
         return list(found)
 
 
-def _closed_span(path: Path, until: str) -> Optional[tuple[int, int]]:
+def _closed_span(path: Path, until: str) -> tuple[int, int] | None:
     marks = _boundaries(path)
     at = next((index for index, (_offset, entry) in enumerate(marks) if entry.get("uuid") == until), None)
     if at is None:
@@ -255,7 +270,7 @@ def _closed_span(path: Path, until: str) -> Optional[tuple[int, int]]:
     return (marks[at - 1][0] if at else 0), marks[at][0]
 
 
-def _last_index(fh: IO[bytes], end: int, needle: bytes, block: int, start: int = 0) -> Optional[int]:
+def _last_index(fh: IO[bytes], end: int, needle: bytes, block: int, start: int = 0) -> int | None:
     """Where the last `needle` between `start` and `end` starts, read backwards."""
     pos, tail = end, b""
     while pos > start:
@@ -346,7 +361,7 @@ def instructions_told(file: Path, notice: str) -> list[str]:
     return [recorded, *notices] if recorded else []
 
 
-def transcript_stamp(project_key: str, session_id: str) -> Optional[tuple[int, int]]:
+def transcript_stamp(project_key: str, session_id: str) -> tuple[int, int] | None:
     try:
         stat = _session_file(project_key, session_id).stat()
     except (ValueError, OSError):
@@ -358,7 +373,7 @@ _USAGE_WINDOW = 128 * 1024
 _USAGE_LIMIT = 8 << 20
 
 
-def closing_usage(project_key: str, session_id: str, trashed: bool = False) -> tuple[Optional[int], Optional[dict]]:
+def closing_usage(project_key: str, session_id: str, trashed: bool = False) -> tuple[int | None, dict | None]:
     """The context size and the prompt cache a chat ended with, read back only as far as they take."""
     window = _USAGE_WINDOW
     try:
@@ -376,7 +391,7 @@ def closing_usage(project_key: str, session_id: str, trashed: bool = False) -> t
         return None, None
 
 
-def context_tokens_in(entries: list[dict]) -> Optional[int]:
+def context_tokens_in(entries: list[dict]) -> int | None:
     """The context size of the last answer, or what a compaction left when nothing was said after it."""
     for entry in reversed(entries):
         if _is_boundary(entry):
@@ -405,7 +420,7 @@ def _entry_media_bytes(entry: dict) -> int:
     return sum(_block_media_bytes(block) for block in content) if isinstance(content, list) else 0
 
 
-def carried_media(project_key: str, session_id: str, trashed: bool = False) -> Optional[int]:
+def carried_media(project_key: str, session_id: str, trashed: bool = False) -> int | None:
     """Bytes of media the next request carries: past its limit the CLI leaves the oldest out."""
     try:
         file = _session_file(project_key, session_id, trashed)
@@ -512,7 +527,7 @@ def _script_stopped(text: str) -> dict:
     return {"stopped": cause} if cause else {}
 
 
-def _script_deliveries(text: str, call: Optional[str]) -> list[dict]:
+def _script_deliveries(text: str, call: str | None) -> list[dict]:
     """The script results handed to Claude in an answer or an attachment, and which of them failed."""
     facts = []
     start = text.find(_EVENT_OPEN)
@@ -582,7 +597,7 @@ class ScriptOutcomes:
         self._watched: set[str] = set()
         self._evals: dict[int, str] = {}
         self._unread: dict[str, None] = {}
-        self._raised: list[Optional[str]] = []
+        self._raised: list[str | None] = []
 
     def take(self, fact: dict) -> dict[str, dict]:
         """The scripts this fact shows failed, each with how."""
@@ -602,14 +617,14 @@ class ScriptOutcomes:
             return dict.fromkeys(cut, stopped_calls.failure(stopped_calls.INTERRUPTED))
         return {}
 
-    def _read(self, script: Optional[str], fact: dict) -> dict[str, dict]:
+    def _read(self, script: str | None, fact: dict) -> dict[str, dict]:
         self._unread.pop(script or "", None)
         if not fact["failed"]:
             return {}
         self._raised.append(script)
         return {script: stopped_calls.failure(fact.get("stopped"))} if script else {}
 
-    def raised_by(self) -> Optional[str]:
+    def raised_by(self) -> str | None:
         """The script the next error row of the CLI belongs to; it writes one for each that failed, in order."""
         return self._raised.pop(0) if self._raised else None
 
@@ -658,7 +673,7 @@ def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple
         if offset > file.stat().st_size:
             offset = 0
         out: list[dict] = []
-        held: Optional[tuple[dict, int, int]] = None
+        held: tuple[dict, int, int] | None = None
         with file.open("rb") as fh:
             fh.seek(offset)
             for raw in fh:
@@ -689,7 +704,7 @@ def user_messages_since(project_key: str, session_id: str, offset: int) -> tuple
     return out, offset
 
 
-def _typed_command(entry: dict) -> Optional[str]:
+def _typed_command(entry: dict) -> str | None:
     """The slash command a command entry stands for, as it was typed."""
     if entry.get("type") != "user" or entry.get("isMeta"):
         return None
@@ -724,7 +739,7 @@ def _typed_commands(entries: Iterable[dict]):
     yield from held
 
 
-def _user_row(entry: dict) -> Optional[dict]:
+def _user_row(entry: dict) -> dict | None:
     etype = entry.get("type")
     source = None
     if etype == "attachment":
@@ -775,7 +790,7 @@ def _text_from_content(content: Any) -> str:
     return ""
 
 
-def _read_cwd(path: Path) -> Optional[str]:
+def _read_cwd(path: Path) -> str | None:
     for entry in _iter_lines(path):
         cwd = entry.get("cwd")
         if cwd:
@@ -822,7 +837,7 @@ def _meta_entries(path: Path):
             yield entry
 
 
-def _session_meta(path: Path) -> tuple[Optional[str], Optional[str], Optional[str], Optional[str], Optional[str], bool]:
+def _session_meta(path: Path) -> tuple[str | None, str | None, str | None, str | None, str | None, bool]:
     """Single pass over a transcript: (cwd, first-user preview, title, color, entrypoint,
     has_content). Title prefers the user's `custom-title`, falling back to the CLI's
     `ai-title`. Color is the CLI's `agent-color`. has_content is False when the only user
@@ -857,7 +872,7 @@ def _project_name(path: str | None) -> str | None:
     return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or None
 
 
-def _write_title(project_key: str, session_id: str, title: str) -> Optional[str]:
+def _write_title(project_key: str, session_id: str, title: str) -> str | None:
     file = _session_file(project_key, session_id)
     if not file.is_file():
         return None
@@ -902,7 +917,7 @@ def append_entries(project_key: str, session_id: str, entries: list[dict]) -> No
         fh.writelines(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n" for entry in entries)
 
 
-def _last_where(project_key: str, session_id: str, wanted: Callable[[dict], bool]) -> Optional[dict]:
+def _last_where(project_key: str, session_id: str, wanted: Callable[[dict], bool]) -> dict | None:
     file = _session_file(project_key, session_id)
     found = None
     for entry in _meta_entries(file) if file.is_file() else ():
@@ -911,11 +926,11 @@ def _last_where(project_key: str, session_id: str, wanted: Callable[[dict], bool
     return found
 
 
-def last_entry(project_key: str, session_id: str, etype: str) -> Optional[dict]:
+def last_entry(project_key: str, session_id: str, etype: str) -> dict | None:
     return _last_where(project_key, session_id, lambda entry: entry.get("type") == etype)
 
 
-def last_uuid(project_key: str, session_id: str) -> Optional[str]:
+def last_uuid(project_key: str, session_id: str) -> str | None:
     return (_last_where(project_key, session_id, lambda entry: bool(entry.get("uuid"))) or {}).get("uuid")
 
 
@@ -968,7 +983,7 @@ def _last_meta(file: Path, etypes: Iterable[str]) -> dict[str, str]:
     return found
 
 
-def custom_title(session_id: str) -> Optional[str]:
+def custom_title(session_id: str) -> str | None:
     """The title the user gave a session, wherever its transcript lives."""
     file = newest_copy(session_id)
     return _last_meta(file, ("custom-title",)).get("custom-title") or None if file is not None else None
@@ -986,7 +1001,7 @@ def forget_pinned(session_id: str) -> None:
 
 
 
-def _transcript_for_title(path: Path, max_chars: int = 2000) -> tuple[str, Optional[str]]:
+def _transcript_for_title(path: Path, max_chars: int = 2000) -> tuple[str, str | None]:
     """The end of a chat as text, and the model that answered last in it."""
     parts: list[str] = []
     model = None
@@ -1011,7 +1026,7 @@ def _transcript_for_title(path: Path, max_chars: int = 2000) -> tuple[str, Optio
     return "\n".join(selected)[:max_chars], model
 
 
-async def auto_generate_title(project_key: str, session_id: str, account: str = "") -> Optional[str]:
+async def auto_generate_title(project_key: str, session_id: str, account: str = "") -> str | None:
     """Get a short title from the model, then do the rename ourselves (the model only
     returns the text)."""
     file = _session_file(project_key, session_id)
@@ -1064,7 +1079,7 @@ def _with_file_names(text: str) -> str:
     return _FILE_MENTION_RE.sub(lambda mention: mention.group(1) or "", text)
 
 
-def export_filename(project_key: str, session_id: str) -> Optional[str]:
+def export_filename(project_key: str, session_id: str) -> str | None:
     """The name Claude Code gives an export, made from the chat's first prompt."""
     file = _session_file(project_key, session_id)
     prompt = (_session_meta(file)[1] or "") if file.is_file() else ""
@@ -1146,7 +1161,7 @@ async def discard_session(project_key: str, session_id: str) -> bool:
     return bool(await discard_sessions(project_key, [session_id]))
 
 
-async def discard_project(project_key: str) -> Optional[list[str]]:
+async def discard_project(project_key: str) -> list[str] | None:
     """Delete a project directory and every chat in it, returning the ids that were removed."""
     directory = _project_dir(project_key)
     if not directory.is_dir():
@@ -1177,7 +1192,7 @@ def _rewrite_cwd(source: Path, target: Path, cwd: str) -> None:
                 dst.write(line)
 
 
-async def move_session(project_key: str, session_id: str, target_cwd: str) -> Optional[str]:
+async def move_session(project_key: str, session_id: str, target_cwd: str) -> str | None:
     """Move a session to the project that owns `target_cwd`, returning the new project key."""
     from services.live_sessions import registry
 
@@ -1192,7 +1207,7 @@ async def move_session(project_key: str, session_id: str, target_cwd: str) -> Op
     return moved
 
 
-def _move_transcript(project_key: str, session_id: str, target_cwd: str) -> Optional[str]:
+def _move_transcript(project_key: str, session_id: str, target_cwd: str) -> str | None:
     if not target_cwd:
         raise ValueError("target cwd is required")
     target_key = project_key_for(target_cwd)
@@ -1223,14 +1238,14 @@ def _move_transcript(project_key: str, session_id: str, target_cwd: str) -> Opti
     return target_key
 
 
-def newest_copy(session_id: str) -> Optional[Path]:
+def newest_copy(session_id: str) -> Path | None:
     """The most recently written transcript with this id across every project folder."""
     if not _SESSION_RE.match(session_id or ""):
         return None
     base = _base()
     if not base.is_dir():
         return None
-    newest: Optional[tuple[float, Path]] = None
+    newest: tuple[float, Path] | None = None
     for directory in base.iterdir():
         file = directory / f"{session_id}.jsonl"
         try:
@@ -1247,21 +1262,22 @@ def newest_project_key(session_id: str, project_key: str) -> str:
     return file.parent.name if file is not None else project_key
 
 
-def find_session_cwd(session_id: str) -> Optional[str]:
+def find_session_cwd(session_id: str) -> str | None:
     """The cwd a transcript records, looked up wherever it lives."""
     file = newest_copy(session_id)
     return _read_cwd(file) if file is not None else None
 
 
-def session_cwd(project_key: str, session_id: str) -> Optional[str]:
+def session_cwd(project_key: str, session_id: str) -> str | None:
     file = _session_file(project_key, session_id)
     if not file.is_file():
         return None
     return _read_cwd(file)
 
 
-def fork_session(project_key: str, session_id: str, up_to: Optional[str], title: Optional[str]) -> Optional[dict]:
+def fork_session(project_key: str, session_id: str, up_to: str | None, title: str | None) -> dict | None:
     from claude_agent_sdk import fork_session as fork
+
     from services import media_chats
     cwd = session_cwd(project_key, session_id)
     if not cwd:
@@ -1283,9 +1299,9 @@ def _parse_ask_result(content: object, qtexts: list[str]) -> dict[str, tuple[str
         am = re.match(r'"(?:[^"]*)"=(?:"([^"]*)"|\(no option selected\))', seg)
         answer = (am.group(1) or "") if am else ""
         note = ""
-        nm = re.search(r"\bnotes:\s*(.*)", seg, re.S)
+        nm = re.search(r"\bnotes:\s*(.*)", seg, re.DOTALL)
         if nm:
-            note = re.sub(r"\.\s*You can now continue.*$", "", nm.group(1), flags=re.S).strip()
+            note = re.sub(r"\.\s*You can now continue.*$", "", nm.group(1), flags=re.DOTALL).strip()
             note = re.sub(r",\s*$", "", note)
         out[qt] = (answer, note)
     return out
@@ -1296,7 +1312,7 @@ def _ran(call_id: object, results: dict, errors: dict) -> bool:
     return isinstance(call_id, str) and call_id in results and not errors.get(call_id)
 
 
-def _parse_component_result(content: object) -> Optional[dict]:
+def _parse_component_result(content: object) -> dict | None:
     """The answered values of an ask_component tool_result, or None when it never got answered."""
     if content is None:
         return None
@@ -1331,7 +1347,7 @@ def _compact_summary_text(entry: dict) -> str:
     return ""
 
 
-def _transcript(cwd: str, session_id: str) -> Optional[Path]:
+def _transcript(cwd: str, session_id: str) -> Path | None:
     try:
         file = _session_file(project_key_for(cwd), session_id)
     except ValueError:
@@ -1345,7 +1361,7 @@ def compacted_since(cwd: str, session_id: str, offset: int) -> bool:
     return file is not None and any(_is_boundary(entry) for entry in _entries_since(file, offset))
 
 
-def local_command_since(cwd: str, session_id: str, offset: int) -> Optional[str]:
+def local_command_since(cwd: str, session_id: str, offset: int) -> str | None:
     """Markdown body of the latest local-command output written past offset."""
     file = _transcript(cwd, session_id)
     if file is None:
@@ -1393,7 +1409,7 @@ def _readable(entry: dict) -> bool:
     return entry.get("type") in _READ_TYPES or isinstance(entry.get("content"), str)
 
 
-def _conversation_row(entry: dict) -> Optional[dict]:
+def _conversation_row(entry: dict) -> dict | None:
     if entry.get("isSidechain"):
         return None
     if entry.get("isCompactSummary"):
@@ -1434,7 +1450,7 @@ def conversation_in(project_key: str, session_id: str) -> list[dict]:
     return _conversation_rows(file, session_id)
 
 
-def latest_session(project_key: str, besides: Optional[str] = None) -> Optional[str]:
+def latest_session(project_key: str, besides: str | None = None) -> str | None:
     directory = _project_dir(project_key)
     if not directory.is_dir():
         return None
@@ -1497,7 +1513,7 @@ def _conversation_rows(file: Path, session_id: str) -> list[dict]:
         return closed + _segment_rows(current, session_id)
 
 
-def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> Optional[dict]:
+def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> dict | None:
     """The transcript entry of one message, looked for from `end` back to `start`."""
     needle, at = uuid.encode(), end
     while (found := _last_index(fh, at, needle, _MESSAGE_BLOCK, start)) is not None:
@@ -1509,7 +1525,7 @@ def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> Optional[di
     return None
 
 
-def _excerpt_in(file: Path, uuid: str) -> Optional[dict]:
+def _excerpt_in(file: Path, uuid: str) -> dict | None:
     """What a reply quotes; found once, or once missing, only what the file gains is read again."""
     key = (str(file), uuid)
     with _quoted_lock:
@@ -1549,7 +1565,7 @@ def _with_replies(items: list[dict], file: Path) -> list[dict]:
 _TASK_CREATED_RE = re.compile(r"Task #(\d+) created", re.IGNORECASE)
 
 
-def _tasks_from_transcript(project_key: str, session_id: str) -> Optional[list[dict]]:
+def _tasks_from_transcript(project_key: str, session_id: str) -> list[dict] | None:
     """Task state replayed from the recorded tool calls. A call answered "not found"
     is proof the task is gone, which the on-disk store cannot express."""
     try:
@@ -1654,7 +1670,7 @@ def session_tasks(session_id: str, project_key: str = "") -> list[dict]:
     return tasks
 
 
-def _entry_context_tokens(entry: dict) -> Optional[int]:
+def _entry_context_tokens(entry: dict) -> int | None:
     """Context size recorded on a transcript entry's usage (input + cache reads)."""
     msg = entry.get("message")
     usage = msg.get("usage") if isinstance(msg, dict) else None
@@ -1663,7 +1679,7 @@ def _entry_context_tokens(entry: dict) -> Optional[int]:
     return prompt_cache.input_tokens(usage) or None
 
 
-def _post_compact_context(entries: list[dict], boundary_idx: int) -> Optional[int]:
+def _post_compact_context(entries: list[dict], boundary_idx: int) -> int | None:
     """First real turn's context size after a compaction boundary. The summary's own usage
     reflects the pre-compaction read, so it's skipped."""
     for e in entries[boundary_idx + 1:]:
@@ -1675,7 +1691,7 @@ def _post_compact_context(entries: list[dict], boundary_idx: int) -> Optional[in
     return None
 
 
-def latest_compact(cwd: str, session_id: str) -> Optional[dict]:
+def latest_compact(cwd: str, session_id: str) -> dict | None:
     """The most recent compaction's metadata + summary from the transcript. Live compaction
     omits the token counts and summary, so the client finalizes the block after the turn to
     match the resumed view. ``postTokens`` was dropped from the CLI's compactMetadata, so the
@@ -1683,10 +1699,10 @@ def latest_compact(cwd: str, session_id: str) -> Optional[dict]:
     file = _transcript(cwd, session_id)
     if file is None:
         return None
-    boundary: Optional[dict] = None
+    boundary: dict | None = None
     meta: dict = {}
     summary = ""
-    post: Optional[int] = None
+    post: int | None = None
     post_locked = False
     for entry in _iter_lines(file, _last_compact_offset(file)):
         if _is_boundary(entry):
@@ -1720,7 +1736,7 @@ def _is_compact_marker(entry: dict) -> bool:
     return _is_boundary(entry) or bool(entry.get("isCompactSummary"))
 
 
-def _reply_id(entry: dict) -> Optional[str]:
+def _reply_id(entry: dict) -> str | None:
     message = entry.get("message")
     return message.get("id") if entry.get("type") == "assistant" and isinstance(message, dict) else None
 
@@ -1733,7 +1749,7 @@ def _host_content(entry: dict) -> Any:
     return entry.get("hostContent") if entry.get("isVirtual") and entry.get("hostContent") else message.get("content")
 
 
-def _image_refs(entry: dict, content: Any) -> Optional[list[dict]]:
+def _image_refs(entry: dict, content: Any) -> list[dict] | None:
     refs = [
         {"uuid": entry.get("uuid"), "index": index}
         for index, block in enumerate(content if isinstance(content, list) else [])
@@ -1752,7 +1768,7 @@ def _carries_only_tool_results(entry: dict) -> bool:
     )
 
 
-def _active_entries(entries: list[dict], anchor: Optional[str]) -> list[dict]:
+def _active_entries(entries: list[dict], anchor: str | None) -> list[dict]:
     """Only the transcript's active branch: rewound turns append as siblings, so walk
     parentUuid (logicalParentUuid across compacts) back from the last entry, like the
     CLI does. A pending (not yet branched) rewind truncates at its anchor instead."""
@@ -1815,7 +1831,7 @@ def prompts_after(project_key: str, session_id: str, anchor: str) -> list[str]:
     ]
 
 
-def list_checkpoints(project_key: str, session_id: str, until: Optional[str] = None) -> dict:
+def list_checkpoints(project_key: str, session_id: str, until: str | None = None) -> dict:
     """Rewind points: each real user prompt on the active branch. `id` rewinds files;
     `rewind_id` is the previous assistant TEXT entry (--resume-session-at accepts only
     those), which is why the first prompt is omitted."""
@@ -1836,7 +1852,7 @@ def list_checkpoints(project_key: str, session_id: str, until: Optional[str] = N
 
 def _points_of(entries: list[dict]) -> list[dict]:
     points: list[dict] = []
-    last_anchor: Optional[str] = None
+    last_anchor: str | None = None
     untracked = 0
     for entry in entries:
         etype = entry.get("type")
@@ -1878,11 +1894,11 @@ def _points_of(entries: list[dict]) -> list[dict]:
     return [{**point, "untracked": index < untracked} for index, point in enumerate(points)]
 
 
-def _parse_ts(value) -> Optional[int]:
+def _parse_ts(value) -> int | None:
     if not isinstance(value, str) or not value:
         return None
     try:
-        return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
+        return int(datetime.fromisoformat(value).timestamp() * 1000)
     except Exception:
         return None
 
@@ -1928,8 +1944,8 @@ def _tool_durations(entries: list[dict]) -> dict[str, int]:
 
 
 class _StampedList(list):
-    cur_ts: Optional[int] = None
-    cur_parent: Optional[str] = None
+    cur_ts: int | None = None
+    cur_parent: str | None = None
 
     def append(self, item):
         if isinstance(item, dict):
@@ -1944,7 +1960,7 @@ class _StampedList(list):
             self.append(item)
 
 
-def _thinking_item(block: dict, entry: dict, vis: dict) -> Optional[dict]:
+def _thinking_item(block: dict, entry: dict, vis: dict) -> dict | None:
     took = entry.get("thinkingDurationMs")
     if vis["thinking"] == "label":
         item: dict = {"type": "thinking", "label": True}
@@ -1983,7 +1999,7 @@ def _agent_result(tur: dict, vis: dict) -> dict:
     }
 
 
-def _subagent_file(session_dir: Path, agent_id: str) -> Optional[Path]:
+def _subagent_file(session_dir: Path, agent_id: str) -> Path | None:
     """A subagent transcript sits in `subagents/`, or nested under `workflows/<run>/`."""
     base = session_dir / "subagents"
     name = f"agent-{agent_id}.jsonl"
@@ -1991,12 +2007,18 @@ def _subagent_file(session_dir: Path, agent_id: str) -> Optional[Path]:
     return flat if flat.is_file() else next(base.rglob(name), None)
 
 
-def _subagent_blocks(sub_file: Path, parent_id: Optional[str], vis: dict, calls: list[str]) -> list[dict]:
+def _subagent_blocks(sub_file: Path, parent_id: str | None, vis: dict, calls: list[str]) -> list[dict]:
     from mcps import databases as database_tools
     from services import tool_views
     from services.claude_runtime import (
-        _FILE_EDIT_TOOLS, _build_file_diff, _errored,
-        _notebook_cell, _tool_naming, _shown_result, sent_view, shown_input,
+        _FILE_EDIT_TOOLS,
+        _build_file_diff,
+        _errored,
+        _notebook_cell,
+        _shown_result,
+        _tool_naming,
+        sent_view,
+        shown_input,
     )
     located = [line for line in _located_lines(sub_file) if line[2].get("type") in _SUBAGENT_TYPES]
     lines = [line for line in located if line[2].get("type") in _TRAVELLING_TYPES]
@@ -2176,7 +2198,7 @@ def _tag(text: str, name: str) -> str | None:
     return found.group(1).strip() if found else None
 
 
-def _as_int(value: str | None) -> Optional[int]:
+def _as_int(value: str | None) -> int | None:
     return int(value) if value and _NUMBER_RE.fullmatch(value) else None
 
 
@@ -2259,7 +2281,7 @@ def _closes_working(item: dict) -> bool:
 
 def _working_blocks(messages: list[dict]) -> list[dict]:
     out: list[dict] = []
-    open_id: Optional[str] = None
+    open_id: str | None = None
     for item in messages:
         kind = item.get("type")
         if kind == "working" or kind == "file_change":
@@ -2295,11 +2317,11 @@ class TurnStart:
     project_key: str
     session_id: str
     size: int
-    anchor: Optional[str]
+    anchor: str | None
     rows: dict[str, int] = field(default_factory=dict)
 
 
-def turn_start(project_key: str, session_id: str, shown: Optional[int] = None) -> Optional[TurnStart]:
+def turn_start(project_key: str, session_id: str, shown: int | None = None) -> TurnStart | None:
     """Where a turn starts: the end of its transcript, or the first message past what the chat had `shown`."""
     size = session_size(project_key, session_id)
     if shown is not None and shown < size:
@@ -2322,7 +2344,7 @@ def _rows_before(turn: TurnStart, prefs: dict | None) -> int:
     return turn.rows[key]
 
 
-def committed_index(messages: list[dict], prefs: dict | None, turn: Optional[TurnStart], split: bool = False) -> int:
+def committed_index(messages: list[dict], prefs: dict | None, turn: TurnStart | None, split: bool = False) -> int:
     """How many of the rows a client reads came before the running turn."""
     start = _main_index(messages, _rows_before(turn, prefs)) if turn and messages else 0
     if not split:
@@ -2358,7 +2380,7 @@ def _folder_stamp(folder: Path) -> tuple[int, int]:
     return newest, count
 
 
-def _normalized_stamp(file: Path, session_id: str, known: Optional[tuple[int, int]] = None) -> tuple:
+def _normalized_stamp(file: Path, session_id: str, known: tuple[int, int] | None = None) -> tuple:
     """Everything a normalized transcript is built from: the transcript, its subagents, its delegations, a pending rewind and the names it shows."""
     stat = None if known else file.stat()
     return (
@@ -2371,7 +2393,7 @@ def _normalized_stamp(file: Path, session_id: str, known: Optional[tuple[int, in
     )
 
 
-def _quoted_reply(attachment: dict) -> Optional[str]:
+def _quoted_reply(attachment: dict) -> str | None:
     """The quick reply a CLI note quotes as a JSON string for the row it answers."""
     for line in attachment.get("content") or ():
         start = line.find(': "') if isinstance(line, str) else -1
@@ -2391,7 +2413,7 @@ def get_session_messages(
     session_id: str,
     prefs: dict | None = None,
     trashed: bool = False,
-    stamp: Optional[tuple[int, int]] = None,
+    stamp: tuple[int, int] | None = None,
 ) -> list[dict]:
     return session_segment(project_key, session_id, prefs, trashed, stamp=stamp)[0]
 
@@ -2401,9 +2423,9 @@ def session_segment(
     session_id: str,
     prefs: dict | None = None,
     trashed: bool = False,
-    until: Optional[str] = None,
-    stamp: Optional[tuple[int, int]] = None,
-) -> tuple[list[dict], Optional[str]]:
+    until: str | None = None,
+    stamp: tuple[int, int] | None = None,
+) -> tuple[list[dict], str | None]:
     """The rows since the last compaction, or before `until`, as far as the transcript went at `stamp`."""
     file = _session_file(project_key, session_id, trashed)
     if not file.is_file():
@@ -2462,9 +2484,9 @@ def _normalize(
     project_key: str,
     session_id: str,
     prefs: dict | None,
-    span: tuple[int, Optional[int]],
-    anchor: Optional[str],
-) -> tuple[list[dict], list[str], Optional[str]]:
+    span: tuple[int, int | None],
+    anchor: str | None,
+) -> tuple[list[dict], list[str], str | None]:
     lines = [line for line in _located_lines(file, *span) if _readable(line[2])]
     entries = _active_entries([entry for _, _, entry in lines], anchor)
     active = {id(entry) for entry in entries}
@@ -2709,7 +2731,18 @@ def _normalize(
                 import mcps
                 from mcps import databases as database_tools
                 from services import tool_views
-                from services.claude_runtime import _FILE_EDIT_TOOLS, _agent_event, _agent_input, _build_file_diff, _flatten_result_content, _notebook_cell, _shown_result, _tool_naming, sent_view, shown_input
+                from services.claude_runtime import (
+                    _FILE_EDIT_TOOLS,
+                    _agent_event,
+                    _agent_input,
+                    _build_file_diff,
+                    _flatten_result_content,
+                    _notebook_cell,
+                    _shown_result,
+                    _tool_naming,
+                    sent_view,
+                    shown_input,
+                )
                 name = (block.get("name") or "").strip()
                 inp = block.get("input")
                 bid = block.get("id")
@@ -2927,7 +2960,7 @@ def _written_media(file: Path, uuid: str, index: int, part: int | str | None) ->
     return tool_calls.media_bytes(block)
 
 
-def _entry_by_uuid(file: Path, uuid: str, start: int, stop: Optional[int] = None) -> Optional[dict]:
+def _entry_by_uuid(file: Path, uuid: str, start: int, stop: int | None = None) -> dict | None:
     needle = uuid.encode()
     for raw, end in _complete_lines(file, start):
         if needle in raw:

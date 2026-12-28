@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 
 from core.db import Session
 from core.models import DelegateRun
@@ -46,12 +45,12 @@ def save(session_id: str, tool_use_id: str) -> None:
         session.commit()
 
 
-def _drop(session, session_id: str, tool_use_id: Optional[str] = None) -> None:
+def _drop(session, session_id: str, tool_use_id: str | None = None) -> None:
     found = session.query(DelegateRun).filter(DelegateRun.session_id == session_id)
     (found if tool_use_id is None else found.filter(DelegateRun.tool_use_id == tool_use_id)).delete()
 
 
-def _rows(session_id: str, tool_use_id: str) -> Optional[list]:
+def _rows(session_id: str, tool_use_id: str) -> list | None:
     events = _running.get((session_id, tool_use_id))
     if events is not None:
         return rows_of(list(events))
@@ -60,7 +59,7 @@ def _rows(session_id: str, tool_use_id: str) -> Optional[list]:
     return row.rows if row is not None else None
 
 
-def children(session_id: str, tool_use_id: str, vis: dict) -> Optional[list[dict]]:
+def children(session_id: str, tool_use_id: str, vis: dict) -> list[dict] | None:
     rows = _rows(session_id, tool_use_id)
     if not isinstance(rows, list):
         return None

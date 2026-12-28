@@ -2,7 +2,6 @@ import shutil
 import subprocess
 import threading
 from collections import deque
-from typing import Optional
 
 from core.packages import NO_WINDOW
 from core.ports import free_port
@@ -32,7 +31,7 @@ class Tunnel:
         self.host = host
         self.port = port
         self.local = 0
-        self._process: Optional[subprocess.Popen] = None
+        self._process: subprocess.Popen | None = None
         self._errors: deque[str] = deque(maxlen=ERROR_LINES)
 
     @property

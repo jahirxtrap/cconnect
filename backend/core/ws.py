@@ -2,8 +2,9 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 from contextlib import suppress
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Protocol
 
 from fastapi import WebSocket, WebSocketDisconnect, status
 from loguru import logger
@@ -29,7 +30,7 @@ async def send_event(ws: WebSocket, payload: Any) -> None:
 class SocketWriter:
     """Sends in order without waiting on the network, and closes a socket a whole backlog behind."""
 
-    def __init__(self, ws: WebSocket, contract: Optional[TypeAdapter] = None):
+    def __init__(self, ws: WebSocket, contract: TypeAdapter | None = None):
         self._ws = ws
         self._contract = contract
         self._queue: asyncio.Queue = asyncio.Queue(SEND_BACKLOG)
@@ -72,7 +73,7 @@ async def accept_authorized(ws: WebSocket) -> bool:
     return True
 
 
-async def opening_message(ws: WebSocket) -> Optional[dict]:
+async def opening_message(ws: WebSocket) -> dict | None:
     """The first message of an accepted socket, or None once the socket is closed."""
     if not await accept_authorized(ws):
         return None
@@ -86,7 +87,7 @@ async def opening_message(ws: WebSocket) -> Optional[dict]:
     return opening
 
 
-async def keyed_opening(ws: WebSocket) -> Optional[dict]:
+async def keyed_opening(ws: WebSocket) -> dict | None:
     """The opening message of a socket that must carry the security key, or None once it is refused."""
     opening = await opening_message(ws)
     if opening is None:
@@ -100,7 +101,7 @@ async def keyed_opening(ws: WebSocket) -> Optional[dict]:
 async def stream_watch(
     ws: WebSocket,
     hub: WatchHub,
-    on_message: Optional[Callable[[asyncio.Queue, dict], None]] = None,
+    on_message: Callable[[asyncio.Queue, dict], None] | None = None,
 ) -> None:
     if not await accept_authorized(ws):
         return

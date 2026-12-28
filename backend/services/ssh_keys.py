@@ -1,7 +1,6 @@
 """SSH keys made or imported on the server for its SSH hosts; their private half never leaves it."""
 
 from pathlib import Path
-from typing import Optional
 
 from core.db import Session
 from core.models import SshHost, SshKey
@@ -95,7 +94,7 @@ def exists(key_id: str) -> bool:
         return session.get(SshKey, key_id) is not None
 
 
-def private(key_id: Optional[str]) -> Optional[asyncssh.SSHKey]:
+def private(key_id: str | None) -> asyncssh.SSHKey | None:
     if not key_id:
         return None
     with Session() as session:

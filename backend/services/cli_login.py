@@ -1,8 +1,6 @@
-from __future__ import annotations
-
 import asyncio
 from contextlib import suppress
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -36,7 +34,7 @@ class _Login:
         self.key = key
         self.client: Any = None
         self._stop = asyncio.Event()
-        self._owner: Optional[asyncio.Task] = None
+        self._owner: asyncio.Task | None = None
 
     async def open(self, options: Any) -> None:
         ready: asyncio.Future = asyncio.get_running_loop().create_future()

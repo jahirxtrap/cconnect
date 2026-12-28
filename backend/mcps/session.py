@@ -2,7 +2,6 @@ import asyncio
 import re
 import time
 import unicodedata
-from typing import Optional
 
 from mcps.components import CAPABILITY as COMPONENTS
 from mcps.definition import Definition, reply
@@ -201,7 +200,7 @@ def _history_text(rows: list[dict], shown: list[int], lead: str, whole: bool, wo
     return "\n\n".join(blocks) or "No messages match."
 
 
-def _chat_of(reference: str, locked: Optional[str]) -> Optional[tuple[str, Optional[str]]]:
+def _chat_of(reference: str, locked: str | None) -> tuple[str, str | None] | None:
     """The project and, when a chat title matched, the chat a reference names."""
     needle = reference.strip().lower()
     if not needle:
@@ -332,7 +331,8 @@ def make_tools(context: dict) -> list:
 
     @USAGE
     async def usage(args):
-        from services.usage import CAPABILITY as USAGE_BARS, bar_blocks, usage_data, window_line
+        from services.usage import CAPABILITY as USAGE_BARS
+        from services.usage import bar_blocks, usage_data, window_line
 
         data = await usage_data(account, language=locale)
         if "error" in data:

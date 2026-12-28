@@ -3,7 +3,7 @@
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, BinaryIO, Optional
+from typing import Any, BinaryIO
 
 from core.paths import MEDIA_FORMATS_FILE
 from services import files, foreign_pictures
@@ -35,7 +35,7 @@ def is_audio(name: str) -> bool:
     return _any(AUDIO, name)
 
 
-def kind_of(source: files.StoredFile) -> Optional[str]:
+def kind_of(source: files.StoredFile) -> str | None:
     """Whether a file is a picture, a video or sound, by its name or else by its first bytes."""
     if _extension(source.name) == VECTOR:
         return None

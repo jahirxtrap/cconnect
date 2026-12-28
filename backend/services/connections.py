@@ -1,7 +1,6 @@
 """The Connections panel's state, pushed to every viewer: tailnet, VPNs, SSH, tunnels and ports."""
 
 import asyncio
-from typing import Optional
 
 from core.pinned_tools import PinnedTool
 from services import databases, public_tunnels, server_ports, ssh_hosts, ssh_keys, tailnet, vpns
@@ -14,11 +13,11 @@ PUBLIC = "public"
 class Hub:
     def __init__(self) -> None:
         self._subscribers: set[asyncio.Queue] = set()
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._machines: Optional[list[dict]] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._machines: list[dict] | None = None
         self._system: list[dict] = []
         self._ports: list[dict] = []
-        self._ports_read: Optional[asyncio.Task] = None
+        self._ports_read: asyncio.Task | None = None
         self._scanned = False
         self._installing: set[str] = set()
         self._install_turn = asyncio.Lock()

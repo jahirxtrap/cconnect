@@ -7,11 +7,11 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from functools import lru_cache
 from http import HTTPStatus
 from pathlib import Path
-from typing import Callable
 
 import psutil
 from loguru import logger

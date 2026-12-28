@@ -1,8 +1,7 @@
 import ssl
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Optional
 
 import httpx2
 from cryptography import x509
@@ -22,7 +21,7 @@ _KEY_USAGE = x509.KeyUsage(
 def issue() -> tuple[str, str]:
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, _COMMON_NAME)])
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     certificate = (
         x509.CertificateBuilder()
         .subject_name(name)
@@ -68,7 +67,7 @@ def presented(response: httpx2.Response) -> str:
     return ssl.DER_cert_to_PEM_cert(connection.getpeercert(binary_form=True))
 
 
-def rejected(error: Optional[BaseException]) -> bool:
+def rejected(error: BaseException | None) -> bool:
     while error is not None:
         if isinstance(error, ssl.SSLCertVerificationError):
             return True

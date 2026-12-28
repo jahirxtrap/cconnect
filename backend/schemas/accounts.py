@@ -1,6 +1,5 @@
 """Request models for the accounts router."""
 
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -39,10 +38,10 @@ class ProviderProbeRequest(BaseModel):
 
 class ProviderUpdateRequest(BaseModel):
     base_url: str
-    model: Optional[str] = None
+    model: str | None = None
     auth: ProviderAuth = Field(default_factory=ProviderAuth)
     context_scope: str = ""
-    compact_window: Optional[int] = None
+    compact_window: int | None = None
     api_format: str = ""
 
 

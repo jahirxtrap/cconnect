@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from pathlib import Path
 from textwrap import shorten
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -28,28 +28,28 @@ _NAME_CHARS = 60
 
 
 class Like(BaseModel):
-    model: Optional[str] = None
-    effort: Optional[str] = None
+    model: str | None = None
+    effort: str | None = None
 
 
 class Order(BaseModel):
     text: str
-    chat: Optional[str] = None
-    project: Optional[str] = None
-    sender: Optional[str] = None
-    address: Optional[str] = None
+    chat: str | None = None
+    project: str | None = None
+    sender: str | None = None
+    address: str | None = None
     files: list[str] = []
-    account: Optional[str] = None
-    model: Optional[str] = None
-    effort: Optional[str] = None
-    permission_mode: Optional[str] = None
-    like: Optional[Like] = None
+    account: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    permission_mode: str | None = None
+    like: Like | None = None
 
 
 class NotDelivered(Exception):
     """Why a message went nowhere, with the chats or names to choose from when there are several."""
 
-    def __init__(self, status: int, message: str, choices: Optional[list[dict]] = None):
+    def __init__(self, status: int, message: str, choices: list[dict] | None = None):
         super().__init__(message)
         self.status = status
         self.message = message
@@ -98,7 +98,7 @@ def _account(given: str) -> str:
     return found[0]["id"]
 
 
-async def _offers(model: str, account: Optional[str]) -> bool:
+async def _offers(model: str, account: str | None) -> bool:
     return cli_info.known_model(await cli_info.server_info(account=account), model) or cli_info.provider_model(model, account)
 
 
@@ -130,7 +130,7 @@ async def _alike(like: Like, state: chat_turns.ChatState) -> None:
         state.effort, state.ultracode = like.effort, False
 
 
-def _found(order: Order, project: Optional[str], own: Optional[str]) -> chat_peers.Peer:
+def _found(order: Order, project: str | None, own: str | None) -> chat_peers.Peer:
     known = [peer for peer in chat_peers.peers(project=project) if peer.session_id != own]
     found = chat_peers.matching(order.chat or "", known)
     if not found:
@@ -140,7 +140,7 @@ def _found(order: Order, project: Optional[str], own: Optional[str]) -> chat_pee
     return found[0]
 
 
-async def _session(order: Order, unlocked: bool, writer: Optional[LiveSession]) -> LiveSession:
+async def _session(order: Order, unlocked: bool, writer: LiveSession | None) -> LiveSession:
     """The live session the message goes to: a chat's, or a new one in the project."""
     own = writer.state if writer is not None else None
     locked = own.locked_project if own is not None else None
@@ -186,7 +186,7 @@ def _asked(event: dict) -> str:
     return " ".join(str(event.get(field) or "") for field in ("title", "tool_name", "input")).strip()
 
 
-async def deliveries(order: Order, unlocked: bool, wait: bool, writer: Optional[LiveSession] = None) -> AsyncIterator[dict[str, Any]]:
+async def deliveries(order: Order, unlocked: bool, wait: bool, writer: LiveSession | None = None) -> AsyncIterator[dict[str, Any]]:
     """Send the message and, unless told not to, stay until the chat answers it."""
     if not order.text.strip():
         raise NotDelivered(400, "The message is empty.")

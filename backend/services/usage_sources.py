@@ -1,7 +1,8 @@
 """What the usage of this machine's chats went to, as the CLI adds it up from their transcripts."""
 
 import asyncio
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from loguru import logger
 
@@ -12,7 +13,7 @@ _TIMEOUT = 180.0
 _SPANS = ("day", "week")
 _KINDS = ("models", "mcp_servers", "plugins", "skills", "agents")
 
-_reading: Optional[asyncio.Task] = None
+_reading: asyncio.Task | None = None
 
 
 def _shares(rows: Any, label: Callable[[str], str]) -> list[dict]:
@@ -28,14 +29,14 @@ def _sources(span: Any) -> dict[str, list[dict]]:
     return {kind: _shares(found.get(kind), claude_assets.mcp_label if kind == "mcp_servers" else str) for kind in _KINDS}
 
 
-def _planned_account() -> Optional[str]:
+def _planned_account() -> str | None:
     """An account on a Claude plan, the only kind the CLI adds the sources up for."""
     planned = [item["id"] for item in accounts.list_accounts() if item["logged_in"] and not item["provider"]]
     default = accounts.default_account()
     return default if default in planned else next(iter(planned), None)
 
 
-async def _read() -> Optional[dict]:
+async def _read() -> dict | None:
     account = _planned_account()
     if account is None:
         return None
@@ -48,7 +49,7 @@ async def _read() -> Optional[dict]:
     return {span: _sources(spans.get(span)) for span in _SPANS} if isinstance(spans, dict) else None
 
 
-async def read() -> Optional[dict]:
+async def read() -> dict | None:
     """The sources over the last day and week, one CLI adding them up however many ask at once."""
     global _reading
     if _reading is None or _reading.done():

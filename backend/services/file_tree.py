@@ -2,13 +2,11 @@
 
 from collections.abc import Iterator
 from pathlib import PurePosixPath
-from typing import Optional, Protocol, TypeVar
+from typing import Protocol
 
 KEEP = "keep"
 REPLACE = "replace"
 SKIP = "skip"
-
-Node = TypeVar("Node")
 
 
 def numbered(name: str) -> Iterator[str]:
@@ -32,7 +30,7 @@ def ordered(entries: list[dict]) -> list[dict]:
     return sorted(entries, key=lambda entry: (not entry["is_dir"], -entry["modified"]))
 
 
-class Tree(Protocol[Node]):
+class Tree[Node](Protocol):
     def name(self, node: Node) -> str: ...
 
     def parent(self, node: Node) -> Node: ...
@@ -45,7 +43,7 @@ class Tree(Protocol[Node]):
 
     async def children(self, folder: Node) -> list[Node]: ...
 
-    async def taken(self, folder: Node, name: str) -> Optional[Node]: ...
+    async def taken(self, folder: Node, name: str) -> Node | None: ...
 
     async def free(self, folder: Node, name: str) -> Node: ...
 
@@ -58,7 +56,7 @@ class Tree(Protocol[Node]):
     async def prune(self, folder: Node) -> None: ...
 
 
-async def clashes(tree: Tree[Node], source: Node, folder: Node, prefix: str = "") -> list[str]:
+async def clashes[Node](tree: Tree[Node], source: Node, folder: Node, prefix: str = "") -> list[str]:
     """Files that already exist at the destination; folders merge instead of clashing."""
     label = f"{prefix}{tree.label(source)}"
     taken = await tree.taken(folder, tree.name(source))
@@ -72,7 +70,7 @@ async def clashes(tree: Tree[Node], source: Node, folder: Node, prefix: str = ""
     return found
 
 
-async def place(tree: Tree[Node], source: Node, folder: Node, policy: str, move: bool) -> bool:
+async def place[Node](tree: Tree[Node], source: Node, folder: Node, policy: str, move: bool) -> bool:
     target = tree.child(folder, tree.name(source))
     if await tree.is_dir(source) and await tree.is_dir(target):
         for child in await tree.children(source):
@@ -92,7 +90,7 @@ async def place(tree: Tree[Node], source: Node, folder: Node, policy: str, move:
     return True
 
 
-async def transfer_clashes(tree: Tree[Node], sources: list[Node], folder: Node) -> list[str]:
+async def transfer_clashes[Node](tree: Tree[Node], sources: list[Node], folder: Node) -> list[str]:
     found: list[str] = []
     for source in sources:
         if tree.parent(source) != folder:
@@ -100,7 +98,7 @@ async def transfer_clashes(tree: Tree[Node], sources: list[Node], folder: Node) 
     return found
 
 
-async def transfer(tree: Tree[Node], sources: list[Node], folder: Node, policy: str, move: bool) -> int:
+async def transfer[Node](tree: Tree[Node], sources: list[Node], folder: Node, policy: str, move: bool) -> int:
     done = 0
     for source in sources:
         if move and tree.parent(source) == folder:

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import io
 import json
@@ -7,12 +5,12 @@ import os
 import re
 import subprocess
 import zipfile
-
-import psutil
 from base64 import b64encode
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
+import psutil
 
 from core import cli_manager, paths
 from core.config import CLAUDE_PROJECTS_DIR
@@ -54,7 +52,7 @@ def primary_dir() -> Path:
     return Path(CLAUDE_PROJECTS_DIR).parent
 
 
-def config_dir(account_id: Optional[str]) -> Optional[Path]:
+def config_dir(account_id: str | None) -> Path | None:
     if not account_id or account_id == PRIMARY_ID:
         return None
     path = paths.ACCOUNTS_DIR / account_id
@@ -65,7 +63,7 @@ def _tombstone(account_id: str) -> Path:
     return paths.ACCOUNTS_DIR / f"{account_id}{_DELETING}"
 
 
-def provider_for(account_id: Optional[str]) -> dict:
+def provider_for(account_id: str | None) -> dict:
     path = config_dir(account_id)
     if path is None:
         return {}
@@ -76,13 +74,13 @@ def provider_for(account_id: Optional[str]) -> dict:
     return stored if isinstance(stored, dict) and stored.get("base_url") else {}
 
 
-def context_scope(account_id: Optional[str]) -> dict:
+def context_scope(account_id: str | None) -> dict:
     provider = provider_for(account_id)
     scope = providers.scope_for(provider.get("context_scope") if provider else providers.FULL_SCOPE)
     return scope if providers.format_of(provider) == providers.ANTHROPIC else {**scope, "hosted": False}
 
 
-def provider_stamp(account_id: Optional[str]) -> int:
+def provider_stamp(account_id: str | None) -> int:
     """Changes when the account's provider does, which its running CLIs only learn by starting again."""
     return hash(json.dumps({**provider_for(account_id), _REFUSED: None}, sort_keys=True))
 
@@ -106,12 +104,12 @@ def note_format(account_id: str, base_url: str, api_format: str) -> dict:
     return provider
 
 
-def model_for(account_id: Optional[str], alias: str) -> str:
+def model_for(account_id: str | None, alias: str) -> str:
     provider = provider_for(account_id)
     return (provider.get("model") or alias) if provider else alias
 
 
-def compact_window(account_id: Optional[str]) -> Optional[int]:
+def compact_window(account_id: str | None) -> int | None:
     """The context size a provider's chats compact at; Claude Code picks it for Claude's own models."""
     provider = provider_for(account_id)
     if not provider or not providers.pins_model(provider["base_url"]):
@@ -148,7 +146,7 @@ def _auth_env(auth: dict) -> dict[str, str]:
     return {"ANTHROPIC_AUTH_TOKEN": PROVIDER_TOKEN}
 
 
-def env_for(account_id: Optional[str]) -> dict[str, str]:
+def env_for(account_id: str | None) -> dict[str, str]:
     path = config_dir(account_id)
     env = {SECURE_STORAGE_VAR: str(path)} if path else {}
     provider = provider_for(account_id)
@@ -167,22 +165,22 @@ def env_for(account_id: Optional[str]) -> dict[str, str]:
     return env
 
 
-def _identity_dir(account_id: Optional[str]) -> Path:
+def _identity_dir(account_id: str | None) -> Path:
     return config_dir(account_id) or paths.ACCOUNTS_DIR / PRIMARY_ID
 
 
-def identity_file(account_id: Optional[str]) -> Path:
+def identity_file(account_id: str | None) -> Path:
     return _identity_dir(account_id) / _IDENTITY_FILE
 
 
-def identity_env(account_id: Optional[str]) -> dict[str, str]:
+def identity_env(account_id: str | None) -> dict[str, str]:
     """The shared .claude.json holds whichever login wrote it last, so each login signs in and reads its own identity, plan and models in a folder of its own."""
     folder = _identity_dir(account_id)
     folder.mkdir(parents=True, exist_ok=True)
     return {"CLAUDE_CONFIG_DIR": str(folder), SECURE_STORAGE_VAR: str(credentials_path(account_id).parent)}
 
 
-def credentials_path(account_id: Optional[str] = None) -> Path:
+def credentials_path(account_id: str | None = None) -> Path:
     return (config_dir(account_id) or primary_dir()) / CREDENTIALS_FILE
 
 
@@ -203,11 +201,11 @@ def stored_plugin_secrets(folder: Path) -> dict[str, dict[str, Any]]:
     return {plugin: values for plugin, values in kept.items() if isinstance(values, dict)} if isinstance(kept, dict) else {}
 
 
-def plugin_secrets(plugin: str, storage: Optional[str]) -> dict[str, Any]:
+def plugin_secrets(plugin: str, storage: str | None) -> dict[str, Any]:
     return stored_plugin_secrets(Path(storage) if storage else primary_dir()).get(plugin, {})
 
 
-def _login_stamp(account_id: str) -> Optional[list[int]]:
+def _login_stamp(account_id: str) -> list[int] | None:
     try:
         found = credentials_path(account_id).stat()
     except OSError:
@@ -215,7 +213,7 @@ def _login_stamp(account_id: str) -> Optional[list[int]]:
     return [found.st_mtime_ns, found.st_size]
 
 
-async def _auth_status_expiry(account_id: str) -> Optional[str]:
+async def _auth_status_expiry(account_id: str) -> str | None:
     cli = cli_manager.resolve_cli_path()
     if not cli:
         return None
@@ -233,13 +231,13 @@ async def _auth_status_expiry(account_id: str) -> Optional[str]:
         )
         output, _ = await asyncio.wait_for(process.communicate(), _AUTH_STATUS_TIMEOUT)
         status = json.loads(output.decode("utf-8", errors="replace"))
-    except (OSError, ValueError, asyncio.TimeoutError):
+    except (TimeoutError, OSError, ValueError):
         return None
     expires = status.get("loginExpiresAt") if isinstance(status, dict) else None
     return expires if isinstance(expires, str) and expires else None
 
 
-async def login_expiry(account_id: str) -> Optional[str]:
+async def login_expiry(account_id: str) -> str | None:
     path = config_dir(account_id) if account_id != PRIMARY_ID else primary_dir()
     if path is None:
         return None
@@ -254,14 +252,14 @@ async def login_expiry(account_id: str) -> Optional[str]:
     return expires
 
 
-def _claude_json(account_id: Optional[str]) -> Path:
+def _claude_json(account_id: str | None) -> Path:
     own = identity_file(account_id)
     if own.is_file() or config_dir(account_id):
         return own
     return paths.CLAUDE_JSON
 
 
-def _credentials(account_id: Optional[str]) -> dict:
+def _credentials(account_id: str | None) -> dict:
     try:
         data = json.loads(credentials_path(account_id).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -269,11 +267,11 @@ def _credentials(account_id: Optional[str]) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _login(account_id: Optional[str]) -> dict:
+def _login(account_id: str | None) -> dict:
     return _credentials(account_id).get("claudeAiOauth") or {}
 
 
-def is_logged_in(account_id: Optional[str]) -> bool:
+def is_logged_in(account_id: str | None) -> bool:
     return bool(_login(account_id).get("accessToken"))
 
 
@@ -281,7 +279,7 @@ def login_ended(account_id: str) -> bool:
     return _login(account_id).get("loginEnded") is True
 
 
-def mcp_tokens(account_id: Optional[str]) -> dict[str, str]:
+def mcp_tokens(account_id: str | None) -> dict[str, str]:
     entries = _credentials(account_id).get("mcpOAuth")
     tokens: dict[str, str] = {}
     for entry in entries.values() if isinstance(entries, dict) else ():
@@ -351,12 +349,12 @@ def known_ids() -> set[str]:
     return {PRIMARY_ID, *(entry.name for entry in _account_dirs())}
 
 
-def default_account(known: Optional[set[str]] = None) -> str:
+def default_account(known: set[str] | None = None) -> str:
     stored = settings_store.get("account")
     return stored if stored in (known if known is not None else known_ids()) else PRIMARY_ID
 
 
-def resolve(account_id: Optional[str], known: Optional[set[str]] = None) -> str:
+def resolve(account_id: str | None, known: set[str] | None = None) -> str:
     ids = known if known is not None else known_ids()
     return account_id if account_id in ids else default_account(ids)
 
@@ -434,7 +432,7 @@ def set_delegation(account_id: str, delegate: bool, purpose: str) -> bool:
     return _write_meta(account_id, {"delegate": delegate, "purpose": purpose.strip()})
 
 
-def _provider(base_url: str, model: str, auth: Optional[dict], scope: str, compact: Optional[int], api_format: str) -> dict:
+def _provider(base_url: str, model: str, auth: dict | None, scope: str, compact: int | None, api_format: str) -> dict:
     wanted = scope.strip() or providers.default_scope_for(base_url)
     return {
         "base_url": base_url,
@@ -450,9 +448,9 @@ def update_provider(
     account_id: str,
     base_url: str,
     model: str = "",
-    auth: Optional[dict] = None,
+    auth: dict | None = None,
     scope: str = "",
-    compact: Optional[int] = None,
+    compact: int | None = None,
     api_format: str = "",
 ) -> bool:
     path = config_dir(account_id)
@@ -468,11 +466,11 @@ def create_provider(
     label: str,
     base_url: str,
     model: str = "",
-    auth: Optional[dict] = None,
+    auth: dict | None = None,
     scope: str = "",
-    compact: Optional[int] = None,
+    compact: int | None = None,
     api_format: str = "",
-) -> Optional[dict]:
+) -> dict | None:
     url = base_url.strip().rstrip("/")
     if not url:
         return None
@@ -489,7 +487,7 @@ def create_provider(
     return account
 
 
-def _identity(account_id: Optional[str]) -> dict:
+def _identity(account_id: str | None) -> dict:
     try:
         data = json.loads(_claude_json(account_id).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, AttributeError):
@@ -497,7 +495,7 @@ def _identity(account_id: Optional[str]) -> dict:
     return {key: data[key] for key in _IDENTITY_KEYS if key in data}
 
 
-def signed_in_as(account_id: Optional[str]) -> dict[str, Optional[str]]:
+def signed_in_as(account_id: str | None) -> dict[str, str | None]:
     account = _identity(account_id).get("oauthAccount")
     fields = account if isinstance(account, dict) else {}
     return {
@@ -506,11 +504,11 @@ def signed_in_as(account_id: Optional[str]) -> dict[str, Optional[str]]:
     }
 
 
-def plan_name(account_id: Optional[str]) -> Optional[str]:
+def plan_name(account_id: str | None) -> str | None:
     return signed_in_as(account_id)["plan"]
 
 
-def export_bundle(account_id: str) -> Optional[bytes]:
+def export_bundle(account_id: str) -> bytes | None:
     if account_id not in known_ids():
         return None
     credentials = credentials_path(account_id)
@@ -535,7 +533,7 @@ def export_bundle(account_id: str) -> Optional[bytes]:
     return buffer.getvalue()
 
 
-def _read_bundle(data: bytes) -> Optional[dict[str, bytes]]:
+def _read_bundle(data: bytes) -> dict[str, bytes] | None:
     if len(data) > _MAX_BUNDLE_BYTES:
         return None
     try:
@@ -572,7 +570,7 @@ def _bundle_label(payload: dict[str, bytes]) -> str:
     return (_bundle_meta(payload).get("label") or "").strip()
 
 
-def _merge_identity(target: Path, raw: Optional[bytes]) -> None:
+def _merge_identity(target: Path, raw: bytes | None) -> None:
     if raw is None:
         return
     try:
@@ -590,7 +588,7 @@ def _merge_identity(target: Path, raw: Optional[bytes]) -> None:
     target.write_text(json.dumps(current, indent=2), encoding="utf-8")
 
 
-def import_bundle(data: bytes, label: str = "") -> Optional[dict]:
+def import_bundle(data: bytes, label: str = "") -> dict | None:
     payload = _read_bundle(data)
     if payload is None:
         return None

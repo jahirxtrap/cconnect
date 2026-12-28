@@ -1,11 +1,9 @@
 """OpenAI Chat Completions and Responses replies read as Anthropic's stream events."""
 
-from __future__ import annotations
-
 import re
 import secrets
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from core import json_codec
 from services import providers
@@ -57,7 +55,7 @@ class Writer:
         self._names = names
         self._taken = set(call_ids)
         self._index = -1
-        self._open: Optional[str] = None
+        self._open: str | None = None
         self._calls: list[_Call] = []
         self._late: list[tuple[str, Any]] = []
         self._blank = ""
@@ -188,7 +186,7 @@ def _count(value: Any) -> int:
     return value if isinstance(value, int) and value > 0 else 0
 
 
-def _usage(raw: Optional[dict[str, Any]], guess: int) -> dict[str, int]:
+def _usage(raw: dict[str, Any] | None, guess: int) -> dict[str, int]:
     """Anthropic's counts, where the input leaves the cached tokens out."""
     if not raw:
         return {"input_tokens": guess, "output_tokens": 0}
@@ -252,8 +250,8 @@ class _Reply:
 
     def __init__(self, writer: Writer, guess: int):
         self.writer = writer
-        self.reason: Optional[str] = None
-        self.usage: Optional[dict[str, Any]] = None
+        self.reason: str | None = None
+        self.usage: dict[str, Any] | None = None
         self.ended = False
         self._guess = guess
 
@@ -277,7 +275,7 @@ class ChatReply(_Reply):
     def __init__(self, writer: Writer, guess: int):
         super().__init__(writer, guess)
         self._thoughts = _Thoughts()
-        self._field: Optional[str] = None
+        self._field: str | None = None
         self._details: list[dict[str, Any]] = []
         self._calls: dict[Any, _Call] = {}
 
@@ -384,7 +382,7 @@ class ResponsesReply(_Reply):
         super().__init__(writer, guess)
         self._calls: dict[Any, _Call] = {}
         self._spoken: set[Any] = set()
-        self._thought: Optional[tuple[Any, Any]] = None
+        self._thought: tuple[Any, Any] | None = None
 
     def feed(self, event: dict[str, Any]) -> None:
         kind = event.get("type") or ""

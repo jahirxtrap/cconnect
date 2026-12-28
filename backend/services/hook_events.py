@@ -3,7 +3,7 @@ back, and the tool call a hook refused, read alike from the live stream and from
 
 import json
 import re
-from typing import Any, Optional
+from typing import Any
 
 WARNING = "warning"
 _TOOL_GATE = "PreToolUse"
@@ -22,7 +22,7 @@ _HELD_BACK = {
 _FAILURES = frozenset({"hook_non_blocking_error", "hook_error_during_execution"})
 
 
-def _row(event: Optional[str], name: Optional[str], text: Any, level: Optional[str] = None, raw: bool = False) -> Optional[dict]:
+def _row(event: str | None, name: str | None, text: Any, level: str | None = None, raw: bool = False) -> dict | None:
     body = str(text or "").strip()
     if not body:
         return None
@@ -64,7 +64,7 @@ def from_response(data: dict) -> list[dict]:
     return [row for row in rows if row]
 
 
-def from_attachment(attachment: dict) -> Optional[dict]:
+def from_attachment(attachment: dict) -> dict | None:
     """A hook the CLI kept in the transcript as an attachment."""
     kind = attachment.get("type")
     event = attachment.get("hookEvent")
@@ -79,13 +79,13 @@ def from_attachment(attachment: dict) -> Optional[dict]:
     return _row(event, name, _COMMAND_LEAD.sub("", str(value or "")), WARNING, raw=kind in _FAILURES)
 
 
-def from_feedback(text: str) -> Optional[dict]:
+def from_feedback(text: str) -> dict | None:
     """The feedback a blocking hook hands back to Claude, kept as a meta user message."""
     match = _FEEDBACK.match(text)
     return _row(match.group(1), None, _COMMAND_LEAD.sub("", text[match.end():]), WARNING) if match else None
 
 
-def refused_by(text: str) -> Optional[str]:
+def refused_by(text: str) -> str | None:
     """The hook event that refused a tool call, read from the call's error result."""
     match = _REFUSED.match(text)
     return match.group(1) if match else None
@@ -96,7 +96,7 @@ def reason(text: str) -> str:
     return _REFUSED.sub("", text, count=1)
 
 
-def shown(row: Optional[dict], mode: str) -> Optional[dict]:
+def shown(row: dict | None, mode: str) -> dict | None:
     if row is None or mode == "off":
         return None
     return {**row, "text": ""} if mode == "label" else row
@@ -106,9 +106,9 @@ class HookOwners:
     """The agent a tool hook ran for: the oldest unanswered call of the tool its live event names."""
 
     def __init__(self):
-        self._calls: dict[str, tuple[str, Optional[str], set[str]]] = {}
-        self._hooks: dict[str, Optional[str]] = {}
-        self._group: Optional[tuple[str, str, Optional[str]]] = None
+        self._calls: dict[str, tuple[str, str | None, set[str]]] = {}
+        self._hooks: dict[str, str | None] = {}
+        self._group: tuple[str, str, str | None] | None = None
 
     def observe(self, message: Any) -> None:
         """Follow one streamed message: a tool call, its answer, or a hook that starts."""
@@ -145,6 +145,6 @@ class HookOwners:
             self._group = (event, tool, claimed[1])
         self._hooks[hook_id] = self._group[2]
 
-    def owner(self, data: Any) -> Optional[str]:
+    def owner(self, data: Any) -> str | None:
         """The agent call a finished hook belongs to, or None for the main conversation."""
         return self._hooks.pop(data.get("hook_id"), None) if isinstance(data, dict) else None

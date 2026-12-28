@@ -1,7 +1,5 @@
 """Local MCP servers a chat's CLI reaches through the backend, each started the first time the chat uses it."""
 
-from __future__ import annotations
-
 import asyncio
 import dataclasses
 import hashlib
@@ -12,11 +10,12 @@ import re
 import secrets
 import time
 import uuid
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Optional
+from typing import Any
 
 import anyio
 import anyio.abc
@@ -97,8 +96,8 @@ class Spec:
     env: dict[str, str]
     entry: dict[str, Any]
     key: str
-    plugin: Optional[str] = None
-    remote: Optional[claude_assets.RemoteMcp] = None
+    plugin: str | None = None
+    remote: claude_assets.RemoteMcp | None = None
 
 
 @dataclass
@@ -112,12 +111,12 @@ _catalogs: dict[str, dict[str, Any]] = {}
 _borrowed: set[str] = set()
 _direct: dict[str, Launch] = {}
 _building: set[str] = set()
-_served: dict[str, "_Served"] = {}
-_links: set["_Link"] = set()
+_served: dict[str, _Served] = {}
+_links: set[_Link] = set()
 _configs: set[Path] = set()
 
 
-def _expand(text: str, known: dict[str, str]) -> Optional[str]:
+def _expand(text: str, known: dict[str, str]) -> str | None:
     missing: list[str] = []
 
     def value(match: re.Match) -> str:
@@ -133,20 +132,20 @@ def _expand(text: str, known: dict[str, str]) -> Optional[str]:
     return None if missing else expanded
 
 
-def _plugin_vars(plugin: Optional[dict]) -> dict[str, str]:
+def _plugin_vars(plugin: dict | None) -> dict[str, str]:
     if not plugin:
         return {}
     return {"CLAUDE_PLUGIN_ROOT": str(plugin["install_path"]), "CLAUDE_PLUGIN_DATA": str(claude_assets.plugin_data_dir(plugin))}
 
 
-def _option_vars(plugin: Optional[dict], env: dict[str, str]) -> dict[str, str]:
+def _option_vars(plugin: dict | None, env: dict[str, str]) -> dict[str, str]:
     if not plugin:
         return {}
     values = claude_assets.option_values(plugin, env.get(accounts.SECURE_STORAGE_VAR))
     return {f"{_USER_CONFIG}{key}": value for key, value in values.items()}
 
 
-def _expanded(cfg: dict[str, Any], known: dict[str, str]) -> Optional[tuple[str, list[str], dict[str, str]]]:
+def _expanded(cfg: dict[str, Any], known: dict[str, str]) -> tuple[str, list[str], dict[str, str]] | None:
     command = _expand(cfg["command"], known)
     args = [_expand(str(arg), known) for arg in cfg.get("args") or []]
     own = {str(name): _expand(str(value), known) for name, value in (cfg.get("env") or {}).items()}
@@ -159,7 +158,7 @@ def _offered(cwd: str) -> list[claude_assets.DeclaredMcp]:
     return [server for server in claude_assets.declared_mcp(cwd) if server.source in _SOURCES and server.enabled and not server.muted]
 
 
-def _handed_config(server: claude_assets.DeclaredMcp, env: dict[str, str]) -> Optional[dict[str, Any]]:
+def _handed_config(server: claude_assets.DeclaredMcp, env: dict[str, str]) -> dict[str, Any] | None:
     """A server's config as the CLI takes it in an argument, with what only its plugin knows filled in."""
     if server.plugin is None:
         return server.config
@@ -231,11 +230,11 @@ def _store(spec: Spec, catalog: dict[str, Any]) -> None:
         for (key,) in stale.with_entities(McpCatalog.key):
             _catalogs.pop(key, None)
         stale.delete()
-        session.merge(McpCatalog(key=spec.key, name=spec.name, catalog=catalog, updated_at=datetime.now(timezone.utc)))
+        session.merge(McpCatalog(key=spec.key, name=spec.name, catalog=catalog, updated_at=datetime.now(UTC)))
         session.commit()
 
 
-def _spawn_env(base: dict[str, str], spec: Spec, cwd: str, session_id: Optional[str]) -> dict[str, str]:
+def _spawn_env(base: dict[str, str], spec: Spec, cwd: str, session_id: str | None) -> dict[str, str]:
     env = {name: value for name, value in base.items() if name not in _CLI_DROPPED}
     env.update(CLAUDECODE="1", CLAUDE_PROJECT_DIR=cwd)
     if session_id:
@@ -255,7 +254,7 @@ def _is_launcher(process: psutil.Process) -> bool:
     return name == "node" and any(part.endswith(_LAUNCHER_SCRIPTS) for part in process.cmdline()[1:2])
 
 
-def _launched(marker: str) -> Optional[Launch]:
+def _launched(marker: str) -> Launch | None:
     """What a launcher ended up running: the first process below it that is not one itself."""
     try:
         tree = psutil.Process().children(recursive=True)
@@ -330,7 +329,7 @@ async def _modern(spec: Spec, env: dict[str, str], cwd: str) -> AsyncIterator[Cl
             yield client
 
 
-async def skills_listed(client: Client) -> Optional[list[Any]]:
+async def skills_listed(client: Client) -> list[Any] | None:
     if _SKILLS_EXTENSION not in (client.server_capabilities.extensions or {}):
         return None
     with suppress(MCPError):
@@ -361,7 +360,7 @@ def _relayable(discovered: types.DiscoverResult) -> dict[str, Any]:
     return wire
 
 
-async def _modern_snapshot(client: Client) -> Optional[dict[str, Any]]:
+async def _modern_snapshot(client: Client) -> dict[str, Any] | None:
     """What a server with skills answers in the 2026 protocol, replayed to the CLI without starting it."""
     discovered = client.session.discover_result
     capabilities = client.server_capabilities
@@ -381,11 +380,11 @@ async def _modern_snapshot(client: Client) -> Optional[dict[str, Any]]:
     return snapshot
 
 
-def _skills_in(modern: Optional[dict[str, Any]]) -> Optional[list[Any]]:
+def _skills_in(modern: dict[str, Any] | None) -> list[Any] | None:
     return None if modern is None else (modern.get(_SKILLS_LIST) or {}).get(_SKILLS) or []
 
 
-async def _modern_of(spec: Spec, env: dict[str, str], cwd: str) -> Optional[dict[str, Any]]:
+async def _modern_of(spec: Spec, env: dict[str, str], cwd: str) -> dict[str, Any] | None:
     try:
         async with _modern(spec, env, cwd) as client:
             return await _modern_snapshot(client)
@@ -412,7 +411,7 @@ async def local_skills(cwd: str) -> dict[str, list[Any]]:
     return found
 
 
-async def read_local(name: str, uri: str, cwd: str) -> Optional[types.ReadResourceResult]:
+async def read_local(name: str, uri: str, cwd: str) -> types.ReadResourceResult | None:
     specs, base = await asyncio.to_thread(_local, cwd)
     spec = next((spec for spec in specs if spec.name == name), None)
     if spec is None:
@@ -424,21 +423,21 @@ async def read_local(name: str, uri: str, cwd: str) -> Optional[types.ReadResour
 class _Upstream:
     """The real server process and its client session, owned by one task from start to close."""
 
-    def __init__(self, spec: Spec, env: dict[str, str], cwd: str, link: Optional["_Link"] = None, modern: bool = False):
+    def __init__(self, spec: Spec, env: dict[str, str], cwd: str, link: _Link | None = None, modern: bool = False):
         self.spec = spec
         self.env = env
         self.cwd = cwd
         self.link = link
         self.modern = modern
-        self.session: Optional[ClientSession] = None
-        self.client: Optional[Client] = None
-        self.initialized: Optional[types.InitializeResult] = None
-        self.error: Optional[BaseException] = None
+        self.session: ClientSession | None = None
+        self.client: Client | None = None
+        self.initialized: types.InitializeResult | None = None
+        self.error: BaseException | None = None
         self.ready = anyio.Event()
         self.stop = anyio.Event()
         self.done = anyio.Event()
 
-    def _params(self) -> tuple[StdioServerParameters, Optional[str]]:
+    def _params(self) -> tuple[StdioServerParameters, str | None]:
         marker = uuid.uuid4().hex
         spawned = {SPAWN_MARKER: marker, SPAWN_NAME: self.spec.label}
         direct = _direct.get(self.spec.key)
@@ -469,7 +468,7 @@ class _Upstream:
                 self.initialized = await session.initialize()
                 await self._hold(session, None, None)
 
-    async def _run_local(self, params: StdioServerParameters, marker: Optional[str]) -> None:
+    async def _run_local(self, params: StdioServerParameters, marker: str | None) -> None:
         with open(os.devnull, "w", encoding="utf-8") as errlog:
             if self.modern:
                 async with Client(stdio_client(params, errlog=errlog), mode="auto") as client:
@@ -498,7 +497,7 @@ class _Upstream:
             self.ready.set()
             self.done.set()
 
-    async def _hold(self, session: ClientSession, params: Optional[StdioServerParameters], marker: Optional[str]) -> None:
+    async def _hold(self, session: ClientSession, params: StdioServerParameters | None, marker: str | None) -> None:
         if marker is not None:
             launched = await asyncio.to_thread(_launched, marker)
             if launched is not None:
@@ -509,7 +508,7 @@ class _Upstream:
         self.ready.set()
         await self.stop.wait()
 
-    async def request(self, method: str, params: Optional[dict[str, Any]], progress: Any = None) -> dict[str, Any]:
+    async def request(self, method: str, params: dict[str, Any] | None, progress: Any = None) -> dict[str, Any]:
         if self.session is None:
             raise MCPError(code=types.INTERNAL_ERROR, message=f"{self.spec.name} is not running")
         request = types.Request[dict[str, Any] | None, str](method=method, params=params)
@@ -524,12 +523,12 @@ class _Upstream:
 class _Link:
     """One CLI session on one server: the process it starts on first use and the messages that flow back."""
 
-    def __init__(self, served: "_Served", connection: Optional[Any]):
+    def __init__(self, served: _Served, connection: Any | None):
         self.served = served
         self.connection = connection
         self.inflight: list[ServerRequestContext] = []
-        self.upstream: Optional[_Upstream] = None
-        self.level: Optional[str] = None
+        self.upstream: _Upstream | None = None
+        self.level: str | None = None
         self.used_at = time.monotonic()
         self.lock = anyio.Lock()
 
@@ -637,7 +636,7 @@ class _Link:
 
 
 class _Proxy(Server):
-    def __init__(self, served: "_Served"):
+    def __init__(self, served: _Served):
         initialize = types.InitializeResult.model_validate(served.catalog["initialize"])
         info = initialize.server_info
         super().__init__(
@@ -696,7 +695,7 @@ class _Proxy(Server):
         else:
             raw.pop("_meta", None)
 
-        async def relay(progress: float, total: Optional[float], message: Optional[str]) -> None:
+        async def relay(progress: float, total: float | None, message: str | None) -> None:
             await ctx.session.report_progress(progress, total, message)
 
         link.inflight.append(ctx)
@@ -725,17 +724,17 @@ class _Proxy(Server):
 class _Served:
     """One server offered to one CLI over HTTP, alive as long as that CLI."""
 
-    def __init__(self, spec: Spec, base: dict[str, str], cwd: str, session_id: Callable[[], Optional[str]]):
+    def __init__(self, spec: Spec, base: dict[str, str], cwd: str, session_id: Callable[[], str | None]):
         self.spec = spec
         self.base = base
         self.cwd = cwd
         self.session_id = session_id
         self.token = secrets.token_urlsafe(24)
         self.group: Any = None
-        self.manager: Optional[StreamableHTTPSessionManager] = None
-        self._modern: Optional[_Link] = None
+        self.manager: StreamableHTTPSessionManager | None = None
+        self._modern: _Link | None = None
         self._stop = asyncio.Event()
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
 
     @property
     def catalog(self) -> dict[str, Any]:
@@ -793,12 +792,12 @@ class _Served:
 class LazyServers:
     """The servers one CLI gets through the backend, closed with that CLI."""
 
-    def __init__(self, served: list[_Served], handed: Optional[dict[str, dict[str, Any]]], cwd: str, base: dict[str, str]):
+    def __init__(self, served: list[_Served], handed: dict[str, dict[str, Any]] | None, cwd: str, base: dict[str, str]):
         self._served = served
         self._handed = handed
         self._cwd = cwd
         self._base = base
-        self._config: Optional[Path] = None
+        self._config: Path | None = None
 
     def entries(self) -> dict[str, dict]:
         return {**(self._handed or {}), **{served.spec.name: served.entry for served in self._served}}
@@ -847,7 +846,7 @@ async def _build(spec: Spec, base: dict[str, str], cwd: str) -> None:
         async with _BUILDS:
             env = _spawn_env(base, spec, cwd, None)
             upstream = _Upstream(spec, env, cwd)
-            catalog: Optional[dict[str, Any]] = None
+            catalog: dict[str, Any] | None = None
             async with anyio.create_task_group() as group:
                 group.start_soon(upstream.run)
                 await upstream.ready.wait()
@@ -875,7 +874,7 @@ def _remote_keys(cwd: str, base: dict[str, str]) -> set[str]:
     return {spec.key for spec in specs if spec.key in _catalogs}
 
 
-async def prepare(name: str, cwd: Optional[str]) -> None:
+async def prepare(name: str, cwd: str | None) -> None:
     """Read what a remote server offers right after its sign-in, so the next CLI is handed it."""
     folder = claude_assets.project_folder(cwd)
     base = {**os.environ, **_SDK_ENV}
@@ -891,7 +890,7 @@ def _build_later(spec: Spec, base: dict[str, str], cwd: str) -> None:
     asyncio.create_task(_build(spec, base, cwd))
 
 
-async def open_for(options: Any, session_id: Callable[[], Optional[str]]) -> Optional[LazyServers]:
+async def open_for(options: Any, session_id: Callable[[], str | None]) -> LazyServers | None:
     """Serve local servers through the backend; a CLI that reads no settings gets the rest handed over."""
     cwd = str(options.cwd or "")
     base = {**os.environ, **_SDK_ENV, **(options.env or {})}
@@ -920,7 +919,7 @@ async def release_idle(still_short: Callable[[], bool]) -> None:
             await link.stop_upstream()
 
 
-def _find(token: str) -> Optional[_Served]:
+def _find(token: str) -> _Served | None:
     return next((served for key, served in _served.items() if token and hmac.compare_digest(key, token)), None)
 
 

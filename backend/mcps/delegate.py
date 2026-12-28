@@ -1,7 +1,6 @@
 import asyncio
 from contextlib import suppress
 from dataclasses import replace
-from typing import Optional
 
 from core import display, paths
 from mcps.definition import Definition, reply
@@ -189,7 +188,7 @@ def make_tools(context: dict) -> list:
         with suppress(OSError):
             await asyncio.to_thread(delegate_runs.save, session_id, parent)
 
-    async def checked(agent: dict) -> Optional[str]:
+    async def checked(agent: dict) -> str | None:
         destination = delegates.find(agent["id"])
         if destination is None:
             return "it is turned off"

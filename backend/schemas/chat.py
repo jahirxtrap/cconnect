@@ -1,6 +1,6 @@
 """Inbound WebSocket message models for the chat channel."""
 
-from typing import Annotated, Any, Literal, Optional, Union
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 
@@ -10,15 +10,15 @@ def _clamped(low: int, high: int) -> AfterValidator:
 
 
 class VisibilityPrefs(BaseModel):
-    simple: Optional[bool] = None
-    tokens: Optional[bool] = None
-    timings: Optional[bool] = None
-    thinking: Optional[str] = None
-    tool_use: Optional[str] = None
-    file_change: Optional[str] = None
-    hooks: Optional[str] = None
-    notices: Optional[str] = None
-    compact: Optional[str] = None
+    simple: bool | None = None
+    tokens: bool | None = None
+    timings: bool | None = None
+    thinking: str | None = None
+    tool_use: str | None = None
+    file_change: str | None = None
+    hooks: str | None = None
+    notices: str | None = None
+    compact: str | None = None
 
 
 class SetVisibilityMessage(VisibilityPrefs):
@@ -27,29 +27,29 @@ class SetVisibilityMessage(VisibilityPrefs):
 
 class StartMessage(BaseModel):
     type: Literal["start"]
-    visibility: Optional[VisibilityPrefs] = None
+    visibility: VisibilityPrefs | None = None
     cwd: str
-    permission_mode: Optional[str] = None
-    resume: Optional[str] = None
+    permission_mode: str | None = None
+    resume: str | None = None
     fork: bool = False
-    model: Optional[str] = None
-    account: Optional[str] = None
-    effort: Optional[str] = None
-    ultracode: Optional[bool] = None
-    partial: Optional[bool] = None
-    channel: Optional[str] = None
+    model: str | None = None
+    account: str | None = None
+    effort: str | None = None
+    ultracode: bool | None = None
+    partial: bool | None = None
+    channel: str | None = None
     last_seq: int = 0
     capabilities: list[str] = []
-    security_key: Optional[str] = None
-    agent: Optional[str] = None
+    security_key: str | None = None
+    agent: str | None = None
     terminal: bool = False
     shown: bool = True
-    locale: Optional[str] = None
-    locked_project: Optional[str] = None
-    side_channel: Optional[str] = None
-    side_resume: Optional[str] = None
+    locale: str | None = None
+    locked_project: str | None = None
+    side_channel: str | None = None
+    side_resume: str | None = None
     side_last_seq: int = 0
-    media: Optional[str] = None
+    media: str | None = None
     media_options: dict[str, str] = {}
 
 
@@ -57,33 +57,33 @@ class PromptMessage(BaseModel):
     type: Literal["prompt"]
     text: str
     attachments: list[str] = []
-    id: Optional[str] = None
-    channel: Optional[str] = None
-    security_key: Optional[str] = None
-    locked_project: Optional[str] = None
+    id: str | None = None
+    channel: str | None = None
+    security_key: str | None = None
+    locked_project: str | None = None
 
 
 class SetGenerationMessage(BaseModel):
     type: Literal["set_generation"]
-    cwd: Optional[str] = None
-    model: Optional[str] = None
-    effort: Optional[str] = None
-    ultracode: Optional[bool] = None
-    partial: Optional[bool] = None
-    account: Optional[str] = None
-    media: Optional[str] = None
-    media_options: Optional[dict[str, str]] = None
+    cwd: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    ultracode: bool | None = None
+    partial: bool | None = None
+    account: str | None = None
+    media: str | None = None
+    media_options: dict[str, str] | None = None
 
 
 class SetPermissionMessage(BaseModel):
     type: Literal["set_permission_mode"]
     mode: str
-    security_key: Optional[str] = None
+    security_key: str | None = None
 
 
 class InterruptMessage(BaseModel):
     type: Literal["interrupt"]
-    lane: Optional[str] = None
+    lane: str | None = None
 
 
 class UnqueueMessage(BaseModel):
@@ -104,7 +104,7 @@ class StopTaskMessage(BaseModel):
 
 class ReloadMessage(BaseModel):
     type: Literal["reload"]
-    command: Optional[str] = None
+    command: str | None = None
 
 
 class SideExchange(BaseModel):
@@ -115,27 +115,27 @@ class SideExchange(BaseModel):
 class AskMessage(BaseModel):
     type: Literal["ask"]
     text: str = ""
-    resume: Optional[str] = None
+    resume: str | None = None
     history: list[SideExchange] = []
 
 
 class InteractionResponseMessage(BaseModel):
     type: Literal["interaction_response"]
     id: str
-    option_id: Optional[str] = None
-    free_text: Optional[str] = None
+    option_id: str | None = None
+    free_text: str | None = None
     values: Any = None
     chat: Any = None
-    dismissed_by: Optional[str] = None
+    dismissed_by: str | None = None
 
 
 class LoadHistoryMessage(BaseModel):
     type: Literal["load_history"]
     session_id: str
-    project: Optional[str] = None
+    project: str | None = None
     limit: int = Field(200, ge=1, le=500)
-    before_index: Optional[int] = None
-    until: Optional[str] = None
+    before_index: int | None = None
+    until: str | None = None
 
 
 class SignalMessage(BaseModel):
@@ -145,7 +145,7 @@ class SignalMessage(BaseModel):
 class SetOptionMessage(BaseModel):
     type: Literal["set_option"]
     id: str = Field(max_length=256)
-    value: Union[bool, str]
+    value: bool | str
 
 
 class ShownMessage(BaseModel):
@@ -198,8 +198,8 @@ class ModClientModuleMessage(BaseModel):
 
 class ModClientEvent(BaseModel):
     type: Literal["press", "input", "select"]
-    kind: Optional[Literal["change", "submit"]] = None
-    value: Optional[str] = Field(None, max_length=16384)
+    kind: Literal["change", "submit"] | None = None
+    value: str | None = Field(None, max_length=16384)
 
 
 class ModElement(BaseModel):
@@ -214,9 +214,9 @@ class ModKeyed(ModElement):
 
 class ModStroke(BaseModel):
     key: str = Field(min_length=1, max_length=32)
-    ctrl: Optional[Literal[True]] = None
-    shift: Optional[Literal[True]] = None
-    meta: Optional[Literal[True]] = None
+    ctrl: Literal[True] | None = None
+    shift: Literal[True] | None = None
+    meta: Literal[True] | None = None
 
 
 class ModActionMessage(BaseModel):
@@ -236,32 +236,32 @@ class ModActionMessage(BaseModel):
         "prompt_edit",
         "prompt_autocomplete",
     ]
-    rid: Optional[int] = None
-    plugin: Optional[str] = None
-    handle: Optional[Union[int, str]] = None
-    key: Optional[str] = None
-    href: Optional[str] = Field(None, max_length=2048)
-    kind: Optional[Literal["change", "submit"]] = None
-    value: Optional[str] = None
-    id: Optional[str] = None
-    component: Optional[ModComponent] = None
-    instance_id: Optional[str] = None
-    client: Optional[str] = Field(None, max_length=256)
-    module: Optional[str] = Field(None, max_length=256)
-    event: Optional[ModClientEvent] = None
-    data: Optional[Any] = None
-    phase: Optional[Literal["load", "render", "run"]] = None
-    reason: Optional[str] = Field(None, max_length=200)
-    is_held: Optional[bool] = None
-    element: Optional[Union[ModElement, str]] = None
-    by: Optional[Union[int, Literal["person", "auto", "app"]]] = None
-    offset: Optional[int] = Field(None, ge=0)
-    body_rows: Optional[int] = Field(None, ge=0)
-    content_rows: Optional[int] = Field(None, ge=0)
-    keyed: Optional[list[ModKeyed]] = None
-    text: Optional[str] = Field(None, max_length=1_000_000)
-    cursor: Optional[int] = Field(None, ge=0)
-    stroke: Optional[ModStroke] = None
+    rid: int | None = None
+    plugin: str | None = None
+    handle: int | str | None = None
+    key: str | None = None
+    href: str | None = Field(None, max_length=2048)
+    kind: Literal["change", "submit"] | None = None
+    value: str | None = None
+    id: str | None = None
+    component: ModComponent | None = None
+    instance_id: str | None = None
+    client: str | None = Field(None, max_length=256)
+    module: str | None = Field(None, max_length=256)
+    event: ModClientEvent | None = None
+    data: Any | None = None
+    phase: Literal["load", "render", "run"] | None = None
+    reason: str | None = Field(None, max_length=200)
+    is_held: bool | None = None
+    element: ModElement | str | None = None
+    by: int | Literal["person", "auto", "app"] | None = None
+    offset: int | None = Field(None, ge=0)
+    body_rows: int | None = Field(None, ge=0)
+    content_rows: int | None = Field(None, ge=0)
+    keyed: list[ModKeyed] | None = None
+    text: str | None = Field(None, max_length=1_000_000)
+    cursor: int | None = Field(None, ge=0)
+    stroke: ModStroke | None = None
 
 
 class ModAnswerMessage(BaseModel):
@@ -271,28 +271,6 @@ class ModAnswerMessage(BaseModel):
 
 
 ChatMessage = TypeAdapter(Annotated[
-    Union[
-        StartMessage,
-        PromptMessage,
-        UnqueueMessage,
-        SendNowMessage,
-        SetGenerationMessage,
-        SetPermissionMessage,
-        SetOptionMessage,
-        ShownMessage,
-        AgentLoginMessage,
-        ModRenderMessage,
-        ModActionMessage,
-        ModClientModuleMessage,
-        ModAnswerMessage,
-        SetVisibilityMessage,
-        AskMessage,
-        ReloadMessage,
-        InterruptMessage,
-        StopTaskMessage,
-        InteractionResponseMessage,
-        LoadHistoryMessage,
-        SignalMessage,
-    ],
+    StartMessage | PromptMessage | UnqueueMessage | SendNowMessage | SetGenerationMessage | SetPermissionMessage | SetOptionMessage | ShownMessage | AgentLoginMessage | ModRenderMessage | ModActionMessage | ModClientModuleMessage | ModAnswerMessage | SetVisibilityMessage | AskMessage | ReloadMessage | InterruptMessage | StopTaskMessage | InteractionResponseMessage | LoadHistoryMessage | SignalMessage,
     Field(discriminator="type"),
 ])

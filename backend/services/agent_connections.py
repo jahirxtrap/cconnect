@@ -6,10 +6,11 @@ import hmac
 import secrets
 import shutil
 import sys
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Awaitable, Callable, Optional, Protocol
+from typing import Any, Protocol
 
 import psutil
 
@@ -110,17 +111,17 @@ class AgentConnection:
         self.accounts: list[dict] = []
         self.receivers: dict[str, Receiver] = {}
         self.watchers: set[Receiver] = set()
-        self._process: Optional[asyncio.subprocess.Process] = None
-        self._peer: Optional[AcpPeer] = None
+        self._process: asyncio.subprocess.Process | None = None
+        self._peer: AcpPeer | None = None
         self._tasks: list[asyncio.Task] = []
         self._lazy: dict[str, mcp_lazy.LazyServers] = {}
         self._leaving: set[asyncio.Task] = set()
-        self._login_ask: Optional[Ask] = None
-        self._login_linked: Optional[Linked] = None
+        self._login_ask: Ask | None = None
+        self._login_linked: Linked | None = None
         self._completions: dict[str, asyncio.Event] = {}
         self.browse_token = secrets.token_urlsafe(24)
-        self.login_url: Optional[str] = None
-        self.expiry: Optional[asyncio.Task] = None
+        self.login_url: str | None = None
+        self.expiry: asyncio.Task | None = None
 
     @property
     def alive(self) -> bool:
@@ -132,7 +133,7 @@ class AgentConnection:
         )
 
     @property
-    def pid(self) -> Optional[int]:
+    def pid(self) -> int | None:
         return self._process.pid if self._process is not None and self._process.returncode is None else None
 
     @property
@@ -329,7 +330,7 @@ class AgentConnection:
             })
         return listed
 
-    def terminal_login(self, method_id: str) -> Optional[tuple[list[str], dict[str, str]]]:
+    def terminal_login(self, method_id: str) -> tuple[list[str], dict[str, str]] | None:
         """The program and environment a terminal runs to sign this agent in, when the method is a terminal one."""
         method = next((item for item in self.auth_methods if item["id"] == method_id), None)
         if method is None:
@@ -395,11 +396,11 @@ class ConnectionPool:
     def connections(self) -> list[AgentConnection]:
         return list(self._connections.values())
 
-    def find(self, agent_id: str, cwd: str) -> Optional[AgentConnection]:
+    def find(self, agent_id: str, cwd: str) -> AgentConnection | None:
         connection = self._connections.get(_place(agent_id, cwd))
         return connection if connection is not None and connection.alive else None
 
-    def by_browse_token(self, token: str) -> Optional[AgentConnection]:
+    def by_browse_token(self, token: str) -> AgentConnection | None:
         return next(
             (connection for connection in self._connections.values() if token and hmac.compare_digest(connection.browse_token, token)),
             None,

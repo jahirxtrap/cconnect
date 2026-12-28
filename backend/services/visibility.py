@@ -1,7 +1,8 @@
 """Per-connection chat visibility: what each socket asked to be sent."""
 
 import uuid
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from services import hook_events, settings_store, workflows
 from services.event_rows import HISTORY_PAGE, notice_hidden, page_start, visible_rows

@@ -12,7 +12,7 @@ import sys
 import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx2
@@ -66,7 +66,7 @@ def _env(value: Any) -> dict[str, str]:
     return {str(key): str(item) for key, item in value.items() if ENV_NAME.match(str(key))}
 
 
-def clean(raw: Any) -> Optional[dict]:
+def clean(raw: Any) -> dict | None:
     if not isinstance(raw, dict):
         return None
     ident = str(raw.get("id") or "").strip()
@@ -117,7 +117,7 @@ def _upsert(entry: dict) -> dict:
     return cleaned
 
 
-def find(agent_id: str) -> Optional[dict]:
+def find(agent_id: str) -> dict | None:
     return next((entry for entry in load() if entry["id"] == agent_id), None)
 
 
@@ -125,7 +125,7 @@ def enabled() -> list[dict]:
     return [entry for entry in load() if entry["enabled"]]
 
 
-def usable(agent_id: str) -> Optional[dict]:
+def usable(agent_id: str) -> dict | None:
     """An enabled agent that speaks the Agent Client Protocol."""
     return next((entry for entry in enabled() if entry["id"] == agent_id and entry["protocol"] == ACP), None)
 
@@ -134,11 +134,11 @@ def folder(agent_id: str) -> Path:
     return paths.AGENTS_DIR / agent_id
 
 
-def size(agent: dict) -> Optional[int]:
+def size(agent: dict) -> int | None:
     return None if agent["source"] == CUSTOM else paths.tree_size(folder(agent["id"]))
 
 
-def icon_file(agent_id: str) -> Optional[Path]:
+def icon_file(agent_id: str) -> Path | None:
     found = folder(agent_id) / ICON
     return found if found.is_file() else None
 
@@ -225,7 +225,7 @@ def _install_binary(spec: dict, root: Path) -> str:
     return program.as_posix()
 
 
-def _run(command: list[str], cwd: Optional[Path] = None, env: Optional[dict[str, str]] = None) -> None:
+def _run(command: list[str], cwd: Path | None = None, env: dict[str, str] | None = None) -> None:
     try:
         result = packages.run(command, INSTALL_TIMEOUT, cwd, env)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -366,7 +366,7 @@ def add(fields: dict) -> dict:
     })
 
 
-def update(agent_id: str, changes: dict) -> Optional[dict]:
+def update(agent_id: str, changes: dict) -> dict | None:
     found = find(agent_id)
     if found is None:
         return None
@@ -374,7 +374,7 @@ def update(agent_id: str, changes: dict) -> Optional[dict]:
     return _upsert({**found, **{key: value for key, value in changes.items() if key in allowed}})
 
 
-def remove(agent_id: str) -> Optional[dict]:
+def remove(agent_id: str) -> dict | None:
     found = find(agent_id)
     if found is None:
         return None

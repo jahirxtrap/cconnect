@@ -1,6 +1,5 @@
 """Select and update the Claude Code CLI the backend drives, from the phone."""
 
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -14,12 +13,12 @@ router = APIRouter(tags=["CLI"])
 
 class CliSourceBody(BaseModel):
     source: str
-    custom_path: Optional[str] = None
+    custom_path: str | None = None
 
 
 class CliUpdateBody(BaseModel):
-    source: Optional[str] = None
-    custom_path: Optional[str] = None
+    source: str | None = None
+    custom_path: str | None = None
 
 
 @router.get("/cli")
@@ -37,7 +36,7 @@ def set_cli(body: CliSourceBody):
 
 
 @router.post("/cli/update")
-def update_cli(body: Optional[CliUpdateBody] = None):
+def update_cli(body: CliUpdateBody | None = None):
     body = body or CliUpdateBody()
     return api_response(data=cli_manager.update_cli(body.source, body.custom_path))
 

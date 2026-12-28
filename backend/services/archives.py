@@ -15,7 +15,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import IO, Optional
+from typing import IO
 
 from py7zz.core import find_7z_binary
 
@@ -53,7 +53,7 @@ class Member:
     locked: bool = False
 
 
-def kind_of(src: Path) -> Optional[str]:
+def kind_of(src: Path) -> str | None:
     """How an archive is read, by its name or else by its first bytes; None for any other file."""
     lower = src.name.lower()
     named = next((kind for suffix, kind in _KINDS if lower.endswith(suffix)), None)
@@ -77,7 +77,7 @@ def _seven_zip() -> str:
         raise ValueError("7-Zip is not available for this system") from exc
 
 
-def _started(args: list[str], password: Optional[str], cwd: Optional[Path] = None, repeated: bool = False) -> subprocess.Popen:
+def _started(args: list[str], password: str | None, cwd: Path | None = None, repeated: bool = False) -> subprocess.Popen:
     """7-Zip running with the password on its input, never among its arguments."""
     process = subprocess.Popen(
         [_seven_zip(), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, creationflags=NO_WINDOW
@@ -96,7 +96,7 @@ def _ended(process: subprocess.Popen, output: bytes, errors: bytes) -> None:
     raise ValueError(next((line.strip() for line in said.splitlines() if "ERROR" in line), "") or "this archive cannot be read")
 
 
-def _run(args: list[str], password: Optional[str] = None, cwd: Optional[Path] = None, repeated: bool = False) -> str:
+def _run(args: list[str], password: str | None = None, cwd: Path | None = None, repeated: bool = False) -> str:
     process = _started(args, password, cwd, repeated)
     errors: list[bytes] = []
     reader = threading.Thread(target=lambda: errors.append(process.stderr.read()), daemon=True)
@@ -118,7 +118,7 @@ def _seconds(text: str) -> float:
     return 0.0
 
 
-def _member(fields: dict[str, str], archive: str) -> Optional[Member]:
+def _member(fields: dict[str, str], archive: str) -> Member | None:
     path = _clean(fields.get("Path", "")) or stem_of(archive)
     if fields.get("Symbolic Link") or fields.get("Hard Link"):
         return None
@@ -127,7 +127,7 @@ def _member(fields: dict[str, str], archive: str) -> Optional[Member]:
     return Member(path, is_dir, int(size) if size.isdigit() else 0, _seconds(fields.get("Modified", "")), fields.get("Encrypted") == "+")
 
 
-def _listed(src: Path, password: Optional[str]) -> Iterator[dict[str, str]]:
+def _listed(src: Path, password: str | None) -> Iterator[dict[str, str]]:
     fields: dict[str, str] = {}
     for line in _run(["l", "-slt", "-ba", *_UTF8, "--", str(src)], password).splitlines():
         name, mark, value = line.partition(" = ")
@@ -142,7 +142,7 @@ def _listed(src: Path, password: Optional[str]) -> Iterator[dict[str, str]]:
         yield fields
 
 
-def members(src: Path, password: Optional[str] = None) -> list[Member]:
+def members(src: Path, password: str | None = None) -> list[Member]:
     kind = kind_of(src) if src.is_file() else None
     if kind is None:
         raise ValueError("not a supported archive")
@@ -154,7 +154,7 @@ def members(src: Path, password: Optional[str] = None) -> list[Member]:
     return [member for member in found if member.path]
 
 
-def _opened(src: Path, password: Optional[str]) -> list[Member]:
+def _opened(src: Path, password: str | None) -> list[Member]:
     """What an archive holds, refused while something in it asks for a password not given."""
     found = members(src, password)
     if password is None and any(member.locked for member in found):
@@ -162,7 +162,7 @@ def _opened(src: Path, password: Optional[str]) -> list[Member]:
     return found
 
 
-def entries(src: Path, inner: str = "", password: Optional[str] = None) -> list[dict]:
+def entries(src: Path, inner: str = "", password: str | None = None) -> list[dict]:
     """What a folder of the archive holds, one row for each name right under it."""
     prefix = f"{inner.strip('/')}/" if inner.strip("/") else ""
     children: dict[str, dict] = {}
@@ -201,7 +201,7 @@ def _only(src: Path, path: str) -> list[str]:
     return [] if kind_of(src) == PACKED and path == stem_of(src.name) else ["-spd", f"-i!{path}"]
 
 
-def _packed_chunks(src: Path, path: str, password: Optional[str]) -> Iterator[bytes]:
+def _packed_chunks(src: Path, path: str, password: str | None) -> Iterator[bytes]:
     process = _started(["e", "-so", "-bd", *_UTF8, *_only(src, path), "--", str(src)], password)
     threading.Thread(target=process.stderr.read, daemon=True).start()
     try:
@@ -211,7 +211,7 @@ def _packed_chunks(src: Path, path: str, password: Optional[str]) -> Iterator[by
         process.wait()
 
 
-def member_stream(src: Path, inner: str, password: Optional[str] = None) -> Optional[tuple[Iterator[bytes], str, Optional[int]]]:
+def member_stream(src: Path, inner: str, password: str | None = None) -> tuple[Iterator[bytes], str, int | None] | None:
     path = inner.strip("/")
     found = next((member for member in _opened(src, password) if member.path == path and not member.is_dir), None)
     if found is None:
@@ -220,7 +220,7 @@ def member_stream(src: Path, inner: str, password: Optional[str] = None) -> Opti
     return chunks, Path(path).name, found.size or None
 
 
-def unpack(src: Path, folder: Path, chosen: Optional[list[str]] = None, password: Optional[str] = None) -> None:
+def unpack(src: Path, folder: Path, chosen: list[str] | None = None, password: str | None = None) -> None:
     """Everything an archive holds, or what is under the chosen paths, written in an empty folder."""
 
     def wanted(path: str) -> bool:
@@ -242,7 +242,7 @@ def unpack(src: Path, folder: Path, chosen: Optional[list[str]] = None, password
         _run(["x", "-y", "-bd", "-spd", *_UTF8, f"-o{folder}", f"-i@{listed}", "--", str(src)], password)
 
 
-def rar_tool() -> Optional[str]:
+def rar_tool() -> str | None:
     candidates = (r"C:\Program Files\WinRAR\Rar.exe", r"C:\Program Files (x86)\WinRAR\Rar.exe")
     return shutil.which("rar") or next((path for path in candidates if Path(path).exists()), None)
 
@@ -269,7 +269,7 @@ def _rar(target: Path, sources: list[str], cwd: Path) -> None:
         raise ValueError(f"rar failed: {result.stderr.strip() or result.returncode}")
 
 
-def pack(target: Path, packed: list[tuple[Path, str]], made: str, password: Optional[str] = None) -> None:
+def pack(target: Path, packed: list[tuple[Path, str]], made: str, password: str | None = None) -> None:
     """A new archive with each source under the name given for it; nothing is left when it fails."""
     if password and made not in LOCKABLE:
         raise ValueError("only zip and 7z archives take a password")
@@ -316,7 +316,7 @@ class _Keys:
                 self._held.popitem(last=False)
         return key
 
-    def password(self, src: Path, key: str) -> Optional[str]:
+    def password(self, src: Path, key: str) -> str | None:
         with self._lock:
             identity, password = self._held.get(key, (None, None))
         return password if identity is not None and identity == self._identity(src) else None
@@ -334,5 +334,5 @@ def unlock(src: Path, password: str) -> str:
     return _keys.keep(src, password)
 
 
-def password_for(src: Path, key: str) -> Optional[str]:
+def password_for(src: Path, key: str) -> str | None:
     return _keys.password(src, key) if key else None

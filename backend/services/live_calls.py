@@ -1,6 +1,6 @@
 """The calls a live chat has in progress, followed from its own events."""
 
-from typing import Container, Optional
+from collections.abc import Container
 
 from services.sessions import AGENT_LAUNCHED
 
@@ -13,7 +13,7 @@ class LiveCalls:
 
     def __init__(self):
         self._waiting: dict[str, bool] = {}
-        self._parents: dict[str, Optional[str]] = {}
+        self._parents: dict[str, str | None] = {}
         self._ended: set[str] = set()
 
     def event(self) -> dict:
@@ -47,12 +47,12 @@ class LiveCalls:
             self._end_turn(background)
         return self._waiting != before
 
-    def _start(self, call: Optional[str], parent: Optional[str], waiting: bool) -> None:
+    def _start(self, call: str | None, parent: str | None, waiting: bool) -> None:
         if call and call not in self._ended:
             self._waiting[call] = waiting
             self._parents[call] = parent
 
-    def _end(self, call: Optional[str], keeps_working: bool) -> None:
+    def _end(self, call: str | None, keeps_working: bool) -> None:
         if not call:
             return
         self._ended.add(call)

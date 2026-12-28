@@ -4,7 +4,7 @@ import hashlib
 import json
 import threading
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +50,7 @@ def _record(settled: dict[tuple[str, str], str], marks: dict[tuple[str, str], st
         return
     with Session() as session:
         for (storage, plugin), fingerprint in fresh.items():
-            session.merge(PluginSecretMark(storage=storage, plugin=plugin, fingerprint=fingerprint, updated_at=datetime.now(timezone.utc)))
+            session.merge(PluginSecretMark(storage=storage, plugin=plugin, fingerprint=fingerprint, updated_at=datetime.now(UTC)))
         session.commit()
 
 

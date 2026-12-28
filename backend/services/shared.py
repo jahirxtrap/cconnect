@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO, Optional
+from typing import BinaryIO
 
 from core import paths
 from services import archives, file_tree, files, shared_links, temp
@@ -74,7 +74,7 @@ def _resolve(relpath: str) -> Path:
     return files.resolve(_base(), relpath)
 
 
-def _role_of(path: Path) -> Optional[str]:
+def _role_of(path: Path) -> str | None:
     """What a folder is for, when CConnect itself fills it: in the root or in a project's folder."""
     return _ROLES.get(path.name) if _base() in (path.parent, path.parent.parent) and path.is_dir() else None
 
@@ -113,7 +113,7 @@ def list_entries(relpath: str = "") -> list[dict]:
     )
 
 
-def role_at(relpath: str) -> Optional[str]:
+def role_at(relpath: str) -> str | None:
     return _role_of(_resolve(relpath))
 
 
@@ -122,7 +122,7 @@ def located(relpath: str) -> Path:
     return _resolve(relpath)
 
 
-def resolve_file(relpath: str) -> Optional[Path]:
+def resolve_file(relpath: str) -> Path | None:
     """A file by the name it shows: a reference answers to its name with or without `.ccref`, and a broken one is missing."""
     path = _resolve(relpath)
     if not path.is_file() and not shared_links.is_link(path.name):
@@ -168,7 +168,7 @@ def create_link(source: str, dest: str = "", name: str = "", replace: bool = Fal
     return target.relative_to(_base().resolve()).as_posix()
 
 
-def materialize(relpath: str) -> Optional[str]:
+def materialize(relpath: str) -> str | None:
     """Turn a reference into a real copy, under the name it was showing."""
     path = _resolve(relpath)
     if not path.is_file() or not shared_links.is_link(path.name):
@@ -239,7 +239,7 @@ def _candidates(dest_dir: Path, name: str) -> Iterator[Path]:
     return (dest_dir / candidate for candidate in file_tree.numbered(name))
 
 
-def _occupied(dest_dir: Path, name: str) -> Optional[Path]:
+def _occupied(dest_dir: Path, name: str) -> Path | None:
     """Whatever already answers to a name, in whichever of its two forms is on disk."""
     shown = shared_links.visible_name(name)
     for candidate in (dest_dir / shown, dest_dir / shared_links.link_name(shown)):
@@ -317,7 +317,7 @@ class _Disk:
     async def children(self, folder: Path) -> list[Path]:
         return list(folder.iterdir())
 
-    async def taken(self, folder: Path, name: str) -> Optional[Path]:
+    async def taken(self, folder: Path, name: str) -> Path | None:
         return _occupied(folder, name)
 
     async def free(self, folder: Path, name: str) -> Path:
@@ -371,7 +371,7 @@ def capabilities() -> dict:
     return {"compress_formats": archives.made_formats(), "password_formats": list(archives.LOCKABLE)}
 
 
-def compress_entries(relpaths: list[str], fmt: str = "zip", name: Optional[str] = None, password: Optional[str] = None) -> Optional[str]:
+def compress_entries(relpaths: list[str], fmt: str = "zip", name: str | None = None, password: str | None = None) -> str | None:
     if fmt not in archives.made_formats():
         raise ValueError("unsupported format")
     sources = [p for p in (_resolve(rel) for rel in relpaths) if p.exists() and p != _base().resolve()]
@@ -395,12 +395,12 @@ def archive_at(relpath: str) -> Path:
 
 def extract_entry(
     relpath: str,
-    dest: Optional[str] = None,
+    dest: str | None = None,
     into_folder: bool = True,
-    members: Optional[list[str]] = None,
+    members: list[str] | None = None,
     base: str = "",
-    password: Optional[str] = None,
-) -> Optional[str]:
+    password: str | None = None,
+) -> str | None:
     entry = _resolve(relpath)
     src = content_path(entry)
     if not src.is_file() or archives.kind_of(src) is None:

@@ -1,11 +1,12 @@
 """Standardized API response helpers."""
 
 import os
+from collections.abc import AsyncIterator, Callable, Iterable
 from email.utils import formatdate
 from http import HTTPStatus
 from math import ceil
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Iterable, Optional
+from typing import Any
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
@@ -29,7 +30,7 @@ def lines_response(lines: AsyncIterator[str]) -> StreamingResponse:
     return StreamingResponse(lines, media_type="application/x-ndjson", headers=FILE_HEADERS)
 
 
-def byte_range(value: Optional[str], size: int) -> Optional[tuple[int, int]]:
+def byte_range(value: str | None, size: int) -> tuple[int, int] | None:
     """The single span a Range header asks of a file, as (start, length); None for the whole file."""
     if not value or not value.startswith("bytes=") or "," in value:
         return None
@@ -49,10 +50,10 @@ def _held(request: Request, etag: str) -> bool:
     return etag in [tag.strip(" W/") for tag in request.headers.get("if-none-match", "").split(",")]
 
 
-Render = Callable[[], Optional[tuple[str, bytes]]]
+Render = Callable[[], tuple[str, bytes] | None]
 
 
-def _rendered(request: Request, headers: dict[str, str], render: Render) -> Optional[Response]:
+def _rendered(request: Request, headers: dict[str, str], render: Render) -> Response | None:
     if _held(request, headers["ETag"]):
         return NotModifiedResponse(headers)
     made = render()
@@ -62,7 +63,7 @@ def _rendered(request: Request, headers: dict[str, str], render: Render) -> Opti
     return Response(data, media_type=media_type, headers=headers)
 
 
-def derived_response(request: Request, source: StoredFile, variant: str, render: Render) -> Optional[Response]:
+def derived_response(request: Request, source: StoredFile, variant: str, render: Render) -> Response | None:
     """A file made from `source`, answered 304 without making it again while the browser holds this version; None when it cannot be made."""
     stat = source.stat()
     etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}-{variant}"'
@@ -72,7 +73,7 @@ def derived_response(request: Request, source: StoredFile, variant: str, render:
 Rendering = tuple[str, Render, bool]
 
 
-def rendition_response(request: Request, source: StoredFile, rendering: Optional[Rendering]) -> Optional[Response]:
+def rendition_response(request: Request, source: StoredFile, rendering: Rendering | None) -> Response | None:
     """The rendition of `source`, keyed by its variant; None serves the file itself when the rendering allows it."""
     if rendering is None:
         return None
@@ -83,7 +84,7 @@ def rendition_response(request: Request, source: StoredFile, rendering: Optional
     return made
 
 
-def fixed_response(request: Request, name: str, render: Render) -> Optional[Response]:
+def fixed_response(request: Request, name: str, render: Render) -> Response | None:
     """Content that never changes under its name, answered 304 without reading it while the browser holds it."""
     return _rendered(request, {**FILE_HEADERS, "ETag": f'"{name}"'}, render)
 
@@ -109,9 +110,9 @@ def _default_message_for(status: int) -> str:
 
 def api_response(
     data: Any = None,
-    message: Optional[str] = None,
+    message: str | None = None,
     status: int = 200,
-    success: Optional[bool] = None,
+    success: bool | None = None,
 ) -> ApiResponse:
     """Standardized envelope: {success, status, message, data}. data omitted when None."""
     resolved_success = success if success is not None else (200 <= status < 300)
@@ -131,7 +132,7 @@ def paginated_response(
     total: int,
     page: int,
     per_page: int,
-    message: Optional[str] = None,
+    message: str | None = None,
 ) -> ApiResponse:
     """Wrap a paginated list in the standard envelope. Data payload shape:
     {items, total, page, per_page, total_pages}."""

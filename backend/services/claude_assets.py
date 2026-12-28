@@ -2,7 +2,6 @@
 plus the user prompt (USER.md) appended after the system context (CCONNECT.md)."""
 
 import json
-import os
 import re
 import sys
 import zipfile

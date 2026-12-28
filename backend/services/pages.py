@@ -4,10 +4,10 @@ import posixpath
 import re
 import secrets
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
-from typing import Callable, Optional
 
 from core import paths
 from services import project_files, shared
@@ -20,7 +20,7 @@ FRAME_SCRIPT = b"<script>" + (paths.SCRIPTS_DIR / "page_frame.js").read_bytes() 
 MISSING_PAGE = b'<!doctype html><meta charset="utf-8"><script>parent.postMessage({"cconnect-frame":{"missing":"%b"}},"*")</script>'
 ANCHORS = (re.compile(rb"<head\b[^>]*>", re.IGNORECASE), re.compile(rb"<!doctype[^>]*>", re.IGNORECASE))
 
-Resolver = Callable[[str], Optional[Path]]
+Resolver = Callable[[str], Path | None]
 
 
 @dataclass
@@ -31,11 +31,11 @@ class Page:
     resolve: Resolver
 
 
-_pages: "OrderedDict[str, Page]" = OrderedDict()
+_pages: OrderedDict[str, Page] = OrderedDict()
 _lock = Lock()
 
 
-def _shared(path: str) -> Optional[Path]:
+def _shared(path: str) -> Path | None:
     try:
         return shared.resolve_file(path)
     except ValueError:
@@ -43,7 +43,7 @@ def _shared(path: str) -> Optional[Path]:
 
 
 def _project(root: Path, unlocked: bool) -> Resolver:
-    def resolve(path: str) -> Optional[Path]:
+    def resolve(path: str) -> Path | None:
         try:
             return project_files.resolve_file(root, path, unlocked)
         except ValueError:
@@ -52,7 +52,7 @@ def _project(root: Path, unlocked: bool) -> Resolver:
     return resolve
 
 
-def resolver_for(in_shared: bool, project: Optional[str], unlocked: bool) -> Optional[Resolver]:
+def resolver_for(in_shared: bool, project: str | None, unlocked: bool) -> Resolver | None:
     """How a page reaches its files: from Shared, or from a project with the access its opener had."""
     if in_shared:
         return _shared
@@ -74,7 +74,7 @@ def close_page(page_id: str) -> None:
         _pages.pop(page_id, None)
 
 
-def page(page_id: str) -> Optional[Page]:
+def page(page_id: str) -> Page | None:
     with _lock:
         found = _pages.get(page_id)
         if found is not None:
@@ -89,7 +89,7 @@ def framed(html: bytes) -> bytes:
     return html[:at] + FRAME_SCRIPT + html[at:]
 
 
-def file_of(found: Page, rest: str) -> Optional[Path]:
+def file_of(found: Page, rest: str) -> Path | None:
     """A file of the page's folder or below; anything outside it is not there."""
     joined = posixpath.normpath(posixpath.join(found.folder, rest))
     if joined.startswith("..") or posixpath.isabs(joined):

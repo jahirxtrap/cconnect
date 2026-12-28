@@ -1,7 +1,7 @@
 """The plugin updates in flight: one CLI command at a time, each plugin's state pushed to every client."""
 
 import asyncio
-from typing import Callable
+from collections.abc import Callable
 
 from services import claude_assets, claude_manage
 

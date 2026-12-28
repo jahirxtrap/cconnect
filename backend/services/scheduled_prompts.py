@@ -2,7 +2,6 @@
 
 import re
 import time
-from typing import Optional
 
 _LOOP = re.compile(r"^/loop(\s+|$)")
 _BUILT_IN = re.compile(r"^<<\S+>>$")
@@ -31,7 +30,7 @@ def shown(crons: list[dict]) -> list[dict]:
     return sorted(found, key=lambda item: (item["at"] is None, item["at"] or 0))
 
 
-def remember(session_id: Optional[str], items: list[dict]) -> list[dict]:
+def remember(session_id: str | None, items: list[dict]) -> list[dict]:
     """Keep what a chat has scheduled for the next CLI that opens it."""
     if session_id and items:
         _last[session_id] = items
@@ -47,7 +46,7 @@ def past(items: list[dict], now: int) -> list[dict]:
     return [*(item for item in items if item not in due), *kept]
 
 
-def resumed(session_id: Optional[str]) -> list[dict]:
+def resumed(session_id: str | None) -> list[dict]:
     """The prompts a CLI that opens the chat again brings back: all but the loops that set their own pace."""
     known = _last.get(session_id or "", [])
     return [item for item in past(known, int(time.time() * 1000)) if not item["paced"]]

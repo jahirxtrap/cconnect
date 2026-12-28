@@ -4,25 +4,24 @@ import asyncio
 import importlib
 import os
 import pkgutil
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
+import routers as routers_pkg
 from core import detached, paths, process_tree
 from core.config import PORT, SUPERVISOR_VAR
 from core.db import init_db
 from core.rate_limit import limiter
 from core.responses import api_response
 from core.sdk import ensure_sdk_installed, ensure_subscription_auth, update_settled
-from services import agent_mcp, mcp_lazy, provider_bridge, settings_store, system_monitor
 from middleware.compression import register_compression_middleware
 from middleware.error_handler import register_error_handlers
 from middleware.public_auth import MCP_PATHS, TOKEN_PATHS, register_public_auth_middleware
 from middleware.security import register_security_middleware
-import routers as routers_pkg
+from services import agent_mcp, mcp_lazy, provider_bridge, settings_store, system_monitor
 
 
 @asynccontextmanager

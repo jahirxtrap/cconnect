@@ -2,14 +2,14 @@ import asyncio
 import base64
 import shlex
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Awaitable, Callable, Optional
 
 from mcps.definition import Definition, reply
 from services import adb, attachments, device_tools, devices, emulator_catalog, screen_elements, wda
 from services.devices import hub
-from services.work_claims import DEVICE, claims, in_use, quoted
 from services.iphones import CONTROL, DEVELOPER, TOOLS, UNTRUSTED, NotIphone, iphones
+from services.work_claims import DEVICE, claims, in_use, quoted
 
 CAPABILITY = "devices"
 GROUP = "devices"
@@ -304,7 +304,7 @@ def _android(serial: str) -> str:
     return serial
 
 
-def _copy_trait(item: Optional[dict]) -> str:
+def _copy_trait(item: dict | None) -> str:
     if not item or not item.get("copy_of"):
         return ""
     return f"{'temporary ' if item['temporary'] else ''}copy of {item['copy_of']}"

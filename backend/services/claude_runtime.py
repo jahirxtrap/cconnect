@@ -8,9 +8,10 @@ import re
 import shutil
 import time
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Iterator, Optional
+from typing import Any
 from urllib.parse import quote
 
 from loguru import logger
@@ -23,9 +24,48 @@ from mcps.definition import TOOL_PREFIX
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
-from services import adb_relay, claude_assets, cli_info, cli_settings, control_requests, cross_messages, delegates, device_tools, diffs, elicitation, hook_events, mcp_lazy, mods, notifications, peer_links, persistent_sessions, plugin_secrets, prompt_cache, prompt_updates, providers, settings_store, shell_commands, stopped_calls, tool_calls, tool_views, visibility, workflows
+from services import (
+    adb_relay,
+    claude_assets,
+    cli_info,
+    cli_settings,
+    control_requests,
+    cross_messages,
+    delegates,
+    device_tools,
+    diffs,
+    elicitation,
+    hook_events,
+    mcp_lazy,
+    mods,
+    notifications,
+    peer_links,
+    persistent_sessions,
+    plugin_secrets,
+    prompt_cache,
+    prompt_updates,
+    providers,
+    settings_store,
+    shell_commands,
+    stopped_calls,
+    tool_calls,
+    tool_views,
+    visibility,
+    workflows,
+)
 from services.api_errors import api_error
-from services.questions import ALLOW_OPTION, ALWAYS_OPTION, DECLINE_MESSAGE, DENY_OPTION, DISMISS, PERMISSION_KIND, SUBMIT_KEY, answers_from_values, questions_to_blocks, summarized
+from services.questions import (
+    ALLOW_OPTION,
+    ALWAYS_OPTION,
+    DECLINE_MESSAGE,
+    DENY_OPTION,
+    DISMISS,
+    PERMISSION_KIND,
+    SUBMIT_KEY,
+    answers_from_values,
+    questions_to_blocks,
+    summarized,
+)
 from services.sessions import SCRIPT_STOPPED, SYNTHETIC_MODEL, ScriptOutcomes, interruption
 from services.thinking import Thoughts, reported_tokens
 from services.usage import limits_event
@@ -92,7 +132,7 @@ def _reportable_errors(errors: Any) -> list[str]:
     ]
 
 
-def _model_to_run(info: dict[str, Any], model: Optional[str], account: Optional[str]) -> str:
+def _model_to_run(info: dict[str, Any], model: str | None, account: str | None) -> str:
     """The wanted model, or the account's default when it names none or one the account does not offer."""
     from services import accounts
 
@@ -107,7 +147,7 @@ def _model_to_run(info: dict[str, Any], model: Optional[str], account: Optional[
     return model if offered else fallback
 
 
-def _cli_model(info: dict[str, Any], model: str, account: Optional[str], permission_mode: str) -> str:
+def _cli_model(info: dict[str, Any], model: str, account: str | None, permission_mode: str) -> str:
     """The model a CLI starts with: the lineup's exact id, but the alias itself in plan mode."""
     return model if permission_mode == PLAN_MODE else cli_info.exact_model(info, model, account)
 
@@ -116,7 +156,7 @@ def _clean_error_text(text: str | None) -> str:
     return (text or "").strip() or "Unknown error"
 
 
-def _usage_context(usage: Optional[dict]) -> Optional[int]:
+def _usage_context(usage: dict | None) -> int | None:
     """Context size of the request that produced a message (input + cache reads)."""
     if not isinstance(usage, dict):
         return None
@@ -137,7 +177,7 @@ def _blocks_guide(capabilities: list[str], in_app: bool) -> str:
     return guide.replace("{{SINGLE_MEDIA}}", single_media(capabilities))
 
 
-def _tools_guide(capabilities: list[str], cwd: Optional[str], in_app: bool) -> str:
+def _tools_guide(capabilities: list[str], cwd: str | None, in_app: bool) -> str:
     lines = tool_guides(capabilities, cwd, in_app, bool(cli_settings.get("code_mode")))
     return _prompt_file("TOOLS.md").replace("{{TOOLS}}", "\n".join(lines)) if lines else ""
 
@@ -154,7 +194,7 @@ def on_demand_guides(capabilities: list[str]) -> dict[str, str]:
     return {topic: file for topic, file in ON_DEMAND_GUIDES.items() if offered[topic]}
 
 
-def guide_text(topic: str, cwd: Optional[str]) -> str:
+def guide_text(topic: str, cwd: str | None) -> str:
     return fill_paths(_prompt_file(ON_DEMAND_GUIDES[topic]), cwd)
 
 
@@ -187,7 +227,7 @@ def _instructions(heading: str, lead: str, text: str) -> dict[str, str]:
     return {heading: f"{heading}\n\n{lead}\n\n{text}" if text else ""}
 
 
-def system_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> dict[str, str]:
+def system_guides(cwd: str | None, capabilities: list[str] | None, scope: dict) -> dict[str, str]:
     from services import sessions
 
     caps = list(capabilities or ())
@@ -216,7 +256,7 @@ def system_guides(cwd: Optional[str], capabilities: Optional[list[str]], scope: 
     return {heading: fill_paths(text, cwd) for heading, text in guides.items()}
 
 
-def compact_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any]:
+def compact_settings(account: str | None, model: str | None) -> dict[str, Any]:
     """The CLI settings that say when a provider's chat compacts, none on Claude's own models."""
     from services import accounts
 
@@ -229,7 +269,7 @@ def compact_settings(account: Optional[str], model: Optional[str]) -> dict[str, 
     return {"autoCompactWindow": providers.compact_window_setting(limits, size)}
 
 
-def _cli_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any]:
+def _cli_settings(account: str | None, model: str | None) -> dict[str, Any]:
     """The CLI reads its auto-memory outside the setting sources, so it needs its own switch."""
     from services import accounts
 
@@ -243,18 +283,18 @@ def _cli_settings(account: Optional[str], model: Optional[str]) -> dict[str, Any
     return {**overrides, **compact_settings(account, model)}
 
 
-def _shared_dir(cwd: Optional[str]) -> Path:
+def _shared_dir(cwd: str | None) -> Path:
     from services import sessions, shared
 
     return shared.project_dir(sessions.project_key_for(cwd) if cwd else "")
 
 
-def system_append(cwd: Optional[str], capabilities: Optional[list[str]], scope: dict) -> str:
+def system_append(cwd: str | None, capabilities: list[str] | None, scope: dict) -> str:
     """Read on every call so the markdown can be edited without restarting the server."""
     return "\n\n".join(filter(None, system_guides(cwd, capabilities, scope).values()))
 
 
-def fill_paths(text: str, cwd: Optional[str]) -> str:
+def fill_paths(text: str, cwd: str | None) -> str:
     folder = _shared_dir(cwd)
     segment = f"/{quote(folder.name)}" if folder != paths.SHARED_DIR else ""
     return (
@@ -384,7 +424,7 @@ class SettledText:
     def __init__(self):
         self.pending = ""
         self.line_start = True
-        self.drawing: Optional[int] = None
+        self.drawing: int | None = None
 
     def feed(self, text: str) -> str:
         self.pending += text
@@ -398,7 +438,7 @@ class SettledText:
         ready, self.pending, self.line_start, self.drawing = self.pending, "", True, None
         return ready
 
-    def _settled(self) -> tuple[int, Optional[int]]:
+    def _settled(self) -> tuple[int, int | None]:
         text = self.pending
         opener, width = None, self.drawing
         for fence in _FENCE_LINE.finditer(text):
@@ -442,7 +482,7 @@ def _stream_event_to_events(event: Any) -> list[dict]:
     return []
 
 
-def _system_events(subtype: Optional[str], data: Any) -> list[dict]:
+def _system_events(subtype: str | None, data: Any) -> list[dict]:
     """Typed events for the `system` subtypes the app renders; the rest are dropped."""
     if not isinstance(data, dict):
         return []
@@ -454,7 +494,7 @@ def _disk_full() -> bool:
     return shutil.disk_usage(CLAUDE_PROJECTS_DIR).free < _ROOM_TO_SAVE
 
 
-def _shown_system(subtype: Optional[str], data: dict) -> list[dict]:
+def _shown_system(subtype: str | None, data: dict) -> list[dict]:
     if subtype == "task_started" and data.get("tool_use_id"):
         return [{
             "type": "task_running",
@@ -535,7 +575,7 @@ def _todo_items(todos: Any) -> list[dict]:
     ]
 
 
-def _list_change(tool_use_id: Any) -> Optional[dict]:
+def _list_change(tool_use_id: Any) -> dict | None:
     """What a finished call changed in the task list."""
     call = _called(tool_use_id)
     given = call.get("input")
@@ -665,7 +705,7 @@ def _file_change_event(block: Any, raw_input: Any) -> dict | None:
 
 def _blocks_to_events(
     message: Any, thoughts: Thoughts, skip_streamed: bool = False, hidden_tool_ids: set[str] | None = None,
-    cwd: Optional[str] = None,
+    cwd: str | None = None,
 ) -> list[dict]:
     """Convert message blocks to events. When ``skip_streamed`` is set,
     text and thinking are omitted because they already arrived as deltas.
@@ -778,7 +818,7 @@ def program_id(call_id: str) -> str:
     return f"{visibility.PROGRAM_PREFIX}{call_id}"
 
 
-def _call_of(event: dict) -> Optional[str]:
+def _call_of(event: dict) -> str | None:
     return event.get("tool_use_id") if event.get("type") == "tool_result" else event.get("id")
 
 
@@ -788,7 +828,7 @@ class _Programs:
     def __init__(self, followed: bool = True):
         self._followed = followed
         self._outcomes = ScriptOutcomes()
-        self._open: dict[str, Optional[float]] = {}
+        self._open: dict[str, float | None] = {}
         self._queued: list[str] = []
         self._beside: set[str] = set()
         self._failed: set[str] = set()
@@ -796,20 +836,20 @@ class _Programs:
         self._asked: list[str] = []
         self._closed: set[str] = set()
         self._evals: dict[int, str] = {}
-        self._settled: dict[int, Optional[int]] = {}
-        self._latest: Optional[str] = None
-        self._owners: dict[str, Optional[str]] = {}
+        self._settled: dict[int, int | None] = {}
+        self._latest: str | None = None
+        self._owners: dict[str, str | None] = {}
         self._held: list[dict] = []
         self._steps: dict[str, dict] = {}
         self._tools_streamed = False
-        self._message: Optional[str] = None
-        self._waiting: Optional[str] = None
+        self._message: str | None = None
+        self._waiting: str | None = None
 
     @property
     def pending(self) -> bool:
         return bool(self._open)
 
-    def message_started(self, message_id: Optional[str]) -> None:
+    def message_started(self, message_id: str | None) -> None:
         self._tools_streamed = False
         self._message = message_id
         self._waiting = None
@@ -866,7 +906,7 @@ class _Programs:
         """The scripts an interruption cuts short, before the transcript tells it."""
         return self.written([{"kind": SCRIPT_STOPPED}])
 
-    def _running(self) -> Optional[str]:
+    def _running(self) -> str | None:
         return next((program for program in self._open if program not in self._queued and program not in self._beside), None)
 
     def _called(self, program: str, description: str) -> list[dict]:
@@ -898,7 +938,7 @@ class _Programs:
         self._open[program] = time.monotonic()
         return [{"type": "tool_started", "id": program}] if self._followed else []
 
-    def _close(self, program: str, ms: Optional[int] = None, failure: Optional[dict] = None) -> list[dict]:
+    def _close(self, program: str, ms: int | None = None, failure: dict | None = None) -> list[dict]:
         if program not in self._open:
             return []
         started = self._open.pop(program)
@@ -963,10 +1003,10 @@ class _Programs:
             released.append(self._placed(self._held.pop(0)))
         return released
 
-    def parent_of(self, tool_use_id: Any) -> Optional[str]:
+    def parent_of(self, tool_use_id: Any) -> str | None:
         return self._owners.get(tool_use_id) if isinstance(tool_use_id, str) else None
 
-    def step(self, subtype: Optional[str], data: Any) -> Optional[list[dict]]:
+    def step(self, subtype: str | None, data: Any) -> list[dict] | None:
         """Events for a task the CLI runs inside a script and waits on; None for any other task."""
         if not isinstance(data, dict):
             return None
@@ -993,7 +1033,7 @@ class _Programs:
 
 
 class _SubagentTails:
-    def __init__(self, cwd: Optional[str]):
+    def __init__(self, cwd: str | None):
         self._cwd = cwd
         self._agents: dict[str, str] = {}
         self._offsets: dict[str, int] = {}
@@ -1001,7 +1041,7 @@ class _SubagentTails:
         self._relayed: set[str] = set()
         self._read: set[str] = set()
 
-    async def relay(self, source: AsyncIterator[Any], session_id: Callable[[], Optional[str]]) -> AsyncIterator[Any]:
+    async def relay(self, source: AsyncIterator[Any], session_id: Callable[[], str | None]) -> AsyncIterator[Any]:
         async for message in source:
             parent = getattr(message, "parent_tool_use_id", None)
             if parent:
@@ -1017,7 +1057,7 @@ class _SubagentTails:
                 for unread in await asyncio.to_thread(self._unread, tool_use_id, session_id()):
                     yield unread
 
-    def _due(self, message: Any, parent: Optional[str]) -> list[str]:
+    def _due(self, message: Any, parent: str | None) -> list[str]:
         from claude_agent_sdk import AssistantMessage, SystemMessage
 
         if isinstance(message, SystemMessage):
@@ -1035,9 +1075,10 @@ class _SubagentTails:
             return started
         return []
 
-    def _unread(self, tool_use_id: str, session_id: Optional[str]) -> list[Any]:
+    def _unread(self, tool_use_id: str, session_id: str | None) -> list[Any]:
         from claude_agent_sdk import ClaudeSDKError
         from claude_agent_sdk._internal.message_parser import parse_message
+
         from services import sessions
 
         agent = self._agents.get(tool_use_id)
@@ -1067,7 +1108,7 @@ def _locked() -> bool:
 
 def _build_can_use_tool(
     ask_user: Callable[[dict], Awaitable[dict]],
-    render_site: Optional[Callable[[str, str, dict], Awaitable[Optional[dict]]]] = None,
+    render_site: Callable[[str, str, dict], Awaitable[dict | None]] | None = None,
     yolo: Callable[[], bool] = _locked,
 ):
     from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
@@ -1180,7 +1221,7 @@ async def _shell_moved(input_data, tool_use_id, context):
     return {}
 
 
-def _waits_its_turn(event: dict, parent: Optional[str], asked: dict[str, Optional[str]]) -> bool:
+def _waits_its_turn(event: dict, parent: str | None, asked: dict[str, str | None]) -> bool:
     """Whether a call the CLI has not started yet was requested while an earlier one was unanswered."""
     tool_use_id = event.get("id")
     if event.get("type") not in _TURN_EVENTS or tool_use_id not in asked or tool_calls.started(tool_use_id):
@@ -1213,7 +1254,7 @@ _FULL_PROMPT_ENV = {"CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT": "0"}
 _NOTIFICATIONS_ENV = {"CLAUDE_CODE_NOTIFICATIONS_HOST": "1"}
 
 
-def _window_env(account_id: Optional[str], model: Optional[str]) -> dict[str, str]:
+def _window_env(account_id: str | None, model: str | None) -> dict[str, str]:
     limits = cli_info.provider_limits(model, account_id)
     if limits is None:
         return {}
@@ -1224,7 +1265,7 @@ def _window_env(account_id: Optional[str], model: Optional[str]) -> dict[str, st
     }
 
 
-def _cli_env(account_id: Optional[str], kept: Optional[bool] = None, model: Optional[str] = None) -> dict[str, str]:
+def _cli_env(account_id: str | None, kept: bool | None = None, model: str | None = None) -> dict[str, str]:
     from services import accounts
 
     env = {**accounts.env_for(account_id), **_HOST_ENV}
@@ -1250,13 +1291,13 @@ def _adb_env() -> dict[str, str]:
 
 
 async def terminal_launch(
-    account: Optional[str],
-    model: Optional[str],
-    effort: Optional[str],
+    account: str | None,
+    model: str | None,
+    effort: str | None,
     ultracode: bool,
     permission_mode: str,
     capabilities: list[str],
-) -> tuple[list[str], dict[str, str], dict[str, Any], Optional[str]]:
+) -> tuple[list[str], dict[str, str], dict[str, Any], str | None]:
     """The flags, environment and settings of a chat's CLI run in a terminal, and the effort it runs at."""
     info = await cli_info.server_info(account=account)
     model = _model_to_run(info, model, account)
@@ -1385,7 +1426,7 @@ def _mentions_env_file(value: Any, cwd: str) -> bool:
     return False
 
 
-def needs_key_to_send(text: str, cwd: str) -> Optional[str]:
+def needs_key_to_send(text: str, cwd: str) -> str | None:
     if shell_commands.pending_command(text) is not None:
         return "a ! command needs the security key"
     if any(_mentions_env_file(mention, cwd) for mention in {found for written in _MENTIONS for found in written.findall(text)}):
@@ -1396,7 +1437,7 @@ def needs_key_to_send(text: str, cwd: str) -> Optional[str]:
 _DATA_MARKS = ("config", "state")
 
 
-def _foreign_shared(candidate: str, cwd: str) -> Optional[Path]:
+def _foreign_shared(candidate: str, cwd: str) -> Path | None:
     """The shared folder a path falls into when it belongs to another CConnect install."""
     try:
         path = Path(cwd, candidate).resolve()
@@ -1411,7 +1452,7 @@ def _foreign_shared(candidate: str, cwd: str) -> Optional[Path]:
     return None
 
 
-def _stale_shared(value: Any, cwd: str) -> Optional[Path]:
+def _stale_shared(value: Any, cwd: str) -> Path | None:
     if isinstance(value, str):
         found = (_foreign_shared(candidate, cwd) for candidate in _shared_paths(value))
         return next((folder for folder in found if folder), None)
@@ -1431,7 +1472,7 @@ async def block_stale_shared(input_data, tool_use_id, context):
     return {}
 
 
-def _secrets_guard(unlocked: Callable[[], bool], project: Optional[str] = None):
+def _secrets_guard(unlocked: Callable[[], bool], project: str | None = None):
     """The server's own .env and the tools the security key guards stay out of reach unless the message carries the key."""
 
     async def guard(input_data, tool_use_id, context):
@@ -1452,11 +1493,11 @@ def _secrets_guard(unlocked: Callable[[], bool], project: Optional[str] = None):
 class CliControls:
     """Control requests written to a running Claude Code CLI."""
 
-    def __init__(self, transport: Any, answered: Callable[[str, dict], Awaitable[Optional[dict]]]):
+    def __init__(self, transport: Any, answered: Callable[[str, dict], Awaitable[dict | None]]):
         self._transport = transport
         self._answered = answered
 
-    async def ask(self, subtype: str, payload: dict) -> Optional[dict]:
+    async def ask(self, subtype: str, payload: dict) -> dict | None:
         """A control request and the CLI's answer; None when it failed or went unanswered."""
         return await self._answered(subtype, payload)
 
@@ -1471,7 +1512,7 @@ class CliControls:
         return True
 
 
-async def _compact_limit(resident: Any, transport: Any, account: Optional[str]) -> Optional[dict]:
+async def _compact_limit(resident: Any, transport: Any, account: str | None) -> dict | None:
     client = getattr(resident, "client", None)
     try:
         if client is not None:
@@ -1502,7 +1543,7 @@ async def _connect_resident(resident, options, servers: bool) -> None:
         await resident.attach_surface()
 
 
-async def _rewound(resident, cwd: Optional[str], session_id: Optional[str], anchor: str) -> bool:
+async def _rewound(resident, cwd: str | None, session_id: str | None, anchor: str) -> bool:
     """Whether the standing CLI went back to the anchor by itself, keeping the tasks started before it."""
     from services import sessions
 
@@ -1564,50 +1605,50 @@ async def _resident_stream(resident, options, servers, prompt_arg, on_transport,
 async def run_prompt(
     prompt: str,
     cwd: str,
-    images: Optional[list[dict]] = None,
+    images: list[dict] | None = None,
     permission_mode: str = "default",
-    resume: Optional[str] = None,
-    resume_at: Optional[str] = None,
+    resume: str | None = None,
+    resume_at: str | None = None,
     fork: bool = False,
-    model: Optional[str] = None,
-    account: Optional[str] = None,
+    model: str | None = None,
+    account: str | None = None,
     effort: str = "max",
     ultracode: bool = False,
     partial: bool = False,
-    ask_user: Optional[Callable[[dict], Awaitable[dict]]] = None,
-    emit: Optional[Callable[[dict], Awaitable[None]]] = None,
-    drain: Optional[AsyncIterator[dict]] = None,
-    seed_id: Optional[str] = None,
-    request_compact: Optional[Callable[[str, str], None]] = None,
-    reload: Optional[Callable[[str], Awaitable[Optional[dict]]]] = None,
-    capabilities: Optional[list[str]] = None,
-    locale: Optional[str] = None,
-    session_info: Optional[Callable[[], dict]] = None,
-    on_transport: Optional[Callable[[Any], None]] = None,
-    on_read: Optional[Callable[[int], None]] = None,
-    resident: Optional[Any] = None,
+    ask_user: Callable[[dict], Awaitable[dict]] | None = None,
+    emit: Callable[[dict], Awaitable[None]] | None = None,
+    drain: AsyncIterator[dict] | None = None,
+    seed_id: str | None = None,
+    request_compact: Callable[[str, str], None] | None = None,
+    reload: Callable[[str], Awaitable[dict | None]] | None = None,
+    capabilities: list[str] | None = None,
+    locale: str | None = None,
+    session_info: Callable[[], dict] | None = None,
+    on_transport: Callable[[Any], None] | None = None,
+    on_read: Callable[[int], None] | None = None,
+    resident: Any | None = None,
     tasks_alive: bool = False,
     adopt: bool = False,
     synthetic: bool = False,
-    read_from: Optional[int] = None,
-    seen_notices: Optional[set] = None,
+    read_from: int | None = None,
+    seen_notices: set | None = None,
     unlocked: Callable[[], bool] = _locked,
     yolo: Callable[[], bool] = _locked,
-    channel: Optional[str] = None,
+    channel: str | None = None,
     warm: bool = False,
 ) -> AsyncIterator[dict]:
-    from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
     from claude_agent_sdk import (
-        query,
-        ClaudeAgentOptions,
         AssistantMessage,
-        SystemMessage,
-        ResultMessage,
-        RateLimitEvent,
-        StreamEvent,
-        UserMessage,
+        ClaudeAgentOptions,
         HookMatcher,
+        RateLimitEvent,
+        ResultMessage,
+        StreamEvent,
+        SystemMessage,
+        UserMessage,
+        query,
     )
+    from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
     control_requests.declare_host()
     info = await cli_info.server_info(account=account)
@@ -1623,7 +1664,7 @@ async def run_prompt(
     from services import accounts
     scope = accounts.context_scope(account)
     append = system_append(cwd, capabilities, scope)
-    system_prompt: Optional[dict | str] = append or None
+    system_prompt: dict | str | None = append or None
     if scope["preset"]:
         system_prompt = {"type": "preset", "preset": "claude_code"}
         if append:
@@ -1714,7 +1755,7 @@ async def run_prompt(
             hooks_map.setdefault(hook_event, []).append(HookMatcher(matcher=tool, hooks=[hook]))
     hooks_map.setdefault(notifications.HOOK, []).append(HookMatcher(matcher=notifications.TOOL, hooks=[notifications.shown]))
 
-    async def _render_site(component: str, instance_id: str, props: dict) -> Optional[dict]:
+    async def _render_site(component: str, instance_id: str, props: dict) -> dict | None:
         if resident is None or not resident.connected or not mods.enabled():
             return None
         return await mods.render_in_chat(resident.client, component, instance_id, props)
@@ -1766,7 +1807,7 @@ async def run_prompt(
 
     content = [{"type": "text", "text": prompt}, *images] if images else prompt
 
-    seed: Optional[dict] = None if adopt else {"cli_uuid": str(uuid.uuid4())}
+    seed: dict | None = None if adopt else {"cli_uuid": str(uuid.uuid4())}
     chips: list[dict] = [] if seed is None else [
         {"id": seed_id, "drained": False, "ts": int(time.time() * 1000), "item": seed},
     ]
@@ -1787,7 +1828,7 @@ async def run_prompt(
         from services import sessions as _seed
         row_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
     virtual_results = bool(cli_settings.get("code_mode"))
-    media_awaited: dict[str, list[tuple[int, Optional[str]]]] = {}
+    media_awaited: dict[str, list[tuple[int, str | None]]] = {}
     media_offsets: dict[str, int] = {}
     script_offsets: dict[str, int] = {}
     scripts_seen: set[str] = set()
@@ -1796,10 +1837,10 @@ async def run_prompt(
         from services import sessions as _seed
         media_offsets[resume] = script_offsets[resume] = _seed.session_size(_seed.project_key_for(cwd), resume)
 
-    def _uuid_of(chip: dict) -> Optional[str]:
+    def _uuid_of(chip: dict) -> str | None:
         return (chip.get("item") or {}).get("cli_uuid")
 
-    def _answered(taken: list[dict]) -> Optional[str]:
+    def _answered(taken: list[dict]) -> str | None:
         return next((reply for chip in taken if (reply := (chip.get("item") or {}).get(_QUICK_REPLY))), None)
 
     def _lifecycle(command_uuid: Any, state: Any) -> list[dict]:
@@ -1848,7 +1889,7 @@ async def run_prompt(
             return []
         return [{"type": _QUICK_REPLY, "ids": [chip["id"]], "uuid": chip.get("row"), "text": text}]
 
-    def _ahead_of_prompt() -> Optional[str]:
+    def _ahead_of_prompt() -> str | None:
         """The turn's own prompt id until the CLI takes it; what the CLI reports before goes above it."""
         seed_chip = next((chip for chip in chips if not chip["drained"]), None)
         return seed_chip["id"] if seed_chip and seed_chip.get("id") and not seed_chip.get("started") else None
@@ -2036,22 +2077,22 @@ async def run_prompt(
     prompt_arg = _prompt_stream()
 
     hidden_tool_ids: set[str] = set()
-    tool_asked: dict[str, Optional[str]] = {}
+    tool_asked: dict[str, str | None] = {}
     message_tools: dict[str, list[str]] = {}
     programs = _Programs(followed=turn_emit is not None)
     tails = _SubagentTails(cwd)
     hook_owners = hook_events.HookOwners()
-    context_tokens: Optional[int] = None
+    context_tokens: int | None = None
     request_started = time.time()
-    cache_ttl: Optional[int] = None
-    cache_window: Optional[dict] = None
-    first_chunk_pending: set[tuple[Optional[str], int]] = set()
-    settling: dict[tuple[Optional[str], int], SettledText] = {}
+    cache_ttl: int | None = None
+    cache_window: dict | None = None
+    first_chunk_pending: set[tuple[str | None, int]] = set()
+    settling: dict[tuple[str | None, int], SettledText] = {}
     streamed_agents: set[str] = set()
-    thinking_began: dict[tuple[Optional[str], int], float] = {}
+    thinking_began: dict[tuple[str | None, int], float] = {}
     thoughts = Thoughts()
-    streaming_ids: dict[Optional[str], Optional[str]] = {}
-    going_on: dict[tuple[Optional[str], int], bool] = {}
+    streaming_ids: dict[str | None, str | None] = {}
+    going_on: dict[tuple[str | None, int], bool] = {}
     compacting_shown = False
 
     retrying = False
@@ -2394,9 +2435,9 @@ async def run_prompt(
             await asyncio.shield(relay.close())
 
 
-async def fast_reply(prompt: str, system_prompt: str, account: Optional[str], chat_model: Optional[str] = None) -> str:
+async def fast_reply(prompt: str, system_prompt: str, account: str | None, chat_model: str | None = None) -> str:
     """A fast model's plain-text reply, or nothing when the request failed, from the isolated AI workspace."""
-    from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, ResultMessage
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, query
 
     from services import accounts
 
@@ -2433,7 +2474,7 @@ async def fast_reply(prompt: str, system_prompt: str, account: Optional[str], ch
     return "" if failed else "".join(parts).strip()
 
 
-async def generate_title(transcript: str, account: Optional[str] = None, chat_model: Optional[str] = None) -> str:
+async def generate_title(transcript: str, account: str | None = None, chat_model: str | None = None) -> str:
     return await fast_reply(
         f"Write a title for this conversation:\n\n{transcript}",
         "You write conversation titles. Reply with ONLY the title: 3-6 words, in the conversation's language, capitalised like a sentence, no quotes, no trailing punctuation.",
@@ -2442,7 +2483,7 @@ async def generate_title(transcript: str, account: Optional[str] = None, chat_mo
     )
 
 
-async def generate_commit_message(context: str, account: Optional[str] = None) -> str:
+async def generate_commit_message(context: str, account: str | None = None) -> str:
     reply = await fast_reply(context, claude_assets.commit_instructions(), account)
     return reply.splitlines()[0] if reply else ""
 
@@ -2452,19 +2493,20 @@ async def ask_side_question(
     context: str,
     resume_id: str | None = None,
     partial: bool = False,
-    ask_user: Optional[Callable[[dict], Awaitable[dict]]] = None,
-    account: Optional[str] = None,
+    ask_user: Callable[[dict], Awaitable[dict]] | None = None,
+    account: str | None = None,
     permission_mode: str = "default",
-    emit: Optional[Callable[[dict], Awaitable[None]]] = None,
-    capabilities: Optional[list[str]] = None,
-    locale: Optional[str] = None,
-    session_info: Optional[Callable[[], dict]] = None,
-    model: Optional[str] = None,
-    channel: Optional[str] = None,
+    emit: Callable[[dict], Awaitable[None]] | None = None,
+    capabilities: list[str] | None = None,
+    locale: str | None = None,
+    session_info: Callable[[], dict] | None = None,
+    model: str | None = None,
+    channel: str | None = None,
 ) -> AsyncIterator[dict]:
     """Quick side question in an isolated, resumable session. ``context`` seeds the first turn,
     ``resume_id`` continues it for memory, ``ask_user`` surfaces permission prompts."""
-    from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, StreamEvent, UserMessage, ResultMessage, HookMatcher
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, HookMatcher, ResultMessage, StreamEvent, UserMessage, query
+
     from services import accounts
 
     target = accounts.resolve(account)

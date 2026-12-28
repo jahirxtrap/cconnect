@@ -1,9 +1,9 @@
 import json
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Iterator, Optional
 
 from services import project_files, sessions, tool_views
 
@@ -17,7 +17,7 @@ _HUMAN = b'"kind":"human"'
 
 @dataclass
 class _Turn:
-    line: Optional[int]
+    line: int | None
     edits: list[dict] = field(default_factory=list)
 
 
@@ -42,7 +42,7 @@ def _parsed(raw: bytes) -> dict:
     return entry if isinstance(entry, dict) else {}
 
 
-def _reported(entry: dict, call: str) -> Optional[dict]:
+def _reported(entry: dict, call: str) -> dict | None:
     content = (entry.get("message") or {}).get("content") if entry.get("type") == "assistant" else None
     return next((block.get("input") for block in content or [] if isinstance(block, dict) and block.get("id") == call), None)
 
@@ -51,26 +51,26 @@ def _same_path(one: str, other: str) -> bool:
     return os.path.normcase(os.path.normpath(one)) == os.path.normcase(os.path.normpath(other))
 
 
-def _edit_of(entry: dict, file: str) -> Optional[dict]:
+def _edit_of(entry: dict, file: str) -> dict | None:
     result = entry.get("toolUseResult")
     if not isinstance(result, dict) or not isinstance(result.get("filePath"), str) or not _same_path(result["filePath"], file):
         return None
     return result if isinstance(result.get("structuredPatch"), list) else None
 
 
-def _touches(edit: dict, line: Optional[int]) -> bool:
+def _touches(edit: dict, line: int | None) -> bool:
     return line is None or edit.get("type") == "create" or any(
         hunk["newStart"] <= line < hunk["newStart"] + hunk["newLines"] for hunk in edit["structuredPatch"]
     )
 
 
-def _before_it(edit: dict, line: Optional[int]) -> Optional[int]:
+def _before_it(edit: dict, line: int | None) -> int | None:
     if line is None:
         return None
     return line - sum(hunk["newLines"] - hunk["oldLines"] for hunk in edit["structuredPatch"] if hunk["newStart"] + hunk["newLines"] <= line)
 
 
-def _turn_that_changed(lines: Iterator[bytes], file: str, line: Optional[int]) -> list[dict]:
+def _turn_that_changed(lines: Iterator[bytes], file: str, line: int | None) -> list[dict]:
     named = json.dumps(Path(file).name, ensure_ascii=False)[1:-1].encode()
     turn, found = _Turn(line), False
     for raw in lines:
@@ -85,7 +85,7 @@ def _turn_that_changed(lines: Iterator[bytes], file: str, line: Optional[int]) -
     return [{**edit, "line": turn.line} for edit in turn.edits] if found else []
 
 
-def _patched(edit: dict) -> Optional[list[str]]:
+def _patched(edit: dict) -> list[str] | None:
     if isinstance(edit.get("content"), str):
         return edit["content"].splitlines()
     if not isinstance(edit.get("originalFile"), str):
@@ -97,7 +97,7 @@ def _patched(edit: dict) -> Optional[list[str]]:
     return lines
 
 
-def _change(before: list[str], after: list[str], line: Optional[int]) -> Optional[dict]:
+def _change(before: list[str], after: list[str], line: int | None) -> dict | None:
     groups = SequenceMatcher(None, before, after).get_grouped_opcodes(_JOINED_LINES)
     group = next((ops for ops in groups if line is None or ops[0][3] < line <= max(ops[-1][4], ops[0][3] + 1)), None)
     if group is None:
@@ -112,7 +112,7 @@ def _change(before: list[str], after: list[str], line: Optional[int]) -> Optiona
     }
 
 
-def _made_in_the_chat(edits: list[dict]) -> Optional[dict]:
+def _made_in_the_chat(edits: list[dict]) -> dict | None:
     if not edits:
         return None
     first, last = edits[-1], edits[0]
@@ -121,7 +121,7 @@ def _made_in_the_chat(edits: list[dict]) -> Optional[dict]:
     return _change(before.splitlines(), after, last["line"]) if isinstance(before, str) and after is not None else None
 
 
-def change_of(project_key: str, session_id: str, call: str, index: int) -> Optional[dict]:
+def change_of(project_key: str, session_id: str, call: str, index: int) -> dict | None:
     transcript = sessions._session_file(project_key, session_id)
     cwd = sessions._read_cwd(transcript) if transcript.is_file() else None
     if cwd is None:

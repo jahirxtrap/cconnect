@@ -92,6 +92,7 @@ def permission_modes(account: str | None = None) -> tuple[str, ...]:
     """Permission modes from the installed SDK, minus the ones this process cannot use."""
     try:
         from typing import get_args
+
         from claude_agent_sdk.types import PermissionMode
         modes = tuple(get_args(PermissionMode)) or _FALLBACK_PERMISSION_MODES
     except Exception:

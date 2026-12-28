@@ -5,8 +5,9 @@ import base64
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from core import json_codec
 
@@ -24,7 +25,7 @@ class OutputLine:
     offset: int
 
 
-_calls: "OrderedDict[str, dict]" = OrderedDict()
+_calls: OrderedDict[str, dict] = OrderedDict()
 _sizes: dict[str, int] = {}
 _total = 0
 _claimed: set[str] = set()
@@ -32,7 +33,7 @@ _waiting: list[tuple[str, Any, asyncio.Future]] = []
 _lock = threading.RLock()
 
 
-def media_kind(block: Any) -> Optional[str]:
+def media_kind(block: Any) -> str | None:
     if not isinstance(block, dict):
         return None
     media_type = (block.get("source") or {}).get("media_type")
@@ -43,7 +44,7 @@ def media_kind(block: Any) -> Optional[str]:
     return None
 
 
-def media_bytes(block: Any) -> Optional[tuple[str, bytes]]:
+def media_bytes(block: Any) -> tuple[str, bytes] | None:
     if media_kind(block) is None:
         return None
     source = block.get("source") or {}
@@ -60,7 +61,7 @@ def row_of(session_id: str, message_uuid: str, index: int) -> str:
     return f"{session_id}/{message_uuid}/{index}"
 
 
-def held_media(session_id: str, message_uuid: str, index: int, part: int) -> Optional[tuple[str, bytes]]:
+def held_media(session_id: str, message_uuid: str, index: int, part: int) -> tuple[str, bytes] | None:
     """An image or PDF a Code Mode call returned live, which the CLI keeps out of its transcript."""
     row = row_of(session_id, message_uuid, index)
     with _lock:
@@ -68,7 +69,7 @@ def held_media(session_id: str, message_uuid: str, index: int, part: int) -> Opt
     return media_bytes(blocks[part]) if isinstance(blocks, list) and 0 <= part < len(blocks) else None
 
 
-def read_svg(read: Any) -> Optional[str]:
+def read_svg(read: Any) -> str | None:
     """The whole SVG a Read returned as text, the way the CLI records it in `toolUseResult`."""
     file = read.get("file") if isinstance(read, dict) and read.get("type") == "text" else None
     if not isinstance(file, dict) or not str(file.get("filePath") or "").lower().endswith(SVG_SUFFIX):
@@ -78,7 +79,7 @@ def read_svg(read: Any) -> Optional[str]:
     return content if isinstance(content, str) and whole and content.strip() else None
 
 
-def result_media(message_uuid: Optional[str], index: int, content: Any, read: Any = None) -> list[dict]:
+def result_media(message_uuid: str | None, index: int, content: Any, read: Any = None) -> list[dict]:
     """Each image or PDF a tool result holds, as a `<message uuid>/<block>/<part>` ref and its kind."""
     if not message_uuid:
         return []
@@ -108,7 +109,7 @@ def _hand_over(tool_use_id: str, call: dict) -> None:
         return
 
 
-def _claim_known(tool: str, wanted: Any) -> Optional[str]:
+def _claim_known(tool: str, wanted: Any) -> str | None:
     with _lock:
         for tool_use_id in reversed(_calls):
             call = _calls[tool_use_id]
@@ -118,7 +119,7 @@ def _claim_known(tool: str, wanted: Any) -> Optional[str]:
     return None
 
 
-async def claim(tool: str, wanted: Any, timeout: float) -> Optional[str]:
+async def claim(tool: str, wanted: Any, timeout: float) -> str | None:
     known = _claim_known(tool, wanted)
     if known is not None:
         return known
@@ -127,7 +128,7 @@ async def claim(tool: str, wanted: Any, timeout: float) -> Optional[str]:
         _waiting.append(entry)
     try:
         return await asyncio.wait_for(entry[2], timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return None
     finally:
         with _lock:
@@ -184,7 +185,7 @@ def allowed(tool_use_id: Any) -> None:
     remember(tool_use_id, started=time.monotonic())
 
 
-def finish(tool_use_id: Any) -> Optional[int]:
+def finish(tool_use_id: Any) -> int | None:
     """The milliseconds a call ran since it started or was allowed; None when it never did."""
     call = recall(tool_use_id) or {}
     if "started" in call and "took" not in call:
@@ -192,7 +193,7 @@ def finish(tool_use_id: Any) -> Optional[int]:
     return took(tool_use_id)
 
 
-def took(tool_use_id: Any) -> Optional[int]:
+def took(tool_use_id: Any) -> int | None:
     """How long a finished call ran, while this server remembers it."""
     return (_calls.get(tool_use_id) or {}).get("took")
 

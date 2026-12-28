@@ -1,12 +1,11 @@
 """Anthropic Messages requests written as OpenAI Chat Completions or Responses ones."""
 
-from __future__ import annotations
-
 import hashlib
 import io
 import re
 from base64 import b64decode, urlsafe_b64decode, urlsafe_b64encode
-from typing import Any, Iterator, NamedTuple, Optional
+from collections.abc import Iterator
+from typing import Any, NamedTuple
 
 from core import json_codec
 from services import providers
@@ -57,7 +56,7 @@ def seal(origin: Origin, data: dict[str, Any]) -> str:
     return _SEAL + urlsafe_b64encode(json_codec.encode([*origin, data])).decode()
 
 
-def unseal(origin: Origin, block: dict[str, Any]) -> Optional[dict[str, Any]]:
+def unseal(origin: Origin, block: dict[str, Any]) -> dict[str, Any] | None:
     raw = block.get("signature") or block.get("data") or ""
     if not raw.startswith(_SEAL):
         return None
@@ -108,7 +107,7 @@ def _system(body: dict[str, Any]) -> str:
     return _text([block for block in _blocks(body.get("system")) if not block.get("text", "").startswith(_BILLING)])
 
 
-def _source_url(source: dict[str, Any]) -> Optional[str]:
+def _source_url(source: dict[str, Any]) -> str | None:
     if source.get("type") == "base64":
         return f"data:{source.get('media_type')};base64,{source.get('data')}"
     return source.get("url")
@@ -127,7 +126,7 @@ def _pdf_text(source: dict[str, Any]) -> str:
         return "[A PDF was here. Its text could not be read.]"
 
 
-def _part(block: dict[str, Any], refused: frozenset[str]) -> Optional[dict[str, Any]]:
+def _part(block: dict[str, Any], refused: frozenset[str]) -> dict[str, Any] | None:
     """A block as plain text, an image or a file, whichever the model takes."""
     kind, source = block.get("type"), block.get("source") or {}
     if kind == "text":
@@ -296,7 +295,7 @@ def _tools(body: dict[str, Any]) -> list[dict[str, Any]]:
     return [tool for tool in own if not tool.get("defer_loading") or tool["name"] in loaded]
 
 
-def _effort(body: dict[str, Any], limits: dict[str, Any]) -> Optional[str]:
+def _effort(body: dict[str, Any], limits: dict[str, Any]) -> str | None:
     """The chat's effort as the nearest level the model declares, if it declares reasoning."""
     wanted = (body.get("output_config") or {}).get("effort")
     if wanted not in _EFFORTS or not limits.get("thinking") or (body.get("thinking") or {}).get("type") == "disabled":
@@ -306,7 +305,7 @@ def _effort(body: dict[str, Any], limits: dict[str, Any]) -> Optional[str]:
     return min(offered, key=lambda level: abs(_EFFORTS.index(level) - place), default=None)
 
 
-def _schema(body: dict[str, Any]) -> Optional[dict[str, Any]]:
+def _schema(body: dict[str, Any]) -> dict[str, Any] | None:
     wanted = (body.get("output_config") or {}).get("format") or {}
     return {"name": "output", "schema": wanted["schema"], "strict": True} if wanted.get("type") == "json_schema" else None
 

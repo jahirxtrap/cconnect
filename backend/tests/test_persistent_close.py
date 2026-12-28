@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from mcps import persistent
 from services import accounts, claude_runtime, live_sessions, persistent_sessions
 from services.chat_list import hub
-from mcps import persistent
 
 TITLES = {"mine": "Player position", "other": "Weekly report", "third": "Report drafts"}
 SHORT = 0.02

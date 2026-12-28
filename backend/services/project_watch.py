@@ -10,9 +10,9 @@ repositories it touched, every one of them once it is truncated past `_MAX_PATHS
 import asyncio
 import os
 import threading
+from collections.abc import Iterable
 from itertools import islice
 from pathlib import Path
-from typing import Iterable, Optional
 
 from loguru import logger
 from watchfiles import Change, watch
@@ -97,7 +97,7 @@ class ProjectWatchHub:
         self._stops: dict[str, threading.Event] = {}
         self._watching: dict[str, tuple[str, ...]] = {}
         self._made: dict[str, set[str]] = {}
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self._lifecycle = threading.Lock()
 
@@ -134,7 +134,7 @@ class ProjectWatchHub:
                 self._sync(previous)
             self._sync(project_key)
 
-    def _open_folders(self, project_key: str) -> Optional[frozenset[str]]:
+    def _open_folders(self, project_key: str) -> frozenset[str] | None:
         with self._lock:
             held = [folders for key, folders in self._subscribers.values() if key == project_key]
         return frozenset().union(*held) if held else None

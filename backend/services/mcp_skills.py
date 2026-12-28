@@ -1,8 +1,9 @@
 import asyncio
 import base64
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Optional
+from typing import Any
 
 import anyio
 from loguru import logger
@@ -15,7 +16,7 @@ _TIMEOUT = 10.0
 _SKILL_FILE = "SKILL.md"
 _DYNAMIC = "dynamic"
 
-_remote: dict[str, Optional[list[Any]]] = {}
+_remote: dict[str, list[Any] | None] = {}
 
 
 def _servers(cwd: str) -> list[claude_assets.DeclaredMcp]:
@@ -39,7 +40,7 @@ async def _connected(remote: claude_assets.RemoteMcp, name: str) -> AsyncIterato
             yield client
 
 
-async def _remote_skills(server: claude_assets.DeclaredMcp, refresh: bool) -> Optional[list[Any]]:
+async def _remote_skills(server: claude_assets.DeclaredMcp, refresh: bool) -> list[Any] | None:
     remote = claude_assets.remote_mcp(server.config)
     if remote is None:
         return None
@@ -58,7 +59,7 @@ def _root(uri: str) -> str:
     return uri.rsplit("/", 1)[0] + "/"
 
 
-def _entry(server: claude_assets.DeclaredMcp, skill: Any) -> Optional[dict]:
+def _entry(server: claude_assets.DeclaredMcp, skill: Any) -> dict | None:
     if not isinstance(skill, dict) or not isinstance(skill.get("uri"), str):
         return None
     frontmatter = skill.get("frontmatter") if isinstance(skill.get("frontmatter"), dict) else {}
@@ -119,7 +120,7 @@ def _text(result: Any) -> str:
     return "\n".join(parts)
 
 
-async def read(server_name: str, uri: str, cwd: str) -> Optional[str]:
+async def read(server_name: str, uri: str, cwd: str) -> str | None:
     found = next(((server, skills) for server, skills in await _skills_by_server(cwd, False) if server.name == server_name), None)
     if found is None or not _serves(found[1], uri):
         return None

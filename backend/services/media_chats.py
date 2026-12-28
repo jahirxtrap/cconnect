@@ -1,12 +1,11 @@
 """Chats with a model that makes media: their turns, their transcript and the files they leave."""
 
-from __future__ import annotations
-
 import asyncio
 import re
 import unicodedata
-from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Awaitable, Optional
+from collections.abc import AsyncIterator, Awaitable
+from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from services import accounts, attachments, cli_info, provider_media, sessions, shared
@@ -21,7 +20,7 @@ _STEM_LENGTH = 40
 _STOPPED = "[Request interrupted by user]"
 
 
-def choice_of(project_key: str, session_id: str) -> Optional[dict]:
+def choice_of(project_key: str, session_id: str) -> dict | None:
     """The account, model, kind and options a media chat was left with, none for any other chat."""
     return sessions.last_entry(project_key, session_id, CHOICE)
 
@@ -33,7 +32,7 @@ def carry(project_key: str, session_id: str, forked: str) -> None:
         sessions.append_entries(project_key, forked, [{**choice, "sessionId": forked}])
 
 
-def shown(entry: dict) -> Optional[dict]:
+def shown(entry: dict) -> dict | None:
     """The row a transcript's entry draws its files with."""
     made = entry.get(MARK)
     return {"type": "media", "id": entry.get("uuid"), **made} if isinstance(made, dict) else None
@@ -63,7 +62,7 @@ class _Transcript:
             "type": role,
             "message": {"role": role, "content": content},
             "uuid": str(uuid4()),
-            "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "timestamp": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "userType": "external",
             "entrypoint": "cli",
             "cwd": self.cwd,
@@ -87,9 +86,9 @@ class Work:
     """The request a running turn waits for, which Stop cancels."""
 
     def __init__(self) -> None:
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
 
-    async def of(self, request: Awaitable[provider_media.Generated]) -> Optional[provider_media.Generated]:
+    async def of(self, request: Awaitable[provider_media.Generated]) -> provider_media.Generated | None:
         """What the request answers, none when Stop cancelled it."""
         self._task = asyncio.ensure_future(request)
         try:
@@ -157,7 +156,7 @@ async def turn(state: Any, text: str, given: list[str], work: Work) -> AsyncIter
     yield {"type": "result", "session_id": chat.session_id, "cost_usd": cost, "is_error": False}
 
 
-def _expected(model: dict, options: dict[str, str], count: int) -> Optional[float]:
+def _expected(model: dict, options: dict[str, str], count: int) -> float | None:
     """What the provider's list says those files cost, when its answer does not say it."""
     price = model["prices"].get(options.get(provider_media.SIZE, ""), model["price"])
     return price * count if price is not None else None

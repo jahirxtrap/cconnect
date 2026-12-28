@@ -28,11 +28,11 @@ from services import (
     scheduled_prompts,
     settings_store,
     shell_commands,
-    todos as todos_store,
     tool_props,
     usage,
     visibility,
 )
+from services import todos as todos_store
 from services.api_errors import api_error
 from services.event_rows import notice_hidden
 from services.live_calls import LiveCalls
@@ -854,7 +854,7 @@ class LiveSession:
         try:
             await self._send({**request, "channel": self.channel})
             return await asyncio.wait_for(asyncio.shield(ask["future"]), mods.ANSWER_TIMEOUT)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
         finally:
             self._mod_asks.pop(request["id"], None)
@@ -1446,7 +1446,7 @@ class LiveSession:
             return False
         try:
             await asyncio.wait_for(asyncio.shield(worker), timeout=STOP_GRACE)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
         except asyncio.CancelledError:
             raise

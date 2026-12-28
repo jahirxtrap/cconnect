@@ -1,8 +1,9 @@
 import asyncio
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from mcps import SERVER
 from mcps.definition import Definition, reply
@@ -192,7 +193,7 @@ def _cell(value: Any) -> str:
     return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
 
 
-def _field(raw: str) -> Optional[str]:
+def _field(raw: str) -> str | None:
     if raw == NULL:
         return None
     text: list[str] = []
@@ -214,7 +215,7 @@ def _flag(value: bool) -> str:
     return YES if value else NO
 
 
-def _object_name(found: Optional[dict]) -> str:
+def _object_name(found: dict | None) -> str:
     return _named(found["schema"], found["name"]) if found and found["name"] else ""
 
 
@@ -277,14 +278,14 @@ def render(result: dict, offset: int) -> str:
     return "\n\n".join([*blocks, tail])
 
 
-def _table_at(lines: list[str], start: int, count: int) -> tuple[list[str], list[list[Optional[str]]]]:
+def _table_at(lines: list[str], start: int, count: int) -> tuple[list[str], list[list[str | None]]]:
     header = lines[start] if start < len(lines) else ""
     columns = [_field(name) or "" for name in header.split("\t")]
     rows = [[_field(value) for value in line.split("\t")] for line in lines[start + 1:start + 1 + count]]
     return columns, rows
 
 
-def _column_of(row: list[Optional[str]]) -> dict:
+def _column_of(row: list[str | None]) -> dict:
     name, kind, primary, nullable, auto, default = (row + [None] * len(STRUCTURE_COLUMNS))[:len(STRUCTURE_COLUMNS)]
     return {
         "name": name or "",
@@ -296,7 +297,7 @@ def _column_of(row: list[Optional[str]]) -> dict:
     }
 
 
-def _change_of(row: list[Optional[str]]) -> dict:
+def _change_of(row: list[str | None]) -> dict:
     change, name, kind, nullable, default, was = (row + [None] * len(CHANGE_COLUMNS))[:len(CHANGE_COLUMNS)]
     return {
         "change": change if change in ("added", "removed", "changed") else "changed",
@@ -308,7 +309,7 @@ def _change_of(row: list[Optional[str]]) -> dict:
     }
 
 
-def _table_size(line: str) -> Optional[int]:
+def _table_size(line: str) -> int | None:
     if match := ROWS_HEADER.match(line):
         return int(match.group(2))
     if (match := CHANGED_HEADER.match(line)) and match.group(3) is not None:
@@ -321,12 +322,12 @@ def _literal(text: str) -> str:
     return MARKDOWN_SPECIAL.sub(r"\\\1", CONTROL_CHARS.sub(" ", text))
 
 
-def _markdown_row(cells: list[Optional[str]], escape: bool = True) -> str:
+def _markdown_row(cells: list[str | None], escape: bool = True) -> str:
     shown = [_literal(NULL if cell is None else cell) if escape else str(cell) for cell in cells]
     return f"| {' | '.join(shown)} |"
 
 
-def _terminal(result: str) -> Optional[str]:
+def _terminal(result: str) -> str | None:
     lines = result.split("\n")
     drawn: list[str] = []
     index = 0
@@ -450,7 +451,7 @@ def _objects_text(found: dict) -> str:
     return f"Tables: {', '.join(found['tables']) or 'none'}\nViews: {', '.join(found['views']) or 'none'}"
 
 
-def _named(*parts: Optional[str]) -> str:
+def _named(*parts: str | None) -> str:
     return ".".join(part for part in parts if part)
 
 

@@ -1,5 +1,6 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any
 
 from claude_agent_sdk import SdkMcpTool, tool
 
@@ -18,17 +19,17 @@ class Definition:
     eager: bool = False
     guide: bool = False
     configurable: bool = True
-    terminal: Optional[Callable[[dict, str, str], Optional[str]]] = None
-    files: Optional[Callable[[dict, str, str], list[dict]]] = None
+    terminal: Callable[[dict, str, str], str | None] | None = None
+    files: Callable[[dict, str, str], list[dict]] | None = None
     files_only: bool = False
     standalone: bool = False
-    row: Optional[str] = None
-    shown: Optional[Callable[[dict], dict]] = None
+    row: str | None = None
+    shown: Callable[[dict], dict] | None = None
 
     def __call__(self, handler: Callable[[dict], Awaitable[dict]]) -> SdkMcpTool:
         return tool(self.name, self.description, self.schema)(handler)
 
-    async def call_id(self, args: dict) -> Optional[str]:
+    async def call_id(self, args: dict) -> str | None:
         return await tool_calls.claim(f"{TOOL_PREFIX}{self.name}", args, _CALL_SECONDS)
 
 

@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from fastapi import APIRouter, Header
 from fastapi.responses import Response
@@ -14,37 +14,37 @@ router = APIRouter(tags=["Databases"])
 
 class Tunnel(BaseModel):
     host: str = Field(min_length=1, max_length=255)
-    port: Optional[int] = None
+    port: int | None = None
     user: str = Field("", max_length=255)
     key: str = Field("", max_length=4096)
 
 
 class ConnectionFields(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=120)
-    engine: Optional[str] = None
-    host: Optional[str] = Field(None, max_length=255)
-    port: Optional[int] = None
-    database: Optional[str] = Field(None, max_length=255)
-    user: Optional[str] = Field(None, max_length=255)
-    password: Optional[str] = Field(None, max_length=4096)
-    path: Optional[str] = Field(None, max_length=4096)
-    url: Optional[str] = Field(None, max_length=4096)
-    packages: Optional[list[str]] = None
-    options: Optional[dict[str, str]] = None
-    read_only: Optional[bool] = None
-    ssh: Optional[Tunnel] = None
+    name: str | None = Field(None, min_length=1, max_length=120)
+    engine: str | None = None
+    host: str | None = Field(None, max_length=255)
+    port: int | None = None
+    database: str | None = Field(None, max_length=255)
+    user: str | None = Field(None, max_length=255)
+    password: str | None = Field(None, max_length=4096)
+    path: str | None = Field(None, max_length=4096)
+    url: str | None = Field(None, max_length=4096)
+    packages: list[str] | None = None
+    options: dict[str, str] | None = None
+    read_only: bool | None = None
+    ssh: Tunnel | None = None
 
 
 class TestRequest(ConnectionFields):
-    id: Optional[str] = None
+    id: str | None = None
 
 
 class Scoped(BaseModel):
-    database: Optional[str] = Field(None, max_length=255)
+    database: str | None = Field(None, max_length=255)
 
 
 class SchemaScoped(Scoped):
-    schema_name: Optional[str] = Field(None, alias="schema")
+    schema_name: str | None = Field(None, alias="schema")
 
 
 class TableRef(SchemaScoped):
@@ -54,7 +54,7 @@ class TableRef(SchemaScoped):
 class Browse(TableRef):
     page: int = 1
     size: int = database_data.DEFAULT_PAGE
-    sort: Optional[str] = None
+    sort: str | None = None
     descending: bool = False
     where: str = ""
 
@@ -64,7 +64,7 @@ class Packages(BaseModel):
 
 
 class DatabaseFile(BaseModel):
-    project: Optional[str] = None
+    project: str | None = None
     path: str = Field(min_length=1, max_length=4096)
 
 
@@ -199,17 +199,17 @@ async def open_database_file(body: DatabaseFile, x_security_key: str = Header(""
 
 
 @router.get("/databases/{connection_id}/schemas")
-async def database_schemas(connection_id: str, database: Optional[str] = None, x_security_key: str = Header("")):
+async def database_schemas(connection_id: str, database: str | None = None, x_security_key: str = Header("")):
     return await _reading(connection_id, x_security_key, database_data.schemas, databases.Scope(connection_id, database))
 
 
 @router.get("/databases/{connection_id}/objects")
-async def database_objects(connection_id: str, schema: Optional[str] = None, database: Optional[str] = None, x_security_key: str = Header("")):
+async def database_objects(connection_id: str, schema: str | None = None, database: str | None = None, x_security_key: str = Header("")):
     return await _reading(connection_id, x_security_key, database_data.objects, databases.Scope(connection_id, database), schema)
 
 
 @router.get("/databases/{connection_id}/table")
-async def database_table(connection_id: str, name: str, schema: Optional[str] = None, database: Optional[str] = None, x_security_key: str = Header("")):
+async def database_table(connection_id: str, name: str, schema: str | None = None, database: str | None = None, x_security_key: str = Header("")):
     return await _reading(connection_id, x_security_key, database_data.table, databases.Scope(connection_id, database), schema, name)
 
 

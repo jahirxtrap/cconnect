@@ -1,5 +1,6 @@
 import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from fastapi.encoders import jsonable_encoder
 from pydantic_core import PydanticSerializationError, from_json, to_json

@@ -10,7 +10,6 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 import httpx2
 import psutil
@@ -75,11 +74,11 @@ class _Tunnel:
     address: str = ""
     reachable: bool = False
     detail: str = ""
-    failure: Optional[TunnelError] = None
-    pid: Optional[int] = None
+    failure: TunnelError | None = None
+    pid: int | None = None
     settled: asyncio.Event = field(default_factory=asyncio.Event)
     ready: asyncio.Event = field(default_factory=asyncio.Event)
-    task: Optional[asyncio.Task] = None
+    task: asyncio.Task | None = None
 
 
 _tunnels: dict[str, _Tunnel] = {}
@@ -195,7 +194,7 @@ async def _run(tunnel: _Tunnel, executable: Path, origin: str) -> bool:
     """One cloudflared from its start to its end; answers whether it ever connected."""
     connected = False
     trouble = ""
-    publishing: Optional[asyncio.Task] = None
+    publishing: asyncio.Task | None = None
     try:
         paths.CONNECTION_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
         _SETTINGS_FILE.write_text(_SETTINGS, encoding="utf-8")
@@ -285,7 +284,7 @@ async def open_tunnel(port: int, opened_by: str) -> dict:
     return _entry(tunnel)
 
 
-async def ready_tunnel(tunnel_id: str) -> Optional[dict]:
+async def ready_tunnel(tunnel_id: str) -> dict | None:
     """The tunnel once its address can be visited, or as it is when that takes too long."""
     tunnel = _tunnels.get(tunnel_id)
     if tunnel is None:

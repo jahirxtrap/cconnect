@@ -5,7 +5,7 @@ Column comments document intent (SQLite ignores them at the DB level, but they t
 the model and apply on engines that support comments, e.g. Postgres)."""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import JSON, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column
@@ -27,18 +27,18 @@ class SessionCategory(Base):
     position: Mapped[float] = mapped_column(
         comment="Sort key among categories; fractional so a move rewrites one row",
     )
-    color: Mapped[Optional[str]] = mapped_column(
+    color: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Accent name from the shared palette; NULL uses the default one",
     )
-    project_key: Mapped[Optional[str]] = mapped_column(
+    project_key: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Project the category belongs to; NULL shows it under every project",
     )
 
 
 class _InCategory:
-    category_id: Mapped[Optional[str]] = mapped_column(
+    category_id: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Category holding the chat; NULL keeps it in the uncategorised group",
     )
@@ -85,11 +85,11 @@ class TrashedSession(Base):
     project_key: Mapped[str] = mapped_column(
         comment="Project it was deleted from, and the one it goes back to on restore",
     )
-    title: Mapped[Optional[str]] = mapped_column(
+    title: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="What to call it in the trash list, since the transcript is out of the scan",
     )
-    path: Mapped[Optional[str]] = mapped_column(
+    path: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Working directory it belonged to, shown next to the title",
     )
@@ -97,11 +97,11 @@ class TrashedSession(Base):
         Timestamp,
         comment="When it was thrown away, in UTC; the trash itself never expires",
     )
-    category_id: Mapped[Optional[str]] = mapped_column(
+    category_id: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Category it sat in, kept here so restoring puts it back where it was",
     )
-    position: Mapped[Optional[float]] = mapped_column(
+    position: Mapped[float | None] = mapped_column(
         nullable=True,
         comment="Its sort key inside that category, restored along with it",
     )
@@ -118,7 +118,7 @@ class ProjectMeta(Base):
     path: Mapped[str] = mapped_column(
         comment="Working directory the project stands for",
     )
-    name: Mapped[Optional[str]] = mapped_column(
+    name: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Display name; NULL falls back to the last folder of the path",
     )
@@ -136,7 +136,7 @@ class Setting(Base):
         primary_key=True,
         comment="Setting key; matches an entry in the code registry (settings_defs.SETTINGS)",
     )
-    value: Mapped[Optional[str]] = mapped_column(
+    value: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="JSON-encoded override value; NULL means the code-defined default is used",
     )
@@ -163,7 +163,7 @@ class DatabaseConnection(Base):
     host: Mapped[str] = mapped_column(
         comment="Server a server engine connects to; empty for files and URLs",
     )
-    port: Mapped[Optional[int]] = mapped_column(
+    port: Mapped[int | None] = mapped_column(
         nullable=True,
         comment="Its port; NULL takes the engine's default",
     )
@@ -193,19 +193,19 @@ class DatabaseConnection(Base):
     read_only: Mapped[bool] = mapped_column(
         comment="Every query runs in a transaction that is rolled back and rows cannot be edited",
     )
-    ssh_host: Mapped[Optional[str]] = mapped_column(
+    ssh_host: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Machine the SSH tunnel goes through; NULL connects directly",
     )
-    ssh_port: Mapped[Optional[int]] = mapped_column(
+    ssh_port: Mapped[int | None] = mapped_column(
         nullable=True,
         comment="Its SSH port; NULL takes 22",
     )
-    ssh_user: Mapped[Optional[str]] = mapped_column(
+    ssh_user: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="User the tunnel signs in as",
     )
-    ssh_key: Mapped[Optional[str]] = mapped_column(
+    ssh_key: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Private key file on the server; empty leaves it to the ssh agent",
     )
@@ -239,11 +239,11 @@ class Agent(Base):
     purpose: Mapped[str] = mapped_column(
         comment="What the user says it is good at, which Claude reads when delegating",
     )
-    version: Mapped[Optional[str]] = mapped_column(
+    version: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Catalog version installed; NULL for an agent added by hand",
     )
-    kind: Mapped[Optional[str]] = mapped_column(
+    kind: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="How the catalog ships it: binary, python or npm; NULL for an agent added by hand",
     )
@@ -425,12 +425,12 @@ class AgentDefaults(Base):
         primary_key=True,
         comment="ACP agent id",
     )
-    options: Mapped[Optional[list[dict[str, Any]]]] = mapped_column(
+    options: Mapped[list[dict[str, Any]] | None] = mapped_column(
         JSON,
         nullable=True,
         comment="Its configuration options with the values last chosen",
     )
-    commands: Mapped[Optional[list[dict[str, Any]]]] = mapped_column(
+    commands: Mapped[list[dict[str, Any]] | None] = mapped_column(
         JSON,
         nullable=True,
         comment="Its slash commands",
@@ -490,11 +490,11 @@ class McpSignIn(Base):
         primary_key=True,
         comment="Address of the remote MCP server the sign-in is for; every server name that points there shares it",
     )
-    client: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    client: Mapped[dict[str, Any] | None] = mapped_column(
         JSON(none_as_null=True),
         comment="OAuth client CConnect registered with that server's authorization server, reused by every sign-in and refresh",
     )
-    tokens: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    tokens: Mapped[dict[str, Any] | None] = mapped_column(
         JSON(none_as_null=True),
         comment="Access and refresh tokens the server granted, with the epoch second the access token expires; empty once signed out",
     )
@@ -523,7 +523,7 @@ class Device(Base):
     model: Mapped[str] = mapped_column(
         comment="Model the device reports (ro.product.model)",
     )
-    address: Mapped[Optional[str]] = mapped_column(
+    address: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="host:port it was last reached at over Wi-Fi, to connect it again where mDNS does not reach; NULL for a device only seen over USB",
     )
@@ -545,23 +545,23 @@ class Device(Base):
         server_default=false(),
         comment="An iPhone by cable whose control also answers other machines on the network, not only this one",
     )
-    port: Mapped[Optional[int]] = mapped_column(
+    port: Mapped[int | None] = mapped_column(
         nullable=True,
         comment="Port an iPhone by cable offers its control on, kept so a server that saved its address reaches it again; NULL until first offered",
     )
-    token: Mapped[Optional[str]] = mapped_column(
+    token: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Secret an iPhone's control demands: the one this machine hands out for an iPhone by cable, or the one another server gave when paired; NULL for Android",
     )
-    certificate: Mapped[Optional[str]] = mapped_column(
+    certificate: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="PEM TLS certificate of an iPhone's control: the one this machine serves for an iPhone by cable, or the one another server presented when paired, which every later connection must present; NULL for Android",
     )
-    private_key: Mapped[Optional[str]] = mapped_column(
+    private_key: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="PEM private key of the certificate this machine serves for an iPhone by cable; NULL otherwise",
     )
-    control_expires: Mapped[Optional[datetime]] = mapped_column(
+    control_expires: Mapped[datetime | None] = mapped_column(
         Timestamp,
         nullable=True,
         comment="When the provisioning profile of the control this machine signed and installed on the iPhone expires, in UTC, so it is renewed before; NULL when the control came from elsewhere",
@@ -582,19 +582,19 @@ class AppStoreConnectKey(Base):
     private_key: Mapped[str] = mapped_column(
         comment="PEM contents of the key's .p8 file",
     )
-    certificate_id: Mapped[Optional[str]] = mapped_column(
+    certificate_id: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="App Store Connect ID of the development certificate this machine created with the key; NULL until the first control is signed",
     )
-    certificate: Mapped[Optional[str]] = mapped_column(
+    certificate: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="PEM development certificate this machine signs iPhone controls with, reused until it is about to expire",
     )
-    certificate_key: Mapped[Optional[str]] = mapped_column(
+    certificate_key: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="PEM private key of that development certificate",
     )
-    certificate_expires: Mapped[Optional[datetime]] = mapped_column(
+    certificate_expires: Mapped[datetime | None] = mapped_column(
         Timestamp,
         nullable=True,
         comment="When that development certificate expires, in UTC",
@@ -679,15 +679,15 @@ class SshHost(Base):
     user: Mapped[str] = mapped_column(
         comment="User it signs in as",
     )
-    password: Mapped[Optional[str]] = mapped_column(
+    password: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Password it signs in with; NULL when it uses a key",
     )
-    key_id: Mapped[Optional[str]] = mapped_column(
+    key_id: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Id of the ssh_keys row it signs in with; NULL when it uses a password",
     )
-    vpn_id: Mapped[Optional[str]] = mapped_column(
+    vpn_id: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Id of the vpns row the connection goes through; NULL for a direct connection",
     )
@@ -695,11 +695,11 @@ class SshHost(Base):
         server_default=true(),
         comment="Whether Claude may run commands and open tunnels on it",
     )
-    host_key: Mapped[Optional[str]] = mapped_column(
+    host_key: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Host key the server presented the first time, in OpenSSH format; a different one later is refused until the host is saved again",
     )
-    os: Mapped[Optional[str]] = mapped_column(
+    os: Mapped[str | None] = mapped_column(
         nullable=True,
         comment="Operating system the host reported, for its icon; NULL until the first connection",
     )

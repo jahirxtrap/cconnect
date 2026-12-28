@@ -2,7 +2,6 @@ import ctypes
 import sys
 from ctypes import wintypes
 from functools import cache
-from typing import Optional
 
 _KILL_ON_JOB_CLOSE = 0x2000
 _EXTENDED_LIMIT_INFORMATION = 9
@@ -45,7 +44,7 @@ class _ExtendedLimits(ctypes.Structure):
     ]
 
 
-_job: Optional[int] = None
+_job: int | None = None
 
 
 @cache
@@ -63,7 +62,7 @@ def _kernel32():
     return kernel32
 
 
-def _ensure_job(kernel32) -> Optional[int]:
+def _ensure_job(kernel32) -> int | None:
     global _job
     if _job is None:
         job = kernel32.CreateJobObjectW(None, None)

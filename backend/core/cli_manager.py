@@ -6,12 +6,11 @@ like ultracode), a custom path, or the bundled one, and update the system CLI in
 
 import os
 import platform
-import shutil
 import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Optional
 
 from core.settings_defs import SETTINGS
 from services import settings_store
@@ -29,14 +28,14 @@ def get_source() -> str:
     return settings_store.get("cli_source")
 
 
-def get_custom_path() -> Optional[str]:
+def get_custom_path() -> str | None:
     return settings_store.get("cli_custom_path")
 
 
-_system_found: Optional[tuple[str, str]] = None
+_system_found: tuple[str, str] | None = None
 
 
-def _search_system_cli() -> Optional[str]:
+def _search_system_cli() -> str | None:
     if found := shutil.which("claude"):
         return found
     for path in _KNOWN_LOCATIONS:
@@ -45,7 +44,7 @@ def _search_system_cli() -> Optional[str]:
     return None
 
 
-def system_cli() -> Optional[str]:
+def system_cli() -> str | None:
     """The CLI the user runs in their own terminal (PATH first, then known spots), searched again once PATH or that file changes."""
     global _system_found
     search = os.environ.get("PATH", "")
@@ -56,7 +55,7 @@ def system_cli() -> Optional[str]:
     return found
 
 
-def bundled_version() -> Optional[str]:
+def bundled_version() -> str | None:
     try:
         from claude_agent_sdk._cli_version import __cli_version__
         return __cli_version__
@@ -64,7 +63,7 @@ def bundled_version() -> Optional[str]:
         return None
 
 
-def resolve_cli_path(source: Optional[str] = None, custom_path: Optional[str] = None) -> Optional[str]:
+def resolve_cli_path(source: str | None = None, custom_path: str | None = None) -> str | None:
     """Path to pass as ClaudeAgentOptions.cli_path. None = let the SDK use its bundled CLI.
 
     Pass source/custom_path to resolve a specific (unsaved) selection instead of the stored one."""
@@ -77,7 +76,7 @@ def resolve_cli_path(source: Optional[str] = None, custom_path: Optional[str] = 
     return None
 
 
-def executable() -> Optional[str]:
+def executable() -> str | None:
     """The CLI the chats run: the one chosen, else the SDK's own copy, else the system's."""
     resolved = resolve_cli_path()
     if resolved:
@@ -90,7 +89,7 @@ def executable() -> Optional[str]:
     return str(bundled) if bundled.is_file() else system_cli()
 
 
-def cli_version(path: Optional[str]) -> Optional[str]:
+def cli_version(path: str | None) -> str | None:
     """Run `<cli> -v` and return the version string. None when it can't be queried."""
     if not path:
         return None
@@ -103,10 +102,10 @@ def cli_version(path: Optional[str]) -> Optional[str]:
     return result.stdout.strip() or None
 
 
-_version_cache: Optional[tuple[tuple, Optional[str]]] = None
+_version_cache: tuple[tuple, str | None] | None = None
 
 
-def _stamp_of(path: Optional[str]) -> tuple:
+def _stamp_of(path: str | None) -> tuple:
     if not path:
         return ("bundled", bundled_version())
     try:
@@ -120,7 +119,7 @@ def cli_stamp() -> tuple:
     return _stamp_of(resolve_cli_path())
 
 
-def active_version() -> Optional[str]:
+def active_version() -> str | None:
     global _version_cache
     resolved = resolve_cli_path()
     stamp = _stamp_of(resolved)
@@ -139,17 +138,17 @@ def invalidate_version_cache() -> None:
     _system_found = None
 
 
-def _reported_version(output: Optional[str]) -> Optional[str]:
+def _reported_version(output: str | None) -> str | None:
     found = re.findall(r"\d+(?:\.\d+)+", output or "")
     return found[-1] if found else None
 
 
 def _settled_version(
     path: str,
-    before: Optional[str],
-    target: Optional[str] = None,
+    before: str | None,
+    target: str | None = None,
     deadline: float = 30.0,
-) -> Optional[str]:
+) -> str | None:
     end = time.monotonic() + deadline
     version = cli_version(path)
     while True:
@@ -164,7 +163,7 @@ def _settled_version(
         version = cli_version(path)
 
 
-def update_cli(source: Optional[str] = None, custom_path: Optional[str] = None) -> dict:
+def update_cli(source: str | None = None, custom_path: str | None = None) -> dict:
     """Self-update the resolved CLI in place (`claude update`). Bundled can't update.
 
     Updates the given (unsaved) selection when provided, otherwise the stored source."""
@@ -190,7 +189,7 @@ def update_cli(source: Optional[str] = None, custom_path: Optional[str] = None) 
     return {"ok": result.returncode == 0, "message": output, "version": version}
 
 
-def set_source(source: str, custom_path: Optional[str] = None) -> None:
+def set_source(source: str, custom_path: str | None = None) -> None:
     if source == "custom" and not (custom_path and Path(custom_path).exists()):
         raise ValueError("custom source requires an existing path")
     settings_store.set("cli_source", source)

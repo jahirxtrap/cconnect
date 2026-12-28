@@ -1,9 +1,9 @@
 """The licenses of the packages this server runs on, read from the packages themselves."""
 
 import re
+from collections.abc import Iterator
 from hashlib import sha256
 from importlib import metadata
-from typing import Iterator, Optional
 
 from packaging.requirements import Requirement
 
@@ -16,7 +16,7 @@ _PAGES = ("source", "repository", "homepage", "github")
 _ID_LENGTH = 12
 
 
-def _found(name: str) -> Optional[metadata.Distribution]:
+def _found(name: str) -> metadata.Distribution | None:
     try:
         return metadata.distribution(name)
     except metadata.PackageNotFoundError:

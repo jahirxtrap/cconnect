@@ -1,5 +1,5 @@
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Iterable, Optional
 
 TTLS = (("ephemeral_1h_input_tokens", 3600), ("ephemeral_5m_input_tokens", 300))
 
@@ -12,12 +12,12 @@ def input_tokens(usage: dict) -> int:
     )
 
 
-def ttl_of(usage: dict, current: Optional[int]) -> Optional[int]:
+def ttl_of(usage: dict, current: int | None) -> int | None:
     written = usage.get("cache_creation") or {}
     return next((seconds for field, seconds in TTLS if (written.get(field) or 0) > 0), current)
 
 
-def window(usage: dict, started_at: float, ttl: Optional[int]) -> Optional[dict]:
+def window(usage: dict, started_at: float, ttl: int | None) -> dict | None:
     total = input_tokens(usage)
     if not ttl or not total:
         return None
@@ -28,14 +28,14 @@ def window(usage: dict, started_at: float, ttl: Optional[int]) -> Optional[dict]
     }
 
 
-def _stamp(entry: dict) -> Optional[float]:
+def _stamp(entry: dict) -> float | None:
     try:
         return datetime.fromisoformat(entry["timestamp"]).timestamp()
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def _usage_of(entry: dict) -> Optional[dict]:
+def _usage_of(entry: dict) -> dict | None:
     message = entry.get("message")
     usage = message.get("usage") if entry.get("type") == "assistant" and isinstance(message, dict) else None
     return usage if isinstance(usage, dict) else None
@@ -47,10 +47,10 @@ def used(entries: Iterable[dict]) -> bool:
     return any(usage.get("cache_read_input_tokens") or usage.get("cache_creation_input_tokens") for usage in usages)
 
 
-def from_entries(entries: Iterable[dict]) -> Optional[dict]:
-    started: Optional[float] = None
-    ttl: Optional[int] = None
-    found: Optional[dict] = None
+def from_entries(entries: Iterable[dict]) -> dict | None:
+    started: float | None = None
+    ttl: int | None = None
+    found: dict | None = None
     for entry in entries:
         if entry.get("isSidechain"):
             continue

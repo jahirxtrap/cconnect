@@ -2,7 +2,8 @@
 
 import asyncio
 import json
-from typing import Any, Awaitable, Callable, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 STREAM_LIMIT = 64 * 1024 * 1024
 
@@ -43,7 +44,7 @@ class AcpPeer:
             self._writer.write((json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False) + "\n").encode("utf-8"))
             await self._writer.drain()
 
-    async def call(self, method: str, params: Optional[dict] = None) -> Any:
+    async def call(self, method: str, params: dict | None = None) -> Any:
         if self.closed:
             raise AcpError(INTERNAL_ERROR, "the agent is not running")
         self._next_id += 1
@@ -60,7 +61,7 @@ class AcpPeer:
         finally:
             self._pending.pop(ident, None)
 
-    async def notify(self, method: str, params: Optional[dict] = None) -> None:
+    async def notify(self, method: str, params: dict | None = None) -> None:
         if not self.closed:
             await self._write({"method": method, "params": params or {}})
 

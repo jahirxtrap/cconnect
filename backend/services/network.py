@@ -1,7 +1,5 @@
 """Host network state, Wi-Fi control and guarded switching with automatic rollback."""
 
-from __future__ import annotations
-
 import asyncio
 import ctypes
 import json
@@ -10,9 +8,9 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
-from typing import AsyncIterator, Callable, Optional
 
 import psutil
 from loguru import logger
@@ -34,7 +32,7 @@ _SSID_RE = re.compile(r"^\s*SSID\s+\d+\s*:\s*(.*)$")
 _PERCENT_RE = re.compile(r"(\d{1,3})\s*%")
 _UTF8_OUTPUT = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8"
 
-_sudo_password: Optional[str] = None
+_sudo_password: str | None = None
 _jobs: dict[str, dict] = {}
 _settled: dict[str, asyncio.Event] = {}
 _rates: dict[str, tuple[float, int, int]] = {}
@@ -112,7 +110,7 @@ async def connectivity_changes() -> AsyncIterator[asyncio.Queue]:
         yield queue
 
 
-def set_sudo_password(password: Optional[str]) -> None:
+def set_sudo_password(password: str | None) -> None:
     global _sudo_password
     _sudo_password = password or None
 
@@ -326,7 +324,7 @@ def wifi_scan() -> list[dict]:
         current = wifi_current()
         result = _run(["netsh", "wlan", "show", "networks", "mode=bssid"], timeout=30)
         networks: list[dict] = []
-        pending: Optional[dict] = None
+        pending: dict | None = None
         for line in result["out"].splitlines():
             match = _SSID_RE.match(line)
             if match:
@@ -357,7 +355,7 @@ def _windows_profiles() -> set[str]:
     return names
 
 
-def wifi_current() -> Optional[str]:
+def wifi_current() -> str | None:
     if _LINUX:
         for row in _nmcli("ACTIVE,SSID", ["device", "wifi", "list"]):
             if len(row) >= 2 and row[0] == "yes":
@@ -374,7 +372,7 @@ def wifi_current() -> Optional[str]:
     return None
 
 
-def wifi_radio_state() -> Optional[bool]:
+def wifi_radio_state() -> bool | None:
     if _LINUX:
         result = _run(["nmcli", "radio", "wifi"])
         return result["out"].strip().lower() == "enabled" if result["ok"] else None
@@ -405,7 +403,7 @@ def status() -> dict:
         }
 
 
-def _windows_wifi_adapter() -> Optional[str]:
+def _windows_wifi_adapter() -> str | None:
     for adapter in _ps_json(
         "Get-NetAdapter | Where-Object { $_.MediaType -eq 'Native 802.11' -and $_.Status -ne 'Not Present' }"
         " | Select-Object Name"
@@ -416,7 +414,7 @@ def _windows_wifi_adapter() -> Optional[str]:
     return None
 
 
-def _windows_profile_xml(ssid: str, password: Optional[str]) -> str:
+def _windows_profile_xml(ssid: str, password: str | None) -> str:
     from xml.sax.saxutils import escape
     name = escape(ssid)
     if password:
@@ -440,7 +438,7 @@ def _windows_profile_xml(ssid: str, password: Optional[str]) -> str:
     )
 
 
-def wifi_connect(ssid: str, password: Optional[str] = None) -> dict:
+def wifi_connect(ssid: str, password: str | None = None) -> dict:
     if _LINUX:
         args = ["nmcli", "device", "wifi", "connect", ssid]
         if password:
@@ -515,17 +513,17 @@ def _persist_good(state: dict) -> None:
     watchdog.arm()
 
 
-def last_good_state() -> Optional[dict]:
+def last_good_state() -> dict | None:
     try:
         return json.loads(paths.NETWORK_STATE_FILE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
 
 
-async def _next_change(changes: asyncio.Queue, timeout: Optional[float]) -> None:
+async def _next_change(changes: asyncio.Queue, timeout: float | None) -> None:
     try:
         await asyncio.wait_for(changes.get(), timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return
 
 
@@ -541,11 +539,11 @@ async def _wait_online(timeout: float) -> bool:
     return True
 
 
-def job(job_id: str) -> Optional[dict]:
+def job(job_id: str) -> dict | None:
     return _jobs.get(job_id)
 
 
-async def settled_job(job_id: str) -> Optional[dict]:
+async def settled_job(job_id: str) -> dict | None:
     """The job once it is no longer running, or as it stands when the longest a job takes runs out."""
     settled = _settled.get(job_id)
     if settled is not None:
@@ -554,7 +552,7 @@ async def settled_job(job_id: str) -> Optional[dict]:
     return _jobs.get(job_id)
 
 
-def _guard_blocks(kind: str, name: Optional[str]) -> Optional[str]:
+def _guard_blocks(kind: str, name: str | None) -> str | None:
     items = interfaces()
     with_internet = [i for i in items if i["internet"] and i["up"]]
     if len(with_internet) > 1:
@@ -569,7 +567,7 @@ def _guard_blocks(kind: str, name: Optional[str]) -> Optional[str]:
     return None
 
 
-async def run_guarded(action: str, apply_fn: Callable[[], dict], *, kind: str = "wifi", target: Optional[str] = None) -> dict:
+async def run_guarded(action: str, apply_fn: Callable[[], dict], *, kind: str = "wifi", target: str | None = None) -> dict:
     job_id = uuid.uuid4().hex[:12]
     blocked = await asyncio.to_thread(_guard_blocks, kind, target)
     if blocked:
@@ -607,8 +605,8 @@ def _switching() -> bool:
 
 class NetworkWatchdog:
     def __init__(self) -> None:
-        self._task: Optional[asyncio.Task] = None
-        self._changes: Optional[asyncio.Queue] = None
+        self._task: asyncio.Task | None = None
+        self._changes: asyncio.Queue | None = None
 
     async def start(self) -> None:
         if last_good_state() is not None:
@@ -629,7 +627,7 @@ class NetworkWatchdog:
 
     async def _watch(self) -> None:
         loop = asyncio.get_running_loop()
-        offline_since: Optional[float] = None
+        offline_since: float | None = None
         async with connectivity_changes() as changes:
             self._changes = changes
             try:

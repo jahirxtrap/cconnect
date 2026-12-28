@@ -4,7 +4,7 @@ import platform
 import shutil
 import subprocess
 import sys
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 import httpx2
 from packaging.specifiers import SpecifierSet
@@ -43,7 +43,7 @@ def _latest_release() -> Release:
     return Release(str(info["version"]), info["requires_python"] or "")
 
 
-def needs_other_python() -> Optional[Release]:
+def needs_other_python() -> Release | None:
     try:
         latest = _latest_release()
         return latest if latest.newer and not latest.runs_here else None
@@ -51,7 +51,7 @@ def needs_other_python() -> Optional[Release]:
         return None
 
 
-def released() -> tuple[Optional[str], str]:
+def released() -> tuple[str | None, str]:
     """The newer version on PyPI, empty when there is none, or None and why PyPI gave none."""
     try:
         found = _latest_release()

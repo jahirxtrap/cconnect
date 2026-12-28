@@ -1,4 +1,3 @@
-from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -16,7 +15,7 @@ class PageBody(BaseModel):
     html: str
     path: str
     shared: bool = False
-    project: Optional[str] = None
+    project: str | None = None
 
 
 @router.post("/pages")

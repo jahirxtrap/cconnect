@@ -1,13 +1,12 @@
 """Request models for the network router."""
 
-from typing import Optional
 
 from pydantic import BaseModel
 
 
 class WifiConnectRequest(BaseModel):
     ssid: str
-    password: Optional[str] = None
+    password: str | None = None
 
 
 class RadioRequest(BaseModel):
@@ -20,4 +19,4 @@ class InterfaceRequest(BaseModel):
 
 
 class SudoRequest(BaseModel):
-    password: Optional[str] = None
+    password: str | None = None

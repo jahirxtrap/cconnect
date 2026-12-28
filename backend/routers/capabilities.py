@@ -4,12 +4,13 @@ import asyncio
 
 from fastapi import APIRouter, Query
 
+import mcps
 from core import cli_manager
 from core.config import (
-    SERVER_VERSION,
     COLORS,
     MEDIA_LIMIT_BYTES,
     PERMISSION_LABELS,
+    SERVER_VERSION,
     SHARED_SCHEME,
     SUPPORTED_APP,
     SUPPORTED_CLI,
@@ -19,7 +20,6 @@ from core.config import (
 from core.responses import api_response
 from services import accounts, attachments, cli_info, git, settings_store
 from services.pack_format import SCHEMA as PACK_SCHEMA
-import mcps
 
 router = APIRouter(tags=["Capabilities"])
 

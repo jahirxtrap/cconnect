@@ -1,7 +1,5 @@
 """Claude service status from status.claude.com (an Atlassian Statuspage instance)."""
 
-from __future__ import annotations
-
 import httpx2
 
 _SUMMARY_URL = "https://status.claude.com/api/v2/summary.json"

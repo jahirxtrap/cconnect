@@ -2,8 +2,9 @@ import asyncio
 import io
 import math
 import time
+from collections.abc import Awaitable
 from contextlib import suppress
-from typing import Any, Awaitable, Optional
+from typing import Any
 
 from loguru import logger
 from PIL import Image, UnidentifiedImageError
@@ -57,12 +58,12 @@ class IphoneScreen:
         self._tunes_capture = tunes_capture
         self._subscribers: set[asyncio.Queue] = set()
         self._scroll = (0, 0, 0.0, 0.0)
-        self._scrolling: Optional[asyncio.TimerHandle] = None
-        self._reader: Optional[asyncio.Task] = None
+        self._scrolling: asyncio.TimerHandle | None = None
+        self._reader: asyncio.Task | None = None
         self._frame = b""
         self._size = (0, 0)
         self._points = (0.0, 0.0)
-        self._failure: Optional[str] = None
+        self._failure: str | None = None
         self._touches: dict[int, list[wda.TouchPoint]] = {}
         self._moved: dict[int, float] = {}
         self._released: set[int] = set()

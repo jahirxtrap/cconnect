@@ -1,7 +1,6 @@
 import json
 import re
 from datetime import datetime
-from typing import Optional
 
 ORIGIN = "origin"
 
@@ -15,14 +14,14 @@ FRAME = re.compile(rf"<{_TAG}\b([^>]*)>(.*?)</{_TAG}>", re.DOTALL)
 ATTRIBUTE = re.compile(r'(?<![\w-])([\w-]+)="([^"]*)"')
 
 
-def framed(text: str, name: str, address: Optional[str] = None, message_id: Optional[str] = None) -> str:
+def framed(text: str, name: str, address: str | None = None, message_id: str | None = None) -> str:
     given = {"from": address or None, "msg-id": message_id, "from-name": name}
     attributes = "".join(f' {key}="{value.translate(_SAFE_NAME)}"' for key, value in given.items() if value is not None)
     body = text.replace(f"</{_TAG}", f"< /{_TAG}")
     return f"<{_TAG}{attributes}>\n{body}{_CLOSING}"
 
 
-def received(name: Optional[str], text: Optional[str], message_id: Optional[str], address: Optional[str]) -> dict:
+def received(name: str | None, text: str | None, message_id: str | None, address: str | None) -> dict:
     return {"type": "session_message", "name": name or "", "text": (text or "").strip(), ORIGIN: {"id": message_id, "address": address}}
 
 
@@ -54,7 +53,7 @@ def brought_back(told: str) -> str:
     return "" if _HAS_IT in told or _accepted(told) else told
 
 
-def read(text: str) -> Optional[dict]:
+def read(text: str) -> dict | None:
     frame = FRAME.match(text.strip())
     return event(frame) if frame else None
 

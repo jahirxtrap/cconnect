@@ -1,7 +1,6 @@
 """Chat categories and their manual order, kept in SQLite."""
 
 import uuid
-from typing import Optional
 
 from core.db import Session
 from core.models import AgentSessionPlacement, SessionCategory, SessionPlacement
@@ -33,26 +32,26 @@ def _placement_dict(row: Placement) -> dict:
     return placed
 
 
-def _model(agent: Optional[str]) -> type[Placement]:
+def _model(agent: str | None) -> type[Placement]:
     return SessionPlacement if agent is None else AgentSessionPlacement
 
 
-def _scope(s, agent: Optional[str]):
+def _scope(s, agent: str | None):
     query = s.query(_model(agent))
     return query if agent is None else query.filter(AgentSessionPlacement.agent == agent)
 
 
-def _find(s, session_id: str, agent: Optional[str]) -> Optional[Placement]:
+def _find(s, session_id: str, agent: str | None) -> Placement | None:
     return s.get(SessionPlacement, session_id) if agent is None else s.get(AgentSessionPlacement, (agent, session_id))
 
 
-def _created(session_id: str, category_id: Optional[str], position: float, agent: Optional[str]) -> Placement:
+def _created(session_id: str, category_id: str | None, position: float, agent: str | None) -> Placement:
     if agent is None:
         return SessionPlacement(session_id=session_id, category_id=category_id, position=position)
     return AgentSessionPlacement(agent=agent, session_id=session_id, category_id=category_id, position=position)
 
 
-def _between(previous: Optional[float], following: Optional[float]) -> float:
+def _between(previous: float | None, following: float | None) -> float:
     if previous is None and following is None:
         return 0.0
     if previous is None:
@@ -62,16 +61,16 @@ def _between(previous: Optional[float], following: Optional[float]) -> float:
     return (previous + following) / 2
 
 
-def _in_category(s, category_id: Optional[str], agent: Optional[str]) -> list[Placement]:
+def _in_category(s, category_id: str | None, agent: str | None) -> list[Placement]:
     column = _model(agent).category_id
     return _scope(s, agent).filter(column.is_(None) if category_id is None else column == category_id).all()
 
 
-def _positions_in(s, category_id: Optional[str], skip: Optional[str], agent: Optional[str] = None) -> list[float]:
+def _positions_in(s, category_id: str | None, skip: str | None, agent: str | None = None) -> list[float]:
     return sorted(row.position for row in _in_category(s, category_id, agent) if row.session_id != skip)
 
 
-def _normalize_placements(s, category_id: Optional[str], agent: Optional[str] = None) -> None:
+def _normalize_placements(s, category_id: str | None, agent: str | None = None) -> None:
     rows = _in_category(s, category_id, agent)
     for index, row in enumerate(sorted(rows, key=lambda item: item.position)):
         row.position = index * _STEP
@@ -89,7 +88,7 @@ def snapshot() -> dict:
         }
 
 
-def create_category(name: str, color: Optional[str] = None, project_key: Optional[str] = None) -> dict:
+def create_category(name: str, color: str | None = None, project_key: str | None = None) -> dict:
     clean = (name or "").strip()
     if not clean:
         raise ValueError("name is required")
@@ -109,11 +108,11 @@ def create_category(name: str, color: Optional[str] = None, project_key: Optiona
 
 def update_category(
     category_id: str,
-    name: Optional[str] = None,
-    color: Optional[str] = None,
-    index: Optional[int] = None,
-    project_key: Optional[str] = None,
-) -> Optional[dict]:
+    name: str | None = None,
+    color: str | None = None,
+    index: int | None = None,
+    project_key: str | None = None,
+) -> dict | None:
     with Session() as s:
         row = s.get(SessionCategory, category_id)
         if row is None:
@@ -156,7 +155,7 @@ def delete_category(category_id: str) -> bool:
         return True
 
 
-def place_session(session_id: str, category_id: Optional[str], index: Optional[int], agent: Optional[str] = None) -> dict:
+def place_session(session_id: str, category_id: str | None, index: int | None, agent: str | None = None) -> dict:
     if not session_id:
         raise ValueError("session id is required")
     with Session() as s:
@@ -180,7 +179,7 @@ def place_session(session_id: str, category_id: Optional[str], index: Optional[i
         return _placement_dict(row)
 
 
-def seed_order(session_ids: list[str], agent: Optional[str] = None) -> list[dict]:
+def seed_order(session_ids: list[str], agent: str | None = None) -> list[dict]:
     """Give every chat without a placement one, following the order it is listed in."""
     if not session_ids:
         return []
@@ -200,13 +199,13 @@ def seed_order(session_ids: list[str], agent: Optional[str] = None) -> list[dict
         return [_placement_dict(row) for row in created]
 
 
-def placement_of(session_id: str) -> Optional[dict]:
+def placement_of(session_id: str) -> dict | None:
     with Session() as s:
         row = s.get(SessionPlacement, session_id)
         return _placement_dict(row) if row else None
 
 
-def restore_placement(session_id: str, category_id: Optional[str], position: Optional[float]) -> Optional[dict]:
+def restore_placement(session_id: str, category_id: str | None, position: float | None) -> dict | None:
     """Put a chat back exactly where it sat, unless its category is gone by now."""
     if category_id is None or position is None:
         return None
@@ -224,7 +223,7 @@ def restore_placement(session_id: str, category_id: Optional[str], position: Opt
         return _placement_dict(row)
 
 
-def forget_session(session_id: str, agent: Optional[str] = None) -> bool:
+def forget_session(session_id: str, agent: str | None = None) -> bool:
     with Session() as s:
         row = _find(s, session_id, agent)
         if row is None:

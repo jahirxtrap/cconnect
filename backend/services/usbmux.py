@@ -2,8 +2,8 @@ import asyncio
 import plistlib
 import struct
 import sys
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import AsyncIterator
 
 from core.release import VERSION
 

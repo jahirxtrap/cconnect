@@ -1,6 +1,6 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from typing import Awaitable, Callable, Optional
 
 from core.pinned_tools import ToolsError
 from mcps.definition import Definition, reply
@@ -314,7 +314,7 @@ def _copied(report: ssh_copy.Report, dest: str) -> dict:
     return reply("\n".join(lines) or f"Nothing was copied to {dest}.", error=bool(report.failed))
 
 
-def _write_limits(cwd: str) -> Optional[list[str]]:
+def _write_limits(cwd: str) -> list[str] | None:
     """The folders Claude may write in, None when the user does not hold it to them."""
     if not cli_settings.get("block_outside_writes"):
         return None
@@ -341,7 +341,7 @@ def _guarded(fields: dict, reaches_new: bool) -> dict:
     return fields
 
 
-def _host_fields(args: dict, current: Optional[dict]) -> dict:
+def _host_fields(args: dict, current: dict | None) -> dict:
     base = current or {}
     moved = current is not None and any(
         args.get(field) not in (None, "", base.get(saved)) for field, saved in (("address", "host"), ("port", "port"), ("user", "user"))

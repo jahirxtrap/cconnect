@@ -1,11 +1,9 @@
 """The server's battery, read each time its operating system reports a change, never on a timer."""
 
-from __future__ import annotations
-
 import sys
 import threading
 import uuid
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import psutil
 from loguru import logger
@@ -30,7 +28,7 @@ _UPOWER_LEVELS = {3: LOW, 4: CRITICAL, 5: CRITICAL}
 
 _MACOS_LEVELS = {2: LOW, 3: CRITICAL}
 
-Changed = Callable[[Optional[str]], None]
+Changed = Callable[[str | None], None]
 
 
 def reading() -> dict | None:

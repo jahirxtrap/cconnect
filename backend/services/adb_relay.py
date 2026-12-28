@@ -2,8 +2,9 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Callable
 from contextlib import suppress
-from typing import Any, Callable, Optional
+from typing import Any
 
 from services import adb
 from services.devices import hub
@@ -25,7 +26,7 @@ _CHUNK = 64 * 1024
 _CHECK = "Look at its screen"
 
 
-def _named(request: str) -> Optional[str]:
+def _named(request: str) -> str | None:
     if request.startswith(_TRANSPORT):
         return request.removeprefix(_TRANSPORT)
     if request.startswith(_TRANSPORT_ID):
@@ -52,9 +53,9 @@ async def _pipe(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> Non
 
 
 class Relay:
-    def __init__(self, session_of: Callable[[], Optional[str]]):
+    def __init__(self, session_of: Callable[[], str | None]):
         self._session_of = session_of
-        self._server: Optional[asyncio.Server] = None
+        self._server: asyncio.Server | None = None
         self._clients: set[asyncio.StreamWriter] = set()
         self.port = 0
 
@@ -76,13 +77,13 @@ class Relay:
             client.close()
         await self._server.wait_closed()
 
-    def _refusal(self, serial: Optional[str]) -> Optional[str]:
+    def _refusal(self, serial: str | None) -> str | None:
         users = claims.take(DEVICE, serial, self._session_of()) if serial else []
         return in_use(users, "device", _CHECK) if users else None
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._clients.add(writer)
-        upstream: Optional[adb.Connection] = None
+        upstream: adb.Connection | None = None
         try:
             head = await reader.readexactly(_LENGTH_DIGITS)
             body = await reader.readexactly(int(head, 16))
@@ -117,7 +118,7 @@ class Relay:
                 upstream.close()
 
 
-async def open_for(env: Optional[dict[str, str]], session_of: Callable[[], Optional[str]]) -> Optional[Relay]:
+async def open_for(env: dict[str, str] | None, session_of: Callable[[], str | None]) -> Relay | None:
     """A relay for a CLI whose environment sends adb to the server, else nothing."""
     if not env or SOCKET_ENV not in env:
         return None

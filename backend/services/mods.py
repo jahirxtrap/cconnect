@@ -2,7 +2,8 @@
 
 import re
 import uuid
-from typing import Any, Awaitable, Callable, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from loguru import logger
 
@@ -69,7 +70,7 @@ _ANSWERS: dict[str, tuple[str, tuple[str, ...], dict]] = {
     "ui_read_selection": ("selection", (), {}),
     "ui_view": ("view", ("agent_id",), {"shown": False}),
 }
-Answerer = Callable[[str, dict], Awaitable[Optional[dict]]]
+Answerer = Callable[[str, dict], Awaitable[dict | None]]
 
 
 def enabled() -> bool:
@@ -88,7 +89,7 @@ def hot_reload_ask(question: dict) -> dict:
     return {"kind": "mods", "variant": variant, "options": [{"id": choice} for choice in _HOT_RELOAD_SHOWN]}
 
 
-def hot_reload_answer(tool_input: dict, questions: list[dict], option_id: Optional[str]) -> dict:
+def hot_reload_answer(tool_input: dict, questions: list[dict], option_id: str | None) -> dict:
     """The AskUserQuestion answer that carries the person's choice back, by the label the CLI offered."""
     question = questions[0] if questions else {}
     labels = [str(option.get("label") or "") for option in question.get("options") or [] if isinstance(option, dict)]
@@ -110,12 +111,12 @@ def prompt_dropped(message: Any) -> bool:
 
 
 def notice(
-    text: Any, name: Optional[str] = None, level: Optional[str] = None, uuid: Optional[str] = None, mod_row: Optional[str] = None,
+    text: Any, name: str | None = None, level: str | None = None, uuid: str | None = None, mod_row: str | None = None,
 ) -> dict:
     return {"type": "notice", "text": str(text or "").strip(), "name": name, "level": level, "uuid": uuid, "mod_row": mod_row}
 
 
-def kept_notice(entry: dict) -> Optional[dict]:
+def kept_notice(entry: dict) -> dict | None:
     """A line the CLI keeps in the transcript: a mod's named row under its plugin, else its "<plugins>: " lead."""
     content, level, uuid = str(entry.get("content") or "").strip(), entry.get("level"), entry.get("uuid")
     row = entry.get("pluginRow")
@@ -164,7 +165,7 @@ def commands(listed: Any) -> dict:
     }
 
 
-def _invalidated(raw: Any) -> Optional[list[dict]]:
+def _invalidated(raw: Any) -> list[dict] | None:
     if not isinstance(raw, list):
         return None
     return [
@@ -181,7 +182,7 @@ def _placed(raw: Any) -> list[dict]:
     ] if isinstance(raw, list) else []
 
 
-def events(subtype: Optional[str], data: Any) -> list[dict]:
+def events(subtype: str | None, data: Any) -> list[dict]:
     """What a CLI system message shows; with mods off, only the lines the transcript keeps."""
     if not isinstance(data, dict):
         return []
@@ -243,9 +244,9 @@ class Surface:
     def __init__(self):
         self.attached = False
         self.panes: list[dict] = []
-        self.shown_id: Optional[str] = None
-        self.focused_id: Optional[str] = None
-        self.focus_requested_id: Optional[str] = None
+        self.shown_id: str | None = None
+        self.focused_id: str | None = None
+        self.focus_requested_id: str | None = None
         self.status: dict[str, str] = {}
         self.commands: list[dict] = []
         self.placed: list[dict] = []
@@ -304,7 +305,7 @@ class Surface:
         }
 
 
-def request_event(subtype: str, data: dict) -> Optional[dict]:
+def request_event(subtype: str, data: dict) -> dict | None:
     """The ask a client answers for the CLI, in the shape the socket carries."""
     if subtype not in _ANSWERS:
         return None
@@ -316,7 +317,7 @@ def unanswered(subtype: str) -> dict:
     return dict(_ANSWERS[subtype][2])
 
 
-def settled(kind: str, answer: Any) -> Optional[dict]:
+def settled(kind: str, answer: Any) -> dict | None:
     """A client's answer cut to the fields the CLI reads, or None when it settles nothing."""
     answer = answer if isinstance(answer, dict) else {}
     if kind == "prompt_fill":
@@ -351,7 +352,7 @@ def serve(client: Any, answer: Answerer) -> None:
     control_requests.serve(client, {subtype: answering(subtype) for subtype in _ANSWERS})
 
 
-async def request(client: Any, subtype: str, /, **payload) -> Optional[dict]:
+async def request(client: Any, subtype: str, /, **payload) -> dict | None:
     query = getattr(client, "_query", None)
     if query is None:
         return None
@@ -380,7 +381,7 @@ async def attach(client: Any) -> bool:
     return SURFACE in ((answer or {}).get("surfaces") or [])
 
 
-async def panes(client: Any) -> Optional[dict]:
+async def panes(client: Any) -> dict | None:
     answer = await request(client, "ui_panes", client_id=CLIENT_ID)
     return roster(answer) if isinstance(answer, dict) else None
 
@@ -446,7 +447,7 @@ async def unschedule(client: Any, prompt_id: str) -> bool:
     return (answer["tree"] or {}).get("children") == [_GONE]
 
 
-def drawn_questions(drawn: Optional[dict], questions: list[dict]) -> list[dict]:
+def drawn_questions(drawn: dict | None, questions: list[dict]) -> list[dict]:
     """The questions a hook rewrote for the dialog, or the asked ones when it rewrote none that still fit."""
     rewritten = ((drawn or {}).get("props") or {}).get("questions")
     if not isinstance(rewritten, list) or not rewritten:
@@ -455,12 +456,12 @@ def drawn_questions(drawn: Optional[dict], questions: list[dict]) -> list[dict]:
     return rewritten if valid else questions
 
 
-async def client_module(client: Any, plugin: str) -> Optional[dict]:
+async def client_module(client: Any, plugin: str) -> dict | None:
     """A plugin's surface modules, as a frame links them to draw its Clients."""
     return await request(client, "ui_client_module", plugin=plugin)
 
 
-async def act(client: Any, action: str, fields: dict) -> Optional[dict]:
+async def act(client: Any, action: str, fields: dict) -> dict | None:
     subtype, keys, extra = _ACTIONS[action]
     payload = {key: fields[key] for key in keys if key in fields}
     if action == "press":
@@ -472,7 +473,7 @@ async def act(client: Any, action: str, fields: dict) -> Optional[dict]:
     return await request(client, subtype, **payload, **extra)
 
 
-def redirected_focus(fields: dict, answer: Optional[dict]) -> Optional[dict]:
+def redirected_focus(fields: dict, answer: dict | None) -> dict | None:
     """The focus push a site follows when a hook moved the ring somewhere other than where the person put it."""
     element = (answer or {}).get("element")
     if not isinstance(element, dict) or element == fields.get("element"):

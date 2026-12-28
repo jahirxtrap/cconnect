@@ -1,7 +1,8 @@
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any
 
 from fastapi import APIRouter, Header, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
@@ -27,7 +28,7 @@ _RELAY_CHUNK = 65536
 
 class VpnRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    config: Optional[str] = Field(default=None, max_length=vpns.MAX_CONFIG_BYTES)
+    config: str | None = Field(default=None, max_length=vpns.MAX_CONFIG_BYTES)
     claude: bool = True
 
 
@@ -43,14 +44,14 @@ class KeyImportRequest(BaseModel):
 
 
 class HostRequest(BaseModel):
-    id: Optional[str] = Field(default=None, max_length=64)
+    id: str | None = Field(default=None, max_length=64)
     name: str = Field(default="", max_length=120)
     host: str = Field(min_length=1, max_length=255)
     port: int = Field(default=22, ge=1, le=MAX_PORT)
     user: str = Field(min_length=1, max_length=120)
-    password: Optional[str] = Field(default=None, max_length=1024)
-    key_id: Optional[str] = Field(default=None, max_length=120)
-    vpn_id: Optional[str] = Field(default=None, max_length=120)
+    password: str | None = Field(default=None, max_length=1024)
+    key_id: str | None = Field(default=None, max_length=120)
+    vpn_id: str | None = Field(default=None, max_length=120)
     claude: bool = True
     trust: bool | str = False
 

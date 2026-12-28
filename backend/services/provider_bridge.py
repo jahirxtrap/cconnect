@@ -1,13 +1,12 @@
 """The local door where the CLI finds an OpenAI-format provider speaking Anthropic's Messages API."""
 
-from __future__ import annotations
-
 import asyncio
 import hmac
 import ipaddress
 import re
 import secrets
-from typing import Any, AsyncIterator, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 import anyio
 import httpx2
@@ -52,13 +51,13 @@ _SPLIT = re.compile(r"(\d[\d,]*)\s*(?:tokens\s*)?(?:in|from|of)\s+(?:the\s+)?(?:
 _NUMBER = re.compile(r"\d[\d,]{3,}")
 
 _doors: dict[str, str] = {}
-_client: Optional[asyncio.Future[httpx2.AsyncClient]] = None
+_client: asyncio.Future[httpx2.AsyncClient] | None = None
 
 
 class Failure(Exception):
     """An error as the CLI understands it."""
 
-    def __init__(self, status: int, message: str, retry_after: Optional[str] = None):
+    def __init__(self, status: int, message: str, retry_after: str | None = None):
         super().__init__(message)
         self.status = status
         self.message = message
@@ -84,7 +83,7 @@ def door(account: str) -> str:
     return f"http://127.0.0.1:{PORT}{PATH}/{token}"
 
 
-def _account_at(token: str) -> Optional[str]:
+def _account_at(token: str) -> str | None:
     return next((account for account, known in _doors.items() if token and hmac.compare_digest(known, token)), None)
 
 
@@ -135,7 +134,7 @@ def _is_full(failure: Failure) -> bool:
     return failure.message.startswith(("prompt is too long", "input length"))
 
 
-def _failure(status: int, raw: Any, output: int, secret: str, retry_after: Optional[str] = None) -> Failure:
+def _failure(status: int, raw: Any, output: int, secret: str, retry_after: str | None = None) -> Failure:
     message, code, _param = providers.read_error(raw)
     if secret:
         message = message.replace(secret, "***")
@@ -199,8 +198,8 @@ class _Exchange:
         self.known = accounts.refused_by(provider, body["model"])
         self.output = body.get("max_tokens") or 0
         self.secret = providers.secret_of(provider.get("auth") or {})
-        self.origin: Optional[openai_requests.Origin] = None
-        self.sent: Optional[openai_requests.Request] = None
+        self.origin: openai_requests.Origin | None = None
+        self.sent: openai_requests.Request | None = None
         self.size = 0
 
     def _build(self, refused: frozenset[str]) -> bytes:
@@ -269,7 +268,7 @@ class _Exchange:
         reply = openai_replies.reader(writer, self.size // _BYTES_PER_TOKEN)
         writer.start()
         source = _events(response)
-        upcoming: Optional[asyncio.Future] = None
+        upcoming: asyncio.Future | None = None
         try:
             for event in writer.drain():
                 yield event

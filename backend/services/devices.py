@@ -1,18 +1,19 @@
 import asyncio
+import json
 import os
 import re
 import secrets
+import shutil
 import string
 import subprocess
 import threading
 import urllib.error
 import zipfile
+from collections.abc import Callable
 from contextlib import suppress
-from datetime import datetime, timezone
-import json
-import shutil
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, NamedTuple, Optional, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import psutil
 from loguru import logger
@@ -117,18 +118,18 @@ class DeviceError(Exception):
 
 class Offer(NamedTuple):
     shared: bool
-    port: Optional[int]
-    token: Optional[str]
-    certificate: Optional[str]
-    private_key: Optional[str]
+    port: int | None
+    token: str | None
+    certificate: str | None
+    private_key: str | None
 
 
 def _text(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def _epoch(moment: Optional[datetime]) -> Optional[float]:
-    return moment.replace(tzinfo=moment.tzinfo or timezone.utc).timestamp() if moment else None
+def _epoch(moment: datetime | None) -> float | None:
+    return moment.replace(tzinfo=moment.tzinfo or UTC).timestamp() if moment else None
 
 
 def _saved_entry(row: Device) -> dict:
@@ -149,14 +150,14 @@ def saved() -> list[dict]:
     return [_saved_entry(row) for row in rows]
 
 
-def _required(row: Optional[Device], device_id: str) -> Device:
+def _required(row: Device | None, device_id: str) -> Device:
     if row is None:
         raise DeviceError(MISSING, device_id)
     return row
 
 
 def remember(
-    serial: str, name: str, model: str, address: Optional[str], platform: str = ANDROID, token: Optional[str] = None, certificate: Optional[str] = None,
+    serial: str, name: str, model: str, address: str | None, platform: str = ANDROID, token: str | None = None, certificate: str | None = None,
 ) -> dict:
     with Session() as session:
         if address and platform == ANDROID:
@@ -176,7 +177,7 @@ def remember(
             if certificate:
                 row.certificate = certificate
                 row.private_key = None
-            row.seen_at = datetime.now(timezone.utc)
+            row.seen_at = datetime.now(UTC)
         session.commit()
         return _saved_entry(row)
 
@@ -212,7 +213,7 @@ def offering(serial: str) -> Offer:
         return Offer(row.shared, row.port, row.token, row.certificate, row.private_key)
 
 
-def offer(serial: str, shared: bool, port: Optional[int], token: Optional[str]) -> None:
+def offer(serial: str, shared: bool, port: int | None, token: str | None) -> None:
     with Session() as session:
         row = _required(session.query(Device).filter(Device.serial == serial).one_or_none(), serial)
         row.shared = shared
@@ -231,11 +232,11 @@ def certify(serial: str, certificate: str, private_key: str) -> None:
         session.commit()
 
 
-def control_expiry(serial: str) -> Optional[datetime]:
+def control_expiry(serial: str) -> datetime | None:
     with Session() as session:
         row = session.query(Device).filter(Device.serial == serial).one_or_none()
         expires = row.control_expires if row is not None else None
-        return expires.replace(tzinfo=expires.tzinfo or timezone.utc) if expires else None
+        return expires.replace(tzinfo=expires.tzinfo or UTC) if expires else None
 
 
 def control_installed(serial: str, expires: datetime) -> None:
@@ -245,13 +246,13 @@ def control_installed(serial: str, expires: datetime) -> None:
         session.commit()
 
 
-def credentials_at(address: str) -> tuple[Optional[str], Optional[str]]:
+def credentials_at(address: str) -> tuple[str | None, str | None]:
     with Session() as session:
         row = session.query(Device).filter(Device.address == address, Device.platform == IOS).order_by(Device.seen_at.desc()).first()
         return (row.token, row.certificate) if row is not None else (None, None)
 
 
-def credentials_of(device_id: str) -> tuple[Optional[str], Optional[str]]:
+def credentials_of(device_id: str) -> tuple[str | None, str | None]:
     with Session() as session:
         row = _required(session.get(Device, device_id), device_id)
         return (row.token, row.certificate) if row.platform == IOS and row.address is not None else (None, None)
@@ -428,7 +429,7 @@ def sweep_temporary() -> None:
             _remove_avd(item["name"])
 
 
-def _sdk_of(name: str) -> Optional[Path]:
+def _sdk_of(name: str) -> Path | None:
     """The SDK holding an emulator's system image, which may not be the one its binary lives in."""
     image = device_tools.properties(avd_home() / f"{name}.avd" / "config.ini").get(_IMAGE_DIR, "")
     return next((home for home in device_tools.sdk_homes() if image and (home / image).is_dir()), None)
@@ -467,7 +468,7 @@ def emulator_processes() -> list[tuple[psutil.Process, str]]:
     return found
 
 
-def kill_emulator_process(avd: Optional[str]) -> bool:
+def kill_emulator_process(avd: str | None) -> bool:
     running = emulator_processes()
     targets = [process for process, name in running if name == avd] if avd else [process for process, _name in running]
     if not targets or (not avd and len({name for _process, name in running}) > 1):
@@ -560,9 +561,9 @@ class DeviceSource(Protocol):
 
     def rows(self) -> list[dict]: ...
 
-    def failure(self) -> Optional[str]: ...
+    def failure(self) -> str | None: ...
 
-    def signing(self) -> Optional[dict]: ...
+    def signing(self) -> dict | None: ...
 
 
 class DevicesHub:
@@ -575,7 +576,7 @@ class DevicesHub:
         self._describing: dict[str, asyncio.Task] = {}
         self._naming: dict[str, asyncio.Task] = {}
         self._avds: dict[str, str] = {}
-        self._sizes: dict[str, tuple[Optional[str], int]] = {}
+        self._sizes: dict[str, tuple[str | None, int]] = {}
         self._named: set[str] = set()
         self._launched: list[str] = []
         self._services: list[dict] = []
@@ -584,12 +585,12 @@ class DevicesHub:
         self._paired_hosts: set[str] = set()
         self._trackers: list[asyncio.Task] = []
         self._listed = asyncio.Event()
-        self._failure: Optional[str] = None
+        self._failure: str | None = None
         self._installing = False
-        self._creating: Optional[dict] = None
+        self._creating: dict | None = None
         self._cancel = threading.Event()
-        self._creation: Optional[asyncio.Task] = None
-        self._pairing: Optional[dict] = None
+        self._creation: asyncio.Task | None = None
+        self._pairing: dict | None = None
         self._saved: list[dict] = []
         self._loaded = False
         claims.watch(DEVICE, self._publish)
@@ -642,13 +643,13 @@ class DevicesHub:
         self._paired_hosts.add(_host_of(address))
         self._auto_connect()
 
-    def _found_at(self, entry: dict) -> Optional[str]:
+    def _found_at(self, entry: dict) -> str | None:
         return next(
             (item["address"] for item in self._services if item["service"] == CONNECT_SERVICE and _hardware_of(item["instance"]) == entry["serial"]),
             None,
         )
 
-    def address_for(self, entry: dict) -> Optional[str]:
+    def address_for(self, entry: dict) -> str | None:
         return self._found_at(entry) or entry["address"]
 
     def reload_saved(self) -> None:
@@ -749,10 +750,10 @@ class DevicesHub:
             raise DeviceError(MISSING, serial)
         return listed
 
-    def serial_of_transport(self, transport: str) -> Optional[str]:
+    def serial_of_transport(self, transport: str) -> str | None:
         return next((serial for serial, row in self._rows.items() if row["transport"] == transport), None)
 
-    def serial_leading(self, text: str) -> Optional[str]:
+    def serial_leading(self, text: str) -> str | None:
         """The listed serial that ``text`` starts with, followed by a colon."""
         return next((serial for serial in sorted(self._rows, key=len, reverse=True) if text.startswith(f"{serial}:")), None)
 
@@ -798,7 +799,7 @@ class DevicesHub:
     def _emulators(self) -> list[dict]:
         return avds() if device_tools.emulator_path() else []
 
-    def _size(self, name: str, serial: Optional[str]) -> int:
+    def _size(self, name: str, serial: str | None) -> int:
         known = self._sizes.get(name)
         if known is None or known[0] != serial:
             known = (serial, paths.tree_size(avd_home() / f"{name}.avd"))
@@ -844,14 +845,14 @@ class DevicesHub:
             "pairing": {key: value for key, value in self._pairing.items() if key != "password"} if self._pairing else None,
         }
 
-    def saved_for(self, hardware: str) -> Optional[dict]:
+    def saved_for(self, hardware: str) -> dict | None:
         return next((entry for entry in self._saved if entry["serial"] == hardware), None) if hardware else None
 
     def _hardware(self, row: dict, info: dict) -> str:
         found = next((item["instance"] for item in self._services if item["service"] == CONNECT_SERVICE and item["address"] == row["serial"]), None)
         return info.get(SERIAL) or _hardware_of(found or row["serial"].removesuffix(_CONNECT_SUFFIX)) or row["serial"]
 
-    def _kept(self, row: dict, info: dict) -> Optional[dict]:
+    def _kept(self, row: dict, info: dict) -> dict | None:
         kept = self.saved_for(self._hardware(row, info))
         address = self._address_of(row["serial"]) if kept is None and row["kind"] == WIFI and not info.get(SERIAL) else None
         if not address:
@@ -859,13 +860,13 @@ class DevicesHub:
         there = [entry for entry in self._saved if entry["address"] and _host_of(entry["address"]) == _host_of(address)]
         return next((entry for entry in there if entry["address"] == address), there[0] if len(there) == 1 else None)
 
-    def _address_of(self, serial: str) -> Optional[str]:
+    def _address_of(self, serial: str) -> str | None:
         if ":" in serial and not serial.endswith(_CONNECT_SUFFIX):
             return serial
         instance = serial[: -len(_CONNECT_SUFFIX)] if serial.endswith(_CONNECT_SUFFIX) else None
         return next((item["address"] for item in self._services if item["service"] == CONNECT_SERVICE and item["instance"] == instance), None)
 
-    def _device(self, row: dict, labels: Optional[dict[str, str]] = None) -> dict:
+    def _device(self, row: dict, labels: dict[str, str] | None = None) -> dict:
         info = self._info.get(row["serial"], {})
         kept = self._kept(row, info)
         sdk = info.get(SDK, "")

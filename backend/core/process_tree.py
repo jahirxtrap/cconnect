@@ -4,8 +4,8 @@ import ctypes
 import os
 import signal
 import sys
+from collections.abc import Callable
 from contextlib import suppress
-from typing import Callable
 
 import psutil
 

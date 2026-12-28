@@ -5,15 +5,31 @@ import hashlib
 import mimetypes
 import os
 import shutil
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from pathlib import Path
-from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 from core.config import cli_permission_mode
 from core.db import Session
 from core.models import AgentDefaults, AgentKnownSession, AgentSessionTitle
 from mcps.shared_files import listing
-from services import acp_events, agents, attachments, claude_runtime, cli_settings, elicitation, event_rows, files, media_formats, projects, providers, settings_store, shared, terminal
+from services import (
+    acp_events,
+    agents,
+    attachments,
+    claude_runtime,
+    cli_settings,
+    elicitation,
+    event_rows,
+    files,
+    media_formats,
+    projects,
+    providers,
+    settings_store,
+    shared,
+    terminal,
+)
 from services.acp_peer import AUTH_REQUIRED, INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, AcpError
 from services.agent_connections import AgentConnection, pool
 from services.agent_mcp import AgentMcp
@@ -49,7 +65,7 @@ def _present(capabilities: dict, key: str) -> bool:
     return capabilities.get(key) is not None
 
 
-def session_support(connection: Optional[AgentConnection]) -> dict[str, bool]:
+def session_support(connection: AgentConnection | None) -> dict[str, bool]:
     """What the agent lets the app do with its sessions, as its connection announced it."""
     capabilities = connection.capabilities if connection is not None else {}
     sessions = connection.session_capabilities if connection is not None else {}
@@ -68,11 +84,11 @@ async def _close(connection: AgentConnection, session_id: str) -> None:
         return
     try:
         await asyncio.wait_for(connection.call("session/close", {"sessionId": session_id}), CLOSE_TIMEOUT)
-    except (AcpError, asyncio.TimeoutError):
+    except (TimeoutError, AcpError):
         pass
 
 
-def _defaults(agent_id: str) -> Optional[AgentDefaults]:
+def _defaults(agent_id: str) -> AgentDefaults | None:
     with Session() as session:
         return session.get(AgentDefaults, agent_id)
 
@@ -103,7 +119,7 @@ def _titles(agent_id: str) -> dict[str, str]:
         return {row.session_id: row.title for row in session.query(AgentSessionTitle).filter(AgentSessionTitle.agent == agent_id)}
 
 
-def given_title(agent_id: str, session_id: Optional[str]) -> Optional[str]:
+def given_title(agent_id: str, session_id: str | None) -> str | None:
     """The title the user gave a session, if any."""
     if not session_id:
         return None
@@ -112,7 +128,7 @@ def given_title(agent_id: str, session_id: Optional[str]) -> Optional[str]:
         return row.title if row is not None else None
 
 
-def _name(agent_id: str, session_id: str, title: Optional[str]) -> None:
+def _name(agent_id: str, session_id: str, title: str | None) -> None:
     """Keep the title the user gave a session, or drop it when `title` is None."""
     with Session() as session:
         if title:
@@ -174,7 +190,7 @@ def _carried(remembered: Any, options: list[dict]) -> dict[str, Any]:
     return carried
 
 
-def wanted_mode(permission_mode: Optional[str]) -> Optional[str]:
+def wanted_mode(permission_mode: str | None) -> str | None:
     """The mode a new agent session starts in, by id: CConnect's permission mode for new chats."""
     requested = permission_mode or settings_store.get("permission_mode")
     return cli_permission_mode(requested) if requested else None
@@ -194,7 +210,7 @@ def remembered_choices(agent_id: str) -> dict[str, Any]:
     return {option["id"]: option.get("current") for option in options if isinstance(option, dict) and option.get("id") and option.get("current") is not None}
 
 
-def _starting(agent_id: str, options: list[dict], permission_mode: Optional[str]) -> dict[str, Any]:
+def _starting(agent_id: str, options: list[dict], permission_mode: str | None) -> dict[str, Any]:
     remembered = _defaults(agent_id)
     chosen = _carried(remembered.options if remembered else None, options)
     mode = next((option for option in options if option.get("category") == MODE_OPTION), None)
@@ -204,7 +220,7 @@ def _starting(agent_id: str, options: list[dict], permission_mode: Optional[str]
     return chosen
 
 
-def remember_choice(agent_id: str, option_id: str, value: Any, options: Optional[list[dict]] = None) -> None:
+def remember_choice(agent_id: str, option_id: str, value: Any, options: list[dict] | None = None) -> None:
     """Keep a choice made in any of the agent's chats as what its next chat starts from."""
     if options:
         _remember(agent_id, options=options)
@@ -254,10 +270,10 @@ class AgentSession:
         agent_id: str,
         cwd: str,
         project_key: str,
-        resume: Optional[str] = None,
-        capabilities: Optional[list[str]] = None,
+        resume: str | None = None,
+        capabilities: list[str] | None = None,
         guided: bool = False,
-        permission_mode: Optional[str] = None,
+        permission_mode: str | None = None,
     ):
         self.agent_id = agent_id
         self.permission_mode = permission_mode
@@ -265,19 +281,19 @@ class AgentSession:
         self.project_key = project_key
         self.capabilities = list(capabilities or ())
         self.guided = guided
-        self._mcp: Optional[AgentMcp] = None
-        self.session_id: Optional[str] = resume
-        self.connection: Optional[AgentConnection] = None
-        self._described: Optional[AgentConnection] = None
+        self._mcp: AgentMcp | None = None
+        self.session_id: str | None = resume
+        self.connection: AgentConnection | None = None
+        self._described: AgentConnection | None = None
         self.status = CONNECTING
-        self.reason: Optional[str] = None
+        self.reason: str | None = None
         self.detail = ""
-        self.title: Optional[str] = None
-        self._named: Optional[str] = None
-        self._named_for: Optional[str] = None
+        self.title: str | None = None
+        self._named: str | None = None
+        self._named_for: str | None = None
         self.options: list[dict] = []
         self.commands: list[dict] = []
-        self.usage: Optional[dict] = None
+        self.usage: dict | None = None
         self.todos: list[dict] = []
         self.rows: list[dict] = []
         self.attached: set[Path] = set()
@@ -285,15 +301,15 @@ class AgentSession:
         self.reader = acp_events.UpdateReader(self._share, self._watch, lambda: self.project_key, lambda: self._cancelled.is_set())
         self._replaying = False
         self._replayed: list[dict] = []
-        self._turn: Optional[list[dict]] = None
+        self._turn: list[dict] | None = None
         self._cancelled = asyncio.Event()
-        self._emit: Optional[Emit] = None
-        self._ask: Optional[Ask] = None
+        self._emit: Emit | None = None
+        self._ask: Ask | None = None
         self._terminals: dict[str, terminal.Terminal] = {}
         self._limits: dict[str, int] = {}
-        self._opening: Optional[asyncio.Task] = None
+        self._opening: asyncio.Task | None = None
         self._loading = asyncio.Lock()
-        self._signing_in: Optional[asyncio.Task] = None
+        self._signing_in: asyncio.Task | None = None
         self._chosen: dict[str, Any] = {}
         if self._process_up():
             self.status = LOADING
@@ -339,13 +355,13 @@ class AgentSession:
             "accounts": connection.accounts if connection is not None else [],
         }
 
-    def _shown_title(self) -> Optional[str]:
+    def _shown_title(self) -> str | None:
         if self._named_for != self.session_id:
             self._named_for = self.session_id
             self._named = _titles(self.agent_id).get(self.session_id or "")
         return self._named or self.title
 
-    async def renamed(self, title: Optional[str]) -> None:
+    async def renamed(self, title: str | None) -> None:
         self._named_for = self.session_id
         self._named = title
         await self._announce()
@@ -354,12 +370,12 @@ class AgentSession:
         if self._emit is not None:
             await self._emit(self.snapshot())
 
-    def _fail(self, status: str, detail: str, reason: Optional[str] = None) -> None:
+    def _fail(self, status: str, detail: str, reason: str | None = None) -> None:
         self.status = status
         self.reason = reason
         self.detail = detail
 
-    async def open(self, resume: Optional[str] = None, signing_in: bool = False, create_now: bool = False) -> None:
+    async def open(self, resume: str | None = None, signing_in: bool = False, create_now: bool = False) -> None:
         self.released = False
         signed_out = self.status == SIGN_IN
         self.status = LOADING if self._process_up() else CONNECTING
@@ -713,7 +729,7 @@ class AgentSession:
         await self._announce()
         watch.refresh(self.agent_id)
 
-    async def _wait(self, asked: Awaitable[dict]) -> Optional[dict]:
+    async def _wait(self, asked: Awaitable[dict]) -> dict | None:
         answer = asyncio.ensure_future(asked)
         stop = asyncio.ensure_future(self._cancelled.wait())
         done, _ = await asyncio.wait({answer, stop}, return_when=asyncio.FIRST_COMPLETED)
@@ -856,7 +872,7 @@ class AgentSession:
         finally:
             held.detach(queue)
 
-    async def _share(self, data: bytes, mime: str, uri: str) -> Optional[dict]:
+    async def _share(self, data: bytes, mime: str, uri: str) -> dict | None:
         suffix = Path(urlparse(uri).path).suffix if uri else mimetypes.guess_extension(mime) or ""
         name = f"agent-{hashlib.sha256(data).hexdigest()[:16]}{suffix}"
         target = shared.project_dir(self.project_key) / name
@@ -887,12 +903,12 @@ class AgentSession:
             pool.give(connection, linger)
 
 
-def runner(live: Any, session: AgentSession, text: str, files: list[str], seed_id: Optional[str]):
+def runner(live: Any, session: AgentSession, text: str, files: list[str], seed_id: str | None):
     """The work a chat runs for one prompt and for the ones queued behind it."""
 
     def factory(_ask_user, _emit):
         async def turns():
-            item: Optional[dict] = {"id": seed_id, "text": text, "attachments": files}
+            item: dict | None = {"id": seed_id, "text": text, "attachments": files}
             while item is not None:
                 yield {
                     "type": "dequeued",
@@ -912,9 +928,9 @@ def runner(live: Any, session: AgentSession, text: str, files: list[str], seed_i
     return factory
 
 
-async def _every(connection: AgentConnection, cwd: Optional[str] = None) -> AsyncIterator[dict]:
+async def _every(connection: AgentConnection, cwd: str | None = None) -> AsyncIterator[dict]:
     """Every session the agent lists, asking only for `cwd` when one is given."""
-    cursor: Optional[str] = None
+    cursor: str | None = None
     while True:
         params = {**({"cwd": cwd} if cwd else {}), **({"cursor": cursor} if cursor else {})}
         result = await connection.call("session/list", params) or {}
@@ -953,7 +969,7 @@ async def _gone(connection: AgentConnection, cwd: str, session_id: str) -> bool:
     return True
 
 
-def _activity(agent_id: str, session_id: str) -> Optional[str]:
+def _activity(agent_id: str, session_id: str) -> str | None:
     from services import chat_terminal
 
     held = chat_terminal.state_of(session_id, agent_id)
@@ -1133,7 +1149,7 @@ class SessionsWatch:
         for agent_id, cwd in {(agent, files.folder_key(cwd)): (agent, cwd) for agent, cwd in self._watching.values() if agent and cwd}.values():
             self.changed(agent_id, cwd)
 
-    def activity(self, agent_id: str, cwd: str, session_id: str, activity: Optional[str]) -> None:
+    def activity(self, agent_id: str, cwd: str, session_id: str, activity: str | None) -> None:
         terminal = _in_terminal(agent_id, session_id)
         for folder, queues in self._watchers(agent_id, cwd).items():
             update = {

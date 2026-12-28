@@ -1,11 +1,10 @@
 """What a message says about its thinking: which blocks go on with it, and its tokens."""
 
-from typing import Optional
 
 THINKING = "thinking"
 
 
-def reported_tokens(usage: Optional[dict]) -> Optional[int]:
+def reported_tokens(usage: dict | None) -> int | None:
     """The final thinking count the API reported, more exact than the live estimate."""
     tokens = ((usage or {}).get("output_tokens_details") or {}).get("thinking_tokens")
     return tokens if isinstance(tokens, int) and tokens > 0 else None
@@ -15,9 +14,9 @@ class Thoughts:
     """Tells a thinking block that goes on with the one right before it in its message."""
 
     def __init__(self) -> None:
-        self._open: set[Optional[str]] = set()
+        self._open: set[str | None] = set()
 
-    def goes_on(self, message_id: Optional[str], kind: Optional[str]) -> bool:
+    def goes_on(self, message_id: str | None, kind: str | None) -> bool:
         if kind != THINKING:
             self._open.discard(message_id)
             return False

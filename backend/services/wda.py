@@ -1,6 +1,7 @@
 import base64
 import ssl
-from typing import AsyncIterator, NamedTuple, Optional
+from collections.abc import AsyncIterator
+from typing import NamedTuple
 
 import httpx2
 
@@ -87,7 +88,7 @@ class Link(NamedTuple):
 class Wda:
     def __init__(self, link: Link):
         self._client = httpx2.AsyncClient(base_url=link.base_url, timeout=_TIMEOUT, headers=bearer(link.token), verify=link.tls)
-        self._session: Optional[str] = None
+        self._session: str | None = None
 
     def use_token(self, token: str) -> None:
         self._client.headers.update(bearer(token))
@@ -101,7 +102,7 @@ class Wda:
         except httpx2.HTTPError as exc:
             raise WdaError(str(exc) or type(exc).__name__) from exc
 
-    async def _post(self, path: str, body: Optional[dict] = None) -> object:
+    async def _post(self, path: str, body: dict | None = None) -> object:
         try:
             return _value(await self._client.post(path, json=body or {}))
         except httpx2.HTTPError as exc:

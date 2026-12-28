@@ -1,8 +1,6 @@
 """Pseudo-terminals on the machine running the backend, relayed as raw bytes to the sockets
 attached to each one."""
 
-from __future__ import annotations
-
 import asyncio
 import os
 import re
@@ -11,9 +9,10 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 import psutil
 
@@ -47,7 +46,7 @@ _TITLE_CARRY = 512
 SIZE_EVENT = "size"
 _FIRST_VIEWER_SECONDS = 30
 
-_terminals: dict[str, "Terminal"] = {}
+_terminals: dict[str, Terminal] = {}
 
 
 def strip_ansi(raw: str) -> str:
@@ -141,35 +140,35 @@ class Terminal:
         argv: list[str],
         cols: int,
         rows: int,
-        env: Optional[dict[str, str]] = None,
-        process: Optional[Any] = None,
+        env: dict[str, str] | None = None,
+        process: Any | None = None,
     ) -> None:
         self.id = session_id
         self.title = title
         self.cwd = cwd
-        self.chat: Optional[str] = None
-        self.agent: Optional[str] = None
-        self.channel: Optional[str] = None
+        self.chat: str | None = None
+        self.agent: str | None = None
+        self.channel: str | None = None
         self.watched_only = False
         self.shell = argv[0]
         self.cols = cols
         self.rows = rows
         self.alive = True
-        self.exit_status: Optional[int] = None
+        self.exit_status: int | None = None
         self.exited = asyncio.Event()
         self.unwatched = asyncio.Event()
         self.unwatched.set()
         self.unwatched_at = time.monotonic()
         self.output_at = time.monotonic()
-        self.redraw: Optional[bytes] = None
+        self.redraw: bytes | None = None
         self._modes: dict[int, bool] = {}
         self._mode_tail = b""
-        self.window_title: Optional[str] = None
-        self.retitled: Optional[Callable[[str], None]] = None
+        self.window_title: str | None = None
+        self.retitled: Callable[[str], None] | None = None
         self._title_tail = b""
         self._shown = False
         self.created_at = time.time()
-        self.host_pid: Optional[int] = None
+        self.host_pid: int | None = None
         self.pty = _PTY if process is None else _REMOTE_PTY
         if process is None:
             spawned = dict(env or os.environ)
@@ -179,7 +178,7 @@ class Terminal:
             self.host_pid = next(iter(_console_hosts() - hosts), None)
         else:
             self._proc = process
-        self.pid: Optional[int] = self._proc.pid
+        self.pid: int | None = self._proc.pid
         self._loop = asyncio.get_running_loop()
         self._scrollback = bytearray()
         self._dropped = 0
@@ -231,7 +230,7 @@ class Terminal:
         for queue in self._listeners:
             queue.put_nowait(data)
 
-    def _finish(self, status: Optional[int]) -> None:
+    def _finish(self, status: int | None) -> None:
         self.alive = False
         self.exit_status = status
         self.exited.set()
@@ -378,7 +377,7 @@ def meta(term: Terminal) -> dict:
     }
 
 
-def _root(candidates: Optional[list[str]]) -> str:
+def _root(candidates: list[str] | None) -> str:
     """The first candidate directory that exists, falling back to the user's home."""
     for candidate in candidates or []:
         clean = (candidate or "").strip()
@@ -388,12 +387,12 @@ def _root(candidates: Optional[list[str]]) -> str:
 
 
 def spawn(
-    cwd: Optional[list[str]] = None,
-    title: Optional[str] = None,
+    cwd: list[str] | None = None,
+    title: str | None = None,
     cols: int = 0,
     rows: int = 0,
-    argv: Optional[list[str]] = None,
-    env: Optional[dict[str, str]] = None,
+    argv: list[str] | None = None,
+    env: dict[str, str] | None = None,
 ) -> Terminal:
     """A terminal running the shell, or the program given, that no panel lists yet."""
     root = _root(cwd)
@@ -431,11 +430,11 @@ def watched(term: Terminal) -> dict:
     return listed(term)
 
 
-def create(cwd: Optional[list[str]] = None, title: Optional[str] = None, cols: int = 0, rows: int = 0) -> dict:
+def create(cwd: list[str] | None = None, title: str | None = None, cols: int = 0, rows: int = 0) -> dict:
     return listed(spawn(cwd, title, cols, rows))
 
 
-def get(session_id: str) -> Optional[Terminal]:
+def get(session_id: str) -> Terminal | None:
     return _terminals.get(session_id)
 
 
@@ -444,7 +443,7 @@ def listing() -> list[dict]:
     return [meta(term) for term in sorted(shells, key=lambda item: item.created_at)]
 
 
-def for_chat(session_id: Optional[str], agent: Optional[str] = None) -> Optional[Terminal]:
+def for_chat(session_id: str | None, agent: str | None = None) -> Terminal | None:
     """The live terminal a chat is open in, if any: Claude's when `agent` is None, else that agent's."""
     if not session_id:
         return None

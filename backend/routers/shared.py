@@ -1,20 +1,20 @@
 """Browse, download, upload and manage files in the backend's shared/ folder from the mobile app."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, WebSocket
-from starlette.requests import ClientDisconnect
 from pydantic import BaseModel
+from starlette.requests import ClientDisconnect
 
 from core.access import key_matches
 from core.responses import api_response, file_response
 from core.ws import stream_watch
+from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody, UnlockBody
 from services import archives, attachments, file_info, temp
 from services import shared as shared_service
 from services.shared_watch import hub as watch_hub
-from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody, UnlockBody
 
 router = APIRouter(tags=["Shared"])
 
@@ -100,7 +100,7 @@ class ExpiryBody(BaseModel):
 @router.post("/shared/expiry")
 def set_shared_expiry(body: ExpiryBody):
     try:
-        temp.set_expiry(shared_service.located(body.path), datetime.fromtimestamp(body.expires_at, timezone.utc))
+        temp.set_expiry(shared_service.located(body.path), datetime.fromtimestamp(body.expires_at, UTC))
     except (ValueError, OverflowError, OSError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return api_response()

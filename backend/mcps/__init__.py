@@ -9,7 +9,8 @@ touching this file, so a new tool needs no client change to become configurable.
 import importlib
 import pkgutil
 import re
-from typing import Any, Iterable, Optional
+from collections.abc import Iterable
+from typing import Any
 
 from mcps import components
 from mcps.definition import SERVER, TOOL_PREFIX, Definition
@@ -56,11 +57,11 @@ def _definitions() -> dict[str, Definition]:
     }
 
 
-def _own(tool: str) -> Optional[Definition]:
+def _own(tool: str) -> Definition | None:
     return _definitions().get(tool.removeprefix(TOOL_PREFIX)) if tool.startswith(TOOL_PREFIX) else None
 
 
-def terminal_markdown(tool: str, args: dict, result: str, project_key: str) -> Optional[str]:
+def terminal_markdown(tool: str, args: dict, result: str, project_key: str) -> str | None:
     """A tool call as the Markdown a terminal draws, or None to leave the CLI's own."""
     definition = _own(tool)
     return definition.terminal(args, result, project_key) if definition is not None and definition.terminal is not None else None
@@ -78,7 +79,7 @@ def files_only(tool: str) -> bool:
     return definition is not None and definition.files_only
 
 
-def named_tool(*labels: Any) -> Optional[str]:
+def named_tool(*labels: Any) -> str | None:
     """The full name of the cconnect tool any of these labels names, as an agent titles a call."""
     tools = _definitions()
     for label in labels:
@@ -117,7 +118,7 @@ def _discover(context: dict) -> list[tuple[Any, Any]]:
     return collected
 
 
-def _probe(capabilities: Iterable[str], cwd: Optional[str] = None) -> dict:
+def _probe(capabilities: Iterable[str], cwd: str | None = None) -> dict:
     return {
         "request_compact": lambda *_args: None,
         "reload": lambda *_args: None,
@@ -165,7 +166,7 @@ def tool_specs(capabilities: Iterable[str] = ()) -> list[dict]:
     return [specs[name] for name in sorted(specs)]
 
 
-def tool_guides(capabilities: Iterable[str], cwd: Optional[str], in_app: bool = True, all_searched: bool = False) -> list[str]:
+def tool_guides(capabilities: Iterable[str], cwd: str | None, in_app: bool = True, all_searched: bool = False) -> list[str]:
     hidden = disabled_tools()
     definitions = _definitions()
     context = {**_probe(capabilities, cwd), **({} if in_app else {"request_compact": None, "reload": None})}
@@ -195,10 +196,10 @@ def _load_up_front(server: Any, names: set[str]) -> None:
 
 
 def build_cconnect_server(
-    context: Optional[dict] = None,
+    context: dict | None = None,
     exclude: Iterable[str] = (),
-    only: Optional[Iterable[str]] = None,
-    eager: Optional[Iterable[str]] = None,
+    only: Iterable[str] | None = None,
+    eager: Iterable[str] | None = None,
 ) -> Any:
     from claude_agent_sdk import create_sdk_mcp_server
 

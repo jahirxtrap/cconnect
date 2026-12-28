@@ -6,8 +6,8 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from core.db import Session
 from core.models import SshHost
@@ -48,7 +48,7 @@ def _entry(row: SshHost) -> dict:
     }
 
 
-def _required(row: Optional[SshHost], host_id: str) -> SshHost:
+def _required(row: SshHost | None, host_id: str) -> SshHost:
     if row is None:
         raise SshError(MISSING, host_id)
     return row
@@ -64,7 +64,7 @@ def find(host_id: str) -> dict:
         return _entry(_required(session.get(SshHost, host_id), host_id))
 
 
-def password(host_id: str) -> Optional[str]:
+def password(host_id: str) -> str | None:
     with Session() as session:
         return _required(session.get(SshHost, host_id), host_id).password
 
@@ -83,7 +83,7 @@ def _port(value: Any) -> int:
     return number
 
 
-def _accepted(host_id: str, trust: bool | str | None) -> Optional[str]:
+def _accepted(host_id: str, trust: bool | str | None) -> str | None:
     """The key a host offered last, when that is the one the person accepts."""
     fingerprint, key = _offered.get(host_id, ("", ""))
     return key or None if trust is True or (trust and trust == fingerprint) else None
@@ -103,7 +103,7 @@ def save(fields: dict) -> dict:
     with Session() as session:
         row = session.get(SshHost, host_id)
         if row is None:
-            row = SshHost(id=host_id, created_at=datetime.now(timezone.utc))
+            row = SshHost(id=host_id, created_at=datetime.now(UTC))
             session.add(row)
         moved = (row.host, row.port, row.user) != (host, _port(fields.get("port")), user)
         row.name = _text(fields.get("name")) or host
@@ -116,7 +116,7 @@ def save(fields: dict) -> dict:
         accepted = _accepted(host_id, fields.get("trust"))
         if moved or accepted:
             row.host_key, row.os = None if moved else accepted, None
-        row.updated_at = datetime.now(timezone.utc)
+        row.updated_at = datetime.now(UTC)
         session.commit()
         entry = _entry(row)
     _forget_connection(host_id)
@@ -162,7 +162,7 @@ def _forget_connection(host_id: str) -> None:
         loop.call_soon_threadsafe(connection.close)
 
 
-async def _proxy(vpn_id: Optional[str]) -> Optional[int]:
+async def _proxy(vpn_id: str | None) -> int | None:
     if vpn_id is None:
         return None
     try:
@@ -212,12 +212,12 @@ async def connection(host_id: str, for_claude: bool) -> asyncssh.SSHClientConnec
 
 class Command:
     def __init__(self, host_id: str, command: str, limit: int = OUTPUT_CHARS):
-        self.exit_status: Optional[int] = None
+        self.exit_status: int | None = None
         self.printed = {STDOUT: "", STDERR: ""}
         self._host_id = host_id
         self._command = command
         self._limit = limit
-        self._process: Optional[asyncssh.SSHClientProcess] = None
+        self._process: asyncssh.SSHClientProcess | None = None
 
     async def start(self, given: str = "") -> None:
         opened = await connection(self._host_id, True)
@@ -269,7 +269,7 @@ class _RemoteShell:
         self._process = process
         self._loop = asyncio.get_running_loop()
         self._chunks: queue.Queue = queue.Queue()
-        self._status: Optional[int] = None
+        self._status: int | None = None
         self._loop.create_task(self._pump())
 
     async def _pump(self) -> None:
@@ -299,7 +299,7 @@ class _RemoteShell:
     def terminate(self, force: bool = False) -> None:
         self._loop.call_soon_threadsafe(self._process.close)
 
-    def wait(self) -> Optional[int]:
+    def wait(self) -> int | None:
         return self._status
 
 

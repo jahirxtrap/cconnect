@@ -1,14 +1,12 @@
 """Remote MCP servers: how each is reached and the one sign-in every account shares."""
 
-from __future__ import annotations
-
 import asyncio
 import math
 import secrets
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import anyio
@@ -44,14 +42,14 @@ class _SignIn:
     address: asyncio.Future = field(default_factory=lambda: asyncio.get_running_loop().create_future())
     answer: asyncio.Future = field(default_factory=lambda: asyncio.get_running_loop().create_future())
     state: str = ""
-    task: Optional[asyncio.Task] = None
+    task: asyncio.Task | None = None
 
 
 _signing: dict[str, _SignIn] = {}
-_providers: dict[str, "_Provider"] = {}
+_providers: dict[str, _Provider] = {}
 
 
-def transport(remote: claude_assets.RemoteMcp, auth: Optional[OAuthClientProvider] = None, headers: Optional[dict[str, str]] = None) -> Any:
+def transport(remote: claude_assets.RemoteMcp, auth: OAuthClientProvider | None = None, headers: dict[str, str] | None = None) -> Any:
     sent = {**remote.headers, **(headers or {})}
     if remote.kind == "sse":
         return sse_client(remote.url, headers=sent, timeout=_SSE_TIMEOUT, auth=auth)
@@ -72,7 +70,7 @@ def _client_metadata() -> OAuthClientMetadata:
     )
 
 
-def _read(url: str) -> tuple[Optional[dict], Optional[dict]]:
+def _read(url: str) -> tuple[dict | None, dict | None]:
     with Session() as session:
         row = session.get(McpSignIn, url)
         return (row.client, row.tokens) if row is not None else (None, None)
@@ -86,7 +84,7 @@ def _write(url: str, **values: Any) -> None:
             session.add(row)
         for name, value in values.items():
             setattr(row, name, value)
-        row.updated_at = datetime.now(timezone.utc)
+        row.updated_at = datetime.now(UTC)
         session.commit()
 
 
@@ -99,7 +97,7 @@ class _Stored:
     def __init__(self, url: str):
         self.url = url
 
-    async def get_tokens(self) -> Optional[OAuthToken]:
+    async def get_tokens(self) -> OAuthToken | None:
         _, stored = await asyncio.to_thread(_read, self.url)
         if not stored:
             return None
@@ -112,7 +110,7 @@ class _Stored:
         stored = {**tokens.model_dump(mode="json", exclude_none=True, exclude={"expires_in"}), _EXPIRES_AT: expires_at}
         await asyncio.to_thread(_write, self.url, tokens=stored)
 
-    async def get_client_info(self) -> Optional[OAuthClientInformationFull]:
+    async def get_client_info(self) -> OAuthClientInformationFull | None:
         client, _ = await asyncio.to_thread(_read, self.url)
         return OAuthClientInformationFull.model_validate(client) if client else None
 
@@ -123,10 +121,10 @@ class _Stored:
 class _Fresh(_Stored):
     """The store a new sign-in sees: no tokens, and no client registered for another redirect address."""
 
-    async def get_tokens(self) -> Optional[OAuthToken]:
+    async def get_tokens(self) -> OAuthToken | None:
         return None
 
-    async def get_client_info(self) -> Optional[OAuthClientInformationFull]:
+    async def get_client_info(self) -> OAuthClientInformationFull | None:
         client = await super().get_client_info()
         return client if client is not None and _redirect_uri() in {str(uri) for uri in client.redirect_uris or []} else None
 
@@ -187,7 +185,7 @@ async def _signed(signing: _SignIn, remote: claude_assets.RemoteMcp, provider: _
             del _signing[signing.name]
 
 
-async def start(name: str, cwd: Optional[str]) -> dict:
+async def start(name: str, cwd: str | None) -> dict:
     """Begin a sign-in that replaces the held one only if it succeeds; no url when none is needed."""
     remote = claude_assets.remote_mcp(claude_assets.mcp_config(name, cwd) or {})
     if remote is None:
@@ -246,7 +244,7 @@ async def submit(name: str, address: str) -> dict:
     return await _finish(signing)
 
 
-async def redirected(query: str) -> Optional[dict]:
+async def redirected(query: str) -> dict | None:
     """Complete the sign-in a browser on this machine was sent back for, if one waits for it."""
     parsed = parse_qs(query)
     state = (parsed.get("state") or [""])[0]
@@ -264,7 +262,7 @@ async def cancel(name: str) -> None:
     await asyncio.wait({signing.task})
 
 
-async def sign_out(name: str, cwd: Optional[str]) -> dict:
+async def sign_out(name: str, cwd: str | None) -> dict:
     remote = claude_assets.remote_mcp(claude_assets.mcp_config(name, cwd) or {})
     if remote is None:
         return {"ok": False, "message": f"Server not found: {name}"}
