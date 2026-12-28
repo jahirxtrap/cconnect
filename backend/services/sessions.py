@@ -2320,26 +2320,30 @@ def turn_at(project_key: str, session_id: str, size: int) -> TurnStart:
     return TurnStart(project_key, session_id, size, rewind.get_pending(session_id))
 
 
-def _rows_before(turn: TurnStart, prefs: dict | None) -> int:
+def main_rows(messages: list[dict]) -> int:
+    return sum(1 for message in messages if not message.get("parent"))
+
+
+def rows_before(turn: TurnStart, prefs: dict | None) -> int:
     key = json.dumps(visibility.resolve(prefs), sort_keys=True)
     if key not in turn.rows:
         file = _session_file(turn.project_key, turn.session_id)
         span = (_last_compact_offset(file), turn.size)
         items = _normalize(file, turn.project_key, turn.session_id, prefs, span, turn.anchor)[0] if span[0] < turn.size else []
-        turn.rows[key] = sum(1 for item in items if not item.get("parent"))
+        turn.rows[key] = main_rows(items)
     return turn.rows[key]
 
 
 def committed_index(messages: list[dict], prefs: dict | None, turn: TurnStart | None, split: bool = False) -> int:
     """How many of the rows a client reads came before the running turn."""
-    start = _main_index(messages, _rows_before(turn, prefs)) if turn and messages else 0
+    start = main_index(messages, rows_before(turn, prefs)) if turn and messages else 0
     if not split:
         return start
     stops = [index for index in range(start, len(messages)) if _interrupt_mark(messages[index])]
     return stops[-1] + 1 if stops else start
 
 
-def _main_index(messages: list[dict], main: int) -> int:
+def main_index(messages: list[dict], main: int) -> int:
     seen = 0
     for index, message in enumerate(messages):
         if message.get("parent"):

@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 
+from core.config import TOOL_WAIT_SECONDS
 from core.pinned_tools import ToolsError
 from mcps.definition import Definition, reply
 from services import cli_settings, databases, file_tree, public_tunnels, sessions, shared, ssh_copy, ssh_hosts, ssh_keys, vpns
@@ -394,7 +395,7 @@ def make_tools(context: dict) -> list:
         try:
             if args.get("background") and (kept := await goes_on()):
                 return f"{run.label} runs in the background. {RUN_NOTICE}"
-            done, _ = await asyncio.wait({finishing}, timeout=timeout)
+            done, _ = await asyncio.wait({finishing}, timeout=None if background and timeout >= TOOL_WAIT_SECONDS else timeout)
             if done:
                 return await finishing
             if kept := await goes_on():

@@ -16,13 +16,14 @@ from typing import Any
 from claude_agent_sdk import create_sdk_mcp_server
 
 from mcps import components
-from mcps.definition import SERVER, TOOL_PREFIX, Definition
+from mcps.definition import ASKS_FIRST, SERVER, TOOL_PREFIX, Definition
 lazy from services import settings_store
 
 SETTING = "mcp_disabled"
 OFFERED = "offered"
 LIST_TOOLS = "tools/list"
 ALWAYS_LOAD = "anthropic/alwaysLoad"
+NEEDS_PERSON = "anthropic/requiresUserInteraction"
 
 _FIRST_SENTENCE = re.compile(r"\s*(.+?[.!?])(?:\s|$)", re.DOTALL)
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
@@ -111,8 +112,13 @@ def shown_args(tool: str, args: Any) -> Any:
     return definition.shown(args) if definition is not None and definition.shown is not None and isinstance(args, dict) else args
 
 
+def asked_first(tool: str, args: dict) -> dict | None:
+    definition = _own(tool)
+    return definition.asks(args) if definition is not None and definition.asks is not None else None
+
+
 def _declared(tool: Any, definitions: dict[str, Definition], flag: str) -> bool:
-    return getattr(definitions.get(_tool_name(tool)), flag, False)
+    return bool(getattr(definitions.get(_tool_name(tool)), flag, False))
 
 
 def _discover(context: dict) -> list[tuple[Any, Any]]:
@@ -186,14 +192,15 @@ def tool_guides(capabilities: Iterable[str], cwd: str | None, in_app: bool = Tru
     return lines
 
 
-def _load_up_front(server: Any, names: set[str]) -> None:
+def _mark(server: Any, marks: dict[str, set[str]]) -> None:
     entry = server.get_request_handler(LIST_TOOLS)
 
     async def listed(ctx: Any, params: Any) -> Any:
         result = await entry.handler(ctx, params)
         for item in result.tools:
-            if item.name in names:
-                item.meta = {**(item.meta or {}), ALWAYS_LOAD: True}
+            for mark, names in marks.items():
+                if item.name in names:
+                    item.meta = {**(item.meta or {}), mark: True}
         return result
 
     server.add_request_handler(LIST_TOOLS, entry.params_type, listed)
@@ -214,6 +221,12 @@ def build_cconnect_server(
     collected = [(module, tool) for module, tool in _discover({**(context or {}), OFFERED: offered}) if offered(_tool_name(tool))]
     definitions = _definitions()
     config = create_sdk_mcp_server(name=SERVER, version="1.0.0", tools=[tool for _module, tool in collected])
-    declared = {_tool_name(tool) for _module, tool in collected if _declared(tool, definitions, "eager")}
-    _load_up_front(config["instance"], declared if eager is None else set(eager))
+
+    def declaring(flag: str) -> set[str]:
+        return {_tool_name(tool) for _module, tool in collected if _declared(tool, definitions, flag)}
+
+    _mark(config["instance"], {
+        ALWAYS_LOAD: declaring("eager") if eager is None else set(eager),
+        NEEDS_PERSON: declaring("asks") if (context or {}).get(ASKS_FIRST) else set(),
+    })
     return config

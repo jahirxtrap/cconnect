@@ -51,7 +51,7 @@ async def test_the_limits_reach_the_chat_with_a_turn_open_or_not(monkeypatch, in
     session = persistent_sessions.PersistentSession({"scope": "chat"})
     session.listener = listener
     if in_turn:
-        session.bind(persistent_sessions.TurnBinding(None, None, None, None, None))
+        session.bind(persistent_sessions.TurnBinding(None, None, None))
     inbox: asyncio.Queue = asyncio.Queue()
     await session._pump(None, inbox, asyncio.Event())
     assert [event["windows"][0]["percent"] for event in heard if event["type"] == "rate_limit"] == [25]

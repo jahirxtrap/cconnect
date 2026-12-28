@@ -75,6 +75,15 @@ async def test_a_command_goes_on_in_the_background_and_tells_how_it_ended(hosts)
     assert summary(sessions.TASK_COMPLETED) == f"{label} ended, exit status 0" == "Home: make ended, exit status 0"
 
 
+async def test_a_wait_as_long_as_the_cli_allows_is_left_to_the_cli(hosts, monkeypatch):
+    monkeypatch.setattr(connections, "TOOL_WAIT_SECONDS", 1)
+    waiting = asyncio.create_task(_run(_keeping(hosts), host="home", timeout=1))
+    await asyncio.sleep(1.1)
+    assert not waiting.done() and hosts.tasks == []
+    _Command.free.set()
+    assert "exit status 0" in (await waiting)["content"][0]["text"]
+
+
 async def test_what_outlasts_the_timeout_goes_on_or_is_stopped(hosts, monkeypatch):
     monkeypatch.setattr(connections, "MAX_TIMEOUT", 0.01)
     said = (await _run(_keeping(hosts), host="home"))["content"][0]["text"]

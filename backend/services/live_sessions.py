@@ -431,17 +431,17 @@ class LiveSession:
                 for key, (prefs, _sinks) in groups.items():
                     read[key] = await asyncio.to_thread(sessions_service.get_session_messages, project_key, sid, prefs, stamp=stamp)
                     if earlier and key not in known:
-                        known[key] = await asyncio.to_thread(sessions_service.committed_index, read[key], prefs, earlier)
+                        known[key] = await asyncio.to_thread(sessions_service.rows_before, earlier, prefs)
                 if self.running:
                     continue
-                self._tail_counts = {key: len(items) for key, items in read.items()}
+                self._tail_counts = {key: sessions_service.main_rows(items) for key, items in read.items()}
                 if not earlier:
                     continue
                 self.read_to(stamp[1])
-                told = [
-                    (groups[key][1], [dict(item, index=index) for index, item in enumerate(items) if index >= known[key]])
-                    for key, items in read.items()
-                ]
+                told = []
+                for key, items in read.items():
+                    start = sessions_service.main_index(items, known[key])
+                    told.append((groups[key][1], [dict(item, index=index) for index, item in enumerate(items[start:], start)]))
                 self.shown_notices.update(
                     item["text"] for _sinks, fresh in told for item in fresh if item.get("type") == "notification" and item.get("text")
                 )
@@ -482,6 +482,7 @@ class LiveSession:
         shape = persistent_sessions.shape_of(self.state.cwd, accounts.resolve(self.state.account), self.channel)
         self._resident = await persistent_sessions.pool.take(self.channel, shape)
         self._resident.listener = self._emit
+        self._resident.asker = self._ask
         self._resident.answerer = self._mod_answer
         self._resident.changed = self._resident_changed
         self._resident.runner = self.run_background
@@ -525,8 +526,7 @@ class LiveSession:
     async def run_background(self, tool_use_id, description, work, summary):
         if not self.resident_alive or tool_use_id in self._owned:
             return False
-        stamped = await self._emit({"type": "task_running", "id": tool_use_id, "description": description})
-        self._runs[tool_use_id] = stamped["seq"]
+        await self._emit({"type": "task_running", "id": tool_use_id, "description": description})
         self._owned[tool_use_id] = asyncio.create_task(self._run_owned(tool_use_id, work, summary))
         return True
 
@@ -757,7 +757,7 @@ class LiveSession:
             await self._send(stamped)
         if kind == "interrupted":
             self._schedule(scheduled_prompts.past(self._scheduled, int(time.time() * 1000)))
-        self._track(event)
+        self._track(stamped)
         return stamped
 
     def _calls_event(self):
@@ -901,6 +901,8 @@ class LiveSession:
                 "agent": bool(event.get("agent")),
                 "description": event.get("description"),
             }
+            if not event.get("agent"):
+                self._runs[event.get("id")] = event["seq"]
             self._publish_activity(self.activity)
             return
         if kind == "task_progress":

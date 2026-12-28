@@ -34,10 +34,10 @@ from loguru import logger
 
 from core import cli_manager, paths
 from core.background import spawn
-from core.config import CLAUDE_PROJECTS_DIR, PLAN_MODE, SHARED_SCHEME, YOLO_ENV, YOLO_MODE, cli_permission_mode
-from mcps import build_cconnect_server, files_only, needs_key, row_name, shown_args, standalone, tool_guides
+from core.config import CLAUDE_PROJECTS_DIR, PLAN_MODE, SHARED_SCHEME, TOOL_WAIT_SECONDS, YOLO_ENV, YOLO_MODE, cli_permission_mode
+from mcps import asked_first, build_cconnect_server, files_only, needs_key, row_name, shown_args, standalone, tool_guides
 from mcps import databases as database_tools
-from mcps.definition import TOOL_PREFIX
+from mcps.definition import ASKS_FIRST, TOOL_PREFIX, with_answer
 from mcps.media import block_types, single_media
 from mcps.session import HISTORY, RELOAD
 from mcps.shared_files import TOOL as SHARE_TOOL
@@ -1162,6 +1162,10 @@ def _build_can_use_tool(
                 updated["annotations"] = annotations
             return PermissionResultAllow(updated_input=updated)
 
+        asked = asked_first(tool_name, tool_input)
+        if asked is not None:
+            return PermissionResultAllow(updated_input=with_answer(tool_input, await ask(asked)))
+
         if tool_name != "ExitPlanMode" and yolo():
             return PermissionResultAllow(updated_input=tool_input)
         if tool_name == "ExitPlanMode" and isinstance(tool_input, dict):
@@ -1246,6 +1250,11 @@ _NO_BACKGROUND_ENV = {
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": "1",
 }
 
+_BACKGROUND_ENV = {
+    "CLAUDE_AUTO_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": str(TOOL_WAIT_SECONDS * 1000),
+}
+
 _HOST_ENV = {
     "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": "1",
     "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG": "1",
@@ -1268,12 +1277,11 @@ def _window_env(account_id: str | None, model: str | None) -> dict[str, str]:
     }
 
 
-def _cli_env(account_id: str | None, kept: bool | None = None, model: str | None = None) -> dict[str, str]:
+def _cli_env(account_id: str | None, kept: bool = False, model: str | None = None) -> dict[str, str]:
     env = {**accounts.env_for(account_id), **_HOST_ENV}
     if not os.environ.get("HOME") and not env.get("HOME"):
         env["HOME"] = str(Path.home())
-    if not (persistent_sessions.enabled() if kept is None else kept):
-        env.update(_NO_BACKGROUND_ENV)
+    env.update(_BACKGROUND_ENV if kept else _NO_BACKGROUND_ENV)
     if accounts.context_scope(account_id)["preset"]:
         env.update(_FULL_PROMPT_ENV)
     if mods.enabled():
@@ -1680,6 +1688,7 @@ async def run_prompt(
                 "request_compact": turn_compact,
                 "reload": resident.reload_turn if resident is not None else None,
                 "ask_user": turn_ask,
+                ASKS_FIRST: turn_ask is not None,
                 "emit": turn_emit,
                 "account": account,
                 "session_info": turn_info,
@@ -2071,7 +2080,7 @@ async def run_prompt(
     try:
         transport = None
         if resident is not None:
-            resident.bind(persistent_sessions.TurnBinding(emit, ask_user, request_compact, reload, session_info))
+            resident.bind(persistent_sessions.TurnBinding(request_compact, reload, session_info))
             source = _resident_stream(resident, options, scope["servers"], prompt_arg, on_transport, adopt, retune)
         else:
             await asyncio.to_thread(plugin_secrets.reconcile)
@@ -2510,7 +2519,7 @@ async def ask_side_question(
     tools = scope["tools"]
     if tools is not True:
         options_kwargs["tools"] = tools if isinstance(tools, list) else []
-    hooks = [HookMatcher(matcher=None, hooks=[_background_guard(persistent_sessions.enabled()), _secrets_guard(_locked), block_stale_shared], on_failure="block")]
+    hooks = [HookMatcher(matcher=None, hooks=[_background_guard(False), _secrets_guard(_locked), block_stale_shared], on_failure="block")]
     if ask_user is not None:
         options_kwargs["can_use_tool"] = _build_can_use_tool(ask_user)
         hooks.append(HookMatcher(matcher=None, hooks=[_keep_stream_open]))

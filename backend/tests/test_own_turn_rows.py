@@ -8,7 +8,7 @@ import pytest
 from claude_agent_sdk import ResultMessage, StreamEvent
 
 from core import db
-from services import chat_turns, claude_runtime, live_sessions, persistent_sessions, sessions, visibility
+from services import chat_turns, claude_runtime, delegate_runs, delegates, live_sessions, persistent_sessions, sessions, visibility
 from services.chat_list import hub
 from tests.stand_ins import quiet_cli
 
@@ -119,6 +119,21 @@ async def chat(monkeypatch, tmp_path, request):
 
 def _told(shown: list[dict]) -> list[str]:
     return [item["text"] for item in shown if item.get("type") == "session_message"]
+
+
+async def test_rows_after_a_delegation_show_once_while_its_steps_grow(chat):
+    steps = delegate_runs.follow(CHAT, "handed")
+    chat.write(
+        _entry("assistant", "call", [{"type": "tool_use", "id": "handed", "name": delegates.TOOL_ID, "input": {"task": "look"}}], 40, parentUuid="answer"),
+        _entry("user", "moved", [{"type": "tool_result", "tool_use_id": "handed", "content": "moved"}], 35, parentUuid="call"),
+        _entry("assistant", "after", [{"type": "text", "text": "it goes on"}], 30, parentUuid="moved"),
+    )
+    live = await chat.open()
+    steps.extend({"type": "tool_use", "id": step, "name": "Read", "input": step, "parent": "handed"} for step in ("one", "two"))
+    await chat.said(_from_peer("look at this", parent="after"))
+    delegate_runs.forget(CHAT)
+    assert [item["text"] for item in live if item.get("type") == "text"] == ["hello", "hi", "it goes on"]
+    assert _told(live) == ["look at this"]
 
 
 async def test_a_message_that_opens_a_turn_shows_once_live_and_on_reopening(chat):

@@ -6,7 +6,7 @@ from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage, Tex
 
 from services import claude_runtime, control_requests, persistent_sessions
 
-TURN = persistent_sessions.TurnBinding(None, None, None, None, None)
+TURN = persistent_sessions.TurnBinding(None, None, None)
 
 
 def _news(name: str) -> SystemMessage:

@@ -2,7 +2,7 @@ import json
 from dataclasses import replace
 
 from core import paths
-from mcps.definition import Definition, reply
+from mcps.definition import Definition, answer_of, reply
 from mcps.media import preview_description
 
 CAPABILITY = "components"
@@ -224,7 +224,13 @@ SCHEMA = {
     "required": ["blocks"],
 }
 
-ASK_COMPONENT = Definition("ask_component", DESCRIPTION, SCHEMA, guide=True)
+
+def _form(args: dict) -> dict:
+    fields = ("block_id", "title", "icon", "submit", "dismiss", "present")
+    return {"kind": "component", **{name: args.get(name) for name in fields}, "blocks": args.get("blocks") or []}
+
+
+ASK_COMPONENT = Definition("ask_component", DESCRIPTION, SCHEMA, guide=True, asks=_form)
 
 
 def _walk(blocks: list):
@@ -277,16 +283,7 @@ def make_tools(context: dict) -> list:
     @_previewed(ASK_COMPONENT, preview)
     async def ui(args):
         blocks = args.get("blocks") or []
-        response = await ask_user({
-            "kind": "component",
-            "block_id": args.get("block_id"),
-            "title": args.get("title"),
-            "icon": args.get("icon"),
-            "submit": args.get("submit"),
-            "dismiss": args.get("dismiss"),
-            "present": args.get("present"),
-            "blocks": blocks,
-        })
+        response = answer_of(args) or await ask_user(_form(args))
         if response.get("chat"):
             answer = {"submitted": False, "dismissed": True}
             if response.get("dismissed_by"):

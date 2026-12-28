@@ -19,7 +19,7 @@ TURN_MESSAGES = frozenset({"AssistantMessage", "UserMessage", "StreamEvent"})
 SIDE_QUESTION = "side_question"
 REWIND = "rewind_conversation"
 _REWINDS_IN_PLACE = "rewind_replaces_restart_v2"
-UNATTENDED = "Nobody can answer this now: no turn is running in this chat, so there is no one to ask."
+UNATTENDED = "Nobody can answer this now: no chat holds this process, so there is no one to ask."
 
 
 def opens_turn(message: Any) -> bool:
@@ -32,9 +32,7 @@ async def _synthetic(text: str) -> AsyncIterator[dict]:
 
 
 class TurnBinding:
-    def __init__(self, emit, ask_user, request_compact, reload, session_info):
-        self.emit = emit
-        self.ask_user = ask_user
+    def __init__(self, request_compact, reload, session_info):
         self.request_compact = request_compact
         self.reload = reload
         self.session_info = session_info
@@ -52,6 +50,7 @@ class PersistentSession:
         self.inbox: asyncio.Queue | None = None
         self.turn: TurnBinding | None = None
         self.listener: Callable[[dict], Awaitable[None]] | None = None
+        self.asker: Callable[[dict], Awaitable[dict]] | None = None
         self.answerer: mods.Answerer | None = None
         self.changed: Callable[[], None] | None = None
         self.runner: Callable[..., Awaitable[bool]] | None = None
@@ -93,15 +92,13 @@ class PersistentSession:
         return {}
 
     async def emit(self, event: dict) -> None:
-        turn = self.turn
-        if turn is not None and turn.emit is not None:
-            await turn.emit(event)
+        if self.listener is not None:
+            await self.listener(event)
 
     async def ask_user(self, payload: dict) -> dict:
-        turn = self.turn
-        if turn is None or turn.ask_user is None:
+        if self.asker is None:
             return {"behavior": "deny", "message": UNATTENDED}
-        return await turn.ask_user(payload)
+        return await self.asker(payload)
 
     def request_compact(self, instructions: str, then: str) -> None:
         turn = self.turn
