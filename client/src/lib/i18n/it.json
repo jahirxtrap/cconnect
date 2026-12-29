@@ -589,6 +589,8 @@
   "NOTIFY_INTERACTION_SUMMARY": "Avvisa quando una chat attende la tua risposta in background",
   "NOTIFY_CLAUDE": "Inviate da Claude",
   "NOTIFY_CLAUDE_SUMMARY": "Avvisa quando lo chiedi a Claude o lo ritiene necessario",
+  "NOTIFY_MODS": "Inviate dalle mod",
+  "NOTIFY_MODS_SUMMARY": "Avvisa quando una mod ha qualcosa da segnalare",
   "SERVER_BATTERY": "Batteria del server",
   "NOTIFY_BATTERY": "Batteria in esaurimento",
   "NOTIFY_BATTERY_SUMMARY": "Avvisa quando il sistema del server segnala batteria in esaurimento o critica",

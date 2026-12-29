@@ -589,6 +589,8 @@
   "NOTIFY_INTERACTION_SUMMARY": "对话在后台等待你回应时通知",
   "NOTIFY_CLAUDE": "由 Claude 发送",
   "NOTIFY_CLAUDE_SUMMARY": "你要求 Claude 或 Claude 认为有必要时通知",
+  "NOTIFY_MODS": "由模组发送",
+  "NOTIFY_MODS_SUMMARY": "模组有内容要告知时通知",
   "SERVER_BATTERY": "服务器电池",
   "NOTIFY_BATTERY": "电量不足",
   "NOTIFY_BATTERY_SUMMARY": "服务器系统提示电量不足或严重不足时通知",

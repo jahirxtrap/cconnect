@@ -74,6 +74,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   private val agents = ConcurrentHashMap<String, String>()
   private val tabs = ConcurrentHashMap<String, String>()
   private val subjects = ConcurrentHashMap<String, String>()
+  private val introductions = ConcurrentHashMap<String, String>()
   private val states = ConcurrentHashMap<String, String>()
   private val asked = ConcurrentHashMap<String, String>()
   private val watched = ConcurrentHashMap.newKeySet<String>()
@@ -113,6 +114,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     agents.clear()
     tabs.clear()
     subjects.clear()
+    introductions.clear()
     states.clear()
     power.clear()
   }
@@ -181,6 +183,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
         override fun onOpen(webSocket: WebSocket, response: Response) {
           if (sockets[id] !== webSocket) return
           reopened.remove(id)
+          introductions[id]?.let(webSocket::send)
           emit(id, "open", "")
         }
         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -218,6 +221,12 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   }
 
   @JavascriptInterface
+  fun introduce(id: String, text: String) {
+    introductions[id] = text
+    send(id, text)
+  }
+
+  @JavascriptInterface
   fun describe(id: String, subject: String) {
     subjects[id] = subject
   }
@@ -231,6 +240,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     agents.remove(id)
     tabs.remove(id)
     subjects.remove(id)
+    introductions.remove(id)
     states.remove(id)
   }
 

@@ -9,19 +9,22 @@ from services.chat_list import hub
 CHAT = "11111111-0000-4000-8000-000000000000"
 
 
-def _client(app: str, project: str | None = None) -> dict:
-    return {"id": app, "project": project}
-
-
 @pytest.fixture
 def devices(monkeypatch):
     connected: dict[int, dict] = {}
     sent: list[dict] = []
     monkeypatch.setattr(clients, "_connected", connected)
+    monkeypatch.setattr(clients, "_described", set())
+    monkeypatch.setattr(clients, "_announce", lambda: None)
     monkeypatch.setattr(hub, "publish", sent.extend)
     monkeypatch.setattr(hub, "label_of", lambda _session: "Build")
     notifications._held.clear()
-    return SimpleNamespace(connected=connected, sent=sent)
+
+    def join(key: int, app: str, **said) -> None:
+        connected[key] = {"id": app, **clients._presence({})}
+        clients.describe(key, said)
+
+    return SimpleNamespace(connected=connected, join=join, sent=sent)
 
 
 def _call(text: str = "build failed", project: str = "home") -> dict:
@@ -35,7 +38,9 @@ def _call(text: str = "build failed", project: str = "home") -> dict:
 
 
 def test_it_reaches_every_app_once_and_tells_claude(devices):
-    devices.connected.update({1: _client("desktop"), 2: _client("desktop"), 3: _client("phone")})
+    devices.join(1, "desktop")
+    devices.join(2, "desktop")
+    devices.join(3, "phone")
     answer = _call()
     assert devices.sent == [{"type": "notification", "session_id": CHAT, "project_key": "home", "title": "Build", "text": "build failed"}]
     assert answer["updatedToolOutput"] == {"message": "build failed", "pushSent": True, "localSent": False, "sentAt": "now"}
@@ -43,24 +48,51 @@ def test_it_reaches_every_app_once_and_tells_claude(devices):
 
 
 def test_an_app_locked_to_another_project_never_sees_it(devices):
-    devices.connected.update({1: _client("desktop", "home"), 2: _client("phone", "away")})
+    devices.join(1, "desktop", project="home")
+    devices.join(2, "phone", project="away")
     assert "1 connected device " in _call()["additionalContext"]
     event = devices.sent[0]
     assert clients.seen_by(1, event) == event
     assert clients.seen_by(2, event) is None
 
 
+def test_an_app_that_turned_them_off_is_neither_counted_nor_told(devices):
+    devices.join(1, "desktop", notify_claude=False)
+    devices.join(2, "phone", notify_claude=True)
+    assert "1 connected device " in _call()["additionalContext"]
+    event = devices.sent[0]
+    assert clients.seen_by(1, event) is None
+    assert clients.seen_by(2, event) == event
+
+
+def test_an_app_speaks_through_the_window_that_introduced_itself(devices):
+    devices.join(1, "desktop", notify_claude=False)
+    devices.connected[2] = {"id": "desktop", **clients._presence({})}
+    assert _call()["updatedToolOutput"]["pushSent"] is False
+    assert devices.sent == []
+
+
 def test_one_nobody_could_see_waits_for_the_first_device_that_may_open_it(devices):
     answer = _call()
     assert devices.sent == [] and answer["updatedToolOutput"]["pushSent"] is False
-    devices.connected.update({1: _client("phone", "away"), 2: _client("desktop")})
+    devices.join(1, "phone", project="away")
+    devices.join(2, "desktop")
     assert notifications.missed(1) == []
     assert [event["text"] for event in notifications.missed(2)] == ["build failed"]
     assert notifications.missed(2) == []
 
 
+def test_one_waits_until_a_device_turns_them_on(devices):
+    devices.join(1, "desktop", notify_claude=False)
+    answer = _call()
+    assert devices.sent == [] and answer["updatedToolOutput"]["pushSent"] is False
+    assert notifications.missed(1) == []
+    clients.describe(1, {"notify_claude": True})
+    assert [event["text"] for event in notifications.missed(1)] == ["build failed"]
+
+
 def test_a_call_without_a_message_sends_nothing(devices):
-    devices.connected[1] = _client("desktop")
+    devices.join(1, "desktop")
     assert _call(" ") == {}
     assert devices.sent == []
 

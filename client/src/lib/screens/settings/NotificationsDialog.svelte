@@ -54,6 +54,12 @@
         checked={settings.notifyClaude}
         onChange={(value) => (settings.notifyClaude = value)}
       />
+      <SwitchRow
+        title={t("NOTIFY_MODS")}
+        summary={t("NOTIFY_MODS_SUMMARY")}
+        checked={settings.notifyMods}
+        onChange={(value) => (settings.notifyMods = value)}
+      />
       <SectionHeader label={t("SERVER_BATTERY")} />
       <SwitchRow
         title={t("NOTIFY_BATTERY")}

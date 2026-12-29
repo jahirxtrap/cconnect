@@ -168,6 +168,13 @@ class Settings {
     this.#write("notify_claude", value);
   }
 
+  get notifyMods() {
+    return this.#read<boolean>("notify_mods");
+  }
+  set notifyMods(value: boolean) {
+    this.#write("notify_mods", value);
+  }
+
   get notifyBattery() {
     return this.#read<boolean>("notify_battery");
   }

@@ -589,6 +589,8 @@
   "NOTIFY_INTERACTION_SUMMARY": "Prévenir quand une discussion attend ta réponse en arrière-plan",
   "NOTIFY_CLAUDE": "Envoyées par Claude",
   "NOTIFY_CLAUDE_SUMMARY": "Prévenir sur demande ou quand Claude le juge nécessaire",
+  "NOTIFY_MODS": "Envoyées par les mods",
+  "NOTIFY_MODS_SUMMARY": "Prévenir quand un mod a quelque chose à signaler",
   "SERVER_BATTERY": "Batterie du serveur",
   "NOTIFY_BATTERY": "Batterie faible",
   "NOTIFY_BATTERY_SUMMARY": "Prévenir quand le système du serveur signale une batterie faible ou critique",

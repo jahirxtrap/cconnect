@@ -36,7 +36,7 @@ def _send(session_id: str, project_key: str, text: str) -> int:
 
 
 def missed(client: int) -> list[dict]:
-    found = [event for event in _held if clients.opens(client, event["project_key"])]
+    found = [event for event in _held if clients.takes(client, event["project_key"])]
     for event in found:
         _held.remove(event)
     return found
@@ -55,7 +55,7 @@ async def shown(input_data: Any, tool_use_id: Any = None, context: Any = None) -
     told = (
         f"CConnect sent it to {devices} connected device{'' if devices == 1 else 's'} of the user."
         if devices
-        else "No device has CConnect open, so the user sees it on the first one that opens it."
+        else "No connected device takes notifications from Claude right now, so the user sees it on the first one that does."
     )
     response = {key: value for key, value in (input_data.get("tool_response") or {}).items() if key != "disabledReason"}
     return {

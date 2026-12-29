@@ -2,12 +2,12 @@ import type * as Contract from "$lib/contract/chatEvents";
 import { joined } from "$lib/data/format";
 import type { ModNotice } from "$lib/data/modModels";
 import { sessionInfo, type SessionInfo } from "$lib/data/models";
+import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import { inFront, isTauri } from "$lib/platform";
 import { nativeAnswered, nativeWithdraw } from "$lib/platform/androidSocket";
-import { can } from "$lib/platform/appWindow";
 import { showBadge } from "$lib/platform/badge";
-import { companion } from "$lib/platform/companion.svelte";
+import { companion, inCharge } from "$lib/platform/companion.svelte";
 import { closeSystemNotice, onSystemNotice, showSystemNotice } from "$lib/platform/systemNotices";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
@@ -156,7 +156,7 @@ class Notifier {
   }
 
   async deliver(title: string, body: string, session: SessionInfo | null, environmentId: string | null) {
-    if (!can.services && !companion.serving) return;
+    if (!inCharge()) return;
     const place = { tabId: session && (this.#host?.tabOf(session) ?? null), session, environmentId };
     const chat = session?.sessionId ?? APP;
     if (!(await this.#raise(`${chat}#${Date.now()}`, title, body, { ...place, chat, asks: false, actions: [] }))) {
@@ -195,6 +195,7 @@ class Notifier {
     const title = joined(t("NOTIF_MOD", notice.plugin ?? notice.source), notice.title !== notice.plugin && notice.title);
     const raise = () => {
       this.#booked.delete(id);
+      if (!settings.notifyMods) return;
       if (this.#foreground) inApp(title, notice.text);
       else void this.notify(title, notice.text, source);
     };

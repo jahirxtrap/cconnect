@@ -1,5 +1,5 @@
 import { MILLIS_PER_SECOND } from "$lib/data/time";
-import { describeSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
+import { describeSocket, introduceSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
 import { onWake } from "$lib/platform/wake";
 import { backend, socketUrlOf, type Profile } from "./backend.svelte";
 
@@ -120,6 +120,10 @@ export class ReconnectingSocket {
   describe(subject: string) {
     this.#subject = subject;
     describeSocket(this.#socket, subject);
+  }
+
+  introduce(payload: unknown) {
+    if (this.#socket?.readyState === WebSocket.OPEN) introduceSocket(this.#socket, JSON.stringify(payload));
   }
 
   send(payload: unknown) {

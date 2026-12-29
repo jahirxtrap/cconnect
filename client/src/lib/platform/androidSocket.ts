@@ -42,6 +42,10 @@ class NativeSocket {
     window.AndroidLink?.send(this.#id, text);
   }
 
+  introduce(text: string) {
+    window.AndroidLink?.introduce(this.#id, text);
+  }
+
   describe(subject: string) {
     window.AndroidLink?.describe(this.#id, subject);
   }
@@ -76,6 +80,11 @@ export const nativeSockets = (): boolean => window.AndroidLink !== undefined;
 
 export const openSocket = (url: string, native: boolean, agent = "", tab = ""): WebSocket =>
   native && nativeSockets() ? (new NativeSocket(url, agent, tab) as unknown as WebSocket) : new WebSocket(url);
+
+export const introduceSocket = (socket: WebSocket, text: string) => {
+  if (socket instanceof NativeSocket) socket.introduce(text);
+  else socket.send(text);
+};
 
 export const describeSocket = (socket: WebSocket | null, subject: string) => {
   if (socket instanceof NativeSocket) socket.describe(subject);

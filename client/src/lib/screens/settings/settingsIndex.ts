@@ -152,6 +152,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "notify_interaction", label: "NOTIFY_INTERACTION", summary: "NOTIFY_INTERACTION_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "notify_task_done", label: "NOTIFY_TASK_DONE", summary: "NOTIFY_TASK_DONE_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "notify_claude", label: "NOTIFY_CLAUDE", summary: "NOTIFY_CLAUDE_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
+  { id: "notify_mods", label: "NOTIFY_MODS", summary: "NOTIFY_MODS_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "notify_battery", label: "NOTIFY_BATTERY", summary: "NOTIFY_BATTERY_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "notify_unplugged", label: "NOTIFY_UNPLUGGED", summary: "NOTIFY_UNPLUGGED_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "battery_border", label: "BATTERY_BORDER", summary: "BATTERY_BORDER_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },

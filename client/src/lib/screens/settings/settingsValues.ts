@@ -161,6 +161,7 @@ export const notificationsValue = (): string => {
     settings.notifyInteraction,
     settings.notifyTaskDone,
     settings.notifyClaude,
+    settings.notifyMods,
     settings.notifyBattery,
     settings.notifyUnplugged,
   ];

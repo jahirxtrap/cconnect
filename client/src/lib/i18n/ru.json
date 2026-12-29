@@ -601,6 +601,8 @@
   "NOTIFY_INTERACTION_SUMMARY": "Уведомлять, когда чат ждёт ответа в фоне",
   "NOTIFY_CLAUDE": "Отправленные Claude",
   "NOTIFY_CLAUDE_SUMMARY": "Уведомлять по просьбе или когда Claude сочтёт это нужным",
+  "NOTIFY_MODS": "Отправленные модами",
+  "NOTIFY_MODS_SUMMARY": "Уведомлять, когда моду есть что сообщить",
   "SERVER_BATTERY": "Батарея сервера",
   "NOTIFY_BATTERY": "Низкий заряд",
   "NOTIFY_BATTERY_SUMMARY": "Уведомлять, когда система сервера предупреждает о низком или критическом заряде",

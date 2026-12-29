@@ -97,13 +97,17 @@ def _announce() -> None:
     chat_list.hub.publish([listing()])
 
 
-def listed() -> list[dict]:
+def _speaking() -> list[int]:
     speaking: dict[object, int] = {}
     for key, client in _connected.items():
         app = client["id"] or key
         if app not in speaking or key in _described or speaking[app] not in _described:
             speaking[app] = key
-    return sorted((_connected[key] for key in speaking.values()), key=lambda client: client["since"])
+    return list(speaking.values())
+
+
+def listed() -> list[dict]:
+    return sorted((_connected[key] for key in _speaking()), key=lambda client: client["since"])
 
 
 def listing() -> dict:
@@ -117,19 +121,21 @@ def unlock(key: int, candidate: str) -> None:
         _unlocked.discard(key)
 
 
-def opens(key: int, project_key: str) -> bool:
+def takes(key: int, project_key: str) -> bool:
     client = _connected.get(key)
-    return client is not None and client["project"] in (None, _label(project_key))
+    if client is None or key not in _described:
+        return False
+    return client["notify_claude"] and client["project"] in (None, _label(project_key))
 
 
 def reached(project_key: str) -> int:
-    return len({client["id"] or key for key, client in _connected.items() if opens(key, project_key)})
+    return sum(takes(key, project_key) for key in _speaking())
 
 
 def seen_by(key: int, event: dict) -> dict | None:
     """A list socket's event as its app may see it: without the security key, only that app itself."""
     if event.get("type") == NOTIFICATION:
-        return event if opens(key, event["project_key"]) else None
+        return event if takes(key, event["project_key"]) else None
     if event.get("type") != CLIENTS:
         return event
     if not gated() or key in _unlocked:
@@ -186,6 +192,7 @@ def _presence(said: dict) -> dict:
         "working": _count(said.get("working")),
         "models": _labels(said.get("models")),
         "simple": simple if isinstance(simple, bool) else None,
+        "notify_claude": said.get("notify_claude") is not False,
     }
 
 

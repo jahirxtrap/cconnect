@@ -37,6 +37,7 @@ export interface AndroidInstaller {
 export interface AndroidLink {
   open(id: string, url: string, agent: string, tab: string): void;
   send(id: string, text: string): void;
+  introduce(id: string, text: string): void;
   describe(id: string, subject: string): void;
   close(id: string): void;
   reset(): void;

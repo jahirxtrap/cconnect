@@ -283,3 +283,5 @@ class Companion {
 }
 
 export const companion = new Companion();
+
+export const inCharge = (): boolean => can.services || companion.serving;

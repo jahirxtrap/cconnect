@@ -13,6 +13,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "notify_task_done", kind: "boolean", fallback: false, backup: true },
   { key: "notify_interaction", kind: "boolean", fallback: true, backup: true },
   { key: "notify_claude", kind: "boolean", fallback: true, backup: true },
+  { key: "notify_mods", kind: "boolean", fallback: true, backup: true },
   { key: "notify_battery", kind: "boolean", fallback: true, backup: true },
   { key: "notify_unplugged", kind: "boolean", fallback: false, backup: true },
   { key: "battery_border", kind: "boolean", fallback: true, backup: true },
