@@ -41,6 +41,22 @@ def test_an_install_belongs_to_uv_when_it_keeps_its_receipt(monkeypatch, tmp_pat
     assert packages.uv_tool() == "uv"
 
 
+@pytest.mark.parametrize(
+    ("receipt", "pip", "found", "installer"),
+    [(True, True, "uv", "uv"), (False, True, "uv", "pip"), (False, False, "uv", "uv"), (False, False, None, "pip")],
+)
+def test_packages_change_with_the_installer_the_environment_has(monkeypatch, tmp_path, receipt, pip, found, installer):
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(packages.shutil, "which", lambda name: found)
+    monkeypatch.setattr(packages, "find_spec", lambda name: pip or None)
+    if receipt:
+        (tmp_path / packages.UV_RECEIPT).touch()
+    start = {"uv": ["uv", "pip"], "pip": [sys.executable, "-m", "pip"]}[installer]
+    for command in (packages.install_command("some"), packages.uninstall_command("some"), packages._mend_command("some", ())):
+        assert command[: len(start)] == start
+    assert packages.upgrade_command("some") == (["uv", "tool", "upgrade", "some"] if receipt else packages.install_command("some"))
+
+
 class Uv:
     def __init__(self, *codes):
         self.codes = list(codes)

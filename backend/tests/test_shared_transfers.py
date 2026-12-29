@@ -1,5 +1,6 @@
 import asyncio
 import itertools
+import sys
 import uuid
 import zipfile
 from contextlib import suppress
@@ -157,6 +158,30 @@ def test_a_renamed_file_never_passes_for_a_reference(root, forged, name):
 def test_a_forged_reference_is_kept_as_a_plain_file(root, forged):
     assert asyncio.run(shared.save_upload(f"{root}/a.txt.ccref", chunks(forged))) == f"{root}/a.txt"
     assert shared.resolve_file(f"{root}/a.txt").read_bytes() == forged
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses these names")
+@pytest.mark.parametrize(
+    ("name", "kept"),
+    [("photo 12:30.png", "photo 12_30.png"), ("why?.txt", "why_.txt"), ("trip: day 1/a*b.txt", "trip_ day 1/a_b.txt"), (".env", ".env")],
+)
+def test_a_name_windows_refuses_arrives_as_one_it_takes(root, name, kept):
+    assert asyncio.run(shared.save_upload(f"{root}/{name}", chunks(b"whole"))) == f"{root}/{kept}"
+    assert [child for child in names(root) if child != kept.split("/")[0]] == []
+    assert shared.resolve_file(f"{root}/{kept}").read_bytes() == b"whole"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses these names")
+def test_a_typed_name_windows_refuses_is_one_it_takes(root):
+    shared.create_folder(f"{root}/what: now")
+    write(root, "a.txt")
+    assert shared.rename_entry(f"{root}/a.txt", "a:b.txt")
+    assert names(root) == ["a_b.txt", "what_ now"]
+
+
+def test_an_upload_never_leaves_shared(root):
+    with pytest.raises(ValueError):
+        asyncio.run(shared.save_upload(f"{root}/../../outside.txt", chunks(b"x")))
 
 
 @pytest.mark.parametrize("name", FORGED)

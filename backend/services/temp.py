@@ -212,24 +212,23 @@ def expire() -> None:
     moment = now()
     with Session() as session:
         due = session.query(TempItem).filter(TempItem.expires_at <= moment).all()
-        gone = []
-        for row in due:
-            path = _base() / row.path
-            if item_of(path) != path:
-                gone.append(row.path)
-                continue
-            if path.exists() and not row.chosen:
-                renewed = _newest(path) + lifetime()
-                if renewed > moment:
-                    row.expires_at = renewed
+    gone, later = [], {}
+    for row in due:
+        path = _base() / row.path
+        try:
+            if item_of(path) == path:
+                if path.exists() and not row.chosen and (renewed := _newest(path) + lifetime()) > moment:
+                    later[row.path] = renewed
                     continue
-            try:
                 _delete(path)
-            except OSError:
-                row.expires_at = moment + _RETRY
-                continue
             gone.append(row.path)
-        session.query(TempItem).filter(TempItem.path.in_(gone)).delete(synchronize_session=False)
+        except OSError:
+            later[row.path] = moment + _RETRY
+    with Session() as session:
+        items = session.query(TempItem)
+        items.filter(TempItem.path.in_(gone)).delete(synchronize_session=False)
+        for path, when in later.items():
+            items.filter(TempItem.path == path).update({"expires_at": when}, synchronize_session=False)
         session.commit()
     if due:
         _tell()
@@ -247,6 +246,7 @@ class _Keeper:
     def __init__(self):
         self._loop: asyncio.AbstractEventLoop | None = None
         self._timer: asyncio.TimerHandle | None = None
+        self._sweeping = asyncio.Lock()
         self._lock = threading.Lock()
         self._stop: threading.Event | None = None
         self._watched: tuple[str, ...] = ()
@@ -291,10 +291,11 @@ class _Keeper:
             self._loop.create_task(self._sweep())
 
     async def _sweep(self):
-        try:
-            await asyncio.to_thread(expire)
-        except Exception as exc:
-            logger.warning(f"temp: sweep failed: {type(exc).__name__}: {exc}")
+        async with self._sweeping:
+            try:
+                await asyncio.to_thread(expire)
+            except Exception as exc:
+                logger.warning(f"temp: sweep failed: {type(exc).__name__}: {exc}")
         self._arm()
 
     def _watch(self, folders: list[Path]):

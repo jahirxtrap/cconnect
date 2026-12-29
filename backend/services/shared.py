@@ -4,6 +4,7 @@ import asyncio
 import os
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager, suppress
@@ -24,6 +25,7 @@ DATABASES_FOLDER = "databases"
 DATABASES_ROLE = "databases"
 UPLOADS_FOLDER = "uploads"
 PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
+NO_NAMES = ("", ".", "..")
 _UNSAFE = re.compile(r"[^\w.-]+")
 _FOREIGN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _STAMP = "%Y%m%d-%H%M%S"
@@ -48,6 +50,12 @@ def file_safe(name: str) -> str:
 def local_name(name: str) -> str:
     """A file name from another machine as one that any system takes and that names no folder."""
     return _FOREIGN.sub("_", name).rstrip(" .") or "_"
+
+
+def _local_path(relpath: str) -> str:
+    if sys.platform != "win32":
+        return relpath
+    return "/".join(part if part in NO_NAMES else local_name(part) for part in relpath.split("/"))
 
 
 def dated_file(folder: Path, base: str, extension: str) -> Path:
@@ -183,7 +191,7 @@ def materialize(relpath: str) -> str | None:
 
 
 async def save_upload(relpath: str, chunks, policy: str = file_tree.KEEP) -> str:
-    path = _resolve(relpath)
+    path = _resolve(_local_path(relpath))
     if path == _base().resolve() or path.is_dir():
         raise ValueError("invalid destination")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -209,7 +217,7 @@ def attach(source: Path, project_key: str) -> str:
 
 
 def create_folder(relpath: str) -> None:
-    path = _resolve(relpath)
+    path = _resolve(_local_path(relpath))
     if path == _base().resolve():
         raise ValueError("invalid folder name")
     if _occupied(path.parent, path.name) is not None:
@@ -220,7 +228,7 @@ def create_folder(relpath: str) -> None:
 def rename_entry(relpath: str, new_name: str) -> bool:
     if not file_tree.valid_name(new_name):
         raise ValueError("invalid name")
-    shown = shared_links.plain_name(new_name)
+    shown = shared_links.plain_name(_local_path(new_name))
     path = _resolve(relpath)
     if path == _base().resolve():
         raise ValueError("cannot rename the shared root")

@@ -7,6 +7,7 @@ import sysconfig
 import tempfile
 from collections.abc import Sequence
 from importlib import metadata
+from importlib.util import find_spec
 from pathlib import Path
 
 import psutil
@@ -23,6 +24,10 @@ def uv_tool() -> str:
     return (Path(sys.prefix, UV_RECEIPT).is_file() and shutil.which("uv")) or ""
 
 
+def _uv() -> str:
+    return uv_tool() or ("" if find_spec("pip") else shutil.which("uv") or "")
+
+
 def installed_version(distribution: str) -> str | None:
     try:
         return metadata.version(distribution)
@@ -31,14 +36,14 @@ def installed_version(distribution: str) -> str | None:
 
 
 def install_command(*requirements: str) -> list[str]:
-    uv = uv_tool()
+    uv = _uv()
     if uv:
         return [uv, "pip", "install", "--python", sys.executable, "-U", *requirements]
     return [sys.executable, "-m", "pip", "install", "-U", *requirements]
 
 
 def uninstall_command(*distributions: str) -> list[str]:
-    uv = uv_tool()
+    uv = _uv()
     if uv:
         return [uv, "pip", "uninstall", "--python", sys.executable, *distributions]
     return [sys.executable, "-m", "pip", "uninstall", "-y", *distributions]
@@ -47,11 +52,11 @@ def uninstall_command(*distributions: str) -> list[str]:
 def upgrade_command(distribution: str) -> list[str]:
     """Upgrades along the install's own record, so uv never rebuilds an environment that is running."""
     uv = uv_tool()
-    return [uv, "tool", "upgrade", distribution] if uv else [sys.executable, "-m", "pip", "install", "--upgrade", distribution]
+    return [uv, "tool", "upgrade", distribution] if uv else install_command(distribution)
 
 
 def _mend_command(requirement: str, broken: Sequence[str]) -> list[str]:
-    uv = uv_tool()
+    uv = _uv()
     if uv:
         reinstalled = [part for name in broken for part in ("--reinstall-package", name)]
         return [uv, "pip", "install", "--python", sys.executable, *reinstalled, requirement]

@@ -1,9 +1,12 @@
+import asyncio
 import os
+import time
 from datetime import timedelta
 
 import pytest
 
 from core import db, paths
+from core.models import TempItem
 from services import temp
 
 
@@ -75,6 +78,66 @@ def test_a_folder_inside_an_item_goes_with_it(shared, monkeypatch):
     assert temp.holder_of(item.parent) is None
     assert told == [True]
     temp.forget(item)
+
+
+@pytest.fixture
+def overdue(shared):
+    db.init_db()
+    folder = shared / "project" / "temp"
+    for name in ("first", "second", "third"):
+        (folder / name).write_text("old")
+    temp.track(folder)
+    with db.Session() as session:
+        session.query(TempItem).update({"expires_at": temp.now() - timedelta(minutes=1), "chosen": True})
+        session.commit()
+    yield folder
+    with db.Session() as session:
+        session.query(TempItem).delete()
+        session.commit()
+
+
+async def test_sweeps_wait_for_each_other(overdue, monkeypatch):
+    sweep, running, most = temp.expire, [], []
+
+    def slow():
+        running.append(True)
+        most.append(len(running))
+        time.sleep(0.05)
+        sweep()
+        running.pop()
+
+    monkeypatch.setattr(temp, "expire", slow)
+    keeper = temp._Keeper()
+    monkeypatch.setattr(temp, "keeper", keeper)
+    await keeper.start()
+    await asyncio.sleep(0.2)
+    keeper.stop()
+    assert max(most) == 1
+    assert not list(overdue.iterdir())
+
+
+def test_an_item_that_leaves_during_a_sweep_does_not_stop_it(overdue, monkeypatch):
+    delete = temp._delete
+
+    def taken(path):
+        if path.name != "second":
+            return delete(path)
+        temp.forget(path)
+        raise PermissionError
+
+    monkeypatch.setattr(temp, "_delete", taken)
+    temp.expire()
+    assert [path.name for path in overdue.iterdir()] == ["second"]
+    assert temp.expiry_of(overdue / "first") is temp.expiry_of(overdue / "second") is None
+
+
+def test_an_item_that_cannot_go_is_tried_later(overdue, monkeypatch):
+    def refused(path):
+        raise PermissionError
+
+    monkeypatch.setattr(temp, "_delete", refused)
+    temp.expire()
+    assert all(temp.expiry_of(path) > temp.now() for path in overdue.iterdir())
 
 
 def test_a_time_already_gone_is_refused(shared):

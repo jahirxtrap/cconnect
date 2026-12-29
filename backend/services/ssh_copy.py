@@ -28,7 +28,6 @@ _FOLDER = "folder"
 _FILE = "file"
 _OTHER = "other"
 _KINDS = {asyncssh.FILEXFER_TYPE_DIRECTORY: _FOLDER, asyncssh.FILEXFER_TYPE_REGULAR: _FILE}
-_NO_NAMES = ("", ".", "..")
 _AT_ONCE = 8
 _PERMISSIONS = 0o777
 _NEW_FILE = 0o666
@@ -91,7 +90,7 @@ class _Side(Protocol):
 def _named(name: str, windows: bool) -> str:
     """A name from the other side as one this side takes and that names no other folder."""
     kept = shared.local_name(name) if windows else name.replace("/", "_")
-    return "_" if kept in _NO_NAMES else kept
+    return "_" if kept in shared.NO_NAMES else kept
 
 
 async def _on_disk[T](path: str, work: Callable[..., T], *args: Any) -> T:
@@ -260,7 +259,7 @@ class _Remote:
 
     async def children(self, folder: str) -> list[Entry]:
         with _on_host(folder):
-            rows = [row for row in await self._sftp.readdir(folder) if row.filename not in _NO_NAMES]
+            rows = [row for row in await self._sftp.readdir(folder) if row.filename not in shared.NO_NAMES]
             return await asyncio.gather(*(self._child(posixpath.join(folder, row.filename), row.attrs) for row in rows))
 
     async def make(self, folder: str) -> None:
