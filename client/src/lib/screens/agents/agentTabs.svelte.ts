@@ -221,8 +221,12 @@ class AgentTabs {
       this.ensure(pane);
       return;
     }
-    const held = this.#held.get(current.id)?.chat;
-    this.open(pane, current.environmentId, current.agent, null, held ? this.folderOf(held) : current.cwd, current.pinned);
+    this.#openLike(pane, current);
+  }
+
+  #openLike(pane: PaneRole, tab: AgentTab) {
+    const chat = this.#held.get(tab.id)?.chat;
+    this.open(pane, tab.environmentId, tab.agent, null, chat ? this.folderOf(chat) : tab.cwd, tab.pinned);
   }
 
   load(tab: AgentTab, sessionId: string, cwd: string) {
@@ -243,17 +247,26 @@ class AgentTabs {
 
   close(id: string) {
     const tab = this.list.find((item) => item.id === id);
-    if (!tab) return;
+    if (!tab || (this.#alone(tab) && this.#blank(tab))) return;
+    this.#leave(tab);
     releaseChat(this.#held, id);
-    this.#leave(tab, this.list.filter((item) => item.id !== id));
     this.#shared.save();
   }
 
-  #leave(tab: AgentTab, rest: AgentTab[]) {
+  #alone(tab: AgentTab): boolean {
+    return this.in(this.roleOf(tab)).length === 1;
+  }
+
+  #blank(tab: AgentTab): boolean {
+    return !tab.sessionId && (this.#held.get(tab.id)?.chat.untouched ?? true);
+  }
+
+  #leave(tab: AgentTab, moved: AgentTab[] = []) {
     const role = this.roleOf(tab);
+    if (this.#alone(tab)) this.#openLike(role, tab);
     const shown = this.activeIn(role)?.id === tab.id;
     const next = this.#openers.after(tab.id, this.in(role));
-    this.list = rest;
+    this.list = [...this.list.filter((item) => item.id !== tab.id), ...moved];
     if (shown && next) this.#choose(role, next);
   }
 
@@ -273,7 +286,7 @@ class AgentTabs {
   moveToPane(id: string, pane: PaneRole) {
     const tab = this.list.find((item) => item.id === id);
     if (!tab || tab.pane === pane) return;
-    this.#leave(tab, [...this.list.filter((item) => item.id !== id), { ...tab, pane }]);
+    this.#leave(tab, [{ ...tab, pane }]);
     this.#openers.picked(id, this.activeIn(pane)?.id);
     this.#choose(pane, id);
     this.#shared.save();
@@ -293,7 +306,7 @@ class AgentTabs {
   }
 
   #follows(tab: AgentTab): boolean {
-    return !tab.pinned && !tab.sessionId && (this.#held.get(tab.id)?.chat.untouched ?? true);
+    return !tab.pinned && this.#blank(tab);
   }
 
   #moveTo(tab: AgentTab, environmentId: string, pinned: boolean) {

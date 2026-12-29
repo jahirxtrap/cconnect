@@ -1,7 +1,7 @@
 import { settings } from "./settings.svelte";
 
 const STARTS_OPEN = {
-  tailnet: true,
+  tailnet: false,
   vpns: true,
   hosts: true,
   keys: false,
