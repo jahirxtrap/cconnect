@@ -1,7 +1,6 @@
 import type { DocxDocument } from "@silurus/ooxml/docx";
 
 type Draw = DocxDocument["renderPageToBitmap"];
-type DrawOptions = Parameters<Draw>[1] & { wanted: () => boolean };
 
 interface Turn {
   page: number;
@@ -10,7 +9,7 @@ interface Turn {
   drop: () => void;
 }
 
-export const drawInTurns = (source: DocxDocument, current: () => number) => {
+export const drawInTurns = (source: DocxDocument, current: () => number, sheetOf: (page: number) => unknown) => {
   const draw: Draw = source.renderPageToBitmap.bind(source);
   const distance = ({ page }: Turn) => Math.abs(page - current());
   const turns: Turn[] = [];
@@ -27,11 +26,15 @@ export const drawInTurns = (source: DocxDocument, current: () => number) => {
     drawing = false;
   };
 
-  source.renderPageToBitmap = (page, options) => {
-    const { wanted, ...drawn } = options as DrawOptions;
-    return new Promise((resolve, reject) => {
-      turns.push({ page, wanted, start: () => draw(page, drawn).then(resolve, reject), drop: () => reject(new Error("gone by")) });
+  source.renderPageToBitmap = (page, options) =>
+    new Promise((resolve, reject) => {
+      const sheet = sheetOf(page);
+      turns.push({
+        page,
+        wanted: () => sheetOf(page) === sheet,
+        start: () => draw(page, options).then(resolve, reject),
+        drop: () => reject(new Error("gone by")),
+      });
       void advance();
     });
-  };
 };

@@ -19,32 +19,6 @@ const OFFICE_LIBRARIES = [OFFICE, `${OFFICE}-legacy-office`, `${OFFICE}-opendocu
 const OFFICE_CODE = /^dist\/(?!node\.)(?:assets\/)?[^/]+\.(?:m?js|wasm)$/;
 const DRAWING_WORKER = /\/assets\/render-worker-/;
 const DRAWN_APART = "DOCX";
-const OWN_CANVAS = { from: "this.free.push(t)", to: "t.canvas.width=0" };
-const PAGES_AHEAD = { from: ".options().overscan??1", to: ".options().ahead?.()??1" };
-const KEPT_PIXELS = 32_000_000;
-const KEPT_PAGES = {
-  from: "let r=this.unitsIn(n);for(let[e,t]of[...this.slots])r.has(e)||this.recycleSlot(e,t);",
-  to:
-    "let far=e=>Math.abs(e-n.topIndex),nearest=(e,t)=>far(e)-far(t),room=" +
-    `${KEPT_PIXELS},r=new Set([...this.unitsIn(n)].sort(nearest));` +
-    "for(let[e,s]of[...this.slots].sort(([e],[t])=>nearest(e,t))){" +
-    "room-=s.canvas.width*s.canvas.height;if(r.has(e))continue;" +
-    "room>0&&this.hooks.renderedScale(s)>0&&e<this.hooks.count()?t&&this.hooks.positionSlot(e,s,n):this.recycleSlot(e,s)}",
-};
-const WANTED_PAGES = {
-  from: '(this._doc,t,e,"worker",{width:n',
-  to: '(this._doc,t,e,"worker",{wanted:()=>this._slots.get(e)?.canvas===t,width:n',
-};
-const ZOOM_POINT = [
-  { from: "setScale(e){this._zoom.setScale(e)}", to: "setScale(e,t){this._zoom.pendingAnchor=t??null,this._zoom.setScale(e)}" },
-  { from: "setScale(e){this.assertOpen(),this.engine.setScale(e),", to: "setScale(e,t){this.assertOpen(),this.engine.setScale(e,t)," },
-  { from: "setScale(e){let t=this.opts.zoomMin??.1,", to: "setScale(e,at){at&&(this._pendingZoomAnchor=at);let t=this.opts.zoomMin??.1," },
-];
-const FIRST_PAGE_SCALE = {
-  from: "let t=this._widestPageWidthPt();return t<=0",
-  to: "let t=this._doc.pageSize(0).widthPt;return t<=0",
-};
-const VIEWER_CHANGES = [OWN_CANVAS, PAGES_AHEAD, KEPT_PAGES, WANTED_PAGES, FIRST_PAGE_SCALE, ...ZOOM_POINT];
 const OFFICE_FONT = /^files\/[a-z]+-(?:latin|latin-ext|cyrillic|greek)-(?:400|700)-(?:normal|italic)\.woff2$/;
 const SCRIPT = /\.m?js$/;
 const NAMED_IMPORT = /\bfrom\s*"([^"./][^"]*)"/g;
@@ -80,17 +54,9 @@ const scriptOf = (path: string): string => readFileSync(join(MODULES, path), "ut
 /** Whether a file of theirs is ever run: a worker draws the documents, never the slides or sheets. */
 const runs = (path: string): boolean => !DRAWING_WORKER.test(path) || scriptOf(path).includes(DRAWN_APART);
 
-const changed = (code: string): string => VIEWER_CHANGES.reduce((script, { from, to }) => script.replace(from, to), code);
-
-const checkViewer = () => {
-  const scripts = filesOf(OFFICE, OFFICE_CODE).filter((path) => SCRIPT.test(path)).map((path) => scriptOf(`${OFFICE}/${path}`));
-  const missing = VIEWER_CHANGES.find(({ from }) => !scripts.some((script) => script.includes(from)));
-  if (missing) throw new Error(`${OFFICE} no longer has ${missing.from}`);
-};
-
 /** A script of theirs whose imports by package name point at the files served beside it. */
 const linked = (path: string, paths: Record<string, string>): string =>
-  changed(scriptOf(path)).replace(NAMED_IMPORT, (found, name: string) =>
+  scriptOf(path).replace(NAMED_IMPORT, (found, name: string) =>
     paths[name] ? `from "./${posix.relative(posix.dirname(path), paths[name])}"` : found,
   );
 
@@ -107,13 +73,10 @@ const fonts = (carried: boolean): string => {
 export const engines = (carried: boolean): Plugin => ({
   name: "engines",
   config: () => ({ optimizeDeps: { exclude: OFFICE_LIBRARIES } }),
-  buildStart: checkViewer,
   resolveId: (id) => (id === FONTS_MODULE ? `${RESOLVED}${id}` : null),
   load: (id) => (id === `${RESOLVED}${FONTS_MODULE}` ? fonts(carried) : null),
   transform(code, id) {
-    const path = id.replaceAll("\\", "/");
-    if (path.includes(`/${OFFICE}/`)) return { code: changed(code), map: null };
-    if (!carried || !path.includes(SOURCES) || !code.match(LIBRARY_IMPORT)) return null;
+    if (!carried || !id.replaceAll("\\", "/").includes(SOURCES) || !code.match(LIBRARY_IMPORT)) return null;
     const paths = importPaths();
     const loaded = code.replace(LIBRARY_IMPORT, (_found, name: string) => {
       if (!paths[name]) throw new Error(`${name} has no file to load`);

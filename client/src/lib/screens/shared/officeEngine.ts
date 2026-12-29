@@ -7,7 +7,8 @@ import { EXTERNAL_LINK } from "$lib/ui/webLink";
 import type { PagePlace } from "$lib/platform/androidPdf";
 import type { DocumentHandle, DocumentSheet } from "./documentTools.svelte";
 import { officeFaces, PLAIN_SUBSTITUTIONS } from "./officeFonts";
-import { zoomPages, zoomSheet, type Pinned } from "./officeZoom";
+import { keepDrawnPages } from "./officePages";
+import { zoomPages, zoomSheet, type Anchor, type Pinned } from "./officeZoom";
 import { drawInTurns } from "./pageTurns";
 import { isRtf, rtfToDocx } from "./rtfToDocx";
 
@@ -100,6 +101,7 @@ const between = (scale: number, least: number, most: number) => Math.min(most, M
 const scrolledPages = (
   box: HTMLElement,
   viewer: DocxScrollViewer | PptxScrollViewer,
+  anchor: Anchor,
   home: () => number,
   least: () => number,
   { zoomable, shrinks }: OfficeOptions,
@@ -112,7 +114,7 @@ const scrolledPages = (
     viewer.setScale(home());
     box.scrollLeft = 0;
   };
-  const stopZoom = zoomable ? zoomPages(box, viewer, home, within) : null;
+  const stopZoom = zoomable ? zoomPages(box, viewer, anchor, home, within) : null;
   fit();
   return {
     ...handleOf(viewer),
@@ -202,12 +204,8 @@ const openDocument: Opener = async (host, bytes, options) => {
     progressiveLayout: true,
   });
   const place = followPlace(host, onplace);
-  drawInTurns(source, place.page);
-  let shown: Pick<DocxScrollViewer, "getScale"> | null = null;
-  const ahead = { ahead: () => ((shown?.getScale() ?? 0) * devicePixelRatio > DENSE_SCALE ? 1 : PAGES_AHEAD) };
   const viewer = engine.DocxScrollViewer.fromDocument(host, source, {
     ...PAGES,
-    ...ahead,
     enableZoom: zoomable,
     onScaleChange: onscale,
     onVisiblePageChange: place.moved,
@@ -216,13 +214,18 @@ const openDocument: Opener = async (host, bytes, options) => {
       if (page !== undefined) viewer.scrollToPage(page);
     }),
   }) as DocxScrollViewer;
-  shown = viewer;
+  drawInTurns(source, place.page, (page) => viewer["_slots"].get(page));
+  keepDrawnPages(viewer["_scroller"]);
+  viewer["_viewport"].overscan = () => (viewer.getScale() * devicePixelRatio > DENSE_SCALE ? 1 : PAGES_AHEAD);
+  viewer["_widestPageWidthPt"] = () => source.pageSize(0).widthPt;
+  viewer.relayout();
   const box = scrollerIn(host);
   const widest = () => Math.max(...Array.from({ length: source.pageCount }, (_, page) => source.pageSize(page).widthPt));
   const fitting = (width: number) => Math.min(NATURAL_SCALE, box.clientWidth / (width * PIXELS_PER_POINT));
   const home = () => fitting(source.pageSize(0).widthPt);
   const least = () => fitting(widest());
-  const pages = scrolledPages(box, viewer, home, least, options, () => {
+  const anchor: Anchor = (around) => (viewer["_zoom"].pendingAnchor = around);
+  const pages = scrolledPages(box, viewer, anchor, home, least, options, () => {
     place.stop();
     viewer.destroy();
     source.destroy();
@@ -259,6 +262,7 @@ const openSlides: Opener = async (host, bytes, options) => {
       if (slideIndex !== undefined) viewer.scrollToSlide(slideIndex);
     }),
   });
+  keepDrawnPages(viewer["_scroller"]);
   await viewer.load(bytes);
   const box = scrollerIn(host);
   viewer.fitWidth();
@@ -266,7 +270,8 @@ const openSlides: Opener = async (host, bytes, options) => {
   viewer.fitPage();
   const height = box.clientHeight / viewer.getScale();
   const fitted = () => Math.min(box.clientWidth / width, box.clientHeight / height);
-  return scrolledPages(box, viewer, fitted, fitted, options, () => {
+  const anchor: Anchor = (around) => (viewer["_zoom"].pendingAnchor = around);
+  return scrolledPages(box, viewer, anchor, fitted, fitted, options, () => {
     place.stop();
     viewer.destroy();
   });
@@ -333,7 +338,9 @@ const openSheet: Opener = async (host, bytes, { signal, password, zoomable, onsc
       height: freezeRows && last ? last.y + last.height - top : header.height,
     };
   };
-  const stopZoom = zoomable ? zoomSheet(host, canvas, viewer, (scale) => between(scale, ZOOM_MIN, ZOOM_MAX), pinned) : null;
+  const anchor: Anchor = (around) => (viewer["engine"]._pendingZoomAnchor = around);
+  const within = (scale: number) => between(scale, ZOOM_MIN, ZOOM_MAX);
+  const stopZoom = zoomable ? zoomSheet(host, canvas, viewer, anchor, within, pinned) : null;
   return {
     ...handleOf(viewer),
     sheets: workbook.sheetNames.map((name, index) => ({ name, index })).filter(({ index }) => !workbook.isHidden(index)),

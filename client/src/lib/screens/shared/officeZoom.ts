@@ -7,8 +7,10 @@ interface Point {
 
 interface Scalable {
   getScale: () => number;
-  setScale: (scale: number, around?: Point) => void;
+  setScale: (scale: number) => void;
 }
+
+export type Anchor = (around: Point) => void;
 
 interface Sheet extends Scalable {
   getViewportOffset: () => Point;
@@ -129,7 +131,7 @@ const holdPages = (box: HTMLElement, focus: Point, reach: number): Pages => {
   };
 };
 
-export const zoomPages = (box: HTMLElement, viewer: Scalable, home: () => number, within: Within) =>
+export const zoomPages = (box: HTMLElement, viewer: Scalable, anchor: Anchor, home: () => number, within: Within) =>
   stretch(
     box,
     viewer,
@@ -146,7 +148,8 @@ export const zoomPages = (box: HTMLElement, viewer: Scalable, home: () => number
     (focus, start) => holdPages(box, focus, (box.clientHeight * start) / within(0)),
     ({ scale, focus, shift, held }) => {
       held.release();
-      viewer.setScale(scale, inside(box, focus));
+      anchor(inside(box, focus));
+      viewer.setScale(scale);
       const under = pageUnder(held.pages, focus);
       if (!under?.node.isConnected) return;
       const now = under.node.getBoundingClientRect();
@@ -159,7 +162,8 @@ export const zoomPages = (box: HTMLElement, viewer: Scalable, home: () => number
     (at) => {
       const fitted = within(home());
       const away = Math.abs(viewer.getScale() / fitted - 1) > SAME_SCALE;
-      viewer.setScale(away ? fitted : within(fitted * DOUBLE_TAP_ZOOM), inside(box, at));
+      anchor(inside(box, at));
+      viewer.setScale(away ? fitted : within(fitted * DOUBLE_TAP_ZOOM));
       if (away) box.scrollLeft = 0;
     },
   );
@@ -210,7 +214,14 @@ const holdSheet = (box: HTMLElement, canvas: HTMLCanvasElement, focus: Point, { 
   };
 };
 
-export const zoomSheet = (box: HTMLElement, canvas: HTMLCanvasElement, viewer: Sheet, within: Within, pinned: () => Pinned) =>
+export const zoomSheet = (
+  box: HTMLElement,
+  canvas: HTMLCanvasElement,
+  viewer: Sheet,
+  anchor: Anchor,
+  within: Within,
+  pinned: () => Pinned,
+) =>
   stretch(
     box,
     viewer,
@@ -222,7 +233,8 @@ export const zoomSheet = (box: HTMLElement, canvas: HTMLCanvasElement, viewer: S
     },
     (focus) => holdSheet(box, canvas, focus, pinned()),
     ({ scale, focus, shift, held }) => {
-      viewer.setScale(scale, inside(box, focus));
+      anchor(inside(box, focus));
+      viewer.setScale(scale);
       const { x, y } = viewer.getViewportOffset();
       void viewer.setViewportOffset({ x: x - shift.x, y: y - shift.y }).finally(held.release);
     },
