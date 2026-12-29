@@ -11,7 +11,6 @@ import android.webkit.WebView
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -59,7 +58,7 @@ object LinkPulse {
 }
 
 class BackgroundLink(private val context: Context, private val view: () -> WebView?) {
-  private val client = OkHttpClient.Builder()
+  private val client = Http.client.newBuilder()
     .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
     .readTimeout(0, TimeUnit.MILLISECONDS)
     .build()

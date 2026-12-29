@@ -15,24 +15,31 @@ import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.core.content.FileProvider
-import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-
-private const val BUFFER_SIZE = 64 * 1024
 
 private class Progress(val id: String) {
     @Volatile var bytes = 0L
     @Volatile var total = 0L
     @Volatile var status = "active"
     @Volatile var cancelled = false
+        private set
+    @Volatile private var fetch: Fetch? = null
     var shown = -1
+
+    fun follow(started: Fetch) {
+        fetch = started
+        if (cancelled) started.cancel()
+    }
+
+    fun cancel() {
+        cancelled = true
+        fetch?.cancel()
+    }
 }
 
 private const val SAVED_LIMIT = 50
@@ -88,7 +95,7 @@ class Downloads(
     fun receive(filename: String, input: InputStream, total: Long): String =
         start { progress ->
             progress.total = total
-            input.use { stream -> writeToDownloads(filename) { out -> pump(stream, out, progress, null) } }
+            input.use { stream -> writeToDownloads(filename) { out -> pump(stream, out, progress) } }
         }
 
     @JavascriptInterface
@@ -141,7 +148,7 @@ class Downloads(
 
     @JavascriptInterface
     fun cancel(id: String) {
-        transfers.remove(id)?.cancelled = true
+        transfers.remove(id)?.cancel()
     }
 
     private fun report(progress: Progress) {
@@ -226,9 +233,16 @@ class Downloads(
         progress: Progress,
         write: ((OutputStream) -> Unit) -> String?,
     ): String? {
-        val connection = connect(url, headersJson)
-        progress.total = connection.contentLengthLong
-        return connection.inputStream.use { stream -> write { out -> pump(stream, out, progress, connection.url.host) } }
+        val fetch = Fetch(activity, url, Http.headersOf(headersJson)).also(progress::follow)
+        return fetch.open().use { opened ->
+            progress.total = opened.total
+            write { out ->
+                opened.copyTo(out) { count, host ->
+                    LinkPulse.beat(host)
+                    advance(progress, count)
+                }
+            }
+        }
     }
 
     private fun remember(id: String, target: String) {
@@ -255,17 +269,20 @@ class Downloads(
         runCatching { activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private fun pump(stream: InputStream, out: OutputStream, progress: Progress, host: String?) {
-        val buffer = ByteArray(BUFFER_SIZE)
+    private fun pump(stream: InputStream, out: OutputStream, progress: Progress) {
+        val buffer = ByteArray(COPY_BUFFER)
         while (true) {
             if (progress.cancelled) throw InterruptedException()
             val read = stream.read(buffer)
             if (read < 0) break
             out.write(buffer, 0, read)
-            progress.bytes += read
-            host?.let(LinkPulse::beat)
-            report(progress)
+            advance(progress, read)
         }
+    }
+
+    private fun advance(progress: Progress, count: Int) {
+        progress.bytes += count
+        report(progress)
     }
 
     private fun sendFile(file: File, filename: String) {
@@ -289,13 +306,6 @@ class Downloads(
             file.outputStream().use(copy)
             file.absolutePath
         }
-    }
-
-    private fun connect(url: String, headersJson: String) = (URL(url).openConnection() as HttpURLConnection).apply {
-        headersOf(headersJson).forEach { (name, value) -> setRequestProperty(name, value) }
-        setRequestProperty("Accept-Encoding", "identity")
-        connectTimeout = 30_000
-        readTimeout = 30_000
     }
 
     private fun writeToDownloads(filename: String, copy: (OutputStream) -> Unit): String? = runCatching {
@@ -323,11 +333,6 @@ class Downloads(
         file.outputStream().use(copy)
         file.absolutePath
     }.getOrNull()
-
-    private fun headersOf(json: String): Map<String, String> = runCatching {
-        val parsed = JSONObject(json)
-        parsed.keys().asSequence().associateWith { parsed.getString(it) }
-    }.getOrDefault(emptyMap())
 
     private fun dedup(dir: File, name: String): File {
         dir.mkdirs()

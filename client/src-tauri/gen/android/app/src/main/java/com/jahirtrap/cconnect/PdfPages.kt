@@ -12,8 +12,6 @@ import android.webkit.WebView
 import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -32,7 +30,6 @@ private const val BYTES_PER_PIXEL = 4
 private const val BITS_PER_PIXEL = 32
 private const val PIXELS_PER_METER = 2835
 private const val ROWS_PER_WRITE = 64
-private const val READ_TIMEOUT_MS = 30_000
 private const val RENDERERS = 3
 private const val CLOSE_WAIT_MS = 2_000L
 private const val GONE = 410
@@ -64,17 +61,6 @@ private class Document(val folder: File, val file: File, val renderers: List<Ren
         runCatching { painter.awaitTermination(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS) }
         renderers.forEach(Renderer::close)
         folder.deleteRecursively()
-    }
-}
-
-internal fun downloadPdf(url: String, target: File) {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    connection.readTimeout = READ_TIMEOUT_MS
-    try {
-        if (connection.responseCode !in 200..299) error("status ${connection.responseCode}")
-        connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it, COPY_BUFFER) } }
-    } finally {
-        connection.disconnect()
     }
 }
 
@@ -123,7 +109,7 @@ class PdfPages(private val activity: Activity, private val webView: () -> WebVie
         val token = UUID.randomUUID().toString()
         val folder = File(root, token).apply { mkdirs() }
         val file = File(folder, "document.pdf")
-        downloadPdf(url, file)
+        Fetch(activity, url).into(file)
         val renderers = mutableListOf<Renderer>()
         runCatching { repeat(RENDERERS) { renderers.add(openRenderer(file)) } }.onFailure {
             renderers.forEach(Renderer::close)

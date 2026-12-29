@@ -105,7 +105,7 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
         loading = activity.lifecycleScope.launch {
             val opened = runCatching {
                 val file = File(folder, "document.pdf")
-                withContext(Dispatchers.IO) { downloadPdf(url, file) }
+                withContext(Dispatchers.IO) { Fetch(activity, url).into(file) }
                 loader.openDocument(Uri.fromFile(file))
             }.getOrNull()
             if (opened == null || view !== pdf) {

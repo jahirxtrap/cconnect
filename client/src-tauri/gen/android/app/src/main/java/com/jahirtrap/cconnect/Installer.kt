@@ -16,16 +16,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.lang.ref.WeakReference
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
-private const val BUFFER_SIZE = 64 * 1024
 private const val PACKAGE_FILE = "update.apk"
 private const val UPDATES_FOLDER = "updates"
 private const val PACKAGE = "apk"
 private const val PARTIAL = "part"
-private const val TIMEOUT_MS = 30_000
 private val VERSION = Regex("[A-Za-z0-9.-]+")
 private val NOT_DIGITS = Regex("\\D+")
 
@@ -48,6 +44,7 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
     @Volatile private var total = 0L
     @Volatile private var state = "idle"
     @Volatile private var cancelled = false
+    @Volatile private var fetch: Fetch? = null
     @Volatile private var session: Int? = null
     @Volatile private var installed: File? = null
     private var shown = -1
@@ -105,6 +102,7 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
     @JavascriptInterface
     fun cancel() {
         cancelled = true
+        fetch?.cancel()
     }
 
     internal fun settle(status: String) {
@@ -140,7 +138,7 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
         installed = file
         installer.openSession(id).use { opened ->
             opened.openWrite(PACKAGE_FILE, 0, file.length()).use { out ->
-                file.inputStream().use { it.copyTo(out, BUFFER_SIZE) }
+                file.inputStream().use { it.copyTo(out, COPY_BUFFER) }
                 opened.fsync(out)
             }
             val status = PendingIntent.getBroadcast(
@@ -154,43 +152,20 @@ class Installer(private val activity: Activity, private val webView: () -> WebVi
         }
     }
 
-    private fun open(url: String, from: Long): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            setRequestProperty("Accept-Encoding", "identity")
-            if (from > 0) setRequestProperty("Range", "bytes=$from-")
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-        }
-
     private fun download(request: Request): File {
         val ready = file(request.version, PACKAGE)
         if (ready.isFile) return ready
         folder.mkdirs()
         folder.listFiles()?.filterNot { it.nameWithoutExtension == request.version }?.forEach { it.delete() }
         val partial = file(request.version, PARTIAL)
-        var from = if (partial.isFile) partial.length() else 0L
-        var connection = open(request.url, from)
-        if (from > 0 && connection.responseCode != HttpURLConnection.HTTP_PARTIAL) {
-            connection.disconnect()
-            from = 0
-            connection = open(request.url, 0)
-        }
-        if (connection.responseCode !in HttpURLConnection.HTTP_OK until HttpURLConnection.HTTP_MULT_CHOICE) {
-            throw IOException("${request.url} answered ${connection.responseCode}")
-        }
-        val length = connection.contentLengthLong
-        bytes = from
-        total = if (length >= 0) from + length else 0
-        connection.inputStream.use { stream ->
-            FileOutputStream(partial, from > 0).use { out ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    if (cancelled) throw InterruptedException()
-                    val read = stream.read(buffer)
-                    if (read < 0) break
-                    out.write(buffer, 0, read)
-                    bytes += read
+        val started = Fetch(activity, request.url).also { fetch = it }
+        if (cancelled) started.cancel()
+        started.open(partial.length()).use { opened ->
+            bytes = opened.start
+            total = opened.total
+            FileOutputStream(partial, opened.start > 0).use { out ->
+                opened.copyTo(out) { count, _ ->
+                    bytes += count
                     report()
                 }
             }

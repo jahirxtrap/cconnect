@@ -547,7 +547,7 @@ class Browser(
   private fun headers(tab: Tab, url: String): JSONObject {
     val headers = JSONObject().put("User-Agent", tab.view.settings.userAgentString)
     Uri.parse(tab.view.url.orEmpty()).takeIf { it.scheme != null && it.host != null }?.let {
-      headers.put("Referer", "${it.scheme}://${it.authority}/")
+      headers.put("Referer", "${it.scheme}://${it.encodedAuthority.orEmpty().substringAfterLast('@')}/")
     }
     cookies(url)?.let { headers.put("Cookie", it) }
     return headers

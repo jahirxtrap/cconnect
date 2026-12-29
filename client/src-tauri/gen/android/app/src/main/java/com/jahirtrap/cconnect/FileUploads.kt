@@ -5,9 +5,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.Headers.Companion.toHeaders
 import okhttp3.MediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
@@ -21,7 +19,7 @@ private const val STALL_SECONDS = 60L
 private const val REPORT_MS = 100L
 
 private val client by lazy {
-    OkHttpClient.Builder()
+    Http.transfers.newBuilder()
         .writeTimeout(STALL_SECONDS, TimeUnit.SECONDS)
         .readTimeout(STALL_SECONDS, TimeUnit.SECONDS)
         .build()
@@ -61,8 +59,7 @@ class FileUploads(private val webView: WebView) {
     fun upload(id: String, file: String, url: String, headers: String) {
         val call = runCatching {
             val body = FileBody(ReceivedFiles.find(file) ?: error("released")) { report(id) { put("sent", it) } }
-            val given = JSONObject(headers)
-            client.newCall(Request.Builder().url(url).headers(given.keys().asSequence().associateWith(given::getString).toHeaders()).put(body).build())
+            client.newCall(Request.Builder().url(url).headers(Http.headersOf(headers)).put(body).build())
         }.getOrNull() ?: return report(id)
         calls[id] = call
         call.enqueue(object : Callback {

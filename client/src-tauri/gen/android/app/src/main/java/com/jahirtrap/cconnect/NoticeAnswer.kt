@@ -14,7 +14,6 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -81,7 +80,7 @@ class NoticeAnswer : BroadcastReceiver() {
       .toString()
       .toRequestBody(JSON_TYPE.toMediaType())
     val pending = goAsync()
-    OkHttpClient().newCall(Request.Builder().url(url).post(body).build()).enqueue(
+    Http.client.newCall(Request.Builder().url(url).post(body).build()).enqueue(
       object : Callback {
         override fun onFailure(call: Call, e: IOException) = pending.finish()
 

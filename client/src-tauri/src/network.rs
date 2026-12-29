@@ -54,7 +54,7 @@ pub fn trusted(builder: ClientBuilder) -> ClientBuilder {
 }
 
 pub fn client_builder() -> ClientBuilder {
-    trusted(Client::builder())
+    trusted(Client::builder()).http1_only()
 }
 
 pub fn client() -> &'static Client {
