@@ -154,7 +154,7 @@ async def test_a_search_enters_hidden_folders_only_when_asked(monkeypatch, hidde
     monkeypatch.setattr(device_storage, "_shell", shell)
     found = await device_storage.search("serial", "internal/x", "a", hidden)
     assert ("-name '.?*' -prune" in asked[0]) is not hidden
-    assert [(entry["file"], entry["hidden"]) for entry in found] == [(".cache/a.txt", False)]
+    assert [(entry["name"], entry["hidden"]) for entry in found] == [(".cache/a.txt", False)]
 
 
 async def test_a_folder_that_is_gone_is_not_an_empty_one(monkeypatch):

@@ -3,7 +3,6 @@
 import asyncio
 import json
 import re
-import shutil
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import quote
@@ -103,15 +102,8 @@ def listing(args: dict, project_key: str) -> list[dict]:
     """The files a call hands over, read from its arguments alone."""
     wanted = [str(item) for item in (args.get("paths") or []) if str(item).strip()]
     rename = (args.get("name") or "").strip() if len(wanted) == 1 else ""
-    entries = []
-    for item in wanted:
-        linked = args.get("link") is True and not shared.inside(Path(item))
-        shown = rename or Path(item).name
-        if linked:
-            shown = shared_links.visible_name(shown)
-        stored = shared_links.link_name(shown) if linked else shown
-        entries.append({"name": shown, "url": _link(project_key, f"{_subfolder(args)}{stored}")})
-    return entries
+    names = [shared_links.plain_name(rename or Path(item).name) for item in wanted]
+    return [{"name": name, "url": _link(project_key, f"{_subfolder(args)}{name}")} for name in names]
 
 
 def _handover(delivered: list[dict], drawn: bool) -> str:
@@ -163,13 +155,10 @@ def make_tools(context: dict) -> list:
             if not source.is_file():
                 return reply(f"{source} is not a file that exists.", error=True)
             if linked and not shared.inside(source):
-                shared.create_link(str(source), f"{project_key}/{subfolder}".strip("/"), handed["name"], replace=True)
-                placed.append(folder / shared_links.link_name(handed["name"]))
-                continue
-            target = folder / handed["name"]
-            if target.resolve() != source.resolve():
-                shutil.copy2(source, target)
-            placed.append(target)
+                made = shared.create_link(str(source), f"{project_key}/{subfolder}".strip("/"), handed["name"], replace=True)
+                placed.append(shared.located(made))
+            else:
+                placed.append(shared.copy_in(source, folder, handed["name"]))
 
         if emit is not None:
             await emit({"type": "shared", "files": delivered})

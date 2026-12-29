@@ -1,9 +1,9 @@
 import json
 from dataclasses import replace
 
-from core import paths
 from mcps.definition import Definition, answer_of, reply
 from mcps.media import preview_description
+from services import shared
 
 CAPABILITY = "components"
 PREVIEW = "{PREVIEW}"
@@ -255,7 +255,7 @@ def _numeric_ids(blocks: list) -> set[str]:
 
 def _absolute(value):
     items = value if isinstance(value, list) else [value]
-    absolute = [str(paths.SHARED_DIR / str(item)) for item in items if item]
+    absolute = shared.absolute_paths([str(item) for item in items if item])
     if not absolute:
         return value
     return absolute if isinstance(value, list) else absolute[0]

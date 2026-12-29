@@ -3,9 +3,10 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { Snippet } from "svelte";
   import { mediaKindOf, type GalleryFile } from "$lib/data/chatModels";
+  import { linkedFileName } from "$lib/data/format";
   import { extensionOf } from "$lib/data/paths";
   import { isOffice, previewKindOf } from "$lib/data/previewKind";
-  import { decoded, revised } from "$lib/data/url";
+  import { revised } from "$lib/data/url";
   import type { CconnectBlock, GalleryItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { layout } from "$lib/platform/layout.svelte";
   import { awaitSharedFile, followSharedFile } from "$lib/services/sharedArrival.svelte";
@@ -47,10 +48,7 @@
   const slideWidth = $derived(pictureFrame(compact).width);
   const railWidth = $derived(upTo(`calc(${slideWidth} + ${PEEK} * 2)`));
 
-  const fileName = (url: string) => {
-    const clean = url.split(/[?#]/)[0];
-    return decoded(clean.slice(clean.lastIndexOf("/") + 1)) || clean;
-  };
+  const fileName = (url: string) => linkedFileName(url) || url;
 
   const isMedia = (url: string) => mediaKindOf(previewKindOf(fileName(url))) !== null;
 

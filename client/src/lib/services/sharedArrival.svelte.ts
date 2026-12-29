@@ -1,7 +1,7 @@
 import { untrack } from "svelte";
 import { fileNameOf, parentPath } from "$lib/data/paths";
 import { backend, type Profile } from "./backend.svelte";
-import { entryNamed, relativeFromUrl, type SharedEntry } from "./sharedApi";
+import { relativeFromUrl, type SharedEntry } from "./sharedApi";
 import { SharedWatch } from "./sharedWatch.svelte";
 
 interface Waiter {
@@ -38,7 +38,7 @@ interface Spot {
 const folders = new Map<string, Folder>();
 
 const entryOf = (entries: SharedEntry[], name: string) => {
-  const entry = entryNamed(entries, name);
+  const entry = entries.find((item) => item.name === name);
   return entry && !entry.isDir && !entry.missing ? entry : null;
 };
 

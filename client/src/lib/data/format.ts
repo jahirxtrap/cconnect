@@ -179,12 +179,5 @@ export const formatCurrency = (amount: number, currency: string): string =>
 export const formatUsage = (used: number, limit: number, unit: (value: number) => string): string =>
   joined(`${unit(used)} / ${unit(limit)}`, formatPercent(usageRatio(used, limit)));
 
-const REFERENCE_SUFFIX = ".ccref";
-
-export const visibleName = (name: string): string =>
-  name.endsWith(REFERENCE_SUFFIX) ? name.slice(0, -REFERENCE_SUFFIX.length) : name;
-
-export const linkedFileName = (url: string): string => {
-  const raw = url.split(/[?#]/)[0].split("/").pop() ?? "";
-  return visibleName(plainFileName(decoded(raw)));
-};
+export const linkedFileName = (url: string): string =>
+  plainFileName(decoded(url.split(/[?#]/)[0].split("/").pop() ?? ""));

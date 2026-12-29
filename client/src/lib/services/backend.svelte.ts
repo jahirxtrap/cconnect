@@ -35,6 +35,8 @@ const ENVIRONMENTS_KEY = "environments";
 
 const ACTIVE_KEY = "environments.active";
 
+const REFERENCE_MARK = /^([^\s"'<>]+?|[^"\n]+?(?=\.ccref"))\.ccref(?![\w%-]|\.\w)/i;
+
 export const legacyLocked = (directory: string, lockedKey: string): boolean =>
   !!lockedKey && !!directory.trim() && projectKeyOf(directory.trim()) === lockedKey;
 
@@ -225,7 +227,9 @@ class Backend {
 
   resolveShared(text: string, profile: Profile = this.active): string {
     const scheme = this.schemeOf(profile);
-    return scheme ? text.split(scheme).join(sharedRootOf(profile)) : text;
+    if (!scheme) return text;
+    const [before, ...addresses] = text.split(scheme);
+    return [before, ...addresses.map((address) => address.replace(REFERENCE_MARK, "$1"))].join(sharedRootOf(profile));
   }
 
   /** The environment that serves a URL, the active one when several do or none does. */

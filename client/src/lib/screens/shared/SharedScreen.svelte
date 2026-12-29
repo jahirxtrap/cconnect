@@ -15,7 +15,7 @@
   import PackageOpen from "@lucide/svelte/icons/package-open";
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { slide } from "svelte/transition";
   import { dismissOpen } from "$lib/app/dismissStack";
   import { openFilePreview } from "$lib/app/filePreview";
@@ -23,7 +23,7 @@
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { projectNameOf } from "$lib/data/models";
   import { archiveStem, isArchive, stemOf } from "$lib/data/archives";
-  import { compareNames, compareText, formatSize, visibleName } from "$lib/data/format";
+  import { compareNames, compareText, formatSize } from "$lib/data/format";
   import { fileNameOf, parentPath } from "$lib/data/paths";
   import {
     FILE_KINDS,
@@ -320,14 +320,16 @@
     navigation.sharedTarget = null;
     untrack(() => {
       const name = fileNameOf(target);
-      const opening = isArchive(visibleName(name));
+      const opening = isArchive(name);
       path = parentPath(target);
       archive = opening ? target : null;
       archiveDir = "";
       searching = false;
       searchQuery = "";
-      selecting = !opening;
-      selected = opening ? [] : [name];
+      void tick().then(() => {
+        selecting = !opening;
+        selected = opening ? [] : [name];
+      });
     });
   });
 
@@ -339,7 +341,7 @@
   };
 
   const archiveNameOf = (entry: SharedEntry) => {
-    const label = pathLabel(child(entry.file));
+    const label = pathLabel(child(entry.name));
     return entry.isDir ? label : stemOf(label);
   };
 
@@ -373,8 +375,8 @@
   const shownCount = $derived(ordered.length === all.length ? "" : `${ordered.length}/${all.length}`);
 
   const selectedSet = $derived(new Set(selected));
-  const selectedEntries = $derived(entries.filter((entry) => selectedSet.has(entry.file)));
-  const allSelected = $derived(ordered.length > 0 && ordered.every((entry) => selectedSet.has(entry.file)));
+  const selectedEntries = $derived(entries.filter((entry) => selectedSet.has(entry.name)));
+  const allSelected = $derived(ordered.length > 0 && ordered.every((entry) => selectedSet.has(entry.name)));
   const transferAllowed = $derived(
     transfer !== null &&
       archive === null &&
@@ -389,7 +391,7 @@
 
   const selectAll = () => {
     selecting = true;
-    selected = allSelected ? [] : ordered.map((entry) => entry.file);
+    selected = allSelected ? [] : ordered.map((entry) => entry.name);
   };
 
   const exitSelection = () => {
@@ -466,18 +468,18 @@
   const contextSelect = (entry: SharedEntry) => {
     if (touchGesture || transfer) return;
     selecting = true;
-    toggle(entry.file);
+    toggle(entry.name);
   };
 
   const openEntry = async (entry: SharedEntry) => {
     if (selecting) {
-      toggle(entry.file);
+      toggle(entry.name);
       return;
     }
     if (entry.isDir) {
-      if (archive !== null) archiveDir = innerChild(entry.file);
+      if (archive !== null) archiveDir = innerChild(entry.name);
       else {
-        path = child(entry.file);
+        path = child(entry.name);
         searching = false;
         searchQuery = "";
       }
@@ -488,12 +490,12 @@
         await viewEntry(entry);
       } else if (!transfer) {
         selecting = true;
-        selected = [entry.file];
+        selected = [entry.name];
       }
       return;
     }
     if (entry.missing) {
-      const relative = child(entry.file);
+      const relative = child(entry.name);
       openFilePreview({
         url: store.urlOf(relative),
         name: entry.name,
@@ -503,10 +505,10 @@
       return;
     }
     if (isPackFile(entry.name)) {
-      offerShared(store.urlOf(child(entry.file)), entry.name);
+      offerShared(store.urlOf(child(entry.name)), entry.name);
       return;
     }
-    const relative = child(entry.file);
+    const relative = child(entry.name);
     const url = store.urlOf(relative);
     const kind = entry.kind ?? (await kindAt(url, entry.name));
     if (store.shared && listedKind({ ...entry, kind }) === "archive") {
@@ -527,20 +529,20 @@
     }
     if (!transfer) {
       selecting = true;
-      selected = [entry.file];
+      selected = [entry.name];
     }
   };
 
   const finishWith = (items: SharedEntry[]) => {
-    if (items.some((entry) => selectedSet.has(entry.file))) exitSelection();
+    if (items.some((entry) => selectedSet.has(entry.name))) exitSelection();
   };
 
   const startTransfer = (kind: TransferKind, items: SharedEntry[] = selectedEntries) => {
     transfer = {
       kind,
-      paths: items.map((entry) => child(entry.file)),
+      paths: items.map((entry) => child(entry.name)),
       sourceDir: path,
-      folders: items.filter((entry) => entry.isDir).map((entry) => child(entry.file)),
+      folders: items.filter((entry) => entry.isDir).map((entry) => child(entry.name)),
     };
     exitSelection();
   };
@@ -572,7 +574,7 @@
   };
 
   const sourceOf = (entry: SharedEntry) => ({
-    url: archive === null ? store.urlOf(child(entry.file)) : archiveFileUrl(archive, innerChild(entry.name)),
+    url: archive === null ? store.urlOf(child(entry.name)) : archiveFileUrl(archive, innerChild(entry.name)),
     name: entry.name,
   });
 
@@ -622,18 +624,18 @@
 
   const copyPathsOf = (items: SharedEntry[]) => {
     void store.api
-      .absolutePaths(items.map((entry) => child(entry.file)))
+      .absolutePaths(items.map((entry) => child(entry.name)))
       .then((paths) => paths && copyText(paths.join("\n")));
     finishWith(items);
   };
 
   const bringHere = (entry: SharedEntry) => {
-    void sharedApi.materialize(child(entry.file)).then(reload);
+    void sharedApi.materialize(child(entry.name)).then(reload);
     finishWith([entry]);
   };
 
   const viewEntry = (entry: SharedEntry) => {
-    const relative = child(entry.file);
+    const relative = child(entry.name);
     return read([entry], ([file]) =>
       openFilePreview({
         ...file,
@@ -647,7 +649,7 @@
 
   const extractArchive = (entry: SharedEntry) => {
     extractRequest = {
-      archive: child(entry.file),
+      archive: child(entry.name),
       members: null,
       base: "",
       stem: archiveStem(entry.name),
@@ -660,7 +662,7 @@
       archive,
       members: items.map((entry) => innerChild(entry.name)),
       base: archiveDir,
-      stem: archiveStem(visibleName(fileNameOf(archive))),
+      stem: archiveStem(fileNameOf(archive)),
     };
   };
 
@@ -677,7 +679,7 @@
     } else {
       offer("bring", () => one && bringHere(one), store.shared && !!one?.link && !one.missing);
       offer("extract", () => file && extractArchive(file), store.shared && !!file && listedKind(file) === "archive");
-      offer("install", () => file && offerShared(store.urlOf(child(file.file)), file.name), !!file && isPackFile(file.name));
+      offer("install", () => file && offerShared(store.urlOf(child(file.name)), file.name), !!file && isPackFile(file.name));
     }
     offer("view", () => file && viewEntry(file), !!file && isPreviewable(listedKind(file)));
     offer("external", () => file && openExternally(file), !!file);
@@ -687,7 +689,7 @@
     if (archive !== null) return actions;
     offer(
       "expiry",
-      () => one && (expiring = { path: child(one.file), expiresAt: one.expiresAt ?? 0 }),
+      () => one && (expiring = { path: child(one.name), expiresAt: one.expiresAt ?? 0 }),
       !!one && expiryOf(one) !== null,
     );
     offer("rename", () => (renaming = one), !!one);
@@ -737,7 +739,7 @@
     showHidden = !showHidden;
     settings.sharedShowHidden = showHidden;
     if (showHidden) return;
-    const concealed = new Set(entries.filter((entry) => entry.hidden).map((entry) => entry.file));
+    const concealed = new Set(entries.filter((entry) => entry.hidden).map((entry) => entry.name));
     selected = selected.filter((file) => !concealed.has(file));
   };
 
@@ -770,7 +772,7 @@
   const filesOf = (items: SharedEntry[]): SharedFile[] =>
     items
       .filter((entry) => !entry.isDir)
-      .map((entry) => ({ path: child(entry.file), name: entry.name, size: entry.size }));
+      .map((entry) => ({ path: child(entry.name), name: entry.name, size: entry.size }));
 
   const sharedSelection = (): SharedFile[] => filesOf(selectedEntries);
 
@@ -812,7 +814,7 @@
     if (selected.includes(row.name)) {
       if (archive !== null) return;
       if (event.pointerType !== "touch") {
-        pendingDrag = selectedEntries.map((entry) => child(entry.file));
+        pendingDrag = selectedEntries.map((entry) => child(entry.name));
         pendingFiles = sharedSelection();
         return;
       }
@@ -821,7 +823,7 @@
         event,
         () => {
           heldDrag = true;
-          pendingDrag = selectedEntries.map((entry) => child(entry.file));
+          pendingDrag = selectedEntries.map((entry) => child(entry.name));
           pendingFiles = sharedSelection();
           capture(held);
         },
@@ -829,9 +831,9 @@
       );
       return;
     }
-    const entry = ordered.find((item) => item.file === row.name);
+    const entry = ordered.find((item) => item.name === row.name);
     if (archive === null && event.pointerType !== "touch" && entry) {
-      pendingDrag = [child(entry.file)];
+      pendingDrag = [child(entry.name)];
       pendingFiles = filesOf([entry]);
     }
     const pointerId = event.pointerId;
@@ -860,8 +862,8 @@
     if (dragging) {
       dragTransfer.track(event.clientX, event.clientY);
       const row = dragTransfer.over ? null : rowAt(event.clientX, event.clientY);
-      const entry = row ? ordered.find((item) => item.file === row.name) : null;
-      dropTarget = entry?.isDir && !dragging.includes(child(entry.file)) ? entry.file : null;
+      const entry = row ? ordered.find((item) => item.name === row.name) : null;
+      dropTarget = entry?.isDir && !dragging.includes(child(entry.name)) ? entry.name : null;
       dragPoint = { x: event.clientX, y: event.clientY };
       scrollEdge(event.clientY);
       return;
@@ -870,7 +872,7 @@
     const row = rowAt(event.clientX, event.clientY);
     if (row) {
       const [from, to] = row.index >= anchor ? [anchor, row.index] : [row.index, anchor];
-      selected = [...new Set([...markBase, ...ordered.slice(from, to + 1).map((entry) => entry.file)])];
+      selected = [...new Set([...markBase, ...ordered.slice(from, to + 1).map((entry) => entry.name)])];
     }
     scrollEdge(event.clientY);
   };
@@ -1213,17 +1215,17 @@
 {/snippet}
 
 {#snippet entryLine(entry: SharedEntry, index: number)}
-  {const isSelected = $derived(selectedSet.has(entry.file))}
-  {const dropping = $derived(dropTarget === entry.file)}
+  {const isSelected = $derived(selectedSet.has(entry.name))}
+  {const dropping = $derived(dropTarget === entry.name)}
   {const Icon = $derived(iconOf(entry))}
   {const expires = $derived(expiryOf(entry))}
   {const until = $derived(expires === null ? null : formatUntil(expires, expiryClock.now))}
   {const corners = $derived(isSelected
-    ? joinedCorners(selectedSet.has(ordered[index - 1]?.file), selectedSet.has(ordered[index + 1]?.file))
+    ? joinedCorners(selectedSet.has(ordered[index - 1]?.name), selectedSet.has(ordered[index + 1]?.name))
     : joinedCorners(false, false))}
   <div
     data-row={index}
-    data-name={entry.file}
+    data-name={entry.name}
     class="group flex items-center gap-2 {isSelected ? TONE_JOINING : TONE_PARTING} {corners} {rowTone(
       isSelected,
       dropping,
@@ -1241,7 +1243,7 @@
       <Icon size={iconSize} class="shrink-0 text-on-surface-variant" />
       <span class="flex min-w-0 flex-1 {wide ? 'items-baseline gap-2' : 'flex-col'}">
         <span
-          {@attach middleEllipsis(entryLabel(child(entry.file), entry.name))}
+          {@attach middleEllipsis(entryLabel(child(entry.name), entry.name))}
           class="max-w-full overflow-hidden whitespace-nowrap text-body-md {wide ? 'shrink-0' : ''}"
         ></span>
         {#if entry.link || entry.missing}
@@ -1266,7 +1268,7 @@
     {#if rowMenus}
       <div class={PREFERENCE_TRAILING_CLASS} role="presentation" onpointerdown={(event) => event.stopPropagation()}>
         <RowMenuTrigger
-          open={rowMenuOpen && rowMenu?.entry.file === entry.file}
+          open={rowMenuOpen && rowMenu?.entry.name === entry.name}
           shown={isSelected}
           onOpen={(anchor) => {
             rowMenu = { entry, anchor };
@@ -1406,7 +1408,7 @@
             <TooltipWrap label={formatZoned(expires)} class="mb-2 flex shrink-0 self-start">
               <Pressable
                 onclick={() => (expiring = holder)}
-                class="flex min-w-0 items-center gap-2 rounded-md px-2.5 {narrow
+                class="flex min-w-0 items-center gap-2 rounded-full px-2.5 {narrow
                   ? 'h-6'
                   : 'h-7'} text-body-sm text-on-surface-variant"
               >
@@ -1432,7 +1434,7 @@
             {/if}
             {#if ordered.length}
               <div {@attach rowWindow.track} style={rowWindow.style} class="shrink-0">
-                {#each rowWindow.slice(ordered) as entry, offset (entry.file)}
+                {#each rowWindow.slice(ordered) as entry, offset (entry.name)}
                   {@render entryLine(entry, rowWindow.start + offset)}
                 {/each}
               </div>
@@ -1456,7 +1458,7 @@
             label={t("MORE_OPTIONS")}
           >
             <FileActionItems
-              actions={rowActions(selectedSet.has(rowMenu.entry.file) ? selectedEntries : [rowMenu.entry])}
+              actions={rowActions(selectedSet.has(rowMenu.entry.name) ? selectedEntries : [rowMenu.entry])}
             />
           </PopupMenu>
         {/if}
@@ -1571,7 +1573,7 @@
       const chosen = items;
       deleting = null;
       finishWith(chosen);
-      void Promise.all(chosen.map((entry) => store.api.remove(child(entry.file)))).then(reload);
+      void Promise.all(chosen.map((entry) => store.api.remove(child(entry.name)))).then(reload);
     }}
     onDismiss={() => (deleting = null)}
   />
@@ -1586,7 +1588,7 @@
       const target = entry;
       renaming = null;
       finishWith([target]);
-      void store.api.rename(child(target.file), name).then(reload);
+      void store.api.rename(child(target.name), name).then(reload);
     }}
     onDismiss={() => (renaming = null)}
   />
@@ -1635,7 +1637,7 @@
     onConfirm={(name, format, password) => {
       const chosen = items;
       compressing = null;
-      void sharedApi.compress(chosen.map((entry) => child(entry.file)), format, name, password).then(() => {
+      void sharedApi.compress(chosen.map((entry) => child(entry.name)), format, name, password).then(() => {
         finishWith(chosen);
         return reload();
       });

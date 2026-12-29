@@ -250,7 +250,7 @@ async def search(host_id: str, relative: str, query: str, hidden: bool) -> list[
             for path, attrs in zip(paths, looked)
             if isinstance(attrs, asyncssh.SFTPAttrs)
         ]
-        return [{**row, "file": row["name"]} for row in await _entries(sftp, found)]
+        return await _entries(sftp, found)
 
 
 async def stored(host_id: str, relative: str) -> RemoteFile:

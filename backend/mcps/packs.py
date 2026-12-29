@@ -1,6 +1,5 @@
 import asyncio
 import json
-import shutil
 from pathlib import Path
 
 from mcps.definition import Definition, reply
@@ -124,7 +123,7 @@ def make_tools(context: dict) -> list:
         if target is None:
             return reply(f"No pack with id {pack_id} in the library.", error=True)
         project_key = sessions.project_key_for(cwd()) if cwd() else ""
-        shutil.copy2(target, shared.project_dir(project_key) / target.name)
+        shared.copy_in(target, shared.project_dir(project_key), target.name)
         delivered = exported(pack_id, project_key)
         if emit is not None:
             await emit({"type": "shared", "files": delivered})

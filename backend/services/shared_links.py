@@ -10,7 +10,7 @@ _MARK = re.compile(re.escape(SUFFIX), re.IGNORECASE)
 
 
 def is_link(name: str) -> bool:
-    return name.lower().endswith(SUFFIX)
+    return name.lower().endswith(SUFFIX) and bool(name[: -len(SUFFIX)].strip(" ."))
 
 
 def visible_name(name: str) -> str:

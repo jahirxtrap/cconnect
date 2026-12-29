@@ -28,7 +28,7 @@
     else onConfirm(name);
   };
 
-  const taken = (name: string) => siblings.some((item) => item.file !== entry.file && item.name.toLowerCase() === name.toLowerCase());
+  const taken = (name: string) => siblings.some((item) => item.name !== entry.name && item.name.toLowerCase() === name.toLowerCase());
 </script>
 
 {#if asking}

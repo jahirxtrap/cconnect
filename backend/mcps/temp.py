@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from mcps.definition import Definition, reply
-from services import sessions, shared, temp
+from services import sessions, shared, shared_links, temp
 
 TOOL = "temp"
 
@@ -68,7 +68,7 @@ def make_tools(context: dict) -> list:
         if not name:
             items = await asyncio.to_thread(temp.track, folder)
             listed = "\n".join(
-                f"{item}: {temp.stamp(datetime.fromtimestamp(expiry, UTC))}"
+                f"{shared_links.visible_name(item)}: {temp.stamp(datetime.fromtimestamp(expiry, UTC))}"
                 for item, expiry in sorted(items.items(), key=lambda pair: pair[1])
             )
             return reply(f"{folder}, now {temp.stamp(temp.now())}:\n{listed or '(empty)'}")
@@ -76,7 +76,7 @@ def make_tools(context: dict) -> list:
             return reply("Name an item directly inside the temp folder.", error=True)
         try:
             moment = _when(args)
-            await asyncio.to_thread(temp.set_expiry, folder / name, moment)
+            await asyncio.to_thread(temp.set_expiry, shared.find(folder, name) or folder / name, moment)
         except ValueError as exc:
             return reply(str(exc), error=True)
         return reply(f"{name} is deleted at {temp.stamp(moment)}.")

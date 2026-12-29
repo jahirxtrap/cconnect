@@ -51,10 +51,12 @@ def local_name(name: str) -> str:
     return _FOREIGN.sub("_", name).rstrip(" .") or "_"
 
 
-def _local_path(relpath: str) -> str:
-    if sys.platform != "win32":
-        return relpath
-    return "/".join(part if part in file_tree.NO_NAMES else local_name(part) for part in relpath.split("/"))
+def _new_name(name: str) -> str:
+    return shared_links.plain_name(local_name(name) if sys.platform == "win32" else name)
+
+
+def _new_path(relpath: str) -> str:
+    return "/".join(part if part in file_tree.NO_NAMES else _new_name(part) for part in relpath.split("/"))
 
 
 def dated_file(folder: Path, base: str, extension: str) -> Path:
@@ -63,7 +65,7 @@ def dated_file(folder: Path, base: str, extension: str) -> Path:
 
 
 def relative(target: Path) -> str:
-    return target.relative_to(_base()).as_posix()
+    return shared_links.visible_name(target.resolve().relative_to(_base().resolve()).as_posix())
 
 
 def project_dir(project_key: str) -> Path:
@@ -77,8 +79,15 @@ def project_dir(project_key: str) -> Path:
     return target
 
 
+def find(folder: Path, name: str) -> Path | None:
+    """Whatever already answers to a name, in whichever of its two forms is on disk."""
+    shown = shared_links.visible_name(name)
+    return next((form for form in (folder / shown, folder / shared_links.link_name(shown)) if form.exists()), None)
+
+
 def _resolve(relpath: str) -> Path:
-    return files.resolve(_base(), relpath)
+    path = files.resolve(_base(), relpath)
+    return find(path.parent, path.name) or path
 
 
 def _role_of(path: Path) -> str | None:
@@ -88,26 +97,27 @@ def _role_of(path: Path) -> str | None:
 
 def _entry_for(path: Path) -> dict:
     if not shared_links.is_link(path.name):
-        return {**files.entry(path, path.stat(), path.is_dir()), "file": path.name, "role": _role_of(path)}
-    target = shared_links.target_of(path)
-    name = shared_links.visible_name(path.name)
-    reachable = target.is_file() if target else False
-    stat = target.stat() if reachable else path.stat()
+        return {**files.entry(path, path.stat(), path.is_dir()), "role": _role_of(path)}
+    content = content_path(path)
+    stat = (content or path).stat()
     return {
-        **files.entry(target if reachable else path, stat, False, name),
-        "size": stat.st_size if reachable else 0,
-        "file": path.name,
-        "link": str(target) if target else "",
-        "missing": not reachable,
+        **files.entry(content or path, stat, False, shared_links.visible_name(path.name)),
+        "size": stat.st_size if content else 0,
+        "link": str(shared_links.target_of(path) or ""),
+        "missing": content is None,
     }
 
 
-def content_path(path: Path) -> Path:
-    """What a path holds: the file a reference points at, or the reference itself when it is broken."""
+def content_path(path: Path) -> Path | None:
+    """What a path holds: the file a reference points at, or nothing when it is broken."""
     if not shared_links.is_link(path.name):
         return path
     target = shared_links.target_of(path)
-    return target if target and target.is_file() else path
+    return target if target and target.is_file() and not shared_links.is_link(target.name) else None
+
+
+def _shown(path: Path) -> bool:
+    return file_tree.listable(path.name) and (not shared_links.is_link(path.name) or find(path.parent, path.name) == path)
 
 
 def list_entries(relpath: str = "") -> list[dict]:
@@ -116,7 +126,7 @@ def list_entries(relpath: str = "") -> list[dict]:
         raise ValueError("not a directory")
     expiries = temp.track(target) if temp.is_folder(target) else {}
     return file_tree.ordered(
-        [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if file_tree.listable(e.name)]
+        [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if _shown(e)]
     )
 
 
@@ -132,12 +142,7 @@ def located(relpath: str) -> Path:
 def resolve_file(relpath: str) -> Path | None:
     """A file by the name it shows: a reference answers to its name with or without `.ccref`, and a broken one is missing."""
     path = _resolve(relpath)
-    if not path.is_file() and not shared_links.is_link(path.name):
-        path = path.with_name(shared_links.link_name(path.name))
-    if not path.is_file():
-        return None
-    content = content_path(path)
-    return None if shared_links.is_link(content.name) else content
+    return content_path(path) if path.is_file() else None
 
 
 def inside(path: Path) -> bool:
@@ -148,8 +153,13 @@ def visible_of(relpath: str) -> str:
     return shared_links.visible_name(_resolve(relpath).name)
 
 
+def _held(relpath: str) -> Path:
+    path = _resolve(relpath)
+    return content_path(path) or path
+
+
 def absolute_paths(relpaths: list[str]) -> list[str]:
-    return [str(content_path(_resolve(rel))) for rel in relpaths]
+    return [str(_held(rel)) for rel in relpaths]
 
 
 def create_link(source: str, dest: str = "", name: str = "", replace: bool = False) -> str:
@@ -158,21 +168,40 @@ def create_link(source: str, dest: str = "", name: str = "", replace: bool = Fal
     if not origin.is_file():
         raise ValueError("no such file")
     if inside(origin):
-        return origin.resolve().relative_to(_base().resolve()).as_posix()
+        return relative(origin)
     dest_dir = _resolve(dest)
     dest_dir.mkdir(parents=True, exist_ok=True)
     if not dest_dir.is_dir():
         raise ValueError("destination is not a folder")
-    shown = shared_links.visible_name(name.strip() or origin.name)
+    shown = shared_links.plain_name(name.strip() or origin.name)
     if not replace:
         target = _dedup_target(dest_dir, shared_links.link_name(shown))
     else:
-        taken = _occupied(dest_dir, shown)
+        taken = find(dest_dir, shown)
         if taken is not None and not taken.is_dir():
             taken.unlink()
         target = dest_dir / shared_links.link_name(shown)
     shared_links.write(target, origin.resolve())
-    return target.relative_to(_base().resolve()).as_posix()
+    return relative(target)
+
+
+def copy_in(source: Path, folder: Path, name: str) -> Path:
+    taken, target = find(folder, name), folder / name
+    if taken is not None and taken.samefile(source):
+        return taken
+    content = (content_path(source) if inside(source) else None) or source
+    if taken == target:
+        shutil.copy2(content, target)
+        return target
+    staged = folder / file_tree.arriving_name(name)
+    try:
+        shutil.copy2(content, staged)
+        staged.replace(target)
+    finally:
+        staged.unlink(missing_ok=True)
+    if taken is not None:
+        taken.unlink()
+    return target
 
 
 def materialize(relpath: str) -> str | None:
@@ -180,34 +209,31 @@ def materialize(relpath: str) -> str | None:
     path = _resolve(relpath)
     if not path.is_file() or not shared_links.is_link(path.name):
         return None
-    origin = shared_links.target_of(path)
-    if origin is None or not origin.is_file():
+    origin = content_path(path)
+    if origin is None:
         raise ValueError("the file it points at is gone")
-    target = _dedup_target(path.parent, shared_links.visible_name(path.name))
-    shutil.copy2(origin, target)
-    path.unlink(missing_ok=True)
-    return target.relative_to(_base().resolve()).as_posix()
+    return relative(copy_in(origin, path.parent, shared_links.visible_name(path.name)))
 
 
 async def save_upload(relpath: str, chunks, policy: str = file_tree.KEEP) -> str:
-    path = _resolve(_local_path(relpath))
+    path = _resolve(_new_path(relpath))
     if path == _base().resolve() or path.is_dir():
         raise ValueError("invalid destination")
     path.parent.mkdir(parents=True, exist_ok=True)
-    taken = _occupied(path.parent, path.name)
-    if policy == file_tree.REPLACE and taken is not None:
-        taken.unlink()
-    elif policy == file_tree.SKIP and taken is not None:
-        return taken.relative_to(_base().resolve()).as_posix()
+    if path.exists():
+        if policy == file_tree.REPLACE:
+            path.unlink()
+        elif policy == file_tree.SKIP:
+            return relative(path)
     with arriving(path.parent, path.name) as (landed, handle):
         async for chunk in chunks:
             handle.write(chunk)
-    return landed.relative_to(_base().resolve()).as_posix()
+    return relative(landed)
 
 
 def attach(source: Path, project_key: str) -> str:
     if inside(source):
-        return source.resolve().relative_to(_base().resolve()).as_posix()
+        return relative(source)
     folder = project_dir(project_key) / UPLOADS_FOLDER
     folder.mkdir(exist_ok=True)
     with source.open("rb") as origin, arriving(folder, source.name) as (landed, handle):
@@ -216,10 +242,10 @@ def attach(source: Path, project_key: str) -> str:
 
 
 def create_folder(relpath: str) -> None:
-    path = _resolve(_local_path(relpath))
+    path = _resolve(_new_path(relpath))
     if path == _base().resolve():
         raise ValueError("invalid folder name")
-    if _occupied(path.parent, path.name) is not None:
+    if path.exists():
         raise ValueError("already exists")
     path.mkdir(parents=True)
 
@@ -227,13 +253,13 @@ def create_folder(relpath: str) -> None:
 def rename_entry(relpath: str, new_name: str) -> bool:
     if not file_tree.valid_name(new_name):
         raise ValueError("invalid name")
-    shown = shared_links.plain_name(_local_path(new_name))
+    shown = _new_name(new_name)
     path = _resolve(relpath)
     if path == _base().resolve():
         raise ValueError("cannot rename the shared root")
     if not path.exists():
         return False
-    taken = _occupied(path.parent, shown)
+    taken = find(path.parent, shown)
     if taken is not None and taken != path:
         raise ValueError("already exists")
     renamed = path.with_name(shared_links.link_name(shown) if shared_links.is_link(path.name) else shown)
@@ -246,17 +272,8 @@ def _candidates(dest_dir: Path, name: str) -> Iterator[Path]:
     return (dest_dir / candidate for candidate in file_tree.numbered(name))
 
 
-def _occupied(dest_dir: Path, name: str) -> Path | None:
-    """Whatever already answers to a name, in whichever of its two forms is on disk."""
-    shown = shared_links.visible_name(name)
-    for candidate in (dest_dir / shown, dest_dir / shared_links.link_name(shown)):
-        if candidate.exists():
-            return candidate
-    return None
-
-
 def _dedup_target(dest_dir: Path, name: str) -> Path:
-    free = next(c for c in _candidates(dest_dir, shared_links.visible_name(name)) if _occupied(dest_dir, c.name) is None)
+    free = next(c for c in _candidates(dest_dir, shared_links.visible_name(name)) if find(dest_dir, c.name) is None)
     return free.with_name(shared_links.link_name(free.name)) if shared_links.is_link(name) else free
 
 
@@ -278,7 +295,7 @@ def arriving(dest_dir: Path, name: str) -> Generator[tuple[Path, BinaryIO]]:
 
 def _reserve_target(dest_dir: Path, name: str) -> Path:
     for target in _candidates(dest_dir, name):
-        if _occupied(dest_dir, target.name) is not None:
+        if find(dest_dir, target.name) is not None:
             continue
         try:
             target.touch(exist_ok=False)
@@ -325,7 +342,7 @@ class _Disk:
         return list(folder.iterdir())
 
     async def taken(self, folder: Path, name: str) -> Path | None:
-        return _occupied(folder, name)
+        return find(folder, name)
 
     async def free(self, folder: Path, name: str) -> Path:
         return _dedup_target(folder, name)
@@ -366,7 +383,8 @@ def delete_entry(relpath: str) -> bool:
     if path.is_dir():
         shutil.rmtree(path)
     elif path.is_file():
-        path.unlink()
+        while (form := find(path.parent, path.name)) is not None:
+            form.unlink()
     else:
         return False
     if temp.item_of(path) == path:
@@ -388,16 +406,35 @@ def compress_entries(relpaths: list[str], fmt: str = "zip", name: str | None = N
     if "/" in base_name or "\\" in base_name or base_name.startswith("."):
         raise ValueError("invalid name")
     parent = sources[0].parent
-    packed = [(content_path(src), shared_links.visible_name(src.name)) for src in sources]
     if not base_name:
-        base_name = Path(packed[0][1]).stem if len(sources) == 1 else parent.name or "shared"
+        base_name = Path(shared_links.visible_name(sources[0].name)).stem if len(sources) == 1 else parent.name or "shared"
     target = _dedup_target(parent, base_name + archives.MADE[fmt])
-    archives.pack(target, packed, fmt, password)
-    return str(target.relative_to(_base().resolve())).replace("\\", "/")
+    with tempfile.TemporaryDirectory(dir=parent, prefix=".archive-", ignore_cleanup_errors=True) as staging:
+        packed = [
+            (_as_shown(src, Path(staging)) if src.is_dir() else content, shared_links.visible_name(src.name))
+            for src in sources
+            if (content := content_path(src)) is not None
+        ]
+        if not packed:
+            return None
+        archives.pack(target, packed, fmt, password)
+    return relative(target)
+
+
+def _as_shown(folder: Path, staging: Path) -> Path:
+    if not any(shared_links.is_link(name) for _, _, names in os.walk(folder) for name in names):
+        return folder
+
+    def place(source: str, target: str) -> None:
+        found = Path(source)
+        if _shown(found) and (content := content_path(found)) is not None:
+            archives.staged(content, Path(target).with_name(shared_links.visible_name(found.name)))
+
+    return Path(shutil.copytree(folder, Path(tempfile.mkdtemp(dir=staging), folder.name), copy_function=place))
 
 
 def archive_at(relpath: str) -> Path:
-    return content_path(_resolve(relpath))
+    return _held(relpath)
 
 
 def extract_entry(
@@ -408,9 +445,8 @@ def extract_entry(
     base: str = "",
     password: str | None = None,
 ) -> str | None:
-    entry = _resolve(relpath)
-    src = content_path(entry)
-    if not src.is_file() or archives.kind_of(src) is None:
+    entry, src = _resolve(relpath), resolve_file(relpath)
+    if src is None or archives.kind_of(src) is None:
         return None
     dest_dir = _resolve(dest) if dest else entry.parent
     if not dest_dir.is_dir():
@@ -423,7 +459,7 @@ def extract_entry(
         out = _dedup_target(dest_dir, archives.stem_of(shared_links.visible_name(entry.name)) or "extracted") if into_folder else dest_dir
         out.mkdir(parents=True, exist_ok=True)
         _place_unpacked(unpacked / inside, out)
-    return str(out.relative_to(_base().resolve())).replace("\\", "/") or "/"
+    return relative(out)
 
 
 def _place_unpacked(source: Path, out: Path) -> None:
@@ -472,10 +508,9 @@ def search_entries(relpath: str, query: str, hidden: bool, limit: int = 200) -> 
         return []
     results = []
     for child in _descendants(base, hidden):
-        if needle not in shared_links.visible_name(child.name).lower():
+        if needle not in shared_links.visible_name(child.name).lower() or not _shown(child):
             continue
-        relative = str(child.relative_to(base)).replace("\\", "/")
-        results.append({**_entry_for(child), "name": shared_links.visible_name(relative), "file": relative})
+        results.append({**_entry_for(child), "name": shared_links.visible_name(child.relative_to(base).as_posix())})
         if len(results) >= limit:
             break
     return results

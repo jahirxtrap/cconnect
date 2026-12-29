@@ -12,7 +12,6 @@ import { remoteFileOf } from "./remoteFileUrl";
 
 export interface SharedEntry {
   name: string;
-  file: string;
   isDir: boolean;
   size: number;
   modified: number;
@@ -41,7 +40,6 @@ type Wire = Record<string, any>;
 
 export const parseEntry = (raw: Wire): SharedEntry => ({
   name: raw.name ?? "",
-  file: raw.file ?? raw.name ?? "",
   isDir: raw.is_dir === true,
   size: raw.size ?? 0,
   modified: raw.modified ?? 0,
@@ -54,9 +52,6 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : null,
   kind: toFileKind(raw.kind),
 });
-
-export const entryNamed = (entries: SharedEntry[], name: string): SharedEntry | null =>
-  entries.find((entry) => entry.file === name) ?? entries.find((entry) => entry.name === name) ?? null;
 
 export const parseHolder = (raw: Wire | null | undefined): TempHolder | null =>
   typeof raw?.path === "string" && typeof raw.expires_at === "number" ? { path: raw.path, expiresAt: raw.expires_at } : null;

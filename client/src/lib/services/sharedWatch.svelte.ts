@@ -52,6 +52,6 @@ export class SharedWatch {
     const next = ((message.entries as Record<string, unknown>[]) ?? []).map(parseEntry);
     this.role = typeof message.role === "string" ? message.role : "";
     this.holder = parseHolder(message.temp_item as Record<string, unknown> | null);
-    this.entries = keepUnchanged(this.entries, next, (entry) => entry.file);
+    this.entries = keepUnchanged(this.entries, next, (entry) => entry.name);
   }
 }

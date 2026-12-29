@@ -109,9 +109,9 @@ def test_hidden_files_are_told_apart_and_searched_only_when_asked(root):
     write(root, ".cache/env.txt")
     write(root, ".half.txt.part")
     write(root, "env.txt")
-    assert {entry["file"]: entry["hidden"] for entry in shared.list_entries(root)} == {".cache": True, ".env": True, "env.txt": False}
-    assert [entry["file"] for entry in shared.search_entries(root, "env", False)] == ["env.txt"]
-    assert {entry["file"] for entry in shared.search_entries(root, "env", True)} == {".cache/env.txt", ".env", "env.txt"}
+    assert {entry["name"]: entry["hidden"] for entry in shared.list_entries(root)} == {".cache": True, ".env": True, "env.txt": False}
+    assert [entry["name"] for entry in shared.search_entries(root, "env", False)] == ["env.txt"]
+    assert {entry["name"] for entry in shared.search_entries(root, "env", True)} == {".cache/env.txt", ".env", "env.txt"}
 
 
 def test_folder_into_itself_is_refused(root):
@@ -168,6 +168,86 @@ def test_a_renamed_file_never_passes_for_a_reference(root, forged, name):
 def test_a_forged_reference_is_kept_as_a_plain_file(root, forged):
     assert asyncio.run(shared.save_upload(f"{root}/a.txt.ccref", chunks(forged))) == f"{root}/a.txt"
     assert shared.resolve_file(f"{root}/a.txt").read_bytes() == forged
+
+
+@pytest.fixture
+def linked(root, tmp_path) -> str:
+    (tmp_path / "far.txt").write_text("far away", encoding="utf-8")
+    assert shared.create_link(str(tmp_path / "far.txt"), root) == f"{root}/far.txt"
+    assert names(root) == ["far.txt.ccref"]
+    return f"{root}/far.txt"
+
+
+def test_a_reference_is_listed_and_searched_by_the_name_it_shows(root, linked, tmp_path):
+    for entries in (shared.list_entries(root), shared.search_entries("", "far", False)):
+        entry = next(entry for entry in entries if entry["link"] == str(tmp_path / "far.txt"))
+        assert entry["name"] in ("far.txt", linked) and not entry["missing"]
+        assert not any(shared.shared_links.SUFFIX in str(value) for value in entry.values())
+
+
+@pytest.mark.parametrize("mark", ["", shared.shared_links.SUFFIX])
+def test_a_reference_answers_with_its_file(linked, mark, tmp_path):
+    assert shared.resolve_file(linked + mark) == tmp_path / "far.txt"
+    assert shared.absolute_paths([linked + mark]) == [str(tmp_path / "far.txt")]
+    assert shared.archive_at(linked + mark) == tmp_path / "far.txt"
+    assert shared.visible_of(linked + mark) == "far.txt"
+
+
+@pytest.mark.parametrize("mark", ["", shared.shared_links.SUFFIX])
+def test_a_reference_is_managed_by_the_name_it_shows(root, linked, mark, tmp_path):
+    (paths.SHARED_DIR / root / "dest").mkdir()
+    assert copy([linked + mark], f"{root}/dest") == 1
+    assert clashes([linked + mark], f"{root}/dest") == ["far.txt"]
+    assert shared.rename_entry(linked + mark, "near.txt")
+    assert names(root) == ["dest", "near.txt.ccref"]
+    assert move([f"{root}/near.txt{mark}"], f"{root}/dest") == 1
+    assert names(root, "dest") == ["far.txt.ccref", "near.txt.ccref"]
+    assert shared.delete_entry(f"{root}/dest/near.txt{mark}")
+    assert names(root, "dest") == ["far.txt.ccref"]
+    assert (tmp_path / "far.txt").exists()
+
+
+def test_a_reference_brought_here_keeps_its_name(root, linked):
+    assert shared.materialize(linked) == linked
+    assert names(root) == ["far.txt"]
+    assert read(root, "far.txt") == "far away"
+
+
+def test_an_archive_holds_the_files_of_its_references(root, linked, tmp_path):
+    write(root, "box/plain.txt", "plain")
+    assert copy([linked], f"{root}/box") == 1
+    (paths.SHARED_DIR / root / "box" / "gone.txt.ccref").write_text("{}", encoding="utf-8")
+    assert shared.compress_entries([f"{root}/box", linked], "zip", "all") == f"{root}/all.zip"
+    with zipfile.ZipFile(paths.SHARED_DIR / root / "all.zip") as packed:
+        held = {name: packed.read(name) for name in packed.namelist() if not name.endswith("/")}
+    assert held == {"box/plain.txt": b"plain", "box/far.txt": b"far away", "far.txt": b"far away"}
+    assert names(root) == ["all.zip", "box", "far.txt.ccref"]
+    assert (tmp_path / "far.txt").read_text(encoding="utf-8") == "far away"
+
+
+def test_a_copy_takes_the_place_of_the_reference_it_replaces(root, linked, tmp_path):
+    (tmp_path / "new.txt").write_text("new", encoding="utf-8")
+    shared.copy_in(tmp_path / "new.txt", paths.SHARED_DIR / root, "far.txt")
+    assert names(root) == ["far.txt"]
+    assert read(root, "far.txt") == "new"
+
+
+def test_a_file_beside_a_reference_of_its_name_is_the_only_one_shown(root, linked):
+    write(root, "far.txt", "real")
+    assert [entry["name"] for entry in shared.list_entries(root)] == ["far.txt"]
+    assert shared.resolve_file(linked).read_text(encoding="utf-8") == "real"
+    assert shared.delete_entry(linked)
+    assert names(root) == []
+
+
+@pytest.mark.parametrize("name", [".ccref", "..ccref", "...ccref", ".. .ccref", ". .ccref", " .ccref"])
+def test_a_mark_without_a_name_never_stands_for_a_folder(root, name):
+    write(root, "kept.txt")
+    with suppress(ValueError):
+        shared.delete_entry(f"{root}/{name}")
+    with suppress(ValueError):
+        assert shared.resolve_file(f"{root}/{name}") is None
+    assert names(root) == ["kept.txt"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses these names")

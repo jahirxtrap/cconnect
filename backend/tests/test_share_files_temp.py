@@ -4,7 +4,7 @@ import json
 import pytest
 
 import mcps
-from core import db
+from core import db, paths
 from mcps import shared_files
 
 
@@ -60,6 +60,18 @@ def test_share_files_answers_what_the_chat_draws(monkeypatch, tmp_path, capabili
         assert block == {"type": "files", "items": [{"url": url}]}
     else:
         assert f"[sales report.pdf]({url})" in said and "```" not in said
+
+
+def test_share_files_names_a_reference_as_it_shows(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "SHARED_DIR", tmp_path / "shared")
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "clip.mp4").write_text("whole")
+    share = _share(shared_files.make_tools({}))
+    for linked, kept in ((True, "clip.mp4.ccref"), (False, "clip.mp4"), (True, "clip.mp4.ccref")):
+        said = asyncio.run(share.handler({"paths": [str(tmp_path / "clip.mp4")], "link": linked}))["content"][0]["text"]
+        assert "[clip.mp4](cconnect://shared/clip.mp4)" in said
+        assert [child.name for child in (tmp_path / "shared").iterdir()] == [kept]
+        assert shared_files.shared.resolve_file("clip.mp4").read_text() == "whole"
 
 
 def test_share_files_alone_keeps_every_option():

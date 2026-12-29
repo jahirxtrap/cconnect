@@ -162,7 +162,7 @@ async def test_a_host_without_a_shell_is_searched_folder_by_folder(host, hidden,
     (host / "deep" / "er" / "Report.PDF").write_bytes(b"1")
     (host / ".cache").mkdir()
     (host / ".cache" / "report.txt").write_bytes(b"1")
-    assert {row["file"] for row in await ssh_files.search("h", "home/me", "report", hidden)} == found
+    assert {row["name"] for row in await ssh_files.search("h", "home/me", "report", hidden)} == found
 
 
 async def test_what_does_not_exist_is_missing(host):

@@ -247,7 +247,7 @@ def made_formats() -> list[str]:
     return [name for name in MADE if name != "rar" or rar_tool() is not None]
 
 
-def _staged(src: Path, dest: Path) -> Path:
+def staged(src: Path, dest: Path) -> Path:
     """A file under the name the archive has to store it with, without copying when the volume allows it."""
     try:
         dest.hardlink_to(src)
@@ -278,7 +278,7 @@ def pack(target: Path, packed: list[tuple[Path, str]], made: str, password: str 
                     archive.add(src, arcname=name)
             return
         with tempfile.TemporaryDirectory(dir=target.parent, prefix=".archive-", ignore_cleanup_errors=True) as staging:
-            sources = [str(_staged(src, Path(staging) / name) if src.name != name else src) for src, name in packed]
+            sources = [str(staged(src, Path(staging) / name) if src.name != name else src) for src, name in packed]
             if made == "rar":
                 _rar(target, sources, target.parent)
                 return

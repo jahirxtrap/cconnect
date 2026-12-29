@@ -348,7 +348,7 @@ async def search(serial: str, relative: str, query: str, hidden: bool) -> list[d
         if not path:
             continue
         name = posixpath.relpath(posixpath.normpath(path), base)
-        found.append({**files.listed(name, kind == _DIRECTORY_KIND, int(size or 0), float(mtime or 0)), "file": name})
+        found.append(files.listed(name, kind == _DIRECTORY_KIND, int(size or 0), float(mtime or 0)))
     return found
 
 

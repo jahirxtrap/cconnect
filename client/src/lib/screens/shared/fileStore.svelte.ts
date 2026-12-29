@@ -104,7 +104,7 @@ export class ListedWatch implements FileWatch {
     }
     if (asked !== this.#asked || path !== this.#path) return;
     this.refused = found.ok ? null : this.#words(found.failure);
-    this.entries = keepUnchanged(this.entries, found.value ?? [], (entry) => entry.file);
+    this.entries = keepUnchanged(this.entries, found.value ?? [], (entry) => entry.name);
   }
 }
 
