@@ -12,6 +12,9 @@ and the files it loads.
 ```
 ````
 
+A page of a website goes as a link, never as a block or an image: most sites refuse to be shown
+inside another page, and a copy would miss the files it loads.
+
 What this client draws inline:
 
 {{BLOCK_TYPES}}

@@ -47,10 +47,9 @@ _VIDEO_MOTION_QUANTIZER = 30
 _VIDEO_STILL_QUANTIZER = 6
 _VIDEO_BACKLOG = 30
 _FRAME_ALIGN = 16
-_CAPTURER_WAIT = 20
-_CAPTURER_POLL = 0.25
+_CAPTURER_TIMEOUT = 5.0
 _FIT_ATTEMPTS = 3
-_FIT_SETTLE = 0.15
+_FIT_SETTLE_MS = 150
 _LAUNCH_TIMEOUT = 20.0
 _CLOSE_TIMEOUT = 5.0
 _LOAD_TIMEOUT = 20.0
@@ -292,14 +291,20 @@ async def _close_stale(port: int) -> None:
     target = await _endpoint(port)
     if not target:
         return
-    with suppress(OSError, ConnectionClosed, asyncio.TimeoutError):
-        async with connect(target, max_size=None, ping_interval=None, compression=None) as socket:
+    with suppress(OSError, ConnectionClosed, TimeoutError):
+        async with asyncio.timeout(_CLOSE_TIMEOUT), connect(target, max_size=None, ping_interval=None, compression=None) as socket:
             await socket.send(json.dumps({"id": 1, "method": "Browser.close"}))
-            await asyncio.wait_for(socket.recv(), _CLOSE_TIMEOUT)
-    for _ in range(int(_CLOSE_TIMEOUT / _CAPTURER_POLL)):
-        if await _endpoint(port) is None:
-            return
-        await asyncio.sleep(_CAPTURER_POLL)
+            await socket.wait_closed()
+
+
+def _settled_size(width: int, height: int) -> str:
+    return f"""new Promise((done) => {{
+  const told = () => done([innerWidth, innerHeight]);
+  const fits = () => innerWidth === {width} && innerHeight === {height};
+  if (fits()) return told();
+  addEventListener("resize", () => fits() && told());
+  setTimeout(told, {_FIT_SETTLE_MS});
+}})"""
 
 
 def _extension_id() -> str:
@@ -507,6 +512,7 @@ class BrowserSession:
         self._frames = 0
         self._unacked: list[tuple[int, Any, str]] = []
         self._capturer = ""
+        self._worker: asyncio.Future[str] | None = None
         self._feed_token = secrets.token_urlsafe(24)
         self._feed: Any = None
         self._stream_info: dict = {}
@@ -895,26 +901,29 @@ class BrowserSession:
             return self._capturer
         with suppress(RuntimeError):
             await self._live.call("ServiceWorker.enable")
-        for _ in range(_CAPTURER_WAIT):
-            found = await self._live.call("Target.getTargets")
-            worker = next(
-                (
-                    info
-                    for info in found.get("targetInfos") or []
-                    if info.get("type") == "service_worker" and _EXTENSION_ID in (info.get("url") or "")
-                ),
-                None,
-            )
-            if worker is not None:
-                attached = await self._live.call("Target.attachToTarget", {"targetId": worker["targetId"], "flatten": True})
-                self._capturer = attached["sessionId"]
-                return self._capturer
-            await asyncio.sleep(_CAPTURER_POLL)
-        return ""
+        self._worker = asyncio.get_running_loop().create_future()
+        found = await self._live.call("Target.getTargets")
+        for info in found.get("targetInfos") or []:
+            self._notice_worker(info)
+        try:
+            worker = await asyncio.wait_for(self._worker, _CAPTURER_TIMEOUT)
+        except TimeoutError:
+            return ""
+        attached = await self._live.call("Target.attachToTarget", {"targetId": worker, "flatten": True})
+        self._capturer = attached["sessionId"]
+        return self._capturer
+
+    def _notice_worker(self, info: dict) -> None:
+        if info.get("type") != "service_worker" or _EXTENSION_ID not in (info.get("url") or ""):
+            return
+        if self._worker is not None and not self._worker.done():
+            self._worker.set_result(info["targetId"])
 
     async def _discover(self):
         self._known = {tab.target for tab in self._tabs.values()}
+        await self._live.call("Target.setDiscoverTargets", {"discover": True, "filter": [{"type": "service_worker"}]})
         await self._find_capturer()
+        await self._live.call("Target.setDiscoverTargets", {"discover": False})
         await self._live.call("Target.setDiscoverTargets", {"discover": True})
         found = await self._live.call("Target.getTargets")
         for info in found.get("targetInfos") or []:
@@ -1027,9 +1036,10 @@ class BrowserSession:
                 "windowState": "normal",
             }
             await self._live.call("Browser.setWindowBounds", {"windowId": window, "bounds": bounds})
-            await asyncio.sleep(_FIT_SETTLE)
             measured = await self._live.call(
-                "Runtime.evaluate", {"expression": "[innerWidth, innerHeight]", "returnByValue": True}, tab.session
+                "Runtime.evaluate",
+                {"expression": _settled_size(*wanted), "awaitPromise": True, "returnByValue": True},
+                tab.session,
             )
             got = (measured.get("result") or {}).get("value")
             inner = (int(got[0]), int(got[1])) if isinstance(got, list) and len(got) == 2 else inner
@@ -1351,6 +1361,7 @@ class BrowserSession:
             return
         if method == "Target.targetCreated":
             info = params.get("targetInfo") or {}
+            self._notice_worker(info)
             if info.get("type") == "page":
                 tab = await self._register(info["targetId"], info.get("url") or "", info.get("title") or "")
                 opener = next((item.id for item in self._tabs.values() if item.target == info.get("openerId")), "")

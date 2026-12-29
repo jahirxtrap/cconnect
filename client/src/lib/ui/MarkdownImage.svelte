@@ -4,6 +4,7 @@
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { previewKindOf } from "$lib/data/previewKind";
   import type { Waiting } from "$lib/markdown/cconnectBlock";
+  import { backend, servedBy } from "$lib/services/backend.svelte";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { imageSrc } from "$lib/services/mediaSource";
   import { fittedImageOf, videoStillOf } from "$lib/services/sharedApi";
@@ -49,6 +50,8 @@
   const video = $derived(kind === "video");
   const audio = $derived(kind === "audio");
   const picture = $derived(!video && !audio);
+  const outside = $derived(!servedBy(resolved, backend.profileOf(resolved)));
+  const page = $derived(kind === "html" || (status === "error" && kind === "text" && outside));
 
   let frameHeight = $state(0);
   let stillMissing = $state(false);
@@ -70,6 +73,10 @@
 
 {#if audio && !framed}
   <AudioCard tracks={[{ url: resolved, name: filename, title: alt }]} {onOpen} {compact} />
+{:else if page}
+  <a href={resolved} target="_blank" rel="noreferrer" class="mr-auto min-w-0 wrap-anywhere text-accent underline">
+    {alt || (outside ? resolved : filename)}
+  </a>
 {:else}
   <div
     {@attach nearView(() => (near = true))}

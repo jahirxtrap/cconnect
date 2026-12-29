@@ -12,7 +12,7 @@ lazy from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 from core import cli_manager, paths
 from core.background import spawn
 from core.config import COMMANDS, DEFAULT_CWD
-from services import accounts, cli_settings, provider_media, providers
+from services import accounts, cli_settings, control_requests, provider_media, providers
 
 _CONFIG_FILES = ("settings.json", "settings.local.json", "plugins/installed_plugins.json")
 _CONFIG_FOLDERS = ("commands", "skills", "agents", "output-styles")
@@ -126,7 +126,7 @@ def _options(account: str | None = None, own: bool = False):
 
 
 async def _cli_settings(client: Any) -> dict[str, Any]:
-    return (await client._query._send_control_request({"subtype": "get_settings"})) or {}
+    return await control_requests.send(client, {"subtype": "get_settings"})
 
 
 def _bypass_off(reply: dict[str, Any]) -> bool:

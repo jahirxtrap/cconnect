@@ -56,6 +56,11 @@ def _declared(request: dict) -> dict:
     return {**request, **_HOST_DECLARES, "hooks": hooks}
 
 
+async def send(client: Any, request: dict, timeout: float = 60.0) -> dict:
+    response = await client._query._send_control_request(request, timeout)
+    return response if isinstance(response, dict) else {}
+
+
 async def ask_once(cwd: str, request: dict, timeout: float = 60.0, **options: Any) -> dict:
     """A control request to a short-lived CLI with no settings or MCP servers loaded."""
     bare = ClaudeAgentOptions(
@@ -68,8 +73,7 @@ async def ask_once(cwd: str, request: dict, timeout: float = 60.0, **options: An
         **options,
     )
     async with ClaudeSDKClient(bare) as client:
-        response = await client._query._send_control_request(request, timeout)
-    return response if isinstance(response, dict) else {}
+        return await send(client, request, timeout)
 
 
 async def on_session(cwd: str, session_id: str, request: dict, **options: Any) -> dict:

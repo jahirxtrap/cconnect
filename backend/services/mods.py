@@ -353,11 +353,10 @@ def serve(client: Any, answer: Answerer) -> None:
 
 
 async def request(client: Any, subtype: str, /, **payload) -> dict | None:
-    query = getattr(client, "_query", None)
-    if query is None:
+    if getattr(client, "_query", None) is None:
         return None
     try:
-        return await query._send_control_request({"subtype": subtype, **payload}, timeout=CONTROL_TIMEOUT)
+        return await control_requests.send(client, {"subtype": subtype, **payload}, CONTROL_TIMEOUT)
     except Exception as exc:
         logger.debug(f"{subtype} failed: {type(exc).__name__}: {exc}")
         return None

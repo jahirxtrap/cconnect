@@ -7,7 +7,7 @@ lazy from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
 from core import cli_manager
 from core.config import DEFAULT_CWD
-from services import accounts
+from services import accounts, control_requests
 
 _LOGIN_TIMEOUT = 600.0
 _EXCHANGE_TIMEOUT = 120.0
@@ -22,10 +22,6 @@ def _options(env: dict[str, str]):
         strict_mcp_config=True,
         env=env,
     )
-
-
-async def _ask(client: Any, request: dict, timeout: float = 60.0) -> dict:
-    return await client._query._send_control_request(request, timeout) or {}
 
 
 class _Login:
@@ -60,7 +56,7 @@ class _Login:
     async def ask(self, request: dict, timeout: float = 60.0) -> dict:
         if self.client is None:
             raise RuntimeError("the sign-in already ended")
-        return await _ask(self.client, request, timeout)
+        return await control_requests.send(self.client, request, timeout)
 
     def close(self) -> None:
         self._stop.set()
