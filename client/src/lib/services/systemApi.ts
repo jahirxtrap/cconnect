@@ -235,13 +235,12 @@ const parseLog = (raw: Wire): LogEntry => ({
   message: raw.message ?? "",
 });
 
+export const stopProcess = (pid: number, key: string, server: Profile): Promise<HttpResult<Wire>> =>
+  createHttp(() => server, () => securityKeys.headers(key)).call("POST", `/system/processes/${pid}/stop`, undefined, {});
+
 export const createSystemApi = (client: HttpClient, profile: () => Profile) => ({
   async restart(): Promise<boolean> {
     return (await client.post("/system/restart")) !== null;
-  },
-
-  stopProcess(pid: number, key: string): Promise<HttpResult<Wire>> {
-    return createHttp(profile, () => securityKeys.headers(key)).call<Wire>("POST", `/system/processes/${pid}/stop`, undefined, {});
   },
 
   async checkUpdate(): Promise<ServerUpdate | null> {

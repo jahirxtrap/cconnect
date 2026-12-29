@@ -1,8 +1,6 @@
-import { backend, type Profile } from "$lib/services/backend.svelte";
+import type { Profile } from "$lib/services/backend.svelte";
 import type { Outcome } from "$lib/services/http";
-import { keyRefused, type KeyGate } from "./keyGate.svelte";
-
-type Attempt<T, F> = (key: string) => Promise<Outcome<T, F>>;
+import { keyRefused, type Keyed, type KeyGate } from "./keyGate.svelte";
 
 export class GatedRequest<F> {
   readonly profile: Profile;
@@ -11,20 +9,20 @@ export class GatedRequest<F> {
   busy = $state(false);
   failure = $state<string | null>(null);
 
-  constructor(gate: KeyGate, textOf: (failure: F | null) => string, profile: Profile = backend.active) {
-    this.profile = profile;
+  constructor(gate: KeyGate, profile: Profile, textOf: (failure: F | null) => string) {
     this.#gate = gate;
+    this.profile = profile;
     this.#textOf = textOf;
   }
 
-  async ask<T>(attempt: Attempt<T, F>): Promise<Outcome<T, F>> {
+  async ask<T>(attempt: Keyed<Outcome<T, F>>): Promise<Outcome<T, F>> {
     this.failure = null;
     const result = await this.#gate.run(attempt, this.profile);
     if (!result.ok && !keyRefused(result)) this.failure = this.#textOf(result.failure);
     return result;
   }
 
-  async hold<T>(attempt: Attempt<T, F>): Promise<Outcome<T, F>> {
+  async hold<T>(attempt: Keyed<Outcome<T, F>>): Promise<Outcome<T, F>> {
     this.busy = true;
     const result = await this.ask(attempt);
     this.busy = false;

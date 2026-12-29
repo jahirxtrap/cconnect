@@ -40,7 +40,8 @@
 
   const { agent, gate, onDismiss }: Props = $props();
 
-  const api = createAgentsApi(() => backend.active);
+  const profile = backend.active;
+  const api = createAgentsApi(() => profile);
   const initial = untrack(() => agent);
 
   let name = $state(initial?.name ?? "");
@@ -56,7 +57,7 @@
   let locked = $state(false);
   let loadedEnv = "";
 
-  const request = new GatedRequest(untrack(() => gate), agentFailureText);
+  const request = new GatedRequest(untrack(() => gate), profile, agentFailureText);
   let logOpen = $state(false);
 
   const protocolOptions = AGENT_PROTOCOLS.map((value) => ({ value, label: t(AGENT_PROTOCOL_LABELS[value]) }));
@@ -73,7 +74,7 @@
   const loadEnv = async (ask: boolean) => {
     if (!agent) return;
     const id = agent.id;
-    const result = ask ? await request.ask((key) => api.env(id, key)) : await api.env(id, securityKeys.current);
+    const result = ask ? await request.ask((key) => api.env(id, key)) : await api.env(id, securityKeys.keyFor(profile));
     locked = keyRefused(result);
     if (result.ok) {
       loadedEnv = pairsText(result.value);
@@ -119,7 +120,7 @@
       agent ? api.update(agent.id, changes(agent), key) : api.add({ ...fields(), env: pairsOf(env ?? "") }, key),
     );
     if (!result.ok) return;
-    await agents.refresh(backend.active);
+    await agents.refresh(profile);
     onDismiss();
   };
 </script>

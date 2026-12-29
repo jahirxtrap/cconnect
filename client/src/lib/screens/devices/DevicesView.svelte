@@ -628,11 +628,11 @@
 {/if}
 
 {#if signingOpen}
-  <SigningDialog {gate} {api} signing={snapshot?.iosSigning ?? null} onDismiss={() => (signingOpen = false)} />
+  <SigningDialog {gate} server={profile} {api} signing={snapshot?.iosSigning ?? null} onDismiss={() => (signingOpen = false)} />
 {/if}
 
 {#if pairing}
-  <PairDialog {gate} {api} pairing={snapshot?.pairing ?? null} saved={pairing?.saved} failure={pairing?.failure} onDismiss={() => (pairing = null)} />
+  <PairDialog {gate} server={profile} {api} pairing={snapshot?.pairing ?? null} saved={pairing?.saved} failure={pairing?.failure} onDismiss={() => (pairing = null)} />
 {/if}
 
 {#if renaming}
@@ -688,6 +688,7 @@
 
 {#if creatingOpen}
   <EmulatorCatalogDialog
+    server={profile}
     {api}
     {gate}
     onCreated={(state) => {

@@ -37,15 +37,15 @@
     engines: string;
   }
 
-  const api = createDatabasesApi(() => backend.active);
+  const profile = backend.active;
+  const api = createDatabasesApi(() => profile);
 
   let removing = $state<Driver | null>(null);
 
-  const request = new GatedRequest(untrack(() => gate), databaseFailureText);
+  const request = new GatedRequest(untrack(() => gate), profile, databaseFailureText);
   const busy = $derived(request.busy);
   const failed = $derived(request.failure);
 
-  const profile = $derived(backend.active);
   const list = $derived(databases.stateOf(profile));
   const drivers = $derived.by(() => {
     const grouped = new Map<string, DatabaseEngine[]>();
@@ -66,7 +66,7 @@
 
   const act = async (action: (key: string) => Promise<DatabaseOutcome<DatabaseEngine[]>>) => {
     const result = await request.hold(action);
-    if (result.ok) databases.adoptEngines(request.profile, result.value);
+    if (result.ok) databases.adoptEngines(profile, result.value);
   };
 
   const uninstall = (driver: Driver) => {

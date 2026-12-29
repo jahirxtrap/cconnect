@@ -5,6 +5,7 @@
   import { GatedRequest } from "$lib/data/gatedRequest.svelte";
   import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import type { Profile } from "$lib/services/backend.svelte";
   import type { DevicesApi, PackageSource } from "$lib/services/devicesApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
@@ -19,20 +20,21 @@
     subtitle: string;
     catalog: EmulatorCatalog;
     archive: PackageSource | null;
+    server: Profile;
     api: DevicesApi;
     gate: KeyGate;
     onCreated: (state: DevicesState) => void;
     onDismiss: () => void;
   }
 
-  const { image, subtitle, catalog, archive, api, gate, onCreated, onDismiss }: Props = $props();
+  const { image, subtitle, catalog, archive, server, api, gate, onCreated, onDismiss }: Props = $props();
 
   let profile = $state(untrack(() => catalog.profiles[0]?.id ?? ""));
   let name = $state("");
   let named = $state(false);
   let showLicense = $state(false);
 
-  const request = new GatedRequest(untrack(() => gate), deviceFailureText);
+  const request = new GatedRequest(untrack(() => gate), untrack(() => server), deviceFailureText);
   const busy = $derived(request.busy);
   const failed = $derived(request.failure);
 

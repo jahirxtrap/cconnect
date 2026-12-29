@@ -5,7 +5,7 @@
   import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { backend } from "$lib/services/backend.svelte";
+  import type { Profile } from "$lib/services/backend.svelte";
   import { devices } from "$lib/services/devices.svelte";
   import type { DeviceOutcome, DevicesApi } from "$lib/services/devicesApi";
   import Button from "$lib/ui/Button.svelte";
@@ -18,6 +18,7 @@
 
   interface Props {
     gate: KeyGate;
+    server: Profile;
     api: DevicesApi;
     pairing: PairingState | null;
     saved?: SavedDevice | null;
@@ -25,7 +26,7 @@
     onDismiss: () => void;
   }
 
-  const { gate, api, pairing, saved = null, failure = null, onDismiss }: Props = $props();
+  const { gate, server, api, pairing, saved = null, failure = null, onDismiss }: Props = $props();
 
   const QR = 0;
   const CODE = 1;
@@ -45,13 +46,13 @@
   let code = $state("");
   let paired = $state<string | null>(null);
 
-  const request = new GatedRequest(untrack(() => gate), reasonOf);
+  const request = new GatedRequest(untrack(() => gate), untrack(() => server), reasonOf);
+  const { profile } = request;
   request.failure = untrack(() => failure && reasonOf(failure));
   const busy = $derived(request.busy);
   const failed = $derived(request.failure);
 
   const typedFrom = untrack(() => (saved?.platform === "android" && saved.address ? saved.address.search(PORT_SUFFIX) + 1 : !!saved));
-  const profile = $derived(backend.active);
   const options = $derived([t("QR_CODE"), t("DEVICE_PAIR_CODE"), t("DEVICE_CONNECT_ADDRESS")]);
   const waiting = $derived(busy || (selected === QR && pairing?.status === "pairing"));
   const complete = $derived(selected === ADDRESS ? address.trim() !== "" : address.trim() !== "" && code.trim() !== "");

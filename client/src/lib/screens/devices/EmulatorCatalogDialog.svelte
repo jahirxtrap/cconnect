@@ -12,6 +12,7 @@
   import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { transfers } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import type { Profile } from "$lib/services/backend.svelte";
   import type { DevicesApi, PackageSource } from "$lib/services/devicesApi";
   import { UPLOAD_DIR } from "$lib/services/uploadApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
@@ -28,6 +29,7 @@
   import EmulatorCreateDialog from "./EmulatorCreateDialog.svelte";
 
   interface Props {
+    server: Profile;
     api: DevicesApi;
     gate: KeyGate;
     onCreated: (state: DevicesState) => void;
@@ -42,14 +44,14 @@
 
   const ARCHIVE_TYPES = ".zip,application/zip";
 
-  const { api, gate, onCreated, onDismiss }: Props = $props();
+  const { server, api, gate, onCreated, onDismiss }: Props = $props();
 
   let catalog = $state<EmulatorCatalog | null>(null);
   let complete = $state(false);
   let chosen = $state<Choice | null>(null);
   let browsing = $state(false);
 
-  const request = new GatedRequest(untrack(() => gate), deviceFailureText);
+  const request = new GatedRequest(untrack(() => gate), untrack(() => server), deviceFailureText);
   const reading = $derived(request.busy);
   const failed = $derived(request.failure);
 
@@ -172,6 +174,7 @@
     subtitle={subtitleOf(choice.image)}
     catalog={{ ...catalog, licenses: { ...catalog.licenses, ...choice.licenses } }}
     archive={choice.archive}
+    {server}
     {api}
     {gate}
     onCreated={created}

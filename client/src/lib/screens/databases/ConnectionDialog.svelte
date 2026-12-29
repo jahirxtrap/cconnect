@@ -37,11 +37,11 @@
   const DRIVER = "driver";
   const URL_PLACEHOLDER = "dialect+driver://user@host:port/database";
 
-  const api = createDatabasesApi(() => backend.active);
+  const profile = backend.active;
+  const api = createDatabasesApi(() => profile);
   const start = untrack(() => connection);
   const portText = (port: number | null | undefined) => (port ? String(port) : "");
 
-  const profile = $derived(backend.active);
   const engines = $derived(
     (databases.stateOf(profile)?.engines ?? []).filter(
       (item) => item.installed || item.form === "url" || item.id === start?.engine,
@@ -68,7 +68,7 @@
   let missingDriver = $state(false);
   let tested = $state<string | null>(null);
 
-  const request = new GatedRequest(untrack(() => gate), databaseFailureText);
+  const request = new GatedRequest(untrack(() => gate), profile, databaseFailureText);
   const busy = $derived(request.busy);
   const failed = $derived(request.failure);
 

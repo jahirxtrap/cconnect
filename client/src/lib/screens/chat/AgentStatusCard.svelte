@@ -31,11 +31,11 @@
   const gate = new KeyGate();
 
   let login = $state<{ method: AgentMethod; command: AgentLogin } | null>(null);
-  const request = new GatedRequest(gate, agentFailureText, untrack(() => chat.environment));
+  const request = new GatedRequest(gate, untrack(() => chat.environment), agentFailureText);
   const failed = $derived(request.failure);
   let managing = $state(false);
 
-  const api = $derived(createAgentsApi(() => chat.environment));
+  const api = createAgentsApi(() => request.profile);
   const current = $derived(chat.agentState);
   const TITLES: Record<string, string> = {
     auth: "AGENT_SIGN_IN",

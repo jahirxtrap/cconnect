@@ -5,6 +5,7 @@
   import { GatedRequest } from "$lib/data/gatedRequest.svelte";
   import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import type { Profile } from "$lib/services/backend.svelte";
   import { devices } from "$lib/services/devices.svelte";
   import type { DeviceOutcome, DevicesApi } from "$lib/services/devicesApi";
   import Button from "$lib/ui/Button.svelte";
@@ -16,12 +17,13 @@
 
   interface Props {
     gate: KeyGate;
+    server: Profile;
     api: DevicesApi;
     signing: DeviceSigning | null;
     onDismiss: () => void;
   }
 
-  const { gate, api, signing, onDismiss }: Props = $props();
+  const { gate, server, api, signing, onDismiss }: Props = $props();
 
   const KEY_ID_HINT = "2X9R4HXF34";
   const ISSUER_ID_HINT = "57246542-96fe-1a63-e053-0824d011072a";
@@ -33,7 +35,7 @@
   let privateKey = $state("");
   let picker = $state<HTMLInputElement | null>(null);
 
-  const request = new GatedRequest(untrack(() => gate), deviceFailureText);
+  const request = new GatedRequest(untrack(() => gate), untrack(() => server), deviceFailureText);
   const busy = $derived(request.busy);
   const complete = $derived(keyId.trim() !== "" && issuerId.trim() !== "" && privateKey.trim() !== "");
 

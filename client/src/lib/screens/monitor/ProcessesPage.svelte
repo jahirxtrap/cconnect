@@ -21,7 +21,7 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import {
     PROCESS_KINDS,
-    systemApi,
+    stopProcess,
     type ProcessEntry,
     type ProcessesSnapshot,
     type ProcessKind,
@@ -143,7 +143,7 @@
 
   const stop = async (item: ProcessEntry) => {
     stopping = { ...stopping, [item.pid]: true };
-    const result = await gate.run((key) => systemApi.stopProcess(item.pid, key));
+    const result = await gate.run((key, server) => stopProcess(item.pid, key, server));
     if (!result.ok) stopping = { ...stopping, [item.pid]: false };
   };
 

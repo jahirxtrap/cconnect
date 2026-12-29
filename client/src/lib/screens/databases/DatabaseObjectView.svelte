@@ -204,7 +204,10 @@
     const asked = { server: profile, scope, schema };
     const here = () => asked.server === profile && asked.scope === scope && asked.schema === schema;
     running = true;
-    const querying = gate.run((key) => api.query(asked.scope, asked.schema, text, key), asked.server);
+    const querying = gate.run(
+      (key, server) => createDatabasesApi(() => server).query(asked.scope, asked.schema, text, key),
+      asked.server,
+    );
     const held = holdRefresh(querying);
     const found = await querying;
     if (!found.ok) {

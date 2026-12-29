@@ -38,7 +38,6 @@
   const NOT_A_DATABASE = "engine";
   const GONE = "missing";
 
-  const api = createDatabasesApi(() => backend.active);
   const gate = new KeyGate();
 
   let connection = $state<DatabaseConnection | null>(null);
@@ -64,7 +63,7 @@
       failed = null;
       object = null;
     });
-    void gate.run((key) => api.openFile(wanted, key)).then((result) => {
+    void gate.run((key, server) => createDatabasesApi(() => server).openFile(wanted, key), target).then((result) => {
       if (!active) return;
       if (!result.ok) {
         failure = result.failure;

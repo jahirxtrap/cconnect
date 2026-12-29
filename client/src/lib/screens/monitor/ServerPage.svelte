@@ -49,7 +49,7 @@
   const errors = $derived(monitor.logs.filter((entry) => ERROR_LEVELS.has(entry.level)).length);
   const gate = new KeyGate();
 
-  const unlock = () => gate.unlock(async (key) => (await checkKey(key)).ok);
+  const unlock = () => gate.unlock(async (key, server) => (await checkKey(key, server)).ok);
 
   const clientIcon = (client: ConnectedClient) =>
     client.web

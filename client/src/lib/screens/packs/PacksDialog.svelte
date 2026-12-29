@@ -84,7 +84,7 @@
 
   const removeServer = async (entry: ServerPack) => {
     deleting = null;
-    await gate.run((key) => serverPacks.remove(entry, key));
+    await gate.run((key, server) => serverPacks.remove(entry, key, server));
   };
 </script>
 

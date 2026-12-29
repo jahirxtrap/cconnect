@@ -23,6 +23,6 @@ export class PermissionChange {
   async confirm() {
     const mode = this.confirming?.mode;
     this.confirming = null;
-    if (mode !== undefined && (await this.gate.run((key) => checkKey(key))).ok) this.#apply(mode);
+    if (mode !== undefined && (await this.gate.run(checkKey)).ok) this.#apply(mode);
   }
 }

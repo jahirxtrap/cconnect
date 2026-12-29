@@ -52,7 +52,8 @@
     time: "HH:MM:SS",
   };
 
-  const api = createDatabasesApi(() => backend.active);
+  const profile = backend.active;
+  const api = createDatabasesApi(() => profile);
   const source = untrack(() => (row ? rowValues(columns, row) : null));
 
   const fieldText = (value: CellValue | undefined, kind: ColumnKind): string | null => {
@@ -71,7 +72,7 @@
     Object.fromEntries(untrack(() => info.columns.map((column) => [column.name, initial(column, false)]))),
   );
 
-  const request = new GatedRequest(untrack(() => gate), databaseFailureText);
+  const request = new GatedRequest(untrack(() => gate), profile, databaseFailureText);
   let deleting = $state(false);
 
   const editing = $derived(source !== null && !copying);

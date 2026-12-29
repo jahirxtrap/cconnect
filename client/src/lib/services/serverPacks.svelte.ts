@@ -1,7 +1,7 @@
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { text as textOf, type Wire } from "$lib/data/wire";
-import { backend, withToken } from "./backend.svelte";
+import { backend, withToken, type Profile } from "./backend.svelte";
 import { createHttp, type HttpResult } from "./http";
 import { imageCache } from "./imageCache.svelte";
 import { sizedImage } from "./imageSize";
@@ -98,9 +98,9 @@ class ServerPacks {
     }
   }
 
-  remove(pack: ServerPack, key: string): Promise<HttpResult<unknown>> {
+  remove(pack: ServerPack, key: string, server: Profile): Promise<HttpResult<unknown>> {
     const client = createHttp(
-      () => backend.active,
+      () => server,
       () => securityKeys.headers(key),
     );
     return client.call("DELETE", `/packs/${encodeURIComponent(pack.file)}`);

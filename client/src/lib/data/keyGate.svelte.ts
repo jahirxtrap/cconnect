@@ -23,6 +23,8 @@ export const checkKey = async (key: string, profile: Profile = backend.active): 
   return result;
 };
 
+export type Keyed<R> = (key: string, profile: Profile) => Promise<R>;
+
 export class KeyGate {
   asking = $state(false);
   rejected = $state(false);
@@ -41,24 +43,24 @@ export class KeyGate {
     this.#offered = key;
   }
 
-  async run<R extends Answered>(attempt: (key: string) => Promise<R>, profile: Profile = backend.active): Promise<R> {
+  async run<R extends Answered>(attempt: Keyed<R>, profile: Profile = backend.active): Promise<R> {
     const offered = this.#offered;
     this.#offered = null;
     const first = offered ?? securityKeys.keyFor(profile);
-    let result = await attempt(first);
+    let result = await attempt(first, profile);
     if (offered !== null && result.ok) securityKeys.setFor(profile, offered);
     if (result.status !== FORBIDDEN || !serverStatus.version?.gated) return result;
     await this.#askUntil(first !== "", async (key) => {
-      result = await attempt(key);
+      result = await attempt(key, profile);
       if (result.ok) securityKeys.setFor(profile, key);
       return result.status !== FORBIDDEN;
     });
     return result;
   }
 
-  unlock(opens: (key: string) => Promise<boolean>, profile: Profile = backend.active): Promise<boolean> {
+  unlock(opens: Keyed<boolean>, profile: Profile = backend.active): Promise<boolean> {
     return this.#askUntil(false, async (key) => {
-      const opened = await opens(key);
+      const opened = await opens(key, profile);
       if (opened) securityKeys.setFor(profile, key);
       return opened;
     });
