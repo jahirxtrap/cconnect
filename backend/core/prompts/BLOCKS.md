@@ -12,12 +12,12 @@ and the files it loads.
 ```
 ````
 
-A page of a website goes as a link, never as a block or an image: most sites refuse to be shown
-inside another page, and a copy would miss the files it loads.
-
 What this client draws inline:
 
 {{BLOCK_TYPES}}
 
 A single {{SINGLE_MEDIA}} is simpler as a plain markdown image (`![alt](url)`), and malformed
 JSON just shows as a code block, so a block never breaks the reply.
+
+A website goes as a plain link, never as a block or an image: many refuse to load inside this
+client, and a copy would miss the files it needs.
