@@ -3,9 +3,10 @@
   import { closeFilePreview, expandFilePreview } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
   import { claudeRefresh } from "$lib/data/claudeRefresh.svelte";
+  import { followRefresh } from "$lib/data/refresh.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
-  import ClaudeActions from "$lib/screens/claude/ClaudeActions.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import ClaudeDetail, { CLAUDE_MEMORY } from "$lib/screens/claude/ClaudeDetail.svelte";
   import ClaudeSections from "$lib/screens/claude/ClaudeSections.svelte";
   import BrowserView from "$lib/screens/browser/BrowserView.svelte";
@@ -79,6 +80,7 @@
   const filled = $derived(previewFills(role));
 
   providePaneTail(() => (oneRow ? paneTail : null));
+  followRefresh(claudeRefresh, () => view === "claude");
 
   $effect(() => {
     if (!panes.shows("claude")) panes.claudeDetail = null;
@@ -195,15 +197,14 @@
         {:else}
           <PaneHeader title={t("CLAUDE")} actions={claudeActions} />
           <PullToRefresh
-            refreshing={claudeRefresh.refreshing}
-            onRefresh={() => void claudeRefresh.run()}
+            refresh={claudeRefresh}
             memory={CLAUDE_MEMORY}
           >
             <div class="px-(--page-inset) pb-(--page-inset)">
               <ClaudeSections
                 tick={claudeRefresh.tick}
                 onOpen={(kind) => (panes.claudeDetail = kind)}
-                onAccountsChanged={() => void claudeRefresh.run()}
+                onAccountsChanged={claudeRefresh.run}
               />
             </div>
           </PullToRefresh>
@@ -251,5 +252,5 @@
 {/snippet}
 
 {#snippet claudeActions()}
-  <ClaudeActions />
+  <RefreshButton refresh={claudeRefresh} />
 {/snippet}

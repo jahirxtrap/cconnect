@@ -15,7 +15,6 @@
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import PackageOpen from "@lucide/svelte/icons/package-open";
-  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
@@ -96,6 +95,8 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
+  import { useRefresh } from "$lib/data/refresh.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
   import { rememberScroll } from "$lib/ui/scrollMemory";
@@ -121,7 +122,6 @@
   import { clipboardImages } from "$lib/platform/pastedContent";
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { isTouch } from "$lib/platform";
-  import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { holdPress, swallowClick } from "$lib/ui/pointerGestures";
   import { TOUCH_SLOP } from "$lib/ui/press";
@@ -196,7 +196,6 @@
   let archiveDir = $state(initial?.archiveDir ?? "");
   let entries = $state.raw<SharedEntry[]>([]);
   let loaded = $state(false);
-  let refreshing = $state(false);
   let unlisted = $state<string | null>(null);
   let sealed = $state(false);
   let selecting = $state(false);
@@ -420,19 +419,7 @@
     loaded = true;
   };
 
-  const refresh = async () => {
-    if (store.shared || outage || refreshing) return;
-    refreshing = true;
-    await reload();
-    refreshing = false;
-  };
-
-  useRefreshTick(() => void refresh());
-
-  const pullRefresh = $derived.by(() => {
-    if (store.shared) return undefined;
-    return marking || dragging ? null : () => void refresh();
-  });
+  const refresh = useRefresh(reload, () => !store.shared && !outage);
 
   const extractNow = async ({ archive: source, members, base }: ExtractRequest, intoFolder: boolean) => {
     extractRequest = null;
@@ -1215,16 +1202,8 @@
   {/if}
   {#if store.shared}
     <EnvironmentAction />
-  {:else if !isTouch}
-    <TooltipIconButton
-      label={t("REFRESH")}
-      shortcut="window.refresh"
-      needsServer
-      enabled={!outage}
-      onclick={() => void refresh()}
-    >
-      <RotateCw />
-    </TooltipIconButton>
+  {:else}
+    <RefreshButton {refresh} enabled={!outage} needsServer />
   {/if}
   {@render moreMenu()}
 {/snippet}
@@ -1449,7 +1428,7 @@
           <EmptyState icon={outage.icon} text={outage.text} detail={outage.detail} class="flex-1" />
         </div>
       {:else if lobby}
-        <PullToRefresh {refreshing} onRefresh={pullRefresh} class="flex flex-col px-(--page-inset)">
+        <PullToRefresh {refresh} class="flex flex-col px-(--page-inset)">
           {@render lobby(navigateTo)}
         </PullToRefresh>
       {:else}
@@ -1470,8 +1449,8 @@
           {/if}
           <ScrollCard
             bind:scroller={list}
-            {refreshing}
-            onRefresh={pullRefresh}
+            refresh={store.shared ? undefined : refresh}
+            pullable={!marking && !dragging}
             frame="flex-1 rounded-panel"
             role="presentation"
             onpointerdown={onPointerDown}

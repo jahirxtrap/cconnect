@@ -32,7 +32,7 @@
       <DeviceSection />
     </div>
     <div bind:this={blocks.server} data-section="server">
-      <ServerSection tick={page.tick} flash={page.highlight.is("server")} />
+      <ServerSection tick={page.refresh.tick} flash={page.highlight.is("server")} />
     </div>
     <div bind:this={blocks.recovery} data-section="recovery">
       <RecoverySection onChanged={page.changed} />

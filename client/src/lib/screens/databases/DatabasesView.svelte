@@ -20,6 +20,7 @@
     type ExportFormat,
   } from "$lib/data/databaseModels";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { useRefresh } from "$lib/data/refresh.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -36,6 +37,7 @@
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
@@ -98,10 +100,13 @@
 
   navigation.intercept(() => (showingObject ? closeDatabaseObject : null));
 
-  const refreshAll = async () => {
-    for (const connection of connections) databases.forget(profile, connection.id);
-    await databases.refresh(profile);
-  };
+  const refresh = useRefresh(
+    () => {
+      for (const connection of connections) databases.forget(profile, connection.id);
+      return databases.refresh(profile);
+    },
+    () => !!listed && !showingObject,
+  );
 
   const exportable = (connection: DatabaseConnection) =>
     databases.schemasOf(profile, { connection: connection.id, database: null })?.value?.databases === null;
@@ -178,9 +183,7 @@
   <TooltipIconButton label={t("DATABASE_DRIVERS")} needsServer onclick={unlocked(() => (managing = true))}>
     <Plug />
   </TooltipIconButton>
-  <TooltipIconButton label={t("REFRESH")} enabled={!!listed} needsServer onclick={() => void refreshAll()}>
-    <RotateCw />
-  </TooltipIconButton>
+  <RefreshButton {refresh} enabled={!!listed} needsServer />
 {/snippet}
 
 {#snippet unlockAction()}
@@ -250,7 +253,7 @@
         {/snippet}
       </EmptyState>
     {:else}
-      <ScrollCard frame={LIST_FRAME} memory={`databases|${backend.activeId ?? ""}`}>
+      <ScrollCard {refresh} frame={LIST_FRAME} memory={`databases|${backend.activeId ?? ""}`}>
         <DatabaseTree
           {connections}
           selected={openedObject}

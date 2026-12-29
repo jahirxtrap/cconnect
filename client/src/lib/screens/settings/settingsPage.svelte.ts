@@ -1,30 +1,19 @@
-import { tick as svelteTick } from "svelte";
 import { navigation } from "$lib/app/navigation.svelte";
 import { useHighlight } from "$lib/app/useHighlight.svelte";
-import { holdRefresh, loads } from "$lib/data/inflight";
+import { loads } from "$lib/data/inflight";
+import { useRefresh } from "$lib/data/refresh.svelte";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
-import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
 import type { SettingsSection } from "./sections";
 import { entryFor, type SettingsEntry } from "./settingsIndex";
 
 export const useSettingsPage = (onSection: (section: SettingsSection) => void, hostsClaude = false) => {
-  let tick = $state(0);
-  let refreshing = $state(false);
   let query = $state("");
   let hosting = $state<SettingsSection | null>(null);
 
-  const refresh = async () => {
-    if (refreshing) return;
-    refreshing = true;
-    tick++;
-    await holdRefresh(svelteTick().then(() => loads.settled()));
-    refreshing = false;
-  };
-
-  useRefreshTick(() => void refresh());
+  const refresh = useRefresh();
 
   $effect(() => {
-    if (tick === 0) return;
+    if (refresh.tick === 0) return;
     void loads.track(serverStatus.refresh());
   });
 
@@ -35,12 +24,7 @@ export const useSettingsPage = (onSection: (section: SettingsSection) => void, h
 
   return {
     highlight,
-    get tick() {
-      return tick;
-    },
-    get refreshing() {
-      return refreshing;
-    },
+    refresh,
     get query() {
       return query;
     },
@@ -55,9 +39,8 @@ export const useSettingsPage = (onSection: (section: SettingsSection) => void, h
       hosting = null;
     },
     changed() {
-      tick++;
+      refresh.tick++;
     },
-    refresh,
     reveal(entry: SettingsEntry) {
       const elsewhere = entry.section === "claude" && !hostsClaude;
       hosting = entry.dialog !== undefined && !elsewhere ? entry.section : null;

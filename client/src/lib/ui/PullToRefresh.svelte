@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { dockArea } from "./dockArea.svelte";
-  import { usePull, type Refreshable } from "./pull.svelte";
+  import { usePull, type Pullable } from "./pull.svelte";
   import PullIndicator from "./PullIndicator.svelte";
   import { rememberScroll } from "./scrollMemory";
 
-  interface Props extends Refreshable {
+  interface Props extends Pullable {
     scroller?: HTMLDivElement | null;
     memory?: string | null;
     onscroll?: () => void;
@@ -15,8 +15,8 @@
   }
 
   let {
-    refreshing = false,
-    onRefresh = null,
+    refresh,
+    pullable = true,
     scroller = $bindable(null),
     memory = null,
     onscroll,
@@ -25,7 +25,7 @@
     children,
   }: Props = $props();
 
-  const { pull, touches } = usePull(() => ({ refreshing, onRefresh }));
+  const { pull, touches } = usePull(() => ({ refresh, pullable }));
 
   $effect(() => {
     if (memory && scroller) return rememberScroll(scroller, memory);
@@ -41,7 +41,7 @@
     {onscrollend}
     class="rounded-viewport relative h-full overflow-x-hidden overflow-y-auto {className}"
   >
-    <PullIndicator {pull} {refreshing} />
+    <PullIndicator {pull} refreshing={refresh?.running ?? false} />
     {@render children()}
   </div>
 </div>

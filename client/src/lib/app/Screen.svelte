@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import type { Snippet } from "svelte";
+  import type { Refresh } from "$lib/data/refresh.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
@@ -10,8 +11,7 @@
   interface Props {
     title: string;
     subtitle?: string | null;
-    refreshing?: boolean;
-    onRefresh?: (() => void) | null;
+    refresh?: Refresh;
     memory?: string | null;
     actions?: Snippet;
     toolbar?: Snippet;
@@ -21,8 +21,7 @@
   const {
     title,
     subtitle,
-    refreshing = false,
-    onRefresh = null,
+    refresh,
     memory = null,
     actions,
     toolbar,
@@ -39,7 +38,7 @@
     {/snippet}
   </AppTopBar>
   {@render toolbar?.()}
-  <PullToRefresh {refreshing} {onRefresh} {memory}>
+  <PullToRefresh {refresh} {memory}>
     {@render children?.()}
   </PullToRefresh>
 </div>

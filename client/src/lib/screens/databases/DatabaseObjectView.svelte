@@ -8,7 +8,6 @@
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
-  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Table2 from "@lucide/svelte/icons/table-2";
   import { untrack } from "svelte";
   import type { DatabaseObjectKind } from "$lib/app/viewer.svelte";
@@ -27,6 +26,7 @@
   import { formatDecimal, formatDuration, joined } from "$lib/data/format";
   import { holdRefresh } from "$lib/data/inflight";
   import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { useRefresh } from "$lib/data/refresh.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
@@ -47,6 +47,7 @@
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import SearchBar from "$lib/ui/SearchBar.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -139,7 +140,7 @@
     if (current === run) loading = false;
   };
 
-  const reload = () => void load(true);
+  const refresh = useRefresh(() => load(true), () => !consoleView);
 
   $effect(() => {
     void connection;
@@ -266,9 +267,7 @@
       <Eraser />
     </TooltipIconButton>
   {:else}
-    <TooltipIconButton label={t("REFRESH")} enabled={!loading} onclick={reload}>
-      <RotateCw />
-    </TooltipIconButton>
+    <RefreshButton {refresh} pullable={false} enabled={!loading} />
     <TooltipIconButton label={t("DATABASE_STRUCTURE")} active={showInfo} enabled={!!info} onclick={() => (showInfo = !showInfo)}>
       <Info />
     </TooltipIconButton>
@@ -321,7 +320,7 @@
       {#if failure}
         <div class="flex flex-col items-start gap-2 p-3">
           <ErrorText text={failure} />
-          <ActionButton text={t("RETRY")} onclick={reload} />
+          <ActionButton text={t("RETRY")} onclick={refresh.run} />
         </div>
       {:else if rows === null}
         <CenteredProgress class="min-h-0 flex-1" />

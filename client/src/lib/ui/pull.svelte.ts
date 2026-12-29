@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import type { Refresh } from "$lib/data/refresh.svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { isTouch } from "$lib/platform";
 import type { SpinnerHold } from "./CenteredProgress.svelte";
@@ -91,18 +92,18 @@ export class PullState {
   }
 }
 
-export interface Refreshable {
-  refreshing?: boolean;
-  onRefresh?: (() => void) | null;
+export interface Pullable {
+  refresh?: Refresh;
+  pullable?: boolean;
 }
 
-export const usePull = (source: () => Refreshable) => {
+export const usePull = (source: () => Pullable) => {
   const pull = new PullState();
   let tracking = false;
   let distance = 0;
   let lastY = 0;
 
-  const enabled = () => isTouch && !!source().onRefresh;
+  const enabled = () => isTouch && !!source().refresh && source().pullable === true;
 
   const letGo = () => {
     const pulled = distance;
@@ -112,7 +113,7 @@ export const usePull = (source: () => Refreshable) => {
   };
 
   const onStart = (event: TouchEvent) => {
-    if (!enabled() || source().refreshing || pull.animating) return;
+    if (!enabled() || source().refresh?.running || pull.animating) return;
     lastY = event.touches[0].clientY;
     distance = 0;
     tracking = true;
@@ -135,7 +136,7 @@ export const usePull = (source: () => Refreshable) => {
   };
 
   const onEnd = () => {
-    if (tracking && pull.release(letGo())) source().onRefresh?.();
+    if (tracking && pull.release(letGo())) void source().refresh?.run();
   };
 
   const touches = (node: HTMLElement) => {
@@ -153,7 +154,7 @@ export const usePull = (source: () => Refreshable) => {
 
   $effect(() => {
     if (pull.dragging) return;
-    pull.settle(source().refreshing ? 1 : 0);
+    pull.settle(source().refresh?.running ? 1 : 0);
   });
 
   $effect(() => () => pull.dispose());

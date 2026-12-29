@@ -1,6 +1,5 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import { navigation } from "$lib/app/navigation.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -10,6 +9,7 @@
   import ClaudeUsageSection from "$lib/screens/claude/ClaudeUsageSection.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import SearchBar, { HEADER_SEARCH_CLASS } from "$lib/ui/SearchBar.svelte";
   import SideNav from "$lib/ui/SideNav.svelte";
   import SideNavItem from "$lib/ui/SideNavItem.svelte";
@@ -54,7 +54,7 @@
     <PersonalizationSection />
     <InterfaceSection />
     <DeviceSection />
-    <ServerSection tick={page.tick} flash={page.highlight.is("server")} />
+    <ServerSection tick={page.refresh.tick} flash={page.highlight.is("server")} />
     <RecoverySection onChanged={page.changed} />
     <AboutGroup flash={page.highlight.is("about")} />
   {:else if id === "personalization"}
@@ -64,11 +64,11 @@
   {:else if id === "device"}
     <DeviceSection />
   {:else if id === "server"}
-    <ServerSection tick={page.tick} flash={page.highlight.is("server")} />
+    <ServerSection tick={page.refresh.tick} flash={page.highlight.is("server")} />
   {:else if id === "claude"}
-    <ClaudeUsageSection tick={page.tick} pending={claudePending} />
-    <AccountsSection enabled={serverReady} onChanged={() => void page.refresh()} />
-    <ClaudeCliSection enabled={serverReady} tick={page.tick} pending={claudePending} flash={page.highlight.is("cli")} />
+    <ClaudeUsageSection tick={page.refresh.tick} pending={claudePending} />
+    <AccountsSection enabled={serverReady} onChanged={page.refresh.run} />
+    <ClaudeCliSection enabled={serverReady} tick={page.refresh.tick} pending={claudePending} flash={page.highlight.is("cli")} />
   {:else if id === "recovery"}
     <RecoverySection onChanged={page.changed} />
   {:else}
@@ -88,9 +88,7 @@
     {/snippet}
     {#snippet actions()}
       {#if showsServer}
-        <TooltipIconButton label={t("REFRESH")} shortcut="window.refresh" onclick={() => void page.refresh()}>
-          <RotateCw />
-        </TooltipIconButton>
+        <RefreshButton refresh={page.refresh} />
       {/if}
     {/snippet}
   </AppTopBar>
@@ -108,8 +106,7 @@
 
     <div class="flex min-w-0 flex-1 flex-col">
       <PullToRefresh
-        refreshing={page.refreshing}
-        onRefresh={() => void page.refresh()}
+        refresh={page.refresh}
         bind:scroller
         class="px-(--page-inset) pb-(--page-inset)"
       >

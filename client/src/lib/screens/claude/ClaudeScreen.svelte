@@ -8,8 +8,8 @@
   import { navigation } from "$lib/app/navigation.svelte";
   import ScreenStack from "$lib/app/ScreenStack.svelte";
   import { useHighlight } from "$lib/app/useHighlight.svelte";
-  import { isTouch, openExternal } from "$lib/platform";
-  import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
+  import { openExternal } from "$lib/platform";
+  import { followRefresh } from "$lib/data/refresh.svelte";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend, environmentOptions } from "$lib/services/backend.svelte";
@@ -22,6 +22,7 @@
   import ChoiceMenu from "$lib/ui/ChoiceMenu.svelte";
   import type { IconSource } from "$lib/ui/icons";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import { cssLength, PAGE_INSET, rem } from "$lib/ui/rem";
   import SearchBar, { HEADER_SEARCH_CLASS } from "$lib/ui/SearchBar.svelte";
   import { scrollbarWidth } from "$lib/ui/scrollbar";
@@ -38,7 +39,6 @@
     STATUS_PAGE,
     type ClaudeKind,
   } from "./ClaudeDetail.svelte";
-  import ClaudeActions from "./ClaudeActions.svelte";
   import ClaudeSections from "./ClaudeSections.svelte";
 
   claudeStatus.forget();
@@ -61,7 +61,6 @@
   const searchable = $derived(detail !== null && detail !== "status");
   const loggedAccounts = $derived(accountsStore.items.filter((account) => account.loggedIn));
   const tick = $derived(claudeRefresh.tick + (chat.connected ? 1 : 0));
-  const refreshing = $derived(claudeRefresh.refreshing);
   const SECTION_REM = 24;
   const MAX_COLUMNS = 4;
   const sectionGap = cssLength(PAGE_INSET);
@@ -73,8 +72,6 @@
       ? Math.max(1, Math.min(MAX_COLUMNS, Math.floor((columnsWidth + sectionGap) / (SECTION_REM * rem() + sectionGap))))
       : 1,
   );
-
-  const refresh = () => claudeRefresh.run();
 
   const leave = () => {
     if (pushed) navigation.closeSub();
@@ -96,7 +93,7 @@
     pushed = true;
   };
 
-  useRefreshTick(() => void refresh());
+  followRefresh(claudeRefresh);
 
   $effect(() => {
     if (navigation.sub === null) pushed = false;
@@ -132,7 +129,7 @@
       icon={CircleUser}
       options={loggedAccounts.map((account) => ({ value: account.id, label: account.label }))}
       selected={accountsStore.defaultId}
-      onSelect={(id) => void settingsApi.update({ account: id }).then(() => void refresh())}
+      onSelect={(id) => void settingsApi.update({ account: id }).then(claudeRefresh.run)}
     />
   {/if}
   <ChoiceMenu
@@ -143,9 +140,7 @@
     selected={chat.environmentId ?? ""}
     onSelect={(id) => chat.selectEnvironment(id)}
   />
-  {#if !isTouch}
-    <ClaudeActions />
-  {/if}
+  <RefreshButton refresh={claudeRefresh} />
 {/snippet}
 
 {#snippet navItem(id: ClaudeKind | typeof GENERAL, label: string, icon: IconSource)}
@@ -155,8 +150,7 @@
 {#snippet sections()}
   <PullToRefresh
     bind:scroller={sectionsScroller}
-    {refreshing}
-    onRefresh={() => void refresh()}
+    refresh={claudeRefresh}
     memory={CLAUDE_MEMORY}
   >
     <div class="px-(--page-inset) pb-(--page-inset)">
@@ -166,7 +160,7 @@
           {columns}
           flashCli={highlight.is("cli")}
           onOpen={open}
-          onAccountsChanged={() => void refresh()}
+          onAccountsChanged={claudeRefresh.run}
         />
       </div>
     </div>

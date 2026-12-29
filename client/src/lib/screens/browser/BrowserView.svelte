@@ -38,8 +38,8 @@
   import { deviceBrowsing } from "./deviceEngine";
   import { serverBrowser } from "./serverBrowser.svelte";
   import { joined } from "$lib/data/format";
-  import { pendingRefresh } from "$lib/data/inflight";
   import type { ElementPick, ElementSource } from "$lib/data/pickedElements";
+  import { Refresh } from "$lib/data/refresh.svelte";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { settings, type BrowserFavorite } from "$lib/data/settings.svelte";
@@ -76,7 +76,7 @@
   import { downloadName } from "$lib/data/paths";
   import { fetchFile, fetchWebFile } from "$lib/services/mediaSource";
   import { downloadShared, saveSharedAs, saveWebFile, saveWebFileAs } from "$lib/services/sharedFiles";
-  import { PullState } from "$lib/ui/pull.svelte";
+  import { usePull } from "$lib/ui/pull.svelte";
   import PullIndicator from "$lib/ui/PullIndicator.svelte";
   import { SURFACE_FRAME_CLASS } from "$lib/ui/surfaceFrame";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -285,10 +285,14 @@
 
   let clearing = $state<{ site: string | null } | null>(null);
   let favoriting = $state<{ url: string; title: string } | null>(null);
-  let pullRefreshing = $state(false);
-  let finishPull = () => {};
+  let finishReload = () => {};
 
-  const pull = new PullState();
+  const pageReload = new Refresh(() => {
+    const settled = new Promise<void>((done) => (finishReload = done));
+    deviceBrowser.reload();
+    return settled;
+  });
+  const { pull } = usePull(() => ({ refresh: pageReload }));
 
   const serverCapture = async () => {
     const blob = painter ? await painter.capture() : null;
@@ -502,12 +506,7 @@
         pull.drag(distance);
         return;
       }
-      if (!pull.release(distance)) return;
-      const pending = pendingRefresh();
-      finishPull = pending.finish;
-      pullRefreshing = true;
-      deviceBrowser.reload();
-      void pending.held.then(() => (pullRefreshing = false));
+      if (pull.release(distance)) void pageReload.run();
     };
     return () => {
       deviceBrowser.onPicked = null;
@@ -518,15 +517,8 @@
   });
 
   $effect(() => {
-    if (pullRefreshing && !deviceBrowser.active?.loading) finishPull();
+    if (pageReload.running && !deviceBrowser.active?.loading) finishReload();
   });
-
-  $effect(() => {
-    if (pull.dragging) return;
-    pull.settle(pullRefreshing ? 1 : 0);
-  });
-
-  $effect(() => () => pull.dispose());
 
   $effect(() => {
     if (onServer || !isDesktop) return;
@@ -1229,14 +1221,14 @@
   />
 {/if}
 
-{#if !onServer && deviceBrowser.shown && (pull.fraction > 0 || pullRefreshing)}
+{#if !onServer && deviceBrowser.shown && (pull.fraction > 0 || pageReload.running)}
   {const page = $derived(deviceBrowser.shown)}
   <Portal>
     <div
       style="left: {page.x}px; top: {page.y}px; width: {page.width}px"
       class="pointer-events-none fixed z-10"
     >
-      <PullIndicator {pull} refreshing={pullRefreshing} />
+      <PullIndicator {pull} refreshing={pageReload.running} />
     </div>
   </Portal>
 {/if}

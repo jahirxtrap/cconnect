@@ -121,7 +121,8 @@
   import ProjectSelector from "$lib/screens/chat/ProjectSelector.svelte";
   import { AUTH_KINDS, emptyAuth, type AuthInput } from "$lib/data/auth";
   import { compareText, formatDecimal, formatSeconds, joined, SEPARATOR } from "$lib/data/format";
-  import { holdRefresh } from "$lib/data/inflight";
+  import { claudeRefresh } from "$lib/data/claudeRefresh.svelte";
+  import { loads } from "$lib/data/inflight";
   import { fileNameOf } from "$lib/data/paths";
   import { sessionLabelOf } from "$lib/data/models";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
@@ -133,8 +134,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { pinnedProfile, profileKey, type Profile } from "$lib/services/backend.svelte";
   import { createHttp } from "$lib/services/http";
-  import { isTouch, openExternal } from "$lib/platform";
-  import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
+  import { openExternal } from "$lib/platform";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SignInDialog from "./SignInDialog.svelte";
   import {
@@ -172,6 +172,7 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
+  import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import CompactDialog, { DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import CompactSwitch from "$lib/ui/CompactSwitch.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
@@ -244,7 +245,6 @@
   const service = $derived(listing.service ?? null);
   let loaded = $state(false);
   let shownFolder: string | null = null;
-  let refreshing = $state(false);
   let busy = $state(false);
   let dialogBusy = $state<string | null>(null);
   let actionError = $state<string | null>(null);
@@ -383,7 +383,7 @@
 
   const fetchListing = async (): Promise<ClaudeListing> => {
     if (kind === "plugins" || kind === "marketplaces") return { extensions: await claudeApi.extensions() };
-    if (kind === "skills") return { skills: await claudeApi.skills(chat.workingPath, refreshing) };
+    if (kind === "skills") return { skills: await claudeApi.skills(chat.workingPath, claudeRefresh.running) };
     if (kind === "mcp") return { mcpServers: await claudeApi.mcp(chat.workingPath) };
     if (kind === "hooks") return { hooks: await claudeApi.hooks(chat.workingPath) };
     if (kind === "memories") return { memories: await claudeApi.memories(activeProject) };
@@ -430,12 +430,13 @@
     await load();
   };
 
-  const refresh = async () => {
-    if (refreshing) return;
-    refreshing = true;
-    await holdRefresh(load());
-    refreshing = false;
-  };
+  let seenTick = claudeRefresh.tick;
+
+  $effect(() => {
+    if (claudeRefresh.tick === seenTick) return;
+    seenTick = claudeRefresh.tick;
+    untrack(() => void loads.track(load()));
+  });
 
   let actionRun = 0;
 
@@ -946,10 +947,6 @@
     });
   });
 
-  useRefreshTick(() => {
-    if (kind === "status") void refresh();
-  });
-
   $effect(() => {
     const skill = skillSheet;
     skillFiles = null;
@@ -1107,14 +1104,8 @@
         <ExternalLink />
       </TooltipIconButton>
     {/if}
-    {#if kind === "status" && !isTouch}
-      <TooltipIconButton
-        label={t("REFRESH")}
-        shortcut="window.refresh"
-        onclick={() => void refresh()}
-      >
-        <RotateCw />
-      </TooltipIconButton>
+    {#if !embedded}
+      <RefreshButton refresh={claudeRefresh} />
     {/if}
   {/snippet}
 
@@ -1166,7 +1157,7 @@
     />
   {:else if kind !== "status"}
     <div bind:clientHeight={viewHeight} class="flex min-h-0 flex-1 flex-col">
-    <PullToRefresh {refreshing} onRefresh={null} memory={memoryOf(kind, profile)}>
+    <PullToRefresh refresh={claudeRefresh} memory={memoryOf(kind, profile)}>
       <div class="px-(--page-inset) pb-(--page-inset)">
       <div bind:clientWidth={areaWidth} class="flex items-start gap-(--page-inset)">
         <div class="min-w-0 flex-1">
@@ -1314,7 +1305,7 @@
     </PullToRefresh>
     </div>
   {:else}
-    <PullToRefresh {refreshing} onRefresh={() => void refresh()} memory={memoryOf(kind, profile)}>
+    <PullToRefresh refresh={claudeRefresh} memory={memoryOf(kind, profile)}>
     <div class="flex min-h-full flex-col px-(--page-inset) pb-(--page-inset)">
       {#if !service || service.error !== null}
         <EmptyState icon={CLAUDE_ICONS.status} text={t("STATUS_UNKNOWN")} class="flex-1" />
