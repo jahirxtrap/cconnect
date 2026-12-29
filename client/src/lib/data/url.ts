@@ -29,4 +29,9 @@ export const fallbackOf = (url: string): string | null => {
   return encoded ? decodeURIComponent(encoded) : null;
 };
 
-export const revised = (url: string, revision: number) => (revision > 0 ? withQuery(url, "cb", revision) : url);
+const REVISION_PARAM = "cb";
+const REVISION_MARK = new RegExp(`[?&]${REVISION_PARAM}=\\d+$`);
+
+export const revised = (url: string, revision: number) => (revision > 0 ? withQuery(url, REVISION_PARAM, revision) : url);
+
+export const plainUrl = (url: string) => withoutFallback(url).replace(REVISION_MARK, "");

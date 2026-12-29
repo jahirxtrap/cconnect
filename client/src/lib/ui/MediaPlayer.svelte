@@ -16,12 +16,11 @@
   import { mediaSource, nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
   import { mediaDuration } from "$lib/services/mediaDuration";
   import { imageSrc, type FileFailure } from "$lib/services/mediaSource";
-  import { playedSrc } from "$lib/services/mediaStream";
   import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExtensionTag from "./ExtensionTag.svelte";
+  import { deckOf, type DeckHolder, type MediaKind } from "./mediaDeck.svelte";
   import { AUDIO_BAR_CLASS, MEDIA_FADE_CLASS, MEDIA_SCRIM_CLASS, MEDIA_TIME_CLASS, ON_MEDIA_CLASS } from "./mediaFrame";
-  import { leaveHandoff, takeHandoff } from "./mediaHandoff";
   import MenuItem from "./MenuItem.svelte";
   import MenuSlider from "./MenuSlider.svelte";
   import PlayGlyph from "./PlayGlyph.svelte";
@@ -34,20 +33,19 @@
 
   interface Props {
     url: string;
-    kind: "video" | "audio";
+    kind: MediaKind;
     title?: string;
     artist?: string;
     onprevious?: (() => void) | null;
     onnext?: (() => void) | null;
     poster?: string | null;
     duration?: number | null;
-    preload?: "none" | "metadata" | "auto";
+    lazy?: boolean;
+    front?: boolean;
     stage?: boolean;
     zoomable?: boolean;
     active?: boolean;
     autoplay?: boolean;
-    paused?: boolean;
-    proven?: boolean;
     tag?: string;
     onerror?: (failure: FileFailure) => void;
     onPosterError?: () => void;
@@ -55,7 +53,7 @@
     class?: string;
   }
 
-  let {
+  const {
     url,
     kind,
     title = "",
@@ -64,13 +62,12 @@
     onnext = null,
     poster = null,
     duration: given = null,
-    preload = "metadata",
+    lazy = false,
+    front = false,
     stage = false,
     zoomable = false,
     active = true,
     autoplay = false,
-    paused = $bindable(true),
-    proven = $bindable(false),
     tag = "",
     onerror,
     onPosterError,
@@ -89,15 +86,9 @@
     label: formatPercent(step * VOLUME_STEP),
   }));
 
-  let media = $state<HTMLMediaElement | null>(null);
   let frame = $state<HTMLDivElement | null>(null);
-  let current = $state(0);
-  let started = $state(false);
-  let length = $state(Number.NaN);
-  let ranges = $state<{ start: number; end: number }[]>([]);
-  let rate = $state(1);
-  let waiting = $state(false);
   let known = $state<number | null>(null);
+  let pictured = $state<string | null>(null);
   let awake = $state(true);
   let speedOpen = $state(false);
   let volumeOpen = $state(false);
@@ -105,14 +96,63 @@
   let wasExpanded = false;
   let woke = $state(0);
 
+  const holder: DeckHolder = { seat: null, ended: () => onended?.(), sought: () => report() };
+
+  const deck = $derived(deckOf(url, kind));
+  const leading = $derived(deck.leader === holder);
   const video = $derived(kind === "video");
+  const paused = $derived(deck.paused || (video && !leading));
+  const current = $derived(deck.current);
+  const rate = $derived(deck.rate);
+  const offered = $derived(deck.proven || lazy || pictured !== null);
   const volume = $derived(settings.mediaVolume);
   const muted = $derived(settings.mediaMuted);
-  const duration = $derived(Number.isFinite(length) && length > 0 ? length : (known ?? given ?? 0));
-  const loaded = $derived(ranges.find((range) => range.start <= current && current <= range.end)?.end ?? null);
+  const duration = $derived(Number.isFinite(deck.length) && deck.length > 0 ? deck.length : (known ?? given ?? 0));
+  const loaded = $derived(deck.ranges.find((range) => range.start <= current && current <= range.end)?.end ?? null);
   const expanded = $derived(fullscreen.holds(frame));
   const shown = $derived(!video || paused || awake || speedOpen || volumeOpen);
-  const canExpand = $derived(video && media !== null && fullscreen.supported(media as HTMLVideoElement));
+  const canExpand = $derived(video && deck.media !== null && fullscreen.supported(deck.media as HTMLVideoElement));
+  const cued = $derived(autoplay && active && deck.ready);
+
+  export const isPaused = () => paused;
+
+  export const isOffered = () => offered;
+
+  $effect(() => {
+    const held = deck;
+    return untrack(() => held.open());
+  });
+
+  $effect(() => {
+    if (!lazy) deck.eager = true;
+  });
+
+  $effect(() => {
+    const held = deck;
+    if (active) return untrack(() => held.join(holder, front));
+  });
+
+  $effect(() => {
+    void url;
+    const held = deck;
+    untrack(() => (held.checks += 1));
+  });
+
+  $effect(() => {
+    const failure = deck.failure;
+    if (failure) untrack(() => onerror?.(failure));
+  });
+
+  $effect(() => {
+    if (cued) untrack(() => deck.restart());
+  });
+
+  const seat = (node: HTMLElement) => {
+    holder.seat = node;
+    return () => {
+      holder.seat = null;
+    };
+  };
 
   const rateText = (value: number) => `${formatDecimal(value, 2, 0)}×`;
 
@@ -123,7 +163,7 @@
   });
 
   $effect(() => {
-    if (!video || preload !== "none") return;
+    if (!video || !lazy) return;
     let active = true;
     void mediaDuration(url).then((seconds) => {
       if (active) known = seconds;
@@ -145,67 +185,29 @@
     woke += 1;
   };
 
+  $effect(() => {
+    if (!paused) untrack(wake);
+  });
+
   const sleep = () => (awake = false);
-
-  const resume = untrack(() => takeHandoff(url));
-  let ready = $state(false);
-  let fetched = false;
-  let pictured = $state<string | null>(null);
-
-  const offered = $derived(proven || preload === "none");
-
-  const play = () => void media?.play().catch(() => {});
-
-  const prove = () => (proven = true);
-
-  const fetching = () => (fetched = true);
-
-  const idle = () => {
-    if (!fetched) prove();
-  };
-
-  const picture = () => {
-    pictured = poster;
-    prove();
-  };
 
   const missPicture = () => {
     pictured = null;
     onPosterError?.();
   };
 
-  const refuse = (failure: FileFailure) => {
-    prove();
-    onerror?.(failure);
-  };
-
-  const begin = () => {
-    prove();
-    if (ready) return;
-    if (resume) current = resume.at;
-    if (resume?.playing) play();
-    ready = true;
-  };
-
-  $effect(() => {
-    if (!active) untrack(() => media?.pause());
-    else if (ready && autoplay) untrack(play);
-  });
-
   export function toggle() {
-    if (!media) return;
-    if (media.paused) play();
-    else media.pause();
+    if (!paused) {
+      deck.pause();
+      return;
+    }
+    deck.lead(holder);
+    deck.play();
   }
 
-  export function handOff() {
-    leaveHandoff(url, { at: current, playing: !paused });
-    media?.pause();
-  }
+  const seek = (seconds: number) => (deck.current = seconds);
 
-  const skip = (seconds: number) => {
-    current = Math.min(Math.max(current + seconds, 0), duration || current + seconds);
-  };
+  const skip = (seconds: number) => seek(Math.min(Math.max(current + seconds, 0), duration || current + seconds));
 
   const setVolume = (value: number) => {
     settings.mediaVolume = value;
@@ -215,7 +217,7 @@
   const toggleMute = () => (settings.mediaMuted = !settings.mediaMuted);
 
   const expand = () => {
-    if (frame) void fullscreen.toggle(frame, media as HTMLVideoElement).catch(() => {});
+    if (frame) void fullscreen.toggle(frame, deck.media as HTMLVideoElement).catch(() => {});
   };
 
   const KEYS: Record<string, () => void> = {
@@ -246,25 +248,22 @@
     else wake();
   };
 
-  const settle = () => (waiting = false);
-
-  const owner = {};
   const source = mediaSource();
   const artwork = $derived(video ? videoStillOf(url) : audioCoverOf(url));
   const controls: NowPlayingControls = {
-    play,
-    pause: () => media?.pause(),
-    seek: (seconds) => (current = seconds),
+    play: () => deck.play(),
+    pause: () => deck.pause(),
+    seek,
     skip,
     previous: () => onprevious?.(),
     next: () => onnext?.(),
-    stop: () => media?.pause(),
+    stop: () => deck.pause(),
     reveal: () => source?.(),
   };
 
   const report = () =>
     nowPlaying.report(
-      owner,
+      deck,
       {
         title: title || linkedFileName(url),
         artist,
@@ -281,10 +280,8 @@
 
   $effect(() => {
     void [paused, rate, duration, title, artist, artwork, onprevious, onnext];
-    untrack(report);
+    if (leading) untrack(report);
   });
-
-  $effect(() => () => nowPlaying.release(owner));
 </script>
 
 {#snippet speed(onMedia: boolean)}
@@ -295,7 +292,7 @@
       </TooltipIconButton>
     {/snippet}
     {#each RATES as option (option)}
-      <MenuItem text={rateText(option)} selected={option === rate} onclick={() => (rate = option)} />
+      <MenuItem text={rateText(option)} selected={option === rate} onclick={() => (deck.rate = option)} />
     {/each}
   </PopupMenu>
 {/snippet}
@@ -342,34 +339,10 @@
     showValue={false}
     loaded={duration > 0 ? loaded : null}
     tipOf={duration > 0 && shown ? formatMediaTime : null}
-    onChange={(value) => (current = value)}
+    onChange={seek}
     class="min-w-0 flex-1"
   />
 {/snippet}
-
-{#if !video}
-  <audio
-    bind:this={media}
-    {@attach playedSrc(() => ({ url, onerror: refuse }))}
-    {preload}
-    bind:paused
-    bind:currentTime={current}
-    bind:duration={length}
-    bind:buffered={ranges}
-    bind:volume={() => settings.mediaVolume, (value) => (settings.mediaVolume = value)}
-    bind:muted={() => settings.mediaMuted, (value) => (settings.mediaMuted = value)}
-    bind:playbackRate={rate}
-    onloadedmetadata={begin}
-    onprogress={fetching}
-    onsuspend={idle}
-    onwaiting={() => (waiting = true)}
-    onplaying={settle}
-    oncanplay={settle}
-    onpause={settle}
-    onseeked={report}
-    {onended}
-  ></audio>
-{/if}
 
 {#if video}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -387,42 +360,17 @@
       : ''} {className}"
   >
     <ZoomPane bind:this={zoom} active={zoomable || expanded} doubleTap={false} class="size-full">
-      <video
-        bind:this={media}
-        {@attach playedSrc(() => ({ url, onerror: refuse }))}
-        {preload}
-        playsinline
-        bind:paused
-        bind:currentTime={current}
-        bind:duration={length}
-        bind:buffered={ranges}
-        bind:volume={() => settings.mediaVolume, (value) => (settings.mediaVolume = value)}
-        bind:muted={() => settings.mediaMuted, (value) => (settings.mediaMuted = value)}
-        bind:playbackRate={rate}
-        onloadedmetadata={begin}
-        onprogress={fetching}
-        onsuspend={idle}
-        onplay={wake}
-        onwaiting={() => (waiting = true)}
-        onplaying={() => {
-          settle();
-          started = true;
-        }}
-        onseeked={() => {
-          started = true;
-          report();
-        }}
-        oncanplay={settle}
-        onpause={settle}
-        {onended}
+      <div
+        {@attach seat}
+        role="presentation"
         onclick={tapSurface}
         ondblclick={() => canExpand && expand()}
-        class="size-full object-contain"
-      ></video>
+        class="contents"
+      ></div>
 
-      {#if poster && !started}
+      {#if poster && !deck.started}
         <img
-          {@attach imageSrc(() => ({ url: poster, onload: picture, onerror: missPicture }))}
+          {@attach imageSrc(() => ({ url: poster, onload: () => (pictured = poster), onerror: missPicture }))}
           alt=""
           draggable="false"
           class="pointer-events-none absolute inset-0 size-full object-contain {pictured === poster ? '' : 'invisible'}"
@@ -430,7 +378,7 @@
       {/if}
     </ZoomPane>
 
-    {#if !offered || (waiting && !paused)}
+    {#if !offered || (deck.waiting && !paused)}
       <CenteredProgress class="pointer-events-none absolute inset-0" />
     {:else if paused}
       <button

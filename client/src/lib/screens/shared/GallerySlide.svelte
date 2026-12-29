@@ -60,6 +60,7 @@
       onprevious={onPrevious}
       onnext={onNext}
       poster={frame}
+      front
       zoomable
       onerror={fail}
       class="min-h-0 flex-1"

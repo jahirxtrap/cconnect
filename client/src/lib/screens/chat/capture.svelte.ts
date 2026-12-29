@@ -2,6 +2,7 @@ import { domToCanvas } from "modern-screenshot";
 import { selectableElement, userSelectOf } from "$lib/platform/selection";
 import { store } from "$lib/platform/storage";
 import { canvasPng } from "$lib/services/imageSize";
+import { frameOf } from "$lib/ui/videoFrame";
 
 export interface CaptureLook {
   frame: boolean;
@@ -171,15 +172,6 @@ const markPainted = (scope: Element, range: Range | null): Painted[] => {
   );
   painted.forEach((node, index) => node.setAttribute(PAINTED, String(index)));
   return painted;
-};
-
-const frameOf = (video: HTMLVideoElement): HTMLCanvasElement | null => {
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d")?.drawImage(video, 0, 0);
-  return canvas;
 };
 
 const pictureOf = (source: Painted): HTMLImageElement | null => {

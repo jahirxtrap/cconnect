@@ -39,11 +39,9 @@
 
   let info = $state<FileInfo | null | undefined>(undefined);
   let player = $state<MediaPlayer | null>(null);
-  let proven = $state(false);
 
-  export const handOff = () => player?.handOff();
-
-  const veil = $derived(proven ? "" : "invisible");
+  const offered = $derived(player?.isOffered() ?? false);
+  const veil = $derived(offered ? "" : "invisible");
   const available = $derived(fileInfoAvailable(base));
   const tags = $derived(info?.media?.tags ?? {});
   const byline = $derived(
@@ -73,7 +71,7 @@
 <div
   class="relative flex min-h-0 flex-col items-center justify-center {mini ? 'size-full gap-3 p-3' : 'flex-1 gap-6 p-6'}"
 >
-  {#if !proven}
+  {#if !offered}
     <CenteredProgress class="absolute inset-0" />
   {/if}
   <div class="flex aspect-square min-h-0 w-full max-w-lg shrink items-center justify-center [container-type:size] {veil}">
@@ -95,13 +93,13 @@
     </div>
     <MediaPlayer
       bind:this={player}
-      bind:proven
       {url}
       kind="audio"
       title={tags.title ?? title ?? filename}
       artist={tags.artist ?? tags.album_artist ?? ""}
       {onprevious}
       {onnext}
+      front={!mini}
       stage
       {active}
       {autoplay}

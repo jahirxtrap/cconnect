@@ -8,6 +8,7 @@
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExtensionTag from "./ExtensionTag.svelte";
   import ListRow from "./ListRow.svelte";
+  import { lastPlayed } from "./mediaDeck.svelte";
   import { AUDIO_BAR_CLASS, documentFrame, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS, upTo } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import PlayGlyph from "./PlayGlyph.svelte";
@@ -32,11 +33,11 @@
   const SPINNER = 20;
   const SPINNER_STROKE = 2.5;
 
-  let index = $state(0);
+  let index = $derived(lastPlayed(tracks.map((track) => track.url)));
   let autoplay = $state(false);
-  let paused = $state(true);
   let player = $state<MediaPlayer | null>(null);
 
+  const paused = $derived(player?.isPaused() ?? true);
   const current = $derived(tracks[Math.min(index, tracks.length - 1)]);
   const listed = $derived(tracks.length > 1);
 
@@ -58,7 +59,6 @@
   };
 
   const expand = () => {
-    player?.handOff();
     onOpen(
       current.url,
       current.name,
@@ -119,7 +119,6 @@
     {#key current.url}
       <MediaPlayer
         bind:this={player}
-        bind:paused
         url={current.url}
         kind="audio"
         title={titleOf(current)}

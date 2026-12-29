@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { settings } from "$lib/data/settings.svelte";
+  import { playedSrc } from "$lib/services/mediaStream";
+  import type { MediaDeck } from "./mediaDeck.svelte";
+
+  interface Props {
+    deck: MediaDeck;
+  }
+
+  const { deck }: Props = $props();
+
+  const source = playedSrc(() => ({
+    url: deck.file,
+    eager: deck.eager,
+    checks: deck.checks,
+    onerror: (failure) => deck.refuse(failure),
+    onrenewed: () => deck.renew(),
+  }));
+
+  const settle = () => (deck.waiting = false);
+
+  const heard = {
+    onloadedmetadata: () => deck.loaded(),
+    onprogress: () => deck.fetched(),
+    onsuspend: () => deck.idled(),
+    onwaiting: () => (deck.waiting = true),
+    onplaying: () => deck.played(),
+    oncanplay: settle,
+    onpause: settle,
+    onseeked: () => deck.sought(),
+    onended: () => deck.leader?.ended(),
+  };
+
+  const preload = $derived(deck.eager ? "metadata" : "none");
+</script>
+
+{#if deck.kind === "audio"}
+  <audio
+    bind:this={deck.media}
+    {@attach source}
+    {preload}
+    bind:paused={deck.paused}
+    bind:currentTime={deck.current}
+    bind:duration={deck.length}
+    bind:buffered={deck.ranges}
+    bind:volume={() => settings.mediaVolume, (value) => (settings.mediaVolume = value)}
+    bind:muted={() => settings.mediaMuted, (value) => (settings.mediaMuted = value)}
+    bind:playbackRate={deck.rate}
+    {...heard}
+  ></audio>
+{:else}
+  <video
+    bind:this={deck.media}
+    {@attach source}
+    {preload}
+    playsinline
+    bind:paused={deck.paused}
+    bind:currentTime={deck.current}
+    bind:duration={deck.length}
+    bind:buffered={deck.ranges}
+    bind:volume={() => settings.mediaVolume, (value) => (settings.mediaVolume = value)}
+    bind:muted={() => settings.mediaMuted, (value) => (settings.mediaMuted = value)}
+    bind:playbackRate={deck.rate}
+    {...heard}
+    class="size-full object-contain"
+  ></video>
+{/if}

@@ -5,7 +5,7 @@ import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { servedPath, withQuery } from "$lib/data/url";
 import { backend, servedBy } from "./backend.svelte";
 import { loadFileInfo } from "./fileInfo";
-import { fetchFile, holdServed, type FileFailure, type SourceOptions } from "./mediaSource";
+import { fetchFile, holdMedia, servedVersion, type FileFailure, type SourceOptions } from "./mediaSource";
 import { fileHeaders } from "./projectFilesApi";
 import { mediaConverted } from "./sharedApi";
 
@@ -23,6 +23,19 @@ interface Resume {
   playing: boolean;
 }
 
+interface PlayedOptions extends SourceOptions {
+  eager: boolean;
+  checks: number;
+  onrenewed: () => void;
+}
+
+interface PlayedSource {
+  version: () => string | null;
+  load?: () => void;
+  destroy: () => void;
+}
+
+const CLOSED = 404;
 const UNPLAYABLE = 415;
 
 const streamable = (url: string) => servedBy(url, backend.profileOf(url)) && mediaConverted(url) !== false;
@@ -33,12 +46,22 @@ const failureOf = (url: string): FileFailure => (mediaConverted(url) ? "damaged"
 /** Whether the server has to turn this file into something the webview plays. */
 export const converted = (url: string): boolean => streamable(url) && needsConversion(servedPath(url));
 
-const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resume: Resume | null) => {
+const streamed = (node: HTMLMediaElement, { url, eager, onerror }: PlayedOptions, resume: Resume, expired: () => void): PlayedSource => {
   const profile = backend.profileOf(url);
   const closing = new AbortController();
   let player: Hls | null = null;
   let segments: string | null = null;
+  let version: string | null = null;
   let recovered = false;
+  let fed = false;
+  let wanted = eager || resume.playing;
+  let begin: (() => void) | null = null;
+
+  const load = () => {
+    wanted = true;
+    begin?.();
+    begin = null;
+  };
 
   const open = async () => {
     const [{ default: Player, ErrorTypes, Events }, capabilities] = await Promise.all([
@@ -52,7 +75,7 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
     }
     const hls = new Player({
       enableWorker: false,
-      startPosition: resume?.at ?? -1,
+      startPosition: resume.at,
       maxBufferLength: BUFFER_SECONDS,
       backBufferLength: BUFFER_SECONDS,
       manifestLoadPolicy: LOAD_POLICY,
@@ -67,23 +90,30 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
     hls.on(Events.LEVEL_LOADED, (_event, { details }) => {
       segments = details.fragments[0]?.url.replace(SEGMENT_NAME, "") ?? null;
     });
+    hls.on(Events.FRAG_LOADED, () => (fed = true));
     hls.on(Events.ERROR, (_event, { fatal, type, response }) => {
       if (!fatal) return;
       if (type === ErrorTypes.MEDIA_ERROR && !recovered) {
         recovered = true;
         hls.recoverMediaError();
-      } else onerror?.(response?.code === UNPLAYABLE ? "unsupported" : "damaged");
+      } else if (response?.code === CLOSED && fed) expired();
+      else onerror?.(response?.code === UNPLAYABLE ? "unsupported" : "damaged");
     });
     hls.attachMedia(node);
-    const load = () => hls.loadSource(withQuery(url, STREAM_PARAM, 1));
-    if (node.preload === "none" && !resume) node.addEventListener("play", load, { once: true, signal: closing.signal });
-    else load();
-    if (resume?.playing) void node.play().catch(() => undefined);
+    begin = () => {
+      hls.loadSource(withQuery(url, STREAM_PARAM, 1));
+      void servedVersion(url).then((found) => (version = found));
+    };
+    if (wanted || !node.paused) load();
+    else node.addEventListener("play", load, { once: true, signal: closing.signal });
+    if (resume.playing) void node.play().catch(() => undefined);
   };
 
   void open().catch(() => onerror?.("unsupported"));
 
   return {
+    load,
+    version: () => version,
     destroy() {
       closing.abort();
       player?.destroy();
@@ -92,28 +122,39 @@ const streamed = (node: HTMLMediaElement, { url, onerror }: SourceOptions, resum
   };
 };
 
-const holdPlayed = (node: HTMLMediaElement, options: SourceOptions) => {
+const holdPlayed = (node: HTMLMediaElement, options: PlayedOptions) => {
   let shown = options;
   let streaming = false;
-  let source: { destroy: () => void } | null = null;
+  let source: PlayedSource | null = null;
 
-  const play = (resume: Resume | null = null) => {
-    const current = shown;
-    source = streaming ? streamed(node, current, resume) : holdServed(node, current);
+  const play = (resume: Resume) => {
+    source?.destroy();
+    source = streaming ? streamed(node, shown, resume, restart) : holdMedia(node, shown);
   };
+
+  const restart = () => play({ at: node.currentTime, playing: !node.paused });
 
   const convert = () => {
     if (streaming || !streamable(shown.url)) return false;
     streaming = true;
-    const resume = { at: node.currentTime, playing: !node.paused };
-    source?.destroy();
-    play(resume);
+    restart();
     return true;
   };
 
-  const start = () => {
+  const start = (at: number) => {
     streaming = converted(shown.url);
-    play();
+    play({ at, playing: false });
+  };
+
+  const recheck = async () => {
+    const held = source;
+    const known = held?.version();
+    if (!known) return;
+    const now = await servedVersion(shown.url);
+    if (held !== source || !now || now === known) return;
+    node.pause();
+    shown.onrenewed();
+    start(0);
   };
 
   const onFailure = () => {
@@ -126,30 +167,30 @@ const holdPlayed = (node: HTMLMediaElement, options: SourceOptions) => {
       convert();
       return;
     }
-    const url = shown.url;
-    const info = streamable(url) ? await loadFileInfo(url).catch(() => null) : null;
-    if (url === shown.url && info?.media?.audio?.common === false) convert();
+    const held = source;
+    const info = streamable(shown.url) ? await loadFileInfo(shown.url).catch(() => null) : null;
+    if (held === source && info?.media?.audio?.common === false) convert();
   };
 
   node.addEventListener("error", onFailure);
   node.addEventListener("loadedmetadata", onMetadata);
-  start();
+  start(node.currentTime);
 
   return {
-    update(next: SourceOptions) {
-      const moved = next.url !== shown.url;
+    update(next: PlayedOptions) {
+      const { eager, checks } = shown;
       shown = next;
-      if (!moved) return;
-      source?.destroy();
-      start();
+      if (next.eager && !eager) source?.load?.();
+      if (next.checks !== checks) void recheck();
     },
     destroy() {
       node.removeEventListener("error", onFailure);
       node.removeEventListener("loadedmetadata", onMetadata);
       source?.destroy();
+      source = null;
     },
   };
 };
 
 /** Plays a served file as it is, or converted by the server when the webview cannot. */
-export const playedSrc = (options: () => SourceOptions) => fromAction(holdPlayed, options);
+export const playedSrc = (options: () => PlayedOptions) => fromAction(holdPlayed, options);

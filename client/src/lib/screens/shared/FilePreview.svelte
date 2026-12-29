@@ -2,7 +2,7 @@
   import Search from "@lucide/svelte/icons/search";
   import TableOfContents from "@lucide/svelte/icons/table-of-contents";
   import Type from "@lucide/svelte/icons/type";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import type { PreviewLinks, PreviewRequest } from "$lib/app/navigation.svelte";
   import type { DatabaseFileSource } from "$lib/data/databaseModels";
   import type { DrawingSource } from "$lib/markdown/drawing";
@@ -60,6 +60,7 @@
   import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
   import ZoomPane from "$lib/ui/ZoomPane.svelte";
   import ZoomImage from "./ZoomImage.svelte";
+  import { pauseMedia } from "$lib/ui/mediaDeck.svelte";
   import MediaPlayer from "$lib/ui/MediaPlayer.svelte";
   import AudioStage from "$lib/ui/AudioStage.svelte";
   import BookView from "./BookView.svelte";
@@ -372,6 +373,14 @@
     version = 0;
   });
 
+  let opened: string | null = null;
+
+  $effect(() => {
+    const leaving = opened;
+    opened = url;
+    if (leaving !== null) untrack(() => pauseMedia(leaving));
+  });
+
   $effect(() => {
     const path = relative;
     if (!path) return;
@@ -471,6 +480,7 @@
         kind="video"
         title={filename}
         poster={videoPoster}
+        front
         zoomable
         onerror={fail}
         class="min-h-0 flex-1"

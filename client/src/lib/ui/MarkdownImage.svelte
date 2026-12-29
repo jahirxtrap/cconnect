@@ -34,8 +34,6 @@
   const { url, alt, name, poster, onOpen, compact = false, framed = false, waiting }: Props = $props();
 
   let status = $state<"loading" | "ready" | "error">("loading");
-  let player = $state<MediaPlayer | null>(null);
-  let stage = $state<AudioStage | null>(null);
   let near = $state(false);
 
   const resolved = $derived(url);
@@ -96,30 +94,25 @@
     {#if video || audio}
       {#if audio}
         {#if near}
-          <AudioStage bind:this={stage} url={resolved} base={resolved} {filename} title={alt || undefined} mini />
+          <AudioStage url={resolved} base={resolved} {filename} title={alt || undefined} mini />
         {/if}
       {:else if near && frameHeight && served !== undefined}
         {#key stillMissing}
           <MediaPlayer
-            bind:this={player}
             url={resolved}
             kind="video"
             title={alt || filename}
             poster={still}
             tag={filename}
             onPosterError={() => (stillMissing ||= still !== undefined)}
-            preload={still ? "none" : undefined}
+            lazy={!!still}
             class="size-full"
           />
         {/key}
       {/if}
       <ExpandButton
         label={filename}
-        onclick={() => {
-          player?.handOff();
-          stage?.handOff();
-          onOpen(resolved, filename);
-        }}
+        onclick={() => onOpen(resolved, filename)}
       />
     {:else if status === "error"}
       <UnshownFile url={resolved} {filename} detail={alt || filename} class="size-full" />

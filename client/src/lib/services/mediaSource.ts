@@ -131,10 +131,17 @@ const versionOf = async (url: string, fresh: boolean) => {
   return { version, freshness: SAME };
 };
 
+export const servedVersion = (url: string): Promise<string | null> =>
+  versionOf(url, true).then(
+    ({ version }) => version,
+    () => null,
+  );
+
 export interface ServedFile {
   url: string;
   src: string;
   cors: boolean;
+  version?: string;
   close: () => void;
   freshness: Promise<Freshness>;
 }
@@ -180,8 +187,8 @@ export const serveFile = async (url: string, fresh = true): Promise<ServedFile> 
   if (!isTauri && unsentHeaders(url, profile).length) return blobbed(url);
   const { version, freshness } = await versionOf(url, fresh);
   const target = versioned(url, version);
-  if (!isTauri) return { url, src: withToken(target, profile), cors: true, close: () => undefined, freshness };
-  return inApp(url, target, fileHeaders(url, profile), freshness);
+  if (!isTauri) return { url, src: withToken(target, profile), cors: true, version, close: () => undefined, freshness };
+  return { ...(await inApp(url, target, fileHeaders(url, profile), freshness)), version };
 };
 
 const serveRecalled = (url: string, _options: SourceOptions, fresh: boolean) => serveFile(url, fresh);
@@ -359,24 +366,23 @@ export const sourceAction = <O extends SourceOptions, T>(
   };
 };
 
-export const holdServed = (node: HTMLMediaElement | HTMLIFrameElement, options: SourceOptions) =>
-  sourceAction(
-    options,
-    serveRecalled,
-    (served) => {
-      if (node instanceof HTMLIFrameElement) {
-        showInFrame(node, served.src);
-        return;
-      }
-      node.crossOrigin = served.cors ? "anonymous" : null;
-      node.src = served.src;
-    },
-    closeServed,
-    undefined,
-    freshnessOf,
-  );
+const holdPlaced = (options: SourceOptions, place: (served: ServedFile) => void) =>
+  sourceAction(options, serveRecalled, place, closeServed, undefined, freshnessOf);
 
-export const servedSrc = (options: () => SourceOptions) => fromAction(holdServed, options);
+export const holdMedia = (node: HTMLMediaElement, options: SourceOptions) => {
+  let version: string | null = null;
+  const source = holdPlaced(options, (served) => {
+    version = served.version ?? null;
+    node.crossOrigin = served.cors ? "anonymous" : null;
+    node.src = served.src;
+  });
+  return { ...source, version: () => version };
+};
+
+const holdServed = (node: HTMLMediaElement | HTMLIFrameElement, options: SourceOptions) =>
+  node instanceof HTMLIFrameElement ? holdPlaced(options, (served) => showInFrame(node, served.src)) : holdMedia(node, options);
+
+export const servedSrc =(options: () => SourceOptions) => fromAction(holdServed, options);
 
 const decoded = (served: ServedFile) => {
   const next = new Image();
@@ -418,23 +424,33 @@ const paintedFor = (url: string, borrow: boolean): Shown | null => {
   return null;
 };
 
+const paintedLargest = (url: string): Shown | null =>
+  [...(shownImages.get(fileOf(url))?.values() ?? [])].sort((one, other) => other.width - one.width)[0] ?? null;
+
 export const holdImage = (node: HTMLImageElement, options: SourceOptions) => {
   const reuse = (requested: SourceOptions): SourceOptions => {
     const shown = paintedFor(requested.url, requested.borrow === true);
-    if (!shown) return requested;
-    node.src = shown.src;
+    const painted = shown ?? paintedLargest(requested.url);
+    if (!painted) return requested;
+    node.src = painted.src;
     if (node.complete && node.naturalWidth) requested.onload?.();
-    return { ...requested, url: shown.url, fallback: null };
+    else if (!shown) node.removeAttribute("src");
+    return shown ? { ...requested, url: shown.url, fallback: null } : requested;
   };
   let requested = options;
   let effective = reuse(options);
+  let placing: ServedFile | null = null;
   const action = sourceAction(
     effective,
     serveDrawable,
-    (served) => {
+    async (served) => {
+      placing = served;
+      if (node.naturalWidth) await decoded(served);
+      if (placing !== served) return;
       const done = loaded(node);
       node.src = served.src;
-      return done.then(() => show(node, served));
+      await done;
+      show(node, served);
     },
     (served) => {
       hide(node, served.src);
