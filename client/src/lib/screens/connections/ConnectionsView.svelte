@@ -162,7 +162,7 @@
     else if (!keyRefused(result)) failed = { text: connectionFailureText(result.failure), on: snapshot };
   };
 
-  const unlock = () => gate.unlock((key) => connections.refresh(profile, key), profile);
+  const unlock = () => gate.unlock((key, server) => connections.refresh(server, key), profile);
 
   const addHost = (preset: { name: string; host: string } | null) => {
     menuId = null;

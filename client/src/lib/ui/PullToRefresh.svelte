@@ -32,7 +32,7 @@
   });
 </script>
 
-<div class="relative min-h-0 flex-1">
+<div class="relative min-h-0 flex-1 overflow-clip">
   <div
     bind:this={scroller}
     {@attach touches}
@@ -41,7 +41,7 @@
     {onscrollend}
     class="rounded-viewport relative h-full overflow-x-hidden overflow-y-auto {className}"
   >
-    <PullIndicator {pull} refreshing={refresh?.running ?? false} />
     {@render children()}
   </div>
+  <PullIndicator {pull} refreshing={refresh?.running ?? false} />
 </div>

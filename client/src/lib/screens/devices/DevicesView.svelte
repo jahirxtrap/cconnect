@@ -184,7 +184,7 @@
     if (state) devices.adopt(profile, state);
   };
 
-  const unlock = () => gate.unlock((key) => devices.refresh(profile, key), profile);
+  const unlock = () => gate.unlock((key, server) => devices.refresh(server, key), profile);
 
   const unlocked = (action: () => void) => async () => {
     if (!locked || (await unlock())) action();

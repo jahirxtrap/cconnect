@@ -790,7 +790,9 @@
     <div class="relative z-30 shrink-0" bind:clientHeight={composerHeight}>
       {#snippet band()}
         {#if chat.agent}
-          <AgentStatusCard {chat} />
+          {#key `${viewKey}|${chat.environmentId}`}
+            <AgentStatusCard {chat} />
+          {/key}
         {:else}
           <ModBand
             mods={chat.mods}

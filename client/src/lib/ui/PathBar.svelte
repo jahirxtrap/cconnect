@@ -6,7 +6,7 @@
   import type { IconSource } from "./icons";
   import SearchBar from "./SearchBar.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
-  import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
+  import { hscrollbar, SCROLL_ROW_CLASS } from "./scrollbar";
 
   interface Props {
     path: string;
@@ -44,7 +44,9 @@
 
   let scroller = $state<HTMLDivElement | null>(null);
 
-  const crumbHeight = $derived(narrow ? "h-6" : "h-7");
+  const crumbClass = $derived(
+    `inline-flex ${narrow ? "h-6" : "h-7"} shrink-0 cursor-pointer items-center rounded-full transition-colors hover:bg-hover`,
+  );
 
   const base = $derived(root ? root.split(separator).filter(Boolean) : []);
   const segments = $derived(path.split(separator).filter(Boolean).slice(base.length));
@@ -63,8 +65,8 @@
     type="button"
     onclick={() => onNavigate(root)}
     aria-label={label ?? "/"}
-    class="inline-flex {crumbHeight} shrink-0 cursor-pointer items-center gap-1.5 rounded-sm transition-colors hover:bg-hover {label
-      ? 'px-1.5'
+    class="{crumbClass} {label
+      ? 'gap-1.5 px-2.5'
       : `${narrow ? 'w-6' : 'w-7'} justify-center`} {segments.length
       ? 'text-on-surface-variant hover:text-on-surface'
       : 'text-on-surface'}"
@@ -77,14 +79,14 @@
   <div
     bind:this={scroller}
     {@attach hscrollbar({ wheel: true })}
-    class="{HSCROLL_CLASS} flex min-w-0 flex-1 items-center rounded-sm"
+    class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 items-center"
   >
     {#each segments as segment, index (targetAt(index))}
       <ChevronRight size={12} class="mx-0.5 shrink-0 text-faint" />
       <button
         type="button"
         onclick={() => onNavigate(targetAt(index))}
-        class="inline-flex {crumbHeight} shrink-0 cursor-pointer items-center rounded-sm px-1.5 whitespace-nowrap transition-colors hover:bg-hover {index ===
+        class="{crumbClass} px-2.5 whitespace-nowrap {index ===
         segments.length - 1
           ? 'text-on-surface'
           : 'text-on-surface-variant hover:text-on-surface'}"
