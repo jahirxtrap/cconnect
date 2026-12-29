@@ -328,17 +328,18 @@ async def listing(serial: str, relative: str) -> list[dict]:
         [
             files.listed(name, _is_dir(mode), size, mtime)
             for name, mode, size, mtime in rows
-            if _shown(mode) and not file_tree.hidden(name)
+            if _shown(mode) and file_tree.listable(name)
         ]
     )
 
 
-async def search(serial: str, relative: str, query: str) -> list[dict]:
+async def search(serial: str, relative: str, query: str, hidden: bool) -> list[dict]:
     base = located(relative)
     pattern = "*" + "".join(f"\\{char}" if char in "\\*?[" else char for char in query.strip()) + "*"
+    skipped = "" if hidden else "-name '.?*' -prune -o "
     output = await _shell(
         serial,
-        f"find {shlex.quote(_folder(base))} -mindepth 1 -iname {shlex.quote(pattern)} -exec stat -c '%F|%s|%Y|%n' {{}} + 2>/dev/null"
+        f"find {shlex.quote(_folder(base))} -mindepth 1 {skipped}-iname {shlex.quote(pattern)} -exec stat -c '%F|%s|%Y|%n' {{}} + 2>/dev/null"
         f" | head -n {SEARCH_LIMIT}",
     )
     found = []

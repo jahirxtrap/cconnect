@@ -20,6 +20,7 @@ export interface SharedEntry {
   link: string;
   missing: boolean;
   locked: boolean;
+  hidden: boolean;
   role: string;
   expiresAt: number | null;
   kind: FileKind | null;
@@ -48,6 +49,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   link: raw.link ?? "",
   missing: raw.missing === true,
   locked: raw.locked === true,
+  hidden: raw.hidden === true,
   role: raw.role ?? "",
   expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : null,
   kind: toFileKind(raw.kind),
@@ -135,8 +137,8 @@ export const fileApiAt = (client: HttpClient, root: string) => ({
     return (await client.delete(`${root}/${encodePath(path)}`)) !== null;
   },
 
-  async search(path: string, query: string): Promise<SharedEntry[] | null> {
-    const data = await client.get<Wire[]>(`${root}-search`, { q: query, path });
+  async search(path: string, query: string, hidden: boolean): Promise<SharedEntry[] | null> {
+    const data = await client.get<Wire[]>(`${root}-search`, { q: query, path, hidden: String(hidden) });
     return Array.isArray(data) ? data.map(parseEntry) : null;
   },
 

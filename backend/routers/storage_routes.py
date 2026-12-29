@@ -28,7 +28,7 @@ class Storage(Protocol):
 
     async def listing(self, place: str, relative: str) -> list[dict]: ...
 
-    async def search(self, place: str, relative: str, query: str) -> list[dict]: ...
+    async def search(self, place: str, relative: str, query: str, hidden: bool) -> list[dict]: ...
 
     async def stored(self, place: str, relative: str) -> RemoteFile: ...
 
@@ -72,8 +72,8 @@ def add_storage_routes(router: APIRouter, root: str, storage: Storage, guarded: 
         return await told(x_security_key, place, described)
 
     @router.get(f"{root}-search")
-    async def search_storage(place: str, q: str, path: str = "", x_security_key: str = Header("")):
-        return await told(x_security_key, place, lambda: storage.search(place, path, q))
+    async def search_storage(place: str, q: str, path: str = "", hidden: bool = False, x_security_key: str = Header("")):
+        return await told(x_security_key, place, lambda: storage.search(place, path, q, hidden))
 
     @router.post(f"{root}/folder")
     async def storage_folder(place: str, body: FolderBody, x_security_key: str = Header("")):

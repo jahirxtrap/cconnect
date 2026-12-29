@@ -600,6 +600,13 @@ class Settings {
     this.#write("shared_hidden_kinds", value.join(","));
   }
 
+  get sharedShowHidden() {
+    return this.#read<boolean>("shared_show_hidden");
+  }
+  set sharedShowHidden(value: boolean) {
+    this.#write("shared_show_hidden", value);
+  }
+
   get sharedSortAscending() {
     return this.#read<boolean>("shared_sort_ascending");
   }

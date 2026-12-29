@@ -25,7 +25,6 @@ DATABASES_FOLDER = "databases"
 DATABASES_ROLE = "databases"
 UPLOADS_FOLDER = "uploads"
 PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
-NO_NAMES = ("", ".", "..")
 _UNSAFE = re.compile(r"[^\w.-]+")
 _FOREIGN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _STAMP = "%Y%m%d-%H%M%S"
@@ -55,7 +54,7 @@ def local_name(name: str) -> str:
 def _local_path(relpath: str) -> str:
     if sys.platform != "win32":
         return relpath
-    return "/".join(part if part in NO_NAMES else local_name(part) for part in relpath.split("/"))
+    return "/".join(part if part in file_tree.NO_NAMES else local_name(part) for part in relpath.split("/"))
 
 
 def dated_file(folder: Path, base: str, extension: str) -> Path:
@@ -117,7 +116,7 @@ def list_entries(relpath: str = "") -> list[dict]:
         raise ValueError("not a directory")
     expiries = temp.track(target) if temp.is_folder(target) else {}
     return file_tree.ordered(
-        [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if not file_tree.hidden(e.name)]
+        [{**_entry_for(e), "expires_at": expiries.get(e.name)} for e in target.iterdir() if file_tree.listable(e.name)]
     )
 
 
@@ -265,7 +264,7 @@ def _dedup_target(dest_dir: Path, name: str) -> Path:
 def arriving(dest_dir: Path, name: str) -> Generator[tuple[Path, BinaryIO]]:
     """A free name in a folder and the hidden file that takes it once everything has arrived."""
     path = _reserve_target(dest_dir, shared_links.plain_name(name))
-    tmp = path.parent / f".{path.name}.part"
+    tmp = path.with_name(file_tree.arriving_name(path.name))
     try:
         with tmp.open("wb") as handle:
             yield path, handle
@@ -441,16 +440,20 @@ def _place_unpacked(source: Path, out: Path) -> None:
             shutil.move(found, _dedup_target(here, target.name) if target.exists() else target)
 
 
-def _children(folder: Path) -> list[tuple[Path, bool]]:
+def _children(folder: Path, hidden: bool) -> list[tuple[Path, bool]]:
     try:
         with os.scandir(folder) as entries:
-            return sorted((Path(entry.path), entry.is_dir(follow_symlinks=False)) for entry in entries)
+            return sorted(
+                (Path(entry.path), entry.is_dir(follow_symlinks=False))
+                for entry in entries
+                if file_tree.listable(entry.name) and (hidden or not file_tree.hidden(entry.name))
+            )
     except OSError:
         return []
 
 
-def _descendants(base: Path) -> Iterator[Path]:
-    levels = [iter(_children(base))]
+def _descendants(base: Path, hidden: bool) -> Iterator[Path]:
+    levels = [iter(_children(base, hidden))]
     while levels:
         found = next(levels[-1], None)
         if found is None:
@@ -459,16 +462,16 @@ def _descendants(base: Path) -> Iterator[Path]:
         child, folder = found
         yield child
         if folder:
-            levels.append(iter(_children(child)))
+            levels.append(iter(_children(child, hidden)))
 
 
-def search_entries(relpath: str, query: str, limit: int = 200) -> list[dict]:
+def search_entries(relpath: str, query: str, hidden: bool, limit: int = 200) -> list[dict]:
     base = _resolve(relpath)
     needle = query.strip().lower()
     if not base.is_dir() or not needle:
         return []
     results = []
-    for child in _descendants(base):
+    for child in _descendants(base, hidden):
         if needle not in shared_links.visible_name(child.name).lower():
             continue
         relative = str(child.relative_to(base)).replace("\\", "/")

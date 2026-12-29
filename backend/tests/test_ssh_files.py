@@ -60,11 +60,19 @@ async def _all(chunks) -> bytes:
 async def test_a_session_starts_at_home_and_lists_folders_first(host):
     (host / "site").mkdir()
     (host / "notes.txt").write_bytes(b"hello")
-    (host / ".profile").write_bytes(b"x")
     assert await ssh_files.home("h") == "home/me"
     rows = await ssh_files.listing("h", "home/me")
     assert [(row["name"], row["is_dir"], row["size"]) for row in rows] == [("site", True, 0), ("notes.txt", False, 5)]
     assert [row["name"] for row in await ssh_files.listing("h", "")] == ["home"]
+
+
+async def test_hidden_files_are_told_apart_and_can_be_named(host):
+    (host / ".profile").write_bytes(b"x")
+    (host / ".half.txt.part").write_bytes(b"x")
+    (host / "notes.txt").write_bytes(b"x")
+    assert {row["name"]: row["hidden"] for row in await ssh_files.listing("h", "home/me")} == {".profile": True, "notes.txt": False}
+    await ssh_files.rename("h", "home/me/.profile", ".profile.old")
+    assert (host / ".profile.old").read_bytes() == b"x"
 
 
 @LINKS
@@ -148,13 +156,13 @@ async def test_folders_are_made_renamed_moved_and_copied(host):
     assert not (host / "two").exists()
 
 
-async def test_a_host_without_a_shell_is_searched_folder_by_folder(host):
+@pytest.mark.parametrize(("hidden", "found"), [(False, {"deep/er/Report.PDF"}), (True, {"deep/er/Report.PDF", ".cache/report.txt"})])
+async def test_a_host_without_a_shell_is_searched_folder_by_folder(host, hidden, found):
     (host / "deep" / "er").mkdir(parents=True)
     (host / "deep" / "er" / "Report.PDF").write_bytes(b"1")
     (host / ".cache").mkdir()
     (host / ".cache" / "report.txt").write_bytes(b"1")
-    found = await ssh_files.search("h", "home/me", "report")
-    assert [row["file"] for row in found] == ["deep/er/Report.PDF"]
+    assert {row["file"] for row in await ssh_files.search("h", "home/me", "report", hidden)} == found
 
 
 async def test_what_does_not_exist_is_missing(host):
@@ -172,7 +180,7 @@ def test_paths_start_at_the_root_or_at_a_drive(relative, path, shown):
     assert ssh_files.absolute_paths([relative]) == [shown]
 
 
-@pytest.mark.parametrize("relative", ["", "..", "etc/../..", "C:", "etc/.hidden"])
+@pytest.mark.parametrize("relative", ["", "..", "etc/../..", "C:"])
 def test_a_root_or_a_way_out_is_never_changed(relative):
     with pytest.raises(SshError):
         ssh_files._named(relative)

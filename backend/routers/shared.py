@@ -125,9 +125,9 @@ async def copy_shared(body: TransferBody):
 
 
 @router.get("/shared-search")
-def search_shared(q: str, path: str = ""):
+def search_shared(q: str, path: str = "", hidden: bool = False):
     try:
-        return api_response(data=shared_service.search_entries(path, q))
+        return api_response(data=shared_service.search_entries(path, q, hidden))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

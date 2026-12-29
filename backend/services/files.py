@@ -2,11 +2,12 @@
 
 import json
 import os
+import posixpath
 from functools import lru_cache
 from pathlib import Path
 from typing import IO, Any, Protocol
 
-from services import file_kinds
+from services import file_kinds, file_tree
 
 PRIVATE_DIR = 0o700
 PRIVATE_FILE = 0o600
@@ -68,7 +69,7 @@ def write_private(path: Path, text: str) -> None:
 
 def count_children(path: Path) -> int:
     try:
-        return sum(1 for child in path.iterdir() if not child.name.startswith("."))
+        return sum(1 for child in path.iterdir() if not file_tree.hidden(child.name))
     except OSError:
         return 0
 
@@ -95,7 +96,10 @@ def _shown_kind(path: Path, stat: os.stat_result) -> str | None:
 
 
 def listed(name: str, is_dir: bool, size: int, modified: float, items: int = 0) -> dict:
-    return {"name": name, "is_dir": is_dir, "size": 0 if is_dir else size, "modified": modified, "items": items}
+    return {
+        "name": name, "is_dir": is_dir, "size": 0 if is_dir else size, "modified": modified, "items": items,
+        "hidden": file_tree.hidden(posixpath.basename(name)),
+    }
 
 
 def entry(path: Path, stat: os.stat_result, is_dir: bool, name: str = "") -> dict:

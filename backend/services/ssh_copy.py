@@ -90,7 +90,7 @@ class _Side(Protocol):
 def _named(name: str, windows: bool) -> str:
     """A name from the other side as one this side takes and that names no other folder."""
     kept = shared.local_name(name) if windows else name.replace("/", "_")
-    return "_" if kept in shared.NO_NAMES else kept
+    return "_" if kept in file_tree.NO_NAMES else kept
 
 
 async def _on_disk[T](path: str, work: Callable[..., T], *args: Any) -> T:
@@ -173,7 +173,7 @@ class _Disk:
     async def write(self, path: str, chunks: AsyncIterator[bytes], new: bool, mode: int | None) -> None:
         """Fills a hidden file that takes the path, and what it replaces' permissions, once whole."""
         target = Path(self.allowed(path))
-        part = target.with_name(f".{secrets.token_hex(16)}.part")
+        part = target.with_name(file_tree.arriving_name(secrets.token_hex(16)))
         permissions = _NEW_FILE if mode is None or sys.platform == "win32" else mode
 
         def opened() -> BinaryIO:
@@ -259,7 +259,7 @@ class _Remote:
 
     async def children(self, folder: str) -> list[Entry]:
         with _on_host(folder):
-            rows = [row for row in await self._sftp.readdir(folder) if row.filename not in shared.NO_NAMES]
+            rows = [row for row in await self._sftp.readdir(folder) if row.filename not in file_tree.NO_NAMES]
             return await asyncio.gather(*(self._child(posixpath.join(folder, row.filename), row.attrs) for row in rows))
 
     async def make(self, folder: str) -> None:

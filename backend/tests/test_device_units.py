@@ -136,6 +136,27 @@ async def test_a_folder_that_exists_is_listed(monkeypatch, rows, stat):
     assert [entry["name"] for entry in await device_storage.listing("serial", "internal/x")] == [name for name, *_ in rows]
 
 
+async def test_hidden_files_are_told_apart(monkeypatch):
+    rows = [(".", 0o040770, 0, 0), ("..", 0o040770, 0, 0), (".thumbnails", 0o040770, 0, 0), ("a", 0o100660, 1, 1)]
+    monkeypatch.setattr(device_storage._Sync, "open", _storage(rows, None))
+    found = await device_storage.listing("serial", "internal/x")
+    assert {entry["name"]: entry["hidden"] for entry in found} == {".thumbnails": True, "a": False}
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+async def test_a_search_enters_hidden_folders_only_when_asked(monkeypatch, hidden):
+    asked = []
+
+    async def shell(serial, command):
+        asked.append(command)
+        return "regular file|5|1|/sdcard/x/.cache/a.txt\n"
+
+    monkeypatch.setattr(device_storage, "_shell", shell)
+    found = await device_storage.search("serial", "internal/x", "a", hidden)
+    assert ("-name '.?*' -prune" in asked[0]) is not hidden
+    assert [(entry["file"], entry["hidden"]) for entry in found] == [(".cache/a.txt", False)]
+
+
 async def test_a_folder_that_is_gone_is_not_an_empty_one(monkeypatch):
     monkeypatch.setattr(device_storage._Sync, "open", _storage([], None))
     with pytest.raises(DeviceError) as failed:
@@ -164,7 +185,7 @@ def test_a_path_outside_the_units_is_refused(relative):
         device_storage.located(relative)
 
 
-@pytest.mark.parametrize("relative", ["internal", "1A2B-3C4D", "internal/.hidden"])
+@pytest.mark.parametrize("relative", ["internal", "1A2B-3C4D"])
 def test_a_unit_is_never_renamed_nor_deleted(relative):
     with pytest.raises(DeviceError):
         device_storage._named(relative)

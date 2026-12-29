@@ -20,7 +20,6 @@ BLOCK = 4 * 1024 * 1024
 _ROOT = "/"
 _DRIVE = re.compile(r"[A-Za-z]:")
 _LISTED = (asyncssh.FILEXFER_TYPE_DIRECTORY, asyncssh.FILEXFER_TYPE_REGULAR)
-_HERE = (".", "..")
 _SEARCH_SECONDS = 10
 _ANSWER_SECONDS = 5
 _SEARCH_FOLDERS = 16
@@ -111,7 +110,7 @@ class _Host(PosixNames):
         return _is_dir(await _attrs(self._sftp, node))
 
     async def children(self, folder: str) -> list[str]:
-        return [self.child(folder, name) for name in await self._sftp.listdir(folder) if name not in _HERE]
+        return [self.child(folder, name) for name in await self._sftp.listdir(folder) if name not in file_tree.NO_NAMES]
 
     async def taken(self, folder: str, name: str) -> str | None:
         node = self.child(folder, name)
@@ -173,15 +172,15 @@ async def listing(host_id: str, relative: str) -> list[dict]:
         found = [
             (posixpath.join(path, row.filename), row.filename, row.attrs)
             for row in await sftp.readdir(path)
-            if not file_tree.hidden(row.filename)
+            if file_tree.listable(row.filename)
         ]
         return file_tree.ordered(await _entries(sftp, found))
 
 
-def _find_command(base: str, query: str) -> str:
+def _find_command(base: str, query: str, hidden: bool) -> str:
     """A `find` that tells each path as it finds it, and ends when its input closes or its time is over."""
     pattern = "*" + "".join(f"\\{char}" if char in "\\*?[" else char for char in query) + "*"
-    skipped = " -o ".join(["-name '.?*'", *(f"-path {folder}" for folder in _KERNEL_FOLDERS)])
+    skipped = " -o ".join([*([] if hidden else ["-name '.?*'"]), *(f"-path {folder}" for folder in _KERNEL_FOLDERS)])
     find = f"find {shlex.quote(base)} \\( {skipped} \\) -prune -o -iname {shlex.quote(pattern)} -exec printf '%s\\n' {{}} \\;"
     script = (
         f"exec 3<&0 2>/dev/null; echo {_ANSWERED}; {find} & found=$!; "
@@ -192,13 +191,13 @@ def _find_command(base: str, query: str) -> str:
     return f"sh -c {shlex.quote(script)}"
 
 
-async def _found_by_shell(host_id: str, base: str, query: str) -> list[str] | None:
+async def _found_by_shell(host_id: str, base: str, query: str, hidden: bool) -> list[str] | None:
     """The paths the host's own `find` gives, None where it has no shell that runs it."""
     if (await asyncio.to_thread(ssh_hosts.find, host_id))["os"] == WINDOWS:
         return None
     connection = await ssh_hosts.connection(host_id, False)
     try:
-        process = await connection.create_process(_find_command(base, query), errors="replace")
+        process = await connection.create_process(_find_command(base, query, hidden), errors="replace")
     except asyncssh.ChannelOpenError:
         return None
     found: list[str] = []
@@ -217,7 +216,7 @@ async def _found_by_shell(host_id: str, base: str, query: str) -> list[str] | No
         process.close()
 
 
-async def _found_by_walking(sftp: asyncssh.SFTPClient, base: str, query: str) -> list[str]:
+async def _found_by_walking(sftp: asyncssh.SFTPClient, base: str, query: str, hidden: bool) -> list[str]:
     wanted = query.lower()
     found: list[str] = []
     pending = [base]
@@ -228,7 +227,7 @@ async def _found_by_walking(sftp: asyncssh.SFTPClient, base: str, query: str) ->
                 read = await asyncio.gather(*(sftp.readdir(folder) for folder in folders), return_exceptions=True)
                 for folder, rows in zip(folders, read):
                     for row in rows if isinstance(rows, list) else []:
-                        if file_tree.hidden(row.filename):
+                        if not file_tree.listable(row.filename) or (file_tree.hidden(row.filename) and not hidden):
                             continue
                         path = posixpath.join(folder, row.filename)
                         if wanted in row.filename.lower():
@@ -238,12 +237,12 @@ async def _found_by_walking(sftp: asyncssh.SFTPClient, base: str, query: str) ->
     return found
 
 
-async def search(host_id: str, relative: str, query: str) -> list[dict]:
+async def search(host_id: str, relative: str, query: str, hidden: bool) -> list[dict]:
     base, wanted = located(relative), query.strip()
     async with session(host_id) as sftp:
-        paths = await _found_by_shell(host_id, base, wanted)
+        paths = await _found_by_shell(host_id, base, wanted, hidden)
         if paths is None:
-            paths = await _found_by_walking(sftp, base, wanted)
+            paths = await _found_by_walking(sftp, base, wanted, hidden)
         paths = paths[:SEARCH_LIMIT]
         looked = await asyncio.gather(*(_attrs(sftp, path) for path in paths), return_exceptions=True)
         found = [

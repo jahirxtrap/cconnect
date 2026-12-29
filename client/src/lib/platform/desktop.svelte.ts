@@ -157,7 +157,7 @@ class Desktop {
       });
       this.#trayActive = true;
     } catch {
-      return;
+      await current.show();
     }
   }
 }

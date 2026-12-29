@@ -51,17 +51,21 @@ fn stored_version(path: &Path) -> Option<&str> {
     path.file_stem().and_then(|stem| stem.to_str())
 }
 
-pub fn prune(app: &AppHandle) {
+pub fn just_installed(app: &AppHandle) -> bool {
     let current = numbers(&app.package_info().version.to_string());
     let Ok(entries) = folder(app).and_then(|dir| std::fs::read_dir(dir).map_err(text)) else {
-        return;
+        return false;
     };
+    let mut installed = false;
     for entry in entries.flatten() {
         let path = entry.path();
-        if stored_version(&path).is_none_or(|version| numbers(version) <= current) {
+        let version = stored_version(&path).map(numbers);
+        if version.as_ref().is_none_or(|version| *version <= current) {
+            installed |= version.as_ref() == Some(&current);
             let _ = std::fs::remove_file(path);
         }
     }
+    installed
 }
 
 async fn keep_only(app: &AppHandle, version: &str) -> Result<(), String> {

@@ -126,6 +126,7 @@ webkit2gtk-sys = { version = "3.1", features = ["v2_24"] }
 discord-rich-presence = "1.2.0"
 drag = "2.2"
 notify = "9.0.1"
+tauri-plugin-autostart = "=3.0.0-alpha.3"
 tauri-plugin-single-instance = "=3.0.0-alpha.3"
 tauri-plugin-updater = { version = "=3.0.0-alpha.3", default-features = false, features = ["system-proxy"] }
 tauri-plugin-window-state = "=3.0.0-alpha.2"

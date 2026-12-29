@@ -143,6 +143,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
 
   { id: "notifications", label: "NOTIFICATIONS", value: notificationsValue, section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
   { id: "battery", label: "BATTERY_OPTIMIZATION", summary: "BATTERY_OPTIMIZATION_SUMMARY", available: () => !!window.AndroidBackground, section: "device", group: "SETTINGS_DEVICE" },
+  { id: "autostart", label: "START_WITH_SYSTEM", summary: "START_WITH_SYSTEM_SUMMARY", available: () => isDesktop, section: "device", group: "SETTINGS_DEVICE" },
   { id: "tray", label: "MINIMIZE_TO_TRAY", summary: "MINIMIZE_TO_TRAY_SUMMARY", available: () => isDesktop, section: "device", group: "SETTINGS_DEVICE" },
   { id: "companion", label: "COMPANION", summary: "COMPANION_SUMMARY", available: companionSettings, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },
   { id: "companion_bar_side", label: "COMPANION_BAR", value: companionBarValue, available: companionStyled, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },

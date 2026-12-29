@@ -1,5 +1,6 @@
 import { untrack } from "svelte";
 import { MILLIS_PER_SECOND } from "$lib/data/time";
+import { isTouch } from "$lib/platform";
 import type { SpinnerHold } from "./CenteredProgress.svelte";
 
 export const PULL_REACH = 80;
@@ -89,3 +90,73 @@ export class PullState {
     if (target === 0) this.held = false;
   }
 }
+
+export interface Refreshable {
+  refreshing?: boolean;
+  onRefresh?: (() => void) | null;
+}
+
+export const usePull = (source: () => Refreshable) => {
+  const pull = new PullState();
+  let tracking = false;
+  let distance = 0;
+  let lastY = 0;
+
+  const enabled = () => isTouch && !!source().onRefresh;
+
+  const letGo = () => {
+    const pulled = distance;
+    tracking = false;
+    distance = 0;
+    return pulled;
+  };
+
+  const onStart = (event: TouchEvent) => {
+    if (!enabled() || source().refreshing || pull.animating) return;
+    lastY = event.touches[0].clientY;
+    distance = 0;
+    tracking = true;
+  };
+
+  const onMove = (event: TouchEvent) => {
+    if (!tracking) return;
+    if (!enabled()) {
+      letGo();
+      pull.release(0);
+      return;
+    }
+    const y = event.touches[0].clientY;
+    const delta = y - lastY;
+    lastY = y;
+    if (distance === 0 && (delta <= 0 || (event.currentTarget as HTMLElement).scrollTop > 0)) return;
+    distance = Math.max(0, distance + delta);
+    pull.drag(distance);
+    if (distance > 0) event.preventDefault();
+  };
+
+  const onEnd = () => {
+    if (tracking && pull.release(letGo())) source().onRefresh?.();
+  };
+
+  const touches = (node: HTMLElement) => {
+    node.addEventListener("touchstart", onStart, { passive: true });
+    node.addEventListener("touchmove", onMove, { passive: false });
+    node.addEventListener("touchend", onEnd);
+    node.addEventListener("touchcancel", onEnd);
+    return () => {
+      node.removeEventListener("touchstart", onStart);
+      node.removeEventListener("touchmove", onMove);
+      node.removeEventListener("touchend", onEnd);
+      node.removeEventListener("touchcancel", onEnd);
+    };
+  };
+
+  $effect(() => {
+    if (pull.dragging) return;
+    pull.settle(source().refreshing ? 1 : 0);
+  });
+
+  $effect(() => () => pull.dispose());
+
+  return { pull, touches };
+};

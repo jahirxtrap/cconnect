@@ -8,6 +8,9 @@ KEEP = "keep"
 REPLACE = "replace"
 SKIP = "skip"
 
+NO_NAMES = ("", ".", "..")
+_ARRIVING = ".part"
+
 
 def numbered(name: str) -> Iterator[str]:
     parsed = PurePosixPath(name)
@@ -22,8 +25,16 @@ def hidden(name: str) -> bool:
     return name.startswith(".")
 
 
+def arriving_name(name: str) -> str:
+    return f".{name}{_ARRIVING}"
+
+
+def listable(name: str) -> bool:
+    return name not in NO_NAMES and not (hidden(name) and name.endswith(_ARRIVING))
+
+
 def valid_name(name: str) -> bool:
-    return bool(name) and "/" not in name and "\\" not in name and not hidden(name)
+    return name not in NO_NAMES and "/" not in name and "\\" not in name
 
 
 def ordered(entries: list[dict]) -> list[dict]:

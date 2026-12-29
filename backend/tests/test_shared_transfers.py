@@ -104,6 +104,16 @@ def test_no_clash_inside_the_same_folder(root):
     assert clashes([f"{root}/a.txt"], root) == []
 
 
+def test_hidden_files_are_told_apart_and_searched_only_when_asked(root):
+    write(root, ".env")
+    write(root, ".cache/env.txt")
+    write(root, ".half.txt.part")
+    write(root, "env.txt")
+    assert {entry["file"]: entry["hidden"] for entry in shared.list_entries(root)} == {".cache": True, ".env": True, "env.txt": False}
+    assert [entry["file"] for entry in shared.search_entries(root, "env", False)] == ["env.txt"]
+    assert {entry["file"] for entry in shared.search_entries(root, "env", True)} == {".cache/env.txt", ".env", "env.txt"}
+
+
 def test_folder_into_itself_is_refused(root):
     write(root, "box/inner/a.txt")
     with pytest.raises(ValueError):

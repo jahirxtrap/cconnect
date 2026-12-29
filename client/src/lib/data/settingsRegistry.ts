@@ -73,6 +73,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "shared_sort_field", kind: "string", fallback: "date", backup: true },
   { key: "shared_sort_ascending", kind: "boolean", fallback: false, backup: true },
   { key: "shared_hidden_kinds", kind: "strings", fallback: "", backup: true },
+  { key: "shared_show_hidden", kind: "boolean", fallback: false, backup: true },
   { key: "local_server_enabled", kind: "boolean", fallback: false, backup: true },
   { key: "local_server_dir", kind: "string", fallback: "", backup: true },
   { key: "local_server_source", kind: "string", fallback: "", backup: true },

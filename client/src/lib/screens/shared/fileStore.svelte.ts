@@ -15,7 +15,7 @@ export interface FileWatch {
   connect(): void;
   close(): void;
   watch(path: string): void;
-  refresh(): void;
+  refresh(): void | Promise<void>;
 }
 
 export interface FileOutage {
@@ -87,10 +87,9 @@ export class ListedWatch implements FileWatch {
     else if (!known) void this.#load();
   }
 
-  refresh() {
+  async refresh() {
     this.#listed.clear();
-    void this.#lobby?.();
-    if (!this.#inLobby) void this.#load();
+    await Promise.all([this.#lobby?.(), this.#inLobby || this.#load()]);
   }
 
   async #load() {

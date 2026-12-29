@@ -110,12 +110,14 @@ fn state_flags() -> tauri_plugin_window_state::StateFlags {
 }
 
 #[cfg(desktop)]
+const BACKGROUND_FLAG: &str = "--background";
+#[cfg(desktop)]
 const SCREEN_WIDTH_FRACTION: f64 = 0.8;
 #[cfg(desktop)]
 const SCREEN_HEIGHT_FRACTION: f64 = 0.85;
 
 #[cfg(desktop)]
-fn present_window(app: &tauri::App) {
+fn present_window(app: &tauri::App, visible: bool) {
     use tauri::{LogicalPosition, LogicalSize};
 
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
@@ -145,7 +147,24 @@ fn present_window(app: &tauri::App) {
 
     #[cfg(not(target_os = "macos"))]
     let _ = window.set_decorations(false);
+    if visible {
+        let _ = window.show();
+    }
+}
+
+#[cfg(desktop)]
+fn in_background(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == BACKGROUND_FLAG)
+}
+
+#[cfg(desktop)]
+fn reveal(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
     let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
 }
 
 #[cfg(windows)]
@@ -248,13 +267,12 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+            if !in_background(&argv) {
+                reveal(app);
             }
             opened::take(app, argv.into_iter().skip(1).collect());
         }));
+        builder = builder.plugin(tauri_plugin_autostart::Builder::new().arg(BACKGROUND_FLAG).build());
         builder = builder.manage(opened::Opened::default());
         builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
@@ -293,7 +311,9 @@ pub fn run() {
             #[cfg(windows)]
             drop_update_installers(&_app.package_info().name);
             #[cfg(desktop)]
-            update::prune(_app.handle());
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            #[cfg(desktop)]
+            let visible = update::just_installed(_app.handle()) || !in_background(&args);
             #[cfg(windows)]
             hide_helper_windows();
             #[cfg(windows)]
@@ -301,7 +321,7 @@ pub fn run() {
             #[cfg(windows)]
             size_by_hand(_app);
             #[cfg(desktop)]
-            present_window(_app);
+            present_window(_app, visible);
             #[cfg(windows)]
             if let Some(main) = _app.get_window(MAIN_WINDOW) {
                 caption::hold_key_menu(&main);
@@ -309,7 +329,7 @@ pub fn run() {
             #[cfg(windows)]
             browser::hold_keyboard(_app.handle());
             #[cfg(desktop)]
-            opened::take(_app.handle(), std::env::args().skip(1).collect());
+            opened::take(_app.handle(), args);
             #[cfg(desktop)]
             notices::listen(_app.handle());
             #[cfg(target_os = "android")]
@@ -530,6 +550,11 @@ pub fn run() {
                 activity_id,
                 activity_name,
             } if activity_name == companion::MAIN_ACTIVITY => companion::attach(app, MAIN_WINDOW, activity_id),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => reveal(app),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
                 opened::hold(app, urls.iter().filter_map(|url| url.to_file_path().ok()));

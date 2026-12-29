@@ -29,6 +29,7 @@
     "@silurus/ooxml-legacy-office": "0.92.0",
     "@silurus/ooxml-opendocument": "0.92.0",
     "@tauri-apps/api": "3.0.0-alpha.4",
+    "@tauri-apps/plugin-autostart": "3.0.0-alpha.3",
     "@tauri-apps/plugin-barcode-scanner": "3.0.0-alpha.3",
     "@tauri-apps/plugin-clipboard-manager": "3.0.0-alpha.3",
     "@tauri-apps/plugin-dialog": "3.0.0-alpha.4",

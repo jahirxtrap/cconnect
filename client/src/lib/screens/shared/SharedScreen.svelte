@@ -5,6 +5,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import { copyText } from "$lib/platform/clipboard";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import EyeOff from "@lucide/svelte/icons/eye-off";
   import Filter from "@lucide/svelte/icons/filter";
   import Link2 from "@lucide/svelte/icons/link-2";
   import Folder from "@lucide/svelte/icons/folder";
@@ -14,7 +15,7 @@
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import PackageOpen from "@lucide/svelte/icons/package-open";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
@@ -94,6 +95,7 @@
   import { RowWindow } from "$lib/ui/rowWindow.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
+  import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
   import { rememberScroll } from "$lib/ui/scrollMemory";
@@ -119,6 +121,7 @@
   import { clipboardImages } from "$lib/platform/pastedContent";
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { isTouch } from "$lib/platform";
+  import { useRefreshTick } from "$lib/platform/useRefreshTick.svelte";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import { holdPress, swallowClick } from "$lib/ui/pointerGestures";
   import { TOUCH_SLOP } from "$lib/ui/press";
@@ -193,6 +196,7 @@
   let archiveDir = $state(initial?.archiveDir ?? "");
   let entries = $state.raw<SharedEntry[]>([]);
   let loaded = $state(false);
+  let refreshing = $state(false);
   let unlisted = $state<string | null>(null);
   let sealed = $state(false);
   let selecting = $state(false);
@@ -204,6 +208,7 @@
   let sortField = $state<SortKey>(settings.sharedSortField as SortKey);
   let sortAscending = $state(settings.sharedSortAscending);
   let hiddenKinds = $state(new Set(settings.sharedHiddenKinds));
+  let showHidden = $state(settings.sharedShowHidden);
   let clashing = $state<string[] | null>(null);
   let uploading = $state<LocalFile[] | null>(null);
   let deleting = $state<SharedEntry[] | null>(null);
@@ -340,8 +345,9 @@
     return entry.isDir ? label : stemOf(label);
   };
 
+  const all = $derived((searchResults ?? entries).filter((entry) => showHidden || !entry.hidden));
+
   const ordered = $derived.by(() => {
-    const all = searchResults ?? entries;
     const source = path || !hiddenKeys.size ? all : all.filter((entry) => !hiddenKeys.has(entry.name));
     const list = hiddenKinds.size
       ? source.filter((entry) => entry.isDir || !hiddenKinds.has(listedKind(entry)))
@@ -366,10 +372,7 @@
 
   const rowWindow = new RowWindow(() => ordered.length);
 
-  const shownCount = $derived.by(() => {
-    const total = (searchResults ?? entries).length;
-    return ordered.length === total ? "" : `${ordered.length}/${total}`;
-  });
+  const shownCount = $derived(ordered.length === all.length ? "" : `${ordered.length}/${all.length}`);
 
   const selectedSet = $derived(new Set(selected));
   const selectedEntries = $derived(entries.filter((entry) => selectedSet.has(entry.file)));
@@ -404,7 +407,7 @@
   const reload = async () => {
     const current = archive;
     if (current === null) {
-      watcher.refresh();
+      await watcher.refresh();
       return;
     }
     const inside = archiveDir;
@@ -416,6 +419,20 @@
     unlisted = members === null ? t(damaged ? "FILE_DAMAGED" : "FILE_UNAVAILABLE") : null;
     loaded = true;
   };
+
+  const refresh = async () => {
+    if (store.shared || outage || refreshing) return;
+    refreshing = true;
+    await reload();
+    refreshing = false;
+  };
+
+  useRefreshTick(() => void refresh());
+
+  const pullRefresh = $derived.by(() => {
+    if (store.shared) return undefined;
+    return marking || dragging ? null : () => void refresh();
+  });
 
   const extractNow = async ({ archive: source, members, base }: ExtractRequest, intoFolder: boolean) => {
     extractRequest = null;
@@ -728,6 +745,14 @@
     else next.add(kind);
     hiddenKinds = next;
     settings.sharedHiddenKinds = [...next];
+  };
+
+  const toggleHidden = () => {
+    showHidden = !showHidden;
+    settings.sharedShowHidden = showHidden;
+    if (showHidden) return;
+    const concealed = new Set(entries.filter((entry) => entry.hidden).map((entry) => entry.file));
+    selected = selected.filter((file) => !concealed.has(file));
   };
 
   const iconOf = (entry: SharedEntry) =>
@@ -1074,9 +1099,10 @@
       return;
     }
     const target = path;
+    const hidden = showHidden;
     const timer = setTimeout(() => {
-      void store.api.search(target, query).then((result) => {
-        if (searching && searchQuery.trim() === query && path === target) searchResults = result;
+      void store.api.search(target, query, hidden).then((result) => {
+        if (searching && searchQuery.trim() === query && path === target && showHidden === hidden) searchResults = result;
       });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
@@ -1137,9 +1163,6 @@
     {#if inTemp}
       <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
     {/if}
-    {#if !store.shared}
-      <MenuItem text={t("REFRESH")} icon={RefreshCw} needsServer onclick={() => void reload()} />
-    {/if}
   </PopupMenu>
 {/snippet}
 
@@ -1166,6 +1189,7 @@
     {/each}
   </MenuSub>
   {#if archive === null}
+    <MenuItem text={t("HIDDEN_FILES")} icon={EyeOff} checked={showHidden} onclick={toggleHidden} />
     <MenuItem
       text={t("NEW_FOLDER")}
       icon={FolderPlus}
@@ -1191,6 +1215,16 @@
   {/if}
   {#if store.shared}
     <EnvironmentAction />
+  {:else if !isTouch}
+    <TooltipIconButton
+      label={t("REFRESH")}
+      shortcut="window.refresh"
+      needsServer
+      enabled={!outage}
+      onclick={() => void refresh()}
+    >
+      <RotateCw />
+    </TooltipIconButton>
   {/if}
   {@render moreMenu()}
 {/snippet}
@@ -1415,9 +1449,9 @@
           <EmptyState icon={outage.icon} text={outage.text} detail={outage.detail} class="flex-1" />
         </div>
       {:else if lobby}
-        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset)">
+        <PullToRefresh {refreshing} onRefresh={pullRefresh} class="flex flex-col px-(--page-inset)">
           {@render lobby(navigateTo)}
-        </div>
+        </PullToRefresh>
       {:else}
         <div class="flex min-h-0 flex-1 flex-col px-(--page-inset)">
           {#if holder}
@@ -1436,6 +1470,8 @@
           {/if}
           <ScrollCard
             bind:scroller={list}
+            {refreshing}
+            onRefresh={pullRefresh}
             frame="flex-1 rounded-panel"
             role="presentation"
             onpointerdown={onPointerDown}

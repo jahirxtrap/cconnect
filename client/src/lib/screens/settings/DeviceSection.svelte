@@ -4,10 +4,12 @@
   import Globe from "@lucide/svelte/icons/globe";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
+  import Power from "@lucide/svelte/icons/power";
   import Volume2 from "@lucide/svelte/icons/volume-2";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
+  import { autostart } from "$lib/platform/autostart.svelte";
   import { speech } from "$lib/platform/speech.svelte";
   import { onWake } from "$lib/platform/wake";
   import { deviceBrowsing } from "$lib/screens/browser/deviceEngine";
@@ -35,6 +37,12 @@
     if (!bridge) return;
     return onWake(() => (batteryIgnored = bridge.batteryOptimizationIgnored()));
   });
+
+  $effect(() => {
+    if (!isDesktop) return;
+    void autostart.refresh();
+    return onWake(() => void autostart.refresh());
+  });
 </script>
 
 <SettingsGroup label={t("SETTINGS_DEVICE")}>
@@ -54,6 +62,13 @@
     />
   {/if}
   {#if isDesktop}
+    <PreferenceRow
+      icon={Power}
+      title={t("START_WITH_SYSTEM")}
+      summary={rowHint("autostart")}
+      checked={autostart.enabled}
+      onclick={() => void autostart.toggle()}
+    />
     <PreferenceRow
       icon={Minimize2}
       title={t("MINIMIZE_TO_TRAY")}

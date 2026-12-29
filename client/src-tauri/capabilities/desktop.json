@@ -5,6 +5,7 @@
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main", "companion"],
   "permissions": [
+    "autostart:default",
     "clipboard-manager:allow-write-image",
     "clipboard-manager:allow-read-image",
     "core:window:allow-minimize",
