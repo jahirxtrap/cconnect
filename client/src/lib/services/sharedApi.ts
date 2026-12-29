@@ -55,6 +55,9 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   kind: toFileKind(raw.kind),
 });
 
+export const entryNamed = (entries: SharedEntry[], name: string): SharedEntry | null =>
+  entries.find((entry) => entry.file === name) ?? entries.find((entry) => entry.name === name) ?? null;
+
 export const parseHolder = (raw: Wire | null | undefined): TempHolder | null =>
   typeof raw?.path === "string" && typeof raw.expires_at === "number" ? { path: raw.path, expiresAt: raw.expires_at } : null;
 

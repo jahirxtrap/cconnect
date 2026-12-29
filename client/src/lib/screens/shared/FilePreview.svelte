@@ -26,7 +26,7 @@
   import { createRemoteFilesApi } from "$lib/services/remoteFilesApi";
   import { remoteFileOf } from "$lib/services/remoteFileUrl";
   import type { FileChange } from "$lib/services/sessionsApi";
-  import { createSharedApi, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
+  import { createSharedApi, entryNamed, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
   import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
   import DatabaseFile from "$lib/screens/databases/DatabaseFile.svelte";
@@ -389,7 +389,7 @@
       $effect(() => {
         const entries = watch.entries;
         if (!entries) return;
-        const entry = entries.find((item) => item.name === name);
+        const entry = entryNamed(entries, name);
         const next = entry ? `${entry.size}:${entry.modified}` : "";
         if (signature === null) signature = next;
         else if (signature !== next) {
