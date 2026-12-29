@@ -8,10 +8,10 @@ curl -fsSL https://cconnect.dev/install.sh | sh     # macOS, Linux, WSL
 irm https://cconnect.dev/install.ps1 | iex          # Windows PowerShell
 ```
 
-It installs [uv](https://docs.astral.sh/uv/) if it is missing and leaves the
-`cconnect` command on your PATH, in an environment of its own. Its data —
-settings, accounts, the shared folder and the trash — lives in `~/.cconnect/data`;
-the conversations stay with the Claude CLI, in `~/.claude`.
+It installs [uv](https://docs.astral.sh/uv/) if it is missing, brings the Python the
+server needs and leaves the `cconnect` command on your PATH, in an environment of its
+own. Its data — settings, accounts, the shared folder and the trash — lives in
+`~/.cconnect/data`; the conversations stay with the Claude CLI, in `~/.claude`.
 
 On an Android phone the server runs from [Termux](https://termux.dev), or any
 app that gives the phone a full Linux. In Termux, install a Debian with
@@ -81,8 +81,8 @@ running, it leaves it alone.
 
 ## Connecting
 
-Open Settings → Environments and add the server: on mobile, scan the QR
-(top-right of the dialog) to autofill it from `--expose`'s output; on desktop,
+Open Settings → Environments and add the server: on mobile, the button at the top
+right of the dialog scans the QR `cconnect expose` prints and fills it in; on desktop,
 paste the address and token by hand, or let the local server add itself. The
 connection becomes active immediately and the chat reconnects.
 

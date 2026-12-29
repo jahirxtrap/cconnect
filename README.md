@@ -30,11 +30,11 @@ curl -fsSL https://cconnect.dev/install.sh | sh     # macOS, Linux, WSL
 irm https://cconnect.dev/install.ps1 | iex          # Windows PowerShell
 ```
 
-It installs [uv](https://docs.astral.sh/uv/) if it is missing and leaves the `cconnect` command on
-your PATH. Its data lives in `~/.cconnect/data`; the conversations stay with the Claude CLI, in
-`~/.claude`. On an Android phone it runs from [Termux](https://termux.dev), inside a Debian or
-Ubuntu installed with `proot-distro`, with the Linux command; the
-[wiki](https://github.com/jahirxtrap/cconnect/wiki/Getting-started) has the steps.
+It installs [uv](https://docs.astral.sh/uv/) if it is missing, brings the Python the server needs and
+leaves the `cconnect` command on your PATH. Its data lives in `~/.cconnect/data`; the conversations
+stay with the Claude CLI, in `~/.claude`. On an Android phone it runs from
+[Termux](https://termux.dev), inside a Debian or Ubuntu installed with `proot-distro`, with the Linux
+command; the [wiki](https://github.com/jahirxtrap/cconnect/wiki/Getting-started) has the steps.
 
 Run `cconnect`, open the app and add the server under **Settings → Environments** — on a phone, scan
 the QR the server prints. The apps are on the

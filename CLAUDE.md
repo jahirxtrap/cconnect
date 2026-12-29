@@ -9,7 +9,7 @@ SSH hosts and VPNs, databases, Android and iPhone devices, a browser, a system m
 
 **Monorepo with two modules that must stay in sync:**
 
-- **`backend/`** — FastAPI (Python 3.11+) bridging the app and Claude Code through the
+- **`backend/`** — FastAPI (Python 3.15) bridging the app and Claude Code through the
   Agent SDK. THE source of truth for events, schemas and settings. See `backend/CLAUDE.md`.
 - **`client/`** — Svelte + Tauri: one codebase → desktop, web and Android.
   See `client/CLAUDE.md`.
@@ -73,7 +73,8 @@ bullets, and the `> [!NOTE]` block with the web link at the end.
 ```bash
 cd backend && python run.py                     # local (no reload on Windows: restart by hand)
 cd backend && python -m pytest                  # tests, on a temporary data folder of their own
-cd client/src-tauri && cargo test --lib         # Rust tests: the local servers and the OAuth redirect
+cd backend && uvx ruff check . && uvx ty check --python .venv   # lint and types: 0 errors
+cd client/src-tauri && cargo test --lib         # Rust tests: the local servers, OAuth and the ad blocker
 cd client  && npm run check                     # svelte-check
 cd client  && npm run dev
 ```

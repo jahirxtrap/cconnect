@@ -143,8 +143,3 @@ These links carry no signature and ask for no security key, the same as adding s
 from the Claude screen: the dialog is the protection. It always shows what the link brings,
 including the command and arguments of a local MCP server, which runs on the server's machine, and
 nothing is installed until you confirm. Install only what you recognize.
-
-## Requirements
-
-Install links need the app and the server of the release after 2.0.9. An older server answers the
-MCP and pack links with a notice to update it.

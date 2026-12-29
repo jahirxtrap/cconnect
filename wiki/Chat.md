@@ -156,7 +156,8 @@ Claude to: at once, after a while or as soon as it finishes, which frees the
 memory it takes. Closing another chat's takes the security key. Whatever
 runs in the background is listed under **Running** in that header, each task
 with a button to stop it, and while Claude waits on that work the chat shows
-**Waiting** with the tasks it waits for. A `/loop` or a scheduled task keeps the session open
+**Waiting** with the tasks it waits for. A tool that takes more than two minutes moves
+there on its own, so Claude can go on with the rest. A `/loop` or a scheduled task keeps the session open
 too, even with the app closed, and what it asks Claude shows in the chat as
 **Scheduled message**. The ones to come are listed under **Scheduled** in the same menu, with when
 each runs next and an X that cancels it. When the server restarts they stop until you

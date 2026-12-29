@@ -29,7 +29,8 @@ camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more.
 `.ppt`, OpenDocument and RTF — are drawn page by page, sheet by sheet and slide by
 slide, with nothing sent anywhere. The magnifier searches the whole document, the
 menu, Ctrl and the wheel or a pinch change its size around the point you are at, as
-in a PDF, the text can be selected and the links work. When a page of a Word document or
+in a PDF, the text can be selected and the links work. **Contents** goes to any heading
+of a Word document. When a page of a Word document or
 a PDF is wider than the rest, such as one in landscape, zooming out goes on until it fits
 whole. One protected with a password asks for it, and so does a PDF; an old
 `.doc`, `.xls` or `.ppt` says it has one and opens in another app.
