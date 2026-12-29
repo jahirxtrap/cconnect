@@ -281,6 +281,25 @@ const matchKey = (item: ChatMessage): string | null => {
   const text = item.text.trim();
   return text ? `${item.role}:${text}` : null;
 };
+
+const placeKey = (item: ChatMessage): string => matchKey(item) ?? item.role;
+
+const inPlaceOf = (shown: ChatMessage[], rows: ChatMessage[]): ChatMessage[] => {
+  const places = new Map<string, ChatMessage[]>();
+  for (const item of shown) {
+    const held = places.get(placeKey(item));
+    if (held) held.push(item);
+    else places.set(placeKey(item), [item]);
+  }
+  return rows
+    .toReversed()
+    .map((item) => {
+      const held = places.get(placeKey(item))?.pop();
+      return held ? { ...item, id: held.id, children: inPlaceOf(held.children, item.children) } : item;
+    })
+    .reverse();
+};
+
 const AGENT_CHILD_ROLES: Role[] = ["thinking", "assistant", "tool", "file_change", "hook"];
 const PARENT_ROLES: Role[] = ["agent", "program", "working"];
 
@@ -1705,6 +1724,7 @@ export class ChatState {
   }
 
   async #openSession(session: SessionInfo) {
+    const again = session.sessionId === this.sessionId && (this.#transcriptOwner ?? session.sessionId) === session.sessionId;
     if (session.sessionId !== this.sessionId) this.#visitChat(session.sessionId);
     this.#initialConsumed = true;
     this.#socket.resetResume();
@@ -1728,7 +1748,7 @@ export class ChatState {
       this.transcriptPaging = false;
     }
     const openLoad = (this.#openLoad = this.#loads + 1);
-    const loaded = await this.#loadSessionInto(session);
+    const loaded = await this.#loadSessionInto(session, again);
     if (this.#openLoad === openLoad) this.#openLoad = null;
     if (loaded === null || session.sessionId !== this.sessionId) return;
     if (!loaded) {
@@ -1783,11 +1803,7 @@ export class ChatState {
     sessionId: string,
     projectKey: string | null,
   ) {
-    const older = page.items.filter(isVisible);
-    const prepended = this.#nest(
-      older.map((item, index) => this.#fromSession(item, this.#nextId + index, sessionId, projectKey, until)),
-    );
-    this.#nextId += older.length;
+    const prepended = this.#rowsOf(page.items, sessionId, projectKey, until);
     const kept = until === null && prepended.some((item) => item.role === "compact") ? withoutLiveCompact(this.messages) : this.messages;
     this.messages = [...prepended, ...kept];
     this.#earlierPrompts = page.earlierPrompts;
@@ -2381,12 +2397,7 @@ export class ChatState {
       true,
     );
     if (this.viewOnly !== item) return;
-    const visible = (page?.items ?? []).filter(isVisible);
-    this.messages = this.#nest(
-      visible.map((message, index) => this.#fromSession(message, index, item.sessionId, item.projectKey)),
-    );
-    this.#nextId = visible.length;
-    this.expansion.clear();
+    this.messages = this.#rowsOf(page?.items ?? [], item.sessionId, item.projectKey);
     this.#setPaging(page && page.items.length ? page.startIndex : null, !page?.hasMore, page?.earlier ?? null, null);
     this.contextTokens = page?.contextTokens ?? null;
     this.promptCache = page?.cache ?? null;
@@ -2670,7 +2681,7 @@ export class ChatState {
     if (!sessionId || !project || !live || this.agent) return;
     const page = await this.#sessions.messages(sessionId, project, Math.min(live, MESSAGE_TAIL_CAP), null, settings.visibility);
     if (!page || sessionId !== this.sessionId) return;
-    const stored = this.#nest(page.items.filter(isVisible).map((item, index) => this.#fromSession(item, index, sessionId, project)));
+    const stored = this.#rowsOf(page.items, sessionId, project);
     const positions = new Map<string, number>();
     const repeated = new Set<string>();
     const indexed = new Map(stored.map((item, at) => [item.sourceIndex, at]));
@@ -2740,19 +2751,19 @@ export class ChatState {
     this.#frozen = null;
   }
 
-  async #loadSessionInto(session: SessionInfo): Promise<boolean | null> {
+  async #loadSessionInto(session: SessionInfo, again = false): Promise<boolean | null> {
     const project = session.projectKey;
     if (!project) return false;
     const ticket = ++this.#loads;
     const page = await this.#sessions.messages(session.sessionId, project, HISTORY_PAGE, null, settings.visibility);
     if (ticket !== this.#loads) return null;
     if (!page) return false;
-    const visible = page.items.filter(isVisible);
-    const loaded = this.#nest(
-      visible.map((item, index) => this.#fromSession(item, index, session.sessionId, project)),
-    );
-    this.#nextId = visible.length;
-    this.expansion.clear();
+    if (!again) {
+      this.#nextId = 0;
+      this.expansion.clear();
+    }
+    const rows = this.#rowsOf(page.items, session.sessionId, project);
+    const loaded = again ? inPlaceOf(this.messages, rows) : rows;
     this.#breakStream();
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
@@ -2817,10 +2828,8 @@ export class ChatState {
     const page = await this.#sessions.messages(sessionId, project, HISTORY_PAGE, null, settings.visibility);
     if (!page || ticket !== this.#reloads || sessionId !== this.sessionId) return;
     const carried = keepLive ? this.messages.filter((item) => item.sourceIndex < 0) : [];
-    const visible = page.items.filter(isVisible);
-    const loaded = this.#nest(visible.map((item, index) => this.#fromSession(item, index, sessionId, project)));
-    this.#nextId = visible.length;
-    this.expansion.clear();
+    const replaced = this.messages.filter((item) => !carried.includes(item));
+    const loaded = inPlaceOf(replaced, this.#rowsOf(page.items, sessionId, project));
     if (!keepLive) {
       this.#breakStream();
     }
@@ -2840,7 +2849,6 @@ export class ChatState {
       prompt && lastUser >= 0 && loaded[lastUser].text.trim() === prompt.text.trim() ? loaded.slice(0, lastUser) : loaded;
     this.messages = live.length ? [...settled, ...live] : loaded;
     this.#transcriptOwner = sessionId;
-    this.#nextId = Math.max(this.#nextId, ...live.map((item) => item.id + 1), 0);
     this.#setPaging(page.items.length ? page.startIndex : null, !page.hasMore, page.earlier, null);
     this.transcriptLoading = false;
     this.transcriptPaging = false;
@@ -2875,6 +2883,12 @@ export class ChatState {
     return media?.length
       ? media.map(({ ref, kind }) => ({ kind, url: this.#sessionUrl(sessionId, projectKey, `media/${ref}`) }))
       : null;
+  }
+
+  #rowsOf(items: SessionMessage[], sessionId: string, projectKey: string | null, beforeCompaction: string | null = null): ChatMessage[] {
+    return this.#nest(
+      items.filter(isVisible).map((item) => this.#fromSession(item, this.#nextId++, sessionId, projectKey, beforeCompaction)),
+    );
   }
 
   #fromSession(
@@ -3206,15 +3220,8 @@ export class ChatState {
 
   #onTail(items: SessionMessage[]) {
     const sessionId = this.sessionId;
-    const visible = sessionId ? items.filter(isVisible) : [];
-    if (!visible.length) return;
-    const appended = this.#nest(
-      visible.map((item, index) =>
-        this.#fromSession(item, this.#nextId + index, sessionId as string, this.projectKey),
-      ),
-    );
-    this.#nextId += visible.length;
-    this.messages = [...this.messages, ...appended];
+    const appended = sessionId ? this.#rowsOf(items, sessionId, this.projectKey) : [];
+    if (appended.length) this.messages = [...this.messages, ...appended];
   }
 
   #upsertTodo(id: string, content: string | null, status: string | null) {
@@ -3677,15 +3684,10 @@ export class ChatState {
         if (event.state.status === "auth" || event.state.status === "error") this.transcriptLoading = false;
         break;
       case "history": {
-        const sessionId = this.sessionId ?? "";
-        const visible = event.items.map(parseSessionMessage).filter(isVisible);
-        this.messages = this.#nest(
-          visible.map((item, index) => this.#fromSession(item, index, sessionId, this.projectKey)),
-        );
+        const rows = this.#rowsOf(event.items.map(parseSessionMessage), this.sessionId ?? "", this.projectKey);
+        this.messages = inPlaceOf(this.messages, rows);
         this.#transcriptOwner = this.sessionId;
-        this.#nextId = visible.length;
         this.#breakStream();
-        this.expansion.clear();
         this.#setPaging(event.startIndex, !event.hasMore, null, null);
         this.transcriptPaging = false;
         this.transcriptLoading = this.#attaching || this.#awaitingHistory();

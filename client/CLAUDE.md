@@ -110,7 +110,7 @@ One component owns the viewport for `MessageList` and `SidePanel`, with an expor
 - History pages in on scroll but never across a compaction: past it only **Earlier messages** loads
   (`loadEarlier`).
 - `#transcriptOwner` names the session whose transcript `messages` holds. Never load a transcript over a
-  replay (`#recoverTranscript`).
+  replay (`#recoverTranscript`). One read again keeps the rows on screen (`inPlaceOf`).
 - The composer's ↑/↓ history keeps no list of its own: it is the server's `earlier_prompts`, the messages on
   screen and the queue. Send is `aria-disabled`, never `disabled`, which gets no `contextmenu`.
 - A command, typed or picked, goes out as bare text (`chat.send`): pending attachments stay in the composer.
@@ -155,7 +155,7 @@ environment, terminal folder and project. The right pane sets the compact `--pag
 ## Mods (`screens/mods/`)
 
 `ModSurface` (one per chat) holds the snapshot, `ModSite` measures a site and asks for its tree, `ModTree`
-draws it, and `ModClient` runs a plugin's client module in a worker under a watchdog.
+draws it, `ModInline` wraps a row even without mods, and `ModClient` runs a client module in a watched worker.
 
 - The cell is `modGrid.gridOf`, stretched so a row fills its box; `ModFit` zooms only a tree drawn for the
   current columns (`drawnFor`). One render in flight per site.

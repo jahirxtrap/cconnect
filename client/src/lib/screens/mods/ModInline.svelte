@@ -7,7 +7,7 @@
   import type { ModSurface } from "./modSurface.svelte";
 
   interface Props {
-    mods: ModSurface;
+    mods: ModSurface | null;
     component: ModComponent;
     instanceId: string;
     props: Record<string, unknown>;
@@ -40,7 +40,8 @@
   let entered = $state(false);
   const seen = $derived(eager || entered);
 
-  const drawing = $derived(mods.drawing(component, instanceId));
+  const surface = $derived(mods?.state.surface ? mods : null);
+  const drawing = $derived(surface?.drawing(component, instanceId) ?? null);
   const tree = $derived.by(() => {
     if (!drawing?.tree || drawing.props?.isHidden === true) return null;
     return line ? treeLine(drawing.tree) : drawing.tree;
@@ -50,13 +51,12 @@
   const columns = $derived(grid.columns);
   const shown = $derived(drawing?.props ?? props);
   const site = $derived({ component, instanceId });
-  const sent = $derived(JSON.stringify($state.snapshot(props)));
-  const surface = $derived(mods.state.surface);
+  const sent = $derived(surface ? JSON.stringify($state.snapshot(props)) : "");
 
   provideGrid(() => grid);
 
   $effect(() => {
-    if (!host || seen) return;
+    if (!surface || !host || seen) return;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       entered = true;
@@ -67,8 +67,8 @@
   });
 
   $effect(() => {
-    if (!seen || !columns || !surface) return;
-    return mods.mount({ component, instanceId, props: JSON.parse(sent), columns, rows: 1, offset: 0 });
+    if (!surface || !seen || !columns) return;
+    return surface.mount({ component, instanceId, props: JSON.parse(sent), columns, rows: 1, offset: 0 });
   });
 </script>
 
@@ -83,17 +83,19 @@
   style={tree ? gridStyle(grid) : undefined}
   class="relative min-w-0 {className}"
 >
-  <span
-    aria-hidden="true"
-    bind:this={probe}
-    bind:clientWidth={probeWidth}
-    bind:clientHeight={lineHeight}
-    class="pointer-events-none invisible absolute top-0 left-0 font-mono text-body-md whitespace-pre">{PROBE}</span
-  >
+  {#if surface}
+    <span
+      aria-hidden="true"
+      bind:this={probe}
+      bind:clientWidth={probeWidth}
+      bind:clientHeight={lineHeight}
+      class="pointer-events-none invisible absolute top-0 left-0 font-mono text-body-md whitespace-pre">{PROBE}</span
+    >
+  {/if}
   <div bind:clientWidth={room} class={inset ? "mx-(--page-inset)" : ""}>
-    {#if tree}
+    {#if tree && surface}
       <div class="text-body-md text-on-surface">
-        <ModTree node={tree} {mods} {site} engine={line ? inLine : inset ? bled : own} />
+        <ModTree node={tree} mods={surface} {site} engine={line ? inLine : inset ? bled : own} />
       </div>
     {:else}
       {@render (inset ? bled : own)()}

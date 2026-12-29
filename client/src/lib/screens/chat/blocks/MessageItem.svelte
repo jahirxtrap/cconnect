@@ -427,11 +427,7 @@
     isErrored: false,
     isExpanded: true,
   })}
-  {#if mods?.state.surface}
-    <ModInline {mods} component="ToolResult" instanceId={rowId} {props} engine={resultCode} />
-  {:else}
-    {@render resultCode(props)}
-  {/if}
+  <ModInline {mods} component="ToolResult" instanceId={rowId} {props} engine={resultCode} />
 {/snippet}
 
 {#snippet resultCode(props: Record<string, unknown>)}
@@ -456,11 +452,7 @@
 >
   {#if message.role === "user"}
     {const props = $derived({ text: userContent(message, server()).body, origin: { kind: "composer" }, isExpanded: false })}
-    {#if mods?.state.surface}
-      <ModInline {mods} component="UserMessage" instanceId={rowId} {props} engine={userRow} inset />
-    {:else}
-      {@render userRow(props)}
-    {/if}
+    <ModInline {mods} component="UserMessage" instanceId={rowId} {props} engine={userRow} inset />
     {#if message.quickReply}
       <div style="padding-top: {rowGap('user', 'assistant', gapAbove('user', 'assistant'))}">
         {@render assistantRow({ text: message.quickReply })}
@@ -471,11 +463,7 @@
       ? { command: "", args: "", text: message.text, isErrored: false }
       : { text: message.text, isFirstOfReply: prevRole !== "assistant" })}
     {const site = $derived(rowSite(message) ?? "AssistantMessage")}
-    {#if mods?.state.surface}
-      <ModInline {mods} component={site} instanceId={rowId} {props} engine={assistantRow} inset />
-    {:else}
-      {@render assistantRow(props)}
-    {/if}
+    <ModInline {mods} component={site} instanceId={rowId} {props} engine={assistantRow} inset />
     {#if reply}
       <ReplyActions timestamp={timestamps && settings.showTimestamps ? message.timestamp : null} {...reply} />
     {/if}
@@ -496,11 +484,7 @@
       <MarkdownText text={message.text} dense class="text-on-surface-variant" />
     </Collapsible>
   {:else if message.role === "working"}
-    {#if mods?.state.surface}
-      <ModInline {mods} component="Spinner" instanceId={SPINNER_ID} props={spinnerProps} engine={working} />
-    {:else}
-      {@render working(spinnerProps)}
-    {/if}
+    <ModInline {mods} component="Spinner" instanceId={SPINNER_ID} props={spinnerProps} engine={working} />
   {:else if message.role === "tool"}
     {const props = $derived({
       tool_use_id: message.toolUseId ?? rowId,
@@ -512,11 +496,7 @@
       isExpanded: !!expanded,
       output: message.result,
     })}
-    {#if mods?.state.surface}
-      <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={toolRow} inset />
-    {:else}
-      {@render toolRow(props)}
-    {/if}
+    <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={toolRow} inset />
   {:else if message.role === "tool_result"}
     {const props = $derived({
       tool_use_id: message.toolUseId ?? rowId,
@@ -526,11 +506,7 @@
       isExpanded: !!expanded,
     })}
     <Collapsible label={t("RESULT")} labelOnly={message.labelOnly || labelMode} {expanded} {onToggle}>
-      {#if mods?.state.surface}
-        <ModInline {mods} component="ToolResult" instanceId={rowId} {props} engine={resultText} />
-      {:else}
-        {@render resultText(props)}
-      {/if}
+      <ModInline {mods} component="ToolResult" instanceId={rowId} {props} engine={resultText} />
     </Collapsible>
   {:else if message.role === "summary"}
     <Collapsible label={t("SUMMARY")} {expanded} {onToggle}>
@@ -575,11 +551,7 @@
       isInterrupted: false,
       isExpanded: !!expanded,
     })}
-    {#if mods?.state.surface}
-      <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={fileChangeRow} inset />
-    {:else}
-      {@render fileChangeRow(props)}
-    {/if}
+    <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={fileChangeRow} inset />
   {:else if message.role === "media" && message.generated}
     <GeneratedMedia
       generated={message.generated}
@@ -606,11 +578,7 @@
       isInterrupted: false,
       isExpanded: !!expanded,
     })}
-    {#if mods?.state.surface}
-      <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={agentRow} inset />
-    {:else}
-      {@render agentRow(props)}
-    {/if}
+    <ModInline {mods} component="ToolUse" instanceId={rowId} {props} engine={agentRow} inset />
   {:else if message.role === "program"}
     <ProgramBlock {message} {running} {nested} {expanded} {onToggle} {onSharedLink} {onSharedMenu} />
   {:else if message.role === "agent_report"}

@@ -307,7 +307,7 @@
     return rows;
   });
 
-  const runs = $derived(visibility.steps ? stepRuns(visible) : mods?.state.surface ? foldedRuns(visible) : []);
+  const runs = $derived(visibility.steps ? stepRuns(visible) : mods ? foldedRuns(visible) : []);
   const runOf = $derived(new Map(runs.flatMap((run) => run.members.map((id) => [id, run] as const))));
 
   const activeRun = $derived.by(() => {
