@@ -18,8 +18,6 @@
 
   const bottom = $derived(stacked && layout.transfersInset ? layout.transfersInset + MENU_GAP : dockSpot.bottom);
 
-  const snapped = (value: number) => `round(${value}px, var(--px-grid, 1px))`;
-
   $effect(() => {
     layout.docks[id] = contentHeight + bottom;
     return () => delete layout.docks[id];
@@ -28,9 +26,7 @@
 
 <Portal>
   <div
-    style="padding: {snapped(layout.menuPadding.top)} {snapped(dockSpot.right)} {snapped(bottom)} {snapped(
-      dockSpot.left,
-    )}; --float-panel-width: {layout.mobile
+    style="padding: {layout.menuPadding.top}px {dockSpot.right}px {bottom}px {dockSpot.left}px; --float-panel-width: {layout.mobile
       ? '100%'
       : 'calc(var(--spacing) * 90)'}"
     data-layer={raised ? "raised" : "base"}

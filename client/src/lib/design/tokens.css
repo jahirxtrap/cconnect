@@ -8,6 +8,8 @@
   }
 }
 
+@custom-variant focus-visible (&:focus-visible:where([data-keyboard] *));
+
 @font-face {
   font-family: "DejaVu Sans";
   src: url("./fonts/dejavu_sans_symbols.woff2") format("woff2");
@@ -168,23 +170,8 @@
 
 @supports (width: round(1px, 1px)) {
   :root {
-    --chat-gap-lg: round(16px, var(--px-grid, 1px));
-    --chat-gap-md: round(8px, var(--px-grid, 1px));
-    --chat-gap-sm: round(up, 6px, var(--px-grid, 1px));
-    --chat-gap-xs: round(up, 2px, var(--px-grid, 1px));
-    --chat-line-body: round(22px, var(--text-grid, 1px));
-    --chat-line-dense: round(19px, var(--text-grid, 1px));
-    --chat-line-code: round(16.5px, var(--text-grid, 1px));
-    --chat-pad-xs: round(2px, var(--px-grid, 1px));
-    --chat-pad-sm: round(4px, var(--px-grid, 1px));
-    --chat-pad-md: round(10px, var(--px-grid, 1px));
-    --chat-pill: round(24px, var(--px-grid, 1px));
-    --chat-head: round(28px, var(--px-grid, 1px));
     --chat-pager-gap: round(14px, var(--px-grid, 1px));
-    --chat-glyph-top: round((var(--chat-head) - var(--chat-glyph)) / 2, var(--px-grid, 1px));
-    --dot-size: round(8px, var(--px-grid, 1px));
     --hairline: max(var(--px-grid, 1px), round(down, 1px, var(--px-grid, 1px)));
-    --pane-gap: round(0.375rem, var(--px-grid, 1px));
     --dialog-max-height: calc(
       var(--safe-height) -
         round(
@@ -193,22 +180,5 @@
           calc(2 * var(--px-grid, 1px))
         )
     );
-    --text-body-lg--line-height: round(24px, var(--text-grid, 1px));
-    --text-body-md--line-height: round(20px, var(--text-grid, 1px));
-    --text-body-sm--line-height: round(16px, var(--text-grid, 1px));
-    --text-caption--line-height: round(16px, var(--text-grid, 1px));
-    --text-label-lg--line-height: round(20px, var(--text-grid, 1px));
-    --text-label-md--line-height: round(16px, var(--text-grid, 1px));
-    --text-label-sm--line-height: round(16px, var(--text-grid, 1px));
-    --text-item-title--line-height: round(20px, var(--text-grid, 1px));
-    --text-section--line-height: round(18px, var(--text-grid, 1px));
-    --text-block--line-height: round(20px, var(--text-grid, 1px));
-    --text-title-md--line-height: round(20px, var(--text-grid, 1px));
-    --text-title-lg--line-height: round(24px, var(--text-grid, 1px));
-    --text-topbar-title--line-height: round(22px, var(--text-grid, 1px));
-    --text-topbar-subtitle--line-height: round(14px, var(--text-grid, 1px));
-    --text-dialog-title--line-height: round(22px, var(--text-grid, 1px));
-    --text-headline--line-height: round(28px, var(--text-grid, 1px));
-    --text-metric--line-height: round(32px, var(--text-grid, 1px));
   }
 }

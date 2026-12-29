@@ -67,7 +67,7 @@
 <div data-code-block data-block class="w-full overflow-clip rounded-panel {FILL}">
   <div
     data-block-head
-    class="grid-height flex items-center pr-0.5 pl-2.5 {headClass}"
+    class="flex items-center pr-0.5 pl-2.5 {headClass}"
     style="{headStyle}padding-top: var(--chat-pad-xs)"
   >
     {#if backed && fills}

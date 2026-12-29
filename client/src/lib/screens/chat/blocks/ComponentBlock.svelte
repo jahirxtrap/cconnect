@@ -256,7 +256,7 @@
         onscroll={onPagerScroll}
         onscrollend={stopSliding}
         style="gap: var(--chat-pager-gap)"
-        class="grid-width no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+        class="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
       >
         {#each pages as item, index (index)}
           <div class="w-full shrink-0 snap-center self-start">

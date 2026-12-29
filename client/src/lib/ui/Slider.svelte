@@ -78,7 +78,7 @@
     cursor: default;
   }
 
-  .cc-range:focus-visible + .cc-thumb {
+  :global(:where([data-keyboard])) .cc-range:focus-visible + .cc-thumb {
     outline: 2px solid var(--c-accent);
     outline-offset: 2px;
   }

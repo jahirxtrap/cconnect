@@ -99,7 +99,7 @@
   {#if !blockedBy && media?.length}
     <div role="presentation" class="contents" oncontextmenu={mediaMenu}>
       {#if images.length}
-        <div class="grid-height mt-1.5 {MEDIA_ROW_CLASS}">
+        <div class="mt-1.5 {MEDIA_ROW_CLASS}">
           {#each images as url, index (url)}
             <MarkdownImage {url} alt={headline} name={readName} compact onOpen={(src) => onMedia?.(src, mediaName("image", index))} />
           {/each}

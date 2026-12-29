@@ -26,13 +26,13 @@ body,
   outline-style: none;
 }
 
-:where(a, button, summary, [role="tab"], [role="button"]):where(:not(.press-cover, [data-highlighted])):focus-visible,
-.press-cover:focus-visible::after {
+:where([data-keyboard]) :where(a, button, summary, [role="tab"], [role="button"]):where(:not(.press-cover, [data-highlighted])):focus-visible,
+:where([data-keyboard]) .press-cover:focus-visible::after {
   outline: 2px solid var(--c-accent);
   outline-offset: -2px;
 }
 
-.bg-accent:focus-visible {
+:where([data-keyboard]) .bg-accent:focus-visible {
   outline-offset: 2px;
 }
 
@@ -848,17 +848,6 @@ textarea:placeholder-shown::selection {
   margin-top: 0.75rem;
 }
 
-@supports (width: round(1px, 1px)) {
-  .markdown h1,
-  .markdown h2,
-  .markdown h3,
-  .markdown h4,
-  .markdown h5,
-  .markdown h6 {
-    line-height: round(calc(var(--md-heading) * var(--md-heading-leading)), var(--text-grid, 1px));
-  }
-}
-
 .markdown ul,
 .markdown ol {
   display: grid;
@@ -1008,12 +997,11 @@ textarea:placeholder-shown::selection {
   display: none;
 }
 
-.grid-height,
-.markdown p:has(.md-math) {
+.scroll-rows > * {
   height: calc-size(auto, round(up, size, var(--px-grid, 1px)));
 }
 
-.grid-width {
+.snap-x {
   width: round(down, 100%, var(--px-grid, 1px));
 }
 
@@ -1220,10 +1208,6 @@ textarea:placeholder-shown::selection {
   border-bottom: none;
 }
 
-.code-gutter {
-  --gutter: var(--gutter-raw);
-}
-
 @layer components {
   .code-line {
     position: relative;
@@ -1245,11 +1229,5 @@ textarea:placeholder-shown::selection {
     padding-right: 0.5rem;
     text-align: right;
     color: var(--c-on-surface-variant);
-  }
-}
-
-@supports (width: round(1px, 1px)) {
-  .code-gutter {
-    --gutter: round(var(--gutter-raw), var(--px-grid, 1px));
   }
 }

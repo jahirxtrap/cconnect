@@ -135,6 +135,6 @@
   {/if}
 {/snippet}
 
-<div bind:this={block} class="grid-height w-full select-none">
+<div bind:this={block} class="w-full select-none">
   <FoldGrid items={files} keyOf={(file) => file.url} cell={CARD_WIDTH} gap={CARD_GAP} rows={ROWS} centered item={card} {more} {foot} />
 </div>

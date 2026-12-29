@@ -149,8 +149,8 @@
 <div
   bind:this={scroller}
   {@attach viewportScrollbar}
-  style="--gutter-raw: {gutter}"
-  class="code-gutter {numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
+  style="--gutter: {gutter}"
+  class="{numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
 >
   <div class="relative min-h-full py-3">
     {#each stretches as stretch, index (index)}

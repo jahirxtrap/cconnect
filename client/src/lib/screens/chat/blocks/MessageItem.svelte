@@ -709,7 +709,7 @@
     {const color = $derived(warning ? "text-orange" : "text-red")}
     <div class="w-full px-(--page-inset)">
       <div
-        class="grid-height flex gap-2 rounded-panel px-2.5 {TINT_CLASS[warning ? 'orange' : 'red']}"
+        class="flex gap-2 rounded-panel px-2.5 {TINT_CLASS[warning ? 'orange' : 'red']}"
       >
         <span class="flex h-8 shrink-0 items-center"><TriangleAlert size={14} class={color} /></span>
         <p class="min-w-0 flex-1 py-1.5 text-block wrap-anywhere whitespace-pre-wrap {color}">{message.text}</p>

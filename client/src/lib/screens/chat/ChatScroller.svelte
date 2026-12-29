@@ -204,7 +204,7 @@
   >
     <div
       bind:this={content}
-      class="relative shrink-0 {contentClass}"
+      class="scroll-rows relative shrink-0 {contentClass}"
       style:left={shift ? `${shift}px` : undefined}
     >
       {@render children()}
