@@ -5,7 +5,6 @@
   import CodeLines from "./CodeLines.svelte";
   import { DIFF_LINE } from "./diffTones";
   import { nearView } from "./nearView";
-  import { viewportScrollbar } from "./scrollbar";
 
   interface Props {
     text: string;
@@ -148,7 +147,6 @@
 
 <div
   bind:this={scroller}
-  {@attach viewportScrollbar}
   style="--gutter: {gutter}"
   class="{numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
 >

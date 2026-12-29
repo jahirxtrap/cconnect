@@ -22,7 +22,6 @@
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
   import { middleEllipsis } from "./ellipsis";
   import { focusFromKeyboard } from "./keyboardFocus";
-  import { viewportScrollbar } from "./scrollbar";
 
   interface Props {
     title: string;
@@ -104,7 +103,6 @@
       {/if}
       {#if children}
         <div
-          {@attach viewportScrollbar}
           class="-mx-5 min-h-0 {fullHeight ? 'flex-1' : 'shrink'} {paged
             ? 'flex flex-col'
             : `overflow-x-clip ${DIALOG_PAGE_CLASS}`} {header ? 'mt-0.5' : 'mt-3'}"

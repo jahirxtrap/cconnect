@@ -19,7 +19,6 @@
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
 
@@ -152,7 +151,7 @@
   $effect(() => () => speedtest?.close());
 </script>
 
-<div {@attach viewportScrollbar} class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
+<div class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
   <SettingsGroup label={t("NETWORK_STATE")}>
     {#snippet labelTrailing()}
       <StatusDot class={connectivityDot} />

@@ -9,7 +9,7 @@
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import ConnectionError from "$lib/ui/ConnectionError.svelte";
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
-  import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { LIST_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import AgentSessionDialogs from "./AgentSessionDialogs.svelte";
   import type { AgentSessionList } from "./agentSessions.svelte";
 
@@ -72,7 +72,7 @@
     {/snippet}
   </CategoryGroups>
 {:else}
-  <div {@attach viewportScrollbar} class="scrollbar-thin flex min-h-0 flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto {LIST_VIEWPORT_CLASS}">
+  <div class="scrollbar-thin flex min-h-0 flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto {LIST_VIEWPORT_CLASS}">
     {@render fallback()}
   </div>
 {/if}

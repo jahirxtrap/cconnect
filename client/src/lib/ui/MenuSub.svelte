@@ -19,7 +19,6 @@
     menuIconClass,
   } from "./menuSurface";
   import { returnFocus } from "./keepFocus";
-  import { viewportScrollbar } from "./scrollbar";
 
   interface Props {
     text: string;
@@ -81,7 +80,7 @@
         {#if head?.search}
           <div class={MENU_HEAD_CLASS}>{@render head.search()}</div>
         {/if}
-        <div data-menu-scroller class={MENU_SCROLL_CLASS} {@attach viewportScrollbar}>{@render children()}</div>
+        <div data-menu-scroller class={MENU_SCROLL_CLASS}>{@render children()}</div>
         {#if footer}
           <div class={MENU_FOOT_CLASS}>{@render footer()}</div>
         {/if}

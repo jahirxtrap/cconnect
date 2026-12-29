@@ -563,8 +563,74 @@ html.collapsed .companion-bubble {
   margin-bottom: 0;
 }
 
+.scroll-lane,
+.scroll-thumb {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.scroll-lane,
+.scroll-rail {
+  height: 0;
+}
+
+.scroll-rail {
+  position: sticky;
+  left: 0;
+}
+
+.scroll-thumb {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(from var(--c-on-surface-variant) r g b / 35%);
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+
+.scroll-thumb.shown {
+  opacity: 1;
+}
+
+.scroll-thumb.held {
+  background: rgb(from var(--c-on-surface-variant) r g b / 65%);
+}
+
+@media (pointer: coarse) {
+  .scroll-thumb {
+    height: 2px;
+  }
+}
+
+@property --view-bar {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes view-bar {
+  from,
+  to {
+    --view-bar: var(--scrollbar);
+  }
+}
+
+[data-scrollbars] .rounded-viewport {
+  --scrollbar: var(--scrollbar-auto);
+  animation: view-bar linear both;
+  animation-timeline: scroll(self block);
+}
+
+:is(.rounded-viewport.scrollbar-thin, [data-companion] .rounded-viewport) {
+  --scrollbar: var(--scrollbar-thin);
+}
+
+[data-bare-scroll] .rounded-viewport {
+  --scrollbar: 0px;
+}
+
 .rounded-viewport {
-  --view-bar: var(--scrollbar-width, 0px);
   --view-left: calc(var(--viewport-inset, var(--page-inset)) + var(--viewport-shift, 0px));
   --view-right: calc(100% - var(--viewport-inset, var(--page-inset)) - var(--view-bar) + var(--viewport-shift, 0px));
   --view-top: var(--viewport-radius, var(--radius-panel));

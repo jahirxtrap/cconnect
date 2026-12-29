@@ -9,6 +9,7 @@ import { FONT_KINDS, THEME_KINDS, type FontKind, type ThemeKind } from "./packs/
 import { DEFAULT_TERMINAL, DEFAULT_THEMES } from "./themes";
 import { isTauri } from "$lib/platform";
 import { store } from "$lib/platform/storage";
+import { publishScrollbars } from "$lib/ui/scrollbar";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -147,6 +148,7 @@ class Theme {
     $effect(() => {
       const scale = devicePixelRatio.current || 1;
       document.documentElement.style.setProperty("--px-grid", `${Number.isInteger(scale) ? 1 : 1 / scale}px`);
+      publishScrollbars();
     });
     $effect(() => this.paint());
   }

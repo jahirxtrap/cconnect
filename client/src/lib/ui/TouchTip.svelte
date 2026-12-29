@@ -9,10 +9,18 @@
     anchor: { x: number; top: number; bottom: number } | null;
     within?: HTMLElement | null;
     onDismiss?: (() => void) | null;
+    class?: string;
     children?: Snippet;
   }
 
-  const { text = "", anchor, within = null, onDismiss = null, children = undefined }: Props = $props();
+  const {
+    text = "",
+    anchor,
+    within = null,
+    onDismiss = null,
+    class: className = "whitespace-nowrap",
+    children = undefined,
+  }: Props = $props();
 
   let keyboardWhenShown: number | null = null;
 
@@ -83,7 +91,7 @@
       bind:clientWidth={width}
       bind:clientHeight={height}
       style="left: {left}px; top: {top}px"
-      class="pointer-events-none fixed z-75 whitespace-nowrap {TOOLTIP_CLASS}"
+      class="pointer-events-none fixed z-75 {className} {TOOLTIP_CLASS}"
     >
       {#if children}{@render children()}{:else}{text}{/if}
     </div>

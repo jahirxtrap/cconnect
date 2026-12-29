@@ -1,5 +1,7 @@
 import { isTouch } from "$lib/platform";
 import { followPointer } from "./followPointer";
+import { swallowClick } from "./pointerGestures";
+import { MOUSE_SLOP } from "./press";
 
 const borderWidth = (node: HTMLElement) => {
   const style = getComputedStyle(node);
@@ -12,10 +14,12 @@ export const scrollbarWidth = (node: HTMLElement, border = borderWidth(node)) =>
 };
 
 const PROBE_SIZE = 100;
+const THIN_CLASS = "scrollbar-thin";
 
-export const nativeScrollbarWidth = (): number => {
+export const nativeScrollbarWidth = (className = ""): number => {
   const probe = document.createElement("div");
   const content = document.createElement("div");
+  probe.className = className;
   probe.style.cssText = `position:absolute;visibility:hidden;width:${PROBE_SIZE}px;height:${PROBE_SIZE}px;overflow-y:scroll`;
   content.style.height = `${PROBE_SIZE * 2}px`;
   probe.append(content);
@@ -23,6 +27,14 @@ export const nativeScrollbarWidth = (): number => {
   const width = scrollbarWidth(probe);
   probe.remove();
   return width;
+};
+
+export const publishScrollbars = () => {
+  const root = document.documentElement;
+  const width = nativeScrollbarWidth();
+  root.toggleAttribute("data-scrollbars", width > 0);
+  root.style.setProperty("--scrollbar-auto", `${width}px`);
+  root.style.setProperty("--scrollbar-thin", `${nativeScrollbarWidth(THIN_CLASS)}px`);
 };
 
 export const HSCROLL_CLASS = "no-scrollbar overflow-x-auto";
@@ -37,18 +49,6 @@ export const CARD_SCROLL_CLASS = `${ROW_VIEWPORT_CLASS} [--viewport-inset:calc(v
 
 export const TEXT_VIEWPORT_CLASS = "rounded-viewport [--viewport-inset:0px]";
 
-export function viewportScrollbar(node: HTMLElement) {
-  const measure = () => node.style.setProperty("--scrollbar-width", `${scrollbarWidth(node)}px`);
-  const observer = new ResizeObserver(measure);
-  observer.observe(node);
-  for (const child of node.children) observer.observe(child);
-  node.addEventListener("input", measure);
-  return () => {
-    observer.disconnect();
-    node.removeEventListener("input", measure);
-  };
-}
-
 export const scrollableAbove = (from: Element | null) => {
   let node = from as HTMLElement | null;
   while (node) {
@@ -62,47 +62,37 @@ export const scrollableAbove = (from: Element | null) => {
 export interface ScrollbarOptions {
   touchIndicator?: boolean;
   wheel?: boolean;
-  gutter?: boolean;
 }
 
-const THICKNESS = 4;
 const HIT_MARGIN = 4;
-const TOUCH_THICKNESS = 2;
-const GAP = 2;
-const IDLE = 35;
-const ACTIVE = 65;
 const SLEEP_MS = 900;
-const FADE_MS = 180;
 
 const scrolled = new WeakSet<HTMLElement>();
 
-export const hscrollbar = ({ touchIndicator = false, wheel = false, gutter = false }: ScrollbarOptions = {}) => (node: HTMLElement) => {
+const piece = (className: string, ...children: HTMLElement[]) => {
+  const element = document.createElement("div");
+  element.className = className;
+  element.append(...children);
+  return element;
+};
+
+export const hscrollbar = ({ touchIndicator = false, wheel = false }: ScrollbarOptions = {}) => (node: HTMLElement) => {
   if (scrolled.has(node)) return;
   scrolled.add(node);
 
-  const lane = document.createElement("div");
-  lane.style.cssText = "position:absolute;bottom:0;left:0;height:0;pointer-events:none";
-  const rail = document.createElement("div");
-  rail.style.cssText = "position:sticky;left:0;height:0";
-  const thumb = document.createElement("div");
-  thumb.style.cssText =
-    "position:absolute;bottom:0;left:0;border-radius:999px;pointer-events:none;opacity:0;" +
-    `transition:opacity ${FADE_MS}ms linear`;
-  rail.appendChild(thumb);
-  lane.appendChild(rail);
-  node.appendChild(lane);
+  const drawn = !isTouch || touchIndicator;
+  const thumb = piece("scroll-thumb");
+  const rail = piece("scroll-rail", thumb);
+  const lane = piece("scroll-lane", rail);
+  node.append(lane);
 
   if (getComputedStyle(node).position === "static") node.style.position = "relative";
-  const basePadding = parseFloat(getComputedStyle(node).paddingBottom) || 0;
 
   let hovered = false;
   let dragging = false;
   let awake = false;
-  let grab = 0;
   let frame = 0;
   let sleep: ReturnType<typeof setTimeout> | null = null;
-
-  const thickness = isTouch ? TOUCH_THICKNESS : THICKNESS;
 
   const contentWidth = () => {
     let end = 0;
@@ -119,41 +109,33 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false, gutter = fal
     return Math.max(end, node.clientWidth);
   };
 
-  const maxScroll = () => Math.max(0, contentWidth() - node.clientWidth);
-
-  const render = () => {
-    frame = 0;
-    const max = maxScroll();
-    if (node.scrollLeft > max) node.scrollLeft = max;
-    if (max <= 1 || (isTouch && !touchIndicator)) {
-      thumb.style.opacity = "0";
-      thumb.style.transform = "";
-      thumb.style.width = "0";
-      node.style.cursor = "";
-      node.style.paddingBottom = basePadding ? `${basePadding}px` : "";
-      return;
-    }
-    if (!isTouch && gutter) node.style.paddingBottom = `${basePadding + thickness + GAP}px`;
+  const measure = () => {
     const viewport = node.clientWidth;
     const content = contentWidth();
     const size = (viewport / content) * viewport;
-    const offset = (node.scrollLeft / max) * (viewport - size);
-    const alpha = !isTouch && (hovered || dragging) ? ACTIVE : IDLE;
-    node.style.cursor = hovered || dragging ? "pointer" : "";
+    return { viewport, content, size, max: content - viewport, track: Math.max(viewport - size, 1) };
+  };
+
+  const render = () => {
+    frame = 0;
+    const { viewport, content, size, max } = measure();
+    if (node.scrollLeft > max) node.scrollLeft = max;
+    lane.hidden = !drawn || max <= 1;
+    const held = !lane.hidden && (hovered || dragging);
+    node.style.cursor = held ? "pointer" : "";
+    if (lane.hidden) return;
     lane.style.width = `${content}px`;
     lane.style.bottom = `${-node.scrollTop}px`;
     rail.style.left = `${-(parseFloat(getComputedStyle(node).paddingLeft) || 0)}px`;
     rail.style.width = `${viewport}px`;
-    thumb.style.opacity = awake || hovered || dragging ? "1" : "0";
-    thumb.style.height = `${thickness}px`;
+    thumb.classList.toggle("shown", awake || held);
+    thumb.classList.toggle("held", held);
     thumb.style.width = `${size}px`;
-    thumb.style.transform = `translateX(${offset}px)`;
-    thumb.style.background = `rgba(var(--c-on-surface-variant-rgb), ${alpha / 100})`;
+    thumb.style.transform = `translateX(${(node.scrollLeft / max) * (viewport - size)}px)`;
   };
 
   const schedule = () => {
-    if (frame) return;
-    frame = requestAnimationFrame(render);
+    if (!frame) frame = requestAnimationFrame(render);
   };
 
   const wake = () => {
@@ -167,72 +149,63 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false, gutter = fal
     schedule();
   };
 
-  const inZone = (event: PointerEvent) => {
+  const hover = (over: boolean) => {
+    if (over === hovered) return;
+    hovered = over;
+    schedule();
+  };
+
+  const grabbable = (event: PointerEvent) => {
+    if (!drawn || event.pointerType === "touch" || measure().max <= 1) return false;
     const band = thumb.getBoundingClientRect();
     return event.clientY >= band.top - HIT_MARGIN && event.clientY <= band.bottom + HIT_MARGIN;
   };
 
-  const scrollTo = (clientX: number) => {
-    const max = maxScroll();
-    const viewport = node.clientWidth;
-    const size = (viewport / contentWidth()) * viewport;
-    const track = Math.max(viewport - size, 1);
-    const left = Math.min(Math.max(clientX - node.getBoundingClientRect().left - grab, 0), track);
-    node.scrollLeft = (left / track) * max;
-  };
-
   const onPointerMove = (event: PointerEvent) => {
-    if (event.pointerType === "touch" || dragging) return;
-    const next = maxScroll() > 1 && inZone(event);
-    if (next === hovered) return;
-    hovered = next;
-    schedule();
+    if (!dragging) hover(grabbable(event));
   };
 
-  const onPointerLeave = () => {
-    if (!hovered) return;
-    hovered = false;
-    schedule();
-  };
+  const onPointerLeave = () => hover(false);
 
-  const onDragMove = (event: PointerEvent) => {
-    scrollTo(event.clientX);
-    schedule();
-  };
+  let release = () => {};
 
-  let unfollow = () => {};
-  const onDragEnd = () => {
-    dragging = false;
-    unfollow();
-    schedule();
-  };
+  const onPointerDown = (press: PointerEvent) => {
+    if (press.button !== 0 || !grabbable(press)) return;
+    press.preventDefault();
+    press.stopPropagation();
+    const { size, max, track } = measure();
+    const left = node.getBoundingClientRect().left;
+    const offset = (node.scrollLeft / max) * track;
+    const local = press.clientX - left;
+    const grab = local >= offset && local <= offset + size ? local - offset : size / 2;
+    let moved = false;
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || event.pointerType === "touch") return;
-    if (maxScroll() <= 1 || !inZone(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const viewport = node.clientWidth;
-    const size = (viewport / contentWidth()) * viewport;
-    const track = Math.max(viewport - size, 1);
-    const offset = (node.scrollLeft / maxScroll()) * track;
-    const local = event.clientX - node.getBoundingClientRect().left;
-    grab = local >= offset && local <= offset + size ? local - offset : size / 2;
+    const follow = (event: PointerEvent) => {
+      moved ||= Math.abs(event.clientX - press.clientX) > MOUSE_SLOP;
+      node.scrollLeft = (Math.min(Math.max(event.clientX - left - grab, 0), track) / track) * max;
+    };
+
+    const unfollow = followPointer(
+      follow,
+      () => {
+        release();
+        if (moved) swallowClick();
+      },
+      true,
+    );
+    release = () => {
+      unfollow();
+      release = () => {};
+      dragging = false;
+      schedule();
+    };
     dragging = true;
-    scrollTo(event.clientX);
-    unfollow();
-    unfollow = followPointer(onDragMove, onDragEnd, false);
+    follow(press);
     schedule();
-  };
-
-  const onClick = (event: MouseEvent) => {
-    if (!dragging) return;
-    event.preventDefault();
-    event.stopPropagation();
   };
 
   const onWheel = (event: WheelEvent) => {
-    if (!event.deltaY || maxScroll() <= 1) return;
+    if (!event.deltaY || measure().max <= 1) return;
     event.preventDefault();
     node.scrollLeft += event.deltaY;
   };
@@ -246,11 +219,11 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false, gutter = fal
   node.addEventListener("pointermove", onPointerMove);
   node.addEventListener("pointerleave", onPointerLeave);
   node.addEventListener("pointerdown", onPointerDown, true);
-  node.addEventListener("click", onClick, true);
   if (wheel) node.addEventListener("wheel", onWheel, { passive: false });
   schedule();
 
   return () => {
+    release();
     scrolled.delete(node);
     if (frame) cancelAnimationFrame(frame);
     if (sleep !== null) clearTimeout(sleep);
@@ -260,9 +233,7 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false, gutter = fal
     node.removeEventListener("pointermove", onPointerMove);
     node.removeEventListener("pointerleave", onPointerLeave);
     node.removeEventListener("pointerdown", onPointerDown, true);
-    node.removeEventListener("click", onClick, true);
     node.removeEventListener("wheel", onWheel);
-    onDragEnd();
     node.style.cursor = "";
     lane.remove();
   };

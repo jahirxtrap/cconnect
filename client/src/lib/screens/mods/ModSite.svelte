@@ -300,7 +300,7 @@
     bind:offsetWidth={bodyOuter}
     style={[
       fixedRows ? `max-height: calc(${fixedRows} * var(--mod-line, 1lh))` : "",
-      edge ? `scrollbar-gutter: stable; --viewport-inset: ${edge}` : `--scrollbar-width: ${bodyOuter - bodyInner}px`,
+      edge ? `scrollbar-gutter: stable; --viewport-inset: ${edge}; --scrollbar: 0px` : "",
     ]
       .filter(Boolean)
       .join("; ")}

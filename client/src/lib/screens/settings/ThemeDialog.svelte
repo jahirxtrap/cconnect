@@ -10,7 +10,6 @@
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import SwatchRow from "$lib/ui/SwatchRow.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
   import { packLabel, terminalSwatches, themeSwatches, themeTabLabel, type ThemeTab } from "./settingsValues";
 
@@ -85,7 +84,7 @@
   {/snippet}
   <TabPager selected={tabs.indexOf(tab)} onSelect={(index) => (tab = tabs[index])} class="min-h-0">
     {#each tabs as value (value)}
-      <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
+      <div class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
         {#each optionsOf(value) as option (option.id)}
           <DialogSelectItem
             label={option.name}

@@ -22,7 +22,6 @@
   import CompactDialog, { DIALOG_PAGE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import { FIELD_LABEL_CLASS } from "$lib/ui/field";
   import Pressable from "$lib/ui/Pressable.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
@@ -203,10 +202,10 @@
     <SegmentedButtons options={TABS.map((key) => t(key))} selected={tab} onSelect={(index) => (tab = index)} fill />
   </div>
   <TabPager selected={tab} onSelect={(index) => (tab = index)} class="mt-3 min-h-0">
-    <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
+    <div class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
       {@render choices()}
     </div>
-    <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
+    <div class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-3.5">
       {@render adjustments()}
     </div>
   </TabPager>

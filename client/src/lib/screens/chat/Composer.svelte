@@ -53,7 +53,7 @@
   import ProgressRing from "$lib/ui/ProgressRing.svelte";
   import { hasFiles } from "$lib/ui/fileDrop";
   import { QueuedIcon } from "$lib/ui/icons";
-  import { hscrollbar, SCROLL_ROW_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import { ROUND_ACCENT_CLASS, ROUND_BUTTON_CLASS, ROUND_ICON_SIZE } from "$lib/ui/roundButton";
   import StopButton from "$lib/ui/StopButton.svelte";
   import ModDecorations from "$lib/screens/mods/ModDecorations.svelte";
@@ -694,7 +694,7 @@
 {#snippet entryList()}
   {#if entries.length && fieldFocused}
     <div {@attach keepFocus} class="absolute inset-x-0 bottom-full z-40 mb-1.5 max-h-64 {MENU_LIST_CLASS}">
-      <div class={MENU_SCROLL_CLASS} {@attach viewportScrollbar}>
+      <div class={MENU_SCROLL_CLASS}>
         {#each entries as entry (entry.command ? `/${entry.command.name}` : entry.row ? `+${entry.row.text}` : `${SHELL_MARK}${entry.shell}`)}
           <button
             type="button"

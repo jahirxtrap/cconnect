@@ -11,7 +11,7 @@
   import { afterPaint } from "$lib/platform/afterPaint";
   import { focusFromKeyboard } from "$lib/ui/keyboardFocus";
   import { ReorderDrag } from "$lib/ui/reorderDrag.svelte";
-  import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { LIST_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
   import { tabPress } from "$lib/ui/tabKeys";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -134,7 +134,7 @@
           </TooltipIconButton>
         {/snippet}
       </AppTopBar>
-      <div {@attach viewportScrollbar} class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1 {LIST_VIEWPORT_CLASS}">
+      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1 {LIST_VIEWPORT_CLASS}">
         {#each groups as group, index (group.label)}
           {#if groups.length > 1}
             <p class="px-1 {index ? 'pt-3' : 'pt-1'} pb-1.5 {SECTION_LABEL_CLASS}">{group.label}</p>

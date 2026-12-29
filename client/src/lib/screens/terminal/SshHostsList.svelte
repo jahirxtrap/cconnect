@@ -12,7 +12,6 @@
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import { scrollMemory } from "$lib/ui/scrollMemory";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import SshEditDialog from "./SshEditDialog.svelte";
@@ -47,7 +46,6 @@
     <EmptyState icon={Network} text={t("NO_HOSTS")} class="flex-1" />
   {:else}
     <div
-      {@attach viewportScrollbar}
       {@attach scrollMemory("ssh-hosts")}
       class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)"
     >

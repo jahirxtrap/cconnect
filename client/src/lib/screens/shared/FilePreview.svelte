@@ -50,7 +50,7 @@
   import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { TEXT_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
   import type { InfoSection } from "$lib/ui/infoSections";
@@ -545,7 +545,7 @@
     <UnshownFile url={base} {filename} failure={shown.large ? "large" : "unsupported"} class="flex-1" />
   {:else if prose}
     {#key shown.base}
-      <div {@attach viewportScrollbar} class="{TEXT_SCROLL_CLASS} overflow-y-auto px-2.5 py-3">
+      <div class="{TEXT_SCROLL_CLASS} overflow-y-auto px-2.5 py-3">
         <MarkdownText
           text={links?.wiki ? wikiLinks(shown.body) : shown.body}
           linkTarget={links?.resolve ?? null}

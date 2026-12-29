@@ -20,7 +20,6 @@
     menuIconClass,
     type MenuPoint,
   } from "$lib/ui/menuSurface";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
 
   interface Props {
     open: boolean;
@@ -135,7 +134,7 @@
       {#if head.search}
         <div class={MENU_HEAD_CLASS}>{@render head.search()}</div>
       {/if}
-      <div data-menu-scroller class={MENU_SCROLL_CLASS} {@attach viewportScrollbar}>{@render body()}</div>
+      <div data-menu-scroller class={MENU_SCROLL_CLASS}>{@render body()}</div>
       {#if drill.current ? drill.current.footer : footer}
         {const pinned = $derived(drill.current ? drill.current.footer : footer)}
         <div class={MENU_FOOT_CLASS}>{@render pinned?.()}</div>

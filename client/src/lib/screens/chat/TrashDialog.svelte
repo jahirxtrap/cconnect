@@ -4,7 +4,6 @@
   import { t } from "$lib/i18n/index.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog, { DIALOG_LIST_CLASS, DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
@@ -49,7 +48,7 @@
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
-  <div {@attach viewportScrollbar} class="{DIALOG_LIST_CLASS} gap-0.5">
+  <div class="{DIALOG_LIST_CLASS} gap-0.5">
     {#if loading || items.length === 0}
       <EmptyState {loading} text={t("TRASH_EMPTY")} class={DIALOG_STATE_CLASS} />
     {/if}

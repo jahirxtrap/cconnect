@@ -1,6 +1,6 @@
 import { strFromU8 } from "fflate";
 import { compareNames } from "$lib/data/format";
-import { derivedColor, rgbOf } from "../accents";
+import { derivedColor } from "../accents";
 import { BUILTIN_BACKGROUNDS } from "../backgrounds";
 import { textOn } from "../contrast";
 import { BUILTIN_FONTS, DEFAULT_FONTS, SYSTEM_FAMILIES, SYSTEM_FONT } from "../fonts";
@@ -11,7 +11,6 @@ import type { KnownIds } from "./reader";
 import { DERIVED_COLORS, FONT_KINDS, type FontKind, type ThemeKind } from "./schema";
 import { packFile, readCatalog } from "./storage";
 
-const RGB_SOURCE = "on-surface-variant";
 const DANGER_FILL = "red";
 
 const EXTRAS_FONTS: PackFont[] = FONT_KINDS.flatMap((kind) =>
@@ -47,7 +46,6 @@ const resolveThemes = (packs: readonly Pack[]): PackTheme[] => {
       const value = key in file.colors ? null : derivedColor(rule, file.colors);
       if (value) colors[key] = value;
     }
-    colors[`${RGB_SOURCE}-rgb`] = rgbOf(colors[RGB_SOURCE]);
     colors[`on-${DANGER_FILL}`] = textOn(colors[DANGER_FILL], colors);
     const theme: PackTheme = {
       id: file.id,

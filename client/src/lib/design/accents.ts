@@ -14,8 +14,6 @@ export const channelsOf = (hex: string): [number, number, number] | null => {
   return [(channels >> 16) & 255, (channels >> 8) & 255, channels & 255];
 };
 
-export const rgbOf = (hex: string): string => (channelsOf(hex) ?? [0, 0, 0]).join(", ");
-
 export const withAlpha = (hex: string, alpha: number): string => {
   const channels = channelsOf(hex);
   return channels ? `rgba(${channels.join(", ")}, ${alpha})` : hex;

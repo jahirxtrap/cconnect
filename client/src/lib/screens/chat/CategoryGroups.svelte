@@ -11,7 +11,7 @@
   import { MILLIS_PER_MINUTE } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import { RowDrag } from "$lib/ui/rowDrag.svelte";
-  import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { LIST_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import { CategoryDrag } from "./dragCategories.svelte";
   import type { ChatState } from "./state.svelte";
 
@@ -118,7 +118,6 @@
 
 <div
   bind:this={list}
-  {@attach viewportScrollbar}
   class="scrollbar-thin flex min-h-0 flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto {LIST_VIEWPORT_CLASS} {drag.active
     ? 'cursor-pointer'
     : ''}"

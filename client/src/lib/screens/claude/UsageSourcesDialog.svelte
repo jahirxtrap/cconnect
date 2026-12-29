@@ -6,7 +6,6 @@
   import CompactDialog, { DIALOG_HEADED_STATE_CLASS, DIALOG_PAGE_CLASS, DIALOG_STATE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import MetricBar from "$lib/ui/MetricBar.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
@@ -51,7 +50,7 @@
     <TabPager selected={span} onSelect={(index) => (span = index)} class="mt-3 min-h-0">
       {#each USAGE_SPANS as key (key)}
         {const kinds = $derived(USAGE_KINDS.filter((kind) => found[key][kind].length))}
-        <div {@attach viewportScrollbar} class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-5">
+        <div class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS} gap-5">
           {#each kinds as kind (kind)}
             <div class="flex shrink-0 flex-col gap-3">
               <p class={SECTION_LABEL_CLASS}>{t(KIND_LABELS[kind])}</p>

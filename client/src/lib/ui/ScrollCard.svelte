@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { keepEnd } from "./keepEnd";
-  import { CARD_SCROLL_CLASS, viewportScrollbar } from "./scrollbar";
+  import { CARD_SCROLL_CLASS } from "./scrollbar";
   import { rememberScroll } from "./scrollMemory";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
@@ -27,7 +27,7 @@
 </script>
 
 <div class="flex min-h-0 flex-col overflow-hidden bg-card {frame}">
-  <div bind:this={scroller} {@attach viewportScrollbar} {@attach keepEnd} {...rest} class="{CARD_SCROLL_CLASS} {className}">
+  <div bind:this={scroller} {@attach keepEnd} {...rest} class="{CARD_SCROLL_CLASS} {className}">
     {@render children()}
   </div>
 </div>

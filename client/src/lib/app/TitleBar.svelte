@@ -18,6 +18,7 @@
   import AppLogo from "$lib/ui/AppLogo.svelte";
   import { BAR_DIVIDER_CLASS } from "$lib/ui/divider";
   import { dismissMenus, menusOpen } from "$lib/ui/MenuScrim.svelte";
+  import { swallowPress } from "$lib/ui/pointerGestures";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { navigation } from "./navigation.svelte";
   import { commandPalette } from "./paletteState.svelte";
@@ -33,7 +34,6 @@
   let height = $state(0);
   let header = $state<HTMLElement | null>(null);
   let maximizeButton = $state<HTMLButtonElement | null>(null);
-  let swallowing = false;
 
   const commandsHint = $derived(shortcuts.hint("window.commands"));
   const searchable = $derived(desktop.fullBar && titleBarCover.count === 0);
@@ -63,22 +63,10 @@
     void desktop.drag(event.detail === 2 && can.maximize);
   };
 
-  const swallow = (event: PointerEvent) => {
-    swallowing = menusOpen();
-    if (!swallowing) return;
-    event.preventDefault();
-    event.stopPropagation();
+  const closeMenus = (event: PointerEvent) => {
+    if (!menusOpen()) return;
+    swallowPress(event);
     dismissMenus();
-  };
-
-  const release = () => {
-    if (swallowing) requestAnimationFrame(() => (swallowing = false));
-  };
-
-  const swallowFollowUp = (event: Event) => {
-    if (!swallowing) return;
-    event.preventDefault();
-    event.stopPropagation();
   };
 
   const openSystemMenu = (event: MouseEvent) => {
@@ -92,11 +80,7 @@
   {...TITLE_BAR}
   bind:this={header}
   bind:offsetHeight={height}
-  onpointerdowncapture={swallow}
-  onpointerupcapture={release}
-  onpointercancelcapture={release}
-  onclickcapture={swallowFollowUp}
-  oncontextmenucapture={swallowFollowUp}
+  onpointerdowncapture={closeMenus}
   onmousedown={drag}
   oncontextmenu={openSystemMenu}
   style={windowBackdrop.lookCss || undefined}

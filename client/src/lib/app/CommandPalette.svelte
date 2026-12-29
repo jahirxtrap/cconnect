@@ -7,7 +7,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS, MENU_ICON_SIZE, MENU_ITEM_CLASS } from "$lib/ui/menuSurface";
   import Pressable from "$lib/ui/Pressable.svelte";
-  import { LIST_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { LIST_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import SearchBar from "$lib/ui/SearchBar.svelte";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
 
@@ -96,7 +96,6 @@
       </div>
       <div
         bind:this={list}
-        {@attach viewportScrollbar}
         role="listbox"
         aria-label={t("COMMANDS")}
         class="scrollbar-thin min-h-0 flex-1 overflow-y-auto pb-2 {LIST_VIEWPORT_CLASS}"

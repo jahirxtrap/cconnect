@@ -24,7 +24,7 @@ export interface PressTip {
 
 const HALF = 2;
 
-const anchorOf = (node: HTMLElement): TipAnchor => {
+export const tipAnchorOf = (node: HTMLElement): TipAnchor => {
   const box = visibleBox(node);
   return { x: box.left + box.width / HALF, top: box.top, bottom: box.bottom };
 };
@@ -58,7 +58,7 @@ export class WindowTips {
   pin(node: HTMLElement, text: string, touch: boolean) {
     this.#ready();
     this.#stopTimer();
-    this.press = { node, anchor: anchorOf(node), text, within: touch ? node : null };
+    this.press = { node, anchor: tipAnchorOf(node), text, within: touch ? node : null };
     if (touch) this.#timer = setTimeout(() => this.unpin(), TOUCH_TIP_MS);
   }
 

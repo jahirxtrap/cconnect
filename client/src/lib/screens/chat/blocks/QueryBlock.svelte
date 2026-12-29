@@ -16,7 +16,7 @@
   import Button from "$lib/ui/Button.svelte";
   import Chip from "$lib/ui/Chip.svelte";
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
-  import { TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { TEXT_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
   import type { HeadStatus } from "./headTones";
@@ -173,7 +173,7 @@
         {/each}
       {:else if statement.structure?.length}
         <div class={FRAME}>
-          <div {@attach viewportScrollbar} class="{TEXT_VIEWPORT_CLASS} scrollbar-thin selectable min-h-0 flex-1 overflow-auto">
+          <div class="{TEXT_VIEWPORT_CLASS} scrollbar-thin selectable min-h-0 flex-1 overflow-auto">
             <ColumnsTable columns={statement.structure} />
           </div>
         </div>

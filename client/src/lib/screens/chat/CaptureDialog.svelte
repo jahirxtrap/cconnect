@@ -9,7 +9,6 @@
   import CompactDialog, { DIALOG_PAGE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import SelectChip from "$lib/ui/SelectChip.svelte";
   import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
   import { FILE_ACTION_LOOK, FILE_ACTIONS, type FileAction, type FileActionEntry } from "$lib/ui/sharedFileActions";
@@ -61,7 +60,7 @@
         </PopupMenu>
       {/if}
     {/snippet}
-    <div {@attach viewportScrollbar} class="{DIALOG_PAGE_CLASS} min-h-0 shrink">
+    <div class="{DIALOG_PAGE_CLASS} min-h-0 shrink">
       {#if capture.image}
         <div {@attach show(capture.image)} class="flex justify-center [&>canvas]:h-auto [&>canvas]:max-w-full [&>canvas]:rounded-panel"></div>
       {:else}

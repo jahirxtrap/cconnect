@@ -10,7 +10,6 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import { scrollMemory } from "$lib/ui/scrollMemory";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import BrowserFavoriteDialog from "./BrowserFavoriteDialog.svelte";
@@ -46,7 +45,6 @@
 
 <div class="absolute inset-0 bg-background [--c-card:var(--c-surface)]">
   <div
-    {@attach viewportScrollbar}
     {@attach scrollMemory("browser-home")}
     class="rounded-viewport h-full overflow-x-hidden overflow-y-auto"
   >

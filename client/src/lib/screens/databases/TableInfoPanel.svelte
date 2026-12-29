@@ -3,7 +3,6 @@
   import { joined } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
   import ColumnsTable from "./ColumnsTable.svelte";
 
@@ -15,7 +14,6 @@
 </script>
 
 <div
-  {@attach viewportScrollbar}
   class="rounded-viewport selectable min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)"
 >
   <div class="scrollbar-thin overflow-x-auto rounded-panel bg-card px-2 pb-2">

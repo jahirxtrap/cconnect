@@ -106,7 +106,6 @@
   import { FILE_ACTION_LOOK, type FileActionEntry, type FileActionId } from "$lib/ui/sharedFileActions";
   import { BAR_ACTION_CLASS, BAR_CARD_CLASS, BAR_DOCK_CLASS, BAR_LABEL_CLASS, BAR_REGION_CLASS } from "$lib/ui/actionBar";
   import PathBar from "$lib/ui/PathBar.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import CompressDialog from "./CompressDialog.svelte";
   import ExpiryDialog from "./ExpiryDialog.svelte";
   import { sharedStore, type FileStore } from "./fileStore.svelte";
@@ -120,7 +119,7 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { isTouch } from "$lib/platform";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
-  import { holdPress } from "$lib/ui/pointerGestures";
+  import { holdPress, swallowClick } from "$lib/ui/pointerGestures";
   import { TOUCH_SLOP } from "$lib/ui/press";
 
   type SortKey = "name" | "date" | "type" | "size";
@@ -232,7 +231,6 @@
   let pressOrigin: { x: number; y: number } | null = null;
   let pendingDrag: string[] | null = null;
   let captured: number | null = null;
-  let swallowClick = false;
   let anchor = -1;
   let markBase: string[] = [];
 
@@ -805,7 +803,6 @@
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    swallowClick = false;
     touchGesture = event.pointerType === "touch";
     if (transfer || (event.pointerType === "mouse" && event.button !== 0)) return;
     const row = rowAt(event.clientX, event.clientY);
@@ -880,7 +877,7 @@
   const onPointerUp = () => {
     const sources = dragging;
     const target = dropTarget;
-    swallowClick = marking || dragging !== null || heldDrag;
+    if (marking || dragging !== null || heldDrag) swallowClick();
     const handed = dragTransfer.release();
     endGesture();
     if (handed) {
@@ -890,13 +887,6 @@
     if (!sources?.length || !target) return;
     exitSelection();
     void store.api.move(sources, child(target)).then(reload);
-  };
-
-  const onClickCapture = (event: MouseEvent) => {
-    if (!swallowClick) return;
-    swallowClick = false;
-    event.preventDefault();
-    event.stopPropagation();
   };
 
   const engaged = $derived(
@@ -1434,7 +1424,7 @@
           <EmptyState icon={outage.icon} text={outage.text} detail={outage.detail} class="flex-1" />
         </div>
       {:else if lobby}
-        <div {@attach viewportScrollbar} class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset)">
+        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset)">
           {@render lobby(navigateTo)}
         </div>
       {:else}
@@ -1461,7 +1451,6 @@
             onpointermove={onPointerMove}
             onpointerup={onPointerUp}
             onpointercancel={endGesture}
-            onclickcapture={onClickCapture}
             class="flex flex-col [scrollbar-gutter:stable] {marking || dragging ? 'touch-none' : ''}"
           >
             {#if wide}

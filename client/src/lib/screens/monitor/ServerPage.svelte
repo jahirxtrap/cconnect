@@ -24,7 +24,6 @@
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import ServerDot from "$lib/ui/ServerDot.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import TrailingIcon from "$lib/ui/TrailingIcon.svelte";
   import { clientTitle } from "./clientDetails";
@@ -78,7 +77,7 @@
   });
 </script>
 
-<div {@attach viewportScrollbar} class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
+<div class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
   <SettingsGroup label={t("SERVER_STATE")}>
     {#snippet labelTrailing()}
       <ServerDot />

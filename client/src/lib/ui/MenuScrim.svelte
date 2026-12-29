@@ -11,6 +11,7 @@
 <script lang="ts">
   import { Portal } from "bits-ui";
   import { pushDismiss } from "$lib/app/dismissStack";
+  import { afterPress } from "./pointerGestures";
   import { TOUCH_SLOP } from "./press";
 
   interface Props {
@@ -34,14 +35,12 @@
     event.stopPropagation();
     holding = true;
     start = { x: event.clientX, y: event.clientY };
+    afterPress(() => (holding = false));
     if (event.pointerType !== "touch") dismiss();
   };
 
-  const release = () => requestAnimationFrame(() => (holding = false));
-
   const lift = (event: PointerEvent) => {
     if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_REACH) dismiss();
-    release();
   };
 
   $effect(() => {
@@ -67,7 +66,6 @@
       class="pointer-events-auto fixed inset-0 z-65 touch-none overscroll-contain"
       onpointerdown={press}
       onpointerup={lift}
-      onpointercancel={release}
       onclick={dismiss}
       oncontextmenu={(event) => {
         event.preventDefault();

@@ -4,7 +4,6 @@
   import { dockArea } from "./dockArea.svelte";
   import { PullState } from "./pull.svelte";
   import PullIndicator from "./PullIndicator.svelte";
-  import { viewportScrollbar } from "./scrollbar";
   import { rememberScroll } from "./scrollMemory";
 
   interface Props {
@@ -92,7 +91,6 @@
   <div
     bind:this={scroller}
     {@attach touches}
-    {@attach viewportScrollbar}
     {@attach dockArea({ screen: true })}
     {onscroll}
     {onscrollend}

@@ -14,7 +14,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { keyCodeOf } from "$lib/platform/shortcuts.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
-  import { SCROLL_ROW_CLASS, TEXT_VIEWPORT_CLASS, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { SCROLL_ROW_CLASS, TEXT_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { notes, type Note } from "./notes.svelte";
 
@@ -182,13 +182,12 @@
       {@render actions?.()}
     </div>
     {#if notes.formatted}
-      <div {@attach tasks} {@attach viewportScrollbar} class="tasks-live selectable overflow-y-auto {BODY_CLASS}">
+      <div {@attach tasks} class="tasks-live selectable overflow-y-auto {BODY_CLASS}">
         <MarkdownText text={note.body} flavor="note" class="markdown-chat" />
       </div>
     {:else}
       <textarea
         bind:this={field}
-        {@attach viewportScrollbar}
         value={note.body}
         oninput={(event) => notes.write(note.id, event.currentTarget.value)}
         onkeydown={onKeydown}

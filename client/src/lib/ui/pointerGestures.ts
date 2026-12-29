@@ -24,6 +24,7 @@ interface DragOptions {
 
 const RELEASED = "pointerup";
 const HELD_BACK = ["touchmove", "contextmenu"];
+const FOLLOW_UPS = ["click", "contextmenu"];
 
 const belongs = (press: Press, event: Event) =>
   !(event instanceof PointerEvent) || press.pointerId === null || event.pointerId === press.pointerId;
@@ -44,9 +45,26 @@ const swallow = (event: Event) => {
 
 const dropClick = () => window.removeEventListener("click", swallow, true);
 
-const swallowClick = () => {
+export const swallowClick = () => {
   window.addEventListener("click", swallow, { capture: true, once: true });
   window.addEventListener("pointerdown", dropClick, { capture: true, once: true });
+};
+
+export const afterPress = (work: () => void) => {
+  const unfollow = followPointer(
+    () => {},
+    () => {
+      unfollow();
+      requestAnimationFrame(work);
+    },
+    true,
+  );
+};
+
+export const swallowPress = (press: PointerEvent) => {
+  swallow(press);
+  FOLLOW_UPS.forEach((type) => window.addEventListener(type, swallow, true));
+  afterPress(() => FOLLOW_UPS.forEach((type) => window.removeEventListener(type, swallow, true)));
 };
 
 export const holdPress = (press: Press, held: () => void, slipped?: () => void): (() => void) => {

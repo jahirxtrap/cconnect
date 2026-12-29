@@ -18,7 +18,6 @@
   } from "./menuSurface";
   import { PANEL_EASING, TOGGLE_MS } from "./motion";
   import ProgressRing from "./ProgressRing.svelte";
-  import { viewportScrollbar } from "./scrollbar";
   import TooltipIconButton from "./TooltipIconButton.svelte";
   import TransferList from "./TransferList.svelte";
 
@@ -124,7 +123,7 @@
           </div>
         </div>
 
-        <div role="list" class="max-h-64 {MENU_SCROLL_CLASS}" {@attach viewportScrollbar}>
+        <div role="list" class="max-h-64 {MENU_SCROLL_CLASS}">
           <TransferList />
         </div>
       {/if}

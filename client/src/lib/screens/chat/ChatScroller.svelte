@@ -5,7 +5,7 @@
   import { keepFocus } from "$lib/ui/keepFocus";
   import { dockArea } from "$lib/ui/dockArea.svelte";
   import { LOAD_MORE_PX } from "$lib/ui/paging";
-  import { scrollbarWidth, viewportScrollbar } from "$lib/ui/scrollbar";
+  import { scrollbarWidth } from "$lib/ui/scrollbar";
   import type { BlockExpansion } from "./blockExpansion.svelte";
   import { provideChangeInPlace, provideColumnShift, provideStickyHeads } from "./blocks/stickyHeads";
 
@@ -196,7 +196,6 @@
     bind:this={container}
     data-chat-viewport
     {onscroll}
-    {@attach viewportScrollbar}
     {@attach dockArea(dock)}
     style:--viewport-shift={shift ? `${shift}px` : undefined}
     style:--viewport-inset={centered ? `calc(${(containerWidth - contentWidth) / HALF}px + var(--page-inset))` : undefined}

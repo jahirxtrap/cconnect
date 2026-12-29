@@ -6,7 +6,6 @@
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
   import { rowMenuReveal } from "$lib/ui/RowMenu.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import { scrollMemory } from "$lib/ui/scrollMemory";
   import SearchBar from "$lib/ui/SearchBar.svelte";
   import NoteMenu from "./NoteMenu.svelte";
@@ -83,7 +82,6 @@
 {#if column}
   <div class="flex max-h-full min-h-0 flex-col self-start overflow-hidden rounded-panel bg-card">
     <div
-      {@attach viewportScrollbar}
       class="scrollbar-thin rounded-viewport flex min-h-0 flex-col gap-px overflow-x-hidden overflow-y-auto p-1 [--viewport-inset:0px]"
     >
       {#each listed as note (note.id)}
@@ -118,7 +116,6 @@
     {/if}
   {:else if notes.cards}
     <div
-      {@attach viewportScrollbar}
       {@attach scrollMemory("notes|cards")}
       class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}"
     >
@@ -130,7 +127,6 @@
     </div>
   {:else}
     <div
-      {@attach viewportScrollbar}
       {@attach scrollMemory("notes|rows")}
       class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}"
     >

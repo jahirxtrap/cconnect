@@ -1,4 +1,5 @@
 import { motionOver } from "./motion";
+import { swallowClick } from "./pointerGestures";
 import { FLING_SPEED, Velocity } from "./velocity";
 
 const SLOP = 10;
@@ -66,6 +67,7 @@ export const swipeDismiss = (dismissal: () => (() => void) | null) => (node: HTM
     const wasDragging = dragging;
     release();
     if (!wasDragging) return;
+    swallowClick();
     if (!gone) {
       paint(0, true);
       return;
@@ -75,10 +77,9 @@ export const swipeDismiss = (dismissal: () => (() => void) | null) => (node: HTM
     void motionOver(node).then(() => settle?.());
   };
 
-  const onClick = (event: MouseEvent) => {
-    if (!dragging) return;
-    event.preventDefault();
-    event.stopPropagation();
+  const onPointerCancel = () => {
+    release();
+    paint(0, true);
   };
 
   node.style.touchAction = "pan-y";
@@ -86,11 +87,7 @@ export const swipeDismiss = (dismissal: () => (() => void) | null) => (node: HTM
   node.addEventListener("pointerdown", onPointerDown);
   node.addEventListener("pointermove", onPointerMove);
   node.addEventListener("pointerup", onPointerUp);
-  node.addEventListener("pointercancel", () => {
-    release();
-    paint(0, true);
-  });
-  node.addEventListener("click", onClick, true);
+  node.addEventListener("pointercancel", onPointerCancel);
 
   return () => {
     release();
@@ -98,6 +95,6 @@ export const swipeDismiss = (dismissal: () => (() => void) | null) => (node: HTM
     node.removeEventListener("pointerdown", onPointerDown);
     node.removeEventListener("pointermove", onPointerMove);
     node.removeEventListener("pointerup", onPointerUp);
-    node.removeEventListener("click", onClick, true);
+    node.removeEventListener("pointercancel", onPointerCancel);
   };
 };

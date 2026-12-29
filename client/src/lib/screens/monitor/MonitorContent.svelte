@@ -23,7 +23,6 @@
   import MetricBar from "$lib/ui/MetricBar.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import Sparkline from "$lib/ui/Sparkline.svelte";
-  import { viewportScrollbar } from "$lib/ui/scrollbar";
   import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
   import { monitor } from "./monitor.svelte";
   import MonitorTabs from "./MonitorTabs.svelte";
@@ -143,7 +142,7 @@
 
   <TabPager selected={monitor.page} onSelect={(index) => monitor.select(index)} class="min-h-0 flex-1">
     <div class={TAB_PAGE_CLASS}>
-      <div {@attach viewportScrollbar} class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}">
+      <div class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}">
         <div class="flex flex-col gap-2.5">
           <div class="grid gap-2.5" style={gridOf(graphColumns)}>
             {#each graphs as item (item.title)}
