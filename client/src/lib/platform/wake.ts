@@ -29,7 +29,7 @@ const install = () => {
     notify();
   });
   window.addEventListener("online", notify);
-  (window as unknown as { __cconnectResume?: () => void }).__cconnectResume = notify;
+  window.__cconnectResume = notify;
 };
 
 export const onWake = (listener: WakeListener) => {

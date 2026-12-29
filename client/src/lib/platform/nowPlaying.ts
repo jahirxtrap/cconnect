@@ -2,6 +2,7 @@ import { getContext, setContext } from "svelte";
 import { blobBase64 } from "$lib/data/base64";
 import { sizedImage } from "$lib/services/imageSize";
 import { fetchFile } from "$lib/services/mediaSource";
+import type { AndroidMedia } from "./window";
 
 export interface NowPlayingTrack {
   title: string;
@@ -34,18 +35,13 @@ export const provideMediaSource = (reveal: () => void) => setContext(MEDIA_SOURC
 
 export const mediaSource = (): (() => void) | null => getContext<(() => void) | undefined>(MEDIA_SOURCE) ?? null;
 
-interface NowPlayingEvent {
+export interface NowPlayingEvent {
   action: NowPlayingAction;
   seconds?: number;
 }
 
 interface Sink {
   show: (track: NowPlayingTrack, artwork: Blob | null) => void;
-  clear: () => void;
-}
-
-interface AndroidMedia {
-  show: (state: string) => void;
   clear: () => void;
 }
 
@@ -121,7 +117,7 @@ const webSink = (act: (event: NowPlayingEvent) => void): Sink => {
 };
 
 const androidSink = (bridge: AndroidMedia, act: (event: NowPlayingEvent) => void): Sink => {
-  (window as unknown as { __cconnectMedia?: (event: NowPlayingEvent) => void }).__cconnectMedia = act;
+  window.__cconnectMedia = act;
   return {
     show: (track, artwork) => void wireOf(track, artwork).then((wire) => bridge.show(JSON.stringify(wire))),
     clear: () => bridge.clear(),
@@ -129,8 +125,7 @@ const androidSink = (bridge: AndroidMedia, act: (event: NowPlayingEvent) => void
 };
 
 const sinkFor = (act: (event: NowPlayingEvent) => void): Sink | null => {
-  const android = (window as unknown as { AndroidMedia?: AndroidMedia }).AndroidMedia;
-  if (android) return androidSink(android, act);
+  if (window.AndroidMedia) return androidSink(window.AndroidMedia, act);
   return "mediaSession" in navigator ? webSink(act) : null;
 };
 

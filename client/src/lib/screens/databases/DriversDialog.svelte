@@ -42,7 +42,7 @@
   let removing = $state<Driver | null>(null);
 
   const profile = $derived(backend.active);
-  const list = $derived(databases.listOf(profile));
+  const list = $derived(databases.stateOf(profile));
   const drivers = $derived.by(() => {
     const grouped = new Map<string, DatabaseEngine[]>();
     for (const engine of list?.engines ?? []) {

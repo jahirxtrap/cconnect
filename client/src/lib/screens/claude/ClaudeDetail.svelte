@@ -347,7 +347,7 @@
 
   const useStyle = async (item: Customization) => {
     styleBusy = true;
-    if (!(await serverSettings.update({ output_style: item.name }))) actionError = t("CONNECTION_ERROR");
+    if (!(await serverSettings.update({ outputStyle: item.name }))) actionError = t("CONNECTION_ERROR");
     styleBusy = false;
   };
 

@@ -1,30 +1,10 @@
-interface LinkBridge {
-  open: (id: string, url: string, agent: string, tab: string) => void;
-  send: (id: string, text: string) => void;
-  describe: (id: string, subject: string) => void;
-  close: (id: string) => void;
-  reset: () => void;
-  notifications: (
-    done: string,
-    waitingTitles: string,
-    claude: string,
-    batteryTitles: string,
-    channel: string,
-    sent: boolean,
-    optionLabels: string,
-  ) => void;
-  watched: (ids: string) => void;
-  withdraw: (chat: string) => void;
-}
+import type { AndroidLink } from "./window";
 
-interface Frame {
+export interface LinkFrame {
   id: string;
   kind: "open" | "message" | "close" | "tap";
   payload: string;
 }
-
-const bridge = (): LinkBridge | undefined =>
-  (window as unknown as { AndroidLink?: LinkBridge }).AndroidLink;
 
 const live = new Map<string, NativeSocket>();
 
@@ -34,10 +14,10 @@ let opened = 0;
 const install = () => {
   if (installed) return;
   installed = true;
-  (window as unknown as { __cconnectLink?: (frames: Frame[]) => void }).__cconnectLink = (frames) => {
+  window.__cconnectLink = (frames) => {
     for (const frame of frames) live.get(frame.id)?.take(frame);
   };
-  bridge()?.reset();
+  window.AndroidLink?.reset();
 };
 
 class NativeSocket {
@@ -55,24 +35,24 @@ class NativeSocket {
     install();
     this.#id = `${new URL(url).pathname}#${++opened}`;
     live.set(this.#id, this);
-    bridge()?.open(this.#id, url, agent, tab);
+    window.AndroidLink?.open(this.#id, url, agent, tab);
   }
 
   send(text: string) {
-    bridge()?.send(this.#id, text);
+    window.AndroidLink?.send(this.#id, text);
   }
 
   describe(subject: string) {
-    bridge()?.describe(this.#id, subject);
+    window.AndroidLink?.describe(this.#id, subject);
   }
 
   close() {
     this.readyState = WebSocket.CLOSED;
     live.delete(this.#id);
-    bridge()?.close(this.#id);
+    window.AndroidLink?.close(this.#id);
   }
 
-  take(frame: Frame) {
+  take(frame: LinkFrame) {
     if (frame.kind === "open") {
       this.readyState = WebSocket.OPEN;
       this.onopen?.();
@@ -92,7 +72,7 @@ class NativeSocket {
   }
 }
 
-export const nativeSockets = (): boolean => bridge() !== undefined;
+export const nativeSockets = (): boolean => window.AndroidLink !== undefined;
 
 export const openSocket = (url: string, native: boolean, agent = "", tab = ""): WebSocket =>
   native && nativeSockets() ? (new NativeSocket(url, agent, tab) as unknown as WebSocket) : new WebSocket(url);
@@ -105,12 +85,12 @@ export const onSocketTap = (socket: WebSocket, onTap: (session: string) => void)
   if (socket instanceof NativeSocket) socket.ontap = onTap;
 };
 
-export const nativeNotifications = (...shown: Parameters<LinkBridge["notifications"]>) => {
-  bridge()?.notifications(...shown);
+export const nativeNotifications = (...shown: Parameters<AndroidLink["notifications"]>) => {
+  window.AndroidLink?.notifications(...shown);
 };
 
-export const nativeWithdraw = (chat: string) => bridge()?.withdraw(chat);
+export const nativeWithdraw = (chat: string) => window.AndroidLink?.withdraw(chat);
 
 export const nativeWatched = (sessionIds: string[]) => {
-  bridge()?.watched(JSON.stringify(sessionIds));
+  window.AndroidLink?.watched(JSON.stringify(sessionIds));
 };

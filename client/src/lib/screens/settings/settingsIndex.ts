@@ -5,7 +5,6 @@ import { rankLabel } from "$lib/data/textMatch";
 import { t } from "$lib/i18n/index.svelte";
 import { isDesktop } from "$lib/platform";
 import { desktop } from "$lib/platform/desktop.svelte";
-import { androidBackground } from "$lib/platform/androidBackground";
 import { layout } from "$lib/platform/layout.svelte";
 import { webApp } from "$lib/platform/pwa.svelte";
 import { describe, shortcuts, SHORTCUTS } from "$lib/platform/shortcuts.svelte";
@@ -143,7 +142,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "speech", label: "SPEECH", value: speechValue, available: () => speech.available, section: "device", group: "SETTINGS_DEVICE", dialog: "speech" },
 
   { id: "notifications", label: "NOTIFICATIONS", value: notificationsValue, section: "device", group: "SETTINGS_DEVICE", dialog: "notifications" },
-  { id: "battery", label: "BATTERY_OPTIMIZATION", summary: "BATTERY_OPTIMIZATION_SUMMARY", available: () => androidBackground() !== null, section: "device", group: "SETTINGS_DEVICE" },
+  { id: "battery", label: "BATTERY_OPTIMIZATION", summary: "BATTERY_OPTIMIZATION_SUMMARY", available: () => !!window.AndroidBackground, section: "device", group: "SETTINGS_DEVICE" },
   { id: "tray", label: "MINIMIZE_TO_TRAY", summary: "MINIMIZE_TO_TRAY_SUMMARY", available: () => isDesktop, section: "device", group: "SETTINGS_DEVICE" },
   { id: "companion", label: "COMPANION", summary: "COMPANION_SUMMARY", available: companionSettings, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },
   { id: "companion_bar_side", label: "COMPANION_BAR", value: companionBarValue, available: companionStyled, section: "device", group: "SETTINGS_DEVICE", dialog: "companion" },

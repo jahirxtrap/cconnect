@@ -1627,13 +1627,11 @@
 {/if}
 
 {#if tempSettings && serverSettings.snapshot}
-  {const snapshot = $derived(serverSettings.snapshot)}
   <SharedDialog
-    days={snapshot.tempDays}
-    choices={snapshot.tempDayChoices}
-    onConfirm={(temp_days) => {
+    snapshot={serverSettings.snapshot}
+    onConfirm={(patch) => {
       tempSettings = false;
-      void serverSettings.update({ temp_days });
+      void serverSettings.update(patch);
     }}
     onDismiss={() => (tempSettings = false)}
   />

@@ -6,6 +6,7 @@ import PictureReturnIcon from "$lib/ui/PictureReturnIcon.svelte";
 import { afterPaint } from "./afterPaint";
 import { can, COMPANION_WINDOW } from "./appWindow";
 import { inFront, isDesktop, isTauri } from "./index";
+import { onNativeCall } from "./nativeCalls";
 import { store } from "./storage";
 import { onWake } from "./wake";
 import { revealWindow } from "./windowReveal";
@@ -46,29 +47,7 @@ export interface CompanionNotice {
 
 const painted = () => new Promise<void>((resolve) => afterPaint(resolve));
 
-interface BubbleBridge {
-  available(): boolean;
-  shown(): boolean;
-  toggle(): boolean;
-  restore(): boolean;
-  openApp(tab: string): void;
-  keep(kept: boolean): void;
-  serving(): boolean;
-}
-
-interface ServeHost {
-  __cconnectServe?: (serving: boolean) => void;
-}
-
-const bubble = (window as unknown as { AndroidBubble?: BubbleBridge }).AndroidBubble ?? null;
-
-interface CompanionFrame {
-  __cconnectCompanionOpen?: (chat: string) => void;
-}
-
-interface ReturnHost {
-  __cconnectCompanionReturn?: (tabId: string) => void;
-}
+const bubble = window.AndroidBubble ?? null;
 
 const picture = !isTauri && "documentPictureInPicture" in window ? documentPictureInPicture : null;
 
@@ -95,7 +74,7 @@ class Companion {
   }
 
   serve() {
-    (window as unknown as ServeHost).__cconnectServe = (serving) => (this.serving = serving);
+    window.__cconnectServe = (serving) => (this.serving = serving);
   }
 
   get focused(): boolean {
@@ -117,7 +96,7 @@ class Companion {
     if (bubble) {
       this.shown = open ? bubble.restore() : bubble.shown();
       onWake(() => (this.shown = bubble.shown()));
-      (window as unknown as { __cconnectBubble?: (shown: boolean) => void }).__cconnectBubble = (shown) => this.#set(shown);
+      window.__cconnectBubble = (shown) => this.#set(shown);
       return;
     }
     const [{ listen }, { WebviewWindow }] = await Promise.all([
@@ -152,7 +131,7 @@ class Companion {
   }
 
   async returns(reveal: (tabId: string) => void) {
-    (window as unknown as ReturnHost).__cconnectCompanionReturn = reveal;
+    onNativeCall("return", reveal);
     if (!isDesktop) return;
     const { listen } = await import("@tauri-apps/api/event");
     void listen<string | null>(RETURN_EVENT, (event) => event.payload && reveal(event.payload));
@@ -184,7 +163,7 @@ class Companion {
   open(tabId: string): boolean {
     if (!this.shown || bubble) return false;
     if (picture) {
-      const frame = (picture.window as Window | null)?.document.querySelector("iframe")?.contentWindow as unknown as CompanionFrame | null;
+      const frame = (picture.window as Window | null)?.document.querySelector("iframe")?.contentWindow;
       const open = frame?.__cconnectCompanionOpen;
       open?.(tabId);
       return !!open;
@@ -200,7 +179,8 @@ class Companion {
     document.addEventListener("visibilitychange", () => this.#reportFocus());
     window.addEventListener("pagehide", () => store.set(FOCUSED_KEY, false));
     if (!can.collapse) {
-      (window as unknown as CompanionFrame).__cconnectCompanionOpen = reveal;
+      window.__cconnectCompanionOpen = reveal;
+      onNativeCall("open", reveal);
       return;
     }
     const { listen } = await import("@tauri-apps/api/event");

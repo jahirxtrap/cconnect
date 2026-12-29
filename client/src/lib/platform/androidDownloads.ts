@@ -1,34 +1,12 @@
 import { followTransfer, type TransferState } from "./androidTransfers";
-
-export interface AndroidDownloadsBridge {
-  enqueue: (url: string, filename: string, headersJson: string) => string;
-  cancel: (id: string) => void;
-  saveAs: (url: string, filename: string, headersJson: string) => string;
-  pickFolder: () => string;
-  saveInto: (folder: string, url: string, filename: string, headersJson: string) => string;
-  forgetFolder: (folder: string) => void;
-  share: (url: string, filename: string, headersJson: string) => string;
-  open: (url: string, filename: string, headersJson: string) => string;
-  openSaved: (id: string) => boolean;
-  saveData: (filename: string, base64: string) => string;
-  saveDataAs: (filename: string, base64: string) => string;
-  shareData: (filename: string, base64: string) => void;
-  shareText?: (text: string) => void;
-  openData: (filename: string, base64: string) => void;
-  copyImage?: (base64: string) => boolean;
-}
+import type { AndroidDownloads } from "./window";
 
 const followed = new Map<string, (state: TransferState) => void>();
 
-(window as unknown as { __cconnectDownload?: (state: TransferState & { id: string }) => void }).__cconnectDownload = (
-  state,
-) => followed.get(state.id)?.(state);
-
-export const androidDownloads = (): AndroidDownloadsBridge | undefined =>
-  (window as unknown as { AndroidDownloads?: AndroidDownloadsBridge }).AndroidDownloads;
+window.__cconnectDownload = (state) => followed.get(state.id)?.(state);
 
 export const trackAndroidDownload = (
-  bridge: AndroidDownloadsBridge,
+  downloads: AndroidDownloads,
   id: string,
   onProgress: (value: number) => void,
   signal: AbortSignal,
@@ -40,7 +18,7 @@ export const trackAndroidDownload = (
       resolve(result);
     };
     const abort = () => {
-      bridge.cancel(id);
+      downloads.cancel(id);
       stop(false);
     };
     const follow = followTransfer(onProgress, stop);

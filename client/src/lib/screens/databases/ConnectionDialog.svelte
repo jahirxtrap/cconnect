@@ -47,7 +47,7 @@
 
   const profile = $derived(backend.active);
   const engines = $derived(
-    (databases.listOf(profile)?.engines ?? []).filter(
+    (databases.stateOf(profile)?.engines ?? []).filter(
       (item) => item.installed || item.form === "url" || item.id === start?.engine,
     ),
   );

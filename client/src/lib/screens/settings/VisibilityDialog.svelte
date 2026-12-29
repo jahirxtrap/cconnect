@@ -25,29 +25,15 @@
     timings: string;
   }
 
-  interface Props extends Visibility {
+  interface Props {
+    current: Visibility;
     server?: Visibility | null;
     title?: string;
     onConfirm: (values: Visibility) => void;
     onDismiss: () => void;
   }
 
-  const {
-    simple,
-    steps,
-    thinking,
-    toolUse,
-    fileChange,
-    hooks,
-    notices,
-    compact,
-    tokens,
-    timings,
-    server = null,
-    title = t("VISIBILITY"),
-    onConfirm,
-    onDismiss,
-  }: Props = $props();
+  const { current, server = null, title = t("VISIBILITY"), onConfirm, onDismiss }: Props = $props();
 
   const FULL = { value: "full", label: t("SHOW_FULL") };
   const LABEL = { value: "label", label: t("SHOW_LABEL") };
@@ -68,9 +54,7 @@
     { value: "off", label: t("STEPS_EACH") },
   ]);
 
-  let values = $state<Visibility>(
-    untrack(() => ({ simple, steps, thinking, toolUse, fileChange, hooks, notices, compact, tokens, timings })),
-  );
+  let values = $state(untrack(() => ({ ...current })));
 
   const isSimple = $derived((values.simple || server?.simple) === "on");
 

@@ -1,6 +1,5 @@
 import { encodeBase64 } from "$lib/data/base64";
 import { pngOf } from "$lib/services/imageSize";
-import { androidDownloads } from "./androidDownloads";
 import { isDesktop, isTauri } from "./index";
 import { copyAsWritten, selectedText, tightenSelection } from "./selection";
 
@@ -37,7 +36,7 @@ export const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
-const android = androidDownloads();
+const android = window.AndroidDownloads;
 
 export const canCopyImage =
   isDesktop ||

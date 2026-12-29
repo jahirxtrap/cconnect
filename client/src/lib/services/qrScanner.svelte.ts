@@ -1,5 +1,4 @@
 import { isTauri, systemName } from "$lib/platform";
-import { androidQrScan } from "$lib/platform/androidQrScan";
 
 const isMobile = () => isTauri && /android|iphone|ipad/i.test(navigator.userAgent);
 
@@ -12,7 +11,7 @@ export const qrScanAvailable = () => isMobile() || browserScanAvailable();
 
 const codeScannerAvailable = () => {
   try {
-    return androidQrScan()?.isAvailable() ?? false;
+    return window.AndroidQrScan?.isAvailable() ?? false;
   } catch {
     return false;
   }
@@ -39,12 +38,11 @@ export const finishBrowserScan = (raw: string | null) => {
 
 const scanWithCodeScanner = () =>
   new Promise<string | null>((resolve) => {
-    const host = window as unknown as { __cconnectQrResult?: (raw: string | null) => void };
-    host.__cconnectQrResult = (raw) => {
-      delete host.__cconnectQrResult;
+    window.__cconnectQrResult = (raw) => {
+      delete window.__cconnectQrResult;
       resolve(raw ?? null);
     };
-    androidQrScan()?.scan();
+    window.AndroidQrScan?.scan();
   });
 
 const scanWithCamera = async (): Promise<string | null> => {

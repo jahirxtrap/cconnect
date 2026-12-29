@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { t } from "$lib/i18n/index.svelte";
 import { isMobile, isTauri, openExternal } from "$lib/platform";
-import { androidInstaller, trackAndroidInstall } from "$lib/platform/androidInstaller";
+import { trackAndroidInstall } from "$lib/platform/androidInstaller";
 import type { Release } from "./githubApi";
 
 interface Progress {
@@ -18,14 +18,14 @@ class Updater {
 
   cancel() {
     this.cancelled = true;
-    if (isMobile) androidInstaller()?.cancel();
+    if (isMobile) window.AndroidInstaller?.cancel();
     else void invoke("update_cancel");
   }
 
   async find(version: string) {
     if (!isTauri) return;
     const found = isMobile
-      ? (androidInstaller()?.ready(version) ?? false)
+      ? (window.AndroidInstaller?.ready(version) ?? false)
       : await invoke<boolean>("update_ready", { version }).catch(() => false);
     this.ready = found ? version : null;
   }
@@ -64,7 +64,7 @@ class Updater {
   }
 
   async #android(release: Release): Promise<boolean> {
-    const bridge = androidInstaller();
+    const bridge = window.AndroidInstaller;
     if (!release.apkUrl) return false;
     if (!bridge) {
       openExternal(release.apkUrl);

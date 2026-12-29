@@ -1,10 +1,4 @@
-interface FilesBridge {
-  upload: (id: string, file: string, url: string, headers: string) => void;
-  cancel: (id: string) => void;
-  release: (file: string) => void;
-}
-
-interface Report {
+export interface UploadReport {
   id: string;
   sent?: number;
   status?: number;
@@ -21,11 +15,10 @@ export interface UploadAnswer {
   body: string;
 }
 
-const host = window as unknown as { AndroidFiles?: FilesBridge; __cconnectUpload?: (report: Report) => void };
-const uploads = new Map<string, (report: Report) => void>();
-const unreachable = new FinalizationRegistry<string>((id) => host.AndroidFiles?.release(id));
+const uploads = new Map<string, (report: UploadReport) => void>();
+const unreachable = new FinalizationRegistry<string>((id) => window.AndroidFiles?.release(id));
 
-host.__cconnectUpload = (report) => uploads.get(report.id)?.(report);
+window.__cconnectUpload = (report) => uploads.get(report.id)?.(report);
 
 export const fetchedFile = async (url: string, name: string, type: string): Promise<File> => {
   const response = await fetch(url);
@@ -77,12 +70,12 @@ export class DeviceFile {
       signal?.addEventListener(
         "abort",
         () => {
-          host.AndroidFiles?.cancel(id);
+          window.AndroidFiles?.cancel(id);
           settle(null);
         },
         { once: true },
       );
-      host.AndroidFiles?.upload(id, this.#source.id, url, JSON.stringify(headers));
+      window.AndroidFiles?.upload(id, this.#source.id, url, JSON.stringify(headers));
     });
   }
 }

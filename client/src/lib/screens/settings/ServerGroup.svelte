@@ -22,7 +22,7 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
-  import { optionLabel, servedModel } from "$lib/services/capabilitiesApi";
+  import { optionLabel } from "$lib/services/capabilitiesApi";
   import { databases } from "$lib/services/databases.svelte";
   import { systemApi } from "$lib/services/systemApi";
   import { type SettingsPatch } from "$lib/services/settingsApi";
@@ -99,12 +99,12 @@
     if (warning) {
       dialog = null;
       confirmingPermission = { mode, warning };
-    } else void apply({ permission_mode: mode });
+    } else void apply({ permissionMode: mode });
   };
 
   const confirmPermission = async (mode: string) => {
     confirmingPermission = null;
-    if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) await apply({ permission_mode: mode });
+    if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) await apply({ permissionMode: mode });
   };
 
   const permissionOptions = $derived(
@@ -278,7 +278,7 @@
       enabled={ready}
       flash={highlight.is("mod_surfaces")}
       checked={modsOn}
-      onclick={() => void apply({ mod_surfaces: !modsOn })}
+      onclick={() => void apply({ modSurfaces: !modsOn })}
     />
   {/if}
 
@@ -325,58 +325,9 @@
 {/if}
 
 {#if dialog === "generation" && snapshot && capabilities}
-  <GenerationDialog
-    {capabilities}
-    model={servedModel(capabilities, snapshot.model)}
-    effort={snapshot.effort}
-    ultracode={snapshot.ultracode}
-    outputStyle={snapshot.outputStyle}
-    streaming={snapshot.streaming}
-    quickReply={snapshot.quickReply}
-    todoTools={snapshot.todoTools}
-    codeMode={snapshot.codeMode}
-    chatLanguage={snapshot.chatLanguage}
-    alwaysThinking={snapshot.alwaysThinking}
-    autoCompact={snapshot.autoCompact}
-    autoCompactWindow={snapshot.autoCompactWindow}
-    compactMin={snapshot.autoCompactWindowMin}
-    compactMax={snapshot.autoCompactWindowMax}
-    precomputeCompact={snapshot.precomputeCompact}
-    instructionFiles={snapshot.instructionFiles}
-    subagentEffort={snapshot.subagentEffort}
-    blockOutsideWrites={snapshot.blockOutsideWrites}
-    onConfirm={(values) =>
-      void apply({
-        model: values.model,
-        effort: values.effort,
-        ultracode: values.ultracode,
-        output_style: values.outputStyle,
-        streaming: values.streaming,
-        quick_reply: values.quickReply,
-        todo_tools: values.todoTools,
-        code_mode: values.codeMode,
-        chat_language: values.chatLanguage,
-        always_thinking: values.alwaysThinking,
-        auto_compact: values.autoCompact,
-        ...(snapshot.autoCompactWindowMin !== null ? { auto_compact_window: values.autoCompactWindow } : {}),
-        precompute_compact: values.precomputeCompact,
-        ...(snapshot.instructionFiles !== null ? { instruction_files: values.instructionFiles } : {}),
-        subagent_effort: values.subagentEffort,
-        block_outside_writes: values.blockOutsideWrites,
-      })}
-    onDismiss={() => (dialog = null)}
-  />
+  <GenerationDialog {capabilities} {snapshot} onConfirm={apply} onDismiss={() => (dialog = null)} />
 {:else if dialog === "tools" && snapshot && capabilities}
-  <ToolsDialog
-    tools={capabilities.mcpTools}
-    disabled={snapshot.mcpDisabled}
-    browserView={snapshot.browserView}
-    suggestions={snapshot.suggestions}
-    drawings={snapshot.drawings}
-    onConfirm={(mcp_disabled, browser_view, suggestions, drawings) =>
-      void apply({ mcp_disabled, browser_view, suggestions, drawings })}
-    onDismiss={() => (dialog = null)}
-  />
+  <ToolsDialog tools={capabilities.mcpTools} {snapshot} onConfirm={apply} onDismiss={() => (dialog = null)} />
 {:else if dialog === "agents"}
   <AgentsDialog onDismiss={() => (dialog = null)} />
 {:else if dialog === "drivers"}
@@ -391,77 +342,41 @@
   />
 {:else if dialog === "visibility" && snapshot}
   <VisibilityDialog
-    simple={flagText(snapshot.simpleMode)}
-    steps={flagText(snapshot.groupSteps)}
-    thinking={snapshot.showThinking}
-    toolUse={snapshot.showToolUse}
-    fileChange={snapshot.showFileChange}
-    hooks={snapshot.showHooks}
-    notices={snapshot.showNotices}
-    compact={snapshot.showCompact}
-    tokens={flagText(snapshot.showTokens)}
-    timings={flagText(snapshot.showTimings)}
+    current={{
+      simple: flagText(snapshot.simpleMode),
+      steps: flagText(snapshot.groupSteps),
+      thinking: snapshot.showThinking,
+      toolUse: snapshot.showToolUse,
+      fileChange: snapshot.showFileChange,
+      hooks: snapshot.showHooks,
+      notices: snapshot.showNotices,
+      compact: snapshot.showCompact,
+      tokens: flagText(snapshot.showTokens),
+      timings: flagText(snapshot.showTimings),
+    }}
     onConfirm={(values) =>
       void apply({
-        simple_mode: values.simple === "on",
-        group_steps: values.steps === "on",
-        show_thinking: values.thinking,
-        show_tool_use: values.toolUse,
-        show_file_change: values.fileChange,
-        show_hooks: values.hooks,
-        show_notices: values.notices,
-        show_compact: values.compact,
-        show_tokens: values.tokens === "on",
-        show_timings: values.timings === "on",
+        simpleMode: values.simple === "on",
+        groupSteps: values.steps === "on",
+        showThinking: values.thinking,
+        showToolUse: values.toolUse,
+        showFileChange: values.fileChange,
+        showHooks: values.hooks,
+        showNotices: values.notices,
+        showCompact: values.compact,
+        showTokens: values.tokens === "on",
+        showTimings: values.timings === "on",
       })}
     onDismiss={() => (dialog = null)}
   />
 {:else if dialog === "chats" && snapshot}
-  <ChatsDialog
-    trashEnabled={snapshot.trashEnabled}
-    retentionDays={snapshot.retentionDays}
-    retentionMin={snapshot.retentionMin}
-    retentionMax={snapshot.retentionMax}
-    onConfirm={(trash_enabled, retention_days) => void apply({ trash_enabled, retention_days })}
-    onDismiss={() => (dialog = null)}
-  />
+  <ChatsDialog {snapshot} onConfirm={apply} onDismiss={() => (dialog = null)} />
 {:else if dialog === "sessions" && snapshot}
-  <SessionsDialog
-    persistent={snapshot.persistentSessions}
-    grace={snapshot.sessionGrace}
-    limit={snapshot.sessionLimit}
-    reserve={snapshot.memoryReserve}
-    onConfirm={(persistent_sessions, session_grace, session_limit, memory_reserve) =>
-      void apply({ persistent_sessions, session_grace, session_limit, memory_reserve })}
-    onDismiss={() => (dialog = null)}
-  />
+  <SessionsDialog {snapshot} onConfirm={apply} onDismiss={() => (dialog = null)} />
 {:else if dialog === "shared" && snapshot}
-  <SharedDialog
-    days={snapshot.tempDays}
-    choices={snapshot.tempDayChoices}
-    onConfirm={(temp_days) => void apply({ temp_days })}
-    onDismiss={() => (dialog = null)}
-  />
+  <SharedDialog {snapshot} onConfirm={apply} onDismiss={() => (dialog = null)} />
 {:else if dialog === "privacy" && snapshot}
-  <PrivacyDialog
-    remoteControl={snapshot.remoteControl}
-    coAuthored={snapshot.coAuthored}
-    sessionUpload={snapshot.sessionUpload}
-    dataSharing={snapshot.dataSharing}
-    dataSharingLevels={snapshot.dataSharingLevels}
-    dataSharingInherited={snapshot.dataSharingInherited}
-    errorReports={snapshot.errorReports}
-    errorReportsInherited={snapshot.errorReportsInherited}
-    onConfirm={(values) =>
-      void apply({
-        remote_control: values.remoteControl,
-        co_authored: values.coAuthored,
-        session_upload: values.sessionUpload,
-        data_sharing: values.dataSharing,
-        error_reports: values.errorReports,
-      })}
-    onDismiss={() => (dialog = null)}
-  />
+  <PrivacyDialog {snapshot} onConfirm={apply} onDismiss={() => (dialog = null)} />
 {:else if dialog === "account" && snapshot}
   <SelectDialog
     title={t("ACCOUNT")}

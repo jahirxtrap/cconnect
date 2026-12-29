@@ -7,13 +7,6 @@ export interface NativeInsets {
   focused: boolean;
 }
 
-interface AndroidInsetsBridge {
-  get: () => string;
-}
-
-const bridge = (): AndroidInsetsBridge | undefined =>
-  (window as unknown as { AndroidInsets?: AndroidInsetsBridge }).AndroidInsets;
-
 const parse = (raw: string): NativeInsets | null => {
   try {
     const value = JSON.parse(raw) as NativeInsets;
@@ -24,10 +17,10 @@ const parse = (raw: string): NativeInsets | null => {
 };
 
 export const watchAndroidInsets = (apply: (insets: NativeInsets) => void): boolean => {
-  const android = bridge();
+  const android = window.AndroidInsets;
   if (!android) return false;
   const initial = parse(android.get());
   if (initial) apply(initial);
-  (window as unknown as { __cconnectInsets?: (insets: NativeInsets) => void }).__cconnectInsets = apply;
+  window.__cconnectInsets = apply;
   return true;
 };

@@ -1,7 +1,8 @@
 import { i18n } from "$lib/i18n/index.svelte";
 import { speech } from "./speech.svelte";
+import type { AndroidVoice } from "./window";
 
-interface Recognition {
+export interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -13,15 +14,7 @@ interface Recognition {
   abort: () => void;
 }
 
-type RecognitionClass = new () => Recognition;
-
-interface AndroidVoice {
-  isAvailable: () => boolean;
-  start: (language: string) => void;
-  stop: () => void;
-}
-
-interface VoiceEvent {
+export interface VoiceEvent {
   kind: "partial" | "final" | "end";
   text: string;
   error: string | null;
@@ -33,21 +26,9 @@ export interface Dictation {
   onEnd: (error: string | null) => void;
 }
 
-const scope = () =>
-  window as unknown as {
-    SpeechRecognition?: RecognitionClass;
-    webkitSpeechRecognition?: RecognitionClass;
-    AndroidVoice?: AndroidVoice;
-    __cconnectVoice?: (event: VoiceEvent) => void;
-  };
+const android = () => (window.AndroidVoice?.isAvailable() ? window.AndroidVoice : null);
 
-const android = (): AndroidVoice | null => {
-  const bridge = scope().AndroidVoice;
-  return bridge && bridge.isAvailable() ? bridge : null;
-};
-
-const engine = (): RecognitionClass | null =>
-  scope().SpeechRecognition ?? scope().webkitSpeechRecognition ?? null;
+const engine = () => window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
 
 export const voiceAvailable = (): boolean => android() !== null || engine() !== null;
 
@@ -63,7 +44,7 @@ let active: (() => void) | null = null;
 
 const startAndroid = (bridge: AndroidVoice, { onPartial, onFinal, onEnd }: Dictation): (() => void) => {
   const finish = () => {
-    if (scope().__cconnectVoice === receive) delete scope().__cconnectVoice;
+    if (window.__cconnectVoice === receive) delete window.__cconnectVoice;
   };
 
   const receive = (event: VoiceEvent) => {
@@ -78,7 +59,7 @@ const startAndroid = (bridge: AndroidVoice, { onPartial, onFinal, onEnd }: Dicta
 
   const stop = () => bridge.stop();
 
-  scope().__cconnectVoice = receive;
+  window.__cconnectVoice = receive;
   bridge.start(dictationLanguage());
   return stop;
 };

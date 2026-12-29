@@ -27,14 +27,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
-private const val SHARE_ATTEMPTS = 20
-private const val SHARE_RETRY_MS = 400L
-private const val SHARE_HOOK = "__cconnectShare"
-private const val LINK_HOOK = "__cconnectOpenLink"
-private const val COMPANION_HOOK = "__cconnectCompanionOpen"
-private const val RETURN_HOOK = "__cconnectCompanionReturn"
+private const val SHARE_CALL = "share"
+private const val LINK_CALL = "link"
+private const val OPEN_CALL = "open"
+private const val RETURN_CALL = "return"
 private const val SERVE_HOOK = "__cconnectServe"
 private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
@@ -61,8 +60,7 @@ open class MainActivity : TauriActivity() {
   private val narrator = lazy { Speech(this) { content } }
   private var pendingSave: ((Uri?) -> Unit)? = null
   private var content: WebView? = null
-  private var pendingCall: Pair<String, String>? = null
-  private var shareAttempts = 0
+  private val calls = mutableListOf<Pair<String, JSONArray>>()
   private var accent: Int? = null
   @Volatile private var safeArea: Insets = Insets.NONE
   @Volatile private var keyboard = 0
@@ -190,7 +188,6 @@ open class MainActivity : TauriActivity() {
     takeReturn(intent)
     takeReveal(intent)
     takeShare(intent)
-    deliverShare()
   }
 
   private fun takeReveal(intent: Intent) {
@@ -212,43 +209,35 @@ open class MainActivity : TauriActivity() {
   private fun takeShare(intent: Intent?) {
     val link = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == LINK_SCHEME }
     if (link != null) {
-      queueCall(LINK_HOOK, JSONObject.quote(link.toString()))
+      call(LINK_CALL, link.toString())
       return
     }
     val shared = intent?.let { PastedContent.shared(this, it) } ?: return
-    queueCall(SHARE_HOOK, "${JSONObject.quote(shared)}, ${intent.action == Intent.ACTION_VIEW}")
+    call(SHARE_CALL, shared, intent.action == Intent.ACTION_VIEW)
   }
 
   private fun takeReturn(intent: Intent) {
     val tab = intent.getStringExtra(Bubble.RETURN_TAB) ?: return
     intent.removeExtra(Bubble.RETURN_TAB)
-    if (tab.isNotEmpty()) queueCall(RETURN_HOOK, JSONObject.quote(tab))
+    if (tab.isNotEmpty()) call(RETURN_CALL, tab)
   }
 
-  protected fun receive(shared: String) {
-    queueCall(SHARE_HOOK, JSONObject.quote(shared))
-    deliverShare()
+  protected fun receive(shared: String) = call(SHARE_CALL, shared, false)
+
+  protected fun reveal(chat: String) = call(OPEN_CALL, chat)
+
+  private fun call(name: String, vararg values: Any) {
+    synchronized(calls) { calls += name to JSONArray(values) }
+    content?.evaluateJavascript("window.__cconnectCalls && window.__cconnectCalls()", null)
   }
 
-  protected fun reveal(chat: String) {
-    queueCall(COMPANION_HOOK, JSONObject.quote(chat))
-    deliverShare()
-  }
-
-  private fun queueCall(hook: String, arguments: String) {
-    pendingCall = hook to arguments
-    shareAttempts = 0
-  }
-
-  private fun deliverShare() {
-    val (hook, arguments) = pendingCall ?: return
-    val view = content ?: return
-    if (shareAttempts++ >= SHARE_ATTEMPTS) return
-    view.postDelayed({
-      view.evaluateJavascript("window.$hook ? (window.$hook($arguments), true) : false") { accepted ->
-        if (accepted == "true") pendingCall = null else deliverShare()
-      }
-    }, SHARE_RETRY_MS)
+  inner class CallsBridge {
+    @JavascriptInterface
+    fun take(name: String): String = synchronized(calls) {
+      val taken = calls.filter { it.first == name }
+      calls -= taken.toSet()
+      JSONArray(taken.map { it.second }).toString()
+    }
   }
 
   private fun trackWindowInsets() {
@@ -356,6 +345,7 @@ open class MainActivity : TauriActivity() {
       if (chrome != null && chrome !is Fullscreen) webView.webChromeClient = Fullscreen(this, chrome, fullscreenShape)
     }
     webView.addJavascriptInterface(fullscreenShape, "AndroidFullscreen")
+    webView.addJavascriptInterface(CallsBridge(), "AndroidCalls")
     webView.addJavascriptInterface(BackBridge(), "AndroidBack")
     webView.addJavascriptInterface(SystemBars(), "AndroidSystemBars")
     webView.addJavascriptInterface(SafeAreaBridge(), "AndroidInsets")
@@ -376,7 +366,6 @@ open class MainActivity : TauriActivity() {
     PastedContent(webView).install()
     FileUploads(webView).install()
     RawKeys(webView).install()
-    deliverShare()
   }
 
   inner class BubbleBridge {

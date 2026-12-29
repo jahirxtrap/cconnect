@@ -79,7 +79,7 @@
   const RUN_SHORTCUT = "databases.run";
 
   const profile = $derived(backend.active);
-  const listed = $derived(databases.listOf(profile));
+  const listed = $derived(databases.stateOf(profile));
   const entry = $derived(databases.find(profile, connection));
   const scope = $derived<DatabaseScope>({ connection, database });
   const consoleView = $derived(kind === "console");

@@ -4,6 +4,7 @@
   import { SECONDS_PER_HOUR } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import { sessionsApi, type PeerGrant } from "$lib/services/sessionsApi";
+  import type { SettingsPatch, SettingsSnapshot } from "$lib/services/settingsApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import InputField from "$lib/ui/InputField.svelte";
@@ -13,24 +14,21 @@
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   interface Props {
-    persistent: boolean;
-    grace: number;
-    limit: number;
-    reserve: number;
-    onConfirm: (persistent: boolean, grace: number, limit: number, reserve: number) => void;
+    snapshot: SettingsSnapshot;
+    onConfirm: (patch: SettingsPatch) => void;
     onDismiss: () => void;
   }
 
-  const { persistent, grace, limit, reserve, onConfirm, onDismiss }: Props = $props();
+  const { snapshot, onConfirm, onDismiss }: Props = $props();
 
   const GRACE_MAX = SECONDS_PER_HOUR;
   const LIMIT_MAX = 20;
   const RESERVE_MAX = 65536;
 
-  let live = $state(untrack(() => persistent));
-  let seconds = $state(untrack(() => String(grace)));
-  let count = $state(untrack(() => String(limit)));
-  let megabytes = $state(untrack(() => String(reserve)));
+  let persistentSessions = $state(untrack(() => snapshot.persistentSessions));
+  let seconds = $state(untrack(() => String(snapshot.sessionGrace)));
+  let count = $state(untrack(() => String(snapshot.sessionLimit)));
+  let megabytes = $state(untrack(() => String(snapshot.memoryReserve)));
   let grants = $state.raw<PeerGrant[]>([]);
 
   void sessionsApi.peerGrants().then((listed) => (grants = listed));
@@ -39,12 +37,12 @@
     if (await sessionsApi.withdrawPeerGrant(grant)) grants = grants.filter((item) => item !== grant);
   };
 
-  const parsedGrace = $derived(Number(seconds));
-  const parsedLimit = $derived(Number(count));
-  const parsedReserve = $derived(Number(megabytes));
-  const graceValid = $derived(/^\d+$/.test(seconds.trim()) && parsedGrace >= 0 && parsedGrace <= GRACE_MAX);
-  const limitValid = $derived(/^\d+$/.test(count.trim()) && parsedLimit >= 1 && parsedLimit <= LIMIT_MAX);
-  const reserveValid = $derived(/^\d+$/.test(megabytes.trim()) && parsedReserve >= 0 && parsedReserve <= RESERVE_MAX);
+  const sessionGrace = $derived(Number(seconds));
+  const sessionLimit = $derived(Number(count));
+  const memoryReserve = $derived(Number(megabytes));
+  const graceValid = $derived(/^\d+$/.test(seconds.trim()) && sessionGrace >= 0 && sessionGrace <= GRACE_MAX);
+  const limitValid = $derived(/^\d+$/.test(count.trim()) && sessionLimit >= 1 && sessionLimit <= LIMIT_MAX);
+  const reserveValid = $derived(/^\d+$/.test(megabytes.trim()) && memoryReserve >= 0 && memoryReserve <= RESERVE_MAX);
 </script>
 
 <CompactDialog title={t("SESSIONS")} {onDismiss}>
@@ -52,7 +50,7 @@
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
     <Button
       enabled={graceValid && limitValid && reserveValid}
-      onclick={() => onConfirm(live, parsedGrace, parsedLimit, parsedReserve)}
+      onclick={() => onConfirm({ persistentSessions, sessionGrace, sessionLimit, memoryReserve })}
     >
       {t("SAVE")}
     </Button>
@@ -61,8 +59,8 @@
     <SwitchRow
       title={t("PERSISTENT_SESSIONS")}
       summary={t("PERSISTENT_SESSIONS_DESC")}
-      checked={live}
-      onChange={(checked) => (live = checked)}
+      checked={persistentSessions}
+      onChange={(checked) => (persistentSessions = checked)}
     />
     <div class="flex flex-col gap-1.5">
       <InputField

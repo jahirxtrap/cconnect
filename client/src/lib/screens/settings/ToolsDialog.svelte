@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { pick } from "$lib/data/pick";
   import { t } from "$lib/i18n/index.svelte";
   import type { McpTool } from "$lib/services/capabilitiesApi";
+  import type { SettingsPatch, SettingsSnapshot } from "$lib/services/settingsApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
@@ -9,22 +11,17 @@
 
   interface Props {
     tools: McpTool[];
-    disabled: string;
-    browserView: boolean;
-    suggestions: boolean;
-    drawings: boolean;
-    onConfirm: (disabled: string, browserView: boolean, suggestions: boolean, drawings: boolean) => void;
+    snapshot: SettingsSnapshot;
+    onConfirm: (patch: SettingsPatch) => void;
     onDismiss: () => void;
   }
 
-  const { tools, disabled, browserView, suggestions, drawings, onConfirm, onDismiss }: Props = $props();
+  const { tools, snapshot, onConfirm, onDismiss }: Props = $props();
 
-  let browser = $state(untrack(() => browserView));
-  let hints = $state(untrack(() => suggestions));
-  let sketches = $state(untrack(() => drawings));
+  const draft = $state(untrack(() => pick(snapshot, "browserView", "suggestions", "drawings")));
 
   let hidden = $state(
-    untrack(() => new Set(disabled.split(",").map((name) => name.trim()).filter(Boolean))),
+    untrack(() => new Set(snapshot.mcpDisabled.split(",").map((name) => name.trim()).filter(Boolean))),
   );
 
   interface Entry {
@@ -72,25 +69,25 @@
 <CompactDialog title={t("TOOLS")} onDismiss={onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => onConfirm([...hidden].join(","), browser, hints, sketches)}>{t("SAVE")}</Button>
+    <Button onclick={() => onConfirm({ ...draft, mcpDisabled: [...hidden].join(",") })}>{t("SAVE")}</Button>
   {/snippet}
   <SwitchRow
     title={t("BROWSER_VIEW")}
     summary={t("BROWSER_VIEW_DESC")}
-    checked={browser}
-    onChange={(value) => (browser = value)}
+    checked={draft.browserView}
+    onChange={(value) => (draft.browserView = value)}
   />
   <SwitchRow
     title={t("SUGGESTIONS")}
     summary={t("SUGGESTIONS_DESC")}
-    checked={hints}
-    onChange={(value) => (hints = value)}
+    checked={draft.suggestions}
+    onChange={(value) => (draft.suggestions = value)}
   />
   <SwitchRow
     title={t("DRAWINGS")}
     summary={t("DRAWINGS_DESC")}
-    checked={sketches}
-    onChange={(value) => (sketches = value)}
+    checked={draft.drawings}
+    onChange={(value) => (draft.drawings = value)}
   />
   <div class="h-2"></div>
   {#if tools.length}

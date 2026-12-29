@@ -60,17 +60,9 @@ export const accentProperties = (color: string, colors: Readonly<Record<string, 
 
 export const ringVars = (color: string): string => `--c-accent-ring: ${withAlpha(color, ACCENT_ALPHAS.ring)};`;
 
-interface AndroidSystemBars {
-  setAppearance: (dark: boolean) => void;
-  tintHandles: (red: number, green: number, blue: number) => void;
-  accent: () => string;
-}
-
-const androidSystemBars = () => (window as unknown as { AndroidSystemBars?: AndroidSystemBars }).AndroidSystemBars;
-
 const tintHandles = (accent: string) => {
   const channels = channelsOf(accent);
-  if (channels) androidSystemBars()?.tintHandles(...channels);
+  if (channels) window.AndroidSystemBars?.tintHandles(...channels);
 };
 
 const tintHandlesAt = ({ target }: PointerEvent) => {
@@ -136,7 +128,7 @@ class Theme {
       void loadFace(font);
       root.style.setProperty(`--family-${kind}`, font.family);
     }
-    androidSystemBars()?.setAppearance(this.kind === "dark");
+    window.AndroidSystemBars?.setAppearance(this.kind === "dark");
     tintHandles(this.accent);
     untrack(() => this.painted++);
   }
@@ -144,7 +136,7 @@ class Theme {
   start() {
     prefersDark().addEventListener("change", (event) => (this.systemDark = event.matches));
     void this.#loadSystemAccent();
-    if (androidSystemBars()) window.addEventListener("pointerdown", tintHandlesAt, { capture: true });
+    if (window.AndroidSystemBars) window.addEventListener("pointerdown", tintHandlesAt, { capture: true });
     $effect(() => {
       const scale = devicePixelRatio.current || 1;
       document.documentElement.style.setProperty("--px-grid", `${Number.isInteger(scale) ? 1 : 1 / scale}px`);
@@ -174,7 +166,7 @@ class Theme {
   }
 
   async #loadSystemAccent() {
-    const android = androidSystemBars();
+    const android = window.AndroidSystemBars;
     if (android) {
       this.systemAccent = android.accent() || null;
       return;

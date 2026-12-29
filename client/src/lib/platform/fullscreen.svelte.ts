@@ -4,9 +4,6 @@ interface NativeVideo extends HTMLVideoElement {
   webkitEnterFullscreen?: () => void;
 }
 
-const androidFullscreen = () =>
-  (window as unknown as { AndroidFullscreen?: { shape: (upright: boolean) => void } }).AndroidFullscreen;
-
 const isUpright = (video: HTMLVideoElement | null): boolean => video !== null && video.videoHeight > video.videoWidth;
 
 class Fullscreen {
@@ -51,7 +48,7 @@ class Fullscreen {
     }
     if (document.fullscreenEnabled) {
       const upright = isUpright(video);
-      androidFullscreen()?.shape(upright);
+      window.AndroidFullscreen?.shape(upright);
       await target.requestFullscreen();
       this.#turn(upright);
       return;

@@ -69,18 +69,7 @@ const currentRoute = (): Route => {
 
 type BackStep = () => (() => unknown) | null | undefined;
 
-interface AndroidBack {
-  handles: (on: boolean) => void;
-}
-
 const RIGHT_EDGE = 1;
-
-interface BackHost {
-  __cconnectBack?: () => void;
-  __cconnectBackPull?: (progress: number | null, edge?: number) => void;
-}
-
-const androidBack = () => (window as unknown as { AndroidBack?: AndroidBack }).AndroidBack;
 
 class Navigation {
   route = $state<Route>(currentRoute());
@@ -143,19 +132,18 @@ class Navigation {
       this.route = "/settings";
     }
 
-    const host = window as unknown as BackHost;
-    host.__cconnectBack = () => {
+    window.__cconnectBack = () => {
       if (dismissTop() || this.close() || this.route === "/") return;
       this.settingsHighlight = null;
       this.sharedTarget = null;
       retreat();
     };
-    host.__cconnectBackPull = (progress, edge) => {
+    window.__cconnectBackPull = (progress, edge) => {
       if (progress === null) screenLayers.pull = null;
       else if (this.#leavesScreen) screenLayers.pull = { progress, side: edge === RIGHT_EDGE ? -1 : 1 };
     };
 
-    $effect(() => androidBack()?.handles(this.#handlesBack));
+    $effect(() => window.AndroidBack?.handles(this.#handlesBack));
 
     $effect(() => {
       if (this.chatCovered) return coverSelection();

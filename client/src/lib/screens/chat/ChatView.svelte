@@ -1026,16 +1026,18 @@
       tokens: flagText(remote.tokens),
       timings: flagText(remote.timings),
     }}
-    simple={flagText(local.simple)}
-    steps={flagText(local.steps)}
-    thinking={local.thinking ?? ""}
-    toolUse={local.tool_use ?? ""}
-    fileChange={local.file_change ?? ""}
-    hooks={local.hooks ?? ""}
-    notices={local.notices ?? ""}
-    compact={local.compact ?? ""}
-    tokens={flagText(local.tokens)}
-    timings={flagText(local.timings)}
+    current={{
+      simple: flagText(local.simple),
+      steps: flagText(local.steps),
+      thinking: local.thinking ?? "",
+      toolUse: local.tool_use ?? "",
+      fileChange: local.file_change ?? "",
+      hooks: local.hooks ?? "",
+      notices: local.notices ?? "",
+      compact: local.compact ?? "",
+      tokens: flagText(local.tokens),
+      timings: flagText(local.timings),
+    }}
     onConfirm={(values) => {
       tabs.applyVisibility({
         simple: flagOf(values.simple),

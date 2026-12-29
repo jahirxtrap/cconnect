@@ -8,7 +8,6 @@
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
-  import { androidBackground } from "$lib/platform/androidBackground";
   import { speech } from "$lib/platform/speech.svelte";
   import { onWake } from "$lib/platform/wake";
   import { deviceBrowsing } from "$lib/screens/browser/deviceEngine";
@@ -27,12 +26,12 @@
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
 
   let dialog = $state<SettingsDialog | null>(null);
-  let batteryIgnored = $state(androidBackground()?.batteryOptimizationIgnored() ?? false);
+  let batteryIgnored = $state(window.AndroidBackground?.batteryOptimizationIgnored() ?? false);
 
   useSettingsDialog("device", (opened) => (dialog = opened));
 
   $effect(() => {
-    const bridge = androidBackground();
+    const bridge = window.AndroidBackground;
     if (!bridge) return;
     return onWake(() => (batteryIgnored = bridge.batteryOptimizationIgnored()));
   });
@@ -45,13 +44,13 @@
     summary={rowHint("notifications")}
     onclick={() => (dialog = "notifications")}
   />
-  {#if androidBackground()}
+  {#if window.AndroidBackground}
     <PreferenceRow
       icon={BatteryCharging}
       title={t("BATTERY_OPTIMIZATION")}
       summary={t("BATTERY_OPTIMIZATION_SUMMARY")}
       checked={batteryIgnored}
-      onclick={() => androidBackground()?.requestIgnoreBatteryOptimization()}
+      onclick={() => window.AndroidBackground?.requestIgnoreBatteryOptimization()}
     />
   {/if}
   {#if isDesktop}

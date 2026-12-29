@@ -3,8 +3,9 @@ import { blobBase64 } from "$lib/data/base64";
 import { downloadName, numberedName, plainFileName } from "$lib/data/paths";
 import { transfers, type TransferTurn } from "$lib/data/transfers.svelte";
 import { isDesktop, isTauri, openExternal } from "$lib/platform";
-import { androidDownloads, trackAndroidDownload, type AndroidDownloadsBridge } from "$lib/platform/androidDownloads";
+import { trackAndroidDownload } from "$lib/platform/androidDownloads";
 import { copyText } from "$lib/platform/clipboard";
+import type { AndroidDownloads } from "$lib/platform/window";
 import { backend } from "./backend.svelte";
 import { readFile } from "./mediaSource";
 import { HTML_TYPE, pageSandbox } from "./pageSource";
@@ -108,7 +109,7 @@ export const dragSaved = async (path: string) => {
 };
 
 export const openSavedFile = async (saved: string): Promise<boolean> => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   return bridge ? bridge.openSaved(saved) : savedCall("saved_open", saved);
 };
 
@@ -148,18 +149,11 @@ const saveLoaded = (
     turn,
   );
 
-interface Pickers {
-  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
-  showDirectoryPicker?: (options: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
-}
-
-const pickers = () => window as unknown as Pickers;
-
 const pickSaveTarget = async (filename: string): Promise<FileSystemFileHandle | null | undefined> =>
-  pickers().showSaveFilePicker?.({ suggestedName: filename }).catch(() => null);
+  window.showSaveFilePicker?.({ suggestedName: filename }).catch(() => null);
 
 const pickSaveFolder = async (): Promise<FileSystemDirectoryHandle | null | undefined> =>
-  pickers().showDirectoryPicker?.({ mode: "readwrite" }).catch(() => null);
+  window.showDirectoryPicker?.({ mode: "readwrite" }).catch(() => null);
 
 const isTaken = (folder: FileSystemDirectoryHandle, name: string): Promise<boolean> =>
   folder.getFileHandle(name).then(
@@ -204,7 +198,7 @@ const saveLoadedAs = async (filename: string, load: Load, url: string, turn?: Tr
 };
 
 const androidTransfer = (
-  bridge: AndroidDownloadsBridge,
+  bridge: AndroidDownloads,
   filename: string,
   url: string,
   start: () => string | Promise<string>,
@@ -223,7 +217,7 @@ const androidTransfer = (
   );
 
 export const downloadShared = (url: string, filename: string, turn: TransferTurn = "queue") => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, url, () => bridge.enqueue(url, filename, headersJson(url)), turn);
   return saveLoaded(filename, fromUrl(url), url, (blob) => saveBlob(blob, filename), turn);
 };
@@ -263,13 +257,13 @@ const downloadInApp = (file: WebFile, filename: string, target: string | null) =
   );
 
 export const saveWebFile = (file: WebFile, filename: string) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, file.url, () => bridge.enqueue(file.url, filename, JSON.stringify(file.headers)));
   return downloadInApp(file, filename, null);
 };
 
 export const saveWebFileAs = async (file: WebFile, filename: string) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, file.url, () => bridge.saveAs(file.url, filename, JSON.stringify(file.headers)));
   const target = await askSavePath(filename);
   if (target === null) return false;
@@ -277,24 +271,24 @@ export const saveWebFileAs = async (file: WebFile, filename: string) => {
 };
 
 export const savePageFile = async (filename: string, start: () => Promise<string | null>) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   return bridge ? androidTransfer(bridge, filename, "", async () => (await start().catch(() => null)) ?? "") : false;
 };
 
 export const saveFileToDownloads = (filename: string, blob: Blob) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveData(filename, await blobBase64(blob)));
   return saveLoaded(filename, fromBlob(blob), "", (data) => saveBlob(data, filename));
 };
 
 export const saveSharedAs = (url: string, filename: string, turn: TransferTurn = "queue") => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, url, () => bridge.saveAs(url, filename, headersJson(url)));
   return saveLoadedAs(filename, fromUrl(url), url, turn);
 };
 
 export const saveFileAs = (filename: string, blob: Blob) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, "", async () => bridge.saveDataAs(filename, await blobBase64(blob)));
   return saveLoadedAs(filename, fromBlob(blob), "");
 };
@@ -312,7 +306,7 @@ const nativeShare = async (file: File): Promise<boolean> => {
 };
 
 const shareData = async (filename: string, blob: Blob): Promise<boolean> => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (!bridge) return nativeShare(new File([blob], filename, { type: blob.type }));
   bridge.shareData(filename, await blobBase64(blob));
   return true;
@@ -335,10 +329,10 @@ export const shareFile = async (filename: string, blob: Blob) => {
 };
 
 export const plainTextSharing = (): boolean =>
-  typeof androidDownloads()?.shareText === "function" || typeof navigator.share === "function";
+  typeof window.AndroidDownloads?.shareText === "function" || typeof navigator.share === "function";
 
 export const sharePlainText = async (text: string) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge?.shareText) {
     bridge.shareText(text);
     return;
@@ -361,7 +355,7 @@ const savingWith =
   ({ url, name }) =>
     saveLoaded(name, fromUrl(url), url, (blob) => write(name, blob), "queue");
 
-const saveIntoAndroidFolder = async (bridge: AndroidDownloadsBridge, items: SharedItem[]) => {
+const saveIntoAndroidFolder = async (bridge: AndroidDownloads, items: SharedItem[]) => {
   const folder = bridge.pickFolder();
   const picked = await trackAndroidDownload(bridge, folder, () => undefined, new AbortController().signal);
   if (!picked) return;
@@ -392,7 +386,7 @@ export const saveSharedItemsAs = async (items: SharedItem[]) => {
     await saveSharedAs(items[0].url, items[0].name);
     return;
   }
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) {
     await saveIntoAndroidFolder(bridge, items);
     return;
@@ -406,7 +400,7 @@ export const shareAllShared = async (items: SharedItem[]) => {
 };
 
 export const shareShared = async (url: string, filename: string) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) {
     await androidTransfer(bridge, filename, url, () => bridge.share(url, filename, headersJson(url)));
     return;
@@ -456,7 +450,7 @@ const openData = async (filename: string, blob: Blob): Promise<string | null> =>
 };
 
 export const openSharedExternally = (url: string, filename: string) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) return androidTransfer(bridge, filename, url, () => bridge.open(url, filename, headersJson(url)));
   return saveLoaded(filename, fromUrl(url), url, async (blob) => {
     const opened = await openData(filename, blob);
@@ -466,7 +460,7 @@ export const openSharedExternally = (url: string, filename: string) => {
 };
 
 export const openFileExternally = async (filename: string, blob: Blob) => {
-  const bridge = androidDownloads();
+  const bridge = window.AndroidDownloads;
   if (bridge) bridge.openData(filename, await blobBase64(blob));
   else await openData(filename, blob);
 };

@@ -5,6 +5,7 @@ import { plainName } from "$lib/data/paths";
 import { t } from "$lib/i18n/index.svelte";
 import { isDesktop, systemName } from "$lib/platform";
 import { DeviceFile, fetchedFile, type LocalFile } from "$lib/platform/deviceFile";
+import { onNativeCall } from "$lib/platform/nativeCalls";
 import { canvasPng } from "$lib/services/imageSize";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
 
@@ -26,13 +27,6 @@ export interface SharedContent {
   text: string;
   files: LocalFile[];
 }
-
-type Host = {
-  __cconnectPaste?: (payload: string) => void;
-  __cconnectShare?: (payload: string, opened?: boolean) => void;
-  __cconnectClipboard?: (payload: string) => void;
-  AndroidClipboard?: { read: () => void };
-};
 
 type Route = (files: LocalFile[]) => Promise<LocalFile[]>;
 
@@ -68,17 +62,16 @@ export const listenNativeContent = (route: Route | null, onArrive: () => void) =
     onArrive();
     settle();
   };
-  const host = window as unknown as Host;
-  host.__cconnectPaste = (payload) => {
+  window.__cconnectPaste = (payload) => {
     const place = attach;
     if (place) void decoded(JSON.parse(payload) as NativeFile[]).then(place);
   };
-  host.__cconnectShare = async (payload, opened = false) => {
+  onNativeCall("share", async (payload, opened) => {
     const { text, files } = JSON.parse(payload) as NativeContent;
     const read = await decoded(files);
     if (opened && route) hand(await route(read));
     else hand(read, text);
-  };
+  });
   if (isDesktop && route) void openedOnDesktop(route, hand);
 };
 
@@ -137,21 +130,20 @@ const replay = (target: EventTarget, held: DataTransfer) => {
 
 export const followSystemClipboard = () => {
   if (systemName() !== "android") return;
-  const host = window as unknown as Host;
   const asked: ((held: DataTransfer) => void)[] = [];
-  host.__cconnectClipboard = (payload) => {
+  window.__cconnectClipboard = (payload) => {
     const paste = asked.shift();
     if (paste) void heldTransfer(payload).then(paste);
   };
   window.addEventListener(
     "paste",
     (event) => {
-      if (!event.isTrusted || !host.AndroidClipboard) return;
+      if (!event.isTrusted || !window.AndroidClipboard) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       const target = event.target ?? window;
       asked.push((held) => replay(target, held));
-      host.AndroidClipboard.read();
+      window.AndroidClipboard.read();
     },
     true,
   );

@@ -78,7 +78,7 @@
   };
 
   const setSdkAutoUpdate = (value: boolean) => {
-    void serverSettings.update({ sdk_auto_update: value });
+    void serverSettings.update({ sdkAutoUpdate: value });
   };
 
   const rowSummary = (id: string) => {

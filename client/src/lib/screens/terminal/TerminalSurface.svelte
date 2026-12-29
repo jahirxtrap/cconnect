@@ -16,7 +16,6 @@
   import type { TerminalConnector, TerminalLink, TerminalStatus } from "$lib/data/terminalLink";
   import { suggestionOfLink, type SuggestionItem } from "$lib/markdown/cconnectBlock";
   import { isDesktop, isTouch } from "$lib/platform";
-  import { rawKeys } from "$lib/platform/androidKeys";
   import type { LocalFile } from "$lib/platform/deviceFile";
   import { copyText, pasteText } from "$lib/platform/clipboard";
   import { clipboardImages, type SharedContent } from "$lib/platform/pastedContent";
@@ -378,8 +377,8 @@
     term.open(container);
     const textarea = term.textarea;
     textarea?.setAttribute("autocomplete", "off");
-    const raw = () => rawKeys(true);
-    const cooked = () => rawKeys(false);
+    const raw = () => window.AndroidKeys?.raw(true);
+    const cooked = () => window.AndroidKeys?.raw(false);
     textarea?.addEventListener("focus", raw);
     textarea?.addEventListener("blur", cooked);
 

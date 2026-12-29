@@ -69,7 +69,7 @@
   let rejected = $state(false);
 
   const profile = $derived(backend.active);
-  const listed = $derived(databases.listOf(profile));
+  const listed = $derived(databases.stateOf(profile));
   const locked = $derived(securityKeys.unlocked(profile) === false);
   const connections = $derived(listed?.connections ?? []);
   const expandable = $derived(!layout.mobile);

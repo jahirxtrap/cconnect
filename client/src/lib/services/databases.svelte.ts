@@ -13,9 +13,9 @@ import {
   type TableInfo,
 } from "$lib/data/databaseModels";
 import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
-import { securityKeys } from "$lib/data/securityKeys.svelte";
-import { backend, type Profile } from "./backend.svelte";
+import type { EnvironmentProfile, Profile } from "./backend.svelte";
 import { createDatabasesApi, type DatabaseOutcome } from "./databasesApi";
+import { KeyedStates } from "./keyedStates.svelte";
 
 export interface Loaded<T> {
   value: T | null;
@@ -48,12 +48,7 @@ const slotOf = (profile: Profile, ...parts: (string | null)[]) => [profile?.id ?
 const scopeSlot = (profile: Profile, scope: DatabaseScope, ...parts: (string | null)[]) =>
   slotOf(profile, scope.connection, scope.database, ...parts);
 
-const listSlot = (profile: Profile, key = securityKeys.keyFor(profile)) => slotOf(profile, key);
-
-class Databases {
-  #lists = $state<Record<string, DatabaseList>>({});
-  #refused = $state<Record<string, boolean>>({});
-  #failed = $state<Record<string, boolean>>({});
+class Databases extends KeyedStates<DatabaseList> {
   #files = $state<Record<string, DatabaseConnection>>({});
   #schemas = $state<Record<string, Loaded<DatabaseSchemas>>>({});
   #objects = $state<Record<string, Loaded<DatabaseObjects>>>({});
@@ -61,45 +56,25 @@ class Databases {
   #drafts = $state<Record<string, ConsoleDraft>>({});
   #tables = $state<Record<string, TableView>>({});
 
-  listOf(profile: Profile): DatabaseList | null {
-    if (!profile) return null;
-    const slot = listSlot(profile);
-    const stale = this.#refused[slot] === true && securityKeys.unlocked(profile) !== false;
-    return stale ? null : (this.#lists[slot] ?? null);
-  }
-
-  failed(profile: Profile): boolean {
-    return profile ? this.#failed[profile.id] === true : false;
-  }
-
   find(profile: Profile, id: string | null): DatabaseConnection | null {
     if (!id) return null;
-    return this.listOf(profile)?.connections.find((connection) => connection.id === id) ?? this.#files[slotOf(profile, id)] ?? null;
+    return this.stateOf(profile)?.connections.find((connection) => connection.id === id) ?? this.#files[slotOf(profile, id)] ?? null;
   }
 
   engine(profile: Profile, id: string): DatabaseEngine | null {
-    return this.listOf(profile)?.engines.find((engine) => engine.id === id) ?? null;
+    return this.stateOf(profile)?.engines.find((engine) => engine.id === id) ?? null;
   }
 
-  async refresh(profile: Profile = backend.active, key = securityKeys.keyFor(profile)): Promise<boolean> {
-    if (!profile) return false;
-    untrack(() => (this.#failed = { ...this.#failed, [profile.id]: false }));
+  protected async read(profile: EnvironmentProfile, key: string) {
     const api = createDatabasesApi(() => profile);
     const [catalog, saved] = await Promise.all([api.catalog(), api.connections(key)]);
-    const refused = keyRefused(saved);
+    const refused = catalog.ok && keyRefused(saved);
     const answered = catalog.ok && (saved.ok || refused);
-    if (answered) {
-      const slot = listSlot(profile, key);
-      this.#lists = { ...this.#lists, [slot]: { ...catalog.value, connections: saved.value ?? [] } };
-      this.#refused = { ...this.#refused, [slot]: refused };
-    }
-    this.#failed = { ...this.#failed, [profile.id]: !answered };
-    return !refused;
+    return { value: answered ? { ...catalog.value, connections: saved.value ?? [] } : null, refused };
   }
 
   adoptEngines(profile: Profile, engines: DatabaseEngine[]) {
-    const current = this.listOf(profile);
-    if (profile && current) this.#lists = { ...this.#lists, [listSlot(profile)]: { ...current, engines } };
+    this.amend(profile, (list) => ({ ...list, engines }));
   }
 
   adoptFile(profile: Profile, connection: DatabaseConnection) {

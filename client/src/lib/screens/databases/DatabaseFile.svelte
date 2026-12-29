@@ -49,7 +49,7 @@
   const profile = $derived(backend.active);
 
   $effect(() => {
-    if (!databases.listOf(profile) && !serverStatus.unavailable) void databases.refresh(profile);
+    if (!databases.stateOf(profile) && !serverStatus.unavailable) void databases.refresh(profile);
   });
 
   $effect(() => {

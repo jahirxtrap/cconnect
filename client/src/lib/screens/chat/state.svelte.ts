@@ -2092,8 +2092,8 @@ export class ChatState {
 
   async answerLoweredCompact(window: number | null) {
     this.compactNoticeAnswered = true;
-    await this.#settings.update({ compact_notice_answered: true, ...(window !== null ? { auto_compact_window: window } : {}) });
-    if (window !== null) floatNotice.undoable(t("COMPACT_KEPT", formatTokens(window)), () => this.#settings.update({ auto_compact_window: null }));
+    await this.#settings.update({ compactNoticeAnswered: true, ...(window !== null ? { autoCompactWindow: window } : {}) });
+    if (window !== null) floatNotice.undoable(t("COMPACT_KEPT", formatTokens(window)), () => this.#settings.update({ autoCompactWindow: null }));
   }
 
   setEffort(effort: string) {
@@ -2248,7 +2248,7 @@ export class ChatState {
     if (order === this.chatOrder) return;
     if (order === "manual") await this.#seedManualOrder();
     if (this.list) this.list.chatOrder = order;
-    await this.#settings.update({ chat_order: order });
+    await this.#settings.update({ chatOrder: order });
   }
 
   async #seedManualOrder() {
@@ -2260,7 +2260,7 @@ export class ChatState {
   async setDefaultCategory(categoryId: string) {
     if (categoryId === this.defaultCategory) return;
     if (this.list) this.list.defaultCategory = categoryId;
-    await this.#settings.update({ default_category: categoryId });
+    await this.#settings.update({ defaultCategory: categoryId });
   }
 
   async createCategory(name: string, color: string | null = null) {

@@ -8,16 +8,9 @@ import { isDesktop, isMobile, isTauri } from "./index";
 
 const PNG = "image/png";
 
-interface AndroidHost {
-  AndroidScreen?: { capture(label: string): void };
-  __cconnectScreen?: (shot: { data?: string } | null) => void;
-}
-
-const android = window as unknown as AndroidHost;
-
 const webCapture = !isTauri && !isMobile && !!navigator.mediaDevices?.getDisplayMedia;
 
-export const screenCapture = can.capture && (isDesktop || !!android.AndroidScreen || webCapture);
+export const screenCapture = can.capture && (isDesktop || !!window.AndroidScreen || webCapture);
 
 export interface CropArea {
   x: number;
@@ -44,18 +37,16 @@ class WebCrop {
 
 export const webCrop = new WebCrop();
 
-interface CaptureFocus {
+export interface CaptureFocus {
   setFocusBehavior(behavior: "focus-captured-surface" | "no-focus-change"): void;
 }
-
-const Controller = (window as unknown as { CaptureController?: new () => CaptureFocus }).CaptureController;
 
 const screenshotFile = (bytes: BlobPart) => new File([bytes], uniqueName("screenshot", "png"), { type: PNG });
 
 const androidGrab = async (): Promise<ImageBitmap | null> => {
   const shot = await new Promise<{ data?: string } | null>((resolve) => {
-    android.__cconnectScreen = resolve;
-    android.AndroidScreen!.capture(t("SCREEN_CAPTURE"));
+    window.__cconnectScreen = resolve;
+    window.AndroidScreen!.capture(t("SCREEN_CAPTURE"));
   });
   if (!shot) return null;
   if (!shot.data) throw new Error("no screenshot");
@@ -63,7 +54,7 @@ const androidGrab = async (): Promise<ImageBitmap | null> => {
 };
 
 const webGrab = async (): Promise<ImageBitmap | null> => {
-  const controller = Controller ? new Controller() : undefined;
+  const controller = window.CaptureController && new window.CaptureController();
   controller?.setFocusBehavior("no-focus-change");
   const options: DisplayMediaStreamOptions & { controller?: CaptureFocus } = { video: true, audio: false, controller };
   const stream = await navigator.mediaDevices.getDisplayMedia(options).catch(() => null);
@@ -88,7 +79,7 @@ const pngOf = (bitmap: ImageBitmap, area: CropArea = { x: 0, y: 0, width: 1, hei
 };
 
 const captureInPage = async (crop: boolean): Promise<File | null> => {
-  const bitmap = await (android.AndroidScreen ? androidGrab() : webGrab());
+  const bitmap = await (window.AndroidScreen ? androidGrab() : webGrab());
   if (!bitmap) return null;
   if (!crop) return screenshotFile(await pngOf(bitmap));
   const preview = URL.createObjectURL(await pngOf(bitmap));

@@ -5,14 +5,7 @@ import { i18n } from "$lib/i18n/index.svelte";
 import { speakableParagraphs } from "$lib/markdown/render";
 import { inFront, isTauri, systemName } from "$lib/platform";
 
-interface AndroidSpeech {
-  isAvailable: () => boolean;
-  voices: () => string;
-  speak: (key: string, chunks: string, language: string, voice: string, rate: number) => void;
-  stop: () => void;
-}
-
-interface SpeechEvent {
+export interface SpeechEvent {
   id: string;
   kind: "ready" | "done" | "error";
 }
@@ -42,16 +35,7 @@ const systemSpeech = isTauri && systemName() === "linux";
 const SENTENCE_RE = /[^.!?。！？\n]+[.!?。！？]*\s*/g;
 const LINE_RE = /\n+/;
 
-const scope = () =>
-  window as unknown as {
-    AndroidSpeech?: AndroidSpeech;
-    __cconnectSpeech?: (event: SpeechEvent) => void;
-  };
-
-const android = (): AndroidSpeech | null => {
-  const bridge = scope().AndroidSpeech;
-  return bridge && bridge.isAvailable() ? bridge : null;
-};
+const android = () => (window.AndroidSpeech?.isAvailable() ? window.AndroidSpeech : null);
 
 const synth = (): SpeechSynthesis | null => ("speechSynthesis" in window ? window.speechSynthesis : null);
 
@@ -83,7 +67,7 @@ class Speech {
   #run = 0;
 
   constructor() {
-    scope().__cconnectSpeech = (event) => this.#received(event);
+    window.__cconnectSpeech = (event) => this.#received(event);
     if (systemSpeech) void listen<SpeechEvent>(SYSTEM_EVENT, (message) => this.#received(message.payload));
     else if (!android()) synth()?.addEventListener("voiceschanged", () => this.#loadVoices());
     this.#loadVoices();

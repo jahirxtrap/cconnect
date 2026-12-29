@@ -3,118 +3,6 @@ import { backend } from "./backend.svelte";
 import { createHttp, type HttpClient } from "./http";
 import { serverDefaults } from "$lib/data/serverDefaults.svelte";
 
-export interface SettingsSnapshot {
-  account: string;
-  model: string;
-  effort: string;
-  ultracode: boolean;
-  permissionMode: string;
-  streaming: boolean;
-  quickReply: boolean;
-  todoTools: boolean;
-  codeMode: boolean;
-  browserView: boolean;
-  suggestions: boolean;
-  drawings: boolean;
-  sdkAutoUpdate: boolean;
-  persistentSessions: boolean;
-  sessionGrace: number;
-  sessionLimit: number;
-  memoryReserve: number;
-  modSurfaces: boolean | null;
-  outputStyle: string;
-  mcpDisabled: string;
-  showThinking: string;
-  showToolUse: string;
-  showFileChange: string;
-  showHooks: string;
-  showNotices: string;
-  showCompact: string;
-  showTokens: boolean;
-  showTimings: boolean;
-  groupSteps: boolean;
-  simpleMode: boolean;
-  chatOrder: string;
-  trashEnabled: boolean;
-  defaultCategory: string;
-  retentionDays: number;
-  retentionMin: number;
-  retentionMax: number;
-  tempDays: number;
-  tempDayChoices: number[];
-  chatLanguage: string;
-  alwaysThinking: boolean;
-  autoCompact: boolean;
-  autoCompactWindow: number | null;
-  autoCompactWindowMin: number | null;
-  autoCompactWindowMax: number | null;
-  precomputeCompact: boolean;
-  compactNoticeAnswered: boolean;
-  instructionFiles: string | null;
-  subagentEffort: string;
-  blockOutsideWrites: boolean;
-  remoteControl: boolean | null;
-  coAuthored: boolean;
-  sessionUpload: boolean | null;
-  dataSharing: string;
-  dataSharingLevels: string[];
-  dataSharingInherited: string | null;
-  errorReports: boolean;
-  errorReportsInherited: boolean;
-}
-
-export interface SettingsPatch {
-  account?: string;
-  model?: string;
-  effort?: string;
-  ultracode?: boolean;
-  permission_mode?: string;
-  streaming?: boolean;
-  quick_reply?: boolean;
-  todo_tools?: boolean;
-  code_mode?: boolean;
-  browser_view?: boolean;
-  suggestions?: boolean;
-  drawings?: boolean;
-  sdk_auto_update?: boolean;
-  persistent_sessions?: boolean;
-  session_grace?: number;
-  session_limit?: number;
-  memory_reserve?: number;
-  mod_surfaces?: boolean;
-  output_style?: string;
-  mcp_disabled?: string;
-  show_thinking?: string;
-  show_tool_use?: string;
-  show_file_change?: string;
-  show_hooks?: string;
-  show_notices?: string;
-  show_compact?: string;
-  show_tokens?: boolean;
-  show_timings?: boolean;
-  group_steps?: boolean;
-  simple_mode?: boolean;
-  chat_order?: string;
-  trash_enabled?: boolean;
-  default_category?: string;
-  retention_days?: number;
-  temp_days?: number;
-  chat_language?: string;
-  always_thinking?: boolean;
-  auto_compact?: boolean;
-  auto_compact_window?: number | null;
-  precompute_compact?: boolean;
-  compact_notice_answered?: boolean;
-  instruction_files?: string | null;
-  subagent_effort?: string;
-  block_outside_writes?: boolean;
-  remote_control?: boolean | null;
-  co_authored?: boolean;
-  session_upload?: boolean | null;
-  data_sharing?: string;
-  error_reports?: boolean;
-}
-
 export const RETENTION_FOREVER_DAYS = 36500;
 
 type Field = {
@@ -168,7 +56,7 @@ const numberChoicesOf = (wire: SettingsWire, key: string): number[] => {
 const inheritedOf = <T>(wire: SettingsWire, key: string, kind: string): T | null =>
   typeof wire[key]?.inherited === kind ? (wire[key]!.inherited as T) : null;
 
-export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
+export const parseSettings = (wire: SettingsWire) => ({
   account: effectiveStr(wire, "account", ""),
   model: effectiveStr(wire, "model", "default"),
   effort: effectiveStr(wire, "effort", "xhigh"),
@@ -210,7 +98,7 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   chatLanguage: effectiveStr(wire, "chat_language", ""),
   alwaysThinking: effectiveBool(wire, "always_thinking", false),
   autoCompact: effectiveBool(wire, "auto_compact", true),
-  autoCompactWindow: configured(wire, "auto_compact_window", "number"),
+  autoCompactWindow: configured<number>(wire, "auto_compact_window", "number"),
   autoCompactWindowMin: boundOf(wire, "auto_compact_window", "minimum"),
   autoCompactWindowMax: boundOf(wire, "auto_compact_window", "maximum"),
   precomputeCompact: effectiveBool(wire, "precompute_compact", true),
@@ -223,10 +111,19 @@ export const parseSettings = (wire: SettingsWire): SettingsSnapshot => ({
   sessionUpload: effectiveFlag(wire, "session_upload"),
   dataSharing: effectiveStr(wire, "data_sharing", "full"),
   dataSharingLevels: choicesOf(wire, "data_sharing"),
-  dataSharingInherited: inheritedOf(wire, "data_sharing", "string"),
+  dataSharingInherited: inheritedOf<string>(wire, "data_sharing", "string"),
   errorReports: effectiveBool(wire, "error_reports", true),
-  errorReportsInherited: inheritedOf(wire, "error_reports", "boolean") === false,
+  errorReportsInherited: inheritedOf<boolean>(wire, "error_reports", "boolean") === false,
 });
+
+export type SettingsSnapshot = ReturnType<typeof parseSettings>;
+
+export type SettingsPatch = Partial<SettingsSnapshot>;
+
+const wireName = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+const toWire = (patch: SettingsPatch) =>
+  Object.fromEntries(Object.entries(patch).map(([name, value]) => [wireName(name), value]));
 
 export const createSettingsApi = (http: HttpClient) => ({
   async get(): Promise<SettingsSnapshot | null> {
@@ -235,7 +132,7 @@ export const createSettingsApi = (http: HttpClient) => ({
   },
 
   async update(patch: SettingsPatch): Promise<SettingsSnapshot | null> {
-    const data = await http.post<SettingsWire>("/settings", patch);
+    const data = await http.post<SettingsWire>("/settings", toWire(patch));
     if (data) serverDefaults.bump();
     return data && parseSettings(data);
   },
