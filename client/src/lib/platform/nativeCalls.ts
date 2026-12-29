@@ -7,13 +7,17 @@ interface NativeCalls {
 
 const handlers = new Map<string, (values: unknown[]) => void>();
 
-const deliver = (name: string) => {
-  const waiting = JSON.parse(window.AndroidCalls?.take(name) ?? "[]") as unknown[][];
+const ask = (name: string) => window.AndroidCalls?.postMessage(name);
+
+const deliver = ({ data }: { data: string }) => {
+  const [name, waiting] = JSON.parse(data) as [string, unknown[][]];
   for (const values of waiting) handlers.get(name)?.(values);
 };
 
 export const onNativeCall = <Name extends keyof NativeCalls>(name: Name, handler: (...values: NativeCalls[Name]) => void) => {
+  if (!window.AndroidCalls) return;
   handlers.set(name, (values) => handler(...(values as NativeCalls[Name])));
-  window.__cconnectCalls = () => [...handlers.keys()].forEach(deliver);
-  queueMicrotask(() => deliver(name));
+  window.AndroidCalls.onmessage = deliver;
+  window.__cconnectCalls = () => [...handlers.keys()].forEach(ask);
+  ask(name);
 };

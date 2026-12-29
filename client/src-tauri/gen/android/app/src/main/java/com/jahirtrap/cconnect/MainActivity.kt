@@ -26,6 +26,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,7 +62,7 @@ open class MainActivity : TauriActivity() {
   private val narrator = lazy { Speech(this) { content } }
   private var pendingSave: ((Uri?) -> Unit)? = null
   private var content: WebView? = null
-  private val calls = mutableListOf<Pair<String, JSONArray>>()
+  private var calls = emptyList<Pair<String, JSONArray>>()
   private var accent: Int? = null
   @Volatile private var safeArea: Insets = Insets.NONE
   @Volatile private var keyboard = 0
@@ -227,16 +229,19 @@ open class MainActivity : TauriActivity() {
   protected fun reveal(chat: String) = call(OPEN_CALL, chat)
 
   private fun call(name: String, vararg values: Any) {
-    synchronized(calls) { calls += name to JSONArray(values) }
+    calls += name to JSONArray(values)
     content?.evaluateJavascript("window.__cconnectCalls && window.__cconnectCalls()", null)
   }
 
-  inner class CallsBridge {
-    @JavascriptInterface
-    fun take(name: String): String = synchronized(calls) {
-      val taken = calls.filter { it.first == name }
-      calls -= taken.toSet()
-      JSONArray(taken.map { it.second }).toString()
+  private fun answerCalls(webView: WebView) {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+    WebViewCompat.addWebMessageListener(webView, "AndroidCalls", setOf("*")) { _, message, _, mainFrame, reply ->
+      val name = message.data
+      if (!mainFrame || name == null) return@addWebMessageListener
+      val (asked, rest) = calls.partition { it.first == name }
+      if (asked.isEmpty()) return@addWebMessageListener
+      calls = rest
+      reply.postMessage(JSONArray(listOf(name, JSONArray(asked.map { it.second }))).toString())
     }
   }
 
@@ -345,7 +350,7 @@ open class MainActivity : TauriActivity() {
       if (chrome != null && chrome !is Fullscreen) webView.webChromeClient = Fullscreen(this, chrome, fullscreenShape)
     }
     webView.addJavascriptInterface(fullscreenShape, "AndroidFullscreen")
-    webView.addJavascriptInterface(CallsBridge(), "AndroidCalls")
+    answerCalls(webView)
     webView.addJavascriptInterface(BackBridge(), "AndroidBack")
     webView.addJavascriptInterface(SystemBars(), "AndroidSystemBars")
     webView.addJavascriptInterface(SafeAreaBridge(), "AndroidInsets")

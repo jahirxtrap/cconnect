@@ -13,9 +13,12 @@
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExpandButton from "./ExpandButton.svelte";
   import ExtensionTag, { TAG_CORNER_CLASS } from "./ExtensionTag.svelte";
+  import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
+  import { chosen, OWN_LINKS } from "./linkOwner";
   import { FRAME_ASPECT, MEDIA_FRAME_CLASS, pictureFrame } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import { nearView } from "./nearView";
+  import { openWebLink, WEB_LINK } from "./webLink";
 
   interface Props {
     url: string;
@@ -51,7 +54,15 @@
   const audio = $derived(kind === "audio");
   const picture = $derived(!video && !audio);
   const outside = $derived(!servedBy(resolved, backend.profileOf(resolved)));
-  const page = $derived(kind === "html" || (status === "error" && kind === "text" && outside));
+  const page = $derived(WEB_LINK.test(resolved) && (kind === "html" || (status === "error" && kind === "text" && outside)));
+
+  let asked = $state<string | null>(null);
+
+  const follow = (event: MouseEvent) => {
+    event.preventDefault();
+    if (outside) openWebLink(resolved, chosen(event.currentTarget as Element), (link) => (asked = link));
+    else onOpen(resolved, filename);
+  };
 
   let frameHeight = $state(0);
   let stillMissing = $state(false);
@@ -74,9 +85,12 @@
 {#if audio && !framed}
   <AudioCard tracks={[{ url: resolved, name: filename, title: alt }]} {onOpen} {compact} />
 {:else if page}
-  <a href={resolved} target="_blank" rel="noreferrer" class="mr-auto min-w-0 wrap-anywhere text-accent underline">
-    {alt || (outside ? resolved : filename)}
-  </a>
+  <span {...OWN_LINKS} class="mr-auto min-w-0 wrap-anywhere">
+    <a href={resolved} onclick={follow} class="inline-link">{alt || (outside ? resolved : filename)}</a>
+  </span>
+  {#if asked}
+    <ExternalLinkDialog url={asked} onDismiss={() => (asked = null)} />
+  {/if}
 {:else}
   <div
     {@attach nearView(() => (near = true))}

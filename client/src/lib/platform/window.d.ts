@@ -85,7 +85,7 @@ declare global {
       keep(kept: boolean): void;
       serving(): boolean;
     };
-    AndroidCalls?: { take(name: string): string };
+    AndroidCalls?: { postMessage(name: string): void; onmessage: ((reply: { data: string }) => void) | null };
     AndroidClipboard?: { read(): void };
     AndroidDownloads?: AndroidDownloads;
     AndroidFiles?: {
