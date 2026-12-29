@@ -5,6 +5,7 @@ import tomllib
 from subprocess import CompletedProcess
 
 import pytest
+from packaging.requirements import Requirement
 
 from core import cli, packages, paths, sdk
 from services import licenses
@@ -31,6 +32,22 @@ def test_a_half_installed_package_counts_as_missing(shelf, name, version):
 def test_the_installers_ask_for_the_python_the_server_needs(script):
     project = tomllib.loads((paths.BACKEND_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert f'"{project["requires-python"]}"' in (paths.BACKEND_DIR.parent / script).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "ready"),
+    [("darwin", "x86_64", "48.0.1"), ("darwin", "arm64", "51.0.1"), ("linux", "x86_64", "51.0.1"), ("win32", "AMD64", "51.0.1")],
+)
+def test_every_system_asks_for_a_cryptography_that_comes_built(system, machine, ready):
+    project = tomllib.loads((paths.BACKEND_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    here = {"sys_platform": system, "platform_machine": machine}
+    asked = [item for item in map(Requirement, project["dependencies"]) if item.name == "cryptography" and item.marker.evaluate(here)]
+    assert [ready in item.specifier for item in asked] == [True]
+
+
+def test_an_install_asks_for_no_compiler():
+    shown = packages.run([sys.executable, "-c", "import os; print(os.environ['SKIP_CYTHON'])"])
+    assert shown.stdout.strip() == "1"
 
 
 def test_an_install_belongs_to_uv_when_it_keeps_its_receipt(monkeypatch, tmp_path):

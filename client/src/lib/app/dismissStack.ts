@@ -1,4 +1,5 @@
 import { createSubscriber } from "svelte/reactivity";
+import { isTauri } from "$lib/platform";
 import { coverSelection } from "$lib/platform/selection";
 import { pendingRewind, pushEntry, replaceEntry, rewind } from "./historyLedger";
 
@@ -35,15 +36,17 @@ export const settleLayers = () => {
   if (extra > 0) rewind(extra);
 };
 
+const recordForBrowser = () => {
+  const record = surplus() < 0 ? pushEntry : replaceEntry;
+  record({ dismiss: stack.length }, window.location.href);
+};
+
 export const pushDismiss = (handler: Handler, { modal = true, covering = true }: LayerOptions = {}) => {
   const layer = { handler, modal };
-  const reuse = surplus() > 0;
   const uncover = covering ? coverSelection() : undefined;
   stack.push(layer);
   changed();
-  const entry = { dismiss: stack.length };
-  if (reuse) replaceEntry(entry, window.location.href);
-  else pushEntry(entry, window.location.href);
+  if (!isTauri) recordForBrowser();
   return () => {
     const index = stack.lastIndexOf(layer);
     if (index < 0) return;

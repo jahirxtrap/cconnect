@@ -9,7 +9,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 install() {
-  "$@" tool install --upgrade --python ">=3.15.2" cconnect
+  SKIP_CYTHON=1 "$@" tool install --upgrade --python ">=3.15.2" cconnect
 }
 
 if cconnect --version >/dev/null 2>&1; then

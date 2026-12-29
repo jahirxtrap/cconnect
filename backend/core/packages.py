@@ -1,5 +1,6 @@
 """The commands that install into this environment."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,7 @@ TEMPORARY = ".switch-"
 
 _UNFINISHED = ".unfinished"
 _TIMEOUT = 1800
+_WITHOUT_COMPILER = {"SKIP_CYTHON": "1"}
 
 
 def uv_tool() -> str:
@@ -91,7 +93,7 @@ def run(
         encoding="utf-8",
         errors="replace",
         cwd=cwd,
-        env=env,
+        env=(os.environ if env is None else env) | _WITHOUT_COMPILER,
         creationflags=NO_WINDOW,
     )
 

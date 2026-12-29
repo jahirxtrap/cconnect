@@ -301,7 +301,10 @@ class Navigation {
   }
 
   #stepBack(leaving: boolean): boolean {
-    if (dismissTop()) return true;
+    if (dismissTop()) {
+      if (isTauri) this.push(null, this.#here);
+      return true;
+    }
     if (this.previewOverlay) {
       const previous = this.#underneath.pop();
       if (previous) this.preview = previous;
@@ -338,7 +341,6 @@ class Navigation {
 
   readonly canGoBack = $derived(
     this.previewOverlay ||
-      dismissPending() ||
       this.#interceptors.some(({ step, system }) => !system && step()) ||
       (!this.routeLocked && canRetreat()),
   );
