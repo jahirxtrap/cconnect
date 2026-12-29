@@ -4,11 +4,11 @@
   import {
     AGENT_PROTOCOLS,
     agentFailureText,
-    type AgentFailure,
     type AgentProtocol,
     type InstalledAgent,
   } from "$lib/data/agentModels";
   import { joined, linesOf, masked, pairsOf, pairsText } from "$lib/data/format";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
   import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -55,8 +55,8 @@
   let env = $state<string | null>(initial?.envNames.length ? null : "");
   let locked = $state(false);
   let loadedEnv = "";
-  let failed = $state<string | null>(null);
-  let saving = $state(false);
+
+  const request = new GatedRequest(untrack(() => gate), agentFailureText);
   let logOpen = $state(false);
 
   const protocolOptions = AGENT_PROTOCOLS.map((value) => ({ value, label: t(AGENT_PROTOCOL_LABELS[value]) }));
@@ -70,19 +70,15 @@
   );
   const hiddenEnv = $derived(agent?.envNames.map((envName) => `${envName}=${masked()}`).join("\n") ?? "");
 
-  const report = (failure: AgentFailure | null) => {
-    failed = failure ? agentFailureText(failure) : t("CONNECTION_ERROR");
-  };
-
   const loadEnv = async (ask: boolean) => {
     if (!agent) return;
     const id = agent.id;
-    const result = ask ? await gate.run((key) => api.env(id, key)) : await api.env(id, securityKeys.current);
+    const result = ask ? await request.ask((key) => api.env(id, key)) : await api.env(id, securityKeys.current);
     locked = keyRefused(result);
     if (result.ok) {
       loadedEnv = pairsText(result.value);
       env = loadedEnv;
-    } else if (!locked) report(result.failure);
+    } else if (!locked) request.failure = agentFailureText(result.failure);
   };
 
   if (initial?.envNames.length) void loadEnv(false);
@@ -119,16 +115,10 @@
   });
 
   const save = async () => {
-    saving = true;
-    failed = null;
-    const result = agent
-      ? await gate.run((key) => api.update(agent.id, changes(agent), key))
-      : await gate.run((key) => api.add({ ...fields(), env: pairsOf(env ?? "") }, key));
-    saving = false;
-    if (!result.ok) {
-      if (!keyRefused(result)) report(result.failure);
-      return;
-    }
+    const result = await request.hold((key) =>
+      agent ? api.update(agent.id, changes(agent), key) : api.add({ ...fields(), env: pairsOf(env ?? "") }, key),
+    );
+    if (!result.ok) return;
     await agents.refresh(backend.active);
     onDismiss();
   };
@@ -137,7 +127,7 @@
 <CompactDialog title={agent ? agent.name : t("AGENT_ADD")} {subtitle} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={() => void save()} enabled={valid && !saving}>{t("SAVE")}</Button>
+    <Button onclick={() => void save()} enabled={valid && !request.busy}>{t("SAVE")}</Button>
   {/snippet}
 
   <div class={DIALOG_FORM_CLASS}>
@@ -220,8 +210,8 @@
         <ActionButton text={t("AGENT_LOG")} onclick={() => (logOpen = true)} />
       {/if}
     {/if}
-    {#if failed}
-      <ErrorText text={failed} />
+    {#if request.failure}
+      <ErrorText text={request.failure} />
     {/if}
   </div>
 </CompactDialog>

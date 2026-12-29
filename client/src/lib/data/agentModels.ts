@@ -331,8 +331,8 @@ const REASON_KEYS: Record<string, string> = {
 export const agentReasonText = (reason: string | null): string | null =>
   reason && REASON_KEYS[reason] ? t(REASON_KEYS[reason]) : null;
 
-export const agentFailureText = (failure: AgentFailure): string =>
-  [agentReasonText(failure.reason), failure.detail].filter(Boolean).join("\n");
+export const agentFailureText = (failure: AgentFailure | null): string =>
+  failure ? [agentReasonText(failure.reason), failure.detail].filter(Boolean).join("\n") : t("CONNECTION_ERROR");
 
 const STOP_KEYS: Record<string, string> = {
   max_tokens: "AGENT_STOP_MAX_TOKENS",

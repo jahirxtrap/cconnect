@@ -15,8 +15,7 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
   import { untrack, type Snippet } from "svelte";
-  import { pushDismiss } from "$lib/app/dismissStack";
-  import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
+  import { coverScreen, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS } from "./menuSurface";
@@ -59,8 +58,7 @@
 
   const instant = untrack(() => navigation.returning);
 
-  $effect(() => pushDismiss(() => onDismiss()));
-  $effect(holdTitleBarCover);
+  $effect(() => coverScreen(() => onDismiss()));
 </script>
 
 <Dialog.Root open onOpenChange={(open) => !open && onDismiss()}>

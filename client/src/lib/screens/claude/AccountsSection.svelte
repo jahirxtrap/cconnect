@@ -336,6 +336,10 @@
   </CompactDialog>
 {/if}
 
+{#snippet nameField()}
+  <InputField value={newLabel} oninput={(value) => (newLabel = value)} label={t("ACCOUNT_NAME")} singleLine />
+{/snippet}
+
 {#if adding}
   <CompactDialog title={t("ACCOUNT_ADD")} onDismiss={() => (adding = false)}>
     {#snippet buttons()}
@@ -349,12 +353,7 @@
         }}>{t("ACCOUNT_ADD")}</Button
       >
     {/snippet}
-    <InputField
-      value={newLabel}
-      oninput={(value) => (newLabel = value)}
-      label={t("ACCOUNT_NAME")}
-      singleLine
-    />
+    {@render nameField()}
     <ActionButton
       text={t("IMPORT_FROM_FILE")}
       enabled={!importing}
@@ -391,12 +390,7 @@
         {editing ? t("SAVE") : t("ACCOUNT_ADD")}
       </Button>
     {/snippet}
-    <InputField
-      value={newLabel}
-      oninput={(value) => (newLabel = value)}
-      label={t("ACCOUNT_NAME")}
-      singleLine
-    />
+    {@render nameField()}
     <div class="mt-3">
       <SelectField
         label={t("ACCOUNT_PROVIDER_PRESET")}

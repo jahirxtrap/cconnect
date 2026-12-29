@@ -1,5 +1,4 @@
 <script lang="ts">
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Lock from "@lucide/svelte/icons/lock";
   import LockOpen from "@lucide/svelte/icons/lock-open";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -30,7 +29,7 @@
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import EnvironmentDialog from "./EnvironmentDialog.svelte";
   import EnvironmentQrDialog from "./EnvironmentQrDialog.svelte";
@@ -117,17 +116,7 @@
               {/if}
             </TooltipIconButton>
           {/if}
-          <PopupMenu
-            open={menuId === profile.id}
-            onOpenChange={(open) => (menuId = open ? profile.id : null)}
-            label={t("MORE_OPTIONS")}
-            align="end"
-          >
-            {#snippet triggerChild(props)}
-              <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
-                <EllipsisVertical />
-              </TooltipIconButton>
-            {/snippet}
+          <MoreMenu open={menuId === profile.id} onOpenChange={(open) => (menuId = open ? profile.id : null)} align="end">
             <MenuItem
               icon={Pencil}
               text={t("EDIT_ENVIRONMENT")}
@@ -140,7 +129,7 @@
               <MenuItem icon={QrCode} text={t("SHOW_QR")} onclick={() => (sharing = profile)} />
             {/if}
             <MenuItem icon={Trash2} danger text={t("DELETE")} onclick={() => (deleting = profile)} />
-          </PopupMenu>
+          </MoreMenu>
         {/snippet}
       </DialogSelectItem>
     {/each}

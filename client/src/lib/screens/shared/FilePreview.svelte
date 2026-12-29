@@ -1,6 +1,4 @@
 <script lang="ts">
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
-  import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Search from "@lucide/svelte/icons/search";
   import TableOfContents from "@lucide/svelte/icons/table-of-contents";
   import Type from "@lucide/svelte/icons/type";
@@ -22,13 +20,13 @@
   import { createHttp } from "$lib/services/http";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { readText } from "$lib/services/fileText";
-  import { imageSrc, reloadFrame, servedSrc, startsAs, type FileFailure } from "$lib/services/mediaSource";
+  import { reloadFrame, servedSrc, startsAs, type FileFailure } from "$lib/services/mediaSource";
   import { createRemoteFilesApi } from "$lib/services/remoteFilesApi";
   import { remoteFileOf } from "$lib/services/remoteFileUrl";
   import type { FileChange } from "$lib/services/sessionsApi";
   import { createSharedApi, entryNamed, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
-  import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
+  import PreviewSizeActions from "$lib/screens/chat/PreviewSizeActions.svelte";
   import DatabaseFile from "$lib/screens/databases/DatabaseFile.svelte";
   import { isMobile } from "$lib/platform";
   import { pdfScreenAvailable } from "$lib/platform/androidPdf";
@@ -47,7 +45,7 @@
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import ScreenLayer from "$lib/app/ScreenLayer.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { TEXT_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
@@ -61,6 +59,7 @@
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
   import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
   import ZoomPane from "$lib/ui/ZoomPane.svelte";
+  import ZoomImage from "./ZoomImage.svelte";
   import MediaPlayer from "$lib/ui/MediaPlayer.svelte";
   import AudioStage from "$lib/ui/AudioStage.svelte";
   import BookView from "./BookView.svelte";
@@ -174,7 +173,6 @@
   let arrived = $state.raw<Pick<Shown, "base" | "name" | "body" | "large"> | null>(null);
   let shown = $state<Shown | null>(null);
   let failure = $state<FileFailure | null>(null);
-  let loadedFor = $state<string | null>(null);
   let refusedFor = $state<string | null>(null);
   let version = $state(0);
   let formatted = $state(settings.markdownPreviewFormatted);
@@ -321,7 +319,6 @@
   const stamp = $derived(version + revision);
   const source = $derived(revised(base, stamp));
   const fallback = $derived(fallbackOf(url));
-  const loaded = $derived(loadedFor === source);
   const describable = $derived(fileInfoAvailable(base));
   const still = $derived(kind === "video" ? videoStillOf(base) : null);
   const videoPoster = $derived(still && stageHeight ? sizedImage(still, devicePixels(stageHeight)) : null);
@@ -411,14 +408,7 @@
     <span class="px-1.5 text-label-sm whitespace-nowrap text-on-surface-variant tabular-nums">{whereabouts}</span>
   {/if}
   {@render actions?.(lined)}
-  {#if centered}
-    <CenterViewToggle />
-  {/if}
-  {#if onExpand}
-    <TooltipIconButton label={t("EXPAND")} onclick={onExpand}>
-      <Maximize2 />
-    </TooltipIconButton>
-  {/if}
+  <PreviewSizeActions {onExpand} />
   {#if kind === "markdown" && !change}
     <TooltipIconButton
       label={t("FORMATTED_VIEW")}
@@ -441,21 +431,12 @@
       <Search />
     </TooltipIconButton>
   {/if}
-  <PopupMenu
-    open={menu}
-    onOpenChange={(value) => (menu = value)}
-    label={t("MORE_OPTIONS")}
-  >
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menu} onOpenChange={(value) => (menu = value)}>
     {#if zoom}
       <ZoomMenu zoom={zoom.value} home={zoom.home} onZoom={zoom.step} onReset={zoom.reset} />
     {/if}
     <FileActionItems actions={menuActions} />
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet code(text: string, first: number, added: number[], removed: Record<number, string[]>, current: number[], anchor: number | null)}
@@ -482,23 +463,7 @@
   {:else if failure}
     <UnshownFile url={base} {filename} {failure} class="flex-1" />
   {:else if kind === "image"}
-    <ZoomPane class="min-h-0 flex-1">
-      <img
-        {@attach imageSrc(() => ({
-          url: source,
-          fallback,
-          onload: () => (loadedFor = source),
-          onerror: fail,
-        }))}
-        alt={filename}
-        draggable="false"
-        oncontextmenu={imageMenu}
-        class="h-full w-full object-contain"
-      />
-      {#if !loaded}
-        <CenteredProgress class="absolute inset-0" />
-      {/if}
-    </ZoomPane>
+    <ZoomImage url={source} {fallback} name={filename} onerror={fail} onmenu={imageMenu} />
   {:else if kind === "video"}
     <div bind:clientHeight={stageHeight} class="flex min-h-0 flex-1 flex-col">
       <MediaPlayer

@@ -1,7 +1,6 @@
 <script lang="ts">
   import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
   import Copy from "@lucide/svelte/icons/copy";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import EthernetPort from "@lucide/svelte/icons/ethernet-port";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import FileKey from "@lucide/svelte/icons/file-key";
@@ -43,7 +42,6 @@
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { sshAddress } from "$lib/data/sshStore.svelte";
-  import { osIcon } from "$lib/design/osIcons";
   import { t } from "$lib/i18n/index.svelte";
   import { isTauri, openExternal } from "$lib/platform";
   import { copyText } from "$lib/platform/clipboard";
@@ -63,6 +61,8 @@
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
+  import OsMark from "$lib/ui/OsMark.svelte";
   import PaneSection from "$lib/ui/PaneSection.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
@@ -272,14 +272,9 @@
 </script>
 
 {#snippet more(id: string, items: Snippet)}
-  <PopupMenu open={menuId === id} onOpenChange={(open) => (menuId = open ? id : null)} label={t("MORE_OPTIONS")} align="end">
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menuId === id} onOpenChange={(open) => (menuId = open ? id : null)} align="end" tooltip={false}>
     {@render items()}
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet headerActions()}
@@ -313,14 +308,9 @@
 
 {#snippet tailnetRows(list: TailnetMachine[])}
   {#each list as machine (machine.dns)}
-    {const OsIcon = $derived(osIcon(machine.os))}
     <ListRow title={machine.name} subtitle={machineSubtitle(machine)} dim={!machine.online}>
       {#snippet leading()}
-        {#if OsIcon}
-          <OsIcon class="size-4.5 shrink-0" aria-hidden="true" />
-        {:else}
-          <Server size={18} class="shrink-0 text-on-surface-variant" />
-        {/if}
+        <OsMark os={machine.os} fallback={Server} />
       {/snippet}
       {#snippet trailing()}
         {#if machine.own}
@@ -385,14 +375,9 @@
 
 {#snippet hostRows()}
   {#each hosts as host (host.id)}
-    {const OsIcon = $derived(osIcon(host.os))}
     <ListRow title={host.name} subtitle={hostSubtitle(host)} onclick={() => connections.open(profile, host.id)}>
       {#snippet leading()}
-        {#if OsIcon}
-          <OsIcon class="size-4.5 shrink-0" aria-hidden="true" />
-        {:else}
-          <SquareTerminal size={18} class="shrink-0 text-on-surface-variant" />
-        {/if}
+        <OsMark os={host.os} fallback={SquareTerminal} />
       {/snippet}
       {#snippet trailing()}
         {#snippet hostItems()}

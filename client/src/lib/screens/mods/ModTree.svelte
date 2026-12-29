@@ -311,24 +311,10 @@
       >
         <X />
       </TooltipIconButton>
-    {:else if props.plain}
-      <button
-        type="button"
-        class="{PLAIN_CLASS} {align}"
-        style={buttonStyle(props)}
-        disabled={child.press === null}
-        {...marks(child)}
-        {...pointer(child, null)}
-        onclick={(event) => pressButton(event, child)}
-      >
-        {#if hotkey}<kbd class={KEYCAP_CLASS}>{hotkey}</kbd>{/if}<span class="min-w-0 truncate"
-          >{@render label(child, ctx)}</span
-        >
-      </button>
     {:else}
       <button
         type="button"
-        class="{BUTTON_CLASS} {props.variant === 'primary' ? BUTTON_LOOK.primary : BUTTON_LOOK.secondary} {align}"
+        class="{props.plain ? PLAIN_CLASS : `${BUTTON_CLASS} ${BUTTON_LOOK[props.variant === 'primary' ? 'primary' : 'secondary']}`} {align}"
         style={buttonStyle(props)}
         disabled={child.press === null}
         {...marks(child)}

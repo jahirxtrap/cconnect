@@ -1,12 +1,9 @@
 <script lang="ts">
-  import Folder from "@lucide/svelte/icons/folder";
   import { projectLabel, type ProjectInfo, type SessionInfo } from "$lib/data/models";
   import { t } from "$lib/i18n/index.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
-  import InputField from "$lib/ui/InputField.svelte";
-  import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import PathField from "$lib/ui/PathField.svelte";
 
   interface Props {
     session: SessionInfo;
@@ -19,7 +16,6 @@
   const { session, projects, preset = null, onConfirm, onDismiss }: Props = $props();
 
   let custom = $state("");
-  let browsing = $state(false);
 
   const target = $derived(preset ?? custom.trim());
   const targetName = $derived.by(() => {
@@ -27,8 +23,6 @@
     const found = projects.find((item) => item.path === preset);
     return found ? projectLabel(found) : preset;
   });
-
-  const pick = () => (browsing = true);
 </script>
 
 <CompactDialog title={t("MOVE_TO_PROJECT")} description={preset ? targetName : null} {onDismiss}>
@@ -40,25 +34,8 @@
   {/snippet}
   <div class="flex flex-col gap-2.5">
     {#if !preset}
-      <InputField value={custom} oninput={(value) => (custom = value)} singleLine label={t("MOVE_PROJECT_PATH")} autofocus>
-        {#snippet trailing()}
-          <TooltipIconButton label={t("CHOOSE")} onclick={pick}>
-            <Folder />
-          </TooltipIconButton>
-        {/snippet}
-      </InputField>
+      <PathField value={custom} onChange={(value) => (custom = value)} label={t("MOVE_PROJECT_PATH")} autofocus />
     {/if}
     <p class="text-body-sm text-on-surface-variant">{t("MOVE_PROJECT_HINT")}</p>
   </div>
 </CompactDialog>
-
-{#if browsing}
-  <PathPickerDialog
-    start={custom}
-    onConfirm={(chosen) => {
-      custom = chosen;
-      browsing = false;
-    }}
-    onDismiss={() => (browsing = false)}
-  />
-{/if}

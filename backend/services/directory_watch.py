@@ -4,11 +4,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from loguru import logger
-from watchfiles import watch
 
 from core.background import spawn
+from services.file_watch import changes_in
 
-_DEBOUNCE_MS = 400
 _POLL_SECONDS = 2.0
 
 
@@ -84,15 +83,7 @@ class DirectoryWatchHub:
     def _watch_loop(self, halted: threading.Event):
         if self._root.is_dir():
             try:
-                for _ in watch(
-                    self._root,
-                    watch_filter=None,
-                    debounce=_DEBOUNCE_MS,
-                    stop_event=halted,
-                    raise_interrupt=False,
-                    force_polling=False,
-                    ignore_permission_denied=True,
-                ):
+                for _ in changes_in(self._root, stop=halted):
                     self._broadcast()
                 return
             except Exception as exc:

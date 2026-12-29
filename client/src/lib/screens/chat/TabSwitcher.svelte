@@ -4,8 +4,7 @@
   import X from "@lucide/svelte/icons/x";
   import { Dialog } from "bits-ui";
   import { onDestroy, type Snippet } from "svelte";
-  import { pushDismiss } from "$lib/app/dismissStack";
-  import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
+  import { coverScreen, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { afterPaint } from "$lib/platform/afterPaint";
@@ -37,13 +36,7 @@
   let closingId = $state<string | null>(null);
 
   $effect(() => {
-    if (!open) return;
-    const release = pushDismiss(() => (open = false));
-    const uncover = holdTitleBarCover();
-    return () => {
-      release();
-      uncover();
-    };
+    if (open) return coverScreen(() => (open = false));
   });
 
   let onceClosed: (() => void) | null = null;

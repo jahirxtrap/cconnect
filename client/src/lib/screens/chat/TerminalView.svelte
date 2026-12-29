@@ -1,5 +1,4 @@
 <script lang="ts">
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import Network from "@lucide/svelte/icons/network";
   import Search from "@lucide/svelte/icons/search";
@@ -31,7 +30,7 @@
   import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import HostKeyDialog from "$lib/screens/connections/HostKeyDialog.svelte";
   import { TERMINAL_KEYS } from "$lib/screens/terminal/terminalKeys";
@@ -154,12 +153,7 @@
 {/snippet}
 
 {#snippet terminalActions()}
-  <PopupMenu open={menuOpen} onOpenChange={openMenu} label={t("MORE_OPTIONS")}>
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menuOpen} onOpenChange={openMenu}>
     {#if terminalTabs.activeId !== null}
       <MenuItem
         icon={Search}
@@ -198,7 +192,7 @@
         }}
       />
     {/if}
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet unlockAction()}

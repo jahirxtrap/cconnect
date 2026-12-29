@@ -2,9 +2,11 @@
   import Download from "@lucide/svelte/icons/download";
   import Plug from "@lucide/svelte/icons/plug";
   import Trash from "@lucide/svelte/icons/trash";
+  import { untrack } from "svelte";
   import { databaseFailureText, engineLabel, type DatabaseEngine } from "$lib/data/databaseModels";
   import { formatList, formatSize, joined } from "$lib/data/format";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -37,9 +39,11 @@
 
   const api = createDatabasesApi(() => backend.active);
 
-  let busy = $state(false);
-  let failed = $state<string | null>(null);
   let removing = $state<Driver | null>(null);
+
+  const request = new GatedRequest(untrack(() => gate), databaseFailureText);
+  const busy = $derived(request.busy);
+  const failed = $derived(request.failure);
 
   const profile = $derived(backend.active);
   const list = $derived(databases.stateOf(profile));
@@ -61,12 +65,8 @@
   const offered = $derived(drivers.filter((driver) => !driver.engine.installed));
 
   const act = async (action: (key: string) => Promise<DatabaseOutcome<DatabaseEngine[]>>) => {
-    busy = true;
-    failed = null;
-    const result = await gate.run(action);
-    busy = false;
-    if (result.ok) databases.adoptEngines(profile, result.value);
-    else if (!keyRefused(result)) failed = databaseFailureText(result.failure);
+    const result = await request.hold(action);
+    if (result.ok) databases.adoptEngines(request.profile, result.value);
   };
 
   const uninstall = (driver: Driver) => {

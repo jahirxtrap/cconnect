@@ -12,8 +12,8 @@
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import ProjectDiffView from "$lib/screens/project/ProjectDiffView.svelte";
-  import { closeDatabaseObject, closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
-  import DatabaseObjectView from "$lib/screens/databases/DatabaseObjectView.svelte";
+  import { closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
+  import OpenedDatabaseObject from "$lib/screens/databases/OpenedDatabaseObject.svelte";
   import RequestedPreview from "$lib/screens/shared/RequestedPreview.svelte";
   import PaneSurface from "./PaneSurface.svelte";
 
@@ -43,15 +43,6 @@
   </PaneSurface>
 {:else if openedObject.connection}
   <PaneSurface {role}>
-    <DatabaseObjectView
-      connection={openedObject.connection}
-      database={openedObject.database}
-      schema={openedObject.schema}
-      name={openedObject.name}
-      kind={openedObject.kind}
-      embedded={!openedObject.full}
-      onExpand={openedObject.full ? null : () => (openedObject.full = true)}
-      onClose={closeDatabaseObject}
-    />
+    <OpenedDatabaseObject />
   </PaneSurface>
 {/if}

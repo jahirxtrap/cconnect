@@ -1,41 +1,27 @@
-import { connectionFailureText, type ConnectionsState } from "$lib/data/connectionModels";
-import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+import { connectionFailureText, type ConnectionFailure, type ConnectionsState } from "$lib/data/connectionModels";
+import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+import type { KeyGate } from "$lib/data/keyGate.svelte";
 import { paneSections, type PaneSectionId } from "$lib/data/paneSections";
-import { backend } from "$lib/services/backend.svelte";
 import { connections } from "$lib/services/connections.svelte";
 import { createConnectionsApi, type ConnectionOutcome, type ConnectionsApi } from "$lib/services/connectionsApi";
 
-type Ask<T> = (api: ConnectionsApi, key: string) => Promise<ConnectionOutcome<T>>;
+type Change = (api: ConnectionsApi, key: string) => Promise<ConnectionOutcome<ConnectionsState>>;
 
-export class ConnectionChange {
-  readonly profile = backend.active;
-  readonly #api = createConnectionsApi(() => this.profile);
-  readonly #gate: KeyGate;
-  failure = $state<string | null>(null);
-  busy = $state(false);
+export class ConnectionChange extends GatedRequest<ConnectionFailure> {
+  readonly api = createConnectionsApi(() => this.profile);
 
   constructor(gate: KeyGate) {
-    this.#gate = gate;
+    super(gate, connectionFailureText);
   }
 
-  async ask<T>(ask: Ask<T>): Promise<T | null> {
-    this.failure = null;
-    const result = await this.#gate.run((key) => ask(this.#api, key), this.profile);
-    if (result.ok) return result.value;
-    if (!keyRefused(result)) this.failure = connectionFailureText(result.failure);
-    return null;
+  async change(change: Change): Promise<boolean> {
+    const result = await this.hold((key) => change(this.api, key));
+    if (result.ok) connections.adopt(this.profile, result.value);
+    return result.ok;
   }
 
-  async change(ask: Ask<ConnectionsState>): Promise<boolean> {
-    const state = await this.ask(ask);
-    if (state) connections.adopt(this.profile, state);
-    return state !== null;
-  }
-
-  async save(section: PaneSectionId, ask: Ask<ConnectionsState>): Promise<boolean> {
-    this.busy = true;
-    const saved = await this.change(ask);
-    this.busy = false;
+  async save(section: PaneSectionId, change: Change): Promise<boolean> {
+    const saved = await this.change(change);
     if (saved) paneSections.show(section, true);
     return saved;
   }

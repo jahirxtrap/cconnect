@@ -1,3 +1,5 @@
+import { decoded } from "./url";
+
 const BACKSLASHES = /\\/g;
 const TRAILING_SLASHES = /\/+$/;
 
@@ -25,14 +27,6 @@ const DISPOSITION_ENCODED = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i;
 const DISPOSITION_PLAIN = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i;
 const UNSAFE_NAME = /[<>:"/\\|?*\u0000-\u001f]/g;
 const FALLBACK_NAME = "download";
-
-const decoded = (text: string) => {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-};
 
 export const encodePath = (path: string) => path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 

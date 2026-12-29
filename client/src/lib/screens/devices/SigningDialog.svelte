@@ -1,9 +1,10 @@
 <script lang="ts">
   import FileUp from "@lucide/svelte/icons/file-up";
+  import { untrack } from "svelte";
   import { deviceFailureText, type DevicesState, type DeviceSigning } from "$lib/data/deviceModels";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { backend } from "$lib/services/backend.svelte";
   import { devices } from "$lib/services/devices.svelte";
   import type { DeviceOutcome, DevicesApi } from "$lib/services/devicesApi";
   import Button from "$lib/ui/Button.svelte";
@@ -30,22 +31,17 @@
   let keyId = $state("");
   let issuerId = $state("");
   let privateKey = $state("");
-  let busy = $state(false);
-  let failed = $state<string | null>(null);
   let picker = $state<HTMLInputElement | null>(null);
 
-  const profile = $derived(backend.active);
+  const request = new GatedRequest(untrack(() => gate), deviceFailureText);
+  const busy = $derived(request.busy);
   const complete = $derived(keyId.trim() !== "" && issuerId.trim() !== "" && privateKey.trim() !== "");
 
   const finish = async (action: (key: string) => Promise<DeviceOutcome<DevicesState>>) => {
-    busy = true;
-    failed = null;
-    const result = await gate.run(action);
-    busy = false;
-    if (result.ok) {
-      devices.adopt(profile, result.value);
-      onDismiss();
-    } else if (!keyRefused(result)) failed = deviceFailureText(result.failure);
+    const result = await request.hold(action);
+    if (!result.ok) return;
+    devices.adopt(request.profile, result.value);
+    onDismiss();
   };
 
   const save = () => {
@@ -79,8 +75,8 @@
     <Button onclick={save} enabled={complete && !busy}>{t("SAVE")}</Button>
   {/snippet}
   <div class="flex flex-col gap-3">
-    {#if failed}
-      <ErrorText text={failed} />
+    {#if request.failure}
+      <ErrorText text={request.failure} />
     {/if}
     {#if signing}
       <p class="text-body-sm text-on-surface-variant">{t("DEVICE_SIGNING_CURRENT", signing.keyId)}</p>

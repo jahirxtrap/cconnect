@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Folder from "@lucide/svelte/icons/folder";
   import Lock from "@lucide/svelte/icons/lock";
   import LockOpen from "@lucide/svelte/icons/lock-open";
   import ScanQrCode from "@lucide/svelte/icons/scan-qr-code";
@@ -29,7 +28,7 @@
   import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
   import HostPortFields from "$lib/ui/HostPortFields.svelte";
   import InputField from "$lib/ui/InputField.svelte";
-  import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
+  import PathField from "$lib/ui/PathField.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
@@ -86,7 +85,6 @@
   let projectLocked = $state(initial.projectLocked);
   let accent = $state<string | null>(initial.accent);
   let picking = $state(false);
-  let browsing = $state(false);
 
   const onHost = (input: string) => {
     const parsed = parseHostInput(input);
@@ -161,22 +159,14 @@
     {#if keyRejected}
       <ErrorText text={t("SECURITY_KEY_REJECTED")} />
     {/if}
-    <InputField
+    <PathField
       value={directory}
-      oninput={(value) => (directory = value)}
+      onChange={(value) => (directory = value)}
       label={t("ENVIRONMENT_DIRECTORY")}
+      browsable={isActive}
       optional
-      singleLine
     >
       {#snippet trailing()}
-        {#if isActive}
-          <TooltipIconButton
-            label={t("CHOOSE")}
-            onclick={() => (browsing = true)}
-          >
-            <Folder />
-          </TooltipIconButton>
-        {/if}
         <TooltipIconButton
           label={projectLocked ? t("UNLOCK_SELECTION") : t("LOCK_SELECTION")}
           enabled={projectLocked || directory.trim() !== ""}
@@ -189,7 +179,7 @@
           {/if}
         </TooltipIconButton>
       {/snippet}
-    </InputField>
+    </PathField>
     <SelectField
       label={t("ENVIRONMENT_ACCENT")}
       selected={accentLabel(accent)}
@@ -205,17 +195,6 @@
     </SelectField>
   </div>
 </CompactDialog>
-
-{#if browsing}
-  <PathPickerDialog
-    start={directory}
-    onConfirm={(chosen) => {
-      directory = chosen;
-      browsing = false;
-    }}
-    onDismiss={() => (browsing = false)}
-  />
-{/if}
 
 {#if picking}
   <AccentDialog

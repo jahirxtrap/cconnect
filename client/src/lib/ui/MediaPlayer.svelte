@@ -4,7 +4,6 @@
   import Gauge from "@lucide/svelte/icons/gauge";
   import Maximize from "@lucide/svelte/icons/maximize";
   import Minimize from "@lucide/svelte/icons/minimize";
-  import Pause from "@lucide/svelte/icons/pause";
   import Play from "@lucide/svelte/icons/play";
   import Rewind from "@lucide/svelte/icons/rewind";
   import Volume2 from "@lucide/svelte/icons/volume-2";
@@ -25,6 +24,7 @@
   import { leaveHandoff, takeHandoff } from "./mediaHandoff";
   import MenuItem from "./MenuItem.svelte";
   import MenuSlider from "./MenuSlider.svelte";
+  import PlayGlyph from "./PlayGlyph.svelte";
   import PopupMenu from "./PopupMenu.svelte";
   import { ROUND_ACCENT_CLASS } from "./roundButton";
   import Slider from "./Slider.svelte";
@@ -450,11 +450,7 @@
       <div class="px-1">{@render seekBar()}</div>
       <div class="flex min-w-0 items-center gap-0.5">
         <TooltipIconButton label={paused ? t("MEDIA_PLAY") : t("MEDIA_PAUSE")} onMedia onclick={toggle}>
-          {#if paused}
-            <Play fill="currentColor" />
-          {:else}
-            <Pause fill="currentColor" />
-          {/if}
+          <PlayGlyph {paused} />
         </TooltipIconButton>
         {@render speaker(true)}
         <span class="ml-1 min-w-0 truncate {MEDIA_TIME_CLASS} {ON_MEDIA_CLASS}">
@@ -511,11 +507,7 @@
             onclick={toggle}
             class="{ROUND_ACCENT_CLASS} size-14"
           >
-            {#if paused}
-              <Play size={26} fill="currentColor" />
-            {:else}
-              <Pause size={26} fill="currentColor" />
-            {/if}
+            <PlayGlyph {paused} size={26} />
           </button>
           <TooltipIconButton label={plural("MEDIA_FORWARD", SKIP_SECONDS)} onclick={() => skip(SKIP_SECONDS)} class="size-10">
             <FastForward fill="currentColor" />
@@ -533,11 +525,7 @@
           onclick={toggle}
           class={ROUND_ACCENT_CLASS}
         >
-          {#if paused}
-            <Play size={16} fill="currentColor" />
-          {:else}
-            <Pause size={16} fill="currentColor" />
-          {/if}
+          <PlayGlyph {paused} size={16} />
         </button>
         <span class="{MEDIA_TIME_CLASS} text-on-surface-variant">
           {formatMediaTime(current)} / {formatMediaTime(duration)}

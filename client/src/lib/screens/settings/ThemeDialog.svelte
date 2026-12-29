@@ -5,12 +5,9 @@
   import { theme } from "$lib/design/theme.svelte";
   import { DEFAULT_TERMINAL, DEFAULT_THEMES } from "$lib/design/themes";
   import { t } from "$lib/i18n/index.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import CompactDialog, { DIALOG_PAGE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
-  import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import SwatchRow from "$lib/ui/SwatchRow.svelte";
-  import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
+  import DesignPickerDialog from "./DesignPickerDialog.svelte";
   import { packLabel, terminalSwatches, themeSwatches, themeTabLabel, type ThemeTab } from "./settingsValues";
 
   interface Props {
@@ -68,36 +65,28 @@
   };
 </script>
 
-<CompactDialog title={t("THEME")} {onDismiss} paged>
-  {#snippet header()}
-    <SegmentedButtons
-      options={tabs.map(themeTabLabel)}
-      selected={tabs.indexOf(tab)}
-      onSelect={(index) => (tab = tabs[index])}
-      fill
-    />
-  {/snippet}
-  {#snippet buttons()}
-    <Button onclick={reset} enabled={customized} variant="outlined">{t("RESET")}</Button>
-    <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={save}>{t("SAVE")}</Button>
-  {/snippet}
-  <TabPager selected={tabs.indexOf(tab)} onSelect={(index) => (tab = tabs[index])} class="min-h-0">
-    {#each tabs as value (value)}
-      <div class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
-        {#each optionsOf(value) as option (option.id)}
-          <DialogSelectItem
-            label={option.name}
-            subtitle={packLabel(option.pack)}
-            selected={selectedOf(value) === option.id}
-            onclick={() => choose(value, option.id)}
-          >
-            {#snippet trailing()}
-              <span class="px-2"><SwatchRow colors={option.swatches} /></span>
-            {/snippet}
-          </DialogSelectItem>
-        {/each}
-      </div>
+<DesignPickerDialog
+  title={t("THEME")}
+  {tabs}
+  labelOf={themeTabLabel}
+  bind:tab
+  {customized}
+  onReset={reset}
+  onSave={save}
+  {onDismiss}
+>
+  {#snippet page(value)}
+    {#each optionsOf(value) as option (option.id)}
+      <DialogSelectItem
+        label={option.name}
+        subtitle={packLabel(option.pack)}
+        selected={selectedOf(value) === option.id}
+        onclick={() => choose(value, option.id)}
+      >
+        {#snippet trailing()}
+          <span class="px-2"><SwatchRow colors={option.swatches} /></span>
+        {/snippet}
+      </DialogSelectItem>
     {/each}
-  </TabPager>
-</CompactDialog>
+  {/snippet}
+</DesignPickerDialog>

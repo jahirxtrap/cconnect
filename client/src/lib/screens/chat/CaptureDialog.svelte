@@ -8,7 +8,7 @@
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import CompactDialog, { DIALOG_PAGE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import SelectChip from "$lib/ui/SelectChip.svelte";
   import SharedLinkActionsDialog from "$lib/ui/SharedLinkActionsDialog.svelte";
   import { FILE_ACTION_LOOK, FILE_ACTIONS, type FileAction, type FileActionEntry } from "$lib/ui/sharedFileActions";
@@ -50,14 +50,9 @@
           <EllipsisVertical />
         </TooltipIconButton>
       {:else}
-        <PopupMenu open={menu} onOpenChange={(value) => (menu = value)} label={t("MORE_OPTIONS")}>
-          {#snippet triggerChild(props)}
-            <TooltipIconButton label={t("MORE_OPTIONS")} enabled={ready} {...props}>
-              <EllipsisVertical />
-            </TooltipIconButton>
-          {/snippet}
+        <MoreMenu open={menu} onOpenChange={(value) => (menu = value)} enabled={ready}>
           <FileActionItems {actions} />
-        </PopupMenu>
+        </MoreMenu>
       {/if}
     {/snippet}
     <div class="{DIALOG_PAGE_CLASS} min-h-0 shrink">

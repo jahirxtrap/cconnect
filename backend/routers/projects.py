@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from loguru import logger
 
 from core.access import key_matches
-from core.responses import api_response, file_response
+from core.responses import api_response
 from core.ws import accept_authorized, send_event
 from schemas.files import UnlockBody
 from services import archives, attachments, file_info, project_files, project_watch
@@ -137,12 +137,4 @@ def project_file(
         if project_files.deleted_at_head(_root(project_key), path):
             return Response(content=b"", media_type="text/plain")
         raise HTTPException(status_code=404, detail="file not found")
-    rendition = attachments.asked_response(request, resolved, asked)
-    if rendition is not None:
-        return rendition
-    return file_response(
-        request,
-        resolved,
-        filename=resolved.name,
-        content_disposition_type="inline",
-    )
+    return attachments.local_response(request, resolved, asked, resolved.name)

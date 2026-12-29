@@ -15,12 +15,12 @@ from itertools import islice
 from pathlib import Path
 
 from loguru import logger
-from watchfiles import Change, watch
+from watchfiles import Change
 
 from core import paths
 from services import files, project_files
+from services.file_watch import changes_in
 
-_DEBOUNCE_MS = 400
 _MAX_PATHS = 200
 _GIT_FOLDER = ".git"
 _GIT_INTERNALS = {"index", "HEAD"}
@@ -181,16 +181,7 @@ class ProjectWatchHub:
                 logger.info(f"project_watch: {root} cannot be watched ({exc}); the tree needs a refresh")
 
     def _follow(self, project_key: str, root: Path, targets: tuple[str, ...], stop: threading.Event):
-        for changes in watch(
-            *targets,
-            watch_filter=None,
-            debounce=_DEBOUNCE_MS,
-            stop_event=stop,
-            raise_interrupt=False,
-            recursive=False,
-            force_polling=False,
-            ignore_permission_denied=True,
-        ):
+        for changes in changes_in(*targets, stop=stop, recursive=False):
             tracked = [path for _, path in changes if _tracked(path)]
             appeared = [path for change, path in changes if change in _STRUCTURE and not _tracked(path)]
             made = _made(root, changes)

@@ -1,13 +1,11 @@
 <script lang="ts">
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import { datedName } from "$lib/data/format";
   import { t } from "$lib/i18n/index.svelte";
   import { textBlob } from "$lib/services/sharedFiles";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import { FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { floatNotice } from "$lib/ui/floatNotice.svelte";
   import { noteLabel, notes, noteTitle, type Note } from "./notes.svelte";
 
@@ -43,14 +41,9 @@
   };
 </script>
 
-<PopupMenu {open} {onOpenChange} label={t("MORE_OPTIONS")}>
-  {#snippet triggerChild(props)}
-    <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} class={className} {...props}>
-      <EllipsisVertical />
-    </TooltipIconButton>
-  {/snippet}
+<MoreMenu {open} {onOpenChange} tooltip={false} class={className}>
   <FileActionItems {actions} />
-</PopupMenu>
+</MoreMenu>
 
 {#if renaming}
   <RenameDialog

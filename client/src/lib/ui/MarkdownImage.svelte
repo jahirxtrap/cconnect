@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { visibleName } from "$lib/data/format";
+  import { linkedFileName } from "$lib/data/format";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { previewKindOf } from "$lib/data/previewKind";
   import type { Waiting } from "$lib/markdown/cconnectBlock";
@@ -40,14 +40,7 @@
 
   const resolved = $derived(url);
 
-  const filename = $derived.by(() => {
-    const raw = resolved.split(/[?#]/)[0].split("/").pop() ?? "";
-    try {
-      return visibleName(decodeURIComponent(raw) || "image");
-    } catch {
-      return visibleName(raw) || "image";
-    }
-  });
+  const filename = $derived(linkedFileName(resolved) || "image");
 
   const kind = $derived(previewKindOf(filename));
   const video = $derived(kind === "video");

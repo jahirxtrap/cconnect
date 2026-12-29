@@ -123,6 +123,7 @@
   import { claudeRefresh } from "$lib/data/claudeRefresh.svelte";
   import { loads } from "$lib/data/inflight";
   import { fileNameOf } from "$lib/data/paths";
+  import { decoded } from "$lib/data/url";
   import { sessionLabelOf } from "$lib/data/models";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -897,13 +898,7 @@
 
   const memoryLink = (href: string) => {
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return null;
-    let wanted = href;
-    try {
-      wanted = decodeURIComponent(href);
-    } catch {
-      wanted = href;
-    }
-    const key = memoryKey(wanted);
+    const key = memoryKey(decoded(href));
     const linked = [...(memories?.global ?? []), ...(memories?.project ?? [])].find((memory) => memoryKey(memory.name) === key);
     return linked ? () => openMemory(linked.scope, linked.name) : null;
   };

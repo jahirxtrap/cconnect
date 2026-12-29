@@ -285,22 +285,13 @@ fn show_notice(circle: &WebviewWindow, title: String, body: Option<String>, widt
         notice.set_position(position)?;
         return notice.reload();
     }
-    let mut config = crate::window_config(app, NOTICE_WINDOW).map_err(std::io::Error::other)?;
-    config.visible = false;
+    let mut config = crate::overlay_config(app, NOTICE_WINDOW).map_err(std::io::Error::other)?;
     config.focus = false;
     config.focusable = false;
     config.width = width;
     config.height = height;
     config.min_width = None;
     config.min_height = None;
-    config.center = false;
-    config.decorations = false;
-    config.shadow = false;
-    config.resizable = false;
-    config.maximizable = false;
-    config.minimizable = false;
-    config.always_on_top = true;
-    config.skip_taskbar = true;
     config.transparent = true;
     config.background_color = None;
     WebviewWindowBuilder::from_config(app, &config)?.build()?.set_position(position)

@@ -1,6 +1,5 @@
 <script lang="ts">
   import Camera from "@lucide/svelte/icons/camera";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Folder from "@lucide/svelte/icons/folder";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import Moon from "@lucide/svelte/icons/moon";
@@ -21,7 +20,7 @@
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import RemoteCanvas from "$lib/ui/RemoteCanvas.svelte";
   import { RemoteSurface } from "$lib/ui/remoteSurface.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
@@ -208,12 +207,7 @@
   <TooltipIconButton label={t("DEVICE_SCREENSHOT")} enabled={!busy} onclick={onScreenshot}>
     <Camera />
   </TooltipIconButton>
-  <PopupMenu open={menuOpen} onOpenChange={(open) => (menuOpen = open)} label={t("MORE_OPTIONS")} align="end">
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menuOpen} onOpenChange={(open) => (menuOpen = open)} align="end">
     <MenuItem icon={RotateCw} text={t("DEVICE_ROTATE")} enabled={ready} onclick={rotate} />
     {#if onFiles}
       <MenuItem icon={Folder} text={t("FILES")} onclick={picked(onFiles)} />
@@ -230,7 +224,7 @@
     {#if onDisconnect}
       <MenuItem icon={Unplug} danger text={t("DISCONNECT")} onclick={picked(onDisconnect)} />
     {/if}
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 <PaneHeader title={device.name} {onBack} {actions} />

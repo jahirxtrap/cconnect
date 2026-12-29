@@ -1,5 +1,4 @@
 <script lang="ts">
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -9,9 +8,8 @@
   import InputField from "$lib/ui/InputField.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import { scrollMemory } from "$lib/ui/scrollMemory";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import BrowserFavoriteDialog from "./BrowserFavoriteDialog.svelte";
   import BrowserTabIcon from "./BrowserTabIcon.svelte";
 
@@ -76,19 +74,14 @@
               <span class={LABEL}>{nameOf(favorite)}</span>
             </CardPanel>
             <div class="absolute top-1 right-1">
-              <PopupMenu
+              <MoreMenu
                 open={menuUrl === favorite.url}
-                label={t("MORE_OPTIONS")}
                 onOpenChange={(open) => (menuUrl = open ? favorite.url : null)}
+                class="size-6"
               >
-                {#snippet triggerChild(props)}
-                  <TooltipIconButton label={t("MORE_OPTIONS")} class="size-6" {...props}>
-                    <EllipsisVertical />
-                  </TooltipIconButton>
-                {/snippet}
                 <MenuItem icon={Pencil} text={t("EDIT")} onclick={() => (editing = favorite)} />
                 <MenuItem icon={Trash2} danger text={t("DELETE")} onclick={() => onRemove(favorite)} />
-              </PopupMenu>
+              </MoreMenu>
             </div>
           </div>
         {/each}

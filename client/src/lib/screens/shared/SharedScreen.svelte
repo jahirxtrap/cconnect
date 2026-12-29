@@ -3,7 +3,6 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import { copyText } from "$lib/platform/clipboard";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import Filter from "@lucide/svelte/icons/filter";
   import Link2 from "@lucide/svelte/icons/link-2";
@@ -91,6 +90,7 @@
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS, PREFERENCE_TRAILING_CLASS } from "$lib/ui/preferenceRow";
   import RowMenuTrigger from "$lib/ui/RowMenuTrigger.svelte";
   import { RowWindow } from "$lib/ui/rowWindow.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import Pressable from "$lib/ui/Pressable.svelte";
   import PullToRefresh from "$lib/ui/PullToRefresh.svelte";
@@ -1131,16 +1131,7 @@
 {/snippet}
 
 {#snippet moreMenu()}
-  <PopupMenu
-    open={barMenu}
-    onOpenChange={(value) => (barMenu = value)}
-    label={t("MORE_OPTIONS")}
-  >
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} enabled={!outage} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={barMenu} onOpenChange={(value) => (barMenu = value)} enabled={!outage}>
     {#if !lobby}
       {@render listOptions()}
     {:else if store.lobbyOptions}
@@ -1149,7 +1140,7 @@
     {#if inTemp}
       <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
     {/if}
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet listOptions()}
@@ -1338,19 +1329,9 @@
     />
   {/each}
   {#if barMore.length}
-    <PopupMenu
-      open={actionsMenu}
-      onOpenChange={(value) => (actionsMenu = value)}
-      label={t("MORE_OPTIONS")}
-      side="top"
-    >
-      {#snippet triggerChild(props)}
-        <TooltipIconButton label={t("MORE_OPTIONS")} class={BAR_ACTION_CLASS} {...props}>
-          <EllipsisVertical />
-        </TooltipIconButton>
-      {/snippet}
+    <MoreMenu open={actionsMenu} onOpenChange={(value) => (actionsMenu = value)} side="top" class={BAR_ACTION_CLASS}>
       <FileActionItems actions={barMore} />
-    </PopupMenu>
+    </MoreMenu>
   {/if}
 {/snippet}
 

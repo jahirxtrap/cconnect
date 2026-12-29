@@ -44,10 +44,10 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ConnectionDialog from "./ConnectionDialog.svelte";
-  import DatabaseObjectView from "./DatabaseObjectView.svelte";
   import DatabaseTree, { type TreeMenuTarget } from "./DatabaseTree.svelte";
   import DriversDialog from "./DriversDialog.svelte";
   import { deliverExport } from "./exportDelivery";
+  import OpenedDatabaseObject from "./OpenedDatabaseObject.svelte";
 
   interface Props {
     elsewhere?: boolean;
@@ -256,18 +256,9 @@
     {/if}
   </div>
 
-  {#if showingObject && openedObject.connection}
+  {#if showingObject}
     <div class={fullObject ? "" : "absolute inset-0 z-10"}>
-      <DatabaseObjectView
-        connection={openedObject.connection}
-        database={openedObject.database}
-        schema={openedObject.schema}
-        name={openedObject.name}
-        kind={openedObject.kind}
-        embedded={!fullObject}
-        onExpand={expandable && !fullObject ? () => (openedObject.full = true) : null}
-        onClose={closeDatabaseObject}
-      />
+      <OpenedDatabaseObject {expandable} />
     </div>
   {/if}
 </div>

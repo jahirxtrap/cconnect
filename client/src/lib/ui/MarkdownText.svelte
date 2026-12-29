@@ -3,6 +3,7 @@
   import { openLinkedFile } from "$lib/app/filePreview";
   import type { GalleryFile } from "$lib/data/chatModels";
   import { linkedFileName } from "$lib/data/format";
+  import { decoded } from "$lib/data/url";
   import { isInstallLink } from "$lib/data/installRequest";
   import { theme } from "$lib/design/theme.svelte";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
@@ -65,16 +66,8 @@
   let root = $state<HTMLElement | null>(null);
   let externalLink = $state<string | null>(null);
 
-  const decode = (name: string) => {
-    try {
-      return decodeURIComponent(name);
-    } catch {
-      return name;
-    }
-  };
-
   const goTo = (name: string) => {
-    const wanted = decode(name);
+    const wanted = decoded(name);
     const places = [...(root?.querySelectorAll<HTMLElement>("[data-anchor]") ?? [])];
     const place = places.find((node) => node.dataset.anchor === wanted) ?? places.find((node) => node.dataset.anchor === anchorName(wanted));
     if (!place) return;

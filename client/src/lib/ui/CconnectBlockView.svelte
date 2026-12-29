@@ -5,7 +5,7 @@
   import { mediaKindOf, type GalleryFile } from "$lib/data/chatModels";
   import { extensionOf } from "$lib/data/paths";
   import { isOffice, previewKindOf } from "$lib/data/previewKind";
-  import { revised } from "$lib/data/url";
+  import { decoded, revised } from "$lib/data/url";
   import type { CconnectBlock, GalleryItem, SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { layout } from "$lib/platform/layout.svelte";
   import { awaitSharedFile, followSharedFile } from "$lib/services/sharedArrival.svelte";
@@ -49,7 +49,7 @@
 
   const fileName = (url: string) => {
     const clean = url.split(/[?#]/)[0];
-    return decodeURIComponent(clean.slice(clean.lastIndexOf("/") + 1)) || clean;
+    return decoded(clean.slice(clean.lastIndexOf("/") + 1)) || clean;
   };
 
   const isMedia = (url: string) => mediaKindOf(previewKindOf(fileName(url))) !== null;

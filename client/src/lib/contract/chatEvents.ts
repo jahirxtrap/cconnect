@@ -93,10 +93,6 @@ export interface Ready {
   parent?: string | null;
   before?: string | null;
   replay?: boolean | null;
-  type: "ready";
-  session_id?: string | null;
-  project?: string | null;
-  cwd?: string | null;
   account?: string | null;
   model?: string | null;
   effort?: string | null;
@@ -106,6 +102,10 @@ export interface Ready {
   media_options?: {
     [k: string]: string;
   } | null;
+  type: "ready";
+  session_id?: string | null;
+  project?: string | null;
+  cwd?: string | null;
   running: boolean;
   activity?: string | null;
   resident: boolean;
@@ -144,7 +144,6 @@ export interface Generation {
   parent?: string | null;
   before?: string | null;
   replay?: boolean | null;
-  type: "generation";
   account?: string | null;
   model?: string | null;
   effort?: string | null;
@@ -154,6 +153,7 @@ export interface Generation {
   media_options?: {
     [k: string]: string;
   } | null;
+  type: "generation";
 }
 export interface Rejected {
   seq?: number | null;

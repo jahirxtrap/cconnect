@@ -184,11 +184,7 @@ class AgentAccount(Shape):
     provider: bool
 
 
-class Ready(Event):
-    type: Literal["ready"]
-    session_id: str | None = None
-    project: str | None = None
-    cwd: str | None = None
+class Tuned(Event):
     account: str | None = None
     model: str | None = None
     effort: str | None = None
@@ -196,6 +192,13 @@ class Ready(Event):
     permission_mode: str | None = None
     media: str | None = None
     media_options: dict[str, str] | None = None
+
+
+class Ready(Tuned):
+    type: Literal["ready"]
+    session_id: str | None = None
+    project: str | None = None
+    cwd: str | None = None
     running: bool
     activity: str | None = None
     resident: bool
@@ -213,15 +216,8 @@ class PermissionMode(Event):
     mode: str
 
 
-class Generation(Event):
+class Generation(Tuned):
     type: Literal["generation"]
-    account: str | None = None
-    model: str | None = None
-    effort: str | None = None
-    ultracode: bool | None = None
-    permission_mode: str | None = None
-    media: str | None = None
-    media_options: dict[str, str] | None = None
 
 
 class Rejected(Event):

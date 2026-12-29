@@ -1,14 +1,11 @@
 <script lang="ts">
-  import Folder from "@lucide/svelte/icons/folder";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { cliApi, type CliInfo } from "$lib/services/cliApi";
   import { cliSourceLabel } from "$lib/screens/settings/settingsValues";
   import ActionButton from "$lib/ui/ActionButton.svelte";
-  import InputField from "$lib/ui/InputField.svelte";
-  import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
+  import PathField from "$lib/ui/PathField.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   interface Props {
     info: CliInfo | null;
@@ -24,9 +21,6 @@
   let customPath = $state("");
   let saving = $state(false);
   let updating = $state(false);
-  let browsing = $state(false);
-
-  const pick = () => (browsing = true);
 
   const options = $derived(
     (info?.sources ?? []).map((value) => {
@@ -71,19 +65,13 @@
     onSelect={(value) => (source = value)}
   />
   {#if source === "custom"}
-    <InputField
+    <PathField
       value={customPath}
-      oninput={(value) => (customPath = value)}
+      onChange={(value) => (customPath = value)}
       label={t("CLI_CUSTOM_PATH")}
+      mode="file"
       {enabled}
-      singleLine
-    >
-      {#snippet trailing()}
-        <TooltipIconButton label={t("CHOOSE")} {enabled} onclick={pick}>
-          <Folder />
-        </TooltipIconButton>
-      {/snippet}
-    </InputField>
+    />
   {/if}
   {#if dirty}
     <ActionButton
@@ -101,15 +89,3 @@
     />
   {/if}
 </div>
-
-{#if browsing}
-  <PathPickerDialog
-    mode="file"
-    start={customPath}
-    onConfirm={(chosen) => {
-      customPath = chosen;
-      browsing = false;
-    }}
-    onDismiss={() => (browsing = false)}
-  />
-{/if}

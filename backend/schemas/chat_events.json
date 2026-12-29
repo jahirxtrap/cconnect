@@ -3236,10 +3236,6 @@
           ],
           "default": null
         },
-        "type": {
-          "const": "generation",
-          "type": "string"
-        },
         "account": {
           "anyOf": [
             {
@@ -3319,6 +3315,10 @@
             }
           ],
           "default": null
+        },
+        "type": {
+          "const": "generation",
+          "type": "string"
         }
       },
       "required": [
@@ -7056,43 +7056,6 @@
           ],
           "default": null
         },
-        "type": {
-          "const": "ready",
-          "type": "string"
-        },
-        "session_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "project": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "cwd": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "account": {
           "anyOf": [
             {
@@ -7166,6 +7129,43 @@
                 "type": "string"
               },
               "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "ready",
+          "type": "string"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"

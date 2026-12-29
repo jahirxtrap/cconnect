@@ -1,5 +1,6 @@
 <script lang="ts">
   import MonitorSmartphone from "@lucide/svelte/icons/monitor-smartphone";
+  import { untrack } from "svelte";
   import {
     deviceFailureText,
     type DevicesState,
@@ -7,7 +8,8 @@
     type EmulatorImage,
   } from "$lib/data/deviceModels";
   import { formatSize, joined } from "$lib/data/format";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { transfers } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import type { DevicesApi, PackageSource } from "$lib/services/devicesApi";
@@ -44,10 +46,12 @@
 
   let catalog = $state<EmulatorCatalog | null>(null);
   let complete = $state(false);
-  let failed = $state<string | null>(null);
   let chosen = $state<Choice | null>(null);
   let browsing = $state(false);
-  let reading = $state(false);
+
+  const request = new GatedRequest(untrack(() => gate), deviceFailureText);
+  const reading = $derived(request.busy);
+  const failed = $derived(request.failure);
 
   const installed = $derived((catalog?.images ?? []).filter((image) => image.installed));
   const available = $derived((catalog?.images ?? []).filter((image) => !image.installed));
@@ -58,14 +62,10 @@
   };
 
   const fetchCatalog = async (local: boolean) => {
-    const result = await gate.run((key) => api.catalog(key, local));
-    if (!result.ok) {
-      if (!keyRefused(result)) failed = deviceFailureText(result.failure);
-      return false;
-    }
+    const result = await request.ask((key) => api.catalog(key, local));
+    if (!result.ok) return false;
     catalog = result.value;
     complete = !local;
-    failed = null;
     return true;
   };
 
@@ -74,27 +74,23 @@
   };
 
   $effect(() => {
-    void load();
+    untrack(() => void load());
   });
 
   const openArchive = async (archive: PackageSource) => {
     browsing = false;
-    reading = true;
-    failed = null;
-    const result = await gate.run((key) => api.describeArchive(archive, key));
-    reading = false;
+    const result = await request.hold((key) => api.describeArchive(archive, key));
     if (result.ok) chosen = { image: result.value.image, archive, licenses: result.value.licenses };
-    else if (!keyRefused(result)) failed = deviceFailureText(result.failure);
   };
 
   const uploadArchive = async (file: File) => {
     browsing = false;
-    reading = true;
-    failed = null;
+    request.busy = true;
+    request.failure = null;
     const path = await transfers.upload(file, UPLOAD_DIR);
-    reading = false;
+    request.busy = false;
     if (path) void openArchive({ project: null, path });
-    else failed = t("CONNECTION_ERROR");
+    else request.failure = t("CONNECTION_ERROR");
   };
 
   const created = (state: DevicesState) => {

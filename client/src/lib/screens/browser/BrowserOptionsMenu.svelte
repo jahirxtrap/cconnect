@@ -1,7 +1,6 @@
 <script lang="ts">
   import Cookie from "@lucide/svelte/icons/cookie";
   import Copy from "@lucide/svelte/icons/copy";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -15,8 +14,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import ZoomMenu from "$lib/ui/ZoomMenu.svelte";
   import { DESKTOP_SITE } from "./deviceBrowser.svelte";
 
@@ -76,12 +74,7 @@
   const current = $derived(devices.find((item) => item.name === device) ?? devices[0]);
 </script>
 
-<PopupMenu {open} label={t("MORE_OPTIONS")} onOpenChange={(value) => (open = value)}>
-  {#snippet triggerChild(props)}
-    <TooltipIconButton label={t("MORE_OPTIONS")} active={picking} class="size-7" {...props}>
-      <EllipsisVertical />
-    </TooltipIconButton>
-  {/snippet}
+<MoreMenu {open} onOpenChange={(value) => (open = value)} active={picking} class="size-7">
   {#if onCapture}
     <MenuItem icon={Paperclip} text={t("BROWSER_CAPTURE")} enabled={!!url} needsServer={server} onclick={onCapture} />
   {/if}
@@ -123,4 +116,4 @@
   {#if onClearAll}
     <MenuItem icon={Trash} danger text={t("BROWSER_DATA_CLEAR_ALL")} onclick={onClearAll} />
   {/if}
-</PopupMenu>
+</MoreMenu>

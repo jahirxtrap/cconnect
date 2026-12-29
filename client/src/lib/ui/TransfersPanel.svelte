@@ -8,17 +8,16 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { dockSpot } from "./dockArea.svelte";
   import FloatDock from "./FloatDock.svelte";
+  import HeadAction from "./HeadAction.svelte";
   import {
     FLOAT_PANEL_WIDTH,
     FLOAT_SURFACE_CLASS,
-    LIST_HEAD_ACTION_CLASS,
     LIST_HEAD_CLASS,
     MENU_HEAD_CLASS,
     MENU_SCROLL_CLASS,
   } from "./menuSurface";
   import { PANEL_EASING, TOGGLE_MS } from "./motion";
   import ProgressRing from "./ProgressRing.svelte";
-  import TooltipIconButton from "./TooltipIconButton.svelte";
   import TransferList from "./TransferList.svelte";
 
   interface Box {
@@ -103,22 +102,8 @@
             <p class="min-w-0 flex-1 truncate">{t("TRANSFERS")}</p>
             <span class="flex shrink-0 items-center">
               <span class="px-1.5 text-body-sm text-faint">{transfers.count}</span>
-              <TooltipIconButton
-                label={t("COLLAPSE")}
-                tooltip={false}
-                class={LIST_HEAD_ACTION_CLASS}
-                onclick={() => (transfers.collapsed = true)}
-              >
-                <ChevronDown />
-              </TooltipIconButton>
-              <TooltipIconButton
-                label={t("CLOSE")}
-                tooltip={false}
-                class={LIST_HEAD_ACTION_CLASS}
-                onclick={() => transfers.requestClose()}
-              >
-                <X />
-              </TooltipIconButton>
+              <HeadAction icon={ChevronDown} label={t("COLLAPSE")} onclick={() => (transfers.collapsed = true)} />
+              <HeadAction icon={X} label={t("CLOSE")} onclick={() => transfers.requestClose()} />
             </span>
           </div>
         </div>

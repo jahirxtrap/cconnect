@@ -31,6 +31,22 @@
   const queued = $derived(clamp(pending));
 </script>
 
+{#snippet arc(share: number, from: number, look?: string)}
+  <circle
+    cx={size / 2}
+    cy={size / 2}
+    r={radius}
+    fill="none"
+    stroke="currentColor"
+    stroke-width={stroke}
+    stroke-linecap="round"
+    stroke-dasharray={circumference}
+    stroke-dashoffset={circumference * (1 - share)}
+    transform="rotate({QUARTER_TURN + FULL_TURN * from} {size / 2} {size / 2})"
+    class={look}
+  />
+{/snippet}
+
 <svg width={size} height={size} viewBox="0 0 {size} {size}" class="shrink-0 {className}" aria-hidden="true">
   <circle
     cx={size / 2}
@@ -39,37 +55,13 @@
     fill="none"
     stroke="currentColor"
     stroke-width={stroke}
-    transform="rotate({QUARTER_TURN} {size / 2} {size / 2})"
     class={trackClass}
     opacity={trackClass ? undefined : TRACK_OPACITY}
   />
   {#if queued > 0}
-    <circle
-      cx={size / 2}
-      cy={size / 2}
-      r={radius}
-      fill="none"
-      stroke="currentColor"
-      stroke-width={stroke}
-      stroke-linecap="round"
-      stroke-dasharray={circumference}
-      stroke-dashoffset={circumference * (1 - queued)}
-      transform="rotate({QUARTER_TURN + FULL_TURN * progress} {size / 2} {size / 2})"
-      class={pendingClass}
-    />
+    {@render arc(queued, progress, pendingClass)}
   {/if}
   {#if progress > 0}
-    <circle
-      cx={size / 2}
-      cy={size / 2}
-      r={radius}
-      fill="none"
-      stroke="currentColor"
-      stroke-width={stroke}
-      stroke-linecap="round"
-      stroke-dasharray={circumference}
-      stroke-dashoffset={circumference * (1 - progress)}
-      transform="rotate({QUARTER_TURN} {size / 2} {size / 2})"
-    />
+    {@render arc(progress, 0)}
   {/if}
 </svg>

@@ -1,6 +1,14 @@
 export const withQuery = (url: string, name: string, value: string | number) =>
   `${url}${url.includes("?") ? "&" : "?"}${name}=${encodeURIComponent(value)}`;
 
+export const decoded = (text: string): string => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 const NAME_PARAMS = ["inner", "path"];
 
 /** The path of the file a served address stands for, also when it travels in the query. */

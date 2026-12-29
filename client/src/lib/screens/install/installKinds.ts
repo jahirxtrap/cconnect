@@ -2,6 +2,7 @@ import BotMessageSquare from "@lucide/svelte/icons/bot-message-square";
 import Package from "@lucide/svelte/icons/package";
 import { skillName, type InstallKind, type InstallRequest } from "$lib/data/installRequest";
 import { pathName } from "$lib/data/paths";
+import { decoded } from "$lib/data/url";
 import { CLAUDE_ICONS } from "$lib/screens/claude/ClaudeDetail.svelte";
 import type { IconSource } from "$lib/ui/icons";
 
@@ -21,14 +22,6 @@ export const INSTALL_ICONS: Record<InstallKind, IconSource> = {
   agent: BotMessageSquare,
   pack: Package,
   skill: CLAUDE_ICONS.skills,
-};
-
-const decoded = (text: string): string => {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
 };
 
 const fileOf = (url: string): string => {

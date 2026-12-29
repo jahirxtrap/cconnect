@@ -2,10 +2,8 @@
   import { emptyAuth, type AuthInput } from "$lib/data/auth";
   import { settings } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import Folder from "@lucide/svelte/icons/folder";
   import QrCode from "@lucide/svelte/icons/qr-code";
-  import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
-  import { pickPath } from "$lib/ui/pathPicker.svelte";
+  import PathField from "$lib/ui/PathField.svelte";
   import { localServer, RUN_MODE_LABELS } from "$lib/services/localServer.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
@@ -30,8 +28,6 @@
   let mode = $state(settings.localServerMode);
   let publicHost = $state(settings.localServerPublicHost);
 
-  type Target = "dir" | "python" | "command";
-
   const SOURCE_OPTIONS = [
     { value: "native", label: t("LOCAL_SERVER_NATIVE") },
     { value: "python", label: t("LOCAL_SERVER_REPOSITORY") },
@@ -44,20 +40,6 @@
   ];
 
   const MODE_OPTIONS = Object.entries(RUN_MODE_LABELS).map(([value, label]) => ({ value, label: t(label) }));
-
-  let browsing = $state<Target | null>(null);
-
-  const apply = (target: Target, chosen: string) => {
-    if (target === "dir") dir = chosen;
-    else if (target === "python") pythonPath = chosen;
-    else commandPath = chosen;
-  };
-
-  const pick = async (target: Target) => {
-    const selected = await pickPath(target === "dir" ? "dir" : "file");
-    if (selected === "fallback") browsing = target;
-    else if (selected) apply(target, selected);
-  };
 
   const info = $derived(localServer.info);
 
@@ -117,27 +99,16 @@
     />
 
     {#if source === "native"}
-      <InputField
+      <PathField
         value={commandPath}
-        oninput={(value) => (commandPath = value)}
+        onChange={(value) => (commandPath = value)}
         label={t("COMMAND_PATH")}
         placeholder={t("COMMAND_PATH_AUTO")}
-        singleLine
-      >
-        {#snippet trailing()}
-          <TooltipIconButton label={t("CHOOSE")} onclick={() => void pick("command")}>
-            <Folder />
-          </TooltipIconButton>
-        {/snippet}
-      </InputField>
+        mode="file"
+        onThisMachine
+      />
     {:else}
-      <InputField value={dir} oninput={(value) => (dir = value)} label={t("LOCAL_SERVER_FOLDER")} singleLine>
-        {#snippet trailing()}
-          <TooltipIconButton label={t("CHOOSE")} onclick={() => void pick("dir")}>
-            <Folder />
-          </TooltipIconButton>
-        {/snippet}
-      </InputField>
+      <PathField value={dir} onChange={(value) => (dir = value)} label={t("LOCAL_SERVER_FOLDER")} onThisMachine />
 
       <SelectField
         label={t("PYTHON")}
@@ -147,18 +118,13 @@
       />
 
       {#if python === "custom"}
-        <InputField
+        <PathField
           value={pythonPath}
-          oninput={(value) => (pythonPath = value)}
+          onChange={(value) => (pythonPath = value)}
           label={t("PYTHON_PATH")}
-          singleLine
-        >
-          {#snippet trailing()}
-            <TooltipIconButton label={t("CHOOSE")} onclick={() => void pick("python")}>
-              <Folder />
-            </TooltipIconButton>
-          {/snippet}
-        </InputField>
+          mode="file"
+          onThisMachine
+        />
       {/if}
     {/if}
 
@@ -189,18 +155,5 @@
     {auth}
     securityKey={info.securityKey ?? ""}
     onDismiss={() => (showingCodes = false)}
-  />
-{/if}
-
-{#if browsing}
-  {const target = $derived(browsing)}
-  <PathPickerDialog
-    mode={target === "dir" ? "dir" : "file"}
-    start={target === "dir" ? dir : target === "python" ? pythonPath : commandPath}
-    onConfirm={(chosen) => {
-      apply(target, chosen);
-      browsing = null;
-    }}
-    onDismiss={() => (browsing = null)}
   />
 {/if}

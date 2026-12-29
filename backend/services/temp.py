@@ -9,16 +9,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from loguru import logger
-from watchfiles import Change, watch
+from watchfiles import Change
 
 from core import paths
 from core.db import Session
 from core.models import TempItem
 from services import settings_store
+from services.file_watch import changes_in
 
 FOLDER = "temp"
 ROLE = FOLDER
-_DEBOUNCE_MS = 400
 _RETRY = timedelta(minutes=5)
 
 _followers: list[Callable[[], None]] = []
@@ -313,16 +313,7 @@ class _Keeper:
 
     def _run(self, targets: tuple[str, ...], stop: threading.Event):
         try:
-            for changes in watch(
-                *targets,
-                watch_filter=None,
-                debounce=_DEBOUNCE_MS,
-                stop_event=stop,
-                raise_interrupt=False,
-                recursive=False,
-                force_polling=False,
-                ignore_permission_denied=True,
-            ):
+            for changes in changes_in(*targets, stop=stop, recursive=False):
                 touched: dict[Path, bool] = {}
                 for change, path in changes:
                     item = item_of(Path(path))

@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { pushDismiss } from "./dismissStack";
 
 const TITLE_BAR_ATTRIBUTE = "data-title-bar";
 
@@ -10,6 +11,15 @@ export const holdTitleBarCover = () => {
   untrack(() => titleBarCover.count++);
   return () => {
     titleBarCover.count--;
+  };
+};
+
+export const coverScreen = (dismiss: () => void) => {
+  const release = pushDismiss(dismiss);
+  const uncover = holdTitleBarCover();
+  return () => {
+    release();
+    uncover();
   };
 };
 

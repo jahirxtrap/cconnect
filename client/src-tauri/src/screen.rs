@@ -158,17 +158,8 @@ async fn pick(app: &AppHandle, monitor: Monitor) -> Result<Vec<u8>, String> {
 
 #[cfg(not(target_os = "linux"))]
 fn open(app: &AppHandle, monitor: &Monitor) -> Result<(), String> {
-    let mut config = crate::window_config(app, CROP_WINDOW)?;
-    config.visible = false;
+    let mut config = crate::overlay_config(app, CROP_WINDOW)?;
     config.focus = true;
-    config.center = false;
-    config.decorations = false;
-    config.shadow = false;
-    config.resizable = false;
-    config.maximizable = false;
-    config.minimizable = false;
-    config.always_on_top = true;
-    config.skip_taskbar = true;
     let window = WebviewWindowBuilder::from_config(app, &config)
         .and_then(|builder| builder.build())
         .map_err(text)?;

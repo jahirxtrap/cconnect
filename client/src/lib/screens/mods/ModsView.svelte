@@ -1,5 +1,4 @@
 <script lang="ts">
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Settings from "@lucide/svelte/icons/settings";
@@ -29,7 +28,7 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
-  import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ModPaneBody from "./ModPaneBody.svelte";
   import ModsOptionsDialog from "./ModsOptionsDialog.svelte";
@@ -133,12 +132,7 @@
 {/snippet}
 
 {#snippet moreMenu()}
-  <PopupMenu open={menu} label={t("MORE_OPTIONS")} onOpenChange={(open) => (menu = open)}>
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menu} onOpenChange={(open) => (menu = open)}>
     {#if commands.length}
       <MenuSub icon={SquareSlash} text={t("COMMANDS")}>
         {#each commands as command (`${command.plugin}:${command.name}`)}
@@ -152,7 +146,7 @@
     {/if}
     <MenuItem icon={RotateCw} text={t("RELOAD_PLUGINS")} onclick={() => void reloadPlugins()} />
     <MenuItem icon={Settings} text={t("MODS_OPTIONS")} onclick={() => (listing = true)} />
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet trailing()}

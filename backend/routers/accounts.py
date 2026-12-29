@@ -59,13 +59,15 @@ async def _settled(base_url: str, model: str, auth: dict, api_format: str) -> tu
     return found["base_url"], model or (next(iter(found["models"]), "") if pins else ""), found["api_format"]
 
 
+async def _chosen(payload: ProviderUpdateRequest, model: str, auth: dict, api_format: str) -> accounts.ProviderChoice:
+    base_url, model, api_format = await _settled(payload.base_url, model, auth, api_format)
+    return accounts.ProviderChoice(base_url, model, auth, payload.context_scope, payload.compact_window, api_format)
+
+
 @router.post("/accounts/provider")
 async def create_provider_account(payload: ProviderAccountRequest):
     auth = payload.auth.model_dump()
-    base_url, model, api_format = await _settled(payload.base_url, payload.model, auth, payload.api_format)
-    account = accounts.create_provider(
-        payload.label, base_url, model, auth, payload.context_scope, payload.compact_window, api_format
-    )
+    account = accounts.create_provider(payload.label, await _chosen(payload, payload.model, auth, payload.api_format))
     if account is None:
         return api_response(status=400)
     cli_info.invalidate()
@@ -94,10 +96,7 @@ async def update_provider_account(account_id: str, payload: ProviderUpdateReques
     same = stored.get("base_url") == payload.base_url.strip().rstrip("/")
     model = (stored.get("model", "") if same else "") if payload.model is None else payload.model
     spoken = payload.api_format or (providers.stored_format(stored) if same and stored.get("auth") == auth else "")
-    base_url, model, api_format = await _settled(payload.base_url, model, auth, spoken)
-    if not accounts.update_provider(
-        account_id, base_url, model, auth, payload.context_scope, payload.compact_window, api_format
-    ):
+    if not accounts.update_provider(account_id, await _chosen(payload, model, auth, spoken)):
         return api_response(status=404)
     cli_info.invalidate()
     return api_response()

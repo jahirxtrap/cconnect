@@ -84,6 +84,24 @@ pub(crate) fn window_config(
     Ok(config)
 }
 
+#[cfg(desktop)]
+pub(crate) fn overlay_config(
+    app: &tauri::AppHandle,
+    label: &str,
+) -> Result<tauri::utils::config::WindowConfig, String> {
+    let mut config = window_config(app, label)?;
+    config.visible = false;
+    config.center = false;
+    config.decorations = false;
+    config.shadow = false;
+    config.resizable = false;
+    config.maximizable = false;
+    config.minimizable = false;
+    config.always_on_top = true;
+    config.skip_taskbar = true;
+    Ok(config)
+}
+
 #[cfg(all(desktop, debug_assertions))]
 const DEVELOP_ID: &str = ".dev";
 #[cfg(all(desktop, debug_assertions))]

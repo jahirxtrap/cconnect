@@ -38,9 +38,9 @@
 
   const load = async (path: string) => {
     browsing = false;
-    const read = await change.ask((api, key) => api.vpnConfig(path, key));
-    if (read === null) return;
-    config = read;
+    const read = await change.ask((key) => change.api.vpnConfig(path, key));
+    if (!read.ok) return;
+    config = read.value;
     if (!name.trim()) name = (path.split(/[\\/]/).pop() ?? "").replace(CONFIG_EXTENSION, "");
   };
 

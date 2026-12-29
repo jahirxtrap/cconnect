@@ -18,7 +18,7 @@ from fastapi.responses import Response, StreamingResponse
 lazy import av
 lazy from PIL import ImageOps
 
-from core.responses import LIVE_HEADERS, Rendering, rendition_response
+from core.responses import LIVE_HEADERS, Rendering, file_response, rendition_response
 from services import archives, cross_messages
 from services import shared as shared_service
 from services.files import StoredFile
@@ -163,6 +163,12 @@ def asked_response(request: Request, source: StoredFile, asked: Asked) -> Respon
     except Damaged as exc:
         raise HTTPException(status_code=422, detail="this file is damaged") from exc
     return Response(playlist, media_type=PLAYLIST_TYPE, headers=LIVE_HEADERS)
+
+
+def local_response(request: Request, source: Path, asked: Asked, filename: str) -> Response:
+    return asked_response(request, source, asked) or file_response(
+        request, source, filename=filename, content_disposition_type="inline"
+    )
 
 
 @contextmanager

@@ -4,7 +4,6 @@
   import Eraser from "@lucide/svelte/icons/eraser";
   import Info from "@lucide/svelte/icons/info";
   import ListFilter from "@lucide/svelte/icons/list-filter";
-  import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
   import Table2 from "@lucide/svelte/icons/table-2";
@@ -28,10 +27,9 @@
   import { useRefresh } from "$lib/data/refresh.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
-  import CenterViewToggle from "$lib/screens/chat/CenterViewToggle.svelte";
+  import PreviewSizeActions from "$lib/screens/chat/PreviewSizeActions.svelte";
   import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
-  import { paneRole } from "$lib/screens/chat/paneSurface";
   import { backend } from "$lib/services/backend.svelte";
   import { databases, type TableView } from "$lib/services/databases.svelte";
   import { createDatabasesApi, type DatabaseOutcome } from "$lib/services/databasesApi";
@@ -75,7 +73,6 @@
 
   const api = createDatabasesApi(() => backend.active);
   const gate = new KeyGate();
-  const centered = paneRole() === "center";
   const RUN_SHORTCUT = "databases.run";
 
   const profile = $derived(backend.active);
@@ -284,14 +281,7 @@
       {/each}
     </PopupMenu>
   {/if}
-  {#if centered}
-    <CenterViewToggle />
-  {/if}
-  {#if onExpand}
-    <TooltipIconButton label={t("EXPAND")} onclick={onExpand}>
-      <Maximize2 />
-    </TooltipIconButton>
-  {/if}
+  <PreviewSizeActions {onExpand} />
 {/snippet}
 
 {#snippet tableBody()}

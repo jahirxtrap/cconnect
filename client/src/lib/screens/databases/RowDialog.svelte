@@ -9,17 +9,17 @@
     rowValues,
     type CellValue,
     type ColumnKind,
-    type DatabaseFailure,
     type DatabaseScope,
     type RowValues,
     type TableColumn,
     type TableInfo,
   } from "$lib/data/databaseModels";
   import { joined } from "$lib/data/format";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
-  import { createDatabasesApi } from "$lib/services/databasesApi";
+  import { createDatabasesApi, type DatabaseOutcome } from "$lib/services/databasesApi";
   import Button from "$lib/ui/Button.svelte";
   import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
@@ -70,8 +70,8 @@
   let values = $state<Record<string, string | null>>(
     Object.fromEntries(untrack(() => info.columns.map((column) => [column.name, initial(column, false)]))),
   );
-  let failed = $state<string | null>(null);
-  let saving = $state(false);
+
+  const request = new GatedRequest(untrack(() => gate), databaseFailureText);
   let deleting = $state(false);
 
   const editing = $derived(source !== null && !copying);
@@ -107,19 +107,8 @@
 
   const touched = $derived(!editing || Object.keys(changes()).length > 0);
 
-  const report = (failure: DatabaseFailure | null) => {
-    failed = databaseFailureText(failure);
-  };
-
-  const finish = async (attempt: (key: string) => Promise<{ ok: boolean; status: number; failure: DatabaseFailure | null }>) => {
-    saving = true;
-    failed = null;
-    const result = await gate.run(attempt);
-    saving = false;
-    if (!result.ok) {
-      if (!keyRefused(result)) report(result.failure);
-      return;
-    }
+  const finish = async <T,>(attempt: (key: string) => Promise<DatabaseOutcome<T>>) => {
+    if (!(await request.hold(attempt)).ok) return;
     onDone();
     onDismiss();
   };
@@ -139,7 +128,7 @@
 
   const duplicate = () => {
     copying = true;
-    failed = null;
+    request.failure = null;
     values = Object.fromEntries(info.columns.map((column) => [column.name, initial(column, true)]));
   };
 </script>
@@ -159,7 +148,7 @@
   {#snippet buttons()}
     {#if writable}
       <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-      <Button onclick={() => void save()} enabled={valid && touched && !saving}>{t("SAVE")}</Button>
+      <Button onclick={() => void save()} enabled={valid && touched && !request.busy}>{t("SAVE")}</Button>
     {:else}
       <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
     {/if}
@@ -203,8 +192,8 @@
         />
       {/if}
     {/each}
-    {#if failed}
-      <ErrorText text={failed} />
+    {#if request.failure}
+      <ErrorText text={request.failure} />
     {/if}
   </div>
 </CompactDialog>

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
   import { collectCommands, filterCommands, type CommandGroup } from "$lib/app/commands.svelte";
-  import { pushDismiss } from "$lib/app/dismissStack";
-  import { holdTitleBarCover, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
+  import { coverScreen, keepOnTitleBar } from "$lib/app/titleBarCover.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { DIALOG_OVERLAY_CLASS, DIALOG_SURFACE_CLASS, MENU_ICON_SIZE, MENU_ITEM_CLASS } from "$lib/ui/menuSurface";
@@ -72,8 +71,7 @@
     list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   });
 
-  $effect(() => pushDismiss(() => onDismiss()));
-  $effect(holdTitleBarCover);
+  $effect(() => coverScreen(() => onDismiss()));
 </script>
 
 <Dialog.Root open onOpenChange={(value) => !value && onDismiss()}>

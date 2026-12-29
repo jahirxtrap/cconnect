@@ -15,12 +15,12 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from loguru import logger
-from watchfiles import watch
 
 from core.config import CLAUDE_PROJECTS_DIR
 from services import categories, rewind
 from services import projects as projects_service
 from services import sessions as sessions_service
+from services.file_watch import changes_in
 lazy from services import agent_sessions, chat_terminal
 lazy from services.connections import hub as connections
 lazy from services.live_sessions import registry
@@ -293,14 +293,11 @@ class ChatListHub:
         base = Path(CLAUDE_PROJECTS_DIR).resolve()
         if base.is_dir():
             try:
-                for changes in watch(
+                for changes in changes_in(
                     base,
-                    watch_filter=lambda _change, path: 0 < len(_parts(base, path)) <= 2,
+                    stop=self._stop,
+                    only=lambda _change, path: 0 < len(_parts(base, path)) <= 2,
                     debounce=_DEBOUNCE_MS,
-                    stop_event=self._stop,
-                    raise_interrupt=False,
-                    force_polling=False,
-                    ignore_permission_denied=True,
                 ):
                     touched = _touched(_parts(base, path) for _change, path in changes)
                     self._refresh(True, touched)

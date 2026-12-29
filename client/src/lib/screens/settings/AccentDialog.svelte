@@ -1,9 +1,6 @@
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
-  import X from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
   import { DYNAMIC_ACCENT, THEME_ACCENT } from "$lib/design/accents";
-  import { textOn } from "$lib/design/contrast";
   import { packs } from "$lib/design/packs/registry.svelte";
   import { theme } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -11,8 +8,8 @@
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
-  import { SWATCH_CLASS, SWATCH_GRID_CLASS, swatchState } from "$lib/ui/swatch";
-  import TooltipWrap from "$lib/ui/TooltipWrap.svelte";
+  import { SWATCH_GRID_CLASS } from "$lib/ui/swatch";
+  import Swatch from "$lib/ui/Swatch.svelte";
 
   interface Props {
     onDismiss: () => void;
@@ -69,35 +66,10 @@
     {/if}
     <div class="{SWATCH_GRID_CLASS} {index < groups.length - 1 ? 'mb-3' : ''}">
       {#if showNone && index === 0}
-        <TooltipWrap label={t("COLOR_NONE")} class="flex">
-          <button
-            type="button"
-            onclick={() => pick(null)}
-            aria-label={t("COLOR_NONE")}
-            class="{SWATCH_CLASS} bg-surface-variant text-on-surface-variant {swatchState(picked === null)}"
-          >
-            {#if picked === null}
-              <Check size={20} />
-            {:else}
-              <X size={18} />
-            {/if}
-          </button>
-        </TooltipWrap>
+        <Swatch label={t("COLOR_NONE")} selected={picked === null} onclick={() => pick(null)} />
       {/if}
       {#each group.accents as accent (accent.id)}
-        <TooltipWrap label={accent.name} class="flex">
-          <button
-            type="button"
-            aria-label={accent.name}
-            onclick={() => pick(accent.id)}
-            class="{SWATCH_CLASS} {swatchState(picked === accent.id)}"
-            style="background: {accent.color}; color: {textOn(accent.color, theme.current.colors)}"
-          >
-            {#if picked === accent.id}
-              <Check size={20} />
-            {/if}
-          </button>
-        </TooltipWrap>
+        <Swatch label={accent.name} color={accent.color} selected={picked === accent.id} onclick={() => pick(accent.id)} />
       {/each}
     </div>
   {/each}

@@ -10,6 +10,7 @@ import {
   type TimeUnit,
 } from "./time";
 import { plainFileName } from "./paths";
+import { decoded } from "./url";
 
 const BYTES_PER_UNIT = 1024;
 const SIZE_UNITS = ["kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
@@ -185,9 +186,5 @@ export const visibleName = (name: string): string =>
 
 export const linkedFileName = (url: string): string => {
   const raw = url.split(/[?#]/)[0].split("/").pop() ?? "";
-  try {
-    return visibleName(plainFileName(decodeURIComponent(raw) || raw));
-  } catch {
-    return visibleName(plainFileName(raw));
-  }
+  return visibleName(plainFileName(decoded(raw)));
 };

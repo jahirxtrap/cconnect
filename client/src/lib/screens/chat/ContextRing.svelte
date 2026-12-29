@@ -10,6 +10,7 @@
     usageRatio,
   } from "$lib/data/format";
   import type { PromptCache } from "$lib/data/promptCache";
+  import { Countdown } from "$lib/data/ticker.svelte";
   import { MILLIS_PER_MINUTE, MILLIS_PER_SECOND } from "$lib/data/time";
   import { ALERT_PERCENT, limitTone, usageWindowLabel, type LimitTone, type LimitWindow } from "$lib/data/usageWindows";
   import { t } from "$lib/i18n/index.svelte";
@@ -35,28 +36,13 @@
   const ALERT_RATIO = ALERT_PERCENT / PERCENT;
 
   let shown = $state(false);
-  let now = $state(Date.now());
 
-  const cacheLeft = $derived(cache ? Math.max(0, cache.expiresAt - now) : 0);
+  const countdown = new Countdown(
+    () => (shown && cache ? cache.expiresAt : null),
+    (left) => (left > 2 * MILLIS_PER_MINUTE ? MILLIS_PER_MINUTE : MILLIS_PER_SECOND),
+  );
+  const cacheLeft = $derived(cache ? countdown.left(cache.expiresAt) : 0);
   const cacheUnit = (left: number) => (left > MILLIS_PER_MINUTE ? MILLIS_PER_MINUTE : MILLIS_PER_SECOND);
-  const untilChange = (left: number) =>
-    ((left - 1) % (left > 2 * MILLIS_PER_MINUTE ? MILLIS_PER_MINUTE : MILLIS_PER_SECOND)) + 1;
-
-  $effect(() => {
-    if (!shown || !cache) return;
-    const expiresAt = cache.expiresAt;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const step = () => {
-      const at = Date.now();
-      now = at;
-      const left = expiresAt - at;
-      if (left > 0) timer = setTimeout(step, untilChange(left));
-    };
-    step();
-    return () => {
-      if (timer !== null) clearTimeout(timer);
-    };
-  });
 
   const progress = $derived(usageRatio(tokens, limit));
 </script>

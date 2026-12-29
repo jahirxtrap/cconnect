@@ -7,6 +7,7 @@ import subprocess
 import zipfile
 from base64 import b64encode
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -432,55 +433,48 @@ def set_delegation(account_id: str, delegate: bool, purpose: str) -> bool:
     return _write_meta(account_id, {"delegate": delegate, "purpose": purpose.strip()})
 
 
-def _provider(base_url: str, model: str, auth: dict | None, scope: str, compact: int | None, api_format: str) -> dict:
-    wanted = scope.strip() or providers.default_scope_for(base_url)
-    return {
-        "base_url": base_url,
-        "model": model.strip(),
-        "auth": auth or {},
-        "context_scope": providers.scope_for(wanted)["id"],
-        "compact_window": providers.compact_window_for(compact),
-        "api_format": api_format,
-    }
+@dataclass(frozen=True)
+class ProviderChoice:
+    base_url: str
+    model: str = ""
+    auth: dict | None = None
+    scope: str = ""
+    compact: int | None = None
+    api_format: str = ""
+
+    @property
+    def url(self) -> str:
+        return self.base_url.strip().rstrip("/")
+
+    def stored(self, compact: int | None = None) -> dict:
+        wanted = self.scope.strip() or providers.default_scope_for(self.url)
+        return {
+            "base_url": self.url,
+            "model": self.model.strip(),
+            "auth": self.auth or {},
+            "context_scope": providers.scope_for(wanted)["id"],
+            "compact_window": providers.compact_window_for(self.compact or compact),
+            "api_format": self.api_format,
+        }
 
 
-def update_provider(
-    account_id: str,
-    base_url: str,
-    model: str = "",
-    auth: dict | None = None,
-    scope: str = "",
-    compact: int | None = None,
-    api_format: str = "",
-) -> bool:
-    path = config_dir(account_id)
-    url = base_url.strip().rstrip("/")
+def update_provider(account_id: str, choice: ProviderChoice) -> bool:
     stored = provider_for(account_id)
-    if path is None or not url or not stored:
+    if config_dir(account_id) is None or not choice.url or not stored:
         return False
-    provider = _provider(url, model, auth, scope, compact or stored.get("compact_window"), api_format)
-    return _write_meta(account_id, {"provider": provider})
+    return _write_meta(account_id, {"provider": choice.stored(stored.get("compact_window"))})
 
 
-def create_provider(
-    label: str,
-    base_url: str,
-    model: str = "",
-    auth: dict | None = None,
-    scope: str = "",
-    compact: int | None = None,
-    api_format: str = "",
-) -> dict | None:
-    url = base_url.strip().rstrip("/")
-    if not url:
+def create_provider(label: str, choice: ProviderChoice) -> dict | None:
+    if not choice.url:
         return None
     account = create(label)
     path = paths.ACCOUNTS_DIR / account["id"]
-    provider = _provider(url, model, auth, scope, compact, api_format)
+    provider = choice.stored()
     files.write_json(path / _META_FILE, {"label": account["label"], "provider": provider})
     account["logged_in"] = True
     account["provider"] = {
-        "base_url": url,
+        "base_url": provider["base_url"],
         "model": provider["model"],
         "context_scope": provider["context_scope"],
     }

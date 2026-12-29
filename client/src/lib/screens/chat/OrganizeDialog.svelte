@@ -92,6 +92,19 @@
     });
 </script>
 
+{#snippet rowEnd(hidden: boolean, onToggle: () => void, onDelete: () => void)}
+  <TooltipIconButton label={hidden ? t("SHOW") : t("HIDE")} onclick={onToggle}>
+    {#if hidden}
+      <EyeOff />
+    {:else}
+      <Eye />
+    {/if}
+  </TooltipIconButton>
+  <TooltipIconButton label={t("DELETE")} onclick={onDelete}>
+    <Trash />
+  </TooltipIconButton>
+{/snippet}
+
 <CompactDialog title={t("ORGANIZE")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
@@ -180,19 +193,7 @@
           <TooltipIconButton label={t("CATEGORY_COLOR")} onclick={() => (colouringCategory = category)}>
             <Palette color={sessionColorOf(category.color) ?? undefined} />
           </TooltipIconButton>
-          <TooltipIconButton
-            label={hidden ? t("SHOW") : t("HIDE")}
-            onclick={() => chat.toggleCategoryHidden(category.id)}
-          >
-            {#if hidden}
-              <EyeOff />
-            {:else}
-              <Eye />
-            {/if}
-          </TooltipIconButton>
-          <TooltipIconButton label={t("DELETE")} onclick={() => (deletingCategory = category)}>
-            <Trash />
-          </TooltipIconButton>
+          {@render rowEnd(hidden, () => chat.toggleCategoryHidden(category.id), () => (deletingCategory = category))}
         </div>
       </div>
     {/each}
@@ -223,26 +224,11 @@
           <TooltipIconButton
             label={t("RESET_NAME")}
             enabled={project.customName}
-                       onclick={() => void chat.renameProject(project, "")}
+            onclick={() => void chat.renameProject(project, "")}
           >
             <RotateCcw />
           </TooltipIconButton>
-          <TooltipIconButton
-            label={hidden ? t("SHOW") : t("HIDE")}
-                       onclick={() => chat.toggleProjectHidden(project.projectKey)}
-          >
-            {#if hidden}
-              <EyeOff />
-            {:else}
-              <Eye />
-            {/if}
-          </TooltipIconButton>
-          <TooltipIconButton
-            label={t("DELETE")}
-            onclick={() => (deletingProject = project)}
-          >
-            <Trash />
-          </TooltipIconButton>
+          {@render rowEnd(hidden, () => chat.toggleProjectHidden(project.projectKey), () => (deletingProject = project))}
         </div>
       {/each}
       <ActionButton class="w-full" text={t("ADD_PROJECT")} onclick={() => (addingProject = true)} />

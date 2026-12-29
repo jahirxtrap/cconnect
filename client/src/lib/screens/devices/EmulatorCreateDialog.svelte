@@ -2,7 +2,8 @@
   import { untrack } from "svelte";
   import { deviceFailureText, type DevicesState, type EmulatorCatalog, type EmulatorImage } from "$lib/data/deviceModels";
   import { formatSize } from "$lib/data/format";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import type { DevicesApi, PackageSource } from "$lib/services/devicesApi";
   import Button from "$lib/ui/Button.svelte";
@@ -30,8 +31,10 @@
   let name = $state("");
   let named = $state(false);
   let showLicense = $state(false);
-  let busy = $state(false);
-  let failed = $state<string | null>(null);
+
+  const request = new GatedRequest(untrack(() => gate), deviceFailureText);
+  const busy = $derived(request.busy);
+  const failed = $derived(request.failure);
 
   const profileName = $derived(catalog.profiles.find((item) => item.id === profile)?.name ?? "");
   const shown = $derived(named ? name : `${profileName} API ${image.api}`);
@@ -40,14 +43,10 @@
   const acceleration = $derived(catalog.acceleration);
 
   const create = async () => {
-    busy = true;
-    failed = null;
-    const result = await gate.run((key) =>
+    const result = await request.hold((key) =>
       api.createEmulator({ image: image.id, profile, name: shown.trim(), accept: image.licenses, archive }, key),
     );
-    busy = false;
     if (result.ok) onCreated(result.value);
-    else if (!keyRefused(result)) failed = deviceFailureText(result.failure);
   };
 </script>
 

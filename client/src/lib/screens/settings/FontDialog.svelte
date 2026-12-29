@@ -5,11 +5,8 @@
   import { FONT_KINDS, type FontKind } from "$lib/design/packs/schema";
   import { theme } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import CompactDialog, { DIALOG_PAGE_CLASS } from "$lib/ui/CompactDialog.svelte";
   import DialogSelectItem from "$lib/ui/DialogSelectItem.svelte";
-  import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
-  import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
+  import DesignPickerDialog from "./DesignPickerDialog.svelte";
   import { fontLabel, packLabel } from "./settingsValues";
 
   interface Props {
@@ -36,44 +33,33 @@
   };
 </script>
 
-<CompactDialog title={t("FONT")} {onDismiss} paged>
-  {#snippet header()}
-    <SegmentedButtons
-      options={FONT_KINDS.map(titleOf)}
-      selected={FONT_KINDS.indexOf(kind)}
-      onSelect={(index) => (kind = FONT_KINDS[index])}
-      fill
-    />
-  {/snippet}
-  {#snippet buttons()}
-    <Button onclick={() => (draft = { ...DEFAULT_FONTS })} enabled={customized} variant="outlined">
-      {t("RESET")}
-    </Button>
-    <Button onclick={onDismiss} variant="outlined">{t("CANCEL")}</Button>
-    <Button onclick={save}>{t("SAVE")}</Button>
-  {/snippet}
-  <TabPager selected={FONT_KINDS.indexOf(kind)} onSelect={(index) => (kind = FONT_KINDS[index])} class="min-h-0">
-    {#each FONT_KINDS as value (value)}
-      <div class="{TAB_PAGE_CLASS} {DIALOG_PAGE_CLASS}">
-        {#each [packs.systemFont(value), ...packs.fontsOf(value)] as font (font.id)}
-          <DialogSelectItem
-            label={fontLabel(font)}
-            subtitle={packLabel(font.pack)}
-            labelFont={SAMPLED_FONT_KINDS.has(value) ? null : font.family}
-            selected={draft[value] === font.id}
-            onclick={() => (draft[value] = font.id)}
-          >
-            {#snippet trailing()}
-              {#if SAMPLED_FONT_KINDS.has(value)}
-                <span
-                  class="flex h-7 min-w-9 items-center justify-center px-1 text-body-lg"
-                  style="font-family: {font.family}">{FONT_SAMPLES[value]}</span
-                >
-              {/if}
-            {/snippet}
-          </DialogSelectItem>
-        {/each}
-      </div>
+<DesignPickerDialog
+  title={t("FONT")}
+  tabs={FONT_KINDS}
+  labelOf={titleOf}
+  bind:tab={kind}
+  {customized}
+  onReset={() => (draft = { ...DEFAULT_FONTS })}
+  onSave={save}
+  {onDismiss}
+>
+  {#snippet page(value)}
+    {#each [packs.systemFont(value), ...packs.fontsOf(value)] as font (font.id)}
+      <DialogSelectItem
+        label={fontLabel(font)}
+        subtitle={packLabel(font.pack)}
+        labelFont={SAMPLED_FONT_KINDS.has(value) ? null : font.family}
+        selected={draft[value] === font.id}
+        onclick={() => (draft[value] = font.id)}
+      >
+        {#snippet trailing()}
+          {#if SAMPLED_FONT_KINDS.has(value)}
+            <span class="flex h-7 min-w-9 items-center justify-center px-1 text-body-lg" style="font-family: {font.family}"
+              >{FONT_SAMPLES[value]}</span
+            >
+          {/if}
+        {/snippet}
+      </DialogSelectItem>
     {/each}
-  </TabPager>
-</CompactDialog>
+  {/snippet}
+</DesignPickerDialog>

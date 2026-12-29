@@ -1,20 +1,19 @@
 <script lang="ts">
-  import Folder from "@lucide/svelte/icons/folder";
   import { untrack } from "svelte";
   import {
     databaseFailureText,
     engineLabel,
     type DatabaseConnection,
-    type DatabaseFailure,
     type SshTunnel,
   } from "$lib/data/databaseModels";
   import { joined, masked, pairsOf, pairsText } from "$lib/data/format";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { DEFAULT_SSH_PORT } from "$lib/data/sshStore.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { databases } from "$lib/services/databases.svelte";
-  import { createDatabasesApi, type ConnectionFields } from "$lib/services/databasesApi";
+  import { createDatabasesApi, type ConnectionFields, type DatabaseOutcome } from "$lib/services/databasesApi";
   import ActionButton from "$lib/ui/ActionButton.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CardPanel from "$lib/ui/CardPanel.svelte";
@@ -23,10 +22,9 @@
   import HostPortFields from "$lib/ui/HostPortFields.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
-  import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
+  import PathField from "$lib/ui/PathField.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
   import SwitchRow from "$lib/ui/SwitchRow.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
 
   interface Props {
     connection: DatabaseConnection | null;
@@ -38,8 +36,6 @@
 
   const DRIVER = "driver";
   const URL_PLACEHOLDER = "dialect+driver://user@host:port/database";
-
-  type Picking = "path" | "key" | null;
 
   const api = createDatabasesApi(() => backend.active);
   const start = untrack(() => connection);
@@ -69,11 +65,12 @@
   let sshPort = $state(portText(start?.ssh?.port));
   let sshUser = $state(start?.ssh?.user ?? "");
   let sshKey = $state(start?.ssh?.key ?? "");
-  let picking = $state<Picking>(null);
-  let busy = $state(false);
-  let failed = $state<string | null>(null);
   let missingDriver = $state(false);
   let tested = $state<string | null>(null);
+
+  const request = new GatedRequest(untrack(() => gate), databaseFailureText);
+  const busy = $derived(request.busy);
+  const failed = $derived(request.failure);
 
   const selected = $derived(engines.find((item) => item.id === engine) ?? null);
   const form = $derived(selected?.form ?? "server");
@@ -107,62 +104,33 @@
     };
   };
 
-  const settle = (failure: DatabaseFailure | null) => {
-    missingDriver = failure?.reason === DRIVER;
-    failed = databaseFailureText(failure);
-  };
-
-  const begin = () => {
-    busy = true;
-    failed = null;
+  const attempt = async <T,>(action: (key: string) => Promise<DatabaseOutcome<T>>) => {
     tested = null;
+    const result = await request.hold(action);
+    if (request.failure) missingDriver = result.failure?.reason === DRIVER;
+    return result;
   };
 
   const install = async () => {
-    begin();
-    const result = await gate.run((key) => (form === "url" ? api.installPackages(wanted, key) : api.install(engine, key)));
-    busy = false;
-    if (result.ok) {
-      missingDriver = false;
-      databases.adoptEngines(profile, result.value);
-    } else if (!keyRefused(result)) settle(result.failure);
+    const result = await attempt((key) => (form === "url" ? api.installPackages(wanted, key) : api.install(engine, key)));
+    if (!result.ok) return;
+    missingDriver = false;
+    databases.adoptEngines(profile, result.value);
   };
 
   const test = async () => {
-    begin();
-    const result = await gate.run((key) => api.test(fields(), start?.id ?? null, key));
-    busy = false;
+    const result = await attempt((key) => api.test(fields(), start?.id ?? null, key));
     if (result.ok) tested = joined(t("DATABASE_TEST_OK"), result.value && t("VERSION_LABEL", result.value));
-    else if (!keyRefused(result)) settle(result.failure);
   };
 
   const save = async () => {
-    begin();
-    const result = await gate.run((key) => (start ? api.update(start.id, fields(), key) : api.add(fields(), key)));
-    busy = false;
-    if (!result.ok) {
-      if (!keyRefused(result)) settle(result.failure);
-      return;
-    }
+    const result = await attempt((key) => (start ? api.update(start.id, fields(), key) : api.add(fields(), key)));
+    if (!result.ok) return;
     if (start) databases.forget(profile, start.id);
     await databases.refresh(profile);
     onDismiss();
   };
 </script>
-
-{#snippet browse(target: "path" | "key")}
-  <TooltipIconButton label={t("BROWSE")} onclick={() => (picking = target)}>
-    <Folder />
-  </TooltipIconButton>
-{/snippet}
-
-{#snippet pathBrowse()}
-  {@render browse("path")}
-{/snippet}
-
-{#snippet keyBrowse()}
-  {@render browse("key")}
-{/snippet}
 
 <CompactDialog title={start ? t("DATABASE_EDIT_CONNECTION") : t("DATABASE_ADD_CONNECTION")} {onDismiss}>
   {#snippet buttons()}
@@ -178,7 +146,7 @@
       onSelect={(value) => {
         engine = value;
         tested = null;
-        failed = null;
+        request.failure = null;
         missingDriver = false;
       }}
     />
@@ -190,14 +158,12 @@
   </div>
   {#if form === "file"}
     <div class="mt-3">
-      <InputField
+      <PathField
         value={path}
-        oninput={(value) => (path = value)}
+        onChange={(value) => (path = value)}
         label={t("DATABASE_FILE")}
         placeholder={t("DATABASE_FILE_PLACEHOLDER")}
-        singleLine
-        url
-        trailing={pathBrowse}
+        mode="file"
       />
     </div>
   {:else if form === "url"}
@@ -296,15 +262,7 @@
         <InputField value={sshUser} oninput={(value) => (sshUser = value)} label={t("DATABASE_SSH_USER")} optional singleLine url />
       </div>
       <div class="mt-3">
-        <InputField
-          value={sshKey}
-          oninput={(value) => (sshKey = value)}
-          label={t("DATABASE_SSH_KEY")}
-          optional
-          singleLine
-          url
-          trailing={keyBrowse}
-        />
+        <PathField value={sshKey} onChange={(value) => (sshKey = value)} label={t("DATABASE_SSH_KEY")} mode="file" optional />
       </div>
     {/if}
   {/if}
@@ -335,17 +293,3 @@
     />
   </div>
 </CompactDialog>
-
-{#if picking}
-  {const target = $derived(picking)}
-  <PathPickerDialog
-    mode="file"
-    start={target === "path" ? path : sshKey}
-    onConfirm={(picked) => {
-      if (target === "path") path = picked;
-      else sshKey = picked;
-      picking = null;
-    }}
-    onDismiss={() => (picking = null)}
-  />
-{/if}

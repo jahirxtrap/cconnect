@@ -107,7 +107,7 @@ def test_a_system_that_cannot_watch_it_all_keeps_the_needed_part(workspace, monk
             raise OSError("watch limit reached")
         return iter(())
 
-    monkeypatch.setattr(project_watch, "watch", limited)
+    monkeypatch.setattr(project_watch, "changes_in", limited)
     targets, needed = project_watch._targets(workspace, frozenset())
     project_watch.ProjectWatchHub()._watch(KEY, workspace, targets, needed, threading.Event())
     assert asked == [targets, needed]

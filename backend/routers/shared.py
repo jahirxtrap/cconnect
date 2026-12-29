@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, WebSocket
@@ -9,7 +10,7 @@ from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
 from core.access import key_matches
-from core.responses import api_response, file_response
+from core.responses import api_response
 from core.ws import stream_watch
 from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody, UnlockBody
 from services import archives, attachments, file_info, temp
@@ -174,16 +175,21 @@ def extract_shared(body: ExtractBody):
     return api_response(data={"path": rel})
 
 
-@router.get("/shared-info")
-def shared_info(path: str):
+def _found(path: str) -> Path:
     try:
         resolved = shared_service.resolve_file(path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if resolved is None:
         raise HTTPException(status_code=404, detail="file not found")
+    return resolved
+
+
+@router.get("/shared-info")
+def shared_info(path: str):
+    described = file_info.describe(_found(path))
     expiry = temp.expiry_of(shared_service.located(path))
-    return api_response(data={**file_info.describe(resolved), "expires_at": expiry.timestamp() if expiry else None})
+    return api_response(data={**described, "expires_at": expiry.timestamp() if expiry else None})
 
 
 @router.get("/shared-archive")
@@ -227,21 +233,7 @@ async def upload_shared(path: str, request: Request, policy: Policy = "keep"):
 
 @router.get("/shared/{path:path}")
 def download_shared(path: str, request: Request, asked: Annotated[attachments.Asked, Depends()]):
-    try:
-        resolved = shared_service.resolve_file(path)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    if resolved is None:
-        raise HTTPException(status_code=404, detail="file not found")
-    rendition = attachments.asked_response(request, resolved, asked)
-    if rendition is not None:
-        return rendition
-    return file_response(
-        request,
-        resolved,
-        filename=shared_service.visible_of(path),
-        content_disposition_type="inline",
-    )
+    return attachments.local_response(request, _found(path), asked, shared_service.visible_of(path))
 
 
 @router.delete("/shared/{path:path}")

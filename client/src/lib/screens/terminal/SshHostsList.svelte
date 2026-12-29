@@ -5,12 +5,12 @@
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import Trash from "@lucide/svelte/icons/trash";
   import { sshAddress, sshStore, type SshProfile } from "$lib/data/sshStore.svelte";
-  import { osIcon } from "$lib/design/osIcons";
   import { t } from "$lib/i18n/index.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
+  import OsMark from "$lib/ui/OsMark.svelte";
   import { scrollMemory } from "$lib/ui/scrollMemory";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import SshEditDialog from "./SshEditDialog.svelte";
@@ -45,18 +45,13 @@
     >
       <div class="flex flex-col rounded-panel bg-card p-1">
         {#each sshStore.profiles as profile (profile.id)}
-          {const OsIcon = $derived(osIcon(profile.os))}
           <ListRow
             title={profile.name || profile.host}
             subtitle={sshAddress(profile)}
             onclick={() => onSelect(profile)}
           >
             {#snippet leading()}
-              {#if OsIcon}
-                <OsIcon class="size-4.5 shrink-0" aria-hidden="true" />
-              {:else}
-                <SquareTerminal size={18} class="shrink-0 text-on-surface-variant" />
-              {/if}
+              <OsMark os={profile.os} fallback={SquareTerminal} />
             {/snippet}
             {#snippet trailing()}
               <TooltipIconButton label={t("EDIT_SSH_HOST")} onclick={() => (editing = profile)}>

@@ -1,7 +1,5 @@
 <script lang="ts">
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
-  import Pause from "@lucide/svelte/icons/pause";
-  import Play from "@lucide/svelte/icons/play";
   import type { GalleryFile } from "$lib/data/chatModels";
   import { formatMediaTime } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
@@ -12,6 +10,7 @@
   import ListRow from "./ListRow.svelte";
   import { AUDIO_BAR_CLASS, documentFrame, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS, upTo } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
+  import PlayGlyph from "./PlayGlyph.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
   interface Track {
@@ -91,10 +90,8 @@
         <ListRow title={titleOf(track)} onclick={() => select(position)} class={playing ? "text-accent" : ""}>
           {#snippet leading()}
             <span class="flex size-5 shrink-0 items-center justify-center">
-              {#if playing && !paused}
-                <Pause size={16} fill="currentColor" />
-              {:else if playing}
-                <Play size={16} fill="currentColor" />
+              {#if playing}
+                <PlayGlyph {paused} size={16} />
               {:else}
                 <span class="text-body-sm text-on-surface-variant tabular-nums">{position + 1}</span>
               {/if}

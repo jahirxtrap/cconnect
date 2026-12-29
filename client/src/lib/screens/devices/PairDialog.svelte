@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { deviceFailureText, type DeviceFailure, type DevicesState, type PairingState, type SavedDevice } from "$lib/data/deviceModels";
-  import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import type { KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -42,9 +43,12 @@
   let offered = $state<string | null>(null);
   let address = $state(untrack(() => saved?.address ?? ""));
   let code = $state("");
-  let busy = $state(false);
-  let failed = $state(untrack(() => failure && reasonOf(failure)));
   let paired = $state<string | null>(null);
+
+  const request = new GatedRequest(untrack(() => gate), reasonOf);
+  request.failure = untrack(() => failure && reasonOf(failure));
+  const busy = $derived(request.busy);
+  const failed = $derived(request.failure);
 
   const typedFrom = untrack(() => (saved?.platform === "android" && saved.address ? saved.address.search(PORT_SUFFIX) + 1 : !!saved));
   const profile = $derived(backend.active);
@@ -61,18 +65,17 @@
   $effect(() => {
     if (selected !== QR || qrText || offered !== null) return;
     offered = "";
-    void gate.run((key) => api.startPairing(key)).then((result) => {
-      if (result.ok) {
-        qrText = result.value.text;
-        offered = result.value.name;
-      } else if (!keyRefused(result)) failed = deviceFailureText(result.failure);
+    void untrack(() => request.ask((key) => api.startPairing(key))).then((result) => {
+      if (!result.ok) return;
+      qrText = result.value.text;
+      offered = result.value.name;
     });
   });
 
   $effect(() => {
     if (!offered || pairing?.name !== offered) return;
     if (pairing.status === "paired") land(pairing.address);
-    else if (pairing.status === "failed") failed = deviceFailureText({ reason: "pair", detail: pairing.detail });
+    else if (pairing.status === "failed") request.failure = deviceFailureText({ reason: "pair", detail: pairing.detail });
   });
 
   $effect(() => {
@@ -91,14 +94,10 @@
   };
 
   const finish = async (action: (key: string) => Promise<DeviceOutcome<DevicesState>>, done: () => void) => {
-    busy = true;
-    failed = null;
-    const result = await gate.run(action);
-    busy = false;
-    if (result.ok) {
-      devices.adopt(profile, result.value);
-      done();
-    } else if (!keyRefused(result)) failed = reasonOf(result.failure);
+    const result = await request.hold(action);
+    if (!result.ok) return;
+    devices.adopt(profile, result.value);
+    done();
   };
 
   const submit = () => {

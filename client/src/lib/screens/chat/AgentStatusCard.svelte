@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { agentFailureText, type AgentLogin, type AgentMethod } from "$lib/data/agentModels";
-  import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
+  import { GatedRequest } from "$lib/data/gatedRequest.svelte";
+  import { KeyGate } from "$lib/data/keyGate.svelte";
   import { terminalTabs } from "$lib/data/terminalTabs.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { createAgentsApi } from "$lib/services/agentsApi";
@@ -29,7 +31,8 @@
   const gate = new KeyGate();
 
   let login = $state<{ method: AgentMethod; command: AgentLogin } | null>(null);
-  let failed = $state<string | null>(null);
+  const request = new GatedRequest(gate, agentFailureText, untrack(() => chat.environment));
+  const failed = $derived(request.failure);
   let managing = $state(false);
 
   const api = $derived(createAgentsApi(() => chat.environment));
@@ -55,32 +58,24 @@
       "\n",
     );
 
-  const reportFailure = (failure: { reason: string; detail: string } | null) => {
-    failed = failure ? agentFailureText(failure) : t("CONNECTION_ERROR");
-  };
-
   const choose = async (method: AgentMethod) => {
-    failed = null;
+    request.failure = null;
     if (!method.terminal) {
       chat.agentLogin(method.id);
       return;
     }
     if (!chat.agent) return;
     const agent = chat.agent;
-    const result = await gate.run((key) => api.loginPreview(agent, method.id, chat.cwd, key));
+    const result = await request.ask((key) => api.loginPreview(agent, method.id, chat.cwd, key));
     if (result.ok) login = { method, command: result.value };
-    else if (!keyRefused(result)) reportFailure(result.failure);
   };
 
   const runLogin = async (method: AgentMethod) => {
     login = null;
     if (!chat.agent) return;
     const agent = chat.agent;
-    const result = await gate.run((key) => api.login(agent, method.id, chat.cwd, key));
-    if (!result.ok) {
-      if (!keyRefused(result)) reportFailure(result.failure);
-      return;
-    }
+    const result = await request.ask((key) => api.login(agent, method.id, chat.cwd, key));
+    if (!result.ok) return;
     terminalTabs.openLocal(result.value);
     panes.show("terminal");
   };

@@ -2,7 +2,6 @@
   import Camera from "@lucide/svelte/icons/camera";
   import CopyPlus from "@lucide/svelte/icons/copy-plus";
   import Download from "@lucide/svelte/icons/download";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Folder from "@lucide/svelte/icons/folder";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import MonitorSmartphone from "@lucide/svelte/icons/monitor-smartphone";
@@ -73,6 +72,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PaneSection from "$lib/ui/PaneSection.svelte";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
+  import MoreMenu from "$lib/ui/MoreMenu.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
@@ -408,36 +408,21 @@
 {/snippet}
 
 {#snippet savedMenu(entry: SavedDevice)}
-  <PopupMenu open={menuId === entry.id} onOpenChange={(open) => (menuId = open ? entry.id : null)} label={t("MORE_OPTIONS")} align="end">
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menuId === entry.id} onOpenChange={(open) => (menuId = open ? entry.id : null)} align="end" tooltip={false}>
     {@render renameItem({ id: entry.id, name: entry.name })}
     {@render forgetItem(savedForgetting(entry))}
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet emulatorMenu(emulator: EmulatorInfo)}
-  <PopupMenu open={menuId === emulator.name} onOpenChange={(open) => (menuId = open ? emulator.name : null)} label={t("MORE_OPTIONS")} align="end">
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menuId === emulator.name} onOpenChange={(open) => (menuId = open ? emulator.name : null)} align="end" tooltip={false}>
     {@render copyItems(emulator)}
     <MenuItem icon={Trash} danger text={t("DELETE")} onclick={() => ((menuId = null), (deleting = emulator))} />
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet deviceMenu(device: DeviceInfo)}
-  <PopupMenu open={menuId === device.serial} onOpenChange={(open) => (menuId = open ? device.serial : null)} label={t("MORE_OPTIONS")} align="end">
-    {#snippet triggerChild(props)}
-      <TooltipIconButton label={t("MORE_OPTIONS")} tooltip={false} {...props}>
-        <EllipsisVertical />
-      </TooltipIconButton>
-    {/snippet}
+  <MoreMenu open={menuId === device.serial} onOpenChange={(open) => (menuId = open ? device.serial : null)} align="end" tooltip={false}>
     <MenuItem icon={Camera} text={t("DEVICE_SCREENSHOT")} enabled={!busy} onclick={() => void screenshot(device)} />
     {#if browsable(device)}
       <MenuItem icon={Folder} text={t("FILES")} onclick={() => openFiles(device)} />
@@ -470,7 +455,7 @@
     {#if device.saved}
       {@render forgetItem(connectedForgetting(device, device.saved))}
     {/if}
-  </PopupMenu>
+  </MoreMenu>
 {/snippet}
 
 {#snippet controlMenu(device: DeviceInfo)}
