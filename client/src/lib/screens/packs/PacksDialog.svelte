@@ -22,7 +22,7 @@
   import IconTile from "$lib/ui/IconTile.svelte";
   import ListRow from "$lib/ui/ListRow.svelte";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import PackDialog from "./PackDialog.svelte";
   import { offerFiles } from "./packIntake";
@@ -178,6 +178,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
+<KeyGateDialog {gate} />

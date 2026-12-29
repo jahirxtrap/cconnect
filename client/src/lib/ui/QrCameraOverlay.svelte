@@ -1,11 +1,9 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { pushDismiss } from "$lib/app/dismissStack";
   import { holdTitleBarCover } from "$lib/app/titleBarCover.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { cameraScan, cancelCameraScan, finishBrowserScan } from "$lib/services/qrScanner.svelte";
   import AppTopBar from "./AppTopBar.svelte";
-  import TooltipIconButton from "./TooltipIconButton.svelte";
 
   const SCANS_PER_SECOND = 5;
 
@@ -55,13 +53,7 @@
       <video bind:this={preview} playsinline muted class="absolute inset-0 size-full object-cover"></video>
     {/if}
     <div class="relative">
-      <AppTopBar title={t("SCAN_QR")}>
-        {#snippet navigationIcon()}
-          <TooltipIconButton label={t("BACK")} onclick={() => void cancelCameraScan()}>
-            <ArrowLeft />
-          </TooltipIconButton>
-        {/snippet}
-      </AppTopBar>
+      <AppTopBar title={t("SCAN_QR")} onBack={() => void cancelCameraScan()} />
     </div>
   </div>
 {/if}

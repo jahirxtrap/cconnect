@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Check from "@lucide/svelte/icons/check";
   import Download from "@lucide/svelte/icons/download";
   import Eraser from "@lucide/svelte/icons/eraser";
@@ -49,7 +48,7 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import SearchBar from "$lib/ui/SearchBar.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import DataGrid from "./DataGrid.svelte";
   import GridBar from "./GridBar.svelte";
@@ -410,13 +409,7 @@
   </div>
 {:else}
   <ScreenLayer full>
-    <AppTopBar title={entry?.name ?? t("DATABASES")} subtitle={title} actions={toolbar}>
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={onClose}>
-          <ArrowLeft />
-        </TooltipIconButton>
-      {/snippet}
-    </AppTopBar>
+    <AppTopBar title={entry?.name ?? t("DATABASES")} subtitle={title} onBack={onClose} actions={toolbar} />
     {@render content()}
   </ScreenLayer>
 {/if}
@@ -436,6 +429,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
+<KeyGateDialog {gate} />

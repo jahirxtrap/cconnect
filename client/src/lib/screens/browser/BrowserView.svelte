@@ -24,8 +24,8 @@
   import { boundsOf, BrowserLayer, coverOf } from "./browserLayer";
   import { heldTitle, holdActions, type HeldTarget, type HoldHandlers } from "./browserHold";
   import { rememberBrowser, takeBrowser } from "./browserMemory";
-  import { framePainter, type FramePainter } from "$lib/ui/framePainter";
-  import { keepStill, takeStill } from "$lib/ui/frameStills";
+  import RemoteCanvas from "$lib/ui/RemoteCanvas.svelte";
+  import { RemoteSurface } from "$lib/ui/remoteSurface.svelte";
   import type { BrowserEntry, BrowserSide } from "./browserTabs";
   import {
     androidBrowsing,
@@ -135,9 +135,10 @@
     stream: "jpeg",
   };
 
-  let connected = $state(false);
-  let dropped = $state(false);
-  let ready = $state(false);
+  const remote = new RemoteSurface<BrowserLink>();
+  const link = $derived(remote.link);
+  const ready = $derived(remote.ready);
+  const connected = $derived(remote.connected);
   let cursor = $state("auto");
   const side = $derived<BrowserSide>(deviceBrowsing ? store.get<BrowserSide>(SIDE_KEY, "device") : "server");
   let launching = $state(false);
@@ -146,11 +147,8 @@
   let address = $state("");
   let typing = $state(false);
   let dragging = $state(false);
-  let link = $state.raw<BrowserLink | null>(null);
 
   let shownOnScreen = $state(true);
-  let painter: FramePainter | null = null;
-  let keep: (() => void) | null = null;
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   let typed = "";
   let touchedAt = -Infinity;
@@ -295,7 +293,7 @@
   const { pull } = usePull(() => ({ refresh: pageReload }));
 
   const serverCapture = async () => {
-    const blob = painter ? await painter.capture() : null;
+    const blob = await remote.capture();
     return blob ? new File([blob], captureName(active?.title ?? ""), { type: "image/png" }) : null;
   };
 
@@ -382,24 +380,8 @@
     scale: Math.min(MAX_SCALE, Math.max(1, window.devicePixelRatio || 1)),
   });
 
-  const unready = () => {
-    ready = false;
-    painter?.rearm();
-  };
-
   $effect(() => {
-    if (!canvas) return;
-    const created = framePainter(
-      canvas,
-      () => (ready = true),
-      () => link?.keyframe(),
-    );
-    painter = created;
-    return () => {
-      keep?.();
-      created.close();
-      painter = null;
-    };
+    if (canvas) return remote.paint(canvas);
   });
 
   const receive = (next: BrowserState) => {
@@ -412,60 +394,43 @@
   $effect(() => {
     const environment = backend.activeId ?? "";
     if (!surface) return;
-    const still = `browser|${environment}`;
-    let live = true;
     untrack(() => {
       const saved = takeBrowser(environment);
       if (saved) page = saved;
     });
-    const created = browserLink(
-      {
-        onFrame: (buffer) => painter?.frame(buffer),
-        onStream: (info) => painter?.stream(info),
-        onState: receive,
-        onConnected: (value) => {
-          connected = value;
-          dropped = !value;
-          if (!value) unready();
-        },
-        onCursor: (shape) => (cursor = shape),
-        onEditing: editingChanged,
-        onClipboard: (text) => {
-          if (text) void copyText(text);
-        },
-        onPicked: (pick) => pickToChat("server", page.url, page.title, pick),
-        onHold: holdOnCanvas,
-        onDownload: (download) =>
-          void downloadShared(
-            browserDownloadUrl(download.token),
-            downloadName(download.url, download.disposition, download.extension),
-            "now",
-          ),
-        onError: () => {
-          if (!launching) return;
-          launching = false;
-          failed = true;
-        },
-      },
-      viewport,
+    const close = remote.open(
+      `browser|${environment}`,
+      (frames) =>
+        browserLink(
+          {
+            ...frames,
+            onState: receive,
+            onCursor: (shape) => (cursor = shape),
+            onEditing: editingChanged,
+            onClipboard: (text) => {
+              if (text) void copyText(text);
+            },
+            onPicked: (pick) => pickToChat("server", page.url, page.title, pick),
+            onHold: holdOnCanvas,
+            onDownload: (download) =>
+              void downloadShared(
+                browserDownloadUrl(download.token),
+                downloadName(download.url, download.disposition, download.extension),
+                "now",
+              ),
+            onError: () => {
+              if (!launching) return;
+              launching = false;
+              failed = true;
+            },
+          },
+          viewport,
+        ),
+      () => !!page.activeTab,
     );
-    link = created;
-    void takeStill(still).then((frame) => {
-      if (frame && live && !ready) painter?.frame(frame);
-    });
-    keep = () => {
-      keep = null;
-      if (ready && page.activeTab && painter) keepStill(still, painter);
-    };
     return () => {
-      keep?.();
-      live = false;
-      created.close();
+      close();
       rememberBrowser(environment, page);
-      link = null;
-      unready();
-      connected = false;
-      dropped = false;
       page = { ...IDLE_PAGE };
     };
   });
@@ -473,7 +438,7 @@
   $effect(() => {
     const wanted = onServer && (page.running || launching);
     link?.watch(wanted && shownOnScreen);
-    if (!wanted) untrack(unready);
+    if (!wanted) untrack(() => remote.rearm());
   });
 
   $effect(() => {
@@ -584,7 +549,7 @@
 
   $effect(() => {
     if (page.activeTab || !canvas) return;
-    painter?.clear();
+    remote.clear();
   });
 
   $effect(() => {
@@ -1121,36 +1086,19 @@
     {@attach onScreen((shown) => (shownOnScreen = shown))}
     class="{SURFACE_FRAME_CLASS} relative flex min-h-0 flex-1 items-center justify-center bg-background"
   >
-    <canvas
-      bind:this={canvas}
-      tabindex="0"
-      class="max-h-full max-w-full touch-none bg-background outline-none {onServer
-        ? framed
-          ? ''
-          : 'invisible'
-        : 'hidden'}"
+    <RemoteCanvas
+      bind:canvas
+      bind:typer
+      class={onServer ? (framed ? "" : "invisible") : "hidden"}
       style="cursor: {page.picking ? 'crosshair' : cursor}"
       onpointerdown={pressCanvas}
       onpointerup={releaseCanvas}
       onpointermove={moveCanvas}
       onpointercancel={cancelCanvas}
-      oncontextmenu={(event) => event.preventDefault()}
       {onwheel}
       {onkeydown}
       {onkeyup}
-    ></canvas>
-    <input
-      bind:this={typer}
-      type="text"
-      tabindex="-1"
-      autocomplete="off"
-      autocapitalize="off"
-      autocorrect="off"
-      spellcheck={false}
-      class="pointer-events-none absolute bottom-0 left-0 size-px opacity-0"
-      oninput={typerInput}
-      onkeydown={typerKeyDown}
-      onkeyup={typerKeyUp}
+      typing={{ oninput: typerInput, onkeydown: typerKeyDown, onkeyup: typerKeyUp }}
     />
     {#if !onServer}
       {#if atHome}
@@ -1182,7 +1130,7 @@
       <ServerUnavailable class="absolute inset-0 bg-background" />
     {:else if !ready && !connected}
       <EmptyState
-        loading={!dropped}
+        loading={!remote.dropped}
         icon={BROWSER_ICON}
         text={t("CONNECTION_ERROR")}
         class="absolute inset-0 bg-background"

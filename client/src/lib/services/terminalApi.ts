@@ -30,8 +30,6 @@ export interface TerminalRequest {
   rows: number;
 }
 
-const api = createHttp(() => backend.active, () => securityKeys.headersFor(backend.active));
-
 export const listTerminals = async (key = securityKeys.current): Promise<TerminalInfo[] | null> => {
   const profile = backend.active;
   const result = await createHttp(() => profile, () => securityKeys.headers(key)).call<TerminalInfo[]>("GET", "/terminal/sessions");
@@ -39,7 +37,8 @@ export const listTerminals = async (key = securityKeys.current): Promise<Termina
   return result.ok ? (result.data ?? []) : null;
 };
 
-export const openTerminal = (request: TerminalRequest) => api.post<TerminalInfo>("/terminal/sessions", request);
+export const openTerminal = (profile: Profile, key: string, request: TerminalRequest) =>
+  createHttp(() => profile, () => securityKeys.headers(key)).call<TerminalInfo>("POST", "/terminal/sessions", undefined, request);
 
 export interface ChatTerminalRequest {
   session: string | null;

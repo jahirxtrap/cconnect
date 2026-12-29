@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Network from "@lucide/svelte/icons/network";
   import Plus from "@lucide/svelte/icons/plus";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -29,12 +28,7 @@
 </script>
 
 <div class="flex h-full flex-col bg-background">
-  <AppTopBar title={t("SSH_CLIENT")}>
-    {#snippet navigationIcon()}
-      <TooltipIconButton label={t("BACK")} onclick={onBack}>
-        <ArrowLeft />
-      </TooltipIconButton>
-    {/snippet}
+  <AppTopBar title={t("SSH_CLIENT")} {onBack}>
     {#snippet actions()}
       <TooltipIconButton label={t("ADD_SSH_HOST")} onclick={() => (adding = true)}>
         <Plus />

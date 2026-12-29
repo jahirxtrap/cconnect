@@ -11,10 +11,10 @@ export interface SshProfile {
 }
 
 const KEY = "ssh.profiles";
-const DEFAULT_PORT = 22;
+export const DEFAULT_SSH_PORT = 22;
 
 export const sshAddress = (profile: Pick<SshProfile, "user" | "host" | "port">) =>
-  `${profile.user}@${profile.host}${profile.port === DEFAULT_PORT ? "" : `:${profile.port}`}`;
+  `${profile.user}@${profile.host}${profile.port === DEFAULT_SSH_PORT ? "" : `:${profile.port}`}`;
 
 class SshStore {
   readonly profiles = $derived(secureStore.get<SshProfile[]>(KEY, []));

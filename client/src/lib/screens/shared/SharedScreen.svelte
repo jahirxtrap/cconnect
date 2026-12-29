@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ArrowDownUp from "@lucide/svelte/icons/arrow-down-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
@@ -1369,27 +1368,15 @@
       onBack={selecting ? undefined : store.onBack}
     />
   {:else if selecting && !wide}
-    <AppTopBar title={plural("ITEM_COUNT", selected.length)}>
-      {#snippet navigationIcon()}
-        {@render selectAllAction()}
-      {/snippet}
-      {#snippet actions()}
-        {@render cancelAction()}
-      {/snippet}
-    </AppTopBar>
+    <AppTopBar title={plural("ITEM_COUNT", selected.length)} navigationIcon={selectAllAction} actions={cancelAction} />
   {:else}
     <AppTopBar
       title={store.title}
       server
+      onBack={() => navigation.back()}
       search={wide ? headerSearch : undefined}
       actions={browseActions}
-    >
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
-          <ArrowLeft />
-        </TooltipIconButton>
-      {/snippet}
-    </AppTopBar>
+    />
   {/if}
 
   <div

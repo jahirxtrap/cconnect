@@ -26,7 +26,7 @@
   import ListRow from "$lib/ui/ListRow.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import AgentDialog from "./AgentDialog.svelte";
   import AgentIcon from "./AgentIcon.svelte";
@@ -217,6 +217,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
+<KeyGateDialog {gate} />

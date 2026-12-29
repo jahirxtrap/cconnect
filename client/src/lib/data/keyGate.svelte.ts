@@ -1,4 +1,5 @@
 import { backend, type Profile } from "$lib/services/backend.svelte";
+import { createHttp } from "$lib/services/http";
 import { securityKeys } from "./securityKeys.svelte";
 import { serverStatus } from "./serverStatus.svelte";
 
@@ -14,6 +15,12 @@ export const keyRefused = (result: Answered): boolean => result.status === FORBI
 /** Only for a route that answers nothing without the key, so its success proves the key and its 403 refuses it. */
 export const judgeKey = (profile: Profile, key: string, result: Answered) => {
   if (result.ok || keyRefused(result)) securityKeys.judge(profile, key, result.ok);
+};
+
+export const checkKey = async (key: string, profile: Profile = backend.active): Promise<Answered> => {
+  const result = await createHttp(() => profile, () => securityKeys.headers(key)).call("GET", "/system/key");
+  judgeKey(profile, key, result);
+  return result;
 };
 
 export class KeyGate {
@@ -41,18 +48,20 @@ export class KeyGate {
     let result = await attempt(first);
     if (offered !== null && result.ok) securityKeys.setFor(profile, offered);
     if (result.status !== FORBIDDEN || !serverStatus.version?.gated) return result;
-    this.rejected = first !== "";
-    for (;;) {
-      const key = await this.#ask();
-      if (key === null) return result;
+    await this.#askUntil(first !== "", async (key) => {
       result = await attempt(key);
-      if (result.status !== FORBIDDEN) {
-        if (result.ok) securityKeys.setFor(profile, key);
-        this.#close();
-        return result;
-      }
-      this.rejected = true;
-    }
+      if (result.ok) securityKeys.setFor(profile, key);
+      return result.status !== FORBIDDEN;
+    });
+    return result;
+  }
+
+  unlock(opens: (key: string) => Promise<boolean>, profile: Profile = backend.active): Promise<boolean> {
+    return this.#askUntil(false, async (key) => {
+      const opened = await opens(key);
+      if (opened) securityKeys.setFor(profile, key);
+      return opened;
+    });
   }
 
   confirm(key: string) {
@@ -63,6 +72,18 @@ export class KeyGate {
     const answer = this.#answer;
     this.#close();
     answer?.(null);
+  }
+
+  async #askUntil(rejected: boolean, accepts: (key: string) => Promise<boolean>): Promise<boolean> {
+    this.rejected = rejected;
+    for (;;) {
+      const key = await this.#ask();
+      if (key === null) return false;
+      const accepted = await accepts(key);
+      if (accepted) this.#close();
+      if (accepted || !this.asking) return accepted;
+      this.rejected = true;
+    }
   }
 
   #ask(): Promise<string | null> {

@@ -66,7 +66,7 @@
   import PaneSection from "$lib/ui/PaneSection.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import HostDialog from "./HostDialog.svelte";
@@ -95,8 +95,6 @@
 
   let menuId = $state<string | null>(null);
   let failed = $state<{ text: string; on: ConnectionsState | null } | null>(null);
-  let unlocking = $state(false);
-  let rejected = $state(false);
   let addingHost = $state(false);
   let hostPreset = $state<{ name: string; host: string } | null>(null);
   let editingHost = $state<ServerSshHost | null>(null);
@@ -164,20 +162,7 @@
     else if (!keyRefused(result)) failed = { text: connectionFailureText(result.failure), on: snapshot };
   };
 
-  const askKey = () => {
-    rejected = false;
-    unlocking = true;
-  };
-
-  const unlock = async (key: string) => {
-    if (!(await connections.refresh(profile, key))) {
-      rejected = true;
-      return;
-    }
-    securityKeys.setFor(profile, key);
-    unlocking = false;
-    rejected = false;
-  };
+  const unlock = () => gate.unlock((key) => connections.refresh(profile, key), profile);
 
   const addHost = (preset: { name: string; host: string } | null) => {
     menuId = null;
@@ -278,10 +263,11 @@
       host,
       (fingerprint) => new Promise((answer) => (trusting = { host, fingerprint, answer })),
       (hosted, key) => hosted.home(host.id, key),
+      gate,
     );
     reaching = false;
     if (found?.ok) hostViews.show(target, new HostBrowsing(target, host, found.value));
-    else if (found) failed = { text: connectionFailureText(found.failure, host.host), on: snapshot };
+    else if (found && !keyRefused(found)) failed = { text: connectionFailureText(found.failure, host.host), on: snapshot };
   };
 </script>
 
@@ -322,7 +308,7 @@
 {/snippet}
 
 {#snippet unlockAction()}
-  <ActionButton text={t("UNLOCK")} onclick={askKey} />
+  <ActionButton text={t("UNLOCK")} onclick={unlock} />
 {/snippet}
 
 {#snippet tailnetRows(list: TailnetMachine[])}
@@ -668,18 +654,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
-
-{#if unlocking}
-  <SecurityKeyDialog
-    title={t("CONNECTIONS_LOCKED")}
-    {rejected}
-    onConfirm={(key) => void unlock(key)}
-    onDismiss={() => {
-      unlocking = false;
-      rejected = false;
-    }}
-  />
-{/if}
+<KeyGateDialog {gate} title={t("CONNECTIONS_LOCKED")} />

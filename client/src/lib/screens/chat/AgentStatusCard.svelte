@@ -11,7 +11,7 @@
   import CopyField from "$lib/ui/CopyField.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import PlainText from "$lib/ui/PlainText.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import AgentsDialog from "$lib/screens/agents/AgentsDialog.svelte";
   import { serverBrowser } from "$lib/screens/browser/serverBrowser.svelte";
   import { panes } from "./panes.svelte";
@@ -147,6 +147,4 @@
   <AgentsDialog onDismiss={() => (managing = false)} />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
+<KeyGateDialog {gate} />

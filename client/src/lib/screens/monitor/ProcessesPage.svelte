@@ -15,7 +15,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import type { IconSource } from "$lib/ui/icons";
   import ListRow from "$lib/ui/ListRow.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import { toolIcon } from "$lib/ui/toolIcons";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -231,6 +231,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
+<KeyGateDialog {gate} />

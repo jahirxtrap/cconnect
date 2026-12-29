@@ -10,6 +10,7 @@ import {
 } from "$lib/services/terminalApi";
 import { localLink } from "$lib/services/terminalSocket";
 import type { ServerSshHost } from "./connectionModels";
+import type { KeyGate } from "./keyGate.svelte";
 import { securityKeys } from "./securityKeys.svelte";
 import { tabByDigit, TabOpeners } from "./tabOpeners";
 import type { TerminalConnector } from "./terminalLink";
@@ -82,14 +83,15 @@ class TerminalTabs {
     this.#items = this.#items.map((tab) => (tab.id === id ? { ...tab, reported: title } : tab));
   }
 
-  async create(cwd: string[]) {
-    const created = await openTerminal({ cwd, cols: NEW_COLS, rows: NEW_ROWS });
-    if (created) this.openLocal(created);
+  async create(cwd: string[], gate: KeyGate) {
+    const profile = backend.active;
+    const created = await gate.run((key) => openTerminal(profile, key, { cwd, cols: NEW_COLS, rows: NEW_ROWS }), profile);
+    if (created.data) this.openLocal(created.data);
     return created;
   }
 
-  async openHost(host: ServerSshHost, trusted: (fingerprint: string) => Promise<boolean>) {
-    const opened = await connections.openTerminal(backend.active, host, [NEW_COLS, NEW_ROWS], trusted);
+  async openHost(host: ServerSshHost, trusted: (fingerprint: string) => Promise<boolean>, gate: KeyGate) {
+    const opened = await connections.openTerminal(backend.active, host, [NEW_COLS, NEW_ROWS], trusted, gate);
     if (opened?.ok) this.openLocal(opened.value);
     return opened;
   }

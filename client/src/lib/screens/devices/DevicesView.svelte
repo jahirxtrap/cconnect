@@ -76,7 +76,7 @@
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
   import RenameDialog from "$lib/ui/RenameDialog.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import type { IconSource } from "$lib/ui/icons";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
@@ -134,8 +134,6 @@
   let copying = $state<{ emulator: EmulatorInfo; temporary: boolean; size: CopySize } | null>(null);
   let deleting = $state<EmulatorInfo | null>(null);
   let renaming = $state<Renaming | null>(null);
-  let unlocking = $state(false);
-  let rejected = $state(false);
   let packageTarget = $state<DeviceInfo | null>(null);
   let browsing = $state(false);
 
@@ -186,21 +184,10 @@
     if (state) devices.adopt(profile, state);
   };
 
-  const askKey = () => {
-    rejected = false;
-    unlocking = true;
-  };
+  const unlock = () => gate.unlock((key) => devices.refresh(profile, key), profile);
 
-  const unlocked = (action: () => void) => () => (locked ? askKey() : action());
-
-  const unlock = async (key: string) => {
-    if (!(await devices.refresh(profile, key))) {
-      rejected = true;
-      return;
-    }
-    securityKeys.setFor(profile, key);
-    unlocking = false;
-    rejected = false;
+  const unlocked = (action: () => void) => async () => {
+    if (!locked || (await unlock())) action();
   };
 
   const askCopy = async (emulator: EmulatorInfo, temporary: boolean) => {
@@ -389,7 +376,7 @@
 {/snippet}
 
 {#snippet unlockAction()}
-  <ActionButton text={t("UNLOCK")} onclick={askKey} />
+  <ActionButton text={t("UNLOCK")} onclick={unlock} />
 {/snippet}
 
 {#snippet installAction()}
@@ -726,18 +713,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
-
-{#if unlocking}
-  <SecurityKeyDialog
-    title={t("DEVICES_LOCKED")}
-    {rejected}
-    onConfirm={(key) => void unlock(key)}
-    onDismiss={() => {
-      unlocking = false;
-      rejected = false;
-    }}
-  />
-{/if}
+<KeyGateDialog {gate} title={t("DEVICES_LOCKED")} />

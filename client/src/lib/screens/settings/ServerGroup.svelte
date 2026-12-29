@@ -14,7 +14,7 @@
   import Server from "@lucide/svelte/icons/server";
   import { loads } from "$lib/data/inflight";
   import { screenFor } from "$lib/app/screens";
-  import { judgeKey, KeyGate } from "$lib/data/keyGate.svelte";
+  import { checkKey, KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverUpdates } from "$lib/data/serverUpdate.svelte";
@@ -22,13 +22,12 @@
   import { layout } from "$lib/platform/layout.svelte";
   import { useAgents } from "$lib/services/agents.svelte";
   import { backend } from "$lib/services/backend.svelte";
-  import { optionLabel } from "$lib/services/capabilitiesApi";
   import { databases } from "$lib/services/databases.svelte";
-  import { systemApi } from "$lib/services/systemApi";
   import { type SettingsPatch } from "$lib/services/settingsApi";
-  import { permissionWarning } from "$lib/screens/chat/permissionStyle";
+  import { PermissionChange } from "$lib/screens/chat/permissionChange.svelte";
+  import PermissionDialogs from "$lib/screens/chat/PermissionDialogs.svelte";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
-  import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import PreferenceSelect from "$lib/ui/PreferenceSelect.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
@@ -66,8 +65,8 @@
   $effect(() => {
     if (dialog === "drivers") void databases.refresh(backend.active);
   });
-  let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
-  const permissionGate = new KeyGate();
+
+  const permission = new PermissionChange((mode) => void apply({ permissionMode: mode }));
 
   const snapshot = $derived(serverSettings.snapshot);
   const capabilities = $derived(serverSettings.capabilities);
@@ -95,16 +94,8 @@
   };
 
   const pickPermission = (mode: string) => {
-    const warning = permissionWarning(mode, snapshot?.permissionMode ?? "");
-    if (warning) {
-      dialog = null;
-      confirmingPermission = { mode, warning };
-    } else void apply({ permissionMode: mode });
-  };
-
-  const confirmPermission = async (mode: string) => {
-    confirmingPermission = null;
-    if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) await apply({ permissionMode: mode });
+    dialog = null;
+    permission.pick(mode, snapshot?.permissionMode ?? "");
   };
 
   const permissionOptions = $derived(
@@ -125,19 +116,12 @@
   const storedKey = $derived(securityKeys.keyFor(backend.active));
   let keyRejected = $state(false);
 
-  const checkKey = async (key: string) => {
-    const profile = backend.active;
-    const result = await systemApi.checkKey(key);
-    judgeKey(profile, key, result);
-    return result.ok;
-  };
-
   $effect(() => {
     if (gated && ready && storedKey && securityKeys.unlocked(backend.active) === null) void checkKey(storedKey);
   });
 
   const saveKey = async (key: string) => {
-    if (!(await checkKey(key))) {
+    if (!(await checkKey(key)).ok) {
       keyRejected = true;
       return;
     }
@@ -387,31 +371,6 @@
   />
 {/if}
 
-{#if confirmingPermission}
-  {const { mode, warning } = $derived(confirmingPermission)}
-  <ConfirmDialog
-    title={optionLabel(capabilities?.permissionModes, mode)}
-    text={t(warning)}
-    confirmLabel={t("CONFIRM")}
-    danger
-    gate={permissionGate}
-    onConfirm={() => void confirmPermission(mode)}
-    onDismiss={() => (confirmingPermission = null)}
-  />
-{/if}
+<PermissionDialogs change={permission} modes={capabilities?.permissionModes} />
 
-{#if permissionGate.asking}
-  <SecurityKeyDialog
-    rejected={permissionGate.rejected}
-    onConfirm={(key) => permissionGate.confirm(key)}
-    onDismiss={() => permissionGate.dismiss()}
-  />
-{/if}
-
-{#if driversGate.asking}
-  <SecurityKeyDialog
-    rejected={driversGate.rejected}
-    onConfirm={(key) => driversGate.confirm(key)}
-    onDismiss={() => driversGate.dismiss()}
-  />
-{/if}
+<KeyGateDialog gate={driversGate} />

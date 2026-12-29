@@ -16,7 +16,6 @@
   import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, joined } from "$lib/data/format";
   import { generatedSections, KIND_PROMPTS } from "$lib/data/mediaModels";
-  import { KeyGate } from "$lib/data/keyGate.svelte";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
   import { closingLosesWork, FORKING_ACTIVITY, isIdleResident,projectNameOf, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
@@ -29,12 +28,11 @@
   import { provideMediaSource } from "$lib/platform/nowPlaying";
   import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
   import { selectedText } from "$lib/platform/selection";
-  import { optionLabel, signedOutAccount, type CommandOption, type LabeledOption } from "$lib/services/capabilitiesApi";
+  import { signedOutAccount, type CommandOption, type LabeledOption } from "$lib/services/capabilitiesApi";
   import { notifier } from "$lib/services/notifier.svelte";
   import { projectLink } from "$lib/services/fileLinks";
   import { provideFileLinks, provideFindingChanges, provideServer, provideSharedFolder } from "$lib/services/serverContext";
   import { downloadUrl, relativeFromUrl } from "$lib/services/sharedApi";
-  import { systemApi } from "$lib/services/systemApi";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import Button from "$lib/ui/Button.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -43,7 +41,6 @@
   import UserText from "./blocks/UserText.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ConfirmDialog from "$lib/ui/ConfirmDialog.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import { dropZone } from "$lib/app/dragPayload.svelte";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
   import { fileDrop } from "$lib/ui/fileDrop";
@@ -97,7 +94,8 @@
   import { appendIn, mentionIn } from "./mention";
   import { panes } from "./panes.svelte";
   import { paneRole } from "./paneSurface";
-  import { permissionWarning } from "./permissionStyle";
+  import { PermissionChange } from "./permissionChange.svelte";
+  import PermissionDialogs from "./PermissionDialogs.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import type { ChatState } from "./state.svelte";
   import { tabs } from "./tabs.svelte";
@@ -153,8 +151,7 @@
   let rewindOpen = $state(false);
   let purgeViewOpen = $state(false);
   let closingResident = $state(false);
-  let confirmingPermission = $state<{ mode: string; warning: string } | null>(null);
-  const permissionGate = new KeyGate();
+  const permission = new PermissionChange((mode) => chat.setPermissionMode(mode));
   let queuedId = $state<string | null>(null);
   let signingIn = $state<LabeledOption | null>(null);
   let viewedReply = $state<ReplyMark | null>(null);
@@ -221,8 +218,7 @@
 
   const dialogOpen = $derived(
     confirmCommand !== null ||
-      confirmingPermission !== null ||
-      permissionGate.asking ||
+      permission.open ||
       rewindOpen ||
       queuedId !== null ||
       signingIn !== null ||
@@ -232,17 +228,6 @@
       navigation.previewOverlay ||
       (layout.mobile && drawer.showing),
   );
-
-  const pickPermission = (mode: string) => {
-    const warning = mode ? permissionWarning(mode, chat.effectivePermissionMode) : null;
-    if (warning) confirmingPermission = { mode, warning };
-    else chat.setPermissionMode(mode);
-  };
-
-  const confirmPermission = async (mode: string) => {
-    confirmingPermission = null;
-    if ((await permissionGate.run((key) => systemApi.checkKey(key))).ok) chat.setPermissionMode(mode);
-  };
 
   const attachPasted = (files: LocalFile[]) => {
     if (!files.length || !canAttach || dialogOpen) return;
@@ -928,7 +913,7 @@
       onModel={(value) => chat.setModel(value)}
       onEffort={(value) => chat.setEffort(value)}
       onUltracode={(on) => chat.setUltracode(on)}
-      onPermissionMode={pickPermission}
+      onPermissionMode={(mode) => permission.pick(mode, chat.effectivePermissionMode)}
       onStreamTokens={(value) => chat.setStreamTokens(value)}
       streamingSelected={flagText(chat.streamingOverride)}
       simpleMode={chat.effectiveVisibility.simple}
@@ -1192,26 +1177,7 @@
   />
 {/if}
 
-{#if confirmingPermission}
-  {const { mode, warning } = $derived(confirmingPermission)}
-  <ConfirmDialog
-    title={optionLabel(chat.capabilities?.permissionModes, mode)}
-    text={t(warning)}
-    confirmLabel={t("CONFIRM")}
-    danger
-    gate={permissionGate}
-    onConfirm={() => void confirmPermission(mode)}
-    onDismiss={() => (confirmingPermission = null)}
-  />
-{/if}
-
-{#if permissionGate.asking}
-  <SecurityKeyDialog
-    rejected={permissionGate.rejected}
-    onConfirm={(key) => permissionGate.confirm(key)}
-    onDismiss={() => permissionGate.dismiss()}
-  />
-{/if}
+<PermissionDialogs change={permission} modes={chat.capabilities?.permissionModes} />
 
 {#if closingResident}
   <CloseResidentDialog onConfirm={() => chat.closeResident()} onDismiss={() => (closingResident = false)} />

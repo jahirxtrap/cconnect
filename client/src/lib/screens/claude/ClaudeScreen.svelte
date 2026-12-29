@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import CircleUser from "@lucide/svelte/icons/circle-user";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Server from "@lucide/svelte/icons/server";
@@ -169,12 +168,7 @@
 
 <div bind:clientWidth={width} class="flex h-full flex-col">
   {#if tabbed}
-    <AppTopBar title={t("CLAUDE")} server bind:deficit>
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
-          <ArrowLeft />
-        </TooltipIconButton>
-      {/snippet}
+    <AppTopBar title={t("CLAUDE")} server bind:deficit onBack={() => navigation.back()}>
       {#snippet search()}
         {#if searchFits}
           <div class="flex {HEADER_SEARCH_CLASS} min-w-40 shrink {searchable ? '' : 'invisible'}">
@@ -215,16 +209,7 @@
     </div>
   {:else}
     <ScreenStack open={detail !== null}>
-      <AppTopBar title={t("CLAUDE")} server>
-        {#snippet navigationIcon()}
-          <TooltipIconButton label={t("BACK")} onclick={() => navigation.back()}>
-            <ArrowLeft />
-          </TooltipIconButton>
-        {/snippet}
-        {#snippet actions()}
-          {@render sharedActions()}
-        {/snippet}
-      </AppTopBar>
+      <AppTopBar title={t("CLAUDE")} server onBack={() => navigation.back()} actions={sharedActions} />
       {@render sections()}
 
       {#snippet over()}

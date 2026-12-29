@@ -9,9 +9,8 @@
   import { openChatList } from "$lib/data/chatList.svelte";
   import { CLIENT_ID, MOBILE_SYSTEMS, type ConnectedClient } from "$lib/data/connectedClients";
   import { formatSeconds, joined } from "$lib/data/format";
-  import { judgeKey } from "$lib/data/keyGate.svelte";
+  import { checkKey, KeyGate } from "$lib/data/keyGate.svelte";
   import { projectLabel } from "$lib/data/models";
-  import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { serverUpdates } from "$lib/data/serverUpdate.svelte";
   import { formatRecent } from "$lib/data/time";
@@ -19,10 +18,10 @@
   import ServerVersion from "$lib/screens/settings/ServerVersion.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { RUN_MODE_LABELS } from "$lib/services/localServer.svelte";
-  import { systemApi, type SystemInfo } from "$lib/services/systemApi";
+  import type { SystemInfo } from "$lib/services/systemApi";
   import ClaudeIcon from "$lib/ui/ClaudeIcon.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import ServerDot from "$lib/ui/ServerDot.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import TrailingIcon from "$lib/ui/TrailingIcon.svelte";
@@ -48,21 +47,9 @@
   const shownDetail = $derived(detail && (clients.find((client) => client.id !== null && client.id === detail?.id) ?? detail));
   const modeKey = $derived(version?.exposeMode ? RUN_MODE_LABELS[version.exposeMode] : undefined);
   const errors = $derived(monitor.logs.filter((entry) => ERROR_LEVELS.has(entry.level)).length);
-  let unlocking = $state(false);
-  let rejected = $state(false);
+  const gate = new KeyGate();
 
-  const unlock = async (key: string) => {
-    const profile = backend.active;
-    const result = await systemApi.checkKey(key);
-    judgeKey(profile, key, result);
-    if (!result.ok) {
-      rejected = true;
-      return;
-    }
-    securityKeys.setFor(profile, key);
-    unlocking = false;
-    rejected = false;
-  };
+  const unlock = () => gate.unlock(async (key) => (await checkKey(key)).ok);
 
   const clientIcon = (client: ConnectedClient) =>
     client.web
@@ -112,7 +99,7 @@
         />
       {/each}
       {#if list?.clientsLocked}
-        <PreferenceRow icon={Lock} title={t("LOCKED")} summary={t("SERVER_CLIENTS_OTHERS")} onclick={() => (unlocking = true)} />
+        <PreferenceRow icon={Lock} title={t("LOCKED")} summary={t("SERVER_CLIENTS_OTHERS")} onclick={() => void unlock()} />
       {/if}
     </SettingsGroup>
   {/if}
@@ -135,13 +122,4 @@
   <ClientDetailsDialog client={shownDetail} {projectName} onDismiss={() => (detail = null)} />
 {/if}
 
-{#if unlocking}
-  <SecurityKeyDialog
-    {rejected}
-    onConfirm={(key) => void unlock(key)}
-    onDismiss={() => {
-      unlocking = false;
-      rejected = false;
-    }}
-  />
-{/if}
+<KeyGateDialog {gate} />

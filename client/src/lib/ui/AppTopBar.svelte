@@ -9,6 +9,7 @@
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
+  import BackButton from "./BackButton.svelte";
   import { CopyFeedback } from "./copyFeedback.svelte";
   import { LINK_LOOKS } from "./linkStatus";
   import { middleEllipsis } from "./ellipsis";
@@ -25,6 +26,7 @@
     class?: string;
     style?: string;
     contained?: boolean;
+    onBack?: () => void;
     navigationIcon?: Snippet;
     subtitleLeading?: Snippet;
     search?: Snippet;
@@ -42,6 +44,7 @@
     class: className = "",
     style,
     contained = false,
+    onBack,
     navigationIcon,
     subtitleLeading,
     search,
@@ -87,9 +90,16 @@
   <ServerDot />
 {/snippet}
 
-<header {style} class="flex h-12 shrink-0 items-center pr-2 {navigationIcon ? 'pl-2' : 'pl-(--page-inset)'} {className}">
+<header {style} class="flex h-12 shrink-0 items-center pr-2 {onBack || navigationIcon ? 'pl-2' : 'pl-(--page-inset)'} {className}">
   <div class="flex min-w-0 flex-1 items-center gap-1 {contained ? 'mx-auto max-w-3xl' : ''}">
-    {@render navigationIcon?.()}
+    {#if onBack || navigationIcon}
+      <div class="flex shrink-0 items-center">
+        {#if onBack}
+          <BackButton onclick={onBack} />
+        {/if}
+        {@render navigationIcon?.()}
+      </div>
+    {/if}
     <div class="min-w-0 {fileSubtitle ? 'flex-1' : 'shrink'}">
       <p bind:this={heading} class={TITLE_CLASS}>{title}</p>
       {#if line}

@@ -1,6 +1,5 @@
 <script lang="ts">
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import FolderClosed from "@lucide/svelte/icons/folder-closed";
@@ -23,6 +22,7 @@
   import { keepUnchanged } from "$lib/data/stableList";
   import { openFilePreview } from "$lib/app/filePreview";
   import { projectFilePath, projectLabel, type ProjectInfo } from "$lib/data/models";
+  import { KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { formatDateShort, MILLIS_PER_SECOND } from "$lib/data/time";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -53,7 +53,8 @@
   import { RowWindow } from "$lib/ui/rowWindow.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
   import SearchBar from "$lib/ui/SearchBar.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import BackButton from "$lib/ui/BackButton.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import SelectionDot from "$lib/ui/SelectionDot.svelte";
   import { FILE_ACTIONS, fileEntries, type FileActionEntry } from "$lib/ui/sharedFileActions";
@@ -317,8 +318,7 @@
   const marked = (entry: ProjectEntry) =>
     entry.isDir ? pickedFolders.has(entry.path) : picked[entry.path] === true;
 
-  let unlocking = $state(false);
-  let rejected = $state(false);
+  const gate = new KeyGate();
   let loading = $state(false);
 
   const pinned = $derived(panelProject.pinned);
@@ -332,16 +332,8 @@
 
   navigation.intercept(() => (engaged ? stepBack : null));
 
-  const unlock = async (key: string) => {
-    const listing = projectKey ? await projectFilesApi.tree(projectKey, "", key) : null;
-    if (!listing?.unlocked) {
-      rejected = true;
-      return;
-    }
-    securityKeys.set(key);
-    unlocking = false;
-    rejected = false;
-  };
+  const unlock = () =>
+    gate.unlock(async (key) => projectKey !== null && (await projectFilesApi.tree(projectKey, "", key))?.unlocked === true);
 
   interface Row {
     entry: ProjectEntry;
@@ -731,13 +723,7 @@
     </TooltipIconButton>
   {/if}
   {#if locked}
-    <TooltipIconButton
-      label={t("UNLOCK")}
-      onclick={() => {
-        rejected = false;
-        unlocking = true;
-      }}
-    >
+    <TooltipIconButton label={t("UNLOCK")} onclick={unlock}>
       <Lock />
     </TooltipIconButton>
   {/if}
@@ -755,9 +741,7 @@
 {#snippet viewBar()}
   <div class={tail ? PANE_TOP_CLASS : "flex shrink-0 items-center gap-1 px-(--page-inset) pb-2"}>
     {#if compact && (insideRepo || pinned)}
-      <TooltipIconButton label={t("BACK")} onclick={stepUp}>
-        <ArrowLeft />
-      </TooltipIconButton>
+      <BackButton onclick={() => stepUp?.()} />
     {/if}
     <SegmentedButtons
       options={[t("FILES"), t("DIFF")]}
@@ -963,21 +947,10 @@
     <AppTopBar
       title={t("PROJECT_FILES")}
       subtitle={(insideRepo && activeRepo ? activeRepo.name : project?.name) ?? null}
-    >
-      {#snippet navigationIcon()}
-        <div class="flex shrink-0 items-center">
-          <TooltipIconButton label={t("BACK")} onclick={stepUp ?? (() => navigation.back())}>
-            <ArrowLeft size={20} />
-          </TooltipIconButton>
-          {#if selectable}
-            {@render selectAllAction()}
-          {/if}
-        </div>
-      {/snippet}
-      {#snippet actions()}
-        {@render headerActions()}
-      {/snippet}
-    </AppTopBar>
+      onBack={stepUp ?? (() => navigation.back())}
+      navigationIcon={selectable ? selectAllAction : undefined}
+      actions={headerActions}
+    />
   {/if}
 
   {#if projectKey}
@@ -1127,14 +1100,4 @@
   {/if}
 </div>
 
-{#if unlocking}
-  <SecurityKeyDialog
-    title={t("FILES_LOCKED")}
-    {rejected}
-    onConfirm={unlock}
-    onDismiss={() => {
-      unlocking = false;
-      rejected = false;
-    }}
-  />
-{/if}
+<KeyGateDialog {gate} title={t("FILES_LOCKED")} />

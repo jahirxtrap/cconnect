@@ -5,7 +5,7 @@
   import ScanQrCode from "@lucide/svelte/icons/scan-qr-code";
   import { untrack } from "svelte";
   import { AUTH_KINDS, type AuthInput } from "$lib/data/auth";
-  import { judgeKey, keyRefused } from "$lib/data/keyGate.svelte";
+  import { checkKey, keyRefused } from "$lib/data/keyGate.svelte";
   import { parseEnvironmentQr } from "$lib/data/qrPayload";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { theme } from "$lib/design/theme.svelte";
@@ -20,16 +20,14 @@
     parseHostInput,
     type EnvironmentProfile,
   } from "$lib/services/backend.svelte";
-  import { createHttp } from "$lib/services/http";
   import { qrScanAvailable, scanQr } from "$lib/services/qrScanner.svelte";
-  import { createSystemApi } from "$lib/services/systemApi";
   import AuthFields from "$lib/ui/AuthFields.svelte";
   import Button from "$lib/ui/Button.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import AccentDialog from "./AccentDialog.svelte";
   import { accentLabel } from "./settingsValues";
   import CompactDialog, { DIALOG_FORM_CLASS } from "$lib/ui/CompactDialog.svelte";
-  import { FIELD_PORT_CLASS, FIELD_ROW_CLASS, FIELD_WIDE_CLASS } from "$lib/ui/field";
+  import HostPortFields from "$lib/ui/HostPortFields.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
   import SelectField from "$lib/ui/SelectField.svelte";
@@ -121,9 +119,8 @@
     const key = securityKey.trim();
     if (key) {
       checking = true;
-      const result = await createSystemApi(createHttp(() => saved), () => saved).checkKey(key);
+      const result = await checkKey(key, saved);
       checking = false;
-      judgeKey(saved, key, result);
       keyRejected = keyRefused(result);
       if (keyRejected) return;
     }
@@ -148,19 +145,7 @@
   <div class={DIALOG_FORM_CLASS}>
     <SelectField label={t("ENVIRONMENT_KIND")} selected={kind} options={KIND_OPTIONS} onSelect={onKind} />
     <InputField value={name} oninput={(value) => (name = value)} label={t("ENVIRONMENT_NAME")} optional singleLine autofocus />
-    <div class={FIELD_ROW_CLASS}>
-      <InputField value={host} oninput={onHost} label={t("HOST")} singleLine class={FIELD_WIDE_CLASS} />
-      {#if kind === "http"}
-        <InputField
-          value={port}
-          oninput={(value) => (port = value)}
-          integer
-          label={t("PORT")}
-          singleLine
-          class={FIELD_PORT_CLASS}
-        />
-      {/if}
-    </div>
+    <HostPortFields {host} {port} {onHost} onPort={(value) => (port = value)} withPort={kind === "http"} />
     <AuthFields value={auth} kinds={ENVIRONMENT_AUTH_KINDS} onChange={(next) => (auth = next)} />
     <InputField
       value={securityKey}

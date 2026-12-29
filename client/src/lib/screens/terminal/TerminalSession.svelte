@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Keyboard from "@lucide/svelte/icons/keyboard";
   import X from "@lucide/svelte/icons/x";
   import { screenFor } from "$lib/app/screens";
@@ -66,14 +65,9 @@
     {title}
     subtitle={unavailable ? null : statusLabel}
     subtitleLeading={unavailable ? undefined : sessionStatus}
+    onBack={onClose}
     actions={unavailable ? undefined : sessionActions}
-  >
-    {#snippet navigationIcon()}
-      <TooltipIconButton label={t("BACK")} onclick={onClose}>
-        <ArrowLeft />
-      </TooltipIconButton>
-    {/snippet}
-  </AppTopBar>
+  />
 
   {#if unavailable}
     <EmptyState icon={screenFor("terminal").icon} text={t("WEB_UNAVAILABLE")} class="flex-1" />

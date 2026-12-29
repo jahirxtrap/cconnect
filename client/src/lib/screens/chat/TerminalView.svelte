@@ -11,7 +11,7 @@
   import { osIcon } from "$lib/design/osIcons";
   import { shellIcon } from "$lib/design/shellIcons";
   import { connectionFailureText, type HostKeyQuestion, type ServerSshHost } from "$lib/data/connectionModels";
-  import { keyRefused } from "$lib/data/keyGate.svelte";
+  import { KeyGate, keyRefused } from "$lib/data/keyGate.svelte";
   import { sshAddress } from "$lib/data/sshStore.svelte";
   import { paneFocus } from "$lib/data/paneFocus.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -38,7 +38,7 @@
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import TerminalSurface from "$lib/screens/terminal/TerminalSurface.svelte";
   import { floatNotice } from "$lib/ui/floatNotice.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import { panes as paneViews } from "./panes.svelte";
   import TabStrip from "./TabStrip.svelte";
 
@@ -48,9 +48,9 @@
 
   const { cwd }: Props = $props();
 
+  const gate = new KeyGate();
+
   let menuOpen = $state(false);
-  let unlocking = $state(false);
-  let rejected = $state(false);
   let closing = $state<TerminalTab | null>(null);
   let trusting = $state<HostKeyQuestion | null>(null);
 
@@ -81,30 +81,19 @@
 
   const create = async () => {
     if (!online) return;
-    if (!unlocked) {
-      rejected = false;
-      unlocking = true;
-      return;
-    }
-    if (!(await terminalTabs.create(cwd))) {
-      rejected = true;
-      unlocking = true;
-      return;
-    }
-    focusActive();
+    const created = await terminalTabs.create(cwd, gate);
+    if (created.ok) focusActive();
+    else if (!keyRefused(created)) floatNotice.tell(t("CONNECTION_ERROR"));
   };
 
   const openHost = async (host: ServerSshHost) => {
     const opened = await terminalTabs.openHost(
       host,
       (fingerprint) => new Promise((answer) => (trusting = { host, fingerprint, answer })),
+      gate,
     );
-    if (!opened) return;
-    if (opened.ok) focusActive();
-    else if (keyRefused(opened)) {
-      rejected = true;
-      unlocking = true;
-    } else floatNotice.tell(connectionFailureText(opened.failure, host.host));
+    if (opened?.ok) focusActive();
+    else if (opened && !keyRefused(opened)) floatNotice.tell(connectionFailureText(opened.failure, host.host));
   };
 
   const openMenu = (open: boolean) => {
@@ -114,15 +103,7 @@
     void connections.refresh(backend.active);
   };
 
-  const unlock = async (key: string) => {
-    if (!(await listTerminals(key))) {
-      rejected = true;
-      return;
-    }
-    securityKeys.set(key);
-    unlocking = false;
-    rejected = false;
-  };
+  const unlock = () => gate.unlock(async (key) => (await listTerminals(key)) !== null);
 
   const drop = async (tab: TerminalTab) => {
     await terminalTabs.drop(tab);
@@ -218,13 +199,7 @@
 {/snippet}
 
 {#snippet unlockAction()}
-  <ActionButton
-    text={t("UNLOCK")}
-    onclick={() => {
-      rejected = false;
-      unlocking = true;
-    }}
-  />
+  <ActionButton text={t("UNLOCK")} onclick={unlock} />
 {/snippet}
 
 <div
@@ -298,17 +273,7 @@
   {/if}
 </div>
 
-{#if unlocking}
-  <SecurityKeyDialog
-    title={t("TERMINAL_LOCKED")}
-    {rejected}
-    onConfirm={(key) => void unlock(key)}
-    onDismiss={() => {
-      unlocking = false;
-      rejected = false;
-    }}
-  />
-{/if}
+<KeyGateDialog {gate} title={t("TERMINAL_LOCKED")} />
 
 {#if closing}
   {const tab = $derived(closing)}

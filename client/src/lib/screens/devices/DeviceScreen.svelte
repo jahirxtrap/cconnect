@@ -20,10 +20,10 @@
   import { deviceScreenLink, type DeviceScreenLink } from "$lib/services/deviceScreenSocket";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
-  import { framePainter, type FramePainter } from "$lib/ui/framePainter";
-  import { keepStill, takeStill } from "$lib/ui/frameStills";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import PopupMenu from "$lib/ui/PopupMenu.svelte";
+  import RemoteCanvas from "$lib/ui/RemoteCanvas.svelte";
+  import { RemoteSurface } from "$lib/ui/remoteSurface.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import { SURFACE_FRAME_CLASS, SURFACE_KEYS_CLASS } from "$lib/ui/surfaceFrame";
@@ -49,17 +49,14 @@
   let surface = $state<HTMLDivElement | null>(null);
   let canvas = $state<HTMLCanvasElement | null>(null);
   let typer = $state<HTMLInputElement | null>(null);
-  let painter: FramePainter | null = null;
-  let link: DeviceScreenLink | null = null;
-  let keep: (() => void) | null = null;
-  let ready = $state(false);
-  let connected = $state(false);
-  let dropped = $state(false);
+  const remote = new RemoteSurface<DeviceScreenLink>();
   let failed = $state<{ text: string; detail: string } | null>(null);
   let screen = $state<DeviceScreenState | null>(null);
   let displayOff = $state(false);
   let menuOpen = $state(false);
 
+  const link = $derived(remote.link);
+  const ready = $derived(remote.ready);
   const keys = $derived(deviceKeys(device.platform));
   const android = $derived(device.platform === "android");
   const serial = $derived(device.serial);
@@ -71,18 +68,7 @@
   };
 
   $effect(() => {
-    if (!canvas) return;
-    const created = framePainter(
-      canvas,
-      () => (ready = true),
-      () => link?.keyframe(),
-    );
-    painter = created;
-    return () => {
-      keep?.();
-      created.close();
-      painter = null;
-    };
+    if (canvas) return remote.paint(canvas);
   });
 
   $effect(() => {
@@ -90,51 +76,27 @@
     const profile = backend.active;
     const key = securityKeys.keyFor(profile);
     if (!surface) return;
-    const still = `device|${profile?.id ?? ""}|${target}`;
-    let live = true;
-    ready = false;
     failed = null;
-    const created = deviceScreenLink(
-      profile,
-      target,
-      key,
-      {
-        onFrame: (buffer) => painter?.frame(buffer),
-        onStream: (info) => painter?.stream(info),
-        onState: (state) => {
-          screen = state;
-          if (state.failure) failed = deviceFailureParts({ reason: "screen", detail: state.failure });
+    const close = remote.open(`device|${profile?.id ?? ""}|${target}`, (frames) =>
+      deviceScreenLink(
+        profile,
+        target,
+        key,
+        {
+          ...frames,
+          onState: (state) => {
+            screen = state;
+            if (state.failure) failed = deviceFailureParts({ reason: "screen", detail: state.failure });
+          },
+          onError: (failure) => (failed = deviceFailureParts(failure)),
         },
-        onError: (failure) => (failed = deviceFailureParts(failure)),
-        onConnected: (value) => {
-          connected = value;
-          dropped = !value;
-          if (value) return;
-          ready = false;
-          painter?.rearm();
-        },
-      },
-      viewport,
+        viewport,
+      ),
     );
-    link = created;
-    void takeStill(still).then((frame) => {
-      if (frame && live && !ready) painter?.frame(frame);
-    });
-    keep = () => {
-      keep = null;
-      if (ready && painter) keepStill(still, painter);
-    };
     return () => {
-      keep?.();
-      live = false;
-      created.close();
-      link = null;
-      ready = false;
-      connected = false;
-      dropped = false;
+      close();
       screen = null;
       displayOff = false;
-      painter?.rearm();
     };
   });
 
@@ -273,38 +235,25 @@
 
 <PaneHeader title={device.name} {onBack} {actions} />
 <div bind:this={surface} class="{SURFACE_FRAME_CLASS} relative flex min-h-0 flex-1 items-center justify-center bg-background">
-  <canvas
-    bind:this={canvas}
-    tabindex="0"
-    class="max-h-full max-w-full touch-none bg-background outline-none {ready ? '' : 'invisible'}"
+  <RemoteCanvas
+    bind:canvas
+    bind:typer
+    class={ready ? "" : "invisible"}
     onpointerdown={press}
     onpointermove={move}
     onpointerup={(event) => release(event, "up")}
     onpointercancel={(event) => release(event, "cancel")}
-    oncontextmenu={(event) => event.preventDefault()}
     {onwheel}
     {onkeydown}
     {onkeyup}
-  ></canvas>
-  <input
-    bind:this={typer}
-    type="text"
-    tabindex="-1"
-    autocomplete="off"
-    autocapitalize="off"
-    autocorrect="off"
-    spellcheck={false}
-    class="pointer-events-none absolute bottom-0 left-0 size-px opacity-0"
-    oninput={typerInput}
-    onkeydown={(event) => typed(event, "down")}
-    onkeyup={onkeyup}
+    typing={{ oninput: typerInput, onkeydown: (event) => typed(event, "down"), onkeyup }}
   />
   {#if serverStatus.unavailable}
     <ServerUnavailable class="absolute inset-0 bg-background" />
   {:else if failed}
     <EmptyState icon={Smartphone} text={failed.text} detail={failed.detail} class="absolute inset-0 bg-background" />
-  {:else if !ready && !connected}
-    <EmptyState loading={!dropped} icon={Smartphone} text={t("CONNECTION_ERROR")} class="absolute inset-0 bg-background" />
+  {:else if !ready && !remote.connected}
+    <EmptyState loading={!remote.dropped} icon={Smartphone} text={t("CONNECTION_ERROR")} class="absolute inset-0 bg-background" />
   {:else if !ready}
     <CenteredProgress class="absolute inset-0 bg-background" />
   {/if}

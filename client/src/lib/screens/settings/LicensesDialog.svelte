@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { joined } from "$lib/data/format";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -11,7 +10,7 @@
   import ListRow from "$lib/ui/ListRow.svelte";
   import SearchBar from "$lib/ui/SearchBar.svelte";
   import SectionHeader from "$lib/ui/SectionHeader.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
+  import BackButton from "$lib/ui/BackButton.svelte";
 
   interface Props {
     onDismiss: () => void;
@@ -45,9 +44,7 @@
 </script>
 
 {#snippet back()}
-  <TooltipIconButton label={t("BACK")} onclick={() => (opened = null)}>
-    <ArrowLeft />
-  </TooltipIconButton>
+  <BackButton onclick={() => (opened = null)} />
 {/snippet}
 
 {#snippet search()}

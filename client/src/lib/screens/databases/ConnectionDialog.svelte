@@ -10,6 +10,7 @@
   } from "$lib/data/databaseModels";
   import { joined, masked, pairsOf, pairsText } from "$lib/data/format";
   import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
+  import { DEFAULT_SSH_PORT } from "$lib/data/sshStore.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { databases } from "$lib/services/databases.svelte";
@@ -19,7 +20,7 @@
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import CompactDialog from "$lib/ui/CompactDialog.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
-  import { FIELD_PORT_CLASS, FIELD_ROW_CLASS, FIELD_WIDE_CLASS } from "$lib/ui/field";
+  import HostPortFields from "$lib/ui/HostPortFields.svelte";
   import InputField from "$lib/ui/InputField.svelte";
   import LinearProgress from "$lib/ui/LinearProgress.svelte";
   import PathPickerDialog from "$lib/ui/PathPickerDialog.svelte";
@@ -35,7 +36,6 @@
 
   const { connection, gate, onDismiss }: Props = $props();
 
-  const SSH_PORT = 22;
   const DRIVER = "driver";
   const URL_PLACEHOLDER = "dialect+driver://user@host:port/database";
 
@@ -226,25 +226,15 @@
       <p class="mt-1.5 text-body-sm text-on-surface-variant">{t("DATABASE_PACKAGES_HINT")}</p>
     </div>
   {:else}
-    <div class="mt-3 {FIELD_ROW_CLASS}">
-      <InputField
-        value={host}
-        oninput={(value) => (host = value)}
-        label={t("HOST")}
-        optional={!selected?.host}
-        singleLine
-        url
-        class={FIELD_WIDE_CLASS}
-      />
-      <InputField
-        value={port}
-        oninput={(value) => (port = value)}
-        label={t("PORT")}
-        placeholder={portText(selected?.port)}
-        optional
-        singleLine
-        integer
-        class={FIELD_PORT_CLASS}
+    <div class="mt-3">
+      <HostPortFields
+        {host}
+        {port}
+        onHost={(value) => (host = value)}
+        onPort={(value) => (port = value)}
+        portPlaceholder={portText(selected?.port)}
+        hostOptional={!selected?.host}
+        portOptional
       />
     </div>
     <div class="mt-3">
@@ -290,24 +280,16 @@
       />
     </div>
     {#if tunnel}
-      <div class="mt-3 {FIELD_ROW_CLASS}">
-        <InputField
-          value={sshHost}
-          oninput={(value) => (sshHost = value)}
-          label={t("DATABASE_SSH_HOST")}
-          singleLine
-          url
-          class={FIELD_WIDE_CLASS}
-        />
-        <InputField
-          value={sshPort}
-          oninput={(value) => (sshPort = value)}
-          label={t("DATABASE_SSH_PORT")}
-          placeholder={String(SSH_PORT)}
-          optional
-          singleLine
-          integer
-          class={FIELD_PORT_CLASS}
+      <div class="mt-3">
+        <HostPortFields
+          host={sshHost}
+          port={sshPort}
+          onHost={(value) => (sshHost = value)}
+          onPort={(value) => (sshPort = value)}
+          hostLabel={t("DATABASE_SSH_HOST")}
+          portLabel={t("DATABASE_SSH_PORT")}
+          portPlaceholder={String(DEFAULT_SSH_PORT)}
+          portOptional
         />
       </div>
       <div class="mt-3">

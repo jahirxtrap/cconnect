@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { navigation } from "$lib/app/navigation.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { backend } from "$lib/services/backend.svelte";
@@ -13,7 +12,6 @@
   import SearchBar, { HEADER_SEARCH_CLASS } from "$lib/ui/SearchBar.svelte";
   import SideNav from "$lib/ui/SideNav.svelte";
   import SideNavItem from "$lib/ui/SideNavItem.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import AboutGroup from "./AboutGroup.svelte";
   import DeviceSection from "./DeviceSection.svelte";
   import InterfaceSection from "./InterfaceSection.svelte";
@@ -77,12 +75,7 @@
 {/snippet}
 
 <div class="flex h-full min-h-0 flex-col">
-  <AppTopBar title={t("SETTINGS")}>
-    {#snippet navigationIcon()}
-      <TooltipIconButton label={t("BACK")} onclick={() => navigation.closeSettings()}>
-        <ArrowLeft />
-      </TooltipIconButton>
-    {/snippet}
+  <AppTopBar title={t("SETTINGS")} onBack={() => navigation.closeSettings()}>
     {#snippet search()}
       <SearchBar value={page.query} oninput={page.search} placeholder={t("SETTINGS_SEARCH")} class={HEADER_SEARCH_CLASS} />
     {/snippet}

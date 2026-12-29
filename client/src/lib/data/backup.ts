@@ -14,13 +14,12 @@ import { backend, legacyLocked, type EnvironmentProfile } from "$lib/services/ba
 import { shortcuts } from "$lib/platform/shortcuts.svelte";
 import { settings, type VisibilityPrefs } from "./settings.svelte";
 import { BACKED_UP } from "./settingsRegistry";
-import { sshStore, type SshProfile } from "./sshStore.svelte";
+import { DEFAULT_SSH_PORT, sshStore, type SshProfile } from "./sshStore.svelte";
 import { choice, list, number, text, type Wire } from "./wire";
 import { securityKeys } from "./securityKeys.svelte";
 
 const APP = "cconnect";
 const FORMAT = 1;
-const DEFAULT_SSH_PORT = 22;
 const LEGACY_FONT_FIELDS: Partial<Record<FontKind, string>> = { emoji: "font_style" };
 
 const texts = (raw: Wire, key: string): string[] | null =>

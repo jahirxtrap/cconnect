@@ -20,7 +20,7 @@
   import { fileIcon } from "$lib/ui/fileIcons";
   import MissingFile from "$lib/ui/MissingFile.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import DatabaseObjectView from "./DatabaseObjectView.svelte";
   import DatabaseTree from "./DatabaseTree.svelte";
 
@@ -135,6 +135,4 @@
   </div>
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
+<KeyGateDialog {gate} />

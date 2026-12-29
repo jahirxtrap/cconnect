@@ -4,7 +4,7 @@ import {
   type ConnectionsState,
   type ServerSshHost,
 } from "$lib/data/connectionModels";
-import { keyRefused } from "$lib/data/keyGate.svelte";
+import { keyRefused, type KeyGate } from "$lib/data/keyGate.svelte";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import type { EnvironmentProfile, Profile } from "./backend.svelte";
 import { createConnectionsApi, type ConnectionOutcome, type ConnectionsApi } from "./connectionsApi";
@@ -43,16 +43,18 @@ class Connections extends KeyedStates<ConnectionsState> {
     host: ServerSshHost,
     trusted: Trusting,
     ask: (api: ConnectionsApi, key: string) => Promise<ConnectionOutcome<T>>,
+    gate: KeyGate | null = null,
   ): Promise<ConnectionOutcome<T> | null> {
-    const key = securityKeys.keyFor(profile);
     const api = createConnectionsApi(() => profile);
-    const answer = await ask(api, key);
+    const attempt = (key: string) => ask(api, key);
+    const answer = await (gate ? gate.run(attempt, profile) : attempt(securityKeys.keyFor(profile)));
     if (answer.ok || answer.failure?.reason !== HOST_KEY_CHANGED) return answer;
     const fingerprint = answer.failure.detail;
     if (!(await trusted(fingerprint))) return null;
+    const key = securityKeys.keyFor(profile);
     const saved = await api.saveHost({ ...host, password: null, trust: fingerprint }, key);
     if (saved.ok) this.adopt(profile, saved.value, key);
-    return ask(api, key);
+    return attempt(key);
   }
 
   openTerminal(
@@ -60,8 +62,9 @@ class Connections extends KeyedStates<ConnectionsState> {
     host: ServerSshHost,
     size: [number, number],
     trusted: Trusting,
+    gate: KeyGate | null = null,
   ): Promise<ConnectionOutcome<TerminalInfo> | null> {
-    return this.reach(profile, host, trusted, (api, key) => api.openTerminal(host.id, ...size, key));
+    return this.reach(profile, host, trusted, (api, key) => api.openTerminal(host.id, ...size, key), gate);
   }
 
   /** Whether the app runs on the machine of the server, whose ports it already reaches. */

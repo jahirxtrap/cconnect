@@ -40,7 +40,7 @@
   import RefreshButton from "$lib/ui/RefreshButton.svelte";
   import RowMenu from "$lib/ui/RowMenu.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import ConnectionDialog from "./ConnectionDialog.svelte";
@@ -67,8 +67,6 @@
   let menuId = $state<string | null>(null);
   let failed = $state<string | null>(null);
   let exporting = $state(false);
-  let unlocking = $state(false);
-  let rejected = $state(false);
 
   const profile = $derived(backend.active);
   const listed = $derived(databases.stateOf(profile));
@@ -152,22 +150,13 @@
     databases.forget(server, connection.id);
   };
 
-  const askKey = () => {
-    rejected = false;
-    unlocking = true;
+  const unlock = () => {
+    const server = profile;
+    return gate.unlock((key) => databases.refresh(server, key), server);
   };
 
-  const unlocked = (action: () => void) => () => (locked ? askKey() : action());
-
-  const unlock = async (key: string) => {
-    const server = profile;
-    if (!(await databases.refresh(server, key))) {
-      rejected = true;
-      return;
-    }
-    securityKeys.setFor(server, key);
-    unlocking = false;
-    rejected = false;
+  const unlocked = (action: () => void) => async () => {
+    if (!locked || (await unlock())) action();
   };
 
   const openConsole = (connection: DatabaseConnection) => {
@@ -187,7 +176,7 @@
 {/snippet}
 
 {#snippet unlockAction()}
-  <ActionButton text={t("UNLOCK")} onclick={askKey} />
+  <ActionButton text={t("UNLOCK")} onclick={unlock} />
 {/snippet}
 
 {#snippet exportItem(scope: DatabaseScope, schema: string | null)}
@@ -311,18 +300,4 @@
   />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog rejected={gate.rejected} onConfirm={(key) => gate.confirm(key)} onDismiss={() => gate.dismiss()} />
-{/if}
-
-{#if unlocking}
-  <SecurityKeyDialog
-    title={t("DATABASES_LOCKED")}
-    {rejected}
-    onConfirm={(key) => void unlock(key)}
-    onDismiss={() => {
-      unlocking = false;
-      rejected = false;
-    }}
-  />
-{/if}
+<KeyGateDialog {gate} title={t("DATABASES_LOCKED")} />

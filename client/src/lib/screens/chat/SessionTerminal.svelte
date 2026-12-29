@@ -21,7 +21,7 @@
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { LINK_LOOKS } from "$lib/ui/linkStatus";
-  import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
+  import KeyGateDialog from "$lib/ui/KeyGateDialog.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import SoftKeys from "$lib/ui/SoftKeys.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
@@ -243,11 +243,4 @@
   <CloseResidentDialog onConfirm={close} onDismiss={() => (closing = false)} />
 {/if}
 
-{#if gate.asking}
-  <SecurityKeyDialog
-    title={t("TERMINAL_LOCKED")}
-    rejected={gate.rejected}
-    onConfirm={(key) => gate.confirm(key)}
-    onDismiss={() => gate.dismiss()}
-  />
-{/if}
+<KeyGateDialog {gate} title={t("TERMINAL_LOCKED")} />

@@ -105,7 +105,6 @@
 </script>
 
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import CircleFadingArrowUp from "@lucide/svelte/icons/circle-fading-arrow-up";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import KeyRound from "@lucide/svelte/icons/key-round";
@@ -983,16 +982,7 @@
   {:else if compact}
     <PaneHeader {title} onBack={onClose} actions={headerActions} />
   {:else}
-    <AppTopBar {title}>
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={onClose}>
-          <ArrowLeft />
-        </TooltipIconButton>
-      {/snippet}
-      {#snippet actions()}
-        {@render headerActions()}
-      {/snippet}
-    </AppTopBar>
+    <AppTopBar {title} onBack={onClose} actions={headerActions} />
   {/if}
 
   {#snippet filters()}

@@ -1,5 +1,6 @@
 import { t } from "$lib/i18n/index.svelte";
 import { failureDetail } from "./deviceModels";
+import { DEFAULT_SSH_PORT } from "./sshStore.svelte";
 import { flag, list, number, record, strings, text, type Wire } from "./wire";
 
 export type SshAuth = "password" | "key";
@@ -103,8 +104,6 @@ export interface ConnectionFailure {
   reason: string;
   detail: string;
 }
-
-export const DEFAULT_SSH_PORT = 22;
 
 export const TUNNEL_BY_CLAUDE = "claude";
 

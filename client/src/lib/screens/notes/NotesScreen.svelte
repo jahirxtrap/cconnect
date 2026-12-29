@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { onDestroy } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
   import ScreenStack from "$lib/app/ScreenStack.svelte";
@@ -7,7 +6,6 @@
   import { layout } from "$lib/platform/layout.svelte";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import SearchBar, { HEADER_SEARCH_CLASS } from "$lib/ui/SearchBar.svelte";
-  import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import NotesActions from "./NotesActions.svelte";
   import NotesEditor from "./NotesEditor.svelte";
   import NotesList from "./NotesList.svelte";
@@ -49,12 +47,7 @@
 {/snippet}
 
 {#snippet head(title: string, note: Note | null, back: () => void)}
-  <AppTopBar {title} search={split ? headerSearch : undefined}>
-    {#snippet navigationIcon()}
-      <TooltipIconButton label={t("BACK")} onclick={back}>
-        <ArrowLeft />
-      </TooltipIconButton>
-    {/snippet}
+  <AppTopBar {title} onBack={back} search={split ? headerSearch : undefined}>
     {#snippet actions()}
       <NotesActions {note} wide={split} onNew={create} onClosed={close} />
     {/snippet}

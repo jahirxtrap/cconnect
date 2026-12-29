@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Search from "@lucide/svelte/icons/search";
@@ -605,13 +604,13 @@
   </div>
 {:else}
   <ScreenLayer full class={androidPdf && kind === "pdf" ? "pdf-screen-root" : ""}>
-    <AppTopBar title={t(kind === "drawing" ? "DRAWING" : "VIEW")} subtitle={filename} fileSubtitle actions={toolbar}>
-      {#snippet navigationIcon()}
-        <TooltipIconButton label={t("BACK")} onclick={onClose}>
-          <ArrowLeft />
-        </TooltipIconButton>
-      {/snippet}
-    </AppTopBar>
+    <AppTopBar
+      title={t(kind === "drawing" ? "DRAWING" : "VIEW")}
+      subtitle={filename}
+      fileSubtitle
+      onBack={onClose}
+      actions={toolbar}
+    />
     {@render content()}
   </ScreenLayer>
 {/if}
