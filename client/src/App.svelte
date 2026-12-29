@@ -76,14 +76,15 @@
   if (can.services) {
     listenOpenedLinks((link) => installOffers.offerLink(link));
     notifier.start({
-      activate: (chat) => {
+      activate: (tabId) => {
         uncoverChatScreen();
-        panes.reveal(chat.tabId);
+        panes.reveal(tabId);
       },
       reveal: (session, environmentId) => {
         uncoverChatScreen();
         panes.revealSession(session, environmentId);
       },
+      holds: (tabId) => [...tabs.list, ...agentTabs.list].some((tab) => tab.id === tabId),
       tabOf: (session) => tabs.list.find((tab) => tab.sessionId === session.sessionId)?.id ?? null,
     });
     $effect(() => notifier.look(navigation.route === "/" ? panes.chatsInView() : []));

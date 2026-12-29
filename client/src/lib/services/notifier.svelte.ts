@@ -1,7 +1,7 @@
 import type * as Contract from "$lib/contract/chatEvents";
 import { joined } from "$lib/data/format";
 import type { ModNotice } from "$lib/data/modModels";
-import type { SessionInfo } from "$lib/data/models";
+import { sessionInfo, type SessionInfo } from "$lib/data/models";
 import { t } from "$lib/i18n/index.svelte";
 import { inFront, isTauri } from "$lib/platform";
 import { nativeAnswered, nativeWithdraw } from "$lib/platform/androidSocket";
@@ -11,7 +11,7 @@ import { companion } from "$lib/platform/companion.svelte";
 import { closeSystemNotice, onSystemNotice, showSystemNotice } from "$lib/platform/systemNotices";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
-import { openableIn, type Profile } from "./backend.svelte";
+import { backend, openableIn } from "./backend.svelte";
 import { createHttp } from "./http";
 
 export type NotificationKind = "task_done" | "interaction";
@@ -30,24 +30,30 @@ export const AWAITING_TITLES: Record<Contract.InteractionRequest["awaiting"], st
 
 const MAX_ACTIONS = 3;
 const APP = "app";
+const RAISED_KEY = "cconnect.raised";
 
 interface LookedChat {
   tabId: string;
   sessionId: string | null;
 }
 
-interface Raised {
+interface Place {
+  tabId: string | null;
+  session: SessionInfo | null;
+  environmentId: string | null;
+}
+
+interface Raised extends Place {
   chat: string;
-  open: () => void;
-  profile: Profile | null;
   asks: boolean;
   actions: NotificationAction[];
   unseen: boolean;
 }
 
 interface Host {
-  activate: (chat: ChatState) => void;
+  activate: (tabId: string) => void;
   reveal: (session: SessionInfo, environmentId: string | null) => void;
+  holds: (tabId: string) => boolean;
   tabOf: (session: SessionInfo) => string | null;
 }
 
@@ -61,6 +67,11 @@ const actionId = ({ requestId, optionId }: NotificationAction) => `${requestId}:
 
 const bookingKey = (source: string, key: string) => `${source}\n${key}`;
 
+const keptRaised = (): Map<string, Raised> => new Map(JSON.parse(sessionStorage.getItem(RAISED_KEY) ?? "[]"));
+
+const sessionOf = ({ sessionId, projectKey, workingPath }: ChatState): SessionInfo | null =>
+  sessionId && projectKey ? sessionInfo({ sessionId, projectKey, path: workingPath }) : null;
+
 class Notifier {
   granted = $state(false);
 
@@ -68,12 +79,13 @@ class Notifier {
   #host: Host | null = null;
   #looked: LookedChat[] = [];
   #raised = new Map<string, Raised>();
-  #sent = 0;
   #booked = new Map<string, Booked>();
   #unkeyed = 0;
 
   start(host: Host) {
     this.#host = host;
+    this.#raised = keptRaised();
+    this.#count();
     const update = () => {
       this.#foreground = inFront();
       if (!this.#foreground) return;
@@ -113,6 +125,7 @@ class Notifier {
   }
 
   #count() {
+    sessionStorage.setItem(RAISED_KEY, JSON.stringify([...this.#raised]));
     showBadge([...this.#raised.values()].filter((raised) => raised.unseen).length);
   }
 
@@ -136,35 +149,23 @@ class Notifier {
   ) {
     if (this.#foreground || companion.focused) return;
     if (source && !openableIn(source.environment, source.projectKey)) return;
-    const tabId = source?.tabId ?? null;
-    const profile = source?.environment ?? null;
-    const sessionId = source?.sessionId ?? null;
-    const open = () => this.#open(tabId, () => source && this.activate(source));
-    const chat = sessionId ?? tabId ?? APP;
+    const place = { tabId: source?.tabId ?? null, session: source && sessionOf(source), environmentId: source?.environmentId ?? null };
+    const chat = source?.sessionId ?? place.tabId ?? APP;
     const actions = answers?.slice(0, MAX_ACTIONS) ?? [];
-    await this.#raise(chat, title, body, tabId, { chat, open, profile, asks: answers !== null, actions });
+    await this.#raise(chat, title, body, { ...place, chat, asks: answers !== null, actions });
   }
 
   async deliver(title: string, body: string, session: SessionInfo | null, environmentId: string | null) {
     if (!can.services && !companion.serving) return;
-    const tabId = session && (this.#host?.tabOf(session) ?? null);
-    const sessionId = session?.sessionId ?? null;
-    const open = () => this.#open(tabId, () => session && this.reveal(session, environmentId));
-    const chat = sessionId ?? APP;
-    const raised = { chat, open, profile: null, asks: false, actions: [] };
-    if (!(await this.#raise(`${chat}#${++this.#sent}`, title, body, tabId, raised))) {
-      floatNotice.tell(joined(title, body), { label: t("OPEN"), run: open });
+    const place = { tabId: session && (this.#host?.tabOf(session) ?? null), session, environmentId };
+    const chat = session?.sessionId ?? APP;
+    if (!(await this.#raise(`${chat}#${Date.now()}`, title, body, { ...place, chat, asks: false, actions: [] }))) {
+      floatNotice.tell(joined(title, body), { label: t("OPEN"), run: () => this.#open(place) });
     }
   }
 
-  async #raise(
-    key: string,
-    title: string,
-    body: string | null,
-    tabId: string | null,
-    raised: Omit<Raised, "unseen">,
-  ): Promise<boolean> {
-    const taken = companion.takes({ title, body, tabId });
+  async #raise(key: string, title: string, body: string | null, raised: Omit<Raised, "unseen">): Promise<boolean> {
+    const taken = companion.takes({ title, body, tabId: raised.tabId });
     if (!taken && !this.granted) return false;
     this.#raised.set(key, { ...raised, unseen: !this.#inView(raised.chat) });
     this.#count();
@@ -180,12 +181,12 @@ class Notifier {
   #acted(key: string, action: string | null) {
     const raised = this.#raised.get(key);
     if (!raised) return;
-    const { open, profile, actions } = raised;
-    const chosen = profile && actions.find((item) => actionId(item) === action);
+    const chosen = raised.actions.find((item) => actionId(item) === action);
     if (action !== null && !chosen) return;
     this.#drop(key);
-    if (chosen) void createHttp(() => profile).post("/chat/interaction", { id: chosen.requestId, option_id: chosen.optionId });
-    else open();
+    if (!chosen) return this.#open(raised);
+    const profile = backend.find(raised.environmentId);
+    void createHttp(() => profile).post("/chat/interaction", { id: chosen.requestId, option_id: chosen.optionId });
   }
 
   book(notice: ModNotice, source: ChatState, inApp: (title: string, text: string) => void) {
@@ -244,14 +245,15 @@ class Notifier {
     else if (Notification.permission !== "denied") this.granted = (await Notification.requestPermission()) === "granted";
   }
 
-  #open(tabId: string | null, show: () => unknown) {
+  #open({ tabId, session, environmentId }: Place) {
     if (tabId && companion.open(tabId)) return;
     void this.#focusWindow();
-    show();
+    if (tabId && this.#host?.holds(tabId)) this.#host.activate(tabId);
+    else if (session) this.reveal(session, environmentId);
   }
 
   activate(chat: ChatState) {
-    this.#host?.activate(chat);
+    if (chat.tabId) this.#host?.activate(chat.tabId);
   }
 
   reveal(session: SessionInfo, environmentId: string | null) {
