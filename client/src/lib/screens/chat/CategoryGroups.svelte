@@ -88,21 +88,11 @@
   let list = $state<HTMLDivElement | null>(null);
   const drag = new RowDrag();
   const categoryDrag = new CategoryDrag();
-  let settling = $state(false);
 
   const startCategoryDrag = (event: PointerEvent, categoryId: string) =>
     categoryDrag.begin(event, categoryId, {
       list,
-      onCommit: (moved, beforeId) => {
-        const rest = chat.categories.filter((item) => item.id !== moved);
-        const at = beforeId === null ? rest.length : rest.findIndex((item) => item.id === beforeId);
-        const index = at < 0 ? rest.length : at;
-        if (chat.categories.findIndex((item) => item.id === moved) === index) return;
-        settling = true;
-        chat.reorderCategory(moved, index);
-        void chat.commitCategoryOrder(moved);
-        requestAnimationFrame(() => requestAnimationFrame(() => (settling = false)));
-      },
+      onCommit: (moved, beforeId) => void chat.moveCategoryBefore(moved, beforeId),
     });
 
   const startDrag = (event: PointerEvent, item: T, index: number) =>
@@ -168,7 +158,6 @@
             style="transform: translateY({held
               ? categoryDrag.offset
               : drag.shiftFor(`cat:${category.id}`) + categoryDrag.shiftFor(category.id)}px); transition: {held ||
-            settling ||
             (!drag.active && !categoryDrag.active)
               ? 'none'
               : 'transform 160ms cubic-bezier(0.2, 0, 0, 1)'}"
@@ -234,7 +223,6 @@
                 ? categoryDrag.offset
                 : drag.shiftFor(keyOf(item)) + categoryDrag.shiftFor(groupId)}px); transition: {dragged ||
             carried ||
-            settling ||
             (!drag.active && !categoryDrag.active)
               ? 'none'
               : 'transform 160ms cubic-bezier(0.2, 0, 0, 1)'}"

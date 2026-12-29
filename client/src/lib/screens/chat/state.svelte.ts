@@ -2334,13 +2334,13 @@ export class ChatState {
       : [...hidden, projectKey];
   }
 
-  reorderCategory(categoryId: string, index: number) {
+  async moveCategoryBefore(categoryId: string, beforeId: string | null) {
+    const from = this.categories.findIndex((item) => item.id === categoryId);
+    const rest = this.categories.filter((item) => item.id !== categoryId);
+    const before = beforeId === null ? -1 : rest.findIndex((item) => item.id === beforeId);
+    const index = before < 0 ? rest.length : before;
+    if (from < 0 || index === from) return;
     this.list?.moveCategory(categoryId, index);
-  }
-
-  async commitCategoryOrder(categoryId: string) {
-    const index = this.categories.findIndex((item) => item.id === categoryId);
-    if (index < 0) return;
     const updated = await this.#sessions.updateCategory(categoryId, { index });
     if (updated) this.list?.upsertCategory(updated);
   }

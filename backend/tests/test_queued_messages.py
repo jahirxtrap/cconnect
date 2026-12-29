@@ -5,11 +5,17 @@ import pytest
 from claude_agent_sdk import ResultMessage
 from claude_agent_sdk._internal.message_parser import parse_message
 
+from core import db
 from services import claude_runtime, control_requests, sessions
 from tests.stand_ins import quiet_cli
 
 SESSION = "11111111-0000-4000-8000-000000000000"
 WRITTEN = "2026-01-01T00:00:00.000Z"
+
+
+@pytest.fixture(autouse=True, scope="module")
+def database():
+    db.init_db()
 
 
 def _state(uuid: str, state: str) -> dict:
@@ -94,6 +100,26 @@ async def test_a_message_sent_again_joined_to_the_next_is_shown_once(monkeypatch
         if event["type"] == "dequeued" and event.get("uuid"):
             shown[event["uuid"]] = event["text"]
     assert list(shown.values()) == ["one\ntwo"]
+
+
+def _queued(uuid: str, text: str, source: str | None = None) -> dict:
+    return {"type": "attachment", "uuid": uuid, "attachment": {"type": "queued_command", "prompt": text, "source_uuid": source or uuid}}
+
+
+def _typed(uuid: str, text: str, **told) -> dict:
+    return {"type": "user", "uuid": uuid, "message": {"role": "user", "content": text}, **told}
+
+
+@pytest.mark.parametrize(("rows", "shown"), [
+    ([_typed("a", "hurry"), _queued("b", "hurry")], ["hurry", "hurry"]),
+    ([_queued("a", "hurry", "sent"), _typed("sent", "hurry")], ["hurry"]),
+    ([_queued("a", "one", "sent"), _typed("b", "one\ntwo", mergedSendUuids=["sent"])], ["one\ntwo"]),
+])
+def test_a_queued_message_leaves_the_history_only_when_it_was_sent_again(monkeypatch, tmp_path, rows, shown):
+    monkeypatch.setattr(sessions, "_project_dir", lambda _key: tmp_path)
+    written = [{"timestamp": WRITTEN, "sessionId": SESSION, **row} for row in rows]
+    (tmp_path / f"{SESSION}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in written), encoding="utf-8")
+    assert [row["text"] for row in sessions.get_session_messages("project", SESSION)] == shown
 
 
 async def test_a_joined_message_put_back_in_the_queue_can_go_alone(monkeypatch, tmp_path):

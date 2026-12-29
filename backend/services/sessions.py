@@ -2488,21 +2488,12 @@ def _normalize(
     calls = tool_calls.remember_entries(str(file), (line for line in lines if id(line[2]) in active))
     entries = list(_typed_commands(entries))
     queued_user_texts: set[str] = set()
-    real_user_texts: set[str] = set()
+    sent: set[str] = set()
 
-    def _register_user_text(t: str, real: bool) -> None:
+    def _register_user_text(t: str) -> None:
         t = (t or "").strip()
-        if not t:
-            return
-        queued_user_texts.add(t)
-        if real:
-            real_user_texts.add(t)
-        for line in t.split("\n"):
-            line = line.strip()
-            if line:
-                queued_user_texts.add(line)
-                if real:
-                    real_user_texts.add(line)
+        if t:
+            queued_user_texts.update((t, *filter(None, map(str.strip, t.split("\n")))))
 
     quick_replies: dict[str, str] = {}
     sources: dict[str, str] = {}
@@ -2510,7 +2501,7 @@ def _normalize(
         if entry.get("type") == "attachment":
             att = entry.get("attachment") or {}
             if att.get("type") == "queued_command":
-                _register_user_text(_text_from_content(att.get("prompt")), real=False)
+                _register_user_text(_text_from_content(att.get("prompt")))
                 if att.get("source_uuid") and entry.get("uuid"):
                     sources[entry["uuid"]] = att["source_uuid"]
             elif att.get("answersRow") and (reply := _quoted_reply(att)):
@@ -2518,14 +2509,15 @@ def _normalize(
             continue
         if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
             continue
+        sent.update(filter(None, (entry.get("uuid"), *(entry.get("mergedSendUuids") or ()))))
         c = entry.get("message", {}).get("content")
         if isinstance(c, str):
             cmd = _COMMAND_NAME_RE.search(c)
-            _register_user_text(cmd.group(1) if cmd else c, real=True)
+            _register_user_text(cmd.group(1) if cmd else c)
         elif isinstance(c, list):
             for b in c:
                 if isinstance(b, dict) and b.get("type") == "text":
-                    _register_user_text(b.get("text") or "", real=True)
+                    _register_user_text(b.get("text") or "")
     tool_result_by_id: dict[str, object] = {}
     tool_media: dict[str, list[dict]] = {}
     tool_errors: dict[str, dict] = {}
@@ -2633,11 +2625,9 @@ def _normalize(
             att = entry.get("attachment") or {}
             if att.get("type") == "queued_command":
                 prompt = att.get("prompt")
-                qtext = _text_from_content(prompt).strip()
-                qlines = [ln.strip() for ln in qtext.split("\n") if ln.strip()]
-                consumed = bool(qlines) and all(ln in real_user_texts for ln in qlines)
-                qtext, notifs = _split_notifications(qtext)
-                if qtext and not consumed and not _COMMAND_META_RE.search(qtext) and not _INTERRUPT_RE.match(qtext):
+                sent_again = att.get("source_uuid") in sent
+                qtext, notifs = _split_notifications(_text_from_content(prompt).strip())
+                if qtext and not sent_again and not _COMMAND_META_RE.search(qtext) and not _INTERRUPT_RE.match(qtext):
                     queued = {"type": "text", "role": "user", "text": qtext, "uuid": entry.get("uuid")}
                     images = _image_refs(entry, prompt)
                     if images:

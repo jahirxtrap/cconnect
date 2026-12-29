@@ -1,8 +1,7 @@
 import { flushSync } from "svelte";
-import { followPointer } from "./followPointer";
-import { DRAG_PRESS_MS } from "./press";
+import { trackDrag, type Press } from "./pointerGestures";
+import { TOUCH_SLOP } from "./press";
 
-const DRAG_THRESHOLD = 8;
 const EDGE = 56;
 const STEP = 12;
 const HALF = 2;
@@ -72,11 +71,11 @@ export class StripDrag {
   onPointerDown(event: PointerEvent, id: string) {
     if (event.button !== 0) return;
     event.preventDefault();
-    this.#track(id, event.pointerId, event.clientX, event.clientY, event.pointerType === "touch", false);
+    this.#track(id, event, false);
   }
 
   adopt(id: string, pointerId: number, x: number) {
-    this.#track(id, pointerId, x, 0, false, true);
+    this.#track(id, { pointerId, clientX: x, clientY: 0, pointerType: "mouse" }, true);
   }
 
   #dragged() {
@@ -173,66 +172,31 @@ export class StripDrag {
     shared.dx = 0;
   }
 
-  #track(id: string, pointerId: number, startX: number, startY: number, touch: boolean, adopted: boolean) {
-    let started = adopted;
-    let panning = false;
-    let lastX = startX;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const detach = () => {
-      unfollow();
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-    };
-
-    if (adopted) this.#start(id, startX, true);
-    else if (touch) timer = setTimeout(() => ((started = true), this.#start(id, startX, false)), DRAG_PRESS_MS);
-
-    const onMove = (move: PointerEvent) => {
-      if (move.pointerId !== pointerId) return;
-      if (!started) {
-        const dx = move.clientX - startX;
-        const dy = move.clientY - startY;
-        if (touch) {
-          if (!panning && (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD)) {
-            if (timer !== null) clearTimeout(timer);
-            timer = null;
-            panning = Math.abs(dx) >= Math.abs(dy);
-            if (!panning) {
-              detach();
-              return;
-            }
+  #track(id: string, press: Press, taken: boolean) {
+    const release = trackDrag(
+      press,
+      {
+        start: (at) => this.#start(id, at.clientX, taken),
+        move: (event) => {
+          this.#pointerX = event.clientX;
+          const crossed = flushSync((): StripCross => this.options().onCross?.(id, event.clientX, event.clientY) ?? "stay");
+          if (crossed === "left") {
+            release();
+            this.#reset();
+            return;
           }
+          if (crossed === "joined") flushSync(() => this.#insert());
+          this.#follow();
+          if (crossed === "stay") this.#reorder();
+        },
+        end: () => this.#end(),
+        tap: () => this.options().onSelect?.(id),
+        pan: (dx) => {
           const strip = this.options().strip;
-          if (panning && strip) strip.scrollLeft -= move.clientX - lastX;
-          lastX = move.clientX;
-          return;
-        }
-        if (Math.abs(dx) <= DRAG_THRESHOLD || Math.abs(dx) < Math.abs(dy)) return;
-        started = true;
-        lastX = move.clientX;
-        this.#start(id, move.clientX, false);
-      }
-      this.#pointerX = move.clientX;
-      lastX = move.clientX;
-      const crossed = flushSync((): StripCross => this.options().onCross?.(id, move.clientX, move.clientY) ?? "stay");
-      if (crossed === "left") {
-        detach();
-        this.#reset();
-        return;
-      }
-      if (crossed === "joined") flushSync(() => this.#insert());
-      this.#follow();
-      if (crossed === "stay") this.#reorder();
-    };
-
-    const onUp = (up: Event) => {
-      if (up instanceof PointerEvent && up.pointerId !== pointerId) return;
-      detach();
-      if (started) this.#end();
-      else if (!panning) this.options().onSelect?.(id);
-    };
-
-    const unfollow = followPointer(onMove, onUp, true);
+          if (strip) strip.scrollLeft -= dx;
+        },
+      },
+      { slop: TOUCH_SLOP, axis: "x", taken },
+    );
   }
 }

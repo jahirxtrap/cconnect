@@ -1,5 +1,5 @@
-import { followPointer } from "./followPointer";
-import { DRAG_PRESS_MS, MOUSE_SLOP, TOUCH_SLOP } from "./press";
+import { trackDrag, type Press } from "./pointerGestures";
+import { TOUCH_SLOP } from "./press";
 
 export interface Span {
   top: number;
@@ -15,15 +15,6 @@ const EDGE = 48;
 const EDGE_SPEED = 0.75;
 const HALF = 2;
 
-const swallow = (event: MouseEvent) => {
-  event.preventDefault();
-  event.stopPropagation();
-};
-
-const blockScroll = (event: TouchEvent) => event.preventDefault();
-
-const blockContext = (event: Event) => event.preventDefault();
-
 export abstract class ListDrag<S extends Span, L extends Landing> {
   dragged = $state<string | null>(null);
   offset = $state(0);
@@ -35,15 +26,11 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
   protected pointer = 0;
 
   #tick = $state(0);
-  #touch = false;
-  #startX = 0;
   #startY = 0;
   #grab = 0;
   #list: HTMLElement | null = null;
-  #press: ReturnType<typeof setTimeout> | null = null;
-  #pending: (() => void) | null = null;
   #frame: number | null = null;
-  #unfollow: (() => void) | null = null;
+  #release: (() => void) | null = null;
 
   protected abstract measure(list: HTMLElement): S[];
 
@@ -78,43 +65,46 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
   }
 
   protected press(event: PointerEvent, id: string, list: HTMLElement | null) {
-    if (event.button !== undefined && event.button !== 0) return;
-    this.#hold(list, event.clientX, event.clientY, event.pointerType === "touch");
-    const start = () => this.#start(id, false);
-    if (this.#touch) this.#press = setTimeout(start, DRAG_PRESS_MS);
-    else this.#pending = start;
+    if (event.button === 0) this.#track(event, id, list, false);
   }
 
   protected take(id: string, x: number, y: number, touch: boolean, list: HTMLElement | null) {
-    this.#hold(list, x, y, touch);
-    this.#start(id, true);
+    this.#track({ pointerId: null, clientX: x, clientY: y, pointerType: touch ? "touch" : "mouse" }, id, list, true);
   }
 
-  #hold(list: HTMLElement | null, x: number, y: number, touch: boolean) {
+  #track(press: Press, id: string, list: HTMLElement | null, taken: boolean) {
+    this.#release?.();
     this.#list = list;
-    this.#startX = x;
-    this.#startY = y;
-    this.pointer = y;
-    this.#touch = touch;
-    this.#unfollow?.();
-    this.#unfollow = followPointer(this.#onMove, this.#onUp, false);
+    this.#startY = press.clientY;
+    this.#release = trackDrag(
+      press,
+      {
+        start: (at) => this.#start(id, at.clientY, taken),
+        move: (event) => this.#move(event),
+        end: (dropped) => this.#end(id, dropped),
+      },
+      { axis: "y", taken },
+    );
   }
 
-  #start(id: string, centered: boolean) {
-    this.#press = null;
-    this.#pending = null;
-    if (this.#touch) {
-      window.addEventListener("touchmove", blockScroll, { passive: false });
-      window.addEventListener("contextmenu", blockContext);
-    }
+  #start(id: string, y: number, centered: boolean) {
+    this.pointer = y;
     this.dragged = id;
     this.#measure();
     const span = this.spans[this.from];
-    this.height = span ? span.bottom - span.top : 0;
-    this.#grab = span ? (centered ? this.height / HALF : this.pointer - span.top) : 0;
+    const size = span ? span.bottom - span.top : 0;
+    this.height = size + this.#gap();
+    this.#grab = span ? (centered ? size / HALF : y - span.top) : 0;
     this.to = this.from;
     this.started();
     this.#watch();
+  }
+
+  #gap(): number {
+    const [before, span, after] = [this.from - 1, this.from, this.from + 1].map((at) => this.spans[at]);
+    if (!span) return 0;
+    const gaps = [before && span.top - before.bottom, after && after.top - span.bottom].filter((gap) => gap !== undefined);
+    return gaps.length ? Math.max(0, Math.min(...gaps)) : 0;
   }
 
   #measure() {
@@ -141,20 +131,8 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     this.#frame = requestAnimationFrame(tick);
   }
 
-  #onMove = (event: PointerEvent) => {
+  #move(event: PointerEvent) {
     this.pointer = event.clientY;
-    if (this.#pending) {
-      if (Math.abs(event.clientY - this.#startY) < MOUSE_SLOP) return;
-      this.#pending();
-      return;
-    }
-    if (this.#press !== null) {
-      const moved =
-        Math.abs(event.clientY - this.#startY) > TOUCH_SLOP || Math.abs(event.clientX - this.#startX) > TOUCH_SLOP;
-      if (moved) this.#clear();
-      return;
-    }
-    if (!this.active) return;
     event.preventDefault();
     if (this.leaves(event)) {
       this.#clear();
@@ -162,7 +140,7 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     }
     this.#follow();
     this.#aim();
-  };
+  }
 
   #follow() {
     const span = this.spans[this.from];
@@ -202,18 +180,13 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     else if (box.bottom - this.pointer < EDGE) list.scrollTop += EDGE_SPEED * elapsed;
   }
 
-  #onUp = () => {
-    const id = this.dragged;
-    const commit = id === null ? null : this.settle(id);
+  #end(id: string, dropped: boolean) {
+    const commit = dropped ? this.settle(id) : null;
     this.#clear();
-    if (id !== null) window.addEventListener("click", swallow, { capture: true, once: true });
     commit?.();
-  };
+  }
 
   #clear() {
-    if (this.#press !== null) clearTimeout(this.#press);
-    this.#press = null;
-    this.#pending = null;
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
     this.#frame = null;
     this.dragged = null;
@@ -223,9 +196,7 @@ export abstract class ListDrag<S extends Span, L extends Landing> {
     this.from = -1;
     this.to = -1;
     this.cleared();
-    window.removeEventListener("touchmove", blockScroll);
-    window.removeEventListener("contextmenu", blockContext);
-    this.#unfollow?.();
-    this.#unfollow = null;
+    this.#release?.();
+    this.#release = null;
   }
 }

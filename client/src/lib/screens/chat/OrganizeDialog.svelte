@@ -23,10 +23,9 @@
   import SelectField from "$lib/ui/SelectField.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import DeleteProjectDialog from "./DeleteProjectDialog.svelte";
+  import { CategoryDrag } from "./dragCategories.svelte";
   import ProjectPathDialog from "./ProjectPathDialog.svelte";
   import TrashDialog from "./TrashDialog.svelte";
-  import { followPointer } from "$lib/ui/followPointer";
-  import { DRAG_PRESS_MS } from "$lib/ui/press";
   import { SECTION_LABEL_CLASS } from "$lib/ui/sectionLabel";
   import type { ChatState } from "./state.svelte";
 
@@ -39,8 +38,6 @@
 
   const { chat, trash = true, onDismiss, onOpenChat }: Props = $props();
 
-  const SPACING = 4;
-
   let editing = $state<string | null>(null);
   let ownerMenu = $state<string | null>(null);
   let draft = $state("");
@@ -49,65 +46,10 @@
   let deletingProject = $state<ProjectInfo | null>(null);
   let addingProject = $state(false);
   let trashOpen = $state(false);
-  let draggingId = $state<string | null>(null);
-  let dragDy = $state(0);
-  let step = $state(0);
-  let settling = $state(false);
 
   let listElement = $state<HTMLDivElement | null>(null);
-  let rows: { key: string; top: number; bottom: number }[] = [];
-  let dragAt = -1;
-  let grab = 0;
-  let pointerY = 0;
-  let frame: number | null = null;
 
-  const heightOf = (id: string) =>
-    listElement?.querySelector<HTMLElement>(`[data-category="${id}"]`)?.offsetHeight ?? 0;
-
-  const dragFrom = $derived(chat.scopedCategories.findIndex((item) => item.id === draggingId));
-  const dropIndex = $derived(
-    draggingId === null || step <= 0
-      ? -1
-      : Math.max(0, Math.min(dragFrom + Math.round(dragDy / step), chat.scopedCategories.length - 1)),
-  );
-
-  const shiftOf = (index: number) => {
-    if (dropIndex < 0 || index === dragFrom) return 0;
-    if (dropIndex > dragFrom && index > dragFrom && index <= dropIndex) return -step;
-    if (dropIndex < dragFrom && index < dragFrom && index >= dropIndex) return step;
-    return 0;
-  };
-
-  const measure = () => {
-    const nodes = Array.from(listElement?.querySelectorAll<HTMLElement>("[data-category]") ?? []);
-    rows = nodes.map((node) => {
-      const box = node.getBoundingClientRect();
-      return { key: node.dataset.category ?? "", top: box.top, bottom: box.bottom };
-    });
-    dragAt = rows.findIndex((row) => row.key === draggingId);
-  };
-
-  const place = () => {
-    const row = rows[dragAt];
-    const first = rows[0];
-    const last = rows[rows.length - 1];
-    if (!row || !first || !last) return;
-    const wanted = pointerY - grab - row.top;
-    dragDy = Math.max(first.top - row.top, Math.min(wanted, last.bottom - row.bottom));
-  };
-
-  const watch = () => {
-    const tick = () => {
-      if (draggingId === null) {
-        frame = null;
-        return;
-      }
-      measure();
-      place();
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-  };
+  const drag = new CategoryDrag();
 
   const commit = (category: ChatCategory) => {
     if (draft.trim() && draft !== category.name) void chat.renameCategory(category, draft);
@@ -143,61 +85,18 @@
     return owner ? projectLabel(owner) : t("ALL_PROJECTS");
   };
 
-  const startDrag = (event: PointerEvent, id: string) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    pointerY = event.clientY;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const detach = () => {
-      unfollow();
-      if (frame !== null) cancelAnimationFrame(frame);
-      frame = null;
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-    };
-
-    const begin = () => {
-      step = heightOf(id) + SPACING;
-      dragDy = 0;
-      draggingId = id;
-      measure();
-      grab = rows[dragAt] ? pointerY - rows[dragAt].top : 0;
-      watch();
-    };
-
-    const onMove = (move: PointerEvent) => {
-      if (move.pointerId !== event.pointerId) return;
-      pointerY = move.clientY;
-      if (draggingId === id) place();
-    };
-
-    const onUp = (up: Event) => {
-      if (up instanceof PointerEvent && up.pointerId !== event.pointerId) return;
-      detach();
-      const target = draggingId === id && dropIndex >= 0 && dropIndex !== dragFrom ? dropIndex : -1;
-      if (target >= 0) {
-        settling = true;
-        const anchor = chat.scopedCategories[target].id;
-        chat.reorderCategory(id, chat.categories.findIndex((item) => item.id === anchor));
-        void chat.commitCategoryOrder(id);
-        requestAnimationFrame(() => requestAnimationFrame(() => (settling = false)));
-      }
-      draggingId = null;
-      dragDy = 0;
-    };
-
-    const unfollow = followPointer(onMove, onUp, true);
-    if (event.pointerType === "touch") timer = setTimeout(begin, DRAG_PRESS_MS);
-    else begin();
-  };
+  const startDrag = (event: PointerEvent, id: string) =>
+    drag.begin(event, id, {
+      list: listElement,
+      onCommit: (moved, beforeId) => void chat.moveCategoryBefore(moved, beforeId),
+    });
 </script>
 
 <CompactDialog title={t("ORGANIZE")} {onDismiss}>
   {#snippet buttons()}
     <Button onclick={onDismiss} variant="outlined">{t("CLOSE")}</Button>
   {/snippet}
-  <div bind:this={listElement} class="flex flex-col gap-1 {draggingId === null ? '' : 'cursor-pointer'}">
+  <div bind:this={listElement} class="flex flex-col gap-1 {drag.active ? 'cursor-pointer' : ''}">
     <SelectField
       label={t("CHAT_ORDER")}
       selected={chat.chatOrder}
@@ -218,19 +117,20 @@
     />
 
     <p class="mt-1 mb-1.5 px-1 {SECTION_LABEL_CLASS}">{t("CATEGORIES")}</p>
-    {#each chat.scopedCategories as category, index (category.id)}
-      {const dragging = $derived(draggingId === category.id)}
+    {#each chat.scopedCategories as category (category.id)}
+      {const dragging = $derived(drag.dragging(category.id))}
       {const hidden = $derived(chat.isCategoryHidden(category.id))}
       <div
-        data-category={category.id}
-        class="relative {draggingId === null ? '' : 'pointer-events-none'}"
+        data-header={category.id}
+        class="relative {drag.active ? 'pointer-events-none' : ''}"
         style="z-index: {dragging ? 1 : 0}"
       >
         <div
           class="flex items-center rounded-item pr-1 {dragging ? 'bg-hover' : ''}"
-          style="transform: translateY({dragging ? dragDy : shiftOf(index)}px); transition: {dragging || settling
-            ? 'none'
-            : 'transform 160ms cubic-bezier(0.2, 0, 0, 1)'}"
+          style="transform: translateY({dragging ? drag.offset : drag.shiftFor(category.id)}px); transition: {drag.active &&
+          !dragging
+            ? 'transform 160ms cubic-bezier(0.2, 0, 0, 1)'
+            : 'none'}"
         >
           <span
             class="flex size-7 shrink-0 cursor-pointer touch-none items-center justify-center text-on-surface-variant"

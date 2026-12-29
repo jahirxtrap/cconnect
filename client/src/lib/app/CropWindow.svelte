@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPaint } from "$lib/platform/afterPaint";
   import { cropFinish, cropReady, cropSource } from "$lib/platform/screenCapture.svelte";
   import ScreenCropper from "./ScreenCropper.svelte";
 
@@ -10,7 +11,7 @@
     image.src = url;
     await image.decode();
     source = url;
-    requestAnimationFrame(() => requestAnimationFrame(() => void cropReady()));
+    afterPaint(() => void cropReady());
   };
 
   void show();

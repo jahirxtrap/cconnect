@@ -70,7 +70,8 @@
   import { FIELD_RING_CLASS, selectField } from "$lib/ui/field";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { onScreen } from "$lib/ui/onScreen";
-  import { LONG_PRESS_MS, TOUCH_SLOP } from "$lib/ui/press";
+  import { holdPress } from "$lib/ui/pointerGestures";
+  import { TOUCH_SLOP } from "$lib/ui/press";
   import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
   import { downloadName } from "$lib/data/paths";
   import { fetchFile, fetchWebFile } from "$lib/services/mediaSource";
@@ -661,13 +662,8 @@
   };
 
   let swipe: { id: number; x: number; y: number; moved: boolean } | null = null;
-  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let release: (() => void) | null = null;
   const touches = new Map<number, { x: number; y: number }>();
-
-  const clearHoldTimer = () => {
-    if (holdTimer !== null) clearTimeout(holdTimer);
-    holdTimer = null;
-  };
 
   const rightClick = (spot: { x: number; y: number }) => {
     for (const [kind, buttons] of [
@@ -711,13 +707,12 @@
     const pressed = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     const spot = at(event);
     swipe = pressed;
-    clearHoldTimer();
-    holdTimer = setTimeout(() => {
-      holdTimer = null;
+    release?.();
+    release = holdPress(event, () => {
       if (swipe !== pressed) return;
       swipe = null;
       rightClick(spot);
-    }, LONG_PRESS_MS);
+    });
   };
 
   const moveCanvas = (event: PointerEvent) => {
@@ -734,14 +729,12 @@
     const dx = event.clientX - swipe.x;
     const dy = event.clientY - swipe.y;
     if (!swipe.moved && Math.hypot(dx, dy) < TOUCH_SLOP) return;
-    clearHoldTimer();
     swipe = { id: swipe.id, x: event.clientX, y: event.clientY, moved: true };
     const scale = shown();
     scrollPage(event, -dx / scale, -dy / scale);
   };
 
   const cancelCanvas = (event: PointerEvent) => {
-    clearHoldTimer();
     if (!endTouch(event, "touchCancel")) swipe = null;
   };
 
@@ -751,7 +744,6 @@
       return;
     }
     if (endTouch(event, "touchEnd")) return;
-    clearHoldTimer();
     if (swipe?.id !== event.pointerId) return;
     const tapped = !swipe.moved;
     swipe = null;

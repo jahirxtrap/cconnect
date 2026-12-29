@@ -6,14 +6,6 @@ import { isTouch } from "./index";
 export const COMPACT_WIDTH = 600;
 export const MENU_GAP = 8;
 
-interface VirtualKeyboard extends EventTarget {
-  overlaysContent: boolean;
-  readonly boundingRect: DOMRect;
-}
-
-const virtualKeyboard = (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard })
-  .virtualKeyboard;
-
 class Layout {
   width = $state(window.innerWidth);
   height = $state(window.innerHeight);
@@ -54,8 +46,6 @@ class Layout {
       this.#measureSafeArea();
     });
 
-    if (!native && virtualKeyboard) virtualKeyboard.overlaysContent = true;
-
     $effect(() => {
       document.documentElement.dataset.layout = this.mobile ? "mobile" : "wide";
     });
@@ -72,21 +62,11 @@ class Layout {
     });
 
     $effect(() => {
-      if (native) return;
-      const apply = (height: number) => this.#applyKeyboard(height);
-
-      if (virtualKeyboard) {
-        const track = () => apply(virtualKeyboard.boundingRect.height);
-        track();
-        virtualKeyboard.addEventListener("geometrychange", track);
-        return () => virtualKeyboard.removeEventListener("geometrychange", track);
-      }
-
       const viewport = window.visualViewport;
-      if (!viewport) return;
+      if (native || !viewport) return;
       const track = () => {
         if (window.scrollY !== 0) window.scrollTo(0, 0);
-        apply(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
+        this.#applyKeyboard(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
       };
       track();
       viewport.addEventListener("resize", track);

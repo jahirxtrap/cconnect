@@ -120,7 +120,8 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { isTouch } from "$lib/platform";
   import { useShortcut } from "$lib/platform/useShortcut.svelte";
-  import { LONG_PRESS_MS, TOUCH_SLOP } from "$lib/ui/press";
+  import { holdPress } from "$lib/ui/pointerGestures";
+  import { TOUCH_SLOP } from "$lib/ui/press";
 
   type SortKey = "name" | "date" | "type" | "size";
   type TransferKind = "move" | "copy" | "extract";
@@ -227,7 +228,7 @@
   let marking = $state(false);
   let list = $state<HTMLDivElement | null>(null);
   let seenUploads = new Set<number>();
-  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  let releasePress: (() => void) | null = null;
   let pressOrigin: { x: number; y: number } | null = null;
   let pendingDrag: string[] | null = null;
   let captured: number | null = null;
@@ -783,9 +784,9 @@
   };
 
   const endGesture = () => {
-    if (pressTimer !== null) clearTimeout(pressTimer);
+    releasePress?.();
     if (captured !== null && list?.hasPointerCapture(captured)) list.releasePointerCapture(captured);
-    pressTimer = null;
+    releasePress = null;
     pressOrigin = null;
     pendingDrag = null;
     pendingFiles = [];
@@ -797,6 +798,10 @@
     dragging = null;
     dragPoint = null;
     dropTarget = null;
+  };
+
+  const forgetPress = () => {
+    if (!pendingDrag && !marking) pressOrigin = null;
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -814,13 +819,16 @@
         return;
       }
       const held = event.pointerId;
-      pressTimer = setTimeout(() => {
-        pressTimer = null;
-        heldDrag = true;
-        pendingDrag = selectedEntries.map((entry) => child(entry.file));
-        pendingFiles = sharedSelection();
-        capture(held);
-      }, LONG_PRESS_MS);
+      releasePress = holdPress(
+        event,
+        () => {
+          heldDrag = true;
+          pendingDrag = selectedEntries.map((entry) => child(entry.file));
+          pendingFiles = sharedSelection();
+          capture(held);
+        },
+        forgetPress,
+      );
       return;
     }
     const entry = ordered.find((item) => item.file === row.name);
@@ -829,25 +837,23 @@
       pendingFiles = filesOf([entry]);
     }
     const pointerId = event.pointerId;
-    pressTimer = setTimeout(() => {
-      pressTimer = null;
-      pendingDrag = null;
-      pendingFiles = [];
-      anchor = row.index;
-      markBase = selecting ? selected : [];
-      marking = true;
-      selecting = true;
-      selected = [...new Set([...markBase, row.name])];
-      capture(pointerId);
-    }, LONG_PRESS_MS);
+    releasePress = holdPress(
+      event,
+      () => {
+        pendingDrag = null;
+        pendingFiles = [];
+        anchor = row.index;
+        markBase = selecting ? selected : [];
+        marking = true;
+        selecting = true;
+        selected = [...new Set([...markBase, row.name])];
+        capture(pointerId);
+      },
+      forgetPress,
+    );
   };
 
   const onPointerMove = (event: PointerEvent) => {
-    if (pressTimer !== null && moved(event)) {
-      clearTimeout(pressTimer);
-      pressTimer = null;
-      if (!pendingDrag) pressOrigin = null;
-    }
     if (pendingDrag && !dragging && moved(event)) {
       dragging = pendingDrag;
       if (store.shared) dragTransfer.begin({ kind: "shared", files: pendingFiles });

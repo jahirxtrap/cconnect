@@ -6,13 +6,15 @@
   import ContextMenu from "./ContextMenu.svelte";
   import { ON_MEDIA_CLASS } from "./mediaFrame";
   import { menuPointOf } from "./menuSurface";
-  import { LONG_PRESS_MS, NEUTRAL_PRESS_CLASS } from "./press";
+  import { holdPress } from "./pointerGestures";
+  import { NEUTRAL_PRESS_CLASS } from "./press";
   import { windowTips } from "./windowTips.svelte";
 
   interface Props {
     label: string;
     shortcut?: string;
     onclick?: (event: MouseEvent) => void;
+    onpointerdown?: (event: PointerEvent) => void;
     enabled?: boolean;
     needsServer?: boolean;
     tooltip?: boolean;
@@ -30,6 +32,7 @@
     label,
     shortcut,
     onclick,
+    onpointerdown,
     enabled = true,
     needsServer = false,
     tooltip = true,
@@ -50,7 +53,6 @@
   const IDLE_CLASS = "text-on-surface-variant enabled:hover:bg-hover enabled:hover:text-on-surface";
   const MEDIA_CLASS = `${ON_MEDIA_CLASS} enabled:hover:bg-white/15`;
   const INHERIT_CLASS = `enabled:hover:bg-hover ${NEUTRAL_PRESS_CLASS}`;
-  const PRESS_SLOP = 10;
 
   const SIZE_CLASS = /(^|\s)(size|w|h)-\S+/;
   const ICON_SIZE_CLASS = /\[&_svg\]:size-/;
@@ -70,13 +72,10 @@
   const keyshortcuts = $derived(shortcut ? shortcuts.aria(shortcut) : undefined);
 
   let context = $state<ContextMenu | null>(null);
-  let timer: ReturnType<typeof setTimeout> | null = null;
   let longPressed = false;
 
   let lastX = Number.NaN;
   let lastY = Number.NaN;
-  let startX = 0;
-  let startY = 0;
 
   const ownNode = (event: Event) => event.currentTarget as HTMLElement;
 
@@ -94,19 +93,18 @@
     if (moved) windowTips.point(ownNode(event), () => label, () => hint);
   };
 
-  const pressStart = (event: TouchEvent) => {
-    if (!usable) return;
+  const hold = (event: PointerEvent) => {
     const node = ownNode(event);
-    const touch = event.touches[0];
-    startX = touch.clientX;
-    startY = touch.clientY;
     longPressed = false;
-    pressEnd();
-    timer = setTimeout(() => {
-      longPressed = true;
-      if (context) context.show(node, null);
-      else windowTips.pin(node, label, true);
-    }, LONG_PRESS_MS);
+    holdPress(
+      event,
+      () => {
+        longPressed = true;
+        if (context) context.show(node, null);
+        else windowTips.pin(node, label, true);
+      },
+      () => windowTips.unpin(node),
+    );
   };
 
   const openMenu = (event: MouseEvent) => {
@@ -117,21 +115,8 @@
     context.show(menuPointOf(event) ?? node, null);
   };
 
-  const pressMove = (event: TouchEvent) => {
-    const touch = event.touches[0];
-    if (Math.abs(touch.clientX - startX) <= PRESS_SLOP && Math.abs(touch.clientY - startY) <= PRESS_SLOP) return;
-    pressEnd();
-    windowTips.unpin(ownNode(event));
-  };
-
-  const pressEnd = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-  };
-
   const activate = (event: MouseEvent) => {
     event.stopPropagation();
-    pressEnd();
     if (longPressed) {
       longPressed = false;
       return;
@@ -140,11 +125,12 @@
     onclick?.(event);
   };
 
+  const press = (event: PointerEvent) => {
+    onpointerdown?.(event);
+    if (tooltip && isTouch && usable && event.pointerType === "touch") hold(event);
+  };
+
   const touchHandlers = {
-    ontouchstart: pressStart,
-    ontouchmove: pressMove,
-    ontouchend: pressEnd,
-    ontouchcancel: pressEnd,
     oncontextmenu: (event: MouseEvent) => event.preventDefault(),
   };
 
@@ -162,6 +148,7 @@
   aria-label={label}
   aria-keyshortcuts={keyshortcuts}
   onclick={activate}
+  onpointerdown={press}
   oncontextmenu={openMenu}
   {...tipHandlers}
   class={TRIGGER_CLASS}

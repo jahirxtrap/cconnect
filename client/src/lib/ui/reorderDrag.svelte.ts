@@ -1,9 +1,8 @@
 import { tick } from "svelte";
-import { followPointer } from "./followPointer";
 import { motionOver } from "./motion";
-import { DRAG_PRESS_MS } from "./press";
+import { trackDrag } from "./pointerGestures";
+import { TOUCH_SLOP } from "./press";
 
-const DRAG_THRESHOLD = 8;
 const RELEASE_MS = 140;
 const HALF = 2;
 
@@ -59,72 +58,38 @@ export class ReorderDrag {
   onPointerDown(event: PointerEvent, id: string) {
     if (event.button !== 0 || this.releasing) return;
     event.preventDefault();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const touch = event.pointerType === "touch";
-    let started = false;
-    let lastX = startX;
-    let lastY = startY;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const begin = () => {
-      started = true;
-      this.draggingId = id;
-      this.dragX = 0;
-      this.dragY = 0;
-      this.dragTarget = this.#indexOf(id);
-    };
-
-    const detach = () => {
-      unfollow();
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-    };
-
-    if (touch) timer = setTimeout(begin, DRAG_PRESS_MS);
-
-    const onMove = (move: PointerEvent) => {
-      if (move.pointerId !== event.pointerId) return;
-      if (!started) {
-        const dx = move.clientX - startX;
-        const dy = move.clientY - startY;
-        if (touch) {
-          if ((Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) && timer !== null) {
-            clearTimeout(timer);
-            timer = null;
-            detach();
-          }
-          return;
-        }
-        if (Math.abs(dx) <= DRAG_THRESHOLD && Math.abs(dy) <= DRAG_THRESHOLD) return;
-        begin();
-        lastX = move.clientX;
-        lastY = move.clientY;
-      }
-      this.dragX += move.clientX - lastX;
-      this.dragY += move.clientY - lastY;
-      lastX = move.clientX;
-      lastY = move.clientY;
-      const origin = this.#centerOf(id);
-      if (!origin) return;
-      const best = this.#nearest(origin.x + this.dragX, origin.y + this.dragY);
-      if (best >= 0) this.dragTarget = best;
-    };
-
-    const onUp = (up: Event) => {
-      if (up instanceof PointerEvent && up.pointerId !== event.pointerId) return;
-      detach();
-      if (!started) {
-        if (up.type === "pointerup") this.#cards.get(id)?.addEventListener("click", () => this.onTap(id), { once: true });
-        return;
-      }
-      const from = this.#indexOf(id);
-      const target = this.dragTarget;
-      if (from >= 0 && target >= 0 && target !== from) void this.#release(id, target);
-      else this.#end();
-    };
-
-    const unfollow = followPointer(onMove, onUp, true);
+    let lastX = event.clientX;
+    let lastY = event.clientY;
+    trackDrag(
+      event,
+      {
+        start: (at) => {
+          this.draggingId = id;
+          this.dragX = 0;
+          this.dragY = 0;
+          this.dragTarget = this.#indexOf(id);
+          lastX = at.clientX;
+          lastY = at.clientY;
+        },
+        move: (move) => {
+          this.dragX += move.clientX - lastX;
+          this.dragY += move.clientY - lastY;
+          lastX = move.clientX;
+          lastY = move.clientY;
+          const origin = this.#centerOf(id);
+          if (!origin) return;
+          const best = this.#nearest(origin.x + this.dragX, origin.y + this.dragY);
+          if (best >= 0) this.dragTarget = best;
+        },
+        end: (dropped) => {
+          const target = this.dragTarget;
+          if (dropped && target >= 0 && target !== this.#indexOf(id)) void this.#release(id, target);
+          else this.#end();
+        },
+        tap: () => this.#cards.get(id)?.addEventListener("click", () => this.onTap(id), { once: true }),
+      },
+      { slop: TOUCH_SLOP },
+    );
   }
 
   #indexOf(id: string | null) {

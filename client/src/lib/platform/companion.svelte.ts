@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "$lib/i18n/index.svelte";
 import type { IconSource } from "$lib/ui/icons";
 import PictureReturnIcon from "$lib/ui/PictureReturnIcon.svelte";
+import { afterPaint } from "./afterPaint";
 import { can, COMPANION_WINDOW } from "./appWindow";
 import { inFront, isDesktop, isTauri } from "./index";
 import { store } from "./storage";
@@ -43,7 +44,7 @@ export interface CompanionNotice {
   tabId: string | null;
 }
 
-const painted = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+const painted = () => new Promise<void>((resolve) => afterPaint(resolve));
 
 interface BubbleBridge {
   available(): boolean;

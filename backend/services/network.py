@@ -29,6 +29,7 @@ WIRED_CONTROL = _LINUX
 
 _PROBE_URLS = ("http://www.gstatic.com/generate_204", "http://detectportal.firefox.com/success.txt")
 _SETTLE_TIMEOUT = 25.0
+_AUTOCONNECT_TIMEOUT = 10.0
 _OFFLINE_GRACE = 45.0
 _JOB_DEADLINE = 4 * _SETTLE_TIMEOUT
 _SSID_RE = re.compile(r"^\s*SSID\s+\d+\s*:\s*(.*)$")
@@ -492,16 +493,16 @@ def capture_state() -> dict:
     }
 
 
-def _restore_state(state: dict) -> None:
-    if state.get("wifi_radio") and wifi_radio_state() is False:
-        wifi_set_radio(True)
-        time.sleep(3)
+async def _restore_state(state: dict) -> None:
+    ssid = state.get("wifi_ssid")
+    radio_off = state.get("wifi_radio") and await asyncio.to_thread(wifi_radio_state) is False
+    if radio_off:
+        await asyncio.to_thread(wifi_set_radio, True)
     for entry in state.get("interfaces", []):
         if entry["kind"] == "wired" and entry["up"] and WIRED_CONTROL:
-            set_interface(entry["name"], True)
-    ssid = state.get("wifi_ssid")
-    if ssid and wifi_current() != ssid:
-        wifi_connect(ssid)
+            await asyncio.to_thread(set_interface, entry["name"], True)
+    if ssid and not await _comes_true(lambda: wifi_current() == ssid, _AUTOCONNECT_TIMEOUT if radio_off else 0):
+        await asyncio.to_thread(wifi_connect, ssid)
 
 
 def _persist_good(state: dict) -> None:
@@ -526,11 +527,11 @@ async def _next_change(changes: asyncio.Queue, timeout: float | None) -> None:
         return
 
 
-async def _wait_online(timeout: float) -> bool:
+async def _comes_true(check: Callable[[], bool], timeout: float) -> bool:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
     async with connectivity_changes() as changes:
-        while not await asyncio.to_thread(online):
+        while not await asyncio.to_thread(check):
             remaining = deadline - loop.time()
             if remaining <= 0:
                 return False
@@ -581,12 +582,12 @@ async def run_guarded(action: str, apply_fn: Callable[[], dict], *, kind: str = 
             if not result.get("ok"):
                 _jobs[job_id] |= {"status": "failed", "message": result.get("message")}
                 return
-            if await _wait_online(_SETTLE_TIMEOUT):
+            if await _comes_true(online, _SETTLE_TIMEOUT):
                 _jobs[job_id] |= {"status": "ok"}
                 _persist_good(await asyncio.to_thread(capture_state))
                 return
-            await asyncio.to_thread(_restore_state, before)
-            recovered = await _wait_online(_SETTLE_TIMEOUT)
+            await _restore_state(before)
+            recovered = await _comes_true(online, _SETTLE_TIMEOUT)
             _jobs[job_id] |= {"status": "rolled_back", "recovered": recovered}
         except Exception as exc:
             _jobs[job_id] |= {"status": "failed", "message": str(exc)}
@@ -641,7 +642,7 @@ class NetworkWatchdog:
                             offline_since, wait = None, None
                             state = last_good_state()
                             if state:
-                                await asyncio.to_thread(_restore_state, state)
+                                await _restore_state(state)
                             continue
                     await _next_change(changes, wait)
             except Exception as exc:
