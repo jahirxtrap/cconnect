@@ -29,7 +29,7 @@
 
 <div
   {@attach hscrollbar({ touchIndicator: true })}
-  class="no-scrollbar w-full overflow-x-auto rounded-md font-mono text-body-sm leading-[18px] {className}"
+  class="no-scrollbar w-full overflow-x-auto rounded-md font-mono text-body-sm leading-4.5 {className}"
 >
   <div class="flex w-max min-w-full flex-col">
     {#each diffLines as line, index (index)}

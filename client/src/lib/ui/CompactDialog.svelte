@@ -71,7 +71,7 @@
       onInteractOutside={keepOnTitleBar}
       class="{DIALOG_SURFACE_CLASS} safe-inset fixed z-60 m-auto flex {fullHeight
         ? 'h-(--dialog-max-height)'
-        : 'h-max max-h-(--dialog-max-height)'} w-[min(42rem,calc(100vw-2rem))] flex-col p-5"
+        : 'centered-height h-max max-h-(--dialog-max-height)'} w-[min(42rem,calc(100vw-2rem))] flex-col p-5"
     >
       <div class="flex items-center {titleLeading ? 'gap-3' : ''}">
         {@render titleLeading?.()}

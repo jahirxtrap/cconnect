@@ -97,7 +97,7 @@
   const PLAIN_CLASS =
     "ripple flex min-h-[1lh] max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-1 whitespace-nowrap transition-colors enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40";
   const KEYCAP_CLASS =
-    "inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-sm bg-surface-variant px-1 font-mono text-label-sm leading-none text-on-surface-variant uppercase";
+    "inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-sm bg-surface-variant px-1 font-mono text-label-sm leading-none text-on-surface-variant uppercase";
 
   const FIELD_CLASS = `min-h-8 min-w-[12ch] flex-1 resize-none rounded-md bg-surface-variant px-2.5 py-1 text-on-surface ${FIELD_RING_CLASS} ring-transparent placeholder:text-on-surface-variant focus:ring-accent disabled:opacity-40`;
   const FIELD_BUTTON_CLASS =

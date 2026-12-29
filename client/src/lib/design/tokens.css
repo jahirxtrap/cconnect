@@ -72,20 +72,22 @@
 @theme {
   --float-shadow-reach: 1.25rem;
 
-  --chat-gap-lg: 16px;
-  --chat-gap-md: 8px;
-  --chat-gap-sm: 6px;
-  --chat-gap-xs: 2px;
-  --chat-line-body: 22px;
-  --chat-line-dense: 19px;
-  --chat-line-code: 16.5px;
-  --chat-pad-xs: 2px;
-  --chat-pad-sm: 4px;
-  --chat-pad-md: 10px;
-  --chat-pill: 24px;
-  --chat-pager-gap: 14px;
-  --chat-head: 28px;
-  --chat-glyph: 14px;
+  --spacing-px: var(--hairline);
+
+  --chat-gap-lg: --spacing(4);
+  --chat-gap-md: --spacing(2);
+  --chat-gap-sm: --spacing(1.5);
+  --chat-gap-xs: --spacing(0.5);
+  --chat-line-body: --spacing(5.5);
+  --chat-line-dense: --spacing(4.75);
+  --chat-line-code: --spacing(4.125);
+  --chat-pad-xs: --spacing(0.5);
+  --chat-pad-sm: --spacing(1);
+  --chat-pad-md: --spacing(2.5);
+  --chat-pill: --spacing(6);
+  --chat-pager-gap: --spacing(3.5);
+  --chat-head: --spacing(7);
+  --chat-glyph: --spacing(3.5);
   --chat-glyph-top: calc((var(--chat-head) - var(--chat-glyph)) / 2);
 
   --radius-xs: 4px;
@@ -100,51 +102,51 @@
   --radius-dock: var(--radius-2xl);
 
   --text-body-lg: 16px;
-  --text-body-lg--line-height: 24px;
+  --text-body-lg--line-height: --spacing(6);
   --text-body-md: 14px;
-  --text-body-md--line-height: 20px;
+  --text-body-md--line-height: --spacing(5);
   --text-body-sm: 12px;
-  --text-body-sm--line-height: 16px;
+  --text-body-sm--line-height: --spacing(4);
   --text-caption: 11px;
-  --text-caption--line-height: 16px;
+  --text-caption--line-height: --spacing(4);
   --text-label-lg: 14px;
-  --text-label-lg--line-height: 20px;
+  --text-label-lg--line-height: --spacing(5);
   --text-label-lg--font-weight: 600;
   --text-label-md: 12px;
-  --text-label-md--line-height: 16px;
+  --text-label-md--line-height: --spacing(4);
   --text-label-md--font-weight: 600;
   --text-item-title: 14px;
-  --text-item-title--line-height: 20px;
+  --text-item-title--line-height: --spacing(5);
   --text-item-title--font-weight: 500;
   --text-section: 13px;
-  --text-section--line-height: 18px;
+  --text-section--line-height: --spacing(4.5);
   --text-section--font-weight: 600;
   --text-block: 13px;
-  --text-block--line-height: 20px;
+  --text-block--line-height: --spacing(5);
   --text-label-sm: 11px;
-  --text-label-sm--line-height: 16px;
+  --text-label-sm--line-height: --spacing(4);
   --text-label-sm--font-weight: 600;
   --text-title-md: 15px;
-  --text-title-md--line-height: 20px;
+  --text-title-md--line-height: --spacing(5);
   --text-title-md--font-weight: 600;
   --text-topbar-title: 17px;
-  --text-topbar-title--line-height: 22px;
+  --text-topbar-title--line-height: --spacing(5.5);
   --text-topbar-title--font-weight: 600;
   --text-topbar-subtitle: 12px;
-  --text-topbar-subtitle--line-height: 14px;
+  --text-topbar-subtitle--line-height: --spacing(3.5);
   --text-topbar-subtitle--font-weight: 400;
 
   --text-title-lg: 17px;
-  --text-title-lg--line-height: 24px;
+  --text-title-lg--line-height: --spacing(6);
   --text-title-lg--font-weight: 600;
   --text-dialog-title: 16px;
-  --text-dialog-title--line-height: 22px;
+  --text-dialog-title--line-height: --spacing(5.5);
   --text-dialog-title--font-weight: 600;
   --text-headline: 20px;
-  --text-headline--line-height: 28px;
+  --text-headline--line-height: --spacing(7);
   --text-headline--font-weight: 600;
   --text-metric: 28px;
-  --text-metric--line-height: 32px;
+  --text-metric--line-height: --spacing(8);
   --text-metric--font-weight: 600;
 
   --font-sans: var(--family-text), var(--family-symbols), sans-serif, var(--family-emoji);
@@ -153,16 +155,16 @@
 
 :root {
   --font-terminal: var(--family-mono), monospace, var(--family-emoji), var(--family-symbols);
-  --page-inset-full: 16px;
+  --page-inset-full: --spacing(4);
   --page-inset: var(--page-inset-full);
-  --page-inset-compact: 8px;
+  --page-inset-compact: --spacing(2);
   --chat-column: 56rem;
   --veil-fade: 4rem;
   --glass-blur: 16px;
   --gutter-shade: 0.5;
-  --pane-gap: 0.375rem;
+  --pane-gap: --spacing(1.5);
   --dialog-max-height: min(40rem, calc(var(--safe-height) - 2rem));
-  --dot-size: 8px;
+  --dot-size: --spacing(2);
   --hairline: 1px;
   --mod-border-bold: 2px;
   --mod-border-double: 3px;
@@ -170,7 +172,6 @@
 
 @supports (width: round(1px, 1px)) {
   :root {
-    --chat-pager-gap: round(14px, var(--px-grid, 1px));
     --hairline: max(var(--px-grid, 1px), round(down, 1px, var(--px-grid, 1px)));
     --dialog-max-height: calc(
       var(--safe-height) -

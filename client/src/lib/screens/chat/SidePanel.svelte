@@ -154,9 +154,9 @@
   bind:this={surface}
   aria-hidden="true"
   transition:slide={{ duration: instant ? 0 : PANEL_MS }}
-  class="pointer-events-none absolute inset-x-0 z-10 -mt-px border-t border-outline-variant {glass ? (layout.mobile ? '' : 'glass-panel') : 'bg-background'} {motion &&
+  class="share-top pointer-events-none absolute inset-x-0 z-10 -mt-px border-t border-outline-variant {glass ? (layout.mobile ? '' : 'glass-panel') : 'bg-background'} {motion &&
     `transition-[top] ${motion}`}"
-  style="top: {PERCENT - shown}%; bottom: calc({reach} * -1); transform: translateY({drop}px); border-top-left-radius: calc(var(--radius-dock) * {corner}); border-top-right-radius: calc(var(--radius-dock) * {corner}); {glass &&
+  style="--share: {shown}%; bottom: calc({reach} * -1); transform: translateY({drop}px); border-top-left-radius: calc(var(--radius-dock) * {corner}); border-top-right-radius: calc(var(--radius-dock) * {corner}); {glass &&
   layout.mobile
     ? 'background-color: var(--c-panel-bg)'
     : ''}"
@@ -166,8 +166,8 @@
     bind:this={panel}
     bind:clientHeight={panelHeight}
     transition:slide={{ duration: instant ? 0 : PANEL_MS }}
-    class="pointer-events-auto absolute inset-x-0 bottom-0 flex min-h-0 flex-col {motion && `transition-[height] ${motion}`}"
-    style="height: {shown}%; transform: translateY({drop}px)"
+    class="share-height pointer-events-auto absolute inset-x-0 bottom-0 flex min-h-0 flex-col {motion && `transition-[height] ${motion}`}"
+    style="--share: {shown}%; transform: translateY({drop}px)"
   >
     <div
       onpointerdown={onPointerDown}

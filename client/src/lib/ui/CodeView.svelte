@@ -148,7 +148,7 @@
 <div
   bind:this={scroller}
   style="--gutter: {gutter}"
-  class="{numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-[18px] {className}"
+  class="{numbers ? 'code-numbers' : ''} overflow-y-auto font-mono text-body-sm leading-4.5 {className}"
 >
   <div class="relative min-h-full py-3">
     {#each stretches as stretch, index (index)}

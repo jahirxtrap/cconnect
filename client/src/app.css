@@ -911,7 +911,7 @@ textarea:placeholder-shown::selection {
 }
 
 .markdown-document :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
-  margin-top: 0.75rem;
+  margin-top: --spacing(3);
 }
 
 .markdown ul,
@@ -1063,12 +1063,38 @@ textarea:placeholder-shown::selection {
   display: none;
 }
 
-.scroll-rows > * {
-  height: calc-size(auto, round(up, size, var(--px-grid, 1px)));
+.scroll-rows > *,
+.scroll-rows [data-bubble] {
+  height: calc-size(auto, round(up, size - 0.1px, var(--px-grid, 1px)));
+}
+
+.centered-height {
+  height: calc-size(
+    max-content,
+    var(--safe-height) - round(down, var(--safe-height) - size + 0.1px, calc(2 * var(--px-grid, 1px)))
+  );
 }
 
 .snap-x {
   width: round(down, 100%, var(--px-grid, 1px));
+}
+
+.share-height {
+  height: var(--share);
+}
+
+.share-top {
+  top: calc(100% - var(--share));
+}
+
+@supports (width: round(1px, 1px)) {
+  .share-height {
+    height: round(var(--share), var(--px-grid, 1px));
+  }
+
+  .share-top {
+    top: calc(100% - round(var(--share), var(--px-grid, 1px)));
+  }
 }
 
 .markdown [data-anchor] {
@@ -1149,7 +1175,7 @@ textarea:placeholder-shown::selection {
   overscroll-behavior-x: contain;
   background: var(--c-surface-nested);
   border-radius: var(--radius-panel);
-  padding: 0.5rem 0.625rem;
+  padding: --spacing(2) --spacing(2.5);
   font-size: calc(var(--text-body-sm) * var(--md-scale));
   line-height: var(--chat-line-code);
 }
@@ -1217,7 +1243,7 @@ textarea:placeholder-shown::selection {
 .markdown .md-alert-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: --spacing(1.5);
   color: var(--md-alert);
   font-size: var(--text-label-lg);
   line-height: var(--text-label-lg--line-height);
@@ -1278,13 +1304,13 @@ textarea:placeholder-shown::selection {
   .code-line {
     position: relative;
     border-left: 2px solid transparent;
-    padding: 1px 0.625rem;
+    padding: var(--hairline) --spacing(2.5);
     white-space: pre-wrap;
     word-break: break-all;
   }
 
   .code-numbers .code-line {
-    padding-left: calc(var(--gutter) + 0.625rem);
+    padding-left: calc(var(--gutter) + --spacing(2.5));
   }
 
   .code-numbers .code-line::before {
@@ -1292,7 +1318,7 @@ textarea:placeholder-shown::selection {
     position: absolute;
     left: 0;
     width: var(--gutter);
-    padding-right: 0.5rem;
+    padding-right: --spacing(2);
     text-align: right;
     color: var(--c-on-surface-variant);
   }
