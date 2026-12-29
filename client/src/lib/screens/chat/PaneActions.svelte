@@ -6,7 +6,6 @@
   import { can } from "$lib/platform/appWindow";
   import { layout } from "$lib/platform/layout.svelte";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
-  import CenterViewToggle from "./CenterViewToggle.svelte";
   import { panes } from "./panes.svelte";
   import PanelMenuItems from "./PanelMenuItems.svelte";
 
@@ -24,9 +23,6 @@
         </TooltipIconButton>
       {/if}
     {:else}
-      {#if panes.viewing}
-        <CenterViewToggle />
-      {/if}
       <TooltipIconButton label={t("PANEL_RIGHT")} shortcut="panel.right" onclick={toggle}>
         {#snippet menu()}
           <PanelMenuItems side="right" open={panes.open} onToggle={toggle} />

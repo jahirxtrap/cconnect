@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { openFilePreview } from "$lib/app/filePreview";
+  import { openFilePreview, viewAction } from "$lib/app/filePreview";
+  import type { OpenPlace } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { nameOf, type DrawingSource } from "$lib/markdown/drawing";
   import { contextServer, contextSharedFolder } from "$lib/services/serverContext";
@@ -26,10 +27,11 @@
   const name = $derived((drawn && nameOf(drawn)) ?? t("DRAWING"));
   const source = $derived<DrawingSource>({ svg: () => svg, server: server(), folder: folder() });
 
-  const open = () => openFilePreview({ url: "", name, kind: "drawing", drawing: source, onDelete: null });
+  const open = (place: OpenPlace | null = null) =>
+    openFilePreview({ url: "", name, kind: "drawing", drawing: source, onDelete: null }, place);
 
   const actions = $derived<FileActionEntry[]>([
-    { id: "view", run: open },
+    viewAction(open),
     ...drawingActions(() => drawn, name, source),
   ]);
 </script>
@@ -42,7 +44,7 @@
   >
     <button
       type="button"
-      onclick={open}
+      onclick={() => open()}
       oncontextmenu={(event) => {
         event.preventDefault();
         menu = { at: menuPointOf(event) };

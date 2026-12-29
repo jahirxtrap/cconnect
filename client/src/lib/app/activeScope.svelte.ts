@@ -3,7 +3,7 @@ import { paneFocus } from "$lib/data/paneFocus.svelte";
 import type { ShortcutScope } from "$lib/platform/shortcuts.svelte";
 
 export const activeScope = (): ShortcutScope => {
-  if (navigation.previewOverlay) return "preview";
+  if (navigation.viewing) return "preview";
   if (navigation.route === "/shared") return "shared";
   if (navigation.route === "/ssh") return "terminal";
   if (navigation.route === "/browser") return "browser";

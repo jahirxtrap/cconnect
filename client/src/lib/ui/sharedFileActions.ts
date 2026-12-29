@@ -22,6 +22,7 @@ import Save from "@lucide/svelte/icons/save";
 import Share2 from "@lucide/svelte/icons/share-2";
 import Trash from "@lucide/svelte/icons/trash";
 import { previewKindOf } from "$lib/data/previewKind";
+import { OPEN_PLACES } from "$lib/data/settings.svelte";
 import { canCopyImage, copyImage } from "$lib/platform/clipboard";
 import { drawableUrl, fetchFile } from "$lib/services/mediaSource";
 import {
@@ -35,6 +36,7 @@ import {
   shareShared,
 } from "$lib/services/sharedFiles";
 import type { IconSource } from "./icons";
+import { OPEN_PLACE_LOOK } from "./openPlaces";
 import { TEXT_ACTION_ICONS } from "./textActions";
 
 const FILE_ACTION_ORDER = [
@@ -47,6 +49,7 @@ const FILE_ACTION_ORDER = [
   "extract",
   "install",
   "view",
+  ...OPEN_PLACES,
   "openInShared",
   "external",
   "expiry",
@@ -81,6 +84,7 @@ export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconS
   extract: { label: "EXTRACT", icon: PackageOpen },
   install: { label: "PACK_INSTALL", icon: Package },
   view: { label: "VIEW", icon: Eye },
+  ...OPEN_PLACE_LOOK,
   openInShared: { label: "OPEN_IN_SHARED", icon: FolderOpen },
   external: { label: "OPEN_EXTERNALLY", icon: ExternalLink },
   expiry: { label: "CHANGE_EXPIRY", icon: CalendarClock },
@@ -106,6 +110,7 @@ export const FILE_ACTION_LOOK: Record<FileActionId, { label: string; icon: IconS
 export interface FileActionEntry {
   id: FileActionId;
   run: () => unknown;
+  items?: FileActionEntry[];
 }
 
 export const inFileOrder = <T extends { id: FileActionId }>(entries: readonly T[]): T[] =>

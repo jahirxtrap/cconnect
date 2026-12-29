@@ -7,7 +7,6 @@ const REMEMBERED = 20;
 export interface ProjectPosition {
   children: Record<string, ProjectEntry[]>;
   expanded: Record<string, boolean>;
-  path: string | null;
   changed: ProjectEntry[] | null;
   repos: GitRepo[] | null;
   repoRoot: string | null;

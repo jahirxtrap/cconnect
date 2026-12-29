@@ -102,10 +102,10 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "zoom.out", label: "SHORTCUT_BROWSER_ZOOM_OUT", scope: ["browser", "preview"], keys: "Mod+Minus" },
   { id: "zoom.reset", label: "SHORTCUT_BROWSER_ZOOM_RESET", scope: ["browser", "preview"], keys: "Mod+Digit0" },
   { id: "window.refresh", label: "REFRESH", scope: ["global", "browser"], keys: "Mod+KeyR", web: "" },
-  { id: "panel.view", label: "VIEW_IN_CENTER", scope: "global", keys: "" },
+  { id: "viewer.move", label: "VIEWER_MOVE", scope: "global", keys: "" },
   {
     id: "window.fullscreen",
-    label: "SHORTCUT_WINDOW_FULLSCREEN",
+    label: "FULL_SCREEN",
     scope: "global",
     keys: "F11",
     mac: "Ctrl+Meta+KeyF",

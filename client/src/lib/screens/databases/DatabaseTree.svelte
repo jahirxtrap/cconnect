@@ -18,7 +18,7 @@
   import Table2 from "@lucide/svelte/icons/table-2";
   import View from "@lucide/svelte/icons/view";
   import { untrack, type Snippet } from "svelte";
-  import { sameObject, type DatabaseObjectKind, type DatabaseObjectRef, type OpenedObject } from "$lib/app/viewer.svelte";
+  import { sameObject, type DatabaseObjectKind, type DatabaseObjectRef } from "$lib/app/viewer.svelte";
   import { databaseFailureText, engineLabel, type DatabaseFailure } from "$lib/data/databaseModels";
   import { formatDecimal } from "$lib/data/format";
   import type { KeyGate } from "$lib/data/keyGate.svelte";
@@ -33,7 +33,7 @@
   interface Props {
     connections: DatabaseConnection[];
     rooted?: boolean;
-    selected: OpenedObject | DatabaseObjectRef | null;
+    selected: DatabaseObjectRef | null;
     gate: KeyGate;
     onOpen: (target: DatabaseObjectRef) => void;
     onError: (text: string) => void;

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { flushSync } from "svelte";
   import Menu from "@lucide/svelte/icons/menu";
-  import { closeFilePreview } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
+  import { closeViewer, moveViewer, viewerInReach } from "$lib/app/openViewing";
+  import { viewer } from "$lib/app/viewer.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import { appUpdate } from "$lib/data/appUpdate.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
@@ -39,7 +40,7 @@
   import { provideWindowVeil } from "./windowVeil";
   import { paneCardClass } from "./paneChrome";
   import PaneContent from "./PaneContent.svelte";
-  import PanelPreview, { previewFills } from "./PanelPreview.svelte";
+  import PaneViewer from "./PaneViewer.svelte";
   import PaneViewMenu from "./PaneViewMenu.svelte";
   import ChatList from "./ChatList.svelte";
   import ChatListDialogs from "./ChatListDialogs.svelte";
@@ -122,10 +123,9 @@
     settings.rightWidth = rightWidth;
   };
 
-  const centerView = $derived(panes.centerView && !layout.mobile);
-  const centerFilled = $derived(previewFills("center"));
   const centerFocused = $derived(layout.mobile ? !paneLayer : panes.focused === "center");
-  const chatFocused = $derived(centerFocused && !panes.centerBusy);
+  const centerCovered = $derived(viewer.at("center") !== null);
+  const chatFocused = $derived(centerFocused && !centerCovered);
 
   const terminalCwd = $derived([panes.contextChat.workingPath, panes.contextChat.defaultCwd].filter(Boolean));
 
@@ -234,7 +234,7 @@
   });
 
   $effect(() => {
-    layout.bottomInset = (paneLayer || panes.centerBusy || centerGroup === null ? 0 : composerHeight) + paneGap;
+    layout.bottomInset = (paneLayer || centerCovered || centerGroup === null ? 0 : composerHeight) + paneGap;
     return () => (layout.bottomInset = 0);
   });
 
@@ -258,7 +258,7 @@
 
   const chatsSide = $derived(panes.open && centerGroup !== null && panes.groupAt("right") !== null);
   const centerChat = $derived<ChatState | null>(
-    navigation.centered || centerFilled
+    navigation.centered
       ? null
       : centerGroup !== null
         ? shownTab
@@ -266,11 +266,11 @@
           : null
         : panes.chatAt("center"),
   );
-  const rightChat = $derived(rightShown && !layout.mobile && !previewFills("right") ? panes.chatAt("right") : null);
+  const rightChat = $derived(rightShown && !layout.mobile ? panes.chatAt("right") : null);
   const paneShift = settling(() => rightShown);
   const holeShift = settling(() => `${centerChat !== null}|${rightChat !== null}`);
   const holeInstant = $derived(holeShift.active && !paneShift.active);
-  const layerChat = $derived(paneLayer && !previewFills("right") ? panes.chatAt("right") : null);
+  const layerChat = $derived(paneLayer ? panes.chatAt("right") : null);
   const paneChats = $derived(
     paneLayer
       ? [layerChat]
@@ -300,7 +300,10 @@
     still: stillArt,
   });
 
-  navigation.intercept(() => (navigation.chatActive && panes.previewing ? closeFilePreview : null));
+  navigation.intercept(() => {
+    const role = navigation.chatActive ? viewerInReach() : null;
+    return role && (() => closeViewer(role));
+  });
 
   const paneAt = (pointerX: number): PaneRole =>
     pointerX >= layout.width - panelWidth ? "right" : "center";
@@ -350,9 +353,10 @@
 
   useShortcut("panel.right", () => panes.setOpen(!panes.open));
 
-  useShortcut("panel.view", () => {
-    if (layout.mobile) return false;
-    panes.showCenterView(!panes.centerView);
+  useShortcut("viewer.move", () => {
+    const role = viewerInReach();
+    if (!role) return false;
+    moveViewer(role);
   });
 
   $effect(() => {
@@ -371,7 +375,7 @@
         {@render windowArt(owner)}
         {@render chatBand()}
       {/if}
-      <PaneContent instant={instantLayout} centerView={false} {terminalCwd} />
+      <PaneContent instant={instantLayout} {terminalCwd} />
     </div>
   </ScreenLayer>
 {/if}
@@ -434,13 +438,10 @@
       </div>
     {/if}
     <div class={navigation.centered ? "hidden" : "contents"} inert={navigation.centered}>
-      {#if centerFilled}
-        <PanelPreview role="center" />
-      {:else if centerGroup === null}
+      {#if centerGroup === null}
         <PaneContent
           role="center"
           instant={instantLayout}
-          {centerView}
           {terminalCwd}
           onPaneDrag={panes.open ? (dx, done) => dragPanes(dx, done, "center") : undefined}
           onAgentTabDrag={dragAgentTab}
@@ -460,30 +461,32 @@
             onPaneDrag={panes.open ? (dx, done) => dragPanes(dx, done, "center") : undefined}
             onTabDrag={chatsSide ? dragTab : undefined}
             group="chat"
-            focused={chatFocused}
+            focused={centerFocused}
             sub={can.rail}
             trailing={can.rail ? undefined : centerActions}
           />
         {/if}
-        {#if shownTab && tabs.inTerminal(shownTab)}
-          <ChatTerminal tab={shownTab} focused={chatFocused} primary navigationIcon={withDrawer ? menuButton : undefined} />
-        {:else if shownTab}
-          <ChatView
-            chat={tabs.stateFor(shownTab)}
-            title={shownTab.title}
-            viewKey={shownTab.id}
-            primary
-            focused={chatFocused}
-            {dockLift}
-            instant={instantLayout}
-            navigationIcon={withDrawer ? menuButton : undefined}
-            notices={notices.length ? compatNotices : undefined}
-            onComposerHeight={(height) => (composerHeight = height)}
-          />
-        {/if}
-        {#if shownTab && panes.historyShown("center")}
-          <ChatChats chat={tabs.stateFor(shownTab)} focused={chatFocused} role="center" />
-        {/if}
+        <PaneViewer role="center">
+          {#if shownTab && tabs.inTerminal(shownTab)}
+            <ChatTerminal tab={shownTab} focused={chatFocused} primary navigationIcon={withDrawer ? menuButton : undefined} />
+          {:else if shownTab}
+            <ChatView
+              chat={tabs.stateFor(shownTab)}
+              title={shownTab.title}
+              viewKey={shownTab.id}
+              primary
+              focused={chatFocused}
+              {dockLift}
+              instant={instantLayout}
+              navigationIcon={withDrawer ? menuButton : undefined}
+              notices={notices.length ? compatNotices : undefined}
+              onComposerHeight={(height) => (composerHeight = height)}
+            />
+          {/if}
+          {#if shownTab && panes.historyShown("center")}
+            <ChatChats chat={tabs.stateFor(shownTab)} focused={chatFocused} role="center" />
+          {/if}
+        </PaneViewer>
       {/if}
       {#if panes.dropTarget === "center"}
         {@render dropHint()}
@@ -531,7 +534,6 @@
           {/if}
           <PaneContent
             instant={instantLayout}
-            {centerView}
             {terminalCwd}
             onPaneDrag={(dx, done) => dragPanes(dx, done, "right")}
             onTabDrag={dragTab}

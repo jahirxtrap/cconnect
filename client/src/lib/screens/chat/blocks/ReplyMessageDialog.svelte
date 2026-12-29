@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openFilePreview } from "$lib/app/filePreview";
+  import { openFile } from "$lib/app/filePreview";
   import type { ChatMessage } from "$lib/data/chatModels";
   import { textOfLines } from "$lib/data/diffLines";
   import { fileNameOf } from "$lib/data/paths";
@@ -55,7 +55,7 @@
         <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
           <UserText
             runs={shell ? [{ kind: "text", text: prompt }] : content.runs}
-            onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
+            onOpen={openFile}
           />
         </p>
       {:else}

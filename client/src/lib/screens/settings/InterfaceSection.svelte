@@ -1,6 +1,5 @@
 <script lang="ts">
   import Clock from "@lucide/svelte/icons/clock";
-  import Expand from "@lucide/svelte/icons/expand";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Fullscreen from "@lucide/svelte/icons/fullscreen";
   import History from "@lucide/svelte/icons/history";
@@ -10,17 +9,18 @@
   import UnfoldHorizontal from "@lucide/svelte/icons/unfold-horizontal";
   import { CHAT_VIEW } from "$lib/app/screens";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
-  import { settings, type ChatOpenMode, type ChatTerminalScreen } from "$lib/data/settings.svelte";
+  import { OPEN_PLACES, settings, type ChatOpenMode, type ChatTerminalScreen } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { agentTabs } from "$lib/screens/agents/agentTabs.svelte";
   import { tabs } from "$lib/screens/chat/tabs.svelte";
+  import { OPEN_PLACE_LOOK } from "$lib/ui/openPlaces";
   import PreferenceRow from "$lib/ui/PreferenceRow.svelte";
   import SegmentedButtons from "$lib/ui/SegmentedButtons.svelte";
   import SelectDialog from "$lib/ui/SelectDialog.svelte";
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import { rowHint, type SettingsDialog } from "./settingsIndex";
-  import { chatOpenModeOptions, chatTerminalScreenOptions } from "./settingsValues";
+  import { chatOpenModeOptions, chatTerminalScreenOptions, openFilesOptions } from "./settingsValues";
   import { useSettingsDialog } from "./useSettingsDialog.svelte";
 
   const MOBILE_ROWS: readonly SettingsDialog[] = ["chat_open_mode", "chat_terminal_screen"];
@@ -28,6 +28,7 @@
   let dialog = $state<SettingsDialog | null>(null);
 
   const openModes = $derived(chatOpenModeOptions());
+  const places = $derived(openFilesOptions());
   const screens = $derived(chatTerminalScreenOptions());
 
   const chooseOpenMode = (mode: ChatOpenMode) => {
@@ -138,13 +139,16 @@
 
 <SettingsGroup label={t("FILES")}>
   {#if !layout.mobile}
-    <PreferenceRow
-      icon={Expand}
-      title={t("CHAT_FILES")}
-      summary={rowHint("chat_files")}
-      checked={settings.chatViewFull}
-      onclick={() => (settings.chatViewFull = !settings.chatViewFull)}
-    />
+    <PreferenceRow icon={OPEN_PLACE_LOOK.beside.icon} title={t("OPEN_FILES")} summary={rowHint("open_files")} flash={highlight.is("open_files")}>
+      {#snippet trailing()}
+        <SegmentedButtons
+          options={places.map((option) => option.label)}
+          selected={places.findIndex((option) => option.value === settings.openFiles)}
+          onSelect={(index) => (settings.openFiles = OPEN_PLACES[index])}
+          shortcuts={false}
+        />
+      {/snippet}
+    </PreferenceRow>
   {/if}
   <PreferenceRow
     icon={ListOrdered}

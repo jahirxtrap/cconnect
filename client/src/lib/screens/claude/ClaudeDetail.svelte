@@ -113,8 +113,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import Search from "@lucide/svelte/icons/search";
-  import { openFilePreview } from "$lib/app/filePreview";
-  import { navigation } from "$lib/app/navigation.svelte";
+  import { openFile, openFilePreview } from "$lib/app/filePreview";
   import { inPane } from "$lib/screens/chat/paneSurface";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import ProjectSelector from "$lib/screens/chat/ProjectSelector.svelte";
@@ -917,7 +916,7 @@
     const url = skill.server
       ? claudeApi.mcpSkillFileUrl(skill.server, `${skill.root}${file}`, chat.workingPath)
       : claudeApi.skillFileUrl(skill.plugin, skill.id, file);
-    openFilePreview({ url, name, onDelete: null });
+    openFile(url, name);
   };
 
   $effect(() => {
@@ -1380,7 +1379,7 @@
   {/if}
 {/snippet}
 
-{#if skillSheet && !sidePanel && !navigation.preview}
+{#if skillSheet && !sidePanel}
   {const skill = $derived(skillSheet)}
   <CompactDialog title={skill.name} onDismiss={() => (skillSheet = null)}>
     {#snippet buttons()}

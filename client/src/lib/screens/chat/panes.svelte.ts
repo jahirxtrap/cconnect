@@ -10,10 +10,11 @@ import { layout } from "$lib/platform/layout.svelte";
 import type { ClaudeKind } from "$lib/screens/claude/ClaudeDetail.svelte";
 import { agentTabs, type AgentTab, type AgentTabSession } from "$lib/screens/agents/agentTabs.svelte";
 import { navigation } from "$lib/app/navigation.svelte";
-import { closeDatabaseObject, closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
+import { viewer } from "$lib/app/viewer.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { backend } from "$lib/services/backend.svelte";
 import { leavingTab } from "./leavingTab.svelte";
+import { otherPane } from "./paneSurface";
 import { readFocusedPane, readRightLocation, tabs, type PaneRole } from "./tabs.svelte";
 
 export type RightKind =
@@ -55,12 +56,6 @@ const AGENTS: RightKind = "agents";
 
 const BOTH_PANES: RightKind[] = [CHAT, AGENTS];
 
-const PROJECT: RightKind = "project";
-
-const DATABASES: RightKind = "databases";
-
-const FILE_VIEWS: RightKind[] = [PROJECT, "shared"];
-
 const SOLE_PANE: PaneRole = "center";
 
 const SCOPE: Record<RightKind, Pane> = {
@@ -98,8 +93,6 @@ interface PaneLayout {
   right: RightKind;
 }
 
-const otherPane = (role: PaneRole): PaneRole => (role === "center" ? "right" : "center");
-
 const listAt = (shown: PaneLayout, role: PaneRole): SideList | null => {
   if (shown.mobile) return { kind: shown.center === AGENTS ? AGENTS : CHAT, role: "center" };
   if (role === "right" && !shown.open) return null;
@@ -127,14 +120,13 @@ class Panes {
   rightTabId = $state<string | null>(null);
   focused = $state<PaneRole>("center");
   dropTarget = $state<PaneRole | null>(null);
-  previewing = $state(false);
-  centerView = $state(settings.viewInCenter);
   claudeDetail = $state<ClaudeKind | null>(null);
   monitorLogs = $state(false);
   noteId = $state<string | null>(null);
   history = $state<Record<PaneRole, boolean>>({ center: false, right: false });
 
   #wideOpen = false;
+  #borrowed = false;
   #claims = new Map<PaneRole, Pane>();
   #mobile = layout.mobile;
   #tool = $state<RightKind>(DEFAULT_TOOL);
@@ -157,12 +149,6 @@ class Panes {
   readonly rightTab = $derived(
     tabs.right.find((tab) => tab.id === this.rightTabId) ?? tabs.right[0] ?? null,
   );
-
-  readonly viewed = $derived<RightKind | null>(
-    opened.path !== null ? PROJECT : openedObject.connection !== null ? DATABASES : null,
-  );
-
-  readonly viewing = $derived(this.previewing || this.viewed !== null);
 
   readonly target = $derived<PaneRole>(
     this.groupAt(this.focused) ?? this.groupAt(otherPane(this.focused)) ?? "center",
@@ -213,21 +199,6 @@ class Panes {
       : this.listChat.environmentId,
   );
 
-  readonly filesRole = $derived<PaneRole>(
-    this.shownAt(this.focused) && FILE_VIEWS.includes(this.viewAt(this.focused))
-      ? this.focused
-      : (FILE_VIEWS.map((kind) => this.roleOf(kind)).find((role) => role !== null) ?? "right"),
-  );
-
-  readonly busyRole = $derived.by((): PaneRole | null => {
-    if (layout.mobile || !this.centerView || !this.viewing) return null;
-    return otherPane(this.previewing ? this.filesRole : ((this.viewed && this.roleOf(this.viewed)) ?? "right"));
-  });
-
-  readonly centerBusy = $derived(this.busyRole === "center");
-
-  readonly previewFits = $derived(this.open || this.filesRole === "center");
-
   constructor() {
     const stored = storedIn(settings.rightPane);
     this.kind = restoredKind(stored.kind, DEFAULT_TOOL);
@@ -260,6 +231,13 @@ class Panes {
 
   start() {
     this.syncEnvironment();
+    let environment = backend.activeId;
+    $effect.pre(() => {
+      const next = backend.activeId;
+      if (next === environment) return;
+      untrack(() => viewer.changeEnvironment(environment, next));
+      environment = next;
+    });
     if (can.services) $effect(() => this.#holdCompanionChat());
     if (!can.follows) return;
     $effect(() => {
@@ -354,6 +332,7 @@ class Panes {
 
   revealList() {
     const { kind, role } = this.list;
+    this.#uncover(role);
     if (this.shownAt(role) && this.viewAt(role) === kind) return;
     if (kind === CHAT) this.focus(this.#bring(role));
     else this.setView(role, kind);
@@ -396,6 +375,7 @@ class Panes {
     const center = this.centerKind;
     this.centerKind = this.kind;
     this.#place("right", center);
+    viewer.swap();
     this.#swapTabs();
     if (layout.mobile) this.open = false;
     this.#settleChats();
@@ -415,13 +395,11 @@ class Panes {
   setView(role: PaneRole, kind: RightKind) {
     if (!this.offers(kind)) return;
     const at = can.split ? role : SOLE_PANE;
-    this.previewing = false;
     const other = otherPane(at);
     if (this.viewAt(other) === kind && !BOTH_PANES.includes(kind)) this.#place(other, this.viewAt(at));
     this.#place(at, kind);
+    this.#uncover(at);
     if (at === "right") this.open = true;
-    if (!this.shows(PROJECT)) closeProjectFile();
-    if (!this.shows(DATABASES)) closeDatabaseObject();
     this.#settleChats();
     this.focus(at);
     this.commit();
@@ -434,6 +412,7 @@ class Panes {
   show(kind: RightKind) {
     const at = this.roleOf(kind);
     if (at) {
+      this.#uncover(at);
       this.focus(at);
       this.commit();
       return;
@@ -446,10 +425,28 @@ class Panes {
     this.#mobile = mobile;
     if (mobile) this.#mainInCenter();
     this.setOpen(mobile ? false : this.#wideOpen);
+    if (mobile) this.#uncover("center");
+  }
+
+  #uncover(role: PaneRole) {
+    viewer.put(role, null);
+    if (role === "right") this.#borrowed = false;
+  }
+
+  borrowRight() {
+    if (this.open) return;
+    this.setOpen(true);
+    this.#borrowed = true;
+    this.commit();
+  }
+
+  returnRight() {
+    if (this.#borrowed) this.setOpen(false);
   }
 
   setOpen(open: boolean) {
     if (!can.split) return;
+    if (!open) this.#uncover("right");
     this.open = open;
     this.#settleChats();
     this.focus(open ? "right" : "center");
@@ -474,6 +471,7 @@ class Panes {
   }
 
   #bring(role: PaneRole): PaneRole {
+    this.#uncover(role);
     if (this.groupAt(role) !== null) return role;
     if (role === "right") {
       this.#place("right", CHAT);
@@ -511,29 +509,6 @@ class Panes {
     }
   }
 
-  showCenterView(value: boolean) {
-    this.centerView = value;
-    settings.viewInCenter = value;
-    if (!this.viewing) return;
-    if (!value && this.filesRole === "right") this.open = true;
-    this.focus(value ? (this.busyRole ?? this.filesRole) : this.filesRole);
-    this.commit();
-  }
-
-  showPreview() {
-    this.previewing = true;
-    if (this.filesRole === "right" || this.busyRole === "right") this.open = true;
-    this.focus(this.filesRole);
-    this.commit();
-  }
-
-  closePreview() {
-    if (!this.previewing) return;
-    this.previewing = false;
-    this.focus(this.filesRole);
-    this.commit();
-  }
-
   readonly agentsFocused = $derived<PaneRole | null>(
     this.shownAt(this.focused) && this.viewAt(this.focused) === AGENTS ? this.focused : null,
   );
@@ -549,16 +524,23 @@ class Panes {
   }
 
   pickChat(role: PaneRole, id: string) {
+    this.#uncover(role);
     const from = role === "right" ? this.rightTab?.id : tabs.activeId;
     leavingTab.goTo(from ?? null, id, () => (role === "right" ? this.showTab(id) : tabs.select(id)));
   }
 
   pickAgent(role: PaneRole, id: string) {
+    this.#uncover(role);
     leavingTab.goTo(agentTabs.activeIn(role)?.id ?? null, id, () => agentTabs.select(role, id));
   }
 
+  newAgentChat(role: PaneRole) {
+    this.#uncover(role);
+    agentTabs.newChat(role);
+  }
+
   newFocused() {
-    if (this.agentsFocused) agentTabs.newChat(this.agentsFocused);
+    if (this.agentsFocused) this.newAgentChat(this.agentsFocused);
     else this.newTab();
   }
 
@@ -710,8 +692,8 @@ class Panes {
   }
 
   #scopeAt(role: PaneRole): Pane {
-    const shown = this.busyRole === role ? otherPane(role) : role;
-    return this.#claims.get(shown) ?? SCOPE[this.viewAt(shown)];
+    if (viewer.at(role)) return "preview";
+    return this.#claims.get(role) ?? SCOPE[this.viewAt(role)];
   }
 
   claimScope(role: PaneRole, scope: Pane) {
@@ -741,7 +723,7 @@ class Panes {
   commit() {
     tabs.rightActiveId = this.#shownRight();
     tabs.commit();
-    if (!layout.mobile) this.#wideOpen = this.open;
+    if (!layout.mobile) this.#wideOpen = this.open && !this.#borrowed;
     settings.rightPane = JSON.stringify({
       open: this.#wideOpen,
       kind: this.kind,

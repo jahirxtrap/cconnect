@@ -99,11 +99,13 @@ export class MediaDeck {
     this.started = true;
     this.waiting = false;
     turns.set(this.file, (turn += 1));
+    this.#fill();
   }
 
   sought() {
     this.started = true;
     this.leader?.sought();
+    this.#fill();
   }
 
   loaded() {
@@ -156,9 +158,11 @@ export class MediaDeck {
       seat.replaceChildren(this.#host);
       left?.replaceChildren(...still);
     }
-    for (const holder of this.#holders) {
-      if (holder.seat && !holder.seat.hasChildNodes()) holder.seat.replaceChildren(...this.#still());
-    }
+    this.#fill();
+  }
+
+  #fill() {
+    for (const { seat } of this.#holders) if (seat && !seat.hasChildNodes()) seat.replaceChildren(...this.#still());
   }
 
   #settle() {

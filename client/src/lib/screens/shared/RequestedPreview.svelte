@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { showGalleryItem } from "$lib/app/filePreview";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
   import DiffToggle from "$lib/screens/project/DiffToggle.svelte";
   import type { FileChange } from "$lib/services/sessionsApi";
@@ -8,11 +7,11 @@
   interface Props {
     request: PreviewRequest;
     embedded?: boolean;
+    onChange: (request: PreviewRequest) => void;
     onClose: () => void;
-    onExpand?: (() => void) | null;
   }
 
-  const { request, embedded = false, onClose, onExpand = null }: Props = $props();
+  const { request, embedded = false, onChange, onClose }: Props = $props();
 
   let found = $state.raw<{ asked: Promise<FileChange | null>; change: FileChange | null } | null>(null);
   let shown = $state(true);
@@ -21,6 +20,12 @@
   const ready = $derived(asked === null || found?.asked === asked);
   const change = $derived(ready && asked ? (found?.change ?? null) : null);
   const line = $derived(request.line ?? null);
+
+  const pick = (index: number) => {
+    const { gallery } = request;
+    const item = gallery?.[index];
+    if (item) onChange({ ...item, gallery });
+  };
 
   $effect(() => {
     const wanted = asked;
@@ -52,7 +57,6 @@
   current={line === null ? [] : [line]}
   anchor={line}
   {ready}
-  onPick={showGalleryItem}
+  onPick={pick}
   {onClose}
-  {onExpand}
 />

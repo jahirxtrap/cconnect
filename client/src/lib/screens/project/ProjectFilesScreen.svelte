@@ -20,17 +20,17 @@
   import { compareText, joined } from "$lib/data/format";
   import { parentPath } from "$lib/data/paths";
   import { keepUnchanged } from "$lib/data/stableList";
-  import { openFilePreview } from "$lib/app/filePreview";
+  import { openFile, viewAction } from "$lib/app/filePreview";
+  import { openViewing } from "$lib/app/openViewing";
   import { projectFilePath, projectLabel, type ProjectInfo } from "$lib/data/models";
   import { KeyGate } from "$lib/data/keyGate.svelte";
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { formatDateShort, MILLIS_PER_SECOND } from "$lib/data/time";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
-  import { settings } from "$lib/data/settings.svelte";
+  import { settings, type OpenPlace } from "$lib/data/settings.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { copyText } from "$lib/platform/clipboard";
-  import { layout } from "$lib/platform/layout.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { kindAt } from "$lib/services/fileText";
   import { LEFT_LOCKED } from "$lib/services/lockedArchives";
@@ -69,8 +69,7 @@
   import CommitBar from "./CommitBar.svelte";
   import { mentionInChat } from "$lib/screens/chat/mention";
   import { diffCounts } from "./DiffToggle.svelte";
-  import ProjectDiffView from "./ProjectDiffView.svelte";
-  import { closeProjectFile, opened, openProjectFile } from "$lib/app/viewer.svelte";
+  import { viewer } from "$lib/app/viewer.svelte";
   import { projectDiffs } from "./projectDiffs.svelte";
   import ProjectSelector from "$lib/screens/chat/ProjectSelector.svelte";
   import { PANE_TOP_CLASS } from "$lib/screens/chat/paneChrome";
@@ -80,10 +79,9 @@
 
   interface Props {
     instant?: boolean;
-    elsewhere?: boolean;
   }
 
-  const { instant = false, elsewhere = false }: Props = $props();
+  const { instant = false }: Props = $props();
 
   const ARCHIVE_MARK = "!";
   const INDENT = 14;
@@ -102,9 +100,6 @@
   const tailOf = usePaneTail();
   const tail = $derived(tailOf());
   const watch = new ProjectWatch();
-
-  const expandable = $derived(compact && !layout.mobile);
-  const fullFile = $derived(opened.full && expandable);
 
   const list = $derived(chatListFor(backend.active));
   const projects = $derived(list?.visibleProjects ?? []);
@@ -220,12 +215,10 @@
     for (const entry of files) picked[entry.path] = turningOn;
   };
 
-  const viewing = $derived(opened.path !== null);
-
   useShortcut(
     "edit.selectAll",
     () => {
-      if (activeScope() !== "project" || isEditing() || viewing || !committing || !files.length) return false;
+      if (activeScope() !== "project" || isEditing() || !committing || !files.length) return false;
       selectAll();
     },
     undefined,
@@ -234,10 +227,7 @@
 
   const engaged = $derived(activeScope() === "project");
 
-  const showingFile = $derived(opened.path !== null && !elsewhere);
-
   const cancelMode = $derived.by(() => {
-    if (showingFile) return null;
     if (chosen.length) return () => void (picked = {});
     if (searching) {
       return () => {
@@ -249,7 +239,7 @@
     return null;
   });
 
-  const leaveView = $derived(showingFile ? closeProjectFile : insideRepo ? leaveRepo : null);
+  const leaveView = $derived(insideRepo ? leaveRepo : null);
 
   const stepUp = $derived(leaveView ?? (panelProject.pinned ? () => panelProject.pin("") : undefined));
 
@@ -287,12 +277,12 @@
   };
 
   useShortcut("project.changes", () => {
-    if (activeScope() !== "project" || viewing || !projectKey) return false;
+    if (activeScope() !== "project" || !projectKey) return false;
     toggleChanges();
   });
 
   useShortcut("project.commit", () => {
-    if (activeScope() !== "project" || viewing || !projectKey || locked) return false;
+    if (activeScope() !== "project" || !projectKey || locked) return false;
     if (!showChanged) {
       showChanges(true);
       settings.projectCommitOpen = true;
@@ -484,16 +474,18 @@
     if (entries && projectKey === key) children = { ...children, [entry.path]: entries };
   };
 
-  const open = async (entry: ProjectEntry) => {
+  const shownPath = $derived(viewer.file?.project === projectKey ? (viewer.file?.path ?? null) : null);
+
+  const open = async (entry: ProjectEntry, place: OpenPlace | null = null) => {
     const key = projectKey;
     if (!key) return;
     if (!insideArchive(entry.path)) {
-      openProjectFile(key, entry.path, entry.status);
+      openViewing({ kind: "file", file: { project: key, path: entry.path, status: entry.status } }, place);
       return;
     }
     const archive = archiveOf(entry.path);
     if (entry.locked && !(await projectFilesApi.opensArchive(key, archive))) return;
-    openFilePreview({ url: projectArchiveFileUrl(key, archive, innerOf(entry.path)), name: entry.name, onDelete: null });
+    openFile(projectArchiveFileUrl(key, archive, innerOf(entry.path)), entry.name, [], place);
   };
 
   const activate = async (entry: ProjectEntry) => {
@@ -510,7 +502,8 @@
   const entryActions = (entry: ProjectEntry): FileActionEntry[] => {
     const key = projectKey;
     if (!key) return [];
-    if (insideArchive(entry.path)) return entry.isDir ? [] : [{ id: "view", run: () => open(entry) }];
+    const view = viewAction((place) => open(entry, place));
+    if (insideArchive(entry.path)) return entry.isDir ? [] : [view];
     const absolute = projectFilePath(project?.path ?? null, entry.path);
     const located: FileActionEntry[] = [
       { id: "mention", run: () => mentionInChat(absolute) },
@@ -518,7 +511,7 @@
     ];
     if (entry.isDir) return located;
     return [
-      { id: "view", run: () => open(entry) },
+      view,
       ...fileEntries(FILE_ACTIONS, { url: projectFileUrl(key, entry.path) }, entry.name),
       { id: "link", run: () => void sharedApi.link(absolute, key) },
       ...located,
@@ -542,7 +535,6 @@
     rememberProject(placed, {
       children,
       expanded,
-      path: opened.path,
       changed,
       repos,
       repoRoot,
@@ -569,8 +561,6 @@
       repoRoot = saved?.repoRoot ?? null;
       tracked = saved?.tracked ?? false;
       listedWith = saved?.listedWith ?? null;
-      if (saved?.path) opened.path = saved.path;
-      else closeProjectFile();
     });
   });
 
@@ -851,7 +841,7 @@
 
 {#snippet pathRow(entry: ProjectEntry)}
   {const Icon = $derived(fileIcon(entry.path, entry.kind))}
-  {const current = $derived(entry.path === opened.path)}
+  {const current = $derived(entry.path === shownPath)}
   {const folder = $derived(parentPath(entry.path))}
   <Pressable
     onclick={() => !entry.status.includes("D") && open(entry)}
@@ -884,7 +874,7 @@
 
 {#snippet changedRow(entry: ProjectEntry, depth: number, unfolded: boolean)}
   {const counts = $derived(entry.isDir ? null : countsOf(entry))}
-  {const current = $derived(!entry.isDir && entry.path === opened.path)}
+  {const current = $derived(!entry.isDir && entry.path === shownPath)}
   {#snippet pick()}
     <button
       type="button"
@@ -931,7 +921,7 @@
 {/snippet}
 
 {#snippet fileRow(entry: ProjectEntry, depth: number, open: boolean, action: () => void)}
-  {const current = $derived(!entry.isDir && entry.path === opened.path)}
+  {const current = $derived(!entry.isDir && entry.path === shownPath)}
   {const menued = $derived(menuPath === entry.path)}
   {const holdMenu = $derived(() => (menuPath = entry.path))}
   <Pressable
@@ -1096,19 +1086,6 @@
     {/if}
   </div>
 
-  {#if showingFile && opened.path !== null && projectKey}
-    <div class={fullFile ? "" : "absolute inset-0 z-10"}>
-      <ProjectDiffView
-        {projectKey}
-        path={opened.path}
-        status={opened.status}
-        root={project?.path ?? null}
-        embedded={compact && !fullFile}
-        onExpand={expandable && !fullFile ? () => (opened.full = true) : null}
-        onClose={closeProjectFile}
-      />
-    </div>
-  {/if}
 </div>
 
 <KeyGateDialog {gate} title={t("FILES_LOCKED")} />

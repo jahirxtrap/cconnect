@@ -7,9 +7,8 @@
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import SquareCode from "@lucide/svelte/icons/square-code";
   import Trash2 from "@lucide/svelte/icons/trash-2";
-  import { untrack } from "svelte";
-  import { navigation } from "$lib/app/navigation.svelte";
-  import { changeDatabaseObject, closeDatabaseObject, openDatabaseObject, openedObject } from "$lib/app/viewer.svelte";
+  import { openViewing } from "$lib/app/openViewing";
+  import { viewer, type DatabaseObjectRef } from "$lib/app/viewer.svelte";
   import {
     databaseFailureText,
     EXPORT_FORMATS,
@@ -24,8 +23,8 @@
   import { securityKeys } from "$lib/data/securityKeys.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { layout } from "$lib/platform/layout.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
+  import { paneRole } from "$lib/screens/chat/paneSurface";
   import { backend } from "$lib/services/backend.svelte";
   import { databases } from "$lib/services/databases.svelte";
   import { createDatabasesApi } from "$lib/services/databasesApi";
@@ -47,18 +46,12 @@
   import DatabaseTree, { type TreeMenuTarget } from "./DatabaseTree.svelte";
   import DriversDialog from "./DriversDialog.svelte";
   import { deliverExport } from "./exportDelivery";
-  import OpenedDatabaseObject from "./OpenedDatabaseObject.svelte";
-
-  interface Props {
-    elsewhere?: boolean;
-  }
-
-  const { elsewhere = false }: Props = $props();
 
   const LIST_FRAME = "flex-1 rounded-panel";
 
   const api = createDatabasesApi(() => backend.active);
   const gate = new KeyGate();
+  const role = paneRole();
 
   let adding = $state(false);
   let editing = $state<DatabaseConnection | null>(null);
@@ -72,38 +65,28 @@
   const listed = $derived(databases.stateOf(profile));
   const locked = $derived(securityKeys.unlocked(profile) === false);
   const connections = $derived(listed?.connections ?? []);
-  const expandable = $derived(!layout.mobile);
-  const fullObject = $derived(openedObject.full && expandable);
-  const showingObject = $derived(openedObject.connection !== null && !elsewhere);
+
+  const open = (object: DatabaseObjectRef) => openViewing({ kind: "object", object });
 
   $effect(() => {
     if (!listed && !serverStatus.unavailable) void databases.refresh(profile);
   });
 
-  let environment = untrack(() => backend.activeId);
-
   $effect.pre(() => {
-    const next = backend.activeId;
-    const left = environment;
-    if (next === left) return;
-    environment = next;
+    void backend.activeId;
     failed = null;
-    untrack(() => changeDatabaseObject(left, next));
   });
 
   $effect(() => {
-    const id = openedObject.connection;
-    if (id && listed && !databases.find(profile, id)) untrack(closeDatabaseObject);
+    if (listed) viewer.dropObjects(({ connection }) => !databases.find(profile, connection));
   });
-
-  navigation.intercept(() => (showingObject ? closeDatabaseObject : null));
 
   const refresh = useRefresh(
     () => {
       for (const connection of connections) databases.forget(profile, connection.id);
       return databases.refresh(profile);
     },
-    () => !!listed && !showingObject,
+    () => !!listed && !(role && viewer.at(role)),
   );
 
   const exportable = (connection: DatabaseConnection) =>
@@ -132,7 +115,7 @@
     const quote = engine?.quote ?? SQL_QUOTE;
     const table = [schema, name].filter((part) => part !== null).map((part) => sqlIdentifier(part, quote));
     databases.saveDraft(profile, scope, null, { sql: `SELECT * FROM ${table.join(".")};` });
-    openDatabaseObject({ connection: scope.connection, database: scope.database, schema: null, name: "", kind: "console" });
+    open({ connection: scope.connection, database: scope.database, schema: null, name: "", kind: "console" });
   };
 
   const remove = async (connection: DatabaseConnection) => {
@@ -144,7 +127,7 @@
       if (!keyRefused(result) && server === profile) failed = databaseFailureText(result.failure);
       return;
     }
-    if (openedObject.connection === connection.id) closeDatabaseObject();
+    viewer.dropObjects((object) => object.connection === connection.id);
     await databases.refresh(server);
     databases.setExpanded(server, false, connection.id);
     databases.forget(server, connection.id);
@@ -161,7 +144,7 @@
 
   const openConsole = (connection: DatabaseConnection) => {
     menuId = null;
-    openDatabaseObject({ connection: connection.id, database: null, schema: null, name: "", kind: "console" });
+    open({ connection: connection.id, database: null, schema: null, name: "", kind: "console" });
   };
 </script>
 
@@ -245,9 +228,9 @@
       <ScrollCard {refresh} frame={LIST_FRAME} memory={`databases|${backend.activeId ?? ""}`}>
         <DatabaseTree
           {connections}
-          selected={openedObject}
+          selected={viewer.object}
           {gate}
-          onOpen={openDatabaseObject}
+          onOpen={open}
           onError={(text) => (failed = text)}
           onMenu={(target) => (menuId = target.key)}
           menu={treeMenu}
@@ -255,12 +238,6 @@
       </ScrollCard>
     {/if}
   </div>
-
-  {#if showingObject}
-    <div class={fullObject ? "" : "absolute inset-0 z-10"}>
-      <OpenedDatabaseObject {expandable} />
-    </div>
-  {/if}
 </div>
 
 {#if adding || editing}

@@ -18,8 +18,9 @@
   import { tick, untrack } from "svelte";
   import { slide } from "svelte/transition";
   import { dismissOpen } from "$lib/app/dismissStack";
-  import { openFilePreview } from "$lib/app/filePreview";
+  import { openFilePreview, viewAction } from "$lib/app/filePreview";
   import { navigation } from "$lib/app/navigation.svelte";
+  import { viewer } from "$lib/app/viewer.svelte";
   import { chatListFor } from "$lib/data/chatList.svelte";
   import { projectNameOf } from "$lib/data/models";
   import { archiveStem, isArchive, stemOf } from "$lib/data/archives";
@@ -32,7 +33,7 @@
     viewedKind,
     type FileKind,
   } from "$lib/data/previewKind";
-  import { settings } from "$lib/data/settings.svelte";
+  import { settings, type OpenPlace } from "$lib/data/settings.svelte";
   import { formatDateShort, formatUntil, formatZoned, MILLIS_PER_SECOND } from "$lib/data/time";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
@@ -634,14 +635,17 @@
     finishWith([entry]);
   };
 
-  const viewEntry = (entry: SharedEntry) => {
+  const viewEntry = (entry: SharedEntry, place: OpenPlace | null = null) => {
     const relative = child(entry.name);
     return read([entry], ([file]) =>
-      openFilePreview({
-        ...file,
-        kind: viewedKind(entry.kind),
-        onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
-      }),
+      openFilePreview(
+        {
+          ...file,
+          kind: viewedKind(entry.kind),
+          onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
+        },
+        place,
+      ),
     );
   };
 
@@ -681,7 +685,7 @@
       offer("extract", () => file && extractArchive(file), store.shared && !!file && listedKind(file) === "archive");
       offer("install", () => file && offerShared(store.urlOf(child(file.name)), file.name), !!file && isPackFile(file.name));
     }
-    offer("view", () => file && viewEntry(file), !!file && isPreviewable(listedKind(file)));
+    if (file && isPreviewable(listedKind(file))) actions.push(viewAction((place) => viewEntry(file, place)));
     offer("external", () => file && openExternally(file), !!file);
     offer("save", () => saveEntries(items), files);
     offer("saveAs", () => saveEntriesAs(items), files);
@@ -898,6 +902,8 @@
 
   $effect(() => (role ? panes.claimScope(role, "shared") : undefined));
 
+  const covered = $derived(navigation.viewing !== null || (role !== null && viewer.at(role) !== null));
+
   const shortcutsEnabled = $derived(
     engaged &&
       !searching &&
@@ -906,11 +912,8 @@
       deleting === null &&
       extractRequest === null &&
       compressing === null &&
-      !navigation.previewOverlay &&
-      !panes.previewing,
+      !covered,
   );
-
-  const covered = $derived(panes.previewing || navigation.preview !== null);
 
   const cancelMode = $derived.by(() => {
     if (covered) return null;

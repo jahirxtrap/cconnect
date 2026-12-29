@@ -50,7 +50,7 @@
   import PackOfferDialog from "$lib/screens/packs/PackOfferDialog.svelte";
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
-  import RequestedPreview from "$lib/screens/shared/RequestedPreview.svelte";
+  import ViewingContent from "$lib/screens/chat/ViewingContent.svelte";
   import FindBar from "$lib/ui/FindBar.svelte";
   import FloatNoticeDock from "$lib/ui/FloatNoticeDock.svelte";
   import PasswordPromptDialog from "$lib/ui/PasswordPromptDialog.svelte";
@@ -297,7 +297,11 @@
     {/key}
   {/if}
 
-  {#if navigation.previewOverlay && navigation.preview}
-    <RequestedPreview request={navigation.preview} onClose={() => navigation.closePreview()} />
+  {#if navigation.viewing}
+    <ViewingContent
+      viewing={navigation.viewing}
+      onChange={(viewing) => (navigation.viewing = viewing)}
+      onClose={() => navigation.closeViewing()}
+    />
   {/if}
 </BitsConfig>

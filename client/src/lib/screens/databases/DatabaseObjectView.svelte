@@ -8,7 +8,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Table2 from "@lucide/svelte/icons/table-2";
   import { untrack } from "svelte";
-  import type { DatabaseObjectKind } from "$lib/app/viewer.svelte";
+  import type { DatabaseObjectRef } from "$lib/app/viewer.svelte";
   import {
     databaseFailureText,
     EXPORT_FORMATS,
@@ -27,9 +27,9 @@
   import { useRefresh } from "$lib/data/refresh.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { shortcuts, signature } from "$lib/platform/shortcuts.svelte";
-  import PreviewSizeActions from "$lib/screens/chat/PreviewSizeActions.svelte";
   import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
+  import ViewerActions from "$lib/screens/chat/ViewerActions.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { databases, type TableView } from "$lib/services/databases.svelte";
   import { createDatabasesApi, type DatabaseOutcome } from "$lib/services/databasesApi";
@@ -54,18 +54,12 @@
   import RowsPager from "./RowsPager.svelte";
   import TableInfoPanel from "./TableInfoPanel.svelte";
 
-  interface Props {
-    connection: string;
-    database: string | null;
-    schema: string | null;
-    name: string;
-    kind: DatabaseObjectKind;
+  interface Props extends DatabaseObjectRef {
     embedded?: boolean;
-    onExpand?: (() => void) | null;
     onClose: () => void;
   }
 
-  const { connection, database, schema, name, kind, embedded = false, onExpand = null, onClose }: Props = $props();
+  const { connection, database, schema, name, kind, embedded = false, onClose }: Props = $props();
 
   const EXPORT_LABELS: Record<ExportFormat, string> = { csv: "DATABASE_EXPORT_CSV", sql: "DATABASE_EXPORT_SQL" };
   const BODY_CLASS = "flex min-h-0 flex-1 flex-col gap-2 px-(--page-inset)";
@@ -284,7 +278,7 @@
       {/each}
     </PopupMenu>
   {/if}
-  <PreviewSizeActions {onExpand} />
+  <ViewerActions />
 {/snippet}
 
 {#snippet tableBody()}

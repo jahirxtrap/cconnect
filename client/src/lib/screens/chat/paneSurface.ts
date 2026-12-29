@@ -6,6 +6,10 @@ import type { PaneRole } from "./tabs.svelte";
 const PANE_SURFACE = Symbol("pane-surface");
 const PANE_TAIL = Symbol("pane-tail");
 
+export const PANE_ROLES: readonly PaneRole[] = ["center", "right"];
+
+export const otherPane = (role: PaneRole): PaneRole => (role === "center" ? "right" : "center");
+
 export const providePaneSurface = (role: PaneRole = "right") => setContext(PANE_SURFACE, role);
 
 export const paneRole = (): PaneRole | null => (getContext(PANE_SURFACE) as PaneRole) ?? null;

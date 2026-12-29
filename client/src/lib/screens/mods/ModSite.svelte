@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { previewTakesEscape } from "$lib/app/filePreview";
+  import { viewerTakesEscape } from "$lib/app/filePreview";
   import { isEmptyTree, type ModComponent, type ModElement, type ModKeyed, type ModSeat } from "$lib/data/modModels";
   import ModFit from "./ModFit.svelte";
   import { fittedColumns, gridOf, gridStyle, LAYOUT_UNIT, provideGrid, ruleAxes } from "./modGrid";
@@ -243,7 +243,7 @@
   };
 
   const onkeydown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest(FIELDS) || previewTakesEscape(event)) return;
+    if ((event.target as HTMLElement).closest(FIELDS) || viewerTakesEscape(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (onEscape) onEscape();

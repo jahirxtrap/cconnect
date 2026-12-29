@@ -56,20 +56,26 @@
     children,
   }: Props = $props();
 
-  const instant = untrack(() => navigation.returning);
+  const above = untrack(() => navigation.viewing !== null);
+  const beneath = $derived(!above && navigation.viewing !== null);
+  let returned = $state(false);
 
-  $effect(() => coverScreen(() => onDismiss()));
+  $effect(() => {
+    if (!beneath) return coverScreen(() => onDismiss());
+    returned = true;
+  });
 </script>
 
-<Dialog.Root open onOpenChange={(open) => !open && onDismiss()}>
+<Dialog.Root open={!beneath} onOpenChange={(open) => !open && onDismiss()}>
   <Dialog.Portal>
-    <Dialog.Overlay class={DIALOG_OVERLAY_CLASS} data-instant={instant || undefined} />
+    <Dialog.Overlay class={DIALOG_OVERLAY_CLASS} data-instant={returned || undefined} />
     <Dialog.Content
-      data-instant={instant || undefined}
+      forceMount
+      data-instant={returned || undefined}
       preventBodyPointerEvents={false}
       onOpenAutoFocus={focusFromKeyboard}
       onInteractOutside={keepOnTitleBar}
-      class="{DIALOG_SURFACE_CLASS} safe-inset fixed z-60 m-auto flex {fullHeight
+      class="{DIALOG_SURFACE_CLASS} {beneath ? 'invisible' : ''} safe-inset fixed z-60 m-auto flex {fullHeight
         ? 'h-(--dialog-max-height)'
         : 'centered-height h-max max-h-(--dialog-max-height)'} w-[min(42rem,calc(100vw-2rem))] flex-col p-5"
     >

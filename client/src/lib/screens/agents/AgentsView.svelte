@@ -26,6 +26,7 @@
   import type { PaneDrag } from "$lib/screens/chat/paneDrag";
   import { panes } from "$lib/screens/chat/panes.svelte";
   import { paneRole } from "$lib/screens/chat/paneSurface";
+  import PaneViewer from "$lib/screens/chat/PaneViewer.svelte";
   import SessionTerminal from "$lib/screens/chat/SessionTerminal.svelte";
   import TabStrip from "$lib/screens/chat/TabStrip.svelte";
   import AgentChats from "./AgentChats.svelte";
@@ -164,7 +165,7 @@
       items={strip}
       activeId={tab.id}
       onSelect={(id) => panes.pickAgent(role, id)}
-      onNew={() => agentTabs.newChat(role)}
+      onNew={() => panes.newAgentChat(role)}
       newShortcut="tab.new"
       onClose={(id) => agentTabs.close(id)}
       onMove={(id, index) => agentTabs.move(id, index)}
@@ -180,7 +181,7 @@
       trailing={can.rail ? undefined : trailing}
     />
   {/if}
-  <div class="relative flex min-h-0 flex-1 flex-col">
+  <PaneViewer {role}>
     {#if settings.chatOpenMode === "terminal"}
       <SessionTerminal {tab} {chat} {layers} {focused} primary={principal} navigationIcon={principal ? navigation : switcher} />
     {:else}
@@ -189,22 +190,24 @@
     {#if history}
       <AgentChats {chat} {focused} {role} />
     {/if}
-  </div>
+  </PaneViewer>
 {:else}
   <PaneHeader title={t("AGENTS")} leading={lead} actions={trailing} />
-  {#if serverStatus.unavailable}
-    <ServerUnavailable class="min-h-0 flex-1" />
-  {:else if !listed && !agents.failed(profile)}
-    <CenteredProgress class="min-h-0 flex-1" />
-  {:else if !listed}
-    <ConnectionError class="min-h-0 flex-1" />
-  {:else}
-    <EmptyState icon={BotMessageSquare} text={t("AGENTS_NONE")} class="min-h-0 flex-1">
-      {#snippet action()}
-        <ActionButton text={t("AGENTS_MANAGE")} onclick={() => (managing = true)} />
-      {/snippet}
-    </EmptyState>
-  {/if}
+  <PaneViewer {role}>
+    {#if serverStatus.unavailable}
+      <ServerUnavailable class="min-h-0 flex-1" />
+    {:else if !listed && !agents.failed(profile)}
+      <CenteredProgress class="min-h-0 flex-1" />
+    {:else if !listed}
+      <ConnectionError class="min-h-0 flex-1" />
+    {:else}
+      <EmptyState icon={BotMessageSquare} text={t("AGENTS_NONE")} class="min-h-0 flex-1">
+        {#snippet action()}
+          <ActionButton text={t("AGENTS_MANAGE")} onclick={() => (managing = true)} />
+        {/snippet}
+      </EmptyState>
+    {/if}
+  </PaneViewer>
 {/if}
 
 {#if managing}

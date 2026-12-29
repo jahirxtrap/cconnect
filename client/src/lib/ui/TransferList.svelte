@@ -4,7 +4,7 @@
   import Check from "@lucide/svelte/icons/check";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import X from "@lucide/svelte/icons/x";
-  import { openFilePreview, openLocalPreview } from "$lib/app/filePreview";
+  import { openFile, openLocalPreview } from "$lib/app/filePreview";
   import { isPending, transfers, type Transfer } from "$lib/data/transfers.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { isDesktop } from "$lib/platform";
@@ -19,7 +19,7 @@
       if (!(await openSavedFile(saved))) transfers.gone = name;
       return;
     }
-    if (url) openFilePreview({ url, name, onDelete: null });
+    if (url) openFile(url, name);
   };
 </script>
 

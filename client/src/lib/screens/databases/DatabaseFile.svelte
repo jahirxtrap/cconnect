@@ -29,10 +29,9 @@
     filename: string;
     embedded: boolean;
     revision: number;
-    onExpand?: (() => void) | null;
   }
 
-  const { source, filename, embedded, revision, onExpand = null }: Props = $props();
+  const { source, filename, embedded, revision }: Props = $props();
 
   const LIST_FRAME = "flex-1 rounded-panel";
   const NOT_A_DATABASE = "engine";
@@ -121,16 +120,7 @@
 
 {#if object}
   <div class={embedded ? "absolute inset-0 z-10" : ""}>
-    <DatabaseObjectView
-      connection={object.connection}
-      database={object.database}
-      schema={object.schema}
-      name={object.name}
-      kind={object.kind}
-      {embedded}
-      {onExpand}
-      onClose={() => (object = null)}
-    />
+    <DatabaseObjectView {...object} {embedded} onClose={() => (object = null)} />
   </div>
 {/if}
 

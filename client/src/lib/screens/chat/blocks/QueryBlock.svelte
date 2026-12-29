@@ -3,7 +3,8 @@
   import View from "@lucide/svelte/icons/view";
   import { screenFor } from "$lib/app/screens";
   import { panes } from "$lib/screens/chat/panes.svelte";
-  import { openDatabaseObject, type DatabaseObjectRef } from "$lib/app/viewer.svelte";
+  import { openViewing } from "$lib/app/openViewing";
+  import type { DatabaseObjectRef } from "$lib/app/viewer.svelte";
   import type { ColumnChange, QueryCall, QueryStatement, StatementEffect } from "$lib/data/chatModels";
   import { kindsOfValues, qualifiedName, statementSummary } from "$lib/data/databaseModels";
   import { formatDecimal, joined } from "$lib/data/format";
@@ -136,8 +137,7 @@
 
   const reveal = (target: DatabaseObjectRef) => {
     if (query.writes) databases.forget(backend.active, query.connection);
-    screenFor("databases").open();
-    openDatabaseObject(target);
+    openViewing({ kind: "object", object: target });
   };
 
   const openConsole = () => {

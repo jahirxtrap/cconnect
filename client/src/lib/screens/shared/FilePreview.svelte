@@ -26,7 +26,7 @@
   import type { FileChange } from "$lib/services/sessionsApi";
   import { createSharedApi, relativeFromUrl, videoStillOf, type FileApi } from "$lib/services/sharedApi";
   import { copyText } from "$lib/platform/clipboard";
-  import PreviewSizeActions from "$lib/screens/chat/PreviewSizeActions.svelte";
+  import ViewerActions from "$lib/screens/chat/ViewerActions.svelte";
   import DatabaseFile from "$lib/screens/databases/DatabaseFile.svelte";
   import { isMobile } from "$lib/platform";
   import { pdfScreenAvailable } from "$lib/platform/androidPdf";
@@ -79,7 +79,6 @@
     onClose: () => void;
     onDelete?: (() => void) | null;
     embedded?: boolean;
-    onExpand?: (() => void) | null;
     extraActions?: FileActionEntry[];
     actions?: Snippet<[boolean]>;
     onCopyPath?: (() => void) | null;
@@ -117,7 +116,6 @@
     onClose,
     onDelete = null,
     embedded = false,
-    onExpand = null,
     extraActions = [],
     actions,
     onCopyPath = null,
@@ -367,17 +365,13 @@
     shown = { ...arrived, added, removed, current, anchor };
   });
 
-  $effect(() => {
-    void url;
-    failure = null;
-    version = 0;
-  });
-
   let opened: string | null = null;
 
   $effect(() => {
     const leaving = opened;
-    opened = url;
+    opened = base;
+    failure = null;
+    version = 0;
     if (leaving !== null) untrack(() => pauseMedia(leaving));
   });
 
@@ -417,7 +411,7 @@
     <span class="px-1.5 text-label-sm whitespace-nowrap text-on-surface-variant tabular-nums">{whereabouts}</span>
   {/if}
   {@render actions?.(lined)}
-  <PreviewSizeActions {onExpand} />
+  <ViewerActions />
   {#if kind === "markdown" && !change}
     <TooltipIconButton
       label={t("FORMATTED_VIEW")}
@@ -507,7 +501,7 @@
     <BookView url={source} {base} {filename} {tools} remembered={!file} onerror={() => fail()} />
   {:else if kind === "database"}
     {#if databaseSource}
-      <DatabaseFile source={databaseSource} {filename} {embedded} revision={stamp} {onExpand} />
+      <DatabaseFile source={databaseSource} {filename} {embedded} revision={stamp} />
     {:else}
       <UnshownFile url={base} {filename} failure="unsupported" class="flex-1" />
     {/if}

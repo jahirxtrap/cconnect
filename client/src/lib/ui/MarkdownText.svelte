@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import { openLinkedFile } from "$lib/app/filePreview";
+  import { openFile, openLinkedFile } from "$lib/app/filePreview";
   import type { GalleryFile } from "$lib/data/chatModels";
   import { linkedFileName } from "$lib/data/format";
   import { decoded } from "$lib/data/url";
@@ -79,7 +79,7 @@
     const target = linkTarget?.(url);
     if (target) return target();
     if (url.startsWith(ANCHOR)) return goTo(url.slice(ANCHOR.length));
-    if (onSharedLink && shared(url)) return onSharedLink(url, filename, gallery?.filter((file) => shared(file.url)));
+    if (shared(url)) return (onSharedLink ?? openFile)(url, filename, gallery?.filter((file) => shared(file.url)));
     const file = fileAt(url);
     if (file) return openLinkedFile(file);
     if (isInstallLink(url) || EXTERNAL_LINK.test(url)) openWebLink(url, picked, (link) => (externalLink = link));

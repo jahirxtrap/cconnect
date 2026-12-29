@@ -133,7 +133,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "line_numbers", label: "LINE_NUMBERS", summary: "LINE_NUMBERS_SUMMARY", section: "interface", group: "FILES" },
   { id: "external_links", label: "CONFIRM_EXTERNAL_LINKS", summary: "CONFIRM_EXTERNAL_LINKS_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "mod_band_handle", label: "MOD_BAND_HANDLE", summary: "MOD_BAND_HANDLE_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
-  { id: "chat_files", label: "CHAT_FILES", summary: "CHAT_FILES_SUMMARY", available: () => !layout.mobile, section: "interface", group: "FILES" },
+  { id: "open_files", label: "OPEN_FILES", summary: "OPEN_FILES_SUMMARY", available: () => !layout.mobile, section: "interface", group: "FILES" },
   { id: "chat_width", label: "CHAT_FULL_WIDTH", summary: "CHAT_FULL_WIDTH_SUMMARY", available: () => !layout.mobile, section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "chat_open_mode", label: "CHAT_OPEN_MODE", value: chatOpenModeValue, section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "chat_terminal_screen", label: "CHAT_TERMINAL_SCREEN", value: chatTerminalScreenValue, available: () => settings.chatOpenMode === "terminal", section: "interface", group: "SETTINGS_INTERFACE" },

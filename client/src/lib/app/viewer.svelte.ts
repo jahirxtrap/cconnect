@@ -1,9 +1,6 @@
-export interface OpenedFile {
-  project: string | null;
-  path: string | null;
-  status: string;
-  full: boolean;
-}
+import { otherPane, PANE_ROLES } from "$lib/screens/chat/paneSurface";
+import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
+import type { PreviewRequest } from "./navigation.svelte";
 
 export type DatabaseObjectKind = "table" | "view" | "console";
 
@@ -15,60 +12,87 @@ export interface DatabaseObjectRef {
   kind: DatabaseObjectKind;
 }
 
-export interface OpenedObject extends Omit<DatabaseObjectRef, "connection"> {
-  connection: string | null;
-  full: boolean;
+export interface ProjectFileRef {
+  project: string;
+  path: string;
+  status: string;
 }
 
-export const opened = $state<OpenedFile>({ project: null, path: null, status: "", full: false });
+export type Viewing =
+  | { kind: "preview"; request: PreviewRequest }
+  | { kind: "file"; file: ProjectFileRef }
+  | { kind: "object"; object: DatabaseObjectRef };
 
-export const openedObject = $state<OpenedObject>({
-  connection: null,
-  database: null,
-  schema: null,
-  name: "",
-  kind: "table",
-  full: false,
-});
+export interface Placed {
+  viewing: Viewing;
+  from: PaneRole;
+  under: Viewing[];
+}
 
-export const sameObject = (shown: OpenedObject | DatabaseObjectRef | null, row: DatabaseObjectRef): boolean =>
-  !!shown &&
-  shown.connection === row.connection &&
-  shown.database === row.database &&
-  shown.kind === row.kind &&
-  (row.kind === "console" || (shown.schema === row.schema && shown.name === row.name));
+type Slots = Record<PaneRole, Placed | null>;
 
-export const closeProjectFile = () => {
-  opened.path = null;
-  opened.full = false;
+const EMPTY: Slots = { center: null, right: null };
+
+export const sameObject = (one: DatabaseObjectRef | null, other: DatabaseObjectRef): boolean =>
+  !!one &&
+  one.connection === other.connection &&
+  one.database === other.database &&
+  one.kind === other.kind &&
+  (other.kind === "console" || (one.schema === other.schema && one.name === other.name));
+
+export const sameViewing = (one: Viewing, other: Viewing): boolean => {
+  if (one.kind === "preview" && other.kind === "preview") return one.request.url === other.request.url;
+  if (one.kind === "file" && other.kind === "file") {
+    return one.file.project === other.file.project && one.file.path === other.file.path;
+  }
+  return one.kind === "object" && other.kind === "object" && sameObject(one.object, other.object);
 };
 
-export const closeDatabaseObject = () => {
-  openedObject.connection = null;
-  openedObject.full = false;
-};
+const slots = (slot: (role: PaneRole) => Placed | null): Slots => ({ center: slot("center"), right: slot("right") });
 
-export const openProjectFile = (project: string, path: string, status: string) => {
-  closeDatabaseObject();
-  opened.project = project;
-  opened.path = path;
-  opened.status = status;
-  opened.full = false;
-};
+class Viewer {
+  #placed = $state.raw<Slots>(EMPTY);
+  #shelves = new Map<string, Slots>();
 
-export const openDatabaseObject = (target: DatabaseObjectRef) => {
-  closeProjectFile();
-  Object.assign(openedObject, target, { full: false });
-};
+  readonly #shown = $derived(PANE_ROLES.flatMap((role) => this.#placed[role]?.viewing ?? []));
 
-const leftObjects = new Map<string, DatabaseObjectRef>();
+  readonly file = $derived(this.#shown.flatMap((viewing) => (viewing.kind === "file" ? viewing.file : []))[0] ?? null);
 
-/** Leaves the object shown with the environment it belongs to and brings back the one left in another. */
-export const changeDatabaseObject = (from: string | null, to: string | null) => {
-  const { connection, database, schema, name, kind } = openedObject;
-  if (from && connection) leftObjects.set(from, { connection, database, schema, name, kind });
-  else if (from) leftObjects.delete(from);
-  const left = to ? leftObjects.get(to) : undefined;
-  if (left && opened.path === null) openDatabaseObject(left);
-  else closeDatabaseObject();
-};
+  readonly object = $derived(this.#shown.flatMap((viewing) => (viewing.kind === "object" ? viewing.object : []))[0] ?? null);
+
+  at(role: PaneRole): Placed | null {
+    return this.#placed[role];
+  }
+
+  openedFrom(role: PaneRole): PaneRole | null {
+    return PANE_ROLES.find((place) => this.#placed[place]?.from === role) ?? null;
+  }
+
+  put(role: PaneRole, placed: Placed | null) {
+    if (placed !== this.#placed[role]) this.#placed = { ...this.#placed, [role]: placed };
+  }
+
+  swap() {
+    this.#placed = slots((role) => {
+      const moved = this.#placed[otherPane(role)];
+      return moved && { ...moved, from: otherPane(moved.from) };
+    });
+  }
+
+  dropObjects(gone: (object: DatabaseObjectRef) => boolean) {
+    for (const role of PANE_ROLES) {
+      const viewing = this.#placed[role]?.viewing;
+      if (viewing?.kind === "object" && gone(viewing.object)) this.put(role, null);
+    }
+  }
+
+  changeEnvironment(from: string | null, to: string | null) {
+    const bound = (placed: Placed | null) => (placed?.viewing.kind === "preview" ? null : placed);
+    const back = this.#shelves.get(to ?? "") ?? EMPTY;
+    const left = this.#placed;
+    this.#shelves.set(from ?? "", slots((role) => bound(left[role])));
+    this.#placed = slots((role) => (bound(left[role]) ? null : left[role]) ?? back[role]);
+  }
+}
+
+export const viewer = new Viewer();

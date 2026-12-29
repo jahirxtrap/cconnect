@@ -412,7 +412,7 @@
         <span class="hidden @2xs:contents">{@render speed(true)}</span>
         {#if canExpand}
           <TooltipIconButton
-            label={expanded ? t("MEDIA_EXIT_FULLSCREEN") : t("MEDIA_FULLSCREEN")}
+            label={expanded ? t("MEDIA_EXIT_FULLSCREEN") : t("FULL_SCREEN")}
             onMedia
             onclick={expand}
           >

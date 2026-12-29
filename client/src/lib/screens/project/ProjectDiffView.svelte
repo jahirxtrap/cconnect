@@ -21,7 +21,6 @@
     root: string | null;
     embedded?: boolean;
     onClose: () => void;
-    onExpand?: (() => void) | null;
   }
 
   const {
@@ -31,7 +30,6 @@
     root,
     embedded = false,
     onClose,
-    onExpand = null,
   }: Props = $props();
 
   let showDiff = $state(settings.projectDiff);
@@ -133,6 +131,5 @@
   {anchor}
   {ready}
   {revision}
-  {onExpand}
   {onClose}
 />

@@ -12,6 +12,8 @@ import { can } from "$lib/platform/appWindow";
 import { layout } from "$lib/platform/layout.svelte";
 import { coverSelection } from "$lib/platform/selection";
 import { followSideButtons } from "$lib/platform/sideButtons";
+import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
+import { sameViewing, type Viewing } from "./viewer.svelte";
 
 export const ROUTES = [
   "/settings",
@@ -76,22 +78,17 @@ class Navigation {
   sub = $state<string | null>(subOf(window.location.pathname));
   settingsHighlight = $state<string | null>(null);
   sharedTarget = $state<string | null>(null);
-  preview = $state<PreviewRequest | null>(null);
-  previewPane = $state(false);
-  returning = $state(false);
+  viewing = $state.raw<Viewing | null>(null);
+  dock = $state<PaneRole | null>(null);
 
-  readonly previewOverlay = $derived(this.preview !== null && !this.previewPane);
+  readonly chatCovered = $derived(this.route !== "/" || this.viewing !== null);
 
-  readonly chatCovered = $derived(this.route !== "/" || this.previewOverlay);
+  #underneath: Viewing[] = [];
 
-  #underneath: PreviewRequest[] = [];
-
-  endPreview() {
-    this.preview = null;
+  #endViewing() {
+    this.viewing = null;
+    this.dock = null;
     this.#underneath = [];
-    this.previewPane = false;
-    this.returning = true;
-    requestAnimationFrame(() => (this.returning = false));
   }
 
   readonly chatActive = $derived(this.route === "/");
@@ -243,20 +240,23 @@ class Navigation {
     this.navigate("/shared");
   }
 
-  openPreview(request: PreviewRequest) {
-    const shown = this.previewOverlay ? this.preview : null;
-    if (shown?.url === request.url) {
-      this.preview = request;
-      return;
-    }
-    this.#underneath = shown ? [...this.#underneath, shown] : [];
-    this.preview = request;
-    this.previewPane = false;
-    this.push({ overlay: "preview" }, window.location.href);
+  openViewing(viewing: Viewing, dock: PaneRole | null = null) {
+    const shown = this.viewing;
+    this.viewing = viewing;
+    if (shown && sameViewing(shown, viewing)) return;
+    if (shown) this.#underneath = [...this.#underneath, shown];
+    else this.dock = dock;
+    this.push({ overlay: "viewing" }, window.location.href);
   }
 
-  closePreview() {
-    if (this.previewOverlay) retreat();
+  closeViewing() {
+    if (this.viewing) retreat();
+  }
+
+  leaveViewing() {
+    if (!this.viewing) return;
+    rewind(this.#underneath.length + 1);
+    this.#endViewing();
   }
 
   intercept(step: BackStep, { system = false, screen = false }: { system?: boolean; screen?: boolean } = {}) {
@@ -270,8 +270,8 @@ class Navigation {
   }
 
   close(leaving = false): boolean {
-    if (this.previewOverlay) {
-      this.closePreview();
+    if (this.viewing) {
+      this.closeViewing();
       return true;
     }
     return this.#dismiss(leaving);
@@ -305,10 +305,10 @@ class Navigation {
       if (isTauri) this.push(null, this.#here);
       return true;
     }
-    if (this.previewOverlay) {
+    if (this.viewing) {
       const previous = this.#underneath.pop();
-      if (previous) this.preview = previous;
-      else this.endPreview();
+      if (previous) this.viewing = previous;
+      else this.#endViewing();
       return true;
     }
     if (this.#dismiss(leaving)) {
@@ -340,18 +340,18 @@ class Navigation {
   #interceptors = $state.raw<{ step: BackStep; system: boolean; screen: boolean }[]>([]);
 
   readonly canGoBack = $derived(
-    this.previewOverlay ||
+    this.viewing !== null ||
       this.#interceptors.some(({ step, system }) => !system && step()) ||
       (!this.routeLocked && canRetreat()),
   );
 
   readonly #handlesBack = $derived(
-    this.route !== "/" || this.previewOverlay || dismissPending() || this.#interceptors.some(({ step }) => step()),
+    this.route !== "/" || this.viewing !== null || dismissPending() || this.#interceptors.some(({ step }) => step()),
   );
 
   readonly #leavesScreen = $derived.by(() => {
     if (dismissPending()) return false;
-    if (this.previewOverlay) return !this.#underneath.length;
+    if (this.viewing) return !this.#underneath.length;
     const top = this.#interceptors.findLast(({ step }) => step());
     return top ? top.screen : this.route !== "/";
   });

@@ -3,6 +3,10 @@ import { CLIENT_DEFAULTS, CLIENT_SETTINGS, LEGACY_KEYS, PER_WINDOW_KEYS } from "
 
 export type ChatOpenMode = "interface" | "terminal";
 
+export const OPEN_PLACES = ["beside", "over", "full"] as const;
+
+export type OpenPlace = (typeof OPEN_PLACES)[number];
+
 export type ChatTerminalScreen = "fullscreen" | "classic";
 
 export type CompanionBarSide = "right" | "left";
@@ -234,18 +238,11 @@ class Settings {
     this.#write("project_changed_only", value);
   }
 
-  get viewInCenter() {
-    return this.#read<boolean>("view_in_center");
+  get openFiles(): OpenPlace {
+    return this.#read<OpenPlace>("open_files");
   }
-  set viewInCenter(value: boolean) {
-    this.#write("view_in_center", value);
-  }
-
-  get chatViewFull() {
-    return this.#read<boolean>("chat_view_full");
-  }
-  set chatViewFull(value: boolean) {
-    this.#write("chat_view_full", value);
+  set openFiles(value: OpenPlace) {
+    this.#write("open_files", value);
   }
 
   get chatFullWidth() {

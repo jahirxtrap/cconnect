@@ -599,7 +599,7 @@ class Tabs {
     this.#movedAway = false;
     this.#shownUrl = target;
     if (target === currentUrl()) return;
-    const kept = opening || navigation.previewOverlay || samePlace(target, currentUrl());
+    const kept = opening || navigation.viewing !== null || samePlace(target, currentUrl());
     if (kept) navigation.replace(window.history.state, target);
     if (!kept || (opening && !isTauri)) navigation.push(null, target);
   }

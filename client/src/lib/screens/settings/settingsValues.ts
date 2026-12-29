@@ -7,7 +7,7 @@ import { projectNameOf } from "$lib/data/models";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
-import { settings } from "$lib/data/settings.svelte";
+import { OPEN_PLACES, settings } from "$lib/data/settings.svelte";
 import { formatDays, joined } from "$lib/data/format";
 import { DYNAMIC_ACCENT, THEME_ACCENT } from "$lib/design/accents";
 import type { PackBackground, PackFont, PackTerminal, PackTheme } from "$lib/design/packs/model";
@@ -28,6 +28,7 @@ import { accountLabel, optionLabel, servedModel } from "$lib/services/capabiliti
 import { localServer, localServerStateOf } from "$lib/services/localServer.svelte";
 import { notifier } from "$lib/services/notifier.svelte";
 import { RETENTION_FOREVER_DAYS } from "$lib/services/settingsApi";
+import { OPEN_PLACE_LOOK } from "$lib/ui/openPlaces";
 import type { SelectOption } from "$lib/ui/SelectDialog.svelte";
 
 export type ThemeTab = ThemeKind | "terminal";
@@ -89,7 +90,10 @@ export const chatOpenModeOptions = (): SelectOption[] => [
 
 export const chatOpenModeValue = (): string => chosen(chatOpenModeOptions(), settings.chatOpenMode);
 
-export const chatTerminalScreenOptions = (): SelectOption[] => [
+export const openFilesOptions = (): SelectOption[] =>
+  OPEN_PLACES.map((place) => ({ value: place, label: t(OPEN_PLACE_LOOK[place].label) }));
+
+export const chatTerminalScreenOptions =(): SelectOption[] => [
   { value: "fullscreen", label: t("CHAT_TERMINAL_FULLSCREEN") },
   { value: "classic", label: t("CHAT_TERMINAL_CLASSIC") },
 ];

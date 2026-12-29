@@ -6,7 +6,7 @@
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
   import { untrack } from "svelte";
-  import { localPreview, openFilePreview, openSharedLink, previewTakesEscape, sharedLinkActions } from "$lib/app/filePreview";
+  import { localPreview, openFilePreview, openSharedLink, sharedLinkActions, viewerTakesEscape } from "$lib/app/filePreview";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
   import { decodeBase64 } from "$lib/data/base64";
   import { linkedFileName } from "$lib/data/format";
@@ -403,7 +403,7 @@
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
-      if (previewTakesEscape(event)) return false;
+      if (viewerTakesEscape(event)) return false;
       if (shortcuts.answers(signature(event), appShortcuts)) return false;
       if (shortcutHandled(term, event)) return false;
       return !(event.ctrlKey && event.key === "Tab");

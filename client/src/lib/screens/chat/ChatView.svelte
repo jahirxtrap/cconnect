@@ -7,7 +7,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { untrack, type Snippet } from "svelte";
   import { dismissOpen } from "$lib/app/dismissStack";
-  import { openFilePreview, openLocalPreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
+  import { openFile, openLocalPreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
   import { navigation, type PreviewRequest } from "$lib/app/navigation.svelte";
   import { screenFor } from "$lib/app/screens";
   import { isEditing } from "$lib/data/paneFocus.svelte";
@@ -225,7 +225,7 @@
       viewedReply !== null ||
       sharedLink !== null ||
       visibilityOpen ||
-      navigation.previewOverlay ||
+      navigation.viewing !== null ||
       (layout.mobile && drawer.showing),
   );
 
@@ -847,7 +847,7 @@
         onOpenAttachment={(item) =>
           item.file
             ? void openLocalPreview(item.file, item.name)
-            : openFilePreview({ url: downloadUrl(item.path, chat.environment), name: item.name, onDelete: null })}
+            : openFile(downloadUrl(item.path, chat.environment), item.name)}
         onCloseSide={chat.sideOpen ? closeSide : null}
         sessionColor={chat.sessionColor}
         controls={chat.sideOpen ? undefined : controls}
@@ -1049,7 +1049,7 @@
   <FileActionsPopup title={sharedLink.filename} actions={linkActions} at={sharedLink.at} onDismiss={() => (sharedLink = null)} />
 {/if}
 
-{#if queuedId && !navigation.preview}
+{#if queuedId}
   {const item = $derived(chat.queueView.find((entry) => entry.id === queuedId) ?? null)}
   {#if item}
     {#snippet removeQueued(variant: "danger" | "destructive")}
@@ -1107,7 +1107,7 @@
               <p class="selectable text-body-md wrap-anywhere whitespace-pre-wrap">
                 <UserText
                   runs={part.runs}
-                  onOpen={(url, name) => openFilePreview({ url, name, onDelete: null })}
+                  onOpen={openFile}
                   onMenu={(url, filename, at) => {
                     queuedId = null;
                     sharedLink = { url, filename, at };
@@ -1131,7 +1131,7 @@
             <Chip
               name={attachment.name}
               icon={fileIcon(attachment.name)}
-              onclick={item.upload ? undefined : () => openFilePreview({ url: attachment.url, name: attachment.name, onDelete: null })}
+              onclick={item.upload ? undefined : () => openFile(attachment.url, attachment.name)}
               onmenu={item.upload
                 ? null
                 : (at) => {
@@ -1150,7 +1150,7 @@
   <AccountSignInDialog account={signingIn} api={chat.accounts} onDismiss={() => (signingIn = null)} />
 {/if}
 
-{#if viewedReply && !navigation.preview}
+{#if viewedReply}
   {const reply = $derived(viewedReply)}
   {const message = $derived(quotedRow(chat.messages, reply.id))}
   {#if message}
