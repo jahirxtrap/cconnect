@@ -13,7 +13,7 @@
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
   import { heldChatList } from "$lib/data/chatList.svelte";
-  import { type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
+  import { quotedRow, type BackgroundTask, type ChatMessage, type GalleryFile, type InteractionData, type Resume } from "$lib/data/chatModels";
   import { formatTokens, joined } from "$lib/data/format";
   import { generatedSections, KIND_PROMPTS } from "$lib/data/mediaModels";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
@@ -356,7 +356,7 @@
 
   const seekReply = async (reply: ReplyMark) => {
     const found = await chat.seek(reply.id);
-    if (found !== null) void messageList?.reveal(found, reply.part);
+    if (found !== null) void messageList?.reveal(found, reply);
   };
 
   const seekTask = async (task: BackgroundTask) => {
@@ -1152,7 +1152,7 @@
 
 {#if viewedReply && !navigation.preview}
   {const reply = $derived(viewedReply)}
-  {const message = $derived(chat.messages.find((item) => item.uuid === reply.id) ?? null)}
+  {const message = $derived(quotedRow(chat.messages, reply.id))}
   {#if message}
     <ReplyMessageDialog
       {message}

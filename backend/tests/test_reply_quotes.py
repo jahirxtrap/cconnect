@@ -80,3 +80,28 @@ def test_a_transcript_written_again_is_read_whole(transcript):
     transcript.unlink()
     _write(transcript, _entry(QUOTED, "assistant", "short"))
     assert sessions._excerpt_in(transcript, QUOTED)["text"] == "short"
+
+
+def _edit(call: str, name: str, **fields) -> dict:
+    block = {"type": "tool_use", "id": call, "name": name, "input": fields}
+    return {**_entry(call.removeprefix("toolu_"), "assistant", ""), "message": {"role": "assistant", "content": [block]}}
+
+
+def test_a_quoted_change_is_the_call_that_made_it_and_not_its_result(transcript):
+    result = _entry("result", "user", "")
+    result["message"]["content"] = [{"type": "tool_result", "tool_use_id": "toolu_one", "content": "done"}]
+    _write(transcript, _edit("toolu_one", "Write", file_path="/work/notes.md", content="hello"), result)
+    excerpt = sessions._excerpt_in(transcript, "toolu_one")
+    assert (excerpt["role"], excerpt["text"], excerpt["ts"] is not None) == ("assistant", "/work/notes.md", True)
+
+
+def test_a_quoted_change_can_be_read_whole(transcript, monkeypatch):
+    monkeypatch.setattr(sessions, "_session_file", lambda *_: transcript)
+    _write(
+        transcript,
+        _edit("toolu_one", "Edit", file_path="/work/notes.md", old_string="one\ntwo", new_string="one\nthree"),
+        _edit("toolu_two", "Read", file_path="/work/notes.md"),
+    )
+    assert sessions.quoted_change("project", "session", "toolu_one").splitlines() == ["+++ /work/notes.md", "@@ -1,2 +1,2 @@", " one", "-two", "+three"]
+    assert sessions.quoted_change("project", "session", "toolu_two") is None
+    assert sessions.quoted_change("project", "session", QUOTED) is None

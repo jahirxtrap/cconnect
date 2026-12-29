@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DiffLine } from "$lib/data/chatModels";
+  import { DIFF_PREFIX } from "$lib/data/diffLines";
   import { DIFF_LINE, DIFF_SIGN, DIFF_SIGN_COLUMN } from "./diffTones";
   import { hscrollbar } from "./scrollbar";
 
@@ -16,14 +17,6 @@
     ...DIFF_LINE,
   };
 
-  const PREFIX: Record<DiffLine["kind"], string> = {
-    header: "",
-    hunk: "",
-    add: "+",
-    del: "-",
-    ctx: " ",
-  };
-
   const signClass = (kind: DiffLine["kind"]) => (kind === "add" || kind === "del" ? DIFF_SIGN[kind] : "");
 </script>
 
@@ -33,8 +26,8 @@
 >
   <div class="flex w-max min-w-full flex-col">
     {#each diffLines as line, index (index)}
-      <div class="px-2 py-px whitespace-pre {LINE_CLASS[line.kind]}">{#if PREFIX[line.kind]}<span
-            class="{DIFF_SIGN_COLUMN} {signClass(line.kind)}">{PREFIX[line.kind]}</span>{line.text}{:else}{line.text || " "}{/if}</div>
+      <div data-diff-line class="px-2 py-px whitespace-pre {LINE_CLASS[line.kind]}">{#if DIFF_PREFIX[line.kind]}<span
+            class="{DIFF_SIGN_COLUMN} {signClass(line.kind)}">{DIFF_PREFIX[line.kind]}</span>{line.text}{:else}{line.text || " "}{/if}</div>
     {/each}
   </div>
 </div>

@@ -48,6 +48,7 @@
   import { BAR_DOCK_CLASS, BAR_REGION_CLASS } from "$lib/ui/actionBar";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
+  import DiffCounts from "$lib/ui/DiffCounts.svelte";
   import EmptyState, { NO_RESULTS_ICON } from "$lib/ui/EmptyState.svelte";
   import FileActionItems from "$lib/ui/FileActionItems.svelte";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
@@ -911,8 +912,7 @@
       {@render rowLabel(entry, depth, unfolded)}
       {#if counts}
         <span class="flex shrink-0 items-center gap-2 text-caption">
-          {#if counts.added}<span class="text-green">+{counts.added}</span>{/if}
-          {#if counts.removed}<span class="text-red">-{counts.removed}</span>{/if}
+          <DiffCounts {...counts} />
         </span>
       {/if}
     </Pressable>

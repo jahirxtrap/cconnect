@@ -26,6 +26,7 @@ from services import (
     cross_messages,
     delegate_runs,
     delegates,
+    diffs,
     hook_events,
     mods,
     peer_links,
@@ -1512,6 +1513,17 @@ def _conversation_rows(file: Path, session_id: str) -> list[dict]:
         return closed + _segment_rows(current, session_id)
 
 
+def _call_in(entry: dict, ident: str) -> dict | None:
+    content = (entry.get("message") or {}).get("content")
+    blocks = content if isinstance(content, list) else []
+    return next((b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id") == ident), None)
+
+
+def _edited_path(call: dict) -> str:
+    fields = call.get("input") or {}
+    return fields.get("file_path") or fields.get("notebook_path") or ""
+
+
 def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> dict | None:
     """The transcript entry of one message, looked for from `end` back to `start`."""
     needle, at = uuid.encode(), end
@@ -1519,9 +1531,25 @@ def _find_message(fh: IO[bytes], uuid: str, start: int, end: int) -> dict | None
         at = _line_start(fh, found, _LINE_BLOCK)
         fh.seek(at)
         entry = _parse(fh.readline().strip())
-        if isinstance(entry, dict) and entry.get("uuid") == uuid:
+        if isinstance(entry, dict) and (entry.get("uuid") == uuid or _call_in(entry, uuid)):
             return entry
     return None
+
+
+def _quoted_row(entry: dict, ident: str) -> dict | None:
+    if call := _call_in(entry, ident):
+        return {"role": "assistant", "text": _edited_path(call), "ts": _parse_ts(entry.get("timestamp"))}
+    return _conversation_row(_as_typed(entry) if _typed_command(entry) is not None else entry)
+
+
+def quoted_change(project_key: str, session_id: str, ident: str) -> str | None:
+    with _session_file(project_key, session_id).open("rb") as fh:
+        entry = _find_message(fh, ident, 0, fh.seek(0, 2))
+    call = _call_in(entry, ident) if entry else None
+    if not call or call.get("name") not in _FILE_EDIT_TOOLS:
+        return None
+    path = _edited_path(call)
+    return diffs.written(path, _build_file_diff(call["name"], call.get("input") or {}, path))
 
 
 def _excerpt_in(file: Path, uuid: str) -> dict | None:
@@ -1534,7 +1562,7 @@ def _excerpt_in(file: Path, uuid: str) -> dict | None:
                 size = fh.seek(0, 2)
                 entry = _find_message(fh, uuid, read if read <= size else 0, size)
                 read = _line_start(fh, size, _LINE_BLOCK)
-            row = _conversation_row(_as_typed(entry) if _typed_command(entry) is not None else entry) if entry else None
+            row = _quoted_row(entry, uuid) if entry else None
             if row:
                 text = _REPLY_RE.sub("", row["text"]) if row["role"] == "user" else row["text"]
                 excerpt = {"role": row["role"], "text": text[:REPLY_EXCERPT], "ts": row["ts"]}

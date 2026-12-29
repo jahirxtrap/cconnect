@@ -2,11 +2,13 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Link2 from "@lucide/svelte/icons/link-2";
   import SquareDashedText from "@lucide/svelte/icons/square-dashed-text";
+  import type { ReplyMark } from "$lib/data/replyTo";
   import { t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { copyText } from "$lib/platform/clipboard";
   import { EDITABLE, matches, selectableElement, selectableRoot, selectContents, selectedText, tightRange } from "$lib/platform/selection";
   import { speech } from "$lib/platform/speech.svelte";
+  import { editIn } from "$lib/screens/chat/blocks/shownEdits";
   import { capture } from "$lib/screens/chat/capture.svelte";
   import { focusedChatTitle, replyInChat } from "$lib/screens/chat/mention";
   import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
@@ -19,7 +21,7 @@
     region: Element;
     text: string;
     link: { element: HTMLElement; href: string } | null;
-    reply: string | null;
+    reply: ReplyMark | null;
     range: Range | null;
     speechKey: string;
   }
@@ -56,9 +58,11 @@
     event.preventDefault();
     const text = selectedIn(region);
     const link = linkOf(element);
-    const reply = element.closest<HTMLElement>("[data-reply]")?.dataset.reply ?? null;
-    const selected = text && reply ? document.getSelection() : null;
-    const range = selected?.rangeCount ? tightRange(selected.getRangeAt(0)) : null;
+    const answered = element.closest<HTMLElement>("[data-reply]")?.dataset.reply;
+    const selected = text ? document.getSelection() : null;
+    const chosen = selected?.rangeCount ? tightRange(selected.getRangeAt(0)) : null;
+    const reply = (chosen && editIn(chosen)) ?? (answered ? { id: answered, part: text } : null);
+    const range = answered ? chosen : null;
     const speechKey = element.closest<HTMLElement>("[data-speech]")?.dataset.speech ?? MENU_SPEECH;
     if (text || link) menu?.show({ x: event.clientX, y: event.clientY }, { region, text, link, reply, range, speechKey });
   };
@@ -79,7 +83,7 @@
       {#each MENU_TEXT_ACTIONS as action (action)}
         {const icon = $derived(TEXT_ACTION_ICONS[action])}
         {#if action === "reply" && reply}
-          <MenuItem {icon} text={t("REPLY_SELECTION")} onclick={() => replyInChat(reply, text)} />
+          <MenuItem {icon} text={t("REPLY_SELECTION")} onclick={() => replyInChat(reply.id, reply.part)} />
         {:else if action === "speak" && speech.available}
           <MenuItem {icon} text={t("SPEECH_LISTEN_SELECTION")} onclick={() => speech.speakText(speechKey, text)} />
         {:else if action === "capture" && range}

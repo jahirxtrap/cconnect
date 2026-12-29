@@ -12,13 +12,17 @@
 
 <script lang="ts">
   import X from "@lucide/svelte/icons/x";
+  import { editOfPart } from "$lib/data/diffLines";
   import { SEPARATOR } from "$lib/data/format";
+  import { fileNameOf } from "$lib/data/paths";
   import { fileOfPart } from "$lib/data/replyFile";
   import { replyTime } from "$lib/data/replyTo";
   import { replyText } from "$lib/data/userContent";
   import { t } from "$lib/i18n/index.svelte";
   import { contextServer } from "$lib/services/serverContext";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
+  import DiffCounts from "$lib/ui/DiffCounts.svelte";
+  import DiffView from "$lib/ui/DiffView.svelte";
   import FileThumb from "$lib/ui/FileThumb.svelte";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { REMOVE_CLASS } from "../Composer.svelte";
@@ -44,9 +48,11 @@
   }: Props = $props();
 
   const ICON_SIZE = 14;
+  const SHOWN_LINES = 4;
 
   const server = contextServer();
-  const file = $derived(fileOfPart(reply.part, server()));
+  const edit = $derived(editOfPart(reply.part));
+  const file = $derived(edit ? null : fileOfPart(reply.part, server()));
   const seekable = $derived(!!excerpt && !!onSeek);
 
   const openView = (event: MouseEvent) => {
@@ -61,12 +67,25 @@
   {#if file}
     <FileThumb url={file.url} name={file.name} class="size-9 shrink-0 rounded-md" />
   {/if}
-  <div class="quote-line min-w-0 flex-1 {excerpt ? '' : 'quote-line-muted'}">
+  <div class="quote-line min-w-0 flex-1 {excerpt || edit ? '' : 'quote-line-muted'}">
     {#if excerpt}
       <p class="truncate text-body-sm text-faint">
         <span class="text-label-md text-on-surface">{t(excerpt.role === "user" ? "YOU" : "CLAUDE")}</span
         >{#if excerpt.timestamp !== null}{SEPARATOR}{replyTime(excerpt.timestamp)}{/if}
       </p>
+    {/if}
+    {#if edit}
+      <p class="flex min-w-0 items-center gap-2 text-body-sm text-on-surface-variant">
+        <span class="truncate">{fileNameOf(edit.path)}</span>
+        <DiffCounts added={edit.added} removed={edit.removed} />
+      </p>
+      {#if edit.lines.length}
+        <DiffView
+          diffLines={edit.lines.slice(0, SHOWN_LINES)}
+          class="mt-1 {edit.lines.length > SHOWN_LINES ? 'mask-b-from-50%' : ''}"
+        />
+      {/if}
+    {:else if excerpt}
       <p class="line-clamp-2 text-body-sm wrap-anywhere text-on-surface-variant">{file?.name ?? replyText(reply, excerpt)}</p>
     {:else}
       <p class="text-body-sm text-faint">{t("MESSAGE_UNAVAILABLE")}</p>

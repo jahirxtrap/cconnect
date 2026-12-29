@@ -2,6 +2,8 @@
 
 import difflib
 
+_SIGNS = {"add": "+", "del": "-", "ctx": " "}
+
 
 def unified(old: str, new: str, path: str) -> list[str]:
     return list(
@@ -42,3 +44,8 @@ def classify(lines: list[str]) -> list[dict[str, str]]:
             out.append({"kind": "ctx", "text": line.removeprefix(" ")})
         i += 1
     return out
+
+
+def written(path: str, lines: list[dict[str, str]]) -> str:
+    rows = [f"{_SIGNS.get(line['kind'], '')}{line['text']}" for line in lines if line["kind"] != "header"]
+    return "\n".join([f"+++ {path}", *rows])

@@ -596,6 +596,14 @@ export const componentBlocked = (blocks: ComponentElement[], values: Record<stri
 export const holdsTool = (item: ChatMessage, toolUseId: string): boolean =>
   item.toolUseId === toolUseId || item.children.some((child) => holdsTool(child, toolUseId));
 
+export const quotedRow = (items: ChatMessage[], id: string): ChatMessage | null => {
+  for (const item of items) {
+    const found = item.uuid === id || item.toolUseId === id ? item : quotedRow(item.children, id);
+    if (found) return found;
+  }
+  return null;
+};
+
 export const withoutRows = (items: ChatMessage[], uuids: ReadonlySet<string>, tools: ReadonlySet<string>): ChatMessage[] =>
   items.flatMap((item) => {
     if ((item.uuid && uuids.has(item.uuid)) || (item.toolUseId && tools.has(item.toolUseId))) return [];

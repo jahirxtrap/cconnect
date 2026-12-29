@@ -384,6 +384,7 @@
   <FileChangeBlock
     path={typeof props.path === "string" ? props.path : (message.path ?? "")}
     tool={message.toolName}
+    callId={message.toolUseId}
     diffLines={Array.isArray(props.diff_lines) ? diffLinesOf(props) : (message.diffLines ?? [])}
     cell={message.notebookCell}
     labelOnly={message.labelOnly || labelMode}

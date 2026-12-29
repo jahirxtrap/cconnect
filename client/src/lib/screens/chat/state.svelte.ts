@@ -16,6 +16,7 @@ import {
   message as newMessage,
   OPTION_LABEL_KEYS,
   NO_CALLS,
+  quotedRow,
   sameMedia,
   VALUE_SEPARATOR,
   WAITING_STATUS,
@@ -1014,7 +1015,7 @@ export class ChatState {
   }
 
   replyExcerpt(id: string): ReplyExcerpt | null {
-    const target = this.messages.find((item) => item.uuid === id);
+    const target = quotedRow(this.messages, id);
     return target ? excerptOf(target) : null;
   }
 
@@ -1040,7 +1041,7 @@ export class ChatState {
 
   async seek(
     id: string,
-    matches: (item: ChatMessage) => boolean = (item) => item.uuid === id,
+    matches: (item: ChatMessage) => boolean = (item) => quotedRow([item], id) !== null,
     covered: () => boolean = () => false,
   ): Promise<number | null> {
     this.seeking = id;

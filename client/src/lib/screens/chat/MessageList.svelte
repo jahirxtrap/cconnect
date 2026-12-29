@@ -4,15 +4,19 @@
   import type { ApiRetry } from "$lib/data/apiRetry";
   import {
     isPending,
+    quotedRow,
     WAITING_STATUS as WAITING,
     type BackgroundTask,
     type ChatMessage,
+    type DiffLine,
     type GalleryFile,
     type InteractionData,
     type LiveCalls,
     type Resume,
   } from "$lib/data/chatModels";
+  import { editOfPart } from "$lib/data/diffLines";
   import { fileOfPart, sameFile, type ReplyFile } from "$lib/data/replyFile";
+  import type { ReplyMark } from "$lib/data/replyTo";
   import { settings } from "$lib/data/settings.svelte";
   import { dayIndex } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
@@ -45,6 +49,7 @@
   import { foldedRuns, runningIn, runningOf, runSummary, stepRuns, thought, type ToolRun } from "./toolRuns";
   import { provideRowExpansion, rowsOf, startsOpen } from "./blocks/rowExpansion";
   import { provideLiveCalls } from "./blocks/liveCalls";
+  import { editIn, editRange, provideEditReplies } from "./blocks/shownEdits";
   import { provideTimings } from "./blocks/timings";
 
   const PLACED_START = "";
@@ -245,6 +250,14 @@
     return chosen;
   };
 
+  const replyTo = (target: string) => {
+    const chosen = takeArmed();
+    const { id, part } = (chosen && editIn(chosen.range)) ?? { id: target, part: chosen?.text ?? null };
+    replies?.reply(id, part);
+  };
+
+  provideEditReplies(() => replies?.reply ?? null);
+
   const captureReply = (item: ChatMessage) => {
     const chosen = takeArmed();
     if (chosen && capture.openSelection(chosen.range, title)) return;
@@ -280,7 +293,7 @@
       onSpeak: speech.available ? () => toggleSpeech(item) : null,
       onFork: replies && item.beforeCompaction === null && (item.uuid || last) ? () => replies.fork(item) : null,
       forkReady: !repliesBusy,
-      onReply: replies && target ? () => replies.reply(target, takeArmed()?.text ?? null) : null,
+      onReply: replies && target ? () => replyTo(target) : null,
       onCapture: () => captureReply(item),
     };
   };
@@ -449,7 +462,20 @@
     else scroller.bringToTop(bodyOf(row));
   };
 
-  export const reveal = async (target: number, part: string | null = null) => {
+  const revealEdit = async (target: number, call: string, lines: DiffLine[]) => {
+    const edited = quotedRow(messages, call);
+    if (edited) expansion.set(edited.id, true);
+    await showBlock(target, call);
+    await tick();
+    const range = editRange(call, lines);
+    if (!scroller || !range) return;
+    if (!scroller.inView(range)) scroller.bringToTop(range);
+    selectRange(range);
+  };
+
+  export const reveal = async (target: number, { id: quotedId, part }: ReplyMark) => {
+    const edit = editOfPart(part);
+    if (edit) return revealEdit(target, quotedId, edit.lines);
     const id = shownRowOf(target);
     await tick();
     const { index, row } = shownRow(id);

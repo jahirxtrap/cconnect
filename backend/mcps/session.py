@@ -93,7 +93,7 @@ HISTORY = Definition(
                 "description": "Only the user's messages, your replies or the compaction summaries.",
             },
             "around": {"type": "integer", "description": "A message number from an earlier call. Reads the ones next to it."},
-            "id": {"type": "string", "description": "The id of a `<reply-to>`. Reads that message whole."},
+            "id": {"type": "string", "description": "The id of a `<reply-to>`. Reads that message, or that change to a file, whole."},
             "limit": {
                 "type": "integer",
                 "description": (
@@ -285,7 +285,10 @@ def make_tools(context: dict) -> list:
             if not rows:
                 return reply("No transcript for that chat.")
             shown, lead, words = _history_window(rows, args)
-            text = _history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words)
+            if args.get("id") and not shown:
+                change = await asyncio.to_thread(sessions.quoted_change, project_key, session, args["id"])
+                return reply(change or "No messages match.")
+            text =_history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words)
             browsing = args.get("query") or args.get("id") or isinstance(args.get("around"), int)
             if session == current.get("session_id") or browsing:
                 return reply(text)
