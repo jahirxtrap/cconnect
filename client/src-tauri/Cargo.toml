@@ -144,8 +144,11 @@ opt-level = 3
 
 [profile.release]
 codegen-units = 1
-lto = true
+lto = "thin"
 opt-level = "s"
 panic = "abort"
 strip = true
 trim-paths = "all"
+
+[profile.release.package.cconnect]
+codegen-units = 16

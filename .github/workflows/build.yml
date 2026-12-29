@@ -132,7 +132,7 @@ jobs:
         id: gradle
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: gradle
 
       - uses: dtolnay/rust-toolchain@stable
