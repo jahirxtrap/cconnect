@@ -341,6 +341,7 @@
     pending={duration === 0}
     showValue={false}
     loaded={duration > 0 ? loaded : null}
+    tipOf={duration > 0 && shown ? formatMediaTime : null}
     onChange={(value) => (current = value)}
     class="min-w-0 flex-1"
   />

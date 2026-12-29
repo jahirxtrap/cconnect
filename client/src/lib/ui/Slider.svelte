@@ -1,5 +1,6 @@
 <script lang="ts">
   import { OWN_SWIPE } from "./swipe";
+  import { windowTips } from "./windowTips.svelte";
 
   interface Props {
     value: number;
@@ -10,6 +11,7 @@
     pending?: boolean;
     showValue?: boolean;
     loaded?: number | null;
+    tipOf?: ((value: number) => string) | null;
     onChange: (value: number) => void;
     class?: string;
   }
@@ -23,6 +25,7 @@
     pending = false,
     showValue = true,
     loaded = null,
+    tipOf = null,
     onChange,
     class: className = "",
   }: Props = $props();
@@ -34,6 +37,24 @@
   const reachOf = (amount: number) => `calc((100% - ${THUMB}px) * ${(clamp(amount) - min) / span} + ${THUMB / 2}px)`;
   const clamped = $derived(clamp(value));
   const reach = $derived(reachOf(value));
+
+  let range = $state<HTMLInputElement | null>(null);
+
+  const point = (event: PointerEvent) => {
+    if (!tipOf || !range) return;
+    const box = range.getBoundingClientRect();
+    const room = box.width - THUMB;
+    const at = Math.min(Math.max(event.clientX - box.left - THUMB / 2, 0), room);
+    windowTips.pinAt(range, box.left + THUMB / 2 + at, tipOf(min + (at / room) * span));
+  };
+
+  const leave = () => {
+    if (range) windowTips.unpin(range);
+  };
+
+  $effect(() => {
+    if (!tipOf) leave();
+  });
 </script>
 
 <div class="flex items-center gap-3 {className}">
@@ -45,6 +66,7 @@
       <div class="relative h-full rounded-full bg-accent" style="width: {reach}"></div>
     </div>
     <input
+      bind:this={range}
       type="range"
       class="cc-range absolute inset-0 w-full touch-pan-y"
       {min}
@@ -53,6 +75,10 @@
       value={clamped}
       disabled={!enabled || pending}
       oninput={(event) => onChange(Number(event.currentTarget.value))}
+      onpointerdown={point}
+      onpointermove={point}
+      onpointerleave={leave}
+      onpointercancel={leave}
     />
     <span
       class="cc-thumb pointer-events-none absolute rounded-full bg-accent"

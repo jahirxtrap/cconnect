@@ -11,6 +11,7 @@
 
   const pointer = $derived(tips.pointer);
   const press = $derived(tips.press);
+  const pressed = $derived(press?.node);
 
   const follow = (node: HTMLElement, gone: () => void) => {
     const check = () => {
@@ -37,7 +38,7 @@
   });
 
   $effect(() => {
-    const node = press?.node;
+    const node = pressed;
     if (node) return follow(node, () => tips.unpin(node));
   });
 </script>

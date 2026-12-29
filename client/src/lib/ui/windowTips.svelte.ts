@@ -62,6 +62,12 @@ export class WindowTips {
     if (touch) this.#timer = setTimeout(() => this.unpin(), TOUCH_TIP_MS);
   }
 
+  pinAt(node: HTMLElement, x: number, text: string) {
+    this.#ready();
+    this.#stopTimer();
+    this.press = { node, anchor: { ...tipAnchorOf(node), x }, text, within: node };
+  }
+
   unpin(node: HTMLElement | null = null) {
     if (node !== null && this.press?.node !== node) return;
     this.#stopTimer();
