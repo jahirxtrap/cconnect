@@ -14,6 +14,7 @@ import {
 import { powerNotice } from "./battery";
 import { listSocketPath, parseClients, type ConnectedClient } from "./connectedClients";
 import { pluginUpdates } from "./pluginUpdates.svelte";
+import { rooted } from "./rooted.svelte";
 import { securityKeys } from "./securityKeys.svelte";
 import { serverSettings } from "./serverSettings.svelte";
 import { settings } from "./settings.svelte";
@@ -411,7 +412,7 @@ export const chatListFor = (profile: Profile): ChatListStore | null => {
   const key = profileKey(profile);
   const existing = stores.get(key);
   if (existing) return existing;
-  const created = new ChatListStore(profile);
+  const created = rooted(() => new ChatListStore(profile)).value;
   stores.set(key, created);
   return created;
 };

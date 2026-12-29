@@ -1,7 +1,11 @@
+import json
+from datetime import UTC, datetime
+
+import pytest
 from claude_agent_sdk import ResultMessage
 from claude_agent_sdk._internal.message_parser import parse_message
 
-from services import claude_runtime, control_requests
+from services import claude_runtime, control_requests, sessions
 from tests.stand_ins import quiet_cli
 
 SESSION = "11111111-0000-4000-8000-000000000000"
@@ -47,6 +51,49 @@ async def test_messages_the_cli_takes_apart_are_shown_apart(monkeypatch, tmp_pat
         return [*(_echo(uuid, "said", timestamp=WRITTEN) for uuid in waiting), *(_state(uuid, "started") for uuid in waiting)]
 
     assert await _taken(monkeypatch, tmp_path, ["one", "two"], apart) == [(["1"], "one"), (["2"], "two")]
+
+
+@pytest.mark.parametrize("told_apart", [True, False])
+async def test_a_message_sent_again_joined_to_the_next_is_shown_once(monkeypatch, tmp_path, told_apart):
+    quiet_cli(monkeypatch, tmp_path)
+    monkeypatch.setattr(sessions, "_project_dir", lambda _key: tmp_path)
+    transcript = tmp_path / f"{SESSION}.jsonl"
+    transcript.touch()
+
+    def write(row: dict) -> None:
+        with transcript.open("a", encoding="utf-8") as file:
+            file.write(json.dumps({"timestamp": datetime.now(UTC).isoformat(), "sessionId": SESSION, **row}, separators=(",", ":")) + "\n")
+
+    async def answering(*, prompt, **_options):
+        _seed, first, second = [frame["uuid"] async for frame in prompt]
+
+        def told(frame):
+            return parse_message(control_requests.lifted(frame))
+
+        yield told({"type": "system", "subtype": "init", "session_id": SESSION})
+        yield told(_state(first, "started"))
+        write({"type": "attachment", "uuid": "alone", "attachment": {"type": "queued_command", "prompt": "one", "source_uuid": first}})
+        yield told(_state(first, "queued"))
+        if told_apart:
+            yield told(_echo(first, "one"))
+        yield told(_state(first, "started"))
+        yield told(_state(second, "started"))
+        write({"type": "user", "uuid": second, "mergedSendUuids": [first], "message": {"role": "user", "content": "one\ntwo"}})
+        yield told(_state(second, "completed"))
+        yield ResultMessage("success", 1, 0, False, 1, SESSION)
+
+    async def drain():
+        yield {"id": "1", "text": "one"}
+        yield {"id": "2", "text": "two"}
+
+    monkeypatch.setattr(claude_runtime, "query", answering)
+    shown: dict[str, str] = {}
+    async for event in claude_runtime.run_prompt("first", str(tmp_path), resume=SESSION, drain=drain(), seed_id="0"):
+        for row in event.get("replaced", ()):
+            shown.pop(row, None)
+        if event["type"] == "dequeued" and event.get("uuid"):
+            shown[event["uuid"]] = event["text"]
+    assert list(shown.values()) == ["one\ntwo"]
 
 
 async def test_a_joined_message_put_back_in_the_queue_can_go_alone(monkeypatch, tmp_path):

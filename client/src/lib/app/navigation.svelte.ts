@@ -1,8 +1,8 @@
 import { untrack } from "svelte";
 import { backend } from "$lib/services/backend.svelte";
-import { dismissPending, dismissTop } from "$lib/app/dismissStack";
+import { dismissPending, dismissTop, settleLayers } from "$lib/app/dismissStack";
 import { screenLayers } from "$lib/app/screenLayers.svelte";
-import { advance, canAdvance, canRetreat, landed, pushEntry, replaceEntry, retreat } from "$lib/app/historyLedger";
+import { advance, canAdvance, canRetreat, landed, movedAhead, pushEntry, replaceEntry, retreat, rewind } from "$lib/app/historyLedger";
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
 import type { FileChange } from "$lib/services/sessionsApi";
@@ -11,6 +11,7 @@ import { isTauri, isTouch } from "$lib/platform";
 import { can } from "$lib/platform/appWindow";
 import { layout } from "$lib/platform/layout.svelte";
 import { coverSelection } from "$lib/platform/selection";
+import { followSideButtons } from "$lib/platform/sideButtons";
 
 export const ROUTES = [
   "/settings",
@@ -108,22 +109,34 @@ class Navigation {
 
   readonly centered = $derived(!layout.mobile && CENTERED.includes(this.route));
 
-  routeLocked = $state(false);
+  besideHeld = $state(false);
 
-  readonly canGoBack = $derived(!this.routeLocked && canRetreat());
+  readonly routeLocked = $derived(this.besideHeld && this.chatActive && !layout.mobile);
+
   readonly canGoForward = $derived(!this.routeLocked && canAdvance());
+
+  #here = window.location.href;
+
+  #landings = new Set<(arrived: boolean) => void>();
 
   push(state: unknown, url: string) {
     pushEntry(state, url);
+    this.#here = window.location.href;
   }
 
   replace(state: unknown, url: string) {
     replaceEntry(state, url);
+    this.#here = window.location.href;
+  }
+
+  onLanding(listener: (arrived: boolean) => void) {
+    this.#landings.add(listener);
+    return () => void this.#landings.delete(listener);
   }
 
   start() {
     if (blocked(baseOf(window.location.pathname))) {
-      replaceEntry(null, "/");
+      this.replace(null, "/");
     }
     if (!backend.configured) {
       if (window.location.pathname === "/") this.push(null, "/settings");
@@ -153,26 +166,17 @@ class Navigation {
       if (!isTouch) getSelection()?.removeAllRanges();
     });
 
+    $effect(() => followSideButtons((step) => (step === "back" ? this.back() : this.forward())));
+
     $effect(() => {
       const onPopState = () => {
         const rewound = landed();
         const leaving = this.#leaving;
         this.#leaving = false;
-        if (rewound) return;
-        if (dismissTop()) return;
-        if (this.previewOverlay) {
-          const previous = this.#underneath.pop();
-          if (previous) this.preview = previous;
-          else this.endPreview();
-          return;
-        }
-        if (this.#dismiss(leaving)) {
-          this.push(null, this.#url());
-          return;
-        }
-        this.route = currentRoute();
-        this.sub = subOf(window.location.pathname);
-        this.#closingSettings = false;
+        const arrived = !rewound && (movedAhead() ? this.#reach() : !this.#stepBack(leaving));
+        this.#here = window.location.href;
+        settleLayers();
+        this.#landings.forEach((listener) => listener(arrived));
       };
       window.addEventListener("popstate", onPopState);
       return () => window.removeEventListener("popstate", onPopState);
@@ -188,7 +192,7 @@ class Navigation {
     const sibling = this.centered && target !== "/";
     this.sub = null;
     this.#leaving = false;
-    if (sibling) replaceEntry(null, target);
+    if (sibling) this.replace(null, target);
     else this.push(null, target);
     this.route = target;
   }
@@ -206,7 +210,7 @@ class Navigation {
   showSub(value: string) {
     if (this.sub === value) return;
     this.sub = value;
-    replaceEntry(null, `${this.route}/${encodeURIComponent(value)}`);
+    this.replace(null, `${this.route}/${encodeURIComponent(value)}`);
   }
 
   closeSub() {
@@ -216,7 +220,7 @@ class Navigation {
   clearSub() {
     if (this.sub === null) return;
     this.sub = null;
-    replaceEntry(null, this.route);
+    this.replace(null, this.route);
   }
 
   openSettings(highlight: string | null = null) {
@@ -291,7 +295,7 @@ class Navigation {
   }
 
   back() {
-    if (this.close(true)) return;
+    if (dismissTop() || this.close(true)) return;
     if (this.routeLocked) return;
     this.settingsHighlight = null;
     this.sharedTarget = null;
@@ -299,9 +303,37 @@ class Navigation {
     retreat();
   }
 
-  #url(): string {
-    const path = this.sub === null ? this.route : `${this.route}/${encodeURIComponent(this.sub)}`;
-    return window.location.pathname === path ? path + window.location.search : path;
+  #reach(): boolean {
+    if (window.history.state) {
+      rewind(1);
+      return false;
+    }
+    this.#arrive();
+    return true;
+  }
+
+  #stepBack(leaving: boolean): boolean {
+    if (dismissTop()) return true;
+    if (this.previewOverlay) {
+      const previous = this.#underneath.pop();
+      if (previous) this.preview = previous;
+      else this.endPreview();
+      return true;
+    }
+    if (this.#dismiss(leaving)) {
+      this.push(null, this.#here);
+      return true;
+    }
+    this.#arrive();
+    return false;
+  }
+
+  #arrive() {
+    const route = currentRoute();
+    if (route !== this.route) this.besideHeld = false;
+    this.route = route;
+    this.sub = subOf(window.location.pathname);
+    this.#closingSettings = false;
   }
 
   #dismiss(leaving = false): boolean {
@@ -315,6 +347,13 @@ class Navigation {
   #leaving = false;
 
   #interceptors = $state.raw<{ step: BackStep; system: boolean; screen: boolean }[]>([]);
+
+  readonly canGoBack = $derived(
+    this.previewOverlay ||
+      dismissPending() ||
+      this.#interceptors.some(({ step, system }) => !system && step()) ||
+      (!this.routeLocked && canRetreat()),
+  );
 
   readonly #handlesBack = $derived(
     this.route !== "/" || this.previewOverlay || dismissPending() || this.#interceptors.some(({ step }) => step()),

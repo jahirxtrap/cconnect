@@ -9,6 +9,7 @@ import { companion } from "$lib/platform/companion.svelte";
 import { layout } from "$lib/platform/layout.svelte";
 import type { ClaudeKind } from "$lib/screens/claude/ClaudeDetail.svelte";
 import { agentTabs, type AgentTab, type AgentTabSession } from "$lib/screens/agents/agentTabs.svelte";
+import { navigation } from "$lib/app/navigation.svelte";
 import { closeDatabaseObject, closeProjectFile, opened, openedObject } from "$lib/app/viewer.svelte";
 import { agents } from "$lib/services/agents.svelte";
 import { backend } from "$lib/services/backend.svelte";
@@ -724,6 +725,7 @@ class Panes {
 
   focus(role: PaneRole) {
     this.focused = role;
+    navigation.besideHeld = role === "right" && this.open;
     paneFocus.set(this.#scopeAt(role));
     this.syncEnvironment();
     tabs.rightFocused = this.focused === "right";

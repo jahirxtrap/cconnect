@@ -2697,6 +2697,13 @@
           ],
           "default": null
         },
+        "replaced": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "reply": {
           "anyOf": [
             {
@@ -9274,6 +9281,13 @@
         },
         "text": {
           "type": "string"
+        },
+        "replaced": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "reply": {
           "anyOf": [

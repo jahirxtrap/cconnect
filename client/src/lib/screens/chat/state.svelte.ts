@@ -3081,6 +3081,10 @@ export class ChatState {
     if (shown !== undefined) this.messages = this.messages.filter((item) => item.id !== shown);
   }
 
+  #dropReplaced(uuids: string[]) {
+    if (uuids.length) this.messages = this.messages.filter((item) => !item.uuid || !uuids.includes(item.uuid));
+  }
+
   #shownRow(ids: string[]): number | undefined {
     const shown = ids.map((id) => this.#shownChips.get(id)).find((id) => id !== undefined);
     return this.messages.some((item) => item.id === shown) ? shown : undefined;
@@ -3738,10 +3742,12 @@ export class ChatState {
         this.#onQuickReply(event.ids, event.uuid, event.text);
         break;
       case "dequeued":
+        this.#dropReplaced(event.replaced);
         if (event.dropped) this.#forgetQueued(...event.ids);
         else this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.replies, event.quickReply);
         break;
       case "taken":
+        this.#dropReplaced(event.replaced);
         this.#onDequeued(event.ids, event.text, event.ts, null, event.replies, event.quickReply);
         break;
       case "requeued":

@@ -153,11 +153,6 @@
 
   navigation.intercept(() => (navigation.chatActive && paneLayer ? () => panes.setOpen(false) : null), { screen: true });
 
-  $effect(() => {
-    navigation.routeLocked =
-      navigation.chatActive && !layout.mobile && panes.open && panes.focused === "right";
-  });
-
   const updatesHere = (notice: CompatNotice) =>
     !isMobile && (notice === "update_available" || (notice === "app_outdated" && isTauri && appUpdate.available));
 

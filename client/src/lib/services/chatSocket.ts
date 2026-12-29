@@ -250,11 +250,20 @@ export type ServerEvent =
       text: string | null;
       ts: number | null;
       uuid: string | null;
+      replaced: string[];
       replies: ReplyExcerpts;
       quickReply: string | null;
       dropped: boolean;
     }
-  | { type: "taken"; ids: string[]; text: string; ts: number | null; replies: ReplyExcerpts; quickReply: string | null }
+  | {
+      type: "taken";
+      ids: string[];
+      text: string;
+      ts: number | null;
+      replaced: string[];
+      replies: ReplyExcerpts;
+      quickReply: string | null;
+    }
   | { type: "requeued"; ids: string[] }
   | { type: "shell_output"; stream: "stdout" | "stderr"; text: string }
   | { type: "shell_exit"; prompt: string }
@@ -1159,6 +1168,7 @@ export class ChatSocket {
           text: event.text ?? null,
           ts: event.ts ?? null,
           uuid: event.uuid ?? null,
+          replaced: event.replaced ?? [],
           replies: excerptsFrom(event.text ?? "", event.reply, event.joined_replies),
           quickReply: event.quick_reply ?? null,
           dropped: event.dropped === true,
@@ -1169,6 +1179,7 @@ export class ChatSocket {
           ids: event.ids,
           text: event.text,
           ts: event.ts ?? null,
+          replaced: event.replaced ?? [],
           replies: excerptsFrom(event.text, event.reply, event.joined_replies),
           quickReply: event.quick_reply ?? null,
         };

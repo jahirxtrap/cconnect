@@ -1298,6 +1298,7 @@ export interface Dequeued {
   ids: (string | null)[];
   text?: string | null;
   uuid?: string | null;
+  replaced?: string[];
   reply?: ReplyExcerpt | null;
   joined_replies?: (ReplyExcerpt | null)[];
   quick_reply?: string | null;
@@ -1322,6 +1323,7 @@ export interface Taken {
   type: "taken";
   ids: string[];
   text: string;
+  replaced?: string[];
   reply?: ReplyExcerpt | null;
   joined_replies?: (ReplyExcerpt | null)[];
   quick_reply?: string | null;

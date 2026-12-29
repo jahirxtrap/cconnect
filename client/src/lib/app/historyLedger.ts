@@ -7,6 +7,14 @@ const rewinds: number[] = [];
 
 const observe = createSubscriber((update) => native && on(native, "currententrychange", update));
 
+let ahead = false;
+
+native?.addEventListener("currententrychange", ({ navigationType, from }) => {
+  ahead = navigationType === "traverse" && from.index < (native.currentEntry?.index ?? 0);
+});
+
+export const movedAhead = () => ahead;
+
 const quietly = ({ committed, finished }: NavigationResult) => {
   committed?.catch(() => undefined);
   finished?.catch(() => undefined);

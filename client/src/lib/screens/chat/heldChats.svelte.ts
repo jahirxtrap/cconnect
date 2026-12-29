@@ -1,3 +1,4 @@
+import { rooted } from "$lib/data/rooted.svelte";
 import { ChatState, type ChatContext } from "./state.svelte";
 
 export interface HeldChat {
@@ -13,13 +14,13 @@ export const holdChat = (
 ): ChatState => {
   const existing = held.get(id);
   if (existing) return existing.chat;
-  let created!: ChatState;
-  const stop = $effect.root(() => {
-    created = new ChatState({ ...context, tabId: id });
+  const { value: chat, stop } = rooted(() => {
+    const created = new ChatState({ ...context, tabId: id });
     watch(created);
+    return created;
   });
-  held.set(id, { chat: created, stop });
-  return created;
+  held.set(id, { chat, stop });
+  return chat;
 };
 
 export const releaseChat = (held: Map<string, HeldChat>, id: string) => {

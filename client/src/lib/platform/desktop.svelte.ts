@@ -1,4 +1,3 @@
-import { navigation } from "$lib/app/navigation.svelte";
 import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import type { DeviceBounds } from "$lib/screens/browser/deviceBrowser.svelte";
@@ -118,27 +117,6 @@ class Desktop {
       if (!settings.minimizeToTray || !this.#trayActive) return;
       event.preventDefault();
       await current.hide();
-    });
-
-    const SIDE_BACK = 3;
-    const SIDE_FORWARD = 4;
-
-    window.addEventListener("mousedown", (event) => {
-      if (event.button === SIDE_BACK || event.button === SIDE_FORWARD) event.preventDefault();
-    });
-
-    window.addEventListener("auxclick", (event) => {
-      if (event.button === SIDE_BACK || event.button === SIDE_FORWARD) event.preventDefault();
-    });
-
-    window.addEventListener("mouseup", (event) => {
-      if (event.button === SIDE_BACK) {
-        event.preventDefault();
-        navigation.back();
-      } else if (event.button === SIDE_FORWARD) {
-        event.preventDefault();
-        navigation.forward();
-      }
     });
   }
 

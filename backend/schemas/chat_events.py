@@ -824,6 +824,7 @@ class Dequeued(Event):
     ids: list[str | None]
     text: str | None = None
     uuid: str | None = None
+    replaced: list[str] = []
     reply: ReplyExcerpt | None = None
     joined_replies: list[ReplyExcerpt | None] = []
     quick_reply: str | None = None
@@ -837,6 +838,7 @@ class Taken(Event):
     type: Literal["taken"]
     ids: list[str]
     text: str
+    replaced: list[str] = []
     reply: ReplyExcerpt | None = None
     joined_replies: list[ReplyExcerpt | None] = []
     quick_reply: str | None = None

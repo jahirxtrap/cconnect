@@ -1802,6 +1802,7 @@ async def run_prompt(
         {"id": seed_id, "drained": False, "ts": int(time.time() * 1000), "item": seed},
     ]
     answering: dict[str, dict] = {}
+    own_rows: dict[str, str] = {}
     early_rows: list[dict] = []
     seen_users: set[str] = set()
     shown_notices: set[str] = set(seen_notices or ())
@@ -1830,10 +1831,16 @@ async def run_prompt(
     def _answered(taken: list[dict]) -> str | None:
         return next((reply for chip in taken if (reply := (chip.get("item") or {}).get(_QUICK_REPLY))), None)
 
+    def _replaced(uuids: Iterable[str | None]) -> list[str]:
+        return list(dict.fromkeys(row for own in uuids if own and (row := own_rows.pop(own, None))))
+
     def _lifecycle(command_uuid: Any, state: Any) -> list[dict]:
         """Follows a message the CLI reports taken into a turn, answered or dropped."""
         chip = next((c for c in chips if _uuid_of(c) == command_uuid), None)
         if state == control_requests.JOINED:
+            if chip is None and (chip := answering.pop(command_uuid, None)) is not None:
+                chip["started"] = False
+                chips.insert(next((index for index, c in enumerate(chips) if not c.get("joined")), len(chips)), chip)
             if chip is not None:
                 chip["joined"] = True
             return []
@@ -1846,7 +1853,14 @@ async def run_prompt(
                 taken = [c for c in chips[:chips.index(chip) + 1] if c is chip or (c.get("joined") and c.get("started") and c["drained"])]
                 text = "\n".join(said for c in taken if (said := cross_messages.typed(c["item"].get("text") or "")))
                 replies = sessions.reply_excerpts(cwd, current_sid, text) if cwd and current_sid else {}
-                events.insert(0, {"type": "taken", "ids": [c["id"] for c in taken if c["id"]], "text": text, **replies, _QUICK_REPLY: _answered(taken)})
+                events.insert(0, {
+                    "type": "taken",
+                    "ids": [c["id"] for c in taken if c["id"]],
+                    "text": text,
+                    "replaced": _replaced(map(_uuid_of, taken)),
+                    **replies,
+                    _QUICK_REPLY: _answered(taken),
+                })
             return events
         if state == _QUEUED and chip is not None and chip.get("started"):
             chip["started"] = chip["joined"] = False
@@ -1873,7 +1887,7 @@ async def run_prompt(
         chip = next((c for c in [*chips, *answering.values()] if _uuid_of(c) == command_uuid), None)
         if chip is None or not chip.get("id") or not isinstance(text, str) or not text.strip():
             return []
-        return [{"type": _QUICK_REPLY, "ids": [chip["id"]], "uuid": chip.get("row"), "text": text}]
+        return [{"type": _QUICK_REPLY, "ids": [chip["id"]], "uuid": own_rows.get(command_uuid), "text": text}]
 
     def _ahead_of_prompt() -> str | None:
         """The turn's own prompt id until the CLI takes it; what the CLI reports before goes above it."""
@@ -2013,8 +2027,9 @@ async def run_prompt(
             if row is None:
                 continue
             taken = [chip for chip in chips[:row] if chip.get("started")] + [chips[row]]
-            for chip in taken:
-                chip["row"] = uid
+            sent = [own for own in (*u["merged"], *map(_uuid_of, taken)) if own]
+            replaced = _replaced(sent)
+            own_rows.update(dict.fromkeys(sent, uid))
             chips[:] = [chip for chip in chips if chip not in taken]
             answering.update((_uuid_of(chip), chip) for chip in taken)
             events.append({
@@ -2024,6 +2039,7 @@ async def run_prompt(
                 "consumed": 0,
                 "ts": u.get("ts") or next((c.get("ts") for c in taken if c.get("ts")), None),
                 "uuid": uid,
+                "replaced": replaced,
                 **sessions.reply_excerpts(cwd, sid, text),
                 _QUICK_REPLY: _answered(taken),
             })

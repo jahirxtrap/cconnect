@@ -787,7 +787,7 @@ def _user_row(entry: dict) -> dict | None:
     uid = entry.get("uuid")
     if not uid or not text or _COMMAND_META_RE.search(text) or _INTERRUPT_RE.match(text):
         return None
-    return {"uuid": uid, "text": text, "ts": _parse_ts(entry.get("timestamp")), "source": source}
+    return {"uuid": uid, "text": text, "ts": _parse_ts(entry.get("timestamp")), "source": source, "merged": entry.get("mergedSendUuids") or []}
 
 
 def _text_from_content(content: Any) -> str:

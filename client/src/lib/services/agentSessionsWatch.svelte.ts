@@ -1,5 +1,6 @@
 import { SvelteMap } from "svelte/reactivity";
 import { toAgentSession, toSessionSupport, type AgentSession, type AgentSessionSupport, type AgentStatus } from "$lib/data/agentModels";
+import { rooted } from "$lib/data/rooted.svelte";
 import { record, type Wire } from "$lib/data/wire";
 import { profileKey, type Profile } from "./backend.svelte";
 import { ReconnectingSocket } from "./socket";
@@ -76,7 +77,7 @@ export const agentSessionsFor = (profile: Profile, agent: string, cwd: string): 
   const key = JSON.stringify([profileKey(profile), agent, cwd]);
   const existing = watches.get(key);
   if (existing) return existing;
-  const created = new AgentSessionsWatch(profile, agent, cwd);
+  const created = rooted(() => new AgentSessionsWatch(profile, agent, cwd)).value;
   watches.set(key, created);
   return created;
 };

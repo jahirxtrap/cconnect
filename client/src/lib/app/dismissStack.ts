@@ -29,7 +29,7 @@ const depth = () => (window.history.state as { dismiss?: number } | null)?.dismi
 
 const surplus = () => depth() - pendingRewind() - stack.length;
 
-const settle = () => {
+export const settleLayers = () => {
   settling = false;
   const extra = surplus();
   if (extra > 0) rewind(extra);
@@ -52,7 +52,7 @@ export const pushDismiss = (handler: Handler, { modal = true, covering = true }:
     uncover?.();
     if (settling) return;
     settling = true;
-    queueMicrotask(settle);
+    queueMicrotask(settleLayers);
   };
 };
 

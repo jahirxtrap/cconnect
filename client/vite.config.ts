@@ -23,13 +23,22 @@ const modernFonts = (): Plugin => ({
   transform: (code, id) => (/\/katex(?:\.min)?\.css/.test(id) ? { code: code.replace(OLD_FONT_FORMATS, ""), map: null } : null),
 });
 
+const reloadOnState = (): Plugin => ({
+  name: "reload-on-state",
+  hotUpdate({ file, modules }) {
+    if (this.environment.name !== "client" || !modules.length || !/\.(?:[jt]s|json)$/.test(file)) return;
+    this.environment.hot.send({ type: "full-reload" });
+    return [];
+  },
+});
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "GOOGLE_");
   const packaged = !!process.env.TAURI_ENV_PLATFORM && process.env.TAURI_ENV_DEBUG !== "true";
   const develop = process.env.TAURI_ENV_PLATFORM ? !packaged : command === "serve";
 
   return {
-    plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" }), modernFonts(), engines(packaged), licenses(packaged ? ENGINE_LIBRARIES : [])],
+    plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" }), modernFonts(), reloadOnState(), engines(packaged), licenses(packaged ? ENGINE_LIBRARIES : [])],
     define: {
       __APP_VERSION__: JSON.stringify(version),
       __DEVELOP_BUILD__: JSON.stringify(develop),

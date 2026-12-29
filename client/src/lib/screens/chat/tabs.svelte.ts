@@ -5,6 +5,7 @@ import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
 import { isBusyActivity, sessionIdPreview, sessionLabel, type SessionInfo } from "$lib/data/models";
 import { restoredTabs } from "$lib/data/restoredTabs";
 import { TabOpeners, type Opening } from "$lib/data/tabOpeners";
+import { isTauri } from "$lib/platform";
 import { backend, type EnvironmentProfile } from "$lib/services/backend.svelte";
 import { holdChat, releaseChat, releaseMissing, type HeldChat } from "./heldChats.svelte";
 import { SharedTabs } from "./sharedTabs.svelte";
@@ -52,6 +53,13 @@ const storedOf = (tab: Tab): StoredTab => ({
 });
 
 const currentUrl = () => window.location.pathname + window.location.search;
+
+const PLACE_KEYS = ["c", "p", "v", "e"];
+
+const samePlace = (url: string, other: string) => {
+  const [one, two] = [url, other].map((item) => new URL(item, window.location.origin).searchParams);
+  return PLACE_KEYS.every((key) => one.get(key) === two.get(key));
+};
 
 const onChatRoute = () => {
   const path = window.location.pathname;
@@ -109,6 +117,7 @@ class Tabs {
 
   #following = false;
   #shownUrl = currentUrl();
+  #placed = false;
   #movedAway = false;
   #adopting = false;
   #place = 0;
@@ -220,13 +229,13 @@ class Tabs {
       this.#persist();
     });
 
-    $effect(() => {
-      const onPopState = () => {
+    $effect(() =>
+      navigation.onLanding((arrived) => {
         if (!onChatRoute()) return;
-        if (this.#movedAway) {
+        if (!arrived || this.#movedAway) {
           this.#movedAway = false;
           this.#shownUrl = this.#url();
-          navigation.replace(window.history.state, this.#shownUrl);
+          if (this.#shownUrl !== currentUrl()) navigation.replace(window.history.state, this.#shownUrl);
           return;
         }
         this.#following = true;
@@ -236,10 +245,8 @@ class Tabs {
           this.#following = false;
           this.#shownUrl = currentUrl();
         }
-      };
-      window.addEventListener("popstate", onPopState);
-      return () => window.removeEventListener("popstate", onPopState);
-    });
+      }),
+    );
 
     $effect(() => onSessionForgotten((sessionId) => this.#forget(sessionId)));
 
@@ -587,11 +594,14 @@ class Tabs {
       this.#movedAway ||= target !== this.#shownUrl;
       return;
     }
+    const opening = !this.#placed;
+    this.#placed = true;
     this.#movedAway = false;
     this.#shownUrl = target;
     if (target === currentUrl()) return;
-    if (navigation.previewOverlay) navigation.replace(window.history.state, target);
-    else navigation.push(null, target);
+    const kept = opening || navigation.previewOverlay || samePlace(target, currentUrl());
+    if (kept) navigation.replace(window.history.state, target);
+    if (!kept || (opening && !isTauri)) navigation.push(null, target);
   }
 
   #url(): string {
