@@ -27,7 +27,7 @@ import psutil
 import qrcode
 from dotenv import dotenv_values, set_key, unset_key
 
-from core import detached, log_files, paths, process_tree, python_switch, release, self_update, supervisor_door
+from core import detached, log_files, packages, paths, process_tree, release, self_update, supervisor_door
 from core.config import EXPOSE_VAR, PORT, RESTART_EXIT_CODE, SUPERVISOR_VAR
 from services import system_monitor
 
@@ -38,6 +38,8 @@ _HOSTNAME_VAR = "PUBLIC_HOSTNAME"
 _LIFELINE_VAR = "CCONNECT_LIFELINE"
 _RESUMED_VAR = "CCONNECT_RESUMED"
 _PROVIDERS = ("tailscale", "tailnet", "caddy")
+_FUNNEL = "funnel"
+_TAILSCALE = {"tailscale": _FUNNEL, "tailnet": "serve"}
 _PRIVATE_PROVIDERS = ("tailnet",)
 _STOP_TIMEOUT = 10
 _THREAD_TERMINATE = 0x0001
@@ -100,11 +102,11 @@ def _print_security_key(generated: bool) -> None:
     print_rows([_security_key_row(generated)])
 
 
-def tailscale_status() -> dict:
+def tailscale_status(*of: str) -> dict:
     """What `tailscale status` reports, or {} when the CLI is missing or the daemon is down."""
     try:
         result = subprocess.run(
-            ["tailscale", "status", "--json"],
+            ["tailscale", *of, "status", "--json"],
             capture_output=True, text=True, timeout=20, encoding="utf-8", errors="replace",
         )
     except (OSError, subprocess.SubprocessError):
@@ -128,7 +130,7 @@ def _open_app(tailscale: str) -> None:
             subprocess.Popen(
                 [*self_update.SHELL, f"Start-Process -FilePath {self_update.quoted(str(app))}"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NO_WINDOW,
+                cwd=Path.home(), creationflags=subprocess.CREATE_NO_WINDOW,
             )
     elif sys.platform == "darwin" and not _app_running(_MAC_APP):
         subprocess.run(["open", "-a", _MAC_APP], capture_output=True)
@@ -198,75 +200,43 @@ def _funnel_hint(output: str) -> str:
     return ""
 
 
-def _start_tailscale_funnel(port: int) -> str:
-    """Start Tailscale Funnel in the background and return the public URL."""
-    with _tailscale_session() as status:
-        try:
-            subprocess.run(["tailscale", "funnel", "reset"], capture_output=True, timeout=10)
-            result = subprocess.run(
-                ["tailscale", "funnel", "--bg", str(port)],
-                capture_output=True, text=True, check=True, timeout=20, encoding="utf-8", errors="replace",
-            )
-        except subprocess.CalledProcessError as exc:
-            output = (exc.stderr or "") + (exc.stdout or "")
-            abort(f"{_funnel_hint(output)}tailscale funnel failed:\n{output}")
-        except subprocess.SubprocessError as exc:
-            abort(f"tailscale funnel did not answer: {exc}")
-
-    output = (result.stdout or "") + (result.stderr or "")
-    match = re.search(r"https://[^\s]+\.ts\.net/?", output)
-    if match:
-        return match.group(0).rstrip("/")
-    host = ((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
-    if host:
-        return f"https://{host}"
-    abort(f"could not work out the public URL from tailscale:\n{output}")
+def _published(command: str, host: str, port: int) -> bool:
+    site = f"{host}:443"
+    return tailscale_status(command) == {
+        "TCP": {"443": {"HTTPS": True}},
+        "Web": {site: {"Handlers": {"/": {"Proxy": f"http://127.0.0.1:{port}"}}}},
+        **({"AllowFunnel": {site: True}} if command == _FUNNEL else {}),
+    }
 
 
-def _start_tailscale_serve(port: int) -> str:
+def _publish(command: str, port: int) -> str:
     with _tailscale_session() as status:
         host = ((status.get("Self") or {}).get("DNSName") or "").rstrip(".")
         if not host:
             abort("tailscale did not report a name for this machine.")
-        try:
-            subprocess.run(["tailscale", "serve", "reset"], capture_output=True, timeout=10)
-            result = subprocess.run(
-                ["tailscale", "serve", "--bg", str(port)],
-                capture_output=True, text=True, check=True, timeout=20, encoding="utf-8", errors="replace",
-            )
-        except subprocess.CalledProcessError as exc:
-            abort(f"tailscale serve failed:\n{(exc.stderr or '') + (exc.stdout or '')}")
-        except subprocess.SubprocessError as exc:
-            abort(f"tailscale serve did not answer: {exc}")
-    output = (result.stdout or "") + (result.stderr or "")
-    match = re.search(r"https://[^\s]+\.ts\.net/?", output)
-    return match.group(0).rstrip("/") if match else f"https://{host}"
+        if not _published(command, host, port):
+            _take_down(command)
+            try:
+                subprocess.run(
+                    ["tailscale", command, "--bg", str(port)],
+                    capture_output=True, text=True, check=True, timeout=20, encoding="utf-8", errors="replace",
+                )
+            except subprocess.CalledProcessError as exc:
+                output = (exc.stderr or "") + (exc.stdout or "")
+                abort(f"{_funnel_hint(output)}tailscale {command} failed:\n{output}")
+            except subprocess.SubprocessError as exc:
+                abort(f"tailscale {command} did not answer: {exc}")
+    return f"https://{host}"
 
 
-def _stop_tailscale_serve() -> None:
-    try:
-        subprocess.run(["tailscale", "serve", "reset"], capture_output=True, timeout=10)
-    except Exception:
-        pass
-
-
-def _stop_tailscale_funnel() -> None:
-    """Best-effort shutdown of the background funnel on exit."""
-    try:
-        subprocess.run(
-            ["tailscale", "funnel", "reset"],
-            capture_output=True, timeout=10,
-        )
-    except Exception:
-        pass
-
-
-_EXPOSURE_STOPS = {"tailscale": _stop_tailscale_funnel, "tailnet": _stop_tailscale_serve}
+def _take_down(command: str) -> None:
+    with suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["tailscale", command, "reset"], capture_output=True, timeout=10)
 
 
 def _drop_on_exit(provider: str | None) -> None:
-    if provider in _EXPOSURE_STOPS:
-        atexit.register(_EXPOSURE_STOPS[provider])
+    if provider in _TAILSCALE:
+        atexit.register(_take_down, _TAILSCALE[provider])
 
 
 def _local_ipv4() -> list[str]:
@@ -348,10 +318,8 @@ def _expose(
 ) -> None:
     private = provider in _PRIVATE_PROVIDERS
     generated = False if private else _ensure_public_token()
-    if provider == "tailscale":
-        public_url = _start_tailscale_funnel(port)
-    elif provider == "tailnet":
-        public_url = _start_tailscale_serve(port)
+    if provider in _TAILSCALE:
+        public_url = _publish(_TAILSCALE[provider], port)
     elif provider == "caddy":
         public_url = _caddy_url(public_host, port)
     else:
@@ -398,9 +366,9 @@ def _terminate_tree(pid: int) -> None:
 
 
 def _close_exposure() -> None:
-    stop = _EXPOSURE_STOPS.get(detached.provider())
-    if stop:
-        stop()
+    command = _TAILSCALE.get(detached.provider())
+    if command:
+        _take_down(command)
     paths.DETACHED_PROVIDER_FILE.unlink(missing_ok=True)
 
 
@@ -670,12 +638,26 @@ def _stop_running(live: dict[str, str]) -> None:
         supervisor.wait()
 
 
-def _run_tools(*args: str) -> int:
-    tools = subprocess.Popen([sys.executable, "-m", TOOLS_MODULE, *args], cwd=paths.WORKING_DIR)
+def _run_tools(*args: str, stdin: int | None = None) -> int:
+    tools = subprocess.Popen([sys.executable, "-m", TOOLS_MODULE, *args], cwd=paths.WORKING_DIR, stdin=stdin)
     try:
         return tools.wait()
     except KeyboardInterrupt:
         return tools.wait()
+
+
+def _upgrade_here() -> bool:
+    return _run_tools("upgrade-here", stdin=subprocess.DEVNULL) == UPGRADED
+
+
+def _check_install() -> None:
+    packages.drop_leftovers()
+    if not paths.INSTALLED or not packages.cut_short():
+        return
+    print("\n  Repairing the install...", flush=True)
+    done, output = packages.mend(f"{release.DISTRIBUTION}=={release.VERSION}")
+    if not done:
+        print(f"  The repair failed:\n{output}", flush=True)
 
 
 def _start_over(lifeline: threading.Thread | None) -> None:
@@ -684,7 +666,6 @@ def _start_over(lifeline: threading.Thread | None) -> None:
         os.environ[_LIFELINE_VAR] = "1"
     sys.stdout.flush()
     sys.stderr.flush()
-    os.chdir(paths.WORKING_DIR)
     os.execv(sys.executable, [sys.executable, "-m", detached.CLI_MODULE, *sys.argv[1:]])
 
 
@@ -761,6 +742,7 @@ def main():
         return
 
     refuse_during_update()
+    os.chdir(paths.WORKING_DIR)
     if args.detach:
         running = detached.running_pid()
         if running is not None:
@@ -795,7 +777,7 @@ def main():
         else:
             _print_security_key(key_generated)
 
-    python_switch.drop_leftovers()
+    _check_install()
     reload = not paths.INSTALLED and sys.platform != "win32"
 
     cmd = [sys.executable, "-m", "uvicorn", _APP, "--host", "0.0.0.0", "--port", str(port)]
@@ -822,10 +804,11 @@ def main():
         process_tree.terminate_descendants()
         if paths.STOP_FLAG.exists():
             break
-        if paths.UPGRADE_FLAG.exists() and _run_tools("upgrade-here") == UPGRADED and sys.platform != "win32":
+        if paths.UPGRADE_FLAG.exists() and _upgrade_here() and sys.platform != "win32":
             _start_over(lifeline)
         if not paths.RESTART_FLAG.exists() and process.returncode != RESTART_EXIT_CODE:
             break
+        _check_install()
     paths.STOP_FLAG.unlink(missing_ok=True)
     close_door()
     process_tree.terminate_descendants()

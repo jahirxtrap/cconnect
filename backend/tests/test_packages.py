@@ -1,10 +1,15 @@
+import shutil
+import subprocess
 import sys
 import tomllib
+from subprocess import CompletedProcess
 
 import pytest
 
-from core import packages, paths
+from core import cli, packages, paths, sdk
 from services import licenses
+
+SDK_VERSION = "1.0"
 
 
 @pytest.fixture
@@ -34,3 +39,145 @@ def test_an_install_belongs_to_uv_when_it_keeps_its_receipt(monkeypatch, tmp_pat
     assert packages.uv_tool() == ""
     (tmp_path / packages.UV_RECEIPT).touch()
     assert packages.uv_tool() == "uv"
+
+
+class Uv:
+    def __init__(self, *codes):
+        self.codes = list(codes)
+        self.commands = []
+        self.before = lambda: None
+
+    def __call__(self, command):
+        self.commands.append(command)
+        self.before()
+        return CompletedProcess(command, self.codes.pop(0), "", "said")
+
+
+@pytest.fixture
+def environment(monkeypatch, tmp_path):
+    site = tmp_path / "site-packages"
+    site.mkdir()
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(packages, "uv_tool", lambda: "uv")
+    monkeypatch.setattr(packages, "_site", lambda: site.resolve())
+    return site
+
+
+def _use(monkeypatch, *codes) -> Uv:
+    uv = Uv(*codes)
+    monkeypatch.setattr(packages, "run", uv)
+    return uv
+
+
+def test_a_change_that_ends_leaves_no_mark(environment, monkeypatch):
+    uv = _use(monkeypatch, 0, 1)
+    seen = []
+    uv.before = lambda: seen.append(packages.cut_short())
+    assert packages.change(["uv"]) == (True, "said")
+    assert seen == [True]
+    assert not packages.cut_short()
+    assert packages.change(["uv"]) == (False, "said")
+    assert packages.cut_short()
+
+
+def test_a_change_stopped_halfway_is_known_later(environment, monkeypatch):
+    def killed(command):
+        raise subprocess.TimeoutExpired(command, 1)
+
+    monkeypatch.setattr(packages, "run", killed)
+    assert packages.change(["uv"])[0] is False
+    assert packages.cut_short()
+
+
+@pytest.fixture
+def program(environment):
+    file = environment / "tool" / ("program.exe" if sys.platform == "win32" else "program")
+    file.parent.mkdir()
+    shutil.copy(sys.executable if sys.platform != "win32" else shutil.which("ping"), file)
+    arguments = ["-n", "60", "127.0.0.1"] if sys.platform == "win32" else ["-c", "import time; time.sleep(60)"]
+    running = subprocess.Popen([str(file), *arguments], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    yield file
+    running.kill()
+    running.wait()
+
+
+def test_a_program_in_use_steps_aside_while_the_packages_change(program, monkeypatch):
+    uv = _use(monkeypatch, 0)
+    seen = []
+    uv.before = lambda: seen.append(program.exists())
+    assert packages.change_around_programs(["uv"])[0]
+    assert seen == [False]
+    assert not program.exists()
+
+
+def test_a_program_in_use_comes_back_when_the_change_fails(program, monkeypatch):
+    _use(monkeypatch, 1)
+    assert not packages.change_around_programs(["uv"])[0]
+    assert program.exists()
+
+
+def test_mending_reinstalls_what_was_left_half_done(environment, monkeypatch):
+    half = environment / "claude_agent_sdk-1.0.dist-info"
+    half.mkdir()
+    uv = _use(monkeypatch, 0)
+    assert packages.mend("cconnect==1.0")[0]
+    assert uv.commands[0][-3:] == ["--reinstall-package", "claude_agent_sdk", "cconnect==1.0"]
+    assert not half.exists()
+
+
+@pytest.mark.parametrize(("codes", "half", "done", "runs"), [((0,), False, True, 1), ((1,), False, False, 1), ((1, 0), True, True, 2)])
+def test_an_sdk_update_that_breaks_it_is_finished(environment, monkeypatch, codes, half, done, runs):
+    monkeypatch.setattr(sdk, "installed_version", lambda: SDK_VERSION)
+    if half:
+        (environment / "claude_agent_sdk-1.0.dist-info").mkdir()
+    uv = _use(monkeypatch, *codes)
+    assert sdk._upgrade()[0] is done
+    assert len(uv.commands) == runs
+
+
+@pytest.mark.parametrize(("installed", "cut", "mended"), [(True, True, True), (True, False, False), (False, True, False)])
+def test_the_server_repairs_a_cut_install_before_it_starts(environment, monkeypatch, installed, cut, mended):
+    asked = []
+    monkeypatch.setattr(paths, "INSTALLED", installed)
+    monkeypatch.setattr(packages, "cut_short", lambda: cut)
+    monkeypatch.setattr(packages, "mend", lambda requirement: (asked.append(requirement) or True, ""))
+    cli._check_install()
+    assert bool(asked) is mended
+
+
+SITE = "machine.tail.ts.net"
+
+
+def _served(port, *public):
+    return {
+        "TCP": {"443": {"HTTPS": True}},
+        "Web": {f"{SITE}:443": {"Handlers": {"/": {"Proxy": f"http://127.0.0.1:{port}"}}}},
+        **({"AllowFunnel": {f"{SITE}:{outside}": True for outside in public}} if public else {}),
+    }
+
+
+@pytest.mark.parametrize(("command", "served", "kept"), [
+    ("funnel", _served(8723, 443), True),
+    ("serve", _served(8723), True),
+    ("serve", _served(8723, 443), False),
+    ("serve", _served(8723, 8443), False),
+    ("funnel", _served(8723, 443, 8443), False),
+    ("funnel", _served(8723), False),
+    ("funnel", _served(9000, 443), False),
+    ("funnel", {}, False),
+])
+def test_a_name_that_is_already_served_is_not_taken_down(monkeypatch, command, served, kept):
+    ran = []
+    monkeypatch.setattr(cli, "tailscale_status", lambda *of: served)
+    monkeypatch.setattr(cli, "_tailscale_session", lambda: _Session())
+    monkeypatch.setattr(cli.subprocess, "run", lambda words, **_: ran.append(words[1:]) or CompletedProcess(words, 0, "", ""))
+    assert cli._publish(command, 8723) == f"https://{SITE}"
+    assert ran == ([] if kept else [[command, "reset"], [command, "--bg", "8723"]])
+
+
+class _Session:
+    def __enter__(self):
+        return {"Self": {"DNSName": f"{SITE}."}}
+
+    def __exit__(self, *_):
+        return None

@@ -1,12 +1,8 @@
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 from core import packages
-
-_TIMEOUT = 1800
-_FOLDER = ".switch-"
 
 
 class SwitchError(Exception):
@@ -21,20 +17,15 @@ def _python_in(environment: Path) -> str:
     return str(environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python"))
 
 
-def drop_leftovers() -> None:
-    for folder in _environment().glob(f"{_FOLDER}*"):
-        shutil.rmtree(folder, ignore_errors=True)
-
-
 def _checked(command: list[str]) -> str:
-    result = packages.run(command, _TIMEOUT)
+    result = packages.run(command)
     if result.returncode != 0:
         raise SwitchError((result.stdout + result.stderr).strip())
     return result.stdout
 
 
 def _contents(environment: Path) -> list[Path]:
-    return [item for item in environment.iterdir() if item.name != packages.UV_RECEIPT and not item.name.startswith(_FOLDER)]
+    return [item for item in environment.iterdir() if item.name != packages.UV_RECEIPT and not item.name.startswith(packages.TEMPORARY)]
 
 
 def _move(items: list[Path], target: Path) -> None:
@@ -61,7 +52,7 @@ def _clear(environment: Path) -> None:
 
 def _uv_with(python: str, environment: Path) -> list[str]:
     own = [packages.uv_tool()]
-    if packages.run([*own, "venv", "--python", python, str(environment)], _TIMEOUT).returncode == 0:
+    if packages.run([*own, "venv", "--python", python, str(environment)]).returncode == 0:
         return own
     newest = [*own, "tool", "run", "uv@latest"]
     _checked([*newest, "venv", "--python", python, str(environment)])
@@ -86,18 +77,18 @@ def _swap(uv: list[str], ready: Path, previous: Path) -> None:
 
 
 def switch(python: str, requirement: str, extras: list[str]) -> list[str]:
-    drop_leftovers()
-    folder = Path(tempfile.mkdtemp(prefix=_FOLDER, dir=_environment()))
+    packages.drop_leftovers()
+    folder = packages.temporary_folder()
     ready = folder / "new"
     try:
         uv = _uv_with(python, ready)
         install = [*uv, "pip", "install", "--python", _python_in(ready), requirement]
         _checked(install)
-        left_out = [extra for extra in extras if packages.run([*install, extra], _TIMEOUT).returncode != 0]
+        left_out = [extra for extra in extras if packages.run([*install, extra]).returncode != 0]
         _swap(uv, ready, folder / "old")
     except OSError as exc:
         raise SwitchError(str(exc)) from exc
     finally:
         shutil.rmtree(ready, ignore_errors=True)
-    drop_leftovers()
+    packages.drop_leftovers()
     return left_out

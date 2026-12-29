@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import subprocess
 import sys
 
 from loguru import logger
@@ -34,25 +33,27 @@ def loaded_version() -> str | None:
     return getattr(module, "__version__", None) if module else None
 
 
+def _upgrade() -> tuple[bool, str]:
+    done, output = packages.change(packages.install_command(SDK_PACKAGE))
+    if done or (installed_version() and not packages.broken_distributions()):
+        return done, output
+    return packages.mend(SDK_PACKAGE)
+
+
 async def update_sdk() -> dict:
     """Upgrade the SDK with a fixed argument list (no shell), in a worker thread so it does
     not depend on the event loop type: Windows SelectorEventLoop cannot spawn subprocesses."""
     async with _installing:
         logger.info(f"Updating {SDK_PACKAGE}...")
-        result = await asyncio.to_thread(
-            subprocess.run,
-            packages.install_command(SDK_PACKAGE),
-            capture_output=True,
-            text=True,
-        )
-    if result.returncode != 0:
-        logger.warning(f"SDK update failed:\n{result.stdout}{result.stderr}")
+        done, output = await asyncio.to_thread(_upgrade)
+    if not done:
+        logger.warning(f"SDK update failed:\n{output}")
     status = sdk_status()
     loaded = loaded_version()
     return {
         **status,
-        "ok": result.returncode == 0,
-        "message": (result.stderr or result.stdout).strip(),
+        "ok": done,
+        "message": output,
         "changed": loaded is not None and loaded != status["version"],
     }
 

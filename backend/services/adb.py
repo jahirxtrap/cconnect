@@ -78,7 +78,7 @@ async def run(*args: str, timeout: float = COMMAND_TIMEOUT) -> str:
     process = await asyncio.create_subprocess_exec(
         executable(), *args,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        creationflags=NO_WINDOW,
+        cwd=Path.home(), creationflags=NO_WINDOW,
     )
     try:
         output, _ = await asyncio.wait_for(process.communicate(), timeout)

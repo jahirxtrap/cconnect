@@ -10,12 +10,11 @@ from sqlalchemy.exc import ArgumentError, NoSuchModuleError
 
 from core import packages, paths
 from core.failures import Failure
+from core.release import DISTRIBUTION
 
-INSTALL_TIMEOUT = 900
 OUTPUT_TAIL = 2000
 CONNECT_SECONDS = 10
 HEADER_BYTES = 64
-SERVER_DISTRIBUTION = "cconnect"
 CORE_DISTRIBUTION = "sqlalchemy"
 REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
@@ -146,17 +145,17 @@ def listed() -> list[dict]:
 
 
 def _pins() -> list[str]:
-    wanted = metadata.requires(SERVER_DISTRIBUTION) or [] if _present(SERVER_DISTRIBUTION) else []
+    wanted = metadata.requires(DISTRIBUTION) or [] if _present(DISTRIBUTION) else []
     names = {REQUIREMENT_NAME.match(item).group(0) for item in wanted if "extra ==" not in item}
     versions = {name: packages.installed_version(name) for name in names | {CORE_DISTRIBUTION}}
     return sorted(f"{name}=={version}" for name, version in versions.items() if version)
 
 
 def _run(command: list[str]) -> None:
-    result = packages.run(command, INSTALL_TIMEOUT)
+    done, output = packages.change(command)
     importlib.invalidate_caches()
-    if result.returncode != 0:
-        raise EngineError(INSTALL_FAILED, (result.stderr or result.stdout)[-OUTPUT_TAIL:])
+    if not done:
+        raise EngineError(INSTALL_FAILED, output[-OUTPUT_TAIL:])
 
 
 def install_packages(wanted: list[str]) -> None:

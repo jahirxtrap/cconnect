@@ -215,8 +215,7 @@ def _update(plan: bool) -> None:
     if not paths.INSTALLED:
         abort("this is a git checkout, not an installed release: update it with git pull.")
     if plan:
-        switching = [sys.executable, "-P", "-m", TOOLS_MODULE, "update"]
-        print(json.dumps({"command": switching if repo.needs_other_python() else repo.upgrade_command()}))
+        print(json.dumps({"command": [sys.executable, "-P", "-m", TOOLS_MODULE, "update"]}))
         return
     refuse_during_update()
     print(f"Current version: {release.VERSION}")

@@ -15,7 +15,7 @@ class Uv:
         self.commands = []
         self._failing = failing
 
-    def __call__(self, command, timeout, cwd=None, env=None):
+    def __call__(self, command):
         words = command[4:] if command[1:4] == ["tool", "run", "uv@latest"] else command[1:]
         self.commands.append(command)
         if self._failing(command):

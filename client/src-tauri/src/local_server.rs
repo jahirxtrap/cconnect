@@ -55,11 +55,6 @@ struct NativeStatus {
     env: String,
 }
 
-#[derive(Deserialize)]
-struct UpgradePlan {
-    command: Vec<String>,
-}
-
 static NATIVE_STATUS: OnceLock<Mutex<HashMap<PathBuf, NativeStatus>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -184,32 +179,9 @@ fn printed_json<T: DeserializeOwned>(stdout: &[u8]) -> Option<T> {
     serde_json::from_str(line).ok()
 }
 
-fn upgrade_plan(command: &Path) -> Result<Command, String> {
-    let mut probe = Command::new(command);
-    probe.arg("update").arg("--plan").stdin(Stdio::null());
-    #[cfg(windows)]
-    probe.creation_flags(CREATE_NO_WINDOW);
-    let output = probe.output().map_err(|_| "launch_failed".to_string())?;
-    let plan: UpgradePlan = printed_json(&output.stdout)
-        .ok_or_else(|| String::from_utf8_lossy(&output.stderr).trim().to_string())?;
-    let (program, args) = plan.command.split_first().ok_or("no_command")?;
-    let mut upgrade = Command::new(program);
-    upgrade.args(args);
-    Ok(upgrade)
-}
-
-fn upgrade_command(command: &Path, stopped: bool) -> Result<Command, String> {
-    if cfg!(windows) && stopped {
-        return upgrade_plan(command);
-    }
+fn run_upgrade(command: &Path) -> Result<String, String> {
     let mut upgrade = Command::new(command);
-    upgrade.arg("update");
-    Ok(upgrade)
-}
-
-fn run_upgrade(command: &Path, stopped: bool) -> Result<String, String> {
-    let mut upgrade = upgrade_command(command, stopped)?;
-    upgrade.stdin(Stdio::null());
+    upgrade.arg("update").stdin(Stdio::null());
     #[cfg(windows)]
     upgrade.creation_flags(CREATE_NO_WINDOW);
     let output = upgrade.output().map_err(|_| "launch_failed".to_string())?;
@@ -809,7 +781,7 @@ pub fn local_server_update(
     if managed {
         stop_inner(&app, &state, &config);
     }
-    let outcome = run_upgrade(&command, managed);
+    let outcome = run_upgrade(&command);
     NATIVE_STATUS.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap().remove(&command);
     if managed {
         start_inner(&app, &state, &config)?;

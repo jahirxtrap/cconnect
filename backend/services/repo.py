@@ -1,7 +1,6 @@
 """How this backend updates itself: from the git checkout it runs from, or from PyPI."""
 
 import platform
-import shutil
 import subprocess
 import sys
 from typing import NamedTuple
@@ -12,14 +11,13 @@ from packaging.version import InvalidVersion, Version
 from sqlalchemy.exc import OperationalError
 
 from core import packages, paths, python_switch, release, self_update
+from core.release import DISTRIBUTION
 from services import database_engines, databases, git
 
 _TIMEOUT = 120
-_UPGRADE_TIMEOUT = 1800
 _RELEASE_TIMEOUT = 10
-_RELEASE_URL = "https://pypi.org/pypi/cconnect/json"
+_RELEASE_URL = f"https://pypi.org/pypi/{DISTRIBUTION}/json"
 
-DISTRIBUTION = "cconnect"
 _VERSION_SCRIPT = f"from importlib.metadata import version; print(version({DISTRIBUTION!r}))"
 
 
@@ -75,28 +73,12 @@ def _kept_packages() -> list[str]:
     return database_engines.kept_packages(entries)
 
 
-def upgrade_command() -> list[str]:
-    return packages.upgrade_command(DISTRIBUTION, _kept_packages())
-
-
 def on_disk() -> str:
     """The version installed in the environment right now."""
     try:
         return packages.run([sys.executable, "-I", "-c", _VERSION_SCRIPT], _TIMEOUT).stdout.strip() or release.VERSION
     except (OSError, subprocess.SubprocessError):
         return release.VERSION
-
-
-def _repair(version: str) -> str:
-    broken = [path.stem.rsplit("-", 1)[0] for path in packages.broken_distributions()]
-    try:
-        result = packages.run(packages.repair_command(DISTRIBUTION, version, broken), _UPGRADE_TIMEOUT)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return str(exc)
-    if result.returncode == 0:
-        for path in packages.broken_distributions():
-            shutil.rmtree(path, ignore_errors=True)
-    return (result.stdout + result.stderr).strip()
 
 
 def _python_notice(latest: Release) -> str:
@@ -120,13 +102,9 @@ def upgrade_in_place() -> dict:
         return _switch_python(needed) if packages.uv_tool() else _refused(needed)
     kept = _kept_packages()
     before = on_disk()
-    try:
-        result = packages.run(packages.in_place_upgrade_command(DISTRIBUTION), _UPGRADE_TIMEOUT)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {**_package_status(), "ok": False, "message": str(exc), "changed": False, "version": before}
-    output = (result.stdout + result.stderr).strip()
-    if result.returncode != 0:
-        output = f"{output}\n{_repair(on_disk())}".strip()
+    done, output = packages.change_around_programs(packages.upgrade_command(DISTRIBUTION))
+    if not done:
+        output = f"{output}\n{packages.mend(f"{DISTRIBUTION}=={on_disk()}")[1]}".strip()
     try:
         database_engines.install_packages(kept)
     except database_engines.EngineError as exc:
@@ -134,7 +112,7 @@ def upgrade_in_place() -> dict:
     after = on_disk()
     return {
         **_package_status(),
-        "ok": (result.returncode == 0 or after != before) and set(kept) <= set(_kept_packages()),
+        "ok": (done or after != before) and set(kept) <= set(_kept_packages()),
         "message": output,
         "changed": after != before,
         "version": after,
