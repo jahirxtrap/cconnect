@@ -34,7 +34,13 @@
   import { backend } from "$lib/services/backend.svelte";
   import { kindAt } from "$lib/services/fileText";
   import { LEFT_LOCKED } from "$lib/services/lockedArchives";
-  import { projectArchiveFileUrl, projectFilesApi, projectFileUrl, type ProjectEntry } from "$lib/services/projectFilesApi";
+  import {
+    createProjectFilesApi,
+    projectArchiveFileUrl,
+    projectFilesApi,
+    projectFileUrl,
+    type ProjectEntry,
+  } from "$lib/services/projectFilesApi";
   import { sharedApi } from "$lib/services/sharedApi";
   import { gitApi, type GitCommit, type GitRepo } from "$lib/services/gitApi";
   import { ProjectWatch } from "$lib/services/projectWatch.svelte";
@@ -332,8 +338,13 @@
 
   navigation.intercept(() => (engaged ? stepBack : null));
 
-  const unlock = () =>
-    gate.unlock(async (key) => projectKey !== null && (await projectFilesApi.tree(projectKey, "", key))?.unlocked === true);
+  const unlock = async () => {
+    const server = backend.active;
+    const project = projectKey;
+    if (!project) return;
+    const api = createProjectFilesApi(() => server);
+    await gate.unlock(async (key) => (await api.tree(project, "", key))?.unlocked === true, server);
+  };
 
   interface Row {
     entry: ProjectEntry;

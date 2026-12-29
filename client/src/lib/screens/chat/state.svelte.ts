@@ -505,7 +505,7 @@ export class ChatState {
   readonly #pending = $derived([...this.queue, ...this.#outbox.filter((item) => item.visit === this.#visit)]);
   readonly uploading = $derived(this.#pending.some((item) => item.upload !== null));
   quickReply = $state(false);
-  #frozen = $state<(HeldView & { messages: ChatMessage[] }) | null>(null);
+  #frozen = $state<(HeldView & { messages: ChatMessage[]; earlier: boolean }) | null>(null);
   media = $state<MediaChoice | null>(null);
   attachments = $state<Attachment[]>([]);
   elements = $state<ComposerElement[]>([]);
@@ -1669,6 +1669,10 @@ export class ChatState {
     return this.#frozen?.messages ?? this.messages;
   }
 
+  get earlierOffered(): boolean {
+    return this.#frozen?.earlier ?? (this.transcriptExhausted && this.earlierCompaction !== null);
+  }
+
   get listView(): ChatMessage[] {
     if (!this.quickReply || this.#frozen || !this.visibleQueue.length) return this.view;
     return [...this.view, ...this.visibleQueue.map((item) => this.#waitingRow(item))];
@@ -1713,8 +1717,9 @@ export class ChatState {
   }
 
   #freeze() {
-    if (this.#frozen === null && this.messages.length) {
-      this.#frozen = { messages: $state.snapshot(this.messages), ...this.#heldView() };
+    const loaded = this.sessionId !== null && this.#transcriptOwner === this.sessionId;
+    if (this.#frozen === null && (loaded || this.messages.length)) {
+      this.#frozen = { messages: $state.snapshot(this.messages), earlier: this.earlierOffered, ...this.#heldView() };
     }
   }
 
@@ -1751,11 +1756,16 @@ export class ChatState {
     const loaded = await this.#loadSessionInto(session, again);
     if (this.#openLoad === openLoad) this.#openLoad = null;
     if (loaded === null || session.sessionId !== this.sessionId) return;
-    if (!loaded) {
-      this.messages = [];
-      this.#held = [];
-    }
+    if (!loaded) this.#missTranscript(again);
     this.#startSession(session.sessionId);
+  }
+
+  #missTranscript(again: boolean) {
+    this.#transcriptOwner = null;
+    if (again) return;
+    this.messages = [];
+    this.#held = [];
+    this.#setPaging(null, false, null, null);
   }
 
   restoreSession(sessionId: string, projectKey: string) {

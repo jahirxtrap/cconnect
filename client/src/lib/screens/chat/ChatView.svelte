@@ -674,7 +674,7 @@
   <div class="relative min-h-0 flex-1" style="--composer-height: {composerHeight}px">
     {#if opening}
       <CenteredProgress class="absolute inset-0 z-10" />
-    {:else if !chat.listView.length && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streamingView}
+    {:else if !chat.listView.length && !chat.earlierOffered && !keptInTerminal && (chat.agent || !chat.sessionId || chat.link === "disconnected") && !chat.streamingView}
       <ChatWelcome
         project={welcomeProject}
         link={welcomeLink}
@@ -711,7 +711,7 @@
           }}
           onAnswer={(requestId, optionId) => chat.answerInteraction(requestId, optionId)}
           onLoadOlder={() => chat.loadOlder()}
-          onEarlier={chat.transcriptExhausted && chat.earlierCompaction ? () => chat.loadEarlier() : null}
+          onEarlier={chat.earlierOffered ? () => chat.loadEarlier() : null}
           earlierLoading={chat.transcriptPaging}
           bind:follow={chat.followBottom}
           onSharedLink={openShared}

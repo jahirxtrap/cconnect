@@ -30,8 +30,10 @@ export interface TerminalRequest {
   rows: number;
 }
 
-export const listTerminals = async (key = securityKeys.current): Promise<TerminalInfo[] | null> => {
-  const profile = backend.active;
+export const listTerminals = async (
+  key = securityKeys.current,
+  profile: Profile = backend.active,
+): Promise<TerminalInfo[] | null> => {
   const result = await createHttp(() => profile, () => securityKeys.headers(key)).call<TerminalInfo[]>("GET", "/terminal/sessions");
   judgeKey(profile, key, result);
   return result.ok ? (result.data ?? []) : null;

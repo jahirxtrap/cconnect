@@ -103,7 +103,10 @@
     void connections.refresh(backend.active);
   };
 
-  const unlock = () => gate.unlock(async (key) => (await listTerminals(key)) !== null);
+  const unlock = () => {
+    const server = backend.active;
+    return gate.unlock(async (key) => (await listTerminals(key, server)) !== null, server);
+  };
 
   const drop = async (tab: TerminalTab) => {
     await terminalTabs.drop(tab);
