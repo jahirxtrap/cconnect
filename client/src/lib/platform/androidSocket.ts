@@ -91,6 +91,8 @@ export const nativeNotifications = (...shown: Parameters<AndroidLink["notificati
 
 export const nativeWithdraw = (chat: string) => window.AndroidLink?.withdraw(chat);
 
+export const nativeAnswered = (chat: string) => window.AndroidLink?.answered(chat);
+
 export const nativeWatched = (sessionIds: string[]) => {
   window.AndroidLink?.watched(JSON.stringify(sessionIds));
 };

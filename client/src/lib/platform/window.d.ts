@@ -51,6 +51,7 @@ export interface AndroidLink {
   ): void;
   watched(ids: string): void;
   withdraw(chat: string): void;
+  answered(chat: string): void;
 }
 
 export interface AndroidMedia {

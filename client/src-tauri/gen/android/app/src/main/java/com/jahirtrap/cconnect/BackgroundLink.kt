@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import java.util.concurrent.ConcurrentHashMap
@@ -34,8 +35,8 @@ private const val POWER = "power"
 private const val POWER_MARK = "\"power\""
 private const val SENT = "notification"
 private const val SENT_MARK = "\"notification\""
-private const val READ = "notification_read"
-private const val READ_MARK = "\"notification_read\""
+private const val ANSWERED = "request_answered"
+private const val ANSWERED_MARK = "\"request_answered\""
 private const val APP_TAG = "app"
 private const val LEVEL = "level"
 private const val CRITICAL = "critical"
@@ -45,6 +46,7 @@ private const val PERCENT = "percent"
 private const val TAP = "tap"
 private const val EXTRA_SOCKET = "cconnect.notification.socket"
 private const val EXTRA_CHAT = "cconnect.notification.chat"
+private const val EXTRA_ASKS = "cconnect.notification.asks"
 private val BUSY = setOf("working", "retrying", "compacting")
 
 object LinkPulse {
@@ -154,6 +156,14 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   }
 
   @JavascriptInterface
+  fun answered(chat: String) {
+    Bubble.answered(context, chat)
+    for (shown in manager.activeNotifications) {
+      if (shown.tag == chat && shown.notification.extras.getBoolean(EXTRA_ASKS)) manager.cancel(shown.tag, shown.id)
+    }
+  }
+
+  @JavascriptInterface
   fun open(id: String, url: String, agent: String, tab: String) {
     close(id)
     if (agent.isNotEmpty()) agents[id] = agent
@@ -178,7 +188,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
           LinkPulse.beat(host)
           if (agents.containsKey(id) && text.contains(ACTIVITY)) follow(id, text)
           if (text.contains(POWER_MARK)) powered(id, text)
-          if (!awake && text.contains(READ_MARK) && read(text)) return
+          if (!awake && text.contains(ANSWERED_MARK) && heardAnswer(text)) return
           if (!awake && text.contains(SENT_MARK) && sent(id, text)) return
           if (!awake) watch(id, text)
           emit(id, "message", text)
@@ -252,11 +262,11 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     val known = if (request == null) asked.remove(chat) else asked.put(chat, request.id)
     if (now == WAITING && (before != WAITING || (request != null && request.id != known))) {
       val awaiting = if (event.isNull(AWAITING)) DEFAULT_AWAITING else event.optString(AWAITING)
-      notify(socket, chat, titled(waitingTitles.optString(awaiting), name), body, request = request)
+      notify(socket, chat, titled(waitingTitles.optString(awaiting), name), body, request = request, asks = true)
     } else if (before in BUSY && now !in BUSY && now != WAITING) {
       notify(socket, chat, titled(doneTitle, name), body)
-    } else if (now != WAITING && (before == WAITING || (now in BUSY && before !in BUSY))) {
-      manager.cancel(chat, chat.hashCode())
+    } else if (before == WAITING && now != WAITING) {
+      answered(chat)
     }
   }
 
@@ -284,10 +294,10 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     return true
   }
 
-  private fun read(text: String): Boolean {
+  private fun heardAnswer(text: String): Boolean {
     val event = runCatching { JSONObject(text) }.getOrNull() ?: return false
-    if (event.optString("type") != READ) return false
-    withdraw(event.optString("session_id"))
+    if (event.optString("type") != ANSWERED) return false
+    answered(event.optString("session_id"))
     return true
   }
 
@@ -336,9 +346,10 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     body: String,
     key: Int = chat.ifEmpty { socket }.hashCode(),
     request: NoticeRequest? = null,
+    asks: Boolean = false,
   ) {
     if (title.isEmpty()) return
-    if (Bubble.notice(context, key, title, body, chat)) return
+    if (Bubble.notice(context, key, title, body, chat, asks)) return
     val tag = chat.ifEmpty { APP_TAG }
     manager.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_DEFAULT),
@@ -361,6 +372,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
       .setSmallIcon(R.drawable.ic_notification)
       .setContentIntent(open)
       .setAutoCancel(true)
+      .addExtras(Bundle().apply { putBoolean(EXTRA_ASKS, asks) })
     if (summary.isNotEmpty()) built.setSubText(body)
     request?.actions(context, tag, key, optionLabels)?.forEach(built::addAction)
     manager.notify(tag, key, built.build())

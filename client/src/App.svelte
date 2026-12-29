@@ -15,7 +15,6 @@
   import ScreenCropper from "$lib/app/ScreenCropper.svelte";
   import ScreenStack from "$lib/app/ScreenStack.svelte";
   import { webCrop } from "$lib/platform/screenCapture.svelte";
-  import { heldChatList } from "$lib/data/chatList.svelte";
   import { chatTerminals } from "$lib/data/chatTerminals.svelte";
   import { isEditing, paneFocus } from "$lib/data/paneFocus.svelte";
   import { settings } from "$lib/data/settings.svelte";
@@ -86,17 +85,8 @@
         panes.revealSession(session, environmentId);
       },
       tabOf: (session) => tabs.list.find((tab) => tab.sessionId === session.sessionId)?.id ?? null,
-      read: (sessionId, environmentId) => heldChatList(backend.find(environmentId))?.read(sessionId),
     });
-    $effect(() => {
-      const chats = navigation.route === "/" ? panes.chatsInView() : [];
-      notifier.look(
-        chats.map(({ tabId, sessionId, environmentId }) => {
-          const connected = heldChatList(backend.find(environmentId))?.connected === true;
-          return { tabId, sessionId, environmentId, connected };
-        }),
-      );
-    });
+    $effect(() => notifier.look(navigation.route === "/" ? panes.chatsInView() : []));
     void companion.returns((tabId) => panes.reveal(tabId));
     $effect(() => publishNotificationTitles());
     $effect(() => publishWatchedSessions());

@@ -79,7 +79,7 @@ async def test_a_permission_goes_with_its_chat_until_somebody_answers(devices, m
     chat.resolve("one", {"option_id": "deny"})
     await asyncio.gather(*asking)
     assert told[-1] == (None, None, None)
-    assert devices.sent == [{"type": notifications.READ, "session_id": CHAT}]
+    assert devices.sent == [{"type": notifications.ANSWERED, "session_id": CHAT}]
 
 
 @pytest.mark.parametrize("name, given, told, whole", [
@@ -114,7 +114,7 @@ async def test_a_question_has_no_answers_to_offer(monkeypatch, devices):
     await asked
 
 
-def test_a_terminal_chat_is_read_when_its_person_answers(devices, monkeypatch):
+def test_a_terminal_chat_tells_only_that_its_request_was_answered(devices, monkeypatch):
     chat = chat_terminal._Chat(CHAT, None, lambda *_: None)
     monkeypatch.setattr(chat_terminal, "_chats", {chat})
 
@@ -123,11 +123,10 @@ def test_a_terminal_chat_is_read_when_its_person_answers(devices, monkeypatch):
         chat_terminal.hook_event(chat.token, {"hook_event_name": event, **body}, ("", 0))
         return len(devices.sent)
 
-    assert reports("UserPromptSubmit", source="user") == 1
+    assert reports("UserPromptSubmit", source="user") == 0
     assert reports("PermissionRequest") == 0
     assert reports("PostToolUse") == 1
     assert reports("Stop") == 0
-    assert reports("UserPromptSubmit", source="schedule_wakeup") == 0
 
 
 def test_a_terminal_chat_reports_it_through_its_own_hook():

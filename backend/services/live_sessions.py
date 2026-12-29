@@ -1080,7 +1080,7 @@ class LiveSession:
             self._pending.pop(rid, None)
             self._publish_activity(self.activity)
             if not self._pending:
-                notifications.read(self.state.session_id)
+                notifications.answered(self.state.session_id)
 
     def resolve(self, rid, response):
         entry = self._pending.get(rid)

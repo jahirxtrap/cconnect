@@ -250,7 +250,7 @@ class ChatTerminals {
     const body = listed?.label ?? null;
     if (now === WAITING && settings.notifyInteraction) {
       const awaiting = (listed?.awaiting ?? DEFAULT_AWAITING) as keyof typeof AWAITING_TITLES;
-      void notifier.notify(t(AWAITING_TITLES[awaiting] ?? AWAITING_TITLES[DEFAULT_AWAITING], chat.assistantName), body, chat);
+      void notifier.notify(t(AWAITING_TITLES[awaiting] ?? AWAITING_TITLES[DEFAULT_AWAITING], chat.assistantName), body, chat, []);
     } else if (working(before) && !isBusyActivity(now) && settings.notifyTaskDone) {
       void notifier.notify(t("NOTIF_TASK_DONE", chat.assistantName), body, chat);
     }

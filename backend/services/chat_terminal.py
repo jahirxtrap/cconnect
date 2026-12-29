@@ -92,7 +92,6 @@ KEPT = (
     "open another chat or start a new one from CConnect's chat list. Nothing was changed."
 )
 PROMPT_HOOK = "UserPromptSubmit"
-TYPED = (None, "user")
 PERMISSION_HOOK = "PermissionRequest"
 REST_HOOK = "Stop"
 GUARD_EVENT = "PreToolUse"
@@ -181,7 +180,7 @@ class _Chat:
         if self.session_id:
             self.publish(self.session_id, activity, awaiting, kept)
         if answered:
-            notifications.read(self.session_id)
+            notifications.answered(self.session_id)
         self.changed.set()
 
     def adopt(self, session_id: str) -> None:
@@ -241,8 +240,6 @@ def hook_event(token: str, body: dict, client: tuple[str, int]) -> bool:
         event = str(body.get("hook_event_name") or "")
         if event in _STATES:
             chat.move(*_STATES[event], _left_waiting(chat, body) if event == REST_HOOK else None)
-        if event == PROMPT_HOOK and body.get("source") in TYPED:
-            notifications.read(chat.session_id)
         chat.tuned(body, client)
         return True
     session = body.get("session")

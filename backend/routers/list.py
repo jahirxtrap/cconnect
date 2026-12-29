@@ -62,8 +62,6 @@ async def list_ws(ws: WebSocket):
             elif said.get("type") == KEY:
                 clients.unlock(client, str(said.get("key") or ""))
                 queue.put_nowait(clients.listing())
-            elif said.get("type") == notifications.READ:
-                notifications.read(str(said.get("session_id") or ""))
     except WebSocketDisconnect:
         pass
     except Exception as exc:

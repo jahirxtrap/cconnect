@@ -8,7 +8,7 @@ from services.chat_list import hub
 TOOL = "PushNotification"
 HOOK = "PostToolUse"
 PATH = "notification"
-READ = "notification_read"
+ANSWERED = "request_answered"
 HOOK_TIMEOUT = 5
 _HELD_LIMIT = 20
 
@@ -42,9 +42,9 @@ def missed(client: int) -> list[dict]:
     return found
 
 
-def read(session_id: str | None) -> None:
+def answered(session_id: str | None) -> None:
     if session_id:
-        hub.publish([{"type": READ, "session_id": session_id}])
+        hub.publish([{"type": ANSWERED, "session_id": session_id}])
 
 
 async def shown(input_data: Any, tool_use_id: Any = None, context: Any = None) -> dict:

@@ -45,7 +45,7 @@ from schemas.chat import (
     UnqueueMessage,
 )
 from schemas.chat_events import CHAT_EVENT
-from services import accounts, agent_sessions, blocks, chat_terminal, cli_info, notifications, settings_store, usage, visibility
+from services import accounts, agent_sessions, blocks, chat_terminal, cli_info, settings_store, usage, visibility
 from services import sessions as sessions_service
 from services import todos as todos_store
 from services.chat_turns import ChatState, committed_index, media_choice, resolve_model, session_info, start_turn
@@ -334,7 +334,6 @@ async def chat_ws(ws: WebSocket):
                 if barred:
                     await send(_rejected(raw, barred))
                     continue
-                notifications.read(target.state.session_id)
                 await chat_terminal.close_held(target.state.session_id, target.state.agent)
                 target.unlocked = unlocked
                 target.state.locked_project = msg.locked_project

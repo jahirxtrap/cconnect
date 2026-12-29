@@ -36,7 +36,7 @@ object Bubble {
 
   @Volatile private var shared: String? = null
 
-  private data class Notice(val title: String, val body: String, val time: Long, val chat: String)
+  private data class Notice(val title: String, val body: String, val time: Long, val chat: String, val asks: Boolean)
 
   private val notices = LinkedHashMap<Int, Notice>()
 
@@ -74,21 +74,25 @@ object Bubble {
 
   fun takeShared(): String? = shared.also { shared = null }
 
-  fun notice(context: Context, key: Int, title: String, body: String, chat: String): Boolean {
+  fun notice(context: Context, key: Int, title: String, body: String, chat: String, asks: Boolean): Boolean {
     if (!available() || !shown(context)) return false
     if (open) return true
     synchronized(notices) {
       val known = notices[key]
       if (known?.title == title && known.body == body) return true
       notices.remove(key)
-      notices[key] = Notice(title, body, System.currentTimeMillis(), chat)
+      notices[key] = Notice(title, body, System.currentTimeMillis(), chat, asks)
     }
     post(context, alert = true)
     return true
   }
 
-  fun read(context: Context, chat: String) {
-    val removed = synchronized(notices) { notices.values.removeAll { it.chat == chat } }
+  fun read(context: Context, chat: String) = drop(context) { it.chat == chat }
+
+  fun answered(context: Context, chat: String) = drop(context) { it.chat == chat && it.asks }
+
+  private fun drop(context: Context, gone: (Notice) -> Boolean) {
+    val removed = synchronized(notices) { notices.values.removeAll(gone) }
     if (removed && available() && shown(context)) post(context, alert = false)
   }
 
