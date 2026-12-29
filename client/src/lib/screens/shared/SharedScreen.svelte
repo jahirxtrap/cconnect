@@ -42,12 +42,14 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import type { LocalFile } from "$lib/platform/deviceFile";
   import { COMPACT_WIDTH, layout } from "$lib/platform/layout.svelte";
-  import { backend, lockedProjectOf } from "$lib/services/backend.svelte";
+  import { backend, lockedProjectOf, pinnedProfile } from "$lib/services/backend.svelte";
   import { kindAt } from "$lib/services/fileText";
+  import { createHttp } from "$lib/services/http";
   import { LEFT_LOCKED } from "$lib/services/lockedArchives";
   import { isServed } from "$lib/services/mediaSource";
   import {
     archiveFileUrl,
+    createSharedApi,
     sharedApi,
     TEMP_ROLE,
     type ClashPolicy,
@@ -472,6 +474,11 @@
     toggle(entry.name);
   };
 
+  const removalOf = (relative: string) => {
+    const api = store.shared ? createSharedApi(createHttp(pinnedProfile())) : store.api;
+    return () => void api.remove(relative).then(reload);
+  };
+
   const openEntry = async (entry: SharedEntry) => {
     if (selecting) {
       toggle(entry.name);
@@ -501,7 +508,7 @@
         url: store.urlOf(relative),
         name: entry.name,
         kind: "text",
-        onDelete: () => void store.api.remove(relative).then(reload),
+        onDelete: removalOf(relative),
       });
       return;
     }
@@ -511,6 +518,7 @@
     }
     const relative = child(entry.name);
     const url = store.urlOf(relative);
+    const onDelete = removalOf(relative);
     const kind = entry.kind ?? (await kindAt(url, entry.name));
     if (store.shared && listedKind({ ...entry, kind }) === "archive") {
       archive = relative;
@@ -524,7 +532,7 @@
         url,
         name: entry.name,
         kind: viewedKind(kind),
-        onDelete: () => void store.api.remove(relative).then(reload),
+        onDelete,
       });
       return;
     }
@@ -636,17 +644,8 @@
   };
 
   const viewEntry = (entry: SharedEntry, place: OpenPlace | null = null) => {
-    const relative = child(entry.name);
-    return read([entry], ([file]) =>
-      openFilePreview(
-        {
-          ...file,
-          kind: viewedKind(entry.kind),
-          onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
-        },
-        place,
-      ),
-    );
+    const onDelete = archive === null ? removalOf(child(entry.name)) : null;
+    return read([entry], ([file]) => openFilePreview({ ...file, kind: viewedKind(entry.kind), onDelete }, place));
   };
 
   const openExternally = (entry: SharedEntry) => read([entry], ([file]) => openSharedExternally(file.url, file.name));

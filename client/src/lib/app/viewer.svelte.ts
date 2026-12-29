@@ -81,13 +81,19 @@ class Viewer {
 
   dropObjects(gone: (object: DatabaseObjectRef) => boolean) {
     for (const role of PANE_ROLES) {
-      const viewing = this.#placed[role]?.viewing;
-      if (viewing?.kind === "object" && gone(viewing.object)) this.put(role, null);
+      const placed = this.#placed[role];
+      if (!placed) continue;
+      const opened = [...placed.under, placed.viewing];
+      const left = opened.filter((viewing) => viewing.kind !== "object" || !gone(viewing.object));
+      if (left.length === opened.length) continue;
+      const viewing = left.pop();
+      this.put(role, viewing ? { ...placed, viewing, under: left } : null);
     }
   }
 
   changeEnvironment(from: string | null, to: string | null) {
-    const bound = (placed: Placed | null) => (placed?.viewing.kind === "preview" ? null : placed);
+    const bound = (placed: Placed | null) =>
+      placed && [placed.viewing, ...placed.under].some(({ kind }) => kind !== "preview") ? placed : null;
     const back = this.#shelves.get(to ?? "") ?? EMPTY;
     const left = this.#placed;
     this.#shelves.set(from ?? "", slots((role) => bound(left[role])));
