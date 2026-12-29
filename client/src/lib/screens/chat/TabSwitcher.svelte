@@ -17,6 +17,7 @@
   import ChatTabDot from "./ChatTabDot.svelte";
   import { leavingTab } from "./leavingTab.svelte";
   import { TAB_CLOSE_CLASS, TAB_GRID_CLOSE_ICON_SIZE, TAB_PILL_CLASS } from "./paneChrome";
+  import TabSound from "./TabSound.svelte";
   import type { StripTab } from "./TabStrip.svelte";
 
   interface Props {
@@ -164,6 +165,7 @@
       <ChatTabDot id={tab.id} />
     {/if}
     <span class="min-w-0 flex-1 truncate text-body-md">{tab.title ?? t("NEW_CHAT")}</span>
+    <TabSound id={tab.id} size={TAB_GRID_CLOSE_ICON_SIZE} class="-mr-1.5 size-7" />
     <button
       type="button"
       onpointerdown={(event) => event.stopPropagation()}

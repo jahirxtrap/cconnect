@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { settings } from "$lib/data/settings.svelte";
   import { playedSrc } from "$lib/services/mediaStream";
   import type { MediaDeck } from "./mediaDeck.svelte";
@@ -28,10 +29,15 @@
     oncanplay: settle,
     onpause: settle,
     onseeked: () => deck.sought(),
-    onended: () => deck.leader?.ended(),
+    onended: () => deck.ended(),
   };
 
   const preload = $derived(deck.eager ? "metadata" : "none");
+
+  $effect(() => {
+    void [deck.paused, deck.rate, deck.duration, deck.about];
+    untrack(() => deck.report());
+  });
 </script>
 
 {#if deck.kind === "audio"}

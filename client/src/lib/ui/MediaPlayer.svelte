@@ -13,7 +13,7 @@
   import { plural, t } from "$lib/i18n/index.svelte";
   import { isTouch } from "$lib/platform";
   import { fullscreen } from "$lib/platform/fullscreen.svelte";
-  import { mediaSource, nowPlaying, type NowPlayingControls } from "$lib/platform/nowPlaying";
+  import { mediaHome } from "$lib/platform/nowPlaying";
   import { mediaDuration } from "$lib/services/mediaDuration";
   import { imageSrc, type FileFailure } from "$lib/services/mediaSource";
   import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
@@ -96,7 +96,13 @@
   let wasExpanded = false;
   let woke = $state(0);
 
-  const holder: DeckHolder = { seat: null, ended: () => onended?.(), sought: () => report() };
+  const holder: DeckHolder = {
+    seat: null,
+    home: mediaHome(),
+    get ended() {
+      return onended ?? null;
+    },
+  };
 
   const deck = $derived(deckOf(url, kind));
   const leading = $derived(deck.leader === holder);
@@ -112,7 +118,7 @@
   const expanded = $derived(fullscreen.holds(frame));
   const shown = $derived(!video || paused || awake || speedOpen || volumeOpen);
   const canExpand = $derived(video && deck.media !== null && fullscreen.supported(deck.media as HTMLVideoElement));
-  const cued = $derived(autoplay && active && deck.ready);
+  const artwork = $derived((video ? videoStillOf(url) : audioCoverOf(url)) ?? null);
 
   export const isPaused = () => paused;
 
@@ -144,7 +150,12 @@
   });
 
   $effect(() => {
-    if (cued) untrack(() => deck.restart());
+    if (!leading) return;
+    deck.about = { title: title || linkedFileName(url), artist, artwork, duration: known ?? given ?? 0, previous: onprevious, next: onnext };
+  });
+
+  $effect(() => {
+    if (autoplay && active) untrack(() => deck.cue());
   });
 
   const seat = (node: HTMLElement) => {
@@ -207,8 +218,6 @@
 
   const seek = (seconds: number) => (deck.current = seconds);
 
-  const skip = (seconds: number) => seek(Math.min(Math.max(current + seconds, 0), duration || current + seconds));
-
   const setVolume = (value: number) => {
     settings.mediaVolume = value;
     settings.mediaMuted = value === 0;
@@ -223,8 +232,8 @@
   const KEYS: Record<string, () => void> = {
     " ": toggle,
     k: toggle,
-    ArrowLeft: () => skip(-NUDGE_SECONDS),
-    ArrowRight: () => skip(NUDGE_SECONDS),
+    ArrowLeft: () => deck.skip(-NUDGE_SECONDS),
+    ArrowRight: () => deck.skip(NUDGE_SECONDS),
     m: toggleMute,
     f: () => canExpand && expand(),
   };
@@ -247,41 +256,6 @@
     if (shown && !paused) sleep();
     else wake();
   };
-
-  const source = mediaSource();
-  const artwork = $derived(video ? videoStillOf(url) : audioCoverOf(url));
-  const controls: NowPlayingControls = {
-    play: () => deck.play(),
-    pause: () => deck.pause(),
-    seek,
-    skip,
-    previous: () => onprevious?.(),
-    next: () => onnext?.(),
-    stop: () => deck.pause(),
-    reveal: () => source?.(),
-  };
-
-  const report = () =>
-    nowPlaying.report(
-      deck,
-      {
-        title: title || linkedFileName(url),
-        artist,
-        artwork: artwork ?? null,
-        duration,
-        position: current,
-        rate,
-        playing: !paused,
-        previous: !!onprevious,
-        next: !!onnext,
-      },
-      controls,
-    );
-
-  $effect(() => {
-    void [paused, rate, duration, title, artist, artwork, onprevious, onnext];
-    if (leading) untrack(report);
-  });
 </script>
 
 {#snippet speed(onMedia: boolean)}
@@ -447,7 +421,7 @@
           {@render speaker(false)}
         </div>
         <div class="flex items-center gap-3">
-          <TooltipIconButton label={plural("MEDIA_BACK", SKIP_SECONDS)} onclick={() => skip(-SKIP_SECONDS)} class="size-10">
+          <TooltipIconButton label={plural("MEDIA_BACK", SKIP_SECONDS)} onclick={() => deck.skip(-SKIP_SECONDS)} class="size-10">
             <Rewind fill="currentColor" />
           </TooltipIconButton>
           <button
@@ -458,7 +432,7 @@
           >
             <PlayGlyph {paused} size={26} />
           </button>
-          <TooltipIconButton label={plural("MEDIA_FORWARD", SKIP_SECONDS)} onclick={() => skip(SKIP_SECONDS)} class="size-10">
+          <TooltipIconButton label={plural("MEDIA_FORWARD", SKIP_SECONDS)} onclick={() => deck.skip(SKIP_SECONDS)} class="size-10">
             <FastForward fill="currentColor" />
           </TooltipIconButton>
         </div>

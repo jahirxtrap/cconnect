@@ -4,17 +4,18 @@
   import { formatMediaTime } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import type { Waiting } from "$lib/markdown/cconnectBlock";
+  import { mediaHome } from "$lib/platform/nowPlaying";
   import CardPanel from "./CardPanel.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExtensionTag from "./ExtensionTag.svelte";
   import ListRow from "./ListRow.svelte";
-  import { lastPlayed } from "./mediaDeck.svelte";
+  import { lastPlayed, playTrack, stepsOf, type Track } from "./mediaDeck.svelte";
   import { AUDIO_BAR_CLASS, documentFrame, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS, upTo } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import PlayGlyph from "./PlayGlyph.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
-  interface Track {
+  interface AudioTrack {
     url: string;
     name: string;
     title?: string;
@@ -22,7 +23,7 @@
   }
 
   interface Props {
-    tracks: Track[];
+    tracks: AudioTrack[];
     onOpen: (url: string, filename: string, gallery?: GalleryFile[]) => void;
     waiting?: Waiting;
     compact?: boolean;
@@ -33,29 +34,22 @@
   const SPINNER = 20;
   const SPINNER_STROKE = 2.5;
 
-  let index = $derived(lastPlayed(tracks.map((track) => track.url)));
-  let autoplay = $state(false);
   let player = $state<MediaPlayer | null>(null);
 
+  const home = mediaHome();
   const paused = $derived(player?.isPaused() ?? true);
-  const current = $derived(tracks[Math.min(index, tracks.length - 1)]);
   const listed = $derived(tracks.length > 1);
 
-  const titleOf = (track: Track) => track.title || track.name;
+  const titleOf = (track: AudioTrack) => track.title || track.name;
+
+  const queue = $derived(tracks.map((track): Track => ({ url: track.url, title: titleOf(track), duration: track.duration ?? 0 })));
+  const index = $derived(lastPlayed(queue.map((track) => track.url)));
+  const steps = $derived(stepsOf(queue, index, home));
+  const current = $derived(tracks[index]);
 
   const select = (position: number) => {
-    if (position === index) {
-      player?.toggle();
-      return;
-    }
-    index = position;
-    autoplay = true;
-  };
-
-  const advance = () => {
-    if (index >= tracks.length - 1) return;
-    index += 1;
-    autoplay = true;
+    if (position === index) player?.toggle();
+    else playTrack(queue, position, home);
   };
 
   const expand = () => {
@@ -122,11 +116,9 @@
         url={current.url}
         kind="audio"
         title={titleOf(current)}
-        onprevious={index > 0 ? () => select(index - 1) : null}
-        onnext={index < tracks.length - 1 ? () => select(index + 1) : null}
+        onprevious={steps.previous}
+        onnext={steps.next}
         duration={current.duration}
-        {autoplay}
-        onended={advance}
       />
     {/key}
   {/if}

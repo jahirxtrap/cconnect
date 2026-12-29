@@ -25,7 +25,7 @@
   import { can } from "$lib/platform/appWindow";
   import type { LocalFile } from "$lib/platform/deviceFile";
   import { layout } from "$lib/platform/layout.svelte";
-  import { provideMediaSource } from "$lib/platform/nowPlaying";
+  import { provideMediaHome } from "$lib/platform/nowPlaying";
   import { clipboardImages, onNativePaste, onSharedContent } from "$lib/platform/pastedContent";
   import { selectedText } from "$lib/platform/selection";
   import { signedOutAccount, type CommandOption, type LabeledOption } from "$lib/services/capabilitiesApi";
@@ -139,7 +139,10 @@
   provideSharedFolder(() => chat.workingProject ?? "");
   provideFileLinks((href) => (chat.workingProject ? projectLink(chat.workingProject, chat.workingPath, href, chat.environment) : null));
   provideFindingChanges((call, index) => chat.findingChange(call, index));
-  provideMediaSource(() => notifier.activate(chat));
+  provideMediaHome(() => {
+    const shown = chat;
+    return { tabId: shown.tabId, reveal: () => notifier.activate(shown) };
+  });
   providePeerChats((sessionId) => {
     const session = heldChatList(chat.environment)?.sessions.find((item) => item.sessionId === sessionId);
     if (!session || !chat.opens(session.projectKey)) return null;

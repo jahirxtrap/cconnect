@@ -1,4 +1,4 @@
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
 import { blobBase64 } from "$lib/data/base64";
 import { sizedImage } from "$lib/services/imageSize";
 import { fetchFile } from "$lib/services/mediaSource";
@@ -29,11 +29,16 @@ export interface NowPlayingControls {
   reveal: () => void;
 }
 
-const MEDIA_SOURCE = Symbol("media-source");
+export interface MediaHome {
+  tabId: string | null;
+  reveal: () => void;
+}
 
-export const provideMediaSource = (reveal: () => void) => setContext(MEDIA_SOURCE, reveal);
+const MEDIA_HOME = Symbol("media-home");
 
-export const mediaSource = (): (() => void) | null => getContext<(() => void) | undefined>(MEDIA_SOURCE) ?? null;
+export const provideMediaHome = (home: () => MediaHome) => setContext(MEDIA_HOME, home);
+
+export const mediaHome = (): MediaHome | null => untrack(() => getContext<(() => MediaHome) | undefined>(MEDIA_HOME)?.() ?? null);
 
 export interface NowPlayingEvent {
   action: NowPlayingAction;

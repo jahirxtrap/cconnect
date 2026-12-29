@@ -22,6 +22,7 @@
   import { startPaneDrag, type PaneDrag } from "./paneDrag";
   import { panes } from "./panes.svelte";
   import { usePaneTail } from "./paneSurface";
+  import TabSound from "./TabSound.svelte";
 
   export interface StripTab {
     id: string;
@@ -146,6 +147,7 @@
           <ChatTabDot id={tab.id} />
         {/if}
         <span class="min-w-0 flex-1 truncate">{tab.title ?? emptyTitle ?? t("NEW_CHAT")}</span>
+        <TabSound id={tab.id} size={TAB_CLOSE_ICON_SIZE} class="-mr-2 size-5" />
         <button
           type="button"
           onpointerdown={(event) => event.stopPropagation()}

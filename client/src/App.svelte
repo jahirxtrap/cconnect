@@ -58,6 +58,7 @@
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
   import { hasFiles } from "$lib/ui/fileDrop";
+  import { followMediaTabs } from "$lib/ui/mediaDeck.svelte";
   import { holdStrayLink } from "$lib/ui/webLink";
 
   theme.start();
@@ -94,6 +95,10 @@
     if (companion.keepable) $effect(() => companion.keepAlive(settings.companionKeepAlive));
     watchPresence();
   }
+  followMediaTabs({
+    open: () => [...tabs.list, ...agentTabs.list].map((tab) => tab.id),
+    shown: () => panes.chatsInView().map((chat) => chat.tabId),
+  });
   let chatOpenMode = settings.chatOpenMode;
   $effect(() => {
     const kept = new Set(settings.chatOpenMode === "terminal" ? [...tabs.list, ...agentTabs.list].map((tab) => tab.id) : []);
