@@ -19,8 +19,9 @@ the image or the document it holds. Text shows right whether it was saved as UTF
 UTF-16 or the old Windows encoding.
 
 **Archives** open like folders: ZIP, 7z, RAR, TAR and what else 7-Zip reads, with a
-file inside previewed without extracting anything. One with a password asks for it
-once, also to extract it, and **Compress** takes a password for ZIP and 7z.
+file inside previewed without extracting anything. One with a password shows what it
+holds, unless its names are encrypted too, and asks for it once, when you open or
+extract something. **Compress** takes a password for ZIP and 7z.
 
 **Images** open whatever wrote them: besides the usual formats, a phone's HEIC, a
 camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more.
@@ -32,8 +33,9 @@ menu, Ctrl and the wheel or a pinch change its size around the point you are at,
 in a PDF, the text can be selected and the links work. **Contents** goes to any heading
 of a Word document. When a page of a Word document or
 a PDF is wider than the rest, such as one in landscape, zooming out goes on until it fits
-whole. One protected with a password asks for it, and so does a PDF; an old
-`.doc`, `.xls` or `.ppt` says it has one and opens in another app.
+whole. One protected with a password asks for it, with **Unlock** to be asked again if
+you closed the dialog, and so does a PDF; an old `.doc`, `.xls` or `.ppt` says it has one
+and opens in another app.
 
 **Markdown** draws tables, task lists, footnotes, alerts, folded details, emoji,
 formulas (`$…$`, `$$…$$` and `math` blocks) and Mermaid diagrams, here, in the notes

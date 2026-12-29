@@ -8,17 +8,19 @@ interface Question {
 class PasswordPrompt {
   question = $state.raw<Question | null>(null);
 
-  ask(name: string, wrong: boolean): Promise<string | null> {
+  ask(name: string, wrong: boolean, leaving?: AbortSignal): Promise<string | null> {
     this.question?.answer(null);
     return new Promise((resolve) => {
-      this.question = {
+      const question: Question = {
         name,
         wrong,
         answer: (password) => {
-          this.question = null;
+          if (this.question === question) this.question = null;
           resolve(password);
         },
       };
+      this.question = question;
+      leaving?.addEventListener("abort", () => question.answer(null), { once: true });
     });
   }
 }

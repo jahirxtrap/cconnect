@@ -6,10 +6,9 @@
   import { backend } from "$lib/services/backend.svelte";
   import { pageSandbox, pageSrc } from "$lib/services/pageSource";
   import ActionButton from "./ActionButton.svelte";
-  import EmptyState from "./EmptyState.svelte";
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
+  import MissingFile from "./MissingFile.svelte";
   import ServerUnavailable from "./ServerUnavailable.svelte";
-  import { fileIcon } from "./fileIcons";
   import { frameScrollbars, themedPage } from "./frameScrollbars.svelte";
   import { framePage } from "./framePage.svelte";
   import { SHARED_HOLDER } from "./menuSurface";
@@ -107,11 +106,11 @@
   {#if offline}
     <ServerUnavailable class="absolute inset-0" />
   {:else if missing}
-    <EmptyState icon={fileIcon(name)} text={t("FILE_UNAVAILABLE")} class="absolute inset-0">
+    <MissingFile filename={name} class="absolute inset-0">
       {#snippet action()}
         <ActionButton text={t("RETRY")} onclick={reopen} />
       {/snippet}
-    </EmptyState>
+    </MissingFile>
   {/if}
 </div>
 {#if externalLink}

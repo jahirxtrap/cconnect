@@ -11,15 +11,17 @@
   import { besideHeld, heldIn, touchZoom } from "$lib/ui/touchZoom";
   import { EXTERNAL_LINK } from "$lib/ui/webLink";
   import { wheelZoomFactor } from "$lib/ui/wheelZoom";
+  import DocumentLock from "./DocumentLock.svelte";
   import type { DocumentTools } from "./documentTools.svelte";
   import { nativePages, paintless, type Gesture } from "./pdfNativePages";
-  import UnlockView from "./UnlockView.svelte";
 
   interface Props {
     url: string;
+    filename: string;
     tools: DocumentTools;
     onerror: (missing: boolean) => void;
     zoomable?: boolean;
+    inline?: boolean;
   }
 
   interface Engine {
@@ -31,7 +33,6 @@
 
   interface Lock {
     wrong: boolean;
-    checking: boolean;
     answer: (password: string) => void;
   }
 
@@ -47,7 +48,7 @@
     beside: { page: HTMLElement; shift: (factor: number) => number }[];
   }
 
-  const { url, tools, onerror, zoomable = true }: Props = $props();
+  const { url, filename, tools, onerror, zoomable = true, inline = false }: Props = $props();
 
   const HOME_ZOOM = 1;
   const MAX_ZOOM = 5;
@@ -361,15 +362,14 @@
         const wrong = reason === current.pdfjs.PasswordResponses.INCORRECT_PASSWORD;
         const unlock = (typed: string) => {
           password = typed;
-          if (locked) locked = { ...locked, checking: true };
+          locked = null;
           answer(typed);
         };
         if (password && !wrong) unlock(password);
-        else locked = { wrong, checking: false, answer: unlock };
+        else locked = { wrong, answer: unlock };
       };
       const document_ = await task.promise;
       if (cancelled) return;
-      locked = null;
       if (native && pages && container) {
         paintless(document_);
         painter = nativePages(native, current.view, current.eventBus, container, pages);
@@ -406,7 +406,7 @@
     <div bind:this={pages} class="pdfViewer"></div>
   </div>
   {#if locked}
-    <UnlockView wrong={locked.wrong} checking={locked.checking} onUnlock={locked.answer} />
+    <DocumentLock {filename} wrong={locked.wrong} {inline} onPassword={(typed) => locked?.answer(typed)} />
   {:else if loading}
     <CenteredProgress class="absolute inset-0" />
   {/if}

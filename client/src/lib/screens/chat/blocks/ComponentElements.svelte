@@ -18,6 +18,8 @@
   import { sessionColorLabel, sessionColorOf, sessionColorOptions } from "$lib/design/sessionColors";
   import { t } from "$lib/i18n/index.svelte";
   import { parseCconnectBlock } from "$lib/markdown/cconnectBlock";
+  import { backend } from "$lib/services/backend.svelte";
+  import { contextServer } from "$lib/services/serverContext";
   import CconnectBlockView from "$lib/ui/CconnectBlockView.svelte";
   import CollapsibleSection from "$lib/ui/CollapsibleSection.svelte";
   import ColorDialog from "$lib/ui/ColorDialog.svelte";
@@ -49,13 +51,17 @@
 
   const { list, data, colors, onGrow, onValue, onPick, onPreviewOpen, onUpload }: Props = $props();
 
+  const server = contextServer();
+
   const valueOf = (element: ComponentElement) => data.values[element.id ?? ""] ?? "";
+
+  const blockOf = ({ block }: ComponentElement) => (block ? parseCconnectBlock(backend.resolveShared(block, server())) : null);
 
   const visible = $derived(
     list.filter((element) => {
       if (componentHidden(element, data.values)) return false;
       if (element.type === "text") return !!element.text?.trim();
-      if (element.type === "preview") return !!element.block && !!parseCconnectBlock(element.block);
+      if (element.type === "preview") return blockOf(element) !== null;
       return true;
     }),
   );
@@ -137,11 +143,11 @@
   <div class="flex flex-col gap-1">
     {#if element.type === "text"}
       <MarkdownText text={element.text ?? ""} />
-    {:else if element.type === "preview" && element.block}
-      {const parsed = $derived(parseCconnectBlock(element.block))}
-      {#if parsed}
+    {:else if element.type === "preview"}
+      {const block = $derived(blockOf(element))}
+      {#if block}
         <div class="w-full">
-          <CconnectBlockView data={parsed} onOpen={onPreviewOpen} compact />
+          <CconnectBlockView data={block} onOpen={onPreviewOpen} compact />
         </div>
       {/if}
     {:else if element.type === "group"}

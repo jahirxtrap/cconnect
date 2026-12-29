@@ -208,7 +208,7 @@ draws it, `ModInline` wraps a row even without mods, and `ModClient` runs a clie
 ## What a file opens as (`data/previewKind.ts`, `screens/shared/`)
 
 - `previewKind.ts` tells a file by its name and `data/fileContents.ts` by its first bytes, only when the name
-  leaves it open. `UnshownFile` is the one state for a file that does not open.
+  leaves it open. A file that does not open is an `UnshownFile`, one that is not there a `MissingFile`.
 - The preview's bar knows a document only through `DocumentTools`: each viewer attaches a `DocumentHandle`.
 - `client/engines.ts` carries the heavy libraries (`@silurus/ooxml` and its two add-ons, mermaid, the document
   fonts) as files of the packaged app, which `engines.rs` serves from `127.0.0.1` because a worker starts from
@@ -223,7 +223,7 @@ draws it, `ModInline` wraps a row even without mods, and `ModClient` runs a clie
 - A book's page reaches its frame only through `sealedPage`: no scripts, no handlers and a policy of its own
   before anything else in the page.
 - The password of a document or a PDF never leaves the device; an archive's goes through
-  `services/lockedArchives.ts`. `passwordPrompt` is the one dialog that asks.
+  `services/lockedArchives.ts`. `passwordPrompt` is the one dialog that asks; closing it leaves `UnlockView`.
 
 ## Media player (`ui/MediaPlayer.svelte`)
 
@@ -245,7 +245,7 @@ draws it, `ModInline` wraps a row even without mods, and `ModClient` runs a clie
 - Every install link goes through `data/installRequest.ts` and ends in `InstallDialog`. The bundler registers
   the scheme, so `tauri dev` cannot test it.
 - An external link opens with `openWebLink`, which asks first. `MarkdownText` handles only the links it owns
-  (`linkOwner`); a component whose DOM brings its own declares `OWN_LINKS`.
+  (`linkOwner`); a component whose DOM brings its own declares `OWN_LINKS`. `holdStrayLink` stops the rest.
 - `MarkdownText` takes a `flavor`: `chat` renders no HTML; `note` and `document` render GitHub's allowed HTML,
   cleaned by `markdown/githubHtml.ts`. Formulas, emoji and front matter load their library the first time a text
   needs it (`LazyLibrary`).

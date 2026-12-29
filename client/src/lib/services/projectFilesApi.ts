@@ -2,7 +2,7 @@ import { toFileKind, type FileKind } from "$lib/data/previewKind";
 import { securityKeys } from "$lib/data/securityKeys.svelte";
 import { authHeadersOf, backend, baseUrlOf, servedBy, type Profile } from "./backend.svelte";
 import { createHttp } from "./http";
-import { archiveKey, LEFT_LOCKED, onArchive } from "./lockedArchives";
+import { archiveKey, LEFT_LOCKED, onArchive, opensArchive } from "./lockedArchives";
 import { isRemoteUrl } from "./remoteFileUrl";
 
 export interface ProjectEntry {
@@ -17,6 +17,7 @@ export interface ProjectEntry {
   repo: boolean;
   repoRoot: string;
   repoPath: string;
+  locked: boolean;
   kind: FileKind | null;
 }
 
@@ -46,12 +47,14 @@ const parseEntry = (raw: Wire): ProjectEntry => ({
   repo: raw.repo === true,
   repoRoot: raw.repo_root ?? "",
   repoPath: raw.repo_path ?? "",
+  locked: raw.locked === true,
   kind: toFileKind(raw.kind),
 });
 
 const PROJECTS = "/projects";
 const FILE_ROUTE = "file";
 const ARCHIVE_FILE_ROUTE = "archive-file";
+const UNLOCK_ROUTE = "archive-unlock";
 const KEYED_ROUTES = [FILE_ROUTE, ARCHIVE_FILE_ROUTE];
 const PATH_PARAM = "path";
 
@@ -125,10 +128,15 @@ export const createProjectFilesApi = (profile: () => Profile) => {
 
     async archive(projectKey: string, path: string, inner = ""): Promise<ProjectEntry[] | null | typeof LEFT_LOCKED> {
       const root = projectBase(projectKey);
-      const data = await onArchive({ profile: profile(), root, path }, client, `${root}/archive-unlock`, (key) =>
+      const data = await onArchive({ profile: profile(), root, path }, client, `${root}/${UNLOCK_ROUTE}`, (key) =>
         client.call<Wire[]>("GET", `${root}/archive`, { path, inner, key }),
       );
       return Array.isArray(data) ? data.map(parseEntry) : data === LEFT_LOCKED ? data : null;
+    },
+
+    opensArchive(projectKey: string, path: string): Promise<boolean> {
+      const root = projectBase(projectKey);
+      return opensArchive({ profile: profile(), root, path }, client, `${root}/${UNLOCK_ROUTE}`);
     },
 
     async search(projectKey: string, query: string): Promise<ProjectEntry[] | null> {

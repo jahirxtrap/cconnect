@@ -59,6 +59,7 @@
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
   import { hasFiles } from "$lib/ui/fileDrop";
+  import { holdStrayLink } from "$lib/ui/webLink";
 
   theme.start();
   followSystemClipboard();
@@ -236,6 +237,7 @@
   oncut={mirrorNativeCopy}
   ondragover={blockFileOpen}
   ondrop={blockFileOpen}
+  onclick={holdStrayLink}
 />
 
 <BitsConfig defaultPortalTo={fullscreen.portalTarget}>

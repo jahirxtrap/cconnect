@@ -374,6 +374,7 @@
     repo: false,
     repoRoot: "",
     repoPath: "",
+    locked: false,
     kind: null,
   });
 
@@ -479,17 +480,16 @@
     if (entries && projectKey === key) children = { ...children, [entry.path]: entries };
   };
 
-  const open = (entry: ProjectEntry) => {
-    if (!projectKey) return;
-    if (insideArchive(entry.path)) {
-      openFilePreview({
-        url: projectArchiveFileUrl(projectKey, archiveOf(entry.path), innerOf(entry.path)),
-        name: entry.name,
-        onDelete: null,
-      });
+  const open = async (entry: ProjectEntry) => {
+    const key = projectKey;
+    if (!key) return;
+    if (!insideArchive(entry.path)) {
+      openProjectFile(key, entry.path, entry.status);
       return;
     }
-    openProjectFile(projectKey, entry.path, entry.status);
+    const archive = archiveOf(entry.path);
+    if (entry.locked && !(await projectFilesApi.opensArchive(key, archive))) return;
+    openFilePreview({ url: projectArchiveFileUrl(key, archive, innerOf(entry.path)), name: entry.name, onDelete: null });
   };
 
   const activate = async (entry: ProjectEntry) => {
@@ -498,7 +498,7 @@
       unnamedArchives.add(`${key}|${entry.path}`);
     }
     if (entry.isDir || opensArchive(entry)) void toggle(entry);
-    else open(entry);
+    else void open(entry);
   };
 
   let menuPath = $state<string | null>(null);

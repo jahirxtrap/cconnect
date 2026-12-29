@@ -14,10 +14,10 @@
   import SelectChip from "$lib/ui/SelectChip.svelte";
   import SelectDialog from "$lib/ui/SelectDialog.svelte";
   import DocumentFind from "./DocumentFind.svelte";
+  import DocumentLock from "./DocumentLock.svelte";
   import type { DocumentTools } from "./documentTools.svelte";
   import { officeFailure, openOffice, type OfficeDocument, type OfficeFailure, type OfficeHeading } from "./officeEngine";
   import OpenExternally from "./OpenExternally.svelte";
-  import UnlockView from "./UnlockView.svelte";
   import UnshownFile from "./UnshownFile.svelte";
 
   interface Props {
@@ -42,7 +42,7 @@
   let host = $state<HTMLDivElement | null>(null);
   let loading = $state(true);
   let failure = $state<OfficeFailure | null>(null);
-  let password = $state("");
+  let given = $state.raw({ password: "" });
   let sheet = $state(0);
   let headings = $state.raw<OfficeHeading[]>([]);
   let listing = $state(false);
@@ -75,7 +75,7 @@
     tools.contents = found.length ? () => (listing = true) : null;
   };
 
-  const load = async (box: HTMLElement, source: string, secret: string, signal: AbortSignal) => {
+  const load = async (box: HTMLElement, source: string, password: string, signal: AbortSignal) => {
     const layer = document.createElement("div");
     layer.className = `invisible absolute inset-0 ${kind === "sheet" ? "sheet-viewer" : "page-viewer"}`;
     box.append(layer);
@@ -89,7 +89,7 @@
       if (signal.aborted) return drop();
       opened = await openOffice(kind, layer, bytes, {
         signal,
-        password: secret || undefined,
+        password: password || undefined,
         zoomable,
         shrinks: !layout.mobile,
         onscale: (scale) => {
@@ -120,11 +120,11 @@
   $effect(() => {
     const box = host;
     const source = url;
-    const secret = password;
+    const { password } = given;
     if (!box) return;
     const closing = new AbortController();
     loading = shown === null;
-    untrack(() => void load(box, source, secret, closing.signal));
+    untrack(() => void load(box, source, password, closing.signal));
     return () => closing.abort();
   });
 
@@ -147,10 +147,10 @@
   {#if tools.finding}
     <DocumentFind {tools} />
   {/if}
-  {#if asking}
-    <UnlockView wrong={failure === "rejected"} checking={loading} onUnlock={(typed) => (password = typed)} />
-  {:else if loading}
+  {#if loading}
     <CenteredProgress class="absolute inset-0" />
+  {:else if asking}
+    <DocumentLock {filename} wrong={failure === "rejected"} {inline} onPassword={(password) => (given = { password })} />
   {:else if failure === "sealed"}
     <EmptyState icon={Lock} text={t("DOCUMENT_LOCKED")} class="absolute inset-0">
       {#snippet action()}

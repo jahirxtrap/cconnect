@@ -88,6 +88,13 @@ def project_archive(project_key: str, path: str, inner: str = "", key: str = "",
         return api_response(data=archives.entries(src, inner, archives.password_for(src, key)))
 
 
+@router.get("/projects/{project_key}/archive-unlock")
+def check_project_archive_key(project_key: str, path: str, key: str = "", x_security_key: str = Header("")):
+    with attachments.archive_errors():
+        archives.check_key(project_files.archive_at(_root(project_key), path, key_matches(x_security_key)), key)
+    return api_response()
+
+
 @router.post("/projects/{project_key}/archive-unlock")
 def unlock_project_archive(project_key: str, body: UnlockBody, x_security_key: str = Header("")):
     with attachments.archive_errors():

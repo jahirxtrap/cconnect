@@ -113,8 +113,9 @@ API credits.
   (`middleware/security.py`), outside `MAX_BODY_SIZE`.
 - Transcript slices are cursor-based (`before_index`), and while a live session has events to replay
   the tail is cut at `turn_start`, so a turn never arrives twice.
-- An archive that needs a password answers 423; `archive-unlock` trades it for a key that stands for
-  that file, the only thing URLs carry. 7-Zip gets the password on its input, never as an argument.
+- An archive lists without its password, each entry saying whether it is `locked`, unless its names are
+  encrypted too. Reading one answers 423; `archive-unlock` trades the password for a key that stands
+  for that file, the only thing URLs carry. 7-Zip gets it on its input, never as an argument.
 - `/remote-file` fetches only from public addresses (`is_global`), redirects included, so the server
   never reaches its own machine, LAN or tailnet.
 - The server's browser keeps no download: it is streamed once through `/browser/download/<token>`. A

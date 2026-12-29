@@ -140,12 +140,11 @@ def members(src: Path, password: str | None = None) -> list[Member]:
     return [member for member in found if member.path]
 
 
-def _opened(src: Path, password: str | None) -> list[Member]:
-    """What an archive holds, refused while something in it asks for a password not given."""
-    found = members(src, password)
-    if password is None and any(member.locked for member in found):
+def _readable(wanted: list[Member], password: str | None) -> list[Member]:
+    """What is about to be read from an archive, refused while part of it asks for a password not given."""
+    if password is None and any(member.locked for member in wanted):
         raise Locked("this archive needs its password")
-    return found
+    return wanted
 
 
 def entries(src: Path, inner: str = "", password: str | None = None) -> list[dict]:
@@ -153,7 +152,7 @@ def entries(src: Path, inner: str = "", password: str | None = None) -> list[dic
     prefix = f"{inner.strip('/')}/" if inner.strip("/") else ""
     children: dict[str, dict] = {}
     counts: dict[str, set] = {}
-    for member in _opened(src, password):
+    for member in members(src, password):
         if not member.path.startswith(prefix) or member.path == prefix.rstrip("/"):
             continue
         head, deeper, tail = member.path[len(prefix):].partition("/")
@@ -165,7 +164,14 @@ def entries(src: Path, inner: str = "", password: str | None = None) -> list[dic
             if tail:
                 counts.setdefault(head, set()).add(tail.split("/", 1)[0])
         else:
-            children[head] = {"name": head, "is_dir": False, "size": member.size, "modified": member.modified, "items": None}
+            children[head] = {
+                "name": head,
+                "is_dir": False,
+                "size": member.size,
+                "modified": member.modified,
+                "items": None,
+                "locked": member.locked,
+            }
     for name, kids in counts.items():
         children[name]["items"] = len(kids)
     return sorted(children.values(), key=lambda entry: (not entry["is_dir"], -entry["modified"]))
@@ -202,9 +208,10 @@ def _packed_chunks(src: Path, path: str, password: str | None) -> Iterator[bytes
 
 def member_stream(src: Path, inner: str, password: str | None = None) -> tuple[Iterator[bytes], str, int | None] | None:
     path = inner.strip("/")
-    found = next((member for member in _opened(src, password) if member.path == path and not member.is_dir), None)
+    found = next((member for member in members(src, password) if member.path == path and not member.is_dir), None)
     if found is None:
         return None
+    _readable([found], password)
     chunks = _tar_chunks(src, path) if kind_of(src) == TAR else _packed_chunks(src, path, password)
     return chunks, Path(path).name, found.size or None
 
@@ -220,11 +227,11 @@ def unpack(src: Path, folder: Path, chosen: list[str] | None = None, password: s
             kept = [info for info in archive if (info.isfile() or info.isdir()) and wanted(_clean(info.name))]
             archive.extractall(folder, members=kept, filter="data")
         return
-    held = _opened(src, password)
+    held = _readable([member for member in members(src, password) if wanted(member.path)], password)
     if chosen is None:
         _run(["x", "-y", "-bd", *_UTF8, f"-o{folder}", "--", str(src)], password)
         return
-    names = [member.path for member in held if not member.is_dir and wanted(member.path)]
+    names = [member.path for member in held if not member.is_dir]
     with tempfile.TemporaryDirectory(prefix="cconnect-archive-") as made:
         listed = Path(made) / "names.txt"
         listed.write_text("\n".join(names), encoding="utf-8")
@@ -325,3 +332,8 @@ def unlock(src: Path, password: str) -> str:
 
 def password_for(src: Path, key: str) -> str | None:
     return _keys.password(src, key) if key else None
+
+
+def check_key(src: Path, key: str) -> None:
+    if password_for(src, key) is None:
+        raise Locked("this archive needs its password")

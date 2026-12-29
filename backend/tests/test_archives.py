@@ -59,7 +59,7 @@ def test_a_locked_archive_opens_only_with_its_password(folder, made):
     given = PASSWORDS[made]
     packed = paths.SHARED_DIR / shared.compress_entries([relative(folder / "in")], made, "locked", given)
     before = sorted(os.listdir(folder))
-    for work in (lambda: archives.entries(packed), lambda: archives.member_stream(packed, "in/a [1] é.txt"), lambda: shared.extract_entry(relative(packed))):
+    for work in (lambda: archives.member_stream(packed, "in/a [1] é.txt"), lambda: shared.extract_entry(relative(packed))):
         with pytest.raises(archives.Locked):
             work()
     with pytest.raises(archives.Locked):
@@ -70,6 +70,28 @@ def test_a_locked_archive_opens_only_with_its_password(folder, made):
     assert len(archives.entries(packed, "in", password)) == 2
     out = paths.SHARED_DIR / shared.extract_entry(relative(packed), password=password)
     assert tree(out / "in") == tree(folder / "in")
+
+
+def test_a_locked_zip_shows_its_names_and_a_7z_that_hides_them_does_not(folder):
+    zipped, sealed = (
+        paths.SHARED_DIR / shared.compress_entries([relative(folder / "in")], made, "locked", PASSWORDS[made]) for made in archives.LOCKABLE
+    )
+    rows = {row["name"]: row.get("locked") for row in archives.entries(zipped, "in")}
+    assert rows == {"a [1] é.txt": True, "deep": None}
+    with pytest.raises(archives.Locked):
+        archives.entries(sealed)
+
+
+def test_what_is_not_locked_in_a_mixed_zip_opens_without_its_password(folder):
+    packed = paths.SHARED_DIR / shared.compress_entries([relative(folder / "in" / "deep")], "zip", "mixed", PASSWORD)
+    with zipfile.ZipFile(packed, "a") as archive:
+        archive.writestr("open.txt", b"free")
+    chunks, _name, _size = archives.member_stream(packed, "open.txt")
+    assert b"".join(chunks) == b"free"
+    out = paths.SHARED_DIR / shared.extract_entry(relative(packed), members=["open.txt"])
+    assert tree(out) == {"open.txt": b"free"}
+    with pytest.raises(archives.Locked):
+        shared.extract_entry(relative(packed), members=["open.txt", "deep"])
 
 
 def test_a_zip_refuses_a_password_it_cannot_keep_and_leaves_nothing(folder):
@@ -140,6 +162,8 @@ def test_the_routes_ask_for_the_password_and_take_the_key(folder):
     assert client.post("/shared-archive-unlock", json={"path": packed, "password": "no"}).status_code == 423
     key = client.post("/shared-archive-unlock", json={"path": packed, "password": PASSWORD}).json()["data"]["key"]
     asked = {"path": packed, "key": key}
+    checked = [client.get("/shared-archive-unlock", params={"path": packed, "key": given}).status_code for given in ("", "other", key)]
+    assert checked == [423, 423, 200]
     assert [row["name"] for row in client.get("/shared-archive", params=asked).json()["data"]] == ["in"]
     assert client.get("/shared-archive-file", params={**asked, "inner": "in/a [1] é.txt"}).content == b"one"
     assert client.post("/shared/extract", json={"path": packed}).status_code == 423

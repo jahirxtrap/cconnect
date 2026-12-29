@@ -193,6 +193,13 @@ def list_archive(path: str, inner: str = "", key: str = ""):
         return api_response(data=archives.entries(src, inner, archives.password_for(src, key)))
 
 
+@router.get("/shared-archive-unlock")
+def check_archive_key(path: str, key: str = ""):
+    with attachments.archive_errors():
+        archives.check_key(shared_service.archive_at(path), key)
+    return api_response()
+
+
 @router.post("/shared-archive-unlock")
 def unlock_archive(body: UnlockBody):
     with attachments.archive_errors():

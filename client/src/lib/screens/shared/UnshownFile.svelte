@@ -6,16 +6,18 @@
   import { mediaConverted } from "$lib/services/sharedApi";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import { fileIcon } from "$lib/ui/fileIcons";
+  import MissingFile from "$lib/ui/MissingFile.svelte";
   import OpenExternally from "./OpenExternally.svelte";
 
   interface Props {
     url: string;
     filename: string;
     failure?: FileFailure;
+    detail?: string | null;
     class?: string;
   }
 
-  const { url, filename, failure = "damaged", class: className = "" }: Props = $props();
+  const { url, filename, failure = "damaged", detail = null, class: className = "" }: Props = $props();
 
   const TEXTS: Record<FileFailure, string> = {
     damaged: "FILE_DAMAGED",
@@ -44,11 +46,11 @@
 {#if there === null}
   <div class={className}></div>
 {:else if there}
-  <EmptyState icon={fileIcon(filename)} text={t(TEXTS[reason])} class={className}>
+  <EmptyState icon={fileIcon(filename)} text={t(TEXTS[reason])} {detail} class={className}>
     {#snippet action()}
       <OpenExternally {url} {filename} />
     {/snippet}
   </EmptyState>
 {:else}
-  <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class={className} />
+  <MissingFile {filename} {detail} class={className} />
 {/if}

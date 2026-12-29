@@ -6,7 +6,7 @@ import { backend, baseUrlOf, type Profile } from "./backend.svelte";
 import type { Capabilities } from "./capabilitiesApi";
 import { createHttp, http, type HttpClient, type HttpResult } from "./http";
 import { fittedImage } from "./imageSize";
-import { archiveKey, LEFT_LOCKED, onArchive, type ArchivePlace } from "./lockedArchives";
+import { archiveKey, LEFT_LOCKED, onArchive, opensArchive, type ArchivePlace } from "./lockedArchives";
 import { projectFileOf } from "./projectFilesApi";
 import { remoteFileOf } from "./remoteFileUrl";
 
@@ -19,6 +19,7 @@ export interface SharedEntry {
   items: number;
   link: string;
   missing: boolean;
+  locked: boolean;
   role: string;
   expiresAt: number | null;
   kind: FileKind | null;
@@ -46,6 +47,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   items: raw.items ?? 0,
   link: raw.link ?? "",
   missing: raw.missing === true,
+  locked: raw.locked === true,
   role: raw.role ?? "",
   expiresAt: typeof raw.expires_at === "number" ? raw.expires_at : null,
   kind: toFileKind(raw.kind),
@@ -167,8 +169,10 @@ export const fileApiAt = (client: HttpClient, root: string) => ({
 
 export type FileApi = ReturnType<typeof fileApiAt>;
 
+const UNLOCK_ROUTE = `${SHARED_ARCHIVE}-unlock`;
+
 const openedArchive = <T>(client: HttpClient, path: string, run: (key: string) => Promise<HttpResult<T>>) =>
-  onArchive(sharedArchive(path, backend.active), client, `${SHARED_ARCHIVE}-unlock`, run);
+  onArchive(sharedArchive(path, backend.active), client, UNLOCK_ROUTE, run);
 
 export const createSharedApi = (client: HttpClient) => ({
   ...fileApiAt(client, "/shared"),
@@ -177,6 +181,8 @@ export const createSharedApi = (client: HttpClient) => ({
     const data = await openedArchive(client, path, (key) => client.call<Wire[]>("GET", SHARED_ARCHIVE, { path, inner, key }));
     return Array.isArray(data) ? data.map(parseEntry) : data === LEFT_LOCKED ? data : null;
   },
+
+  opensArchive: (path: string) => opensArchive(sharedArchive(path, backend.active), client, UNLOCK_ROUTE),
 
   async link(source: string, dest = ""): Promise<string | null> {
     const data = await machine.post<{ path?: string }>("/shared/link", { source, dest });

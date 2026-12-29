@@ -114,6 +114,7 @@
   import { recallPlace, recallShared, rememberPlace, rememberShared } from "./sharedMemory";
   import { readSharedLocation, syncSharedLocation } from "./sharedUrl";
   import ToolbarAction from "./ToolbarAction.svelte";
+  import UnlockView from "./UnlockView.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
   import { clipboardImages } from "$lib/platform/pastedContent";
   import { isEditing } from "$lib/data/paneFocus.svelte";
@@ -193,6 +194,7 @@
   let entries = $state.raw<SharedEntry[]>([]);
   let loaded = $state(false);
   let unlisted = $state<string | null>(null);
+  let sealed = $state(false);
   let selecting = $state(false);
   let selected = $state<string[]>([]);
   let transfer = $state<TransferOp | null>(null);
@@ -409,12 +411,9 @@
     const members = await sharedApi.archiveList(current, inside);
     const damaged = members === null && (await isServed(store.urlOf(current)));
     if (archive !== current || archiveDir !== inside) return;
-    if (members === LEFT_LOCKED) {
-      leaveArchive();
-      return;
-    }
-    entries = members ?? [];
-    unlisted = members ? null : t(damaged ? "FILE_DAMAGED" : "FILE_UNAVAILABLE");
+    sealed = members === LEFT_LOCKED;
+    entries = members === null || members === LEFT_LOCKED ? [] : members;
+    unlisted = members === null ? t(damaged ? "FILE_DAMAGED" : "FILE_UNAVAILABLE") : null;
     loaded = true;
   };
 
@@ -483,11 +482,7 @@
     }
     if (archive !== null) {
       if (isPreviewable(listedKind(entry))) {
-        openFilePreview({
-          url: archiveFileUrl(archive, innerChild(entry.file)),
-          name: entry.name,
-          onDelete: null,
-        });
+        await viewEntry(entry);
       } else if (!transfer) {
         selecting = true;
         selected = [entry.file];
@@ -578,22 +573,21 @@
     name: entry.name,
   });
 
-  const shareEntries = (items: SharedEntry[]) => {
-    const files = items.map(sourceOf);
-    if (files.length === 1) void shareShared(files[0].url, files[0].name);
-    else void shareAllShared(files);
+  const readable = async (items: SharedEntry[]) =>
+    archive === null || !items.some((entry) => entry.locked) || (await sharedApi.opensArchive(archive));
+
+  const read = async (items: SharedEntry[], use: (files: ReturnType<typeof sourceOf>[]) => unknown) => {
+    if (!(await readable(items))) return;
+    use(items.map(sourceOf));
     finishWith(items);
   };
 
-  const saveEntries = (items: SharedEntry[]) => {
-    void downloadAllShared(items.map(sourceOf));
-    finishWith(items);
-  };
+  const shareEntries = (items: SharedEntry[]) =>
+    read(items, (files) => (files.length === 1 ? shareShared(files[0].url, files[0].name) : shareAllShared(files)));
 
-  const saveEntriesAs = (items: SharedEntry[]) => {
-    void saveSharedItemsAs(items.map(sourceOf));
-    finishWith(items);
-  };
+  const saveEntries = (items: SharedEntry[]) => read(items, downloadAllShared);
+
+  const saveEntriesAs = (items: SharedEntry[]) => read(items, saveSharedItemsAs);
 
   const inShared = async (items: SharedEntry[], landed: (files: SharedFile[]) => void) => {
     const save = store.toShared;
@@ -637,20 +631,16 @@
 
   const viewEntry = (entry: SharedEntry) => {
     const relative = child(entry.file);
-    openFilePreview({
-      url: sourceOf(entry).url,
-      name: entry.name,
-      kind: viewedKind(entry.kind),
-      onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
-    });
-    finishWith([entry]);
+    return read([entry], ([file]) =>
+      openFilePreview({
+        ...file,
+        kind: viewedKind(entry.kind),
+        onDelete: archive === null ? () => void store.api.remove(relative).then(reload) : null,
+      }),
+    );
   };
 
-  const openExternally = (entry: SharedEntry) => {
-    const file = sourceOf(entry);
-    void openSharedExternally(file.url, file.name);
-    finishWith([entry]);
-  };
+  const openExternally = (entry: SharedEntry) => read([entry], ([file]) => openSharedExternally(file.url, file.name));
 
   const extractArchive = (entry: SharedEntry) => {
     extractRequest = {
@@ -1039,7 +1029,7 @@
   let listed = "";
 
   const remember = () => {
-    if (compact && listed && loaded && unlisted === null) rememberShared(listed, entries);
+    if (compact && listed && loaded && unlisted === null && !sealed) rememberShared(listed, entries);
   };
 
   $effect(() => () => untrack(remember));
@@ -1057,6 +1047,7 @@
       const saved = compact ? recallShared(target) : undefined;
       entries = saved ?? [];
       unlisted = null;
+      sealed = false;
       loaded = saved !== undefined;
     });
     watcher.watch(current === null ? path : current.split("/").slice(0, -1).join("/"));
@@ -1071,7 +1062,7 @@
       entries = live;
       unlisted = refused;
       loaded = true;
-    } else {
+    } else if (!untrack(() => sealed)) {
       void reload();
     }
   });
@@ -1462,6 +1453,8 @@
                   {@render entryLine(entry, rowWindow.start + offset)}
                 {/each}
               </div>
+            {:else if sealed}
+              <UnlockView onUnlock={() => void reload()} class="flex-1" />
             {:else}
               <EmptyState
                 loading={!loaded}

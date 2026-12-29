@@ -14,6 +14,7 @@
   import { DocumentTools } from "$lib/screens/shared/documentTools.svelte";
   import OfficeView from "$lib/screens/shared/OfficeView.svelte";
   import PdfView from "$lib/screens/shared/PdfView.svelte";
+  import UnshownFile from "$lib/screens/shared/UnshownFile.svelte";
   import AudioCard from "./AudioCard.svelte";
   import CenteredProgress from "./CenteredProgress.svelte";
   import DrawingBlock from "./DrawingBlock.svelte";
@@ -73,7 +74,7 @@
   const followed = $derived(awaited ?? (data.type === "html" ? data.url : null));
   const source = $derived(revised(followed ?? "", version));
   const documentKind = $derived(data.type === "document" ? previewKindOf(fileName(data.url)) : null);
-  const drawable = $derived(!failed && (data.type !== "document" || documentKind === "book" || isOffice(documentKind)));
+  const drawable = $derived(data.type !== "document" || documentKind === "book" || isOffice(documentKind));
 
   $effect(() => {
     if (awaited === null || failed !== "missing") return;
@@ -81,6 +82,7 @@
   });
 
   $effect(() => {
+    failed = null;
     if (followed === null) return;
     return followSharedFile(followed, () => {
       version++;
@@ -190,19 +192,30 @@
   </div>
 {:else if data.type === "files"}
   <FileCards urls={data.items.map((item) => item.url)} onOpen={openInGallery} {onMenu} />
+{:else if !drawable && "url" in data}
+  <FileCards urls={[data.url]} {onOpen} {onMenu} />
 {:else if data.type === "suggestions"}
   <SuggestionChips items={data.items} onSelect={onSuggest} />
 {:else if data.type === "install"}
   <InstallCards items={data.items} />
 {:else if data.type === "drawing"}
   <DrawingBlock svg={data.svg} size={DRAWING_SIZE} />
-{:else if !drawable}
-  <a href={data.url} target="_blank" rel="noreferrer" class="text-accent underline">
-    {data.title ?? fileName(data.url)}
-  </a>
+{:else if failed}
+  {const filename = $derived(fileName(data.url))}
+  {#snippet view()}
+    <UnshownFile url={data.url} {filename} detail={filename} class="flex-1" />
+  {/snippet}
+  {@render framed(data.url, data.title, view)}
 {:else if data.type === "pdf"}
   {#snippet view()}
-    <PdfView url={source} {tools} zoomable={!layout.mobile} onerror={(missing) => (failed = missing ? "missing" : "broken")} />
+    <PdfView
+      url={source}
+      filename={fileName(data.url)}
+      {tools}
+      zoomable={!layout.mobile}
+      inline
+      onerror={(missing) => (failed = missing ? "missing" : "broken")}
+    />
   {/snippet}
   {@render framed(data.url, data.title, view)}
 {:else if data.type === "document"}

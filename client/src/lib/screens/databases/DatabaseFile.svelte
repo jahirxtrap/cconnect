@@ -18,6 +18,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import ErrorText from "$lib/ui/ErrorText.svelte";
   import { fileIcon } from "$lib/ui/fileIcons";
+  import MissingFile from "$lib/ui/MissingFile.svelte";
   import ScrollCard from "$lib/ui/ScrollCard.svelte";
   import SecurityKeyDialog from "$lib/ui/SecurityKeyDialog.svelte";
   import DatabaseObjectView from "./DatabaseObjectView.svelte";
@@ -107,7 +108,7 @@
   {:else if failure?.reason === NOT_A_DATABASE}
     <EmptyState icon={fileIcon(filename)} text={t("FILE_UNSUPPORTED")} class="min-h-0 flex-1" />
   {:else if failure?.reason === GONE}
-    <EmptyState icon={fileIcon(filename)} text={t("FILE_UNAVAILABLE")} class="min-h-0 flex-1" />
+    <MissingFile {filename} class="min-h-0 flex-1" />
   {:else if failure}
     <EmptyState icon={fileIcon(filename)} text={databaseFailureText(failure)} class="min-h-0 flex-1">
       {#snippet action()}

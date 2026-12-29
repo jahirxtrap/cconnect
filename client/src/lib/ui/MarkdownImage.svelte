@@ -1,9 +1,9 @@
 <script lang="ts">
-  import ImageOff from "@lucide/svelte/icons/image-off";
   import { visibleName } from "$lib/data/format";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
   import { previewKindOf } from "$lib/data/previewKind";
   import type { Waiting } from "$lib/markdown/cconnectBlock";
+  import UnshownFile from "$lib/screens/shared/UnshownFile.svelte";
   import { backend, servedBy } from "$lib/services/backend.svelte";
   import { devicePixels, sizedImage } from "$lib/services/imageSize";
   import { imageSrc } from "$lib/services/mediaSource";
@@ -129,15 +129,8 @@
         }}
       />
     {:else if status === "error"}
-      <button
-        type="button"
-        onclick={() => onOpen(resolved, filename)}
-        data-shared={resolved}
-        class="flex size-full cursor-pointer flex-col items-center justify-center gap-2 p-3 text-on-surface-variant"
-      >
-        <ImageOff size={18} class="shrink-0" />
-        <span class="line-clamp-2 text-center text-body-sm">{alt || resolved}</span>
-      </button>
+      <UnshownFile url={resolved} {filename} detail={alt || filename} class="size-full" />
+      <ExpandButton label={filename} onclick={() => onOpen(resolved, filename)} />
     {:else if status === "loading" && near}
       <CenteredProgress class="pointer-events-none absolute inset-0" />
     {/if}

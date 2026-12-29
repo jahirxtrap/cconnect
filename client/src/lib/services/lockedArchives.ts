@@ -61,3 +61,8 @@ export const onArchive = async <T>(
     if (unlocked !== true) return unlocked;
   }
 };
+
+export const opensArchive = async (place: ArchivePlace, client: HttpClient, unlockRoute: string): Promise<boolean> => {
+  const opened = await onArchive(place, client, unlockRoute, (key) => client.call("GET", unlockRoute, { path: place.path, key }));
+  return opened !== null && opened !== LEFT_LOCKED;
+};

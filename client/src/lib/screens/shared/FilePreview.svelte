@@ -525,7 +525,7 @@
     {:else if androidPdf && refusedFor !== source}
       <NativePdfScreen url={source} {tools} onerror={(missing) => (missing ? fail() : (refusedFor = source))} />
     {:else}
-      <PdfView url={source} {tools} onerror={() => fail()} />
+      <PdfView url={source} {filename} {tools} onerror={() => fail()} />
     {/if}
   {:else if isOffice(kind)}
     <OfficeView url={source} {filename} {kind} {tools} onerror={fail} />
