@@ -4,14 +4,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_updater::{Error, Update, UpdaterExt};
+use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
 use tokio::fs;
 
-use crate::download::{save, text, Progress};
+use crate::download::{Progress, save, text};
+use crate::network;
 
 const FOLDER: &str = "updates";
 const PACKAGE: &str = "pkg";
 const PARTIAL: &str = "part";
+const RELEASE: &str = "json";
 
 #[derive(Default)]
 pub struct Updates {
@@ -75,13 +77,29 @@ async fn keep_only(app: &AppHandle, version: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn latest(app: &AppHandle) -> Result<Option<Update>, String> {
-    app.updater().map_err(text)?.check().await.map_err(text)
+fn updater(app: &AppHandle) -> Result<Updater, String> {
+    app.updater_builder().configure_client(network::trusted).build().map_err(text)
+}
+
+async fn kept(app: &AppHandle) -> Result<Option<Update>, String> {
+    let mut entries = fs::read_dir(folder(app)?).await.map_err(text)?;
+    while let Some(entry) = entries.next_entry().await.map_err(text)? {
+        let path = entry.path();
+        if path.extension().is_some_and(|extension| extension == RELEASE) {
+            let release = serde_json::from_slice(&fs::read(path).await.map_err(text)?).map_err(text)?;
+            return updater(app)?.restore_update(release).map_err(text);
+        }
+    }
+    Ok(None)
+}
+
+fn stored(app: &AppHandle, version: &str) -> bool {
+    [PACKAGE, RELEASE].iter().all(|kind| file(app, version, kind).is_ok_and(|path| path.is_file()))
 }
 
 #[tauri::command]
 pub fn update_ready(app: AppHandle, version: String) -> bool {
-    file(&app, &version, PACKAGE).is_ok_and(|path| path.is_file())
+    stored(&app, &version)
 }
 
 #[tauri::command]
@@ -92,11 +110,10 @@ pub fn update_cancel(state: State<'_, Updates>) {
 #[tauri::command]
 pub async fn update_download(app: AppHandle, state: State<'_, Updates>, on_progress: Channel<Progress>) -> Result<Outcome, String> {
     state.cancelled.store(false, Ordering::SeqCst);
-    let Some(update) = latest(&app).await? else {
+    let Some(update) = updater(&app)?.check().await.map_err(text)? else {
         return Ok(Outcome::Missing);
     };
-    let package = file(&app, &update.version, PACKAGE)?;
-    if package.is_file() {
+    if stored(&app, &update.version) {
         return Ok(Outcome::Ready);
     }
     keep_only(&app, &update.version).await?;
@@ -113,13 +130,14 @@ pub async fn update_download(app: AppHandle, state: State<'_, Updates>, on_progr
         let _ = fs::remove_file(&partial).await;
         return Err(error.to_string());
     }
-    fs::rename(&partial, &package).await.map_err(text)?;
+    fs::write(file(&app, &update.version, RELEASE)?, update.raw_json.to_string()).await.map_err(text)?;
+    fs::rename(&partial, file(&app, &update.version, PACKAGE)?).await.map_err(text)?;
     Ok(Outcome::Ready)
 }
 
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
-    let update = latest(&app).await?.ok_or("no update is offered")?;
+    let update = kept(&app).await?.ok_or("no update is stored")?;
     let package = file(&app, &update.version, PACKAGE)?;
     let bytes = fs::read(&package).await.map_err(text)?;
     if let Err(error) = update.install(&bytes) {

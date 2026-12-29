@@ -52,15 +52,22 @@ class Updater {
   }
 
   async #desktop(release: Release): Promise<boolean> {
-    const progress = new Channel<Progress>();
-    progress.onmessage = ({ received, total }) => {
-      if (total > 0) this.progress = received / total;
-    };
-    const fetched = await invoke<Fetched>("update_download", { onProgress: progress });
-    if (fetched !== "ready") return false;
-    this.ready = release.tag;
-    await invoke("update_install");
-    return true;
+    if (this.ready !== release.tag) {
+      const progress = new Channel<Progress>();
+      progress.onmessage = ({ received, total }) => {
+        if (total > 0) this.progress = received / total;
+      };
+      const fetched = await invoke<Fetched>("update_download", { onProgress: progress });
+      if (fetched !== "ready") return false;
+      this.ready = release.tag;
+    }
+    try {
+      await invoke("update_install");
+      return true;
+    } catch {
+      await this.find(release.tag);
+      return false;
+    }
   }
 
   async #android(release: Release): Promise<boolean> {

@@ -42,9 +42,10 @@ API credits.
 - The supervisor imports none of the server's modules: what needs them runs in a process of its own
   (`python -m core.cli_tools`). Restart and stop reach it through `core/supervisor_door.py`, never by
   polling.
-- With `CCONNECT_LIFELINE=1` the server stops when its stdin pipe closes, so it never outlives the
-  desktop app. While it serves, whatever the supervisor starts takes `stdin=DEVNULL`: on Windows a
-  child that shares the pipe being read never starts. `_end_lifeline` cancels that read before exiting.
+- With `CCONNECT_LIFELINE=1` the server stops when its stdin pipe closes: that is how the desktop app
+  stops it (`local_server.rs`), and why it never outlives the app. While it serves, whatever the
+  supervisor starts takes `stdin=DEVNULL`: on Windows a child that shares the pipe being read never
+  starts. `_end_lifeline` cancels that read before exiting.
 - It moves to `paths.WORKING_DIR` before starting anything, so `uv` and `pip` never read the
   configuration of the folder it was launched from. A process that outlives the server (adb, an
   emulator, Tailscale's app) gets `cwd=Path.home()`, or it holds a folder of ours.

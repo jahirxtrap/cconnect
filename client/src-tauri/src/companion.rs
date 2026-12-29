@@ -1,5 +1,5 @@
 #[cfg(desktop)]
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 #[cfg(desktop)]
 use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 #[cfg(target_os = "android")]
@@ -141,7 +141,7 @@ pub(crate) fn companion_collapse(window: WebviewWindow, collapsed: bool, diamete
 
 #[cfg(desktop)]
 fn folded() -> MutexGuard<'static, Option<Folded>> {
-    FOLDED.lock().unwrap_or_else(PoisonError::into_inner)
+    FOLDED.lock().unwrap()
 }
 
 #[cfg(desktop)]
@@ -279,7 +279,7 @@ fn notice_spot(circle: &WebviewWindow, width: f64, height: f64) -> tauri::Result
 fn show_notice(circle: &WebviewWindow, title: String, body: Option<String>, width: f64, height: f64) -> tauri::Result<()> {
     let app = circle.app_handle();
     let (position, left) = notice_spot(circle, width, height)?;
-    *NOTICE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Notice { title, body, left });
+    *NOTICE.lock().unwrap() = Some(Notice { title, body, left });
     if let Some(notice) = app.get_webview_window(NOTICE_WINDOW) {
         notice.hide()?;
         notice.set_position(position)?;
@@ -336,7 +336,7 @@ pub(crate) fn companion_places() -> bool {
 #[cfg(desktop)]
 #[tauri::command]
 pub(crate) fn companion_notice_text() -> Option<Notice> {
-    NOTICE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    NOTICE.lock().unwrap().clone()
 }
 
 #[cfg(desktop)]
@@ -356,7 +356,7 @@ pub(crate) fn companion_notice_close(app: AppHandle, expand: bool) {
 
 #[cfg(desktop)]
 fn close_notice(app: &AppHandle) {
-    NOTICE.lock().unwrap_or_else(PoisonError::into_inner).take();
+    NOTICE.lock().unwrap().take();
     if let Some(notice) = app.get_webview_window(NOTICE_WINDOW) {
         let _ = notice.destroy();
     }

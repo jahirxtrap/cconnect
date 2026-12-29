@@ -29,7 +29,7 @@ fn text(env: &Env, value: &JString) -> String {
 fn kinds_of(url: &str, accept: &str) -> &'static [&'static str] {
     let path = url.split(['?', '#']).next().unwrap_or_default();
     let name = path.rsplit('/').next().unwrap_or_default();
-    let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
+    let extension = name.rsplit_once('.').map_or_default(|(_, extension)| extension.to_ascii_lowercase());
     match extension.as_str() {
         "js" | "mjs" => &["script"],
         "css" => &["stylesheet"],

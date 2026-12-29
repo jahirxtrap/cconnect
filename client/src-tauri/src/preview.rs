@@ -6,7 +6,7 @@ use tauri::http::{Request, Response, StatusCode};
 use tauri::utils::mime_type::MimeType;
 use tauri::{DynRuntime, Manager, State, UriSchemeContext, UriSchemeResponder};
 
-use crate::tls;
+use crate::network;
 
 pub const SCHEME: &str = "preview";
 
@@ -51,7 +51,7 @@ fn is_page(path: &str) -> bool {
 
 impl Previews {
     fn page(&self, id: &str) -> Option<Page> {
-        self.pages.lock().ok()?.get(id).cloned()
+        self.pages.lock().unwrap().get(id).cloned()
     }
 
     async fn answer(&self, path: &str) -> Response<Vec<u8>> {
@@ -64,11 +64,7 @@ impl Previews {
         if rest == page.entry {
             return filled(200, MimeType::Html.to_string(), page.html);
         }
-        let mut request = tls::client().get(format!("{}{rest}", page.assets));
-        for (name, value) in &page.headers {
-            request = request.header(name, value);
-        }
-        let response = match request.send().await {
+        let response = match network::fetch(format!("{}{rest}", page.assets), &page.headers).send().await {
             Ok(response) if response.status().is_success() || !is_page(rest) => response,
             _ if is_page(rest) => return missing("file"),
             _ => return empty(StatusCode::BAD_GATEWAY),
@@ -95,20 +91,17 @@ pub fn preview_open(
     html: String,
     assets: String,
     headers: HashMap<String, String>,
-) -> Result<(), String> {
+) {
     let page = Page {
         entry,
         html: html.into_bytes(),
         assets,
         headers,
     };
-    previews.pages.lock().map_err(|error| error.to_string())?.insert(id, page);
-    Ok(())
+    previews.pages.lock().unwrap().insert(id, page);
 }
 
 #[tauri::command]
 pub fn preview_close(previews: State<'_, Previews>, id: String) {
-    if let Ok(mut pages) = previews.pages.lock() {
-        pages.remove(&id);
-    }
+    previews.pages.lock().unwrap().remove(&id);
 }

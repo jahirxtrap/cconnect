@@ -2,21 +2,20 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bytes::BytesMut;
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use tauri::State;
+use tauri::async_runtime::JoinHandle;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tokio::time::sleep;
-use tokio_tungstenite::connect_async_tls_with_config;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::tls;
+use crate::loopback::LOOPBACK;
+use crate::network;
 
-const LOOPBACK: &str = "127.0.0.1";
 const READ_BUFFER: usize = 64 * 1024;
 const ACCEPT_RETRY: Duration = Duration::from_millis(50);
 
@@ -29,7 +28,13 @@ struct Target {
 struct Forward {
     server: u16,
     environment: String,
-    stop: watch::Sender<bool>,
+    listening: JoinHandle<()>,
+}
+
+impl Drop for Forward {
+    fn drop(&mut self) {
+        self.listening.abort();
+    }
 }
 
 #[derive(Default)]
@@ -44,33 +49,15 @@ pub struct PortInfo {
     environment: String,
 }
 
-async fn stopped(mut stop: watch::Receiver<bool>) {
-    while !*stop.borrow() {
-        if stop.changed().await.is_err() {
-            return;
-        }
-    }
-}
-
-async fn carry(socket: TcpStream, target: &Target) -> Option<()> {
-    let mut request = target.url.as_str().into_client_request().ok()?;
-    for (name, value) in &target.headers {
-        request
-            .headers_mut()
-            .insert(HeaderName::from_bytes(name.as_bytes()).ok()?, HeaderValue::from_str(value).ok()?);
-    }
-    let (stream, _) = connect_async_tls_with_config(request, None, false, Some(tls::connector())).await.ok()?;
-    let (mut sink, mut source) = stream.split();
+async fn carry(socket: TcpStream, target: Arc<Target>) -> Option<()> {
+    let (mut sink, mut source) = network::websocket(&target.url, &target.headers).await?.split();
     sink.send(Message::text(serde_json::json!({ "key": target.key }).to_string())).await.ok()?;
     let (mut reader, mut writer) = socket.into_split();
     let upstream = async move {
-        let mut buffer = vec![0; READ_BUFFER];
-        loop {
-            let read = reader.read(&mut buffer).await.ok()?;
-            if read == 0 {
-                break;
-            }
-            sink.send(Message::binary(buffer[..read].to_vec())).await.ok()?;
+        let mut buffer = BytesMut::with_capacity(READ_BUFFER);
+        while reader.read_buf(&mut buffer).await.ok()? > 0 {
+            sink.send(Message::Binary(buffer.split().freeze())).await.ok()?;
+            buffer.reserve(READ_BUFFER);
         }
         sink.close().await.ok()
     };
@@ -85,30 +72,23 @@ async fn carry(socket: TcpStream, target: &Target) -> Option<()> {
         writer.shutdown().await.ok()
     };
     tokio::select! {
-        _ = upstream => {}
-        _ = downstream => {}
+        done = upstream => done,
+        done = downstream => done,
     }
-    Some(())
 }
 
-async fn listen(listener: TcpListener, target: Arc<Target>, stop: watch::Receiver<bool>) {
+async fn listen(listener: TcpListener, target: Arc<Target>) {
+    let mut carried = JoinSet::new();
     loop {
-        let accepted = tokio::select! {
-            accepted = listener.accept() => accepted,
-            _ = stopped(stop.clone()) => return,
-        };
-        let Ok((socket, _)) = accepted else {
-            sleep(ACCEPT_RETRY).await;
-            continue;
-        };
-        let target = target.clone();
-        let stop = stop.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::select! {
-                _ = carry(socket, &target) => {}
-                _ = stopped(stop) => {}
-            }
-        });
+        tokio::select! {
+            accepted = listener.accept() => match accepted {
+                Ok((socket, _)) => {
+                    carried.spawn(carry(socket, target.clone()));
+                }
+                Err(_) => sleep(ACCEPT_RETRY).await,
+            },
+            Some(_) = carried.join_next() => {}
+        }
     }
 }
 
@@ -124,28 +104,60 @@ pub async fn port_open(
 ) -> Result<u16, String> {
     let listener = TcpListener::bind((LOOPBACK, local)).await.map_err(|error| error.to_string())?;
     let bound = listener.local_addr().map_err(|error| error.to_string())?.port();
-    let (stop, receiver) = watch::channel(false);
-    tauri::async_runtime::spawn(listen(listener, Arc::new(Target { url, headers, key }), receiver));
-    let mut open = ports.open.lock().map_err(|error| error.to_string())?;
-    open.insert(bound, Forward { server, environment, stop });
+    let listening = tauri::async_runtime::spawn(listen(listener, Arc::new(Target { url, headers, key })));
+    ports.open.lock().unwrap().insert(bound, Forward { server, environment, listening });
     Ok(bound)
 }
 
 #[tauri::command]
 pub fn port_close(ports: State<'_, Ports>, local: u16) {
-    if let Some(forward) = ports.open.lock().ok().and_then(|mut open| open.remove(&local)) {
-        let _ = forward.stop.send(true);
-    }
+    ports.open.lock().unwrap().remove(&local);
 }
 
 #[tauri::command]
 pub fn port_list(ports: State<'_, Ports>) -> Vec<PortInfo> {
-    ports.open.lock().map_or_else(
-        |_| Vec::new(),
-        |open| {
-            open.iter()
-                .map(|(local, forward)| PortInfo { local: *local, server: forward.server, environment: forward.environment.clone() })
-                .collect()
-        },
-    )
+    let open = ports.open.lock().unwrap();
+    open.iter()
+        .map(|(local, forward)| PortInfo { local: *local, server: forward.server, environment: forward.environment.clone() })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio_tungstenite::accept_async;
+
+    use super::*;
+    use crate::loopback::bind;
+
+    async fn echo(listener: TcpListener) {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut stream = accept_async(socket).await.unwrap();
+        assert_eq!(stream.next().await.unwrap().unwrap(), Message::text(r#"{"key":"secret"}"#));
+        while let Some(Ok(message)) = stream.next().await {
+            if message.is_binary() {
+                stream.send(message).await.unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn bytes_cross_a_forward_both_ways() {
+        let (server, server_port) = bind().await.unwrap();
+        tokio::spawn(echo(server));
+        let (listener, port) = bind().await.unwrap();
+        let target = Target { url: format!("ws://{LOOPBACK}:{server_port}/port"), headers: HashMap::new(), key: "secret".into() };
+        let listening = tokio::spawn(listen(listener, Arc::new(target)));
+        let sent: Vec<u8> = (0..READ_BUFFER * 3).map(|index| index as u8).collect();
+        let (mut reader, mut writer) = TcpStream::connect((LOOPBACK, port)).await.unwrap().into_split();
+        let expected = sent.clone();
+        let writing = tokio::spawn(async move {
+            writer.write_all(&sent).await.unwrap();
+            writer
+        });
+        let mut received = vec![0; expected.len()];
+        reader.read_exact(&mut received).await.unwrap();
+        assert!(received == expected);
+        writing.await.unwrap();
+        listening.abort();
+    }
 }

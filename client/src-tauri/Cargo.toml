@@ -4,7 +4,7 @@ version = "2.6.5"
 description = "CConnect"
 authors = ["jahirtrap"]
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 
 [lib]
 name = "cconnect_lib"
@@ -17,15 +17,15 @@ tauri-build = { version = "=3.0.0-alpha.5", features = [] }
 adblock = { version = "0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 base64 = "0.23.1"
 bytes = "1.12.2"
-http-body-util = "0.1.5"
+http-body-util = { version = "0.1.5", features = ["channel"] }
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 regex = "1"
-reqwest = { version = "0.13.5", default-features = false, features = ["charset", "rustls-no-provider", "system-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["charset", "gzip", "json", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 russh = { version = "0.67.1", default-features = false, features = [
     "flate2",
-    "ring",
+    "aws-lc-rs",
     "cipher-aes-ctr",
     "cipher-aes-gcm",
     "kex-dh",
@@ -43,8 +43,8 @@ tauri-plugin-fs = "=3.0.0-alpha.3"
 tauri-plugin-notification = "=3.0.0-alpha.3"
 tauri-plugin-opener = "=3.0.0-alpha.3"
 tauri-runtime-wry = { version = "=3.0.0-alpha.7", features = ["unstable"] }
-tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "io-util", "net", "sync", "time"] }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "io-util", "net", "process", "sync", "time"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -52,7 +52,7 @@ rustls-platform-verifier = "0.7.1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_System_Com"] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "UI_ViewManagement", "Win32_System_Com"] }
 windows-core = "0.62"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
@@ -77,6 +77,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSBitmapImageRep",
     "NSButton",
+    "NSColor",
+    "NSColorSpace",
     "NSControl",
     "NSImage",
     "NSImageRep",
@@ -111,9 +113,10 @@ objc2-web-kit = { version = "0.3", features = [
     "WKWebsiteDataRecord",
     "WKWebsiteDataStore",
 ] }
+tauri-plugin-updater = { version = "=3.0.0-alpha.3", default-features = false, features = ["zip"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "screenshot"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "screenshot", "settings"] }
 cairo-rs = { version = "0.22", features = ["png"] }
 gtk = "0.19"
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
@@ -122,9 +125,9 @@ webkit2gtk-sys = { version = "3.1", features = ["v2_24"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 discord-rich-presence = "1.2.0"
 drag = "2.2"
-notify = "9.0.0"
+notify = "9.0.1"
 tauri-plugin-single-instance = "=3.0.0-alpha.3"
-tauri-plugin-updater = "=3.0.0-alpha.3"
+tauri-plugin-updater = { version = "=3.0.0-alpha.3", default-features = false, features = ["system-proxy"] }
 tauri-plugin-window-state = "=3.0.0-alpha.2"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
@@ -145,3 +148,4 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+trim-paths = "all"

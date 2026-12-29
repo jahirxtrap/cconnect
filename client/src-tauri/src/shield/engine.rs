@@ -33,13 +33,13 @@ pub fn decode(bytes: &[u8]) -> Option<Engine> {
 }
 
 fn host_of(address: &str) -> Option<String> {
-    Url::parse(address).ok()?.host_str().map(|host| host.trim_start_matches("www.").to_lowercase())
+    Url::parse(address).ok()?.host_str().map(|host| host.trim_prefix("www.").to_lowercase())
 }
 
 impl Shield {
     fn guards(&self, source: &str) -> Option<Arc<Engine>> {
         let host = host_of(source)?;
-        if PRIVATE.is_match(&source.to_lowercase()) || self.allowed.read().ok()?.contains(&host) {
+        if PRIVATE.is_match(&source.to_lowercase()) || self.allowed.read().unwrap().contains(&host) {
             return None;
         }
         self.current()

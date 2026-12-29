@@ -61,9 +61,7 @@ pub fn hold(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
     if packs.is_empty() {
         return;
     }
-    if let Ok(mut held) = app.state::<Opened>().files.lock() {
-        held.extend(packs);
-    }
+    app.state::<Opened>().files.lock().unwrap().extend(packs);
     let _ = app.emit(OPENED_EVENT, ());
 }
 
@@ -75,9 +73,7 @@ pub fn hold_links(app: &AppHandle, args: impl IntoIterator<Item = String>) {
     if links.is_empty() {
         return;
     }
-    if let Ok(mut held) = app.state::<Opened>().links.lock() {
-        held.extend(links);
-    }
+    app.state::<Opened>().links.lock().unwrap().extend(links);
     let _ = app.emit(LINKS_EVENT, ());
 }
 
@@ -166,7 +162,7 @@ fn runnable(file: &Path) -> bool {
     executable_bit(file)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn saved_open(app: AppHandle, path: String) -> bool {
     if !saved_by_app(&app, &path) {
         return false;
@@ -178,7 +174,7 @@ pub fn saved_open(app: AppHandle, path: String) -> bool {
     opened || app.opener().reveal_item_in_dir(&file).is_ok()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn saved_reveal(app: AppHandle, path: String) -> bool {
     if !saved_by_app(&app, &path) {
         return false;
@@ -190,12 +186,12 @@ pub fn saved_reveal(app: AppHandle, path: String) -> bool {
 
 #[tauri::command]
 pub fn opened_links(state: State<'_, Opened>) -> Vec<String> {
-    state.links.lock().map(|mut held| std::mem::take(&mut *held)).unwrap_or_default()
+    std::mem::take(&mut *state.links.lock().unwrap())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn opened_files(state: State<'_, Opened>) -> Vec<NativeFile> {
-    let paths = state.files.lock().map(|mut held| std::mem::take(&mut *held)).unwrap_or_default();
+    let paths = std::mem::take(&mut *state.files.lock().unwrap());
     paths
         .into_iter()
         .filter_map(|path| {

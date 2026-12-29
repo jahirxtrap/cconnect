@@ -1,5 +1,3 @@
-use std::sync::PoisonError;
-
 use tauri::{AppHandle, Emitter, Manager};
 
 const ACTED_EVENT: &str = "notice-acted";
@@ -92,13 +90,13 @@ mod system {
         }))?;
         ToastNotificationManager::CreateToastNotifierWithId(&sender(app))?.Show(&toast)?;
         let notices = app.state::<Notices>();
-        notices.0.lock().unwrap_or_else(PoisonError::into_inner).insert(notice.key, toast);
+        notices.0.lock().unwrap().insert(notice.key, toast);
         Ok(())
     }
 
     pub(super) fn close(app: &AppHandle, key: &str) -> Result<()> {
         let notices = app.state::<Notices>();
-        if notices.0.lock().unwrap_or_else(PoisonError::into_inner).remove(key).is_none() {
+        if notices.0.lock().unwrap().remove(key).is_none() {
             return Ok(());
         }
         ToastNotificationManager::History()?.RemoveGroupedTagWithId(&HSTRING::from(key), &HSTRING::from(GROUP), &sender(app))
@@ -135,7 +133,7 @@ mod system {
         app.notification().register_action_types(vec![ActionType::builder(&notice.key).actions(actions).build()])?;
         let id = {
             let notices = app.state::<Notices>();
-            let mut held = notices.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut held = notices.0.lock().unwrap();
             held.0 += 1;
             let id = held.0;
             held.1.push(Shown {
@@ -152,7 +150,7 @@ mod system {
     pub(super) fn close(app: &AppHandle, key: &str) -> Result<()> {
         let shown = {
             let notices = app.state::<Notices>();
-            let mut held = notices.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut held = notices.0.lock().unwrap();
             let Some(at) = held.1.iter().position(|shown| shown.key == key) else {
                 return Ok(());
             };
@@ -184,7 +182,7 @@ mod system {
         let _ = app.notification().on_action(move |performed| {
             let id = performed.notification().map(|notification| notification.id());
             let notices = handle.state::<Notices>();
-            let key = notices.0.lock().unwrap_or_else(PoisonError::into_inner).1.iter().find(|shown| Some(shown.id) == id).map(|shown| shown.key.clone());
+            let key = notices.0.lock().unwrap().1.iter().find(|shown| Some(shown.id) == id).map(|shown| shown.key.clone());
             if let Some(key) = key {
                 acted(&handle, key, (performed.action_id() != TAPPED).then(|| performed.action_id().to_owned()));
             }

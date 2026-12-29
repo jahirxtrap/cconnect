@@ -184,7 +184,8 @@ draws it, `ModInline` wraps a row even without mods, and `ModClient` runs a clie
 
 - **This device** (`deviceBrowser.svelte.ts`) drives native webviews through `deviceEngine.browserCall`
   (`browser.rs`, or `Browser.kt` on Android), placed over the panel. On Windows the app's region is carved
-  around it (`browserLayer.ts`); elsewhere the page hides while something covers it.
+  around it (`browserLayer.ts`); elsewhere the page hides while something covers it. Back and Forward ask the
+  engine (`reach`, `travel`), because Tauri's `go_back` always fails.
 - **Server** (`services/browserSocket.ts`): the backend's Chromium, running only while `watch`ed.
 - Every download goes to Transfers with the page's cookies. A POST is never asked for again, and a `data:` URL
   is decoded in the app, since its CSP refuses to fetch it.
@@ -203,7 +204,8 @@ draws it, `ModInline` wraps a row even without mods, and `ModClient` runs a clie
   window's history (`backend/core/scripts/page_frame.js`). A page of the web is a link, never a frame.
 - `tauri dev` applies no CSP: check CSP in a build.
 - A file linked before it exists waits on its shared folder (`services/sharedArrival.svelte.ts`).
-- Rust's requests and sockets go through `tls.rs`, which trusts what the system trusts.
+- Rust's requests and sockets go through `network.rs`, which trusts what the system trusts and never
+  takes the server's headers to another origin (`fetch`). The app's own local servers are `loopback.rs`.
 
 ## What a file opens as (`data/previewKind.ts`, `screens/shared/`)
 

@@ -6,7 +6,7 @@ use serde::Serialize;
 use tokio::fs::{self, OpenOptions};
 use tokio::io::AsyncWriteExt;
 
-use crate::tls;
+use crate::network;
 
 const PERCENT: u64 = 100;
 const PARTIAL_SUFFIX: &str = "part";
@@ -22,7 +22,7 @@ pub(crate) fn text(error: impl ToString) -> String {
 }
 
 async fn fetch(url: &Url, headers: &HeaderMap, from: u64) -> Result<reqwest::Response, String> {
-    let mut request = tls::client().get(url.clone()).headers(headers.clone());
+    let mut request = network::client().get(url.clone()).headers(headers.clone());
     if from > 0 {
         request = request.header(header::RANGE, format!("bytes={from}-"));
     }
@@ -73,7 +73,7 @@ pub(crate) async fn save(
 }
 
 pub(crate) fn partial_of(path: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.{PARTIAL_SUFFIX}", path.display()))
+    path.with_added_extension(PARTIAL_SUFFIX)
 }
 
 fn taken(path: &Path) -> bool {
@@ -89,7 +89,7 @@ pub(crate) fn free_path(folder: &Path, name: &str) -> PathBuf {
     }
     let path = Path::new(&plain);
     let stem = path.file_stem().map_or_else(|| plain.clone(), |stem| stem.to_string_lossy().into_owned());
-    let extension = path.extension().map(|extension| format!(".{}", extension.to_string_lossy())).unwrap_or_default();
+    let extension = path.extension().map_or_default(|extension| format!(".{}", extension.display()));
     (2..)
         .map(|number| folder.join(format!("{stem} ({number}){extension}")))
         .find(|numbered| !taken(numbered))

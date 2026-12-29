@@ -5,13 +5,17 @@ use std::sync::{Arc, Mutex};
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
+use serde_json::{Value, json};
 use tauri::ipc::Channel;
 use tauri::webview::DownloadEvent;
 use tauri::{AppHandle, DynRuntime, Emitter, Manager, State, Url, Webview, WebviewBuilder};
 #[cfg(windows)]
+use tauri_runtime_wry::Webview as PlatformWebview;
 use tauri_runtime_wry::WebviewWryExt;
 
 use crate::download::{free_path, partial_of, save, text, Progress};
+#[cfg(not(windows))]
+use crate::webkit::{reach, travel};
 
 const LABEL_PREFIX: &str = "browser-";
 const PROFILE_DIR: &str = "Browser";
@@ -20,7 +24,8 @@ pub(crate) const PROFILE_STORE: [u8; 16] = *b"cconnect-browser";
 #[cfg(windows)]
 const PROFILE_DATA: &str = "EBWebView/Default";
 #[cfg(windows)]
-const WEBVIEW_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SkiaGraphite";
+const WEBVIEW_ARGUMENTS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SkiaGraphite --autoplay-policy=no-user-gesture-required";
 const STATE_EVENT: &str = "browser-state";
 const OPEN_EVENT: &str = "browser-open";
 const PICKED_EVENT: &str = "browser-picked";
@@ -35,8 +40,7 @@ const KEY_EVENT: &str = "browser-key";
 #[cfg(windows)]
 const SHIELD_EVENT: &str = "browser-shield";
 const SIGNAL_MARK: &str = "\u{2063}cconnect:";
-#[cfg(not(windows))]
-const HISTORY_PROBE: &str = "[location.href, window.navigation ? window.navigation.canGoBack : null, window.navigation ? window.navigation.canGoForward : null]";
+
 #[derive(Default)]
 pub struct BrowserKeys(Mutex<HashSet<String>>);
 
@@ -131,12 +135,6 @@ struct PageState {
     can_go_forward: Option<bool>,
 }
 
-#[derive(Clone, Serialize)]
-struct OpenRequest {
-    id: String,
-    url: String,
-}
-
 impl PageState {
     fn of(id: &str) -> Self {
         Self {
@@ -168,36 +166,47 @@ fn page(app: &AppHandle, id: &str) -> Result<Webview, String> {
 }
 
 fn parse(url: &str) -> Result<Url, String> {
-    url.parse::<Url>().map_err(|error| error.to_string())
+    url.parse::<Url>().map_err(text)
+}
+
+fn tell(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
+    let _ = app.emit_to(crate::MAIN_WINDOW, event, payload);
 }
 
 fn report(webview: &Webview, state: PageState) {
-    let _ = webview.app_handle().emit_to(crate::MAIN_WINDOW, STATE_EVENT, state);
+    tell(webview.app_handle(), STATE_EVENT, state);
 }
 
 #[cfg(windows)]
-fn history_of(
-    id: &str,
-    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
-) -> PageState {
-    use windows_core::{BOOL, PWSTR};
+fn reach(platform: &PlatformWebview) -> Option<(bool, bool)> {
+    use windows_core::BOOL;
 
-    let mut state = PageState::of(id);
-    let mut back = BOOL::default();
-    let mut forward = BOOL::default();
-    let mut source = PWSTR::null();
+    let (mut back, mut forward) = (BOOL::default(), BOOL::default());
     unsafe {
-        if core.CanGoBack(&mut back).is_ok() {
-            state.can_go_back = Some(back.as_bool());
-        }
-        if core.CanGoForward(&mut forward).is_ok() {
-            state.can_go_forward = Some(forward.as_bool());
-        }
-        if core.Source(&mut source).is_ok() {
-            state.url = Some(webview2_com::take_pwstr(source));
+        let core = platform.controller().CoreWebView2().ok()?;
+        core.CanGoBack(&mut back).ok()?;
+        core.CanGoForward(&mut forward).ok()?;
+    }
+    Some((back.as_bool(), forward.as_bool()))
+}
+
+#[cfg(windows)]
+fn travel(platform: &PlatformWebview, forward: bool) {
+    unsafe {
+        if let Ok(core) = platform.controller().CoreWebView2() {
+            let _ = if forward { core.GoForward() } else { core.GoBack() };
         }
     }
-    state
+}
+
+fn report_history(webview: &Webview) {
+    let target = webview.clone();
+    let _ = webview.with_wry_webview(move |platform| {
+        let mut state = PageState::of(&tab_of(target.label()));
+        state.url = target.url().ok().map(String::from);
+        (state.can_go_back, state.can_go_forward) = reach(platform).unzip();
+        report(&target, state);
+    });
 }
 
 #[cfg(windows)]
@@ -266,51 +275,29 @@ fn signature_of(key: u32) -> Option<String> {
 }
 
 fn signal(webview: &Webview, id: &str, json: &str) {
-    let Ok(message) = serde_json::from_str::<serde_json::Value>(json) else {
+    let Ok(message) = serde_json::from_str::<Value>(json) else {
         return;
     };
-    let data = message.get("data").cloned().unwrap_or_default();
+    let mut data = message.get("data").cloned().unwrap_or_default();
     let app = webview.app_handle();
-    match message.get("kind").and_then(|kind| kind.as_str()) {
-        Some("picked") => {
-            let mut payload = data;
-            if let Some(fields) = payload.as_object_mut() {
-                fields.insert("id".to_string(), id.into());
-                let _ = app.emit_to(crate::MAIN_WINDOW, PICKED_EVENT, payload);
+    match message.get("kind").and_then(Value::as_str) {
+        Some(kind @ ("picked" | "hold")) => {
+            if let Some(fields) = data.as_object_mut() {
+                fields.insert("id".into(), id.into());
+                tell(app, if kind == "hold" { HOLD_EVENT } else { PICKED_EVENT }, data);
             }
         }
-        Some("picking") => {
-            let _ = app.emit_to(
-                crate::MAIN_WINDOW,
-                PICKING_EVENT,
-                serde_json::json!({ "id": id, "picking": data.as_bool().unwrap_or(false) }),
-            );
-        }
-        Some("focused") => {
-            let _ = app.emit_to(crate::MAIN_WINDOW, FOCUSED_EVENT, serde_json::json!({ "id": id }));
-        }
-        Some("zoom") => {
-            let _ = app.emit_to(
-                crate::MAIN_WINDOW,
-                ZOOM_EVENT,
-                serde_json::json!({ "id": id, "step": data.as_i64().unwrap_or(0) }),
-            );
-        }
+        Some("picking") => tell(app, PICKING_EVENT, json!({ "id": id, "picking": data.as_bool().unwrap_or(false) })),
+        Some("focused") => tell(app, FOCUSED_EVENT, json!({ "id": id })),
+        Some("zoom") => tell(app, ZOOM_EVENT, json!({ "id": id, "step": data.as_i64().unwrap_or(0) })),
         Some("favicon") => {
             let mut state = PageState::of(id);
             state.favicon = data.as_str().map(str::to_string);
             report(webview, state);
         }
-        Some("hold") => {
-            let mut payload = data;
-            if let Some(fields) = payload.as_object_mut() {
-                fields.insert("id".to_string(), id.into());
-                let _ = app.emit_to(crate::MAIN_WINDOW, HOLD_EVENT, payload);
-            }
-        }
         Some("posted") => {
-            if let (Some(url), Ok(mut posts)) = (data.get("url").and_then(|url| url.as_str()), app.state::<BrowserPosts>().0.lock()) {
-                posts.insert(id.to_string(), url.to_string());
+            if let Some(url) = data.get("url").and_then(Value::as_str) {
+                app.state::<BrowserPosts>().0.lock().unwrap().insert(id.to_string(), url.to_string());
             }
         }
         _ => {}
@@ -322,25 +309,17 @@ fn downloaded(webview: &Webview, event: DownloadEvent<'_>) -> bool {
     let id = tab_of(webview.label());
     match event {
         DownloadEvent::Requested { url, destination } => {
-            let name = destination.file_name().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
-            let posted = app.state::<BrowserPosts>().0.lock().ok().and_then(|mut posts| posts.remove(&id));
+            let name = destination.file_name().map_or_default(|file| file.to_string_lossy().into_owned());
+            let posted = app.state::<BrowserPosts>().0.lock().unwrap().remove(&id);
             let fetched = matches!(url.scheme(), "http" | "https") && posted.as_deref() != Some(url.as_str());
             if !fetched && let Ok(folder) = app.path().download_dir() {
                 *destination = free_path(&folder, &name);
             }
-            let _ = app.emit_to(
-                crate::MAIN_WINDOW,
-                DOWNLOAD_EVENT,
-                serde_json::json!({ "id": id, "url": url.to_string(), "name": name, "engine": !fetched }),
-            );
+            tell(app, DOWNLOAD_EVENT, json!({ "id": id, "url": url.to_string(), "name": name, "engine": !fetched }));
             !fetched
         }
         DownloadEvent::Finished { url, path, success } => {
-            let _ = app.emit_to(
-                crate::MAIN_WINDOW,
-                DOWNLOADED_EVENT,
-                serde_json::json!({ "id": id, "url": url.to_string(), "path": path, "success": success }),
-            );
+            tell(app, DOWNLOADED_EVENT, json!({ "id": id, "url": url.to_string(), "path": path, "success": success }));
             true
         }
         _ => true,
@@ -362,11 +341,9 @@ fn watch_native(webview: &Webview) {
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             return;
         };
-        let (history_id, history_target) = (id.clone(), target.clone());
-        let history = HistoryChangedEventHandler::create(Box::new(move |sender, _| {
-            if let Some(core) = sender {
-                report(&history_target, history_of(&history_id, &core));
-            }
+        let moved = target.clone();
+        let history = HistoryChangedEventHandler::create(Box::new(move |_, _| {
+            report_history(&moved);
             Ok(())
         }));
         let (key_id, key_target) = (id.clone(), target.clone());
@@ -389,19 +366,9 @@ fn watch_native(webview: &Webview) {
                 return Ok(());
             };
             let app = key_target.app_handle();
-            let wanted = app
-                .state::<BrowserKeys>()
-                .0
-                .lock()
-                .map(|keys| keys.contains(&signature))
-                .unwrap_or(false);
-            if wanted {
+            if app.state::<BrowserKeys>().0.lock().unwrap().contains(&signature) {
                 unsafe { args.SetHandled(true)? };
-                let _ = app.emit_to(
-                    crate::MAIN_WINDOW,
-                    KEY_EVENT,
-                    serde_json::json!({ "id": key_id, "keys": signature }),
-                );
+                tell(app, KEY_EVENT, json!({ "id": key_id, "keys": signature }));
             }
             Ok(())
         }));
@@ -461,18 +428,12 @@ fn guard(target: &Webview, core: &webview2_com::Microsoft::Web::WebView2::Win32:
     else {
         return;
     };
-    let tell = {
-        let (id, target) = (id.clone(), target.clone());
-        move |count: u32| {
-            let _ = target.app_handle().emit_to(
-                crate::MAIN_WINDOW,
-                SHIELD_EVENT,
-                serde_json::json!({ "id": id, "blocked": count }),
-            );
-        }
+    let counted = {
+        let app = target.app_handle().clone();
+        move |count: u32| tell(&app, SHIELD_EVENT, json!({ "id": id, "blocked": count }))
     };
     let (request_count, request_navigation, request_target, request_tell) =
-        (blocked.clone(), navigating.clone(), target.clone(), tell.clone());
+        (blocked.clone(), navigating.clone(), target.clone(), counted.clone());
     let requests = WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
         let (Some(core), Some(args)) = (sender, args) else {
             return Ok(());
@@ -485,7 +446,7 @@ fn guard(target: &Webview, core: &webview2_com::Microsoft::Web::WebView2::Win32:
         }
         let url = webview2_com::take_pwstr(uri);
         let main = context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
-            && request_navigation.lock().map(|current| *current == url).unwrap_or(false);
+            && *request_navigation.lock().unwrap() == url;
         if main {
             return Ok(());
         }
@@ -505,16 +466,14 @@ fn guard(target: &Webview, core: &webview2_com::Microsoft::Web::WebView2::Win32:
         request_tell(request_count.fetch_add(1, Ordering::Relaxed) + 1);
         Ok(())
     }));
-    let (start_count, start_navigation, start_tell) = (blocked.clone(), navigating.clone(), tell.clone());
+    let (start_count, start_navigation, start_tell) = (blocked, navigating, counted);
     let starts = NavigationStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else {
             return Ok(());
         };
         let mut uri = PWSTR::null();
         unsafe { args.Uri(&mut uri)? };
-        if let Ok(mut current) = start_navigation.lock() {
-            *current = webview2_com::take_pwstr(uri);
-        }
+        *start_navigation.lock().unwrap() = webview2_com::take_pwstr(uri);
         start_count.store(0, Ordering::Relaxed);
         start_tell(0);
         Ok(())
@@ -644,36 +603,8 @@ fn carve(host: windows_sys::Win32::Foundation::HWND, scale: f64, hole: Option<Ar
     }
 }
 
-
-#[cfg(windows)]
-fn probe_history(webview: &Webview) {
-    let id = tab_of(webview.label());
-    let target = webview.clone();
-    let _ = webview.with_wry_webview(move |platform| {
-        if let Ok(core) = unsafe { platform.controller().CoreWebView2() } {
-            report(&target, history_of(&id, &core));
-        }
-    });
-}
-
 #[cfg(not(windows))]
 fn watch_native(_webview: &Webview) {}
-
-#[cfg(not(windows))]
-fn probe_history(webview: &Webview) {
-    let id = tab_of(webview.label());
-    let target = webview.clone();
-    let _ = webview.eval_with_callback(HISTORY_PROBE, move |result| {
-        let Ok((url, back, forward)) = serde_json::from_str::<(String, Option<bool>, Option<bool>)>(&result) else {
-            return;
-        };
-        let mut state = PageState::of(&id);
-        state.url = Some(url);
-        state.can_go_back = back;
-        state.can_go_forward = forward;
-        report(&target, state);
-    });
-}
 
 #[tauri::command]
 pub async fn browser_open(
@@ -695,19 +626,18 @@ pub async fn browser_open(
         state.url = existing.url().ok().map(|url| url.to_string());
         state.loading = Some(false);
         report(&existing, state);
-        probe_history(&existing);
+        report_history(&existing);
         return Ok(());
     }
     let window = app
         .get_window(crate::MAIN_WINDOW)
         .ok_or_else(|| "no main window".to_string())?;
-    let opener = app.clone();
-    let source = id.clone();
+    let (opener, source) = (app.clone(), id);
     #[cfg(target_os = "macos")]
     {
         let proxy = proxy.clone();
         app.run_on_main_thread(move || crate::webkit::route(&proxy))
-            .map_err(|error| error.to_string())?;
+            .map_err(text)?;
     }
     let builder = profiled(WebviewBuilder::new(name, WebviewUrl::External(parse(&url)?)), &app, &proxy)?
         .position(LogicalPosition::new(x, y))
@@ -719,7 +649,7 @@ pub async fn browser_open(
             state.url = Some(payload.url().to_string());
             state.loading = Some(matches!(payload.event(), PageLoadEvent::Started));
             report(&webview, state);
-            probe_history(&webview);
+            report_history(&webview);
         })
         .on_document_title_changed(|webview, title| {
             if let Some(json) = title.strip_prefix(SIGNAL_MARK) {
@@ -729,21 +659,14 @@ pub async fn browser_open(
             let mut state = PageState::of(&tab_of(webview.label()));
             state.title = Some(title);
             report(&webview, state);
-            probe_history(&webview);
+            report_history(&webview);
         })
         .on_download(|webview, event| downloaded(&webview, event))
         .on_new_window(move |url, _| {
-            let _ = opener.emit_to(
-                crate::MAIN_WINDOW,
-                OPEN_EVENT,
-                OpenRequest {
-                    id: source.clone(),
-                    url: url.to_string(),
-                },
-            );
+            tell(&opener, OPEN_EVENT, json!({ "id": source, "url": url }));
             NewWindowResponse::Deny
         });
-    let webview = window.add_child(builder).map_err(|error| error.to_string())?;
+    let webview = window.add_child(builder).map_err(text)?;
     watch_native(&webview);
     #[cfg(windows)]
     {
@@ -760,9 +683,17 @@ pub async fn browser_open(
     Ok(())
 }
 
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyMode {
+    System,
+    None,
+    Manual,
+}
+
 #[derive(Clone, serde::Deserialize)]
 pub struct Proxy {
-    pub(crate) mode: String,
+    pub(crate) mode: ProxyMode,
     pub(crate) url: String,
     bypass: String,
 }
@@ -782,7 +713,7 @@ fn profile_of(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|dir| dir.join(PROFILE_DIR))
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 fn profiled(
@@ -796,17 +727,12 @@ fn profiled(
     let builder = builder.data_directory(profile_of(app)?);
     #[cfg(windows)]
     {
-        let bypass = proxy.bypass_hosts().join(";");
-        let arguments = match proxy.mode.as_str() {
-            "none" => format!("{WEBVIEW_ARGUMENTS} --no-proxy-server"),
-            "manual" if !proxy.url.trim().is_empty() => match bypass.is_empty() {
-                true => format!("{WEBVIEW_ARGUMENTS} --proxy-server={}", proxy.url.trim()),
-                false => format!(
-                    "{WEBVIEW_ARGUMENTS} --proxy-server={} --proxy-bypass-list={bypass}",
-                    proxy.url.trim()
-                ),
-            },
-            _ => format!("{WEBVIEW_ARGUMENTS} --autoplay-policy=no-user-gesture-required"),
+        let (url, bypass) = (proxy.url.trim(), proxy.bypass_hosts().join(";"));
+        let arguments = match proxy.mode {
+            ProxyMode::None => format!("{WEBVIEW_ARGUMENTS} --no-proxy-server"),
+            ProxyMode::Manual if !url.is_empty() && bypass.is_empty() => format!("{WEBVIEW_ARGUMENTS} --proxy-server={url}"),
+            ProxyMode::Manual if !url.is_empty() => format!("{WEBVIEW_ARGUMENTS} --proxy-server={url} --proxy-bypass-list={bypass}"),
+            _ => WEBVIEW_ARGUMENTS.to_string(),
         };
         Ok(builder.additional_browser_args(&arguments))
     }
@@ -868,13 +794,13 @@ pub async fn browser_restart(app: AppHandle) -> Result<(), String> {
                     let _ = environment.add_BrowserProcessExited(&handler, &mut token);
                 }
             })
-            .map_err(|error| error.to_string())?;
+            .map_err(text)?;
         receiver
     };
     #[cfg(not(windows))]
     let _ = first;
     for tab in tabs {
-        tab.close().map_err(|error| error.to_string())?;
+        tab.close().map_err(text)?;
     }
     #[cfg(windows)]
     let _ = exited.await;
@@ -884,11 +810,11 @@ pub async fn browser_restart(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn browser_clear_data(app: AppHandle) -> Result<(), String> {
     if let Some(tab) = tabs_of(&app).first() {
-        return tab.clear_all_browsing_data().map_err(|error| error.to_string());
+        return tab.clear_all_browsing_data().map_err(text);
     }
     let profile = profile_of(&app)?;
     if profile.exists() {
-        std::fs::remove_dir_all(&profile).map_err(|error| error.to_string())?;
+        tokio::fs::remove_dir_all(&profile).await.map_err(text)?;
     }
     Ok(())
 }
@@ -914,7 +840,7 @@ pub async fn browser_data_size(app: AppHandle) -> Result<u64, String> {
     let profile = profile.join(PROFILE_DATA);
     tauri::async_runtime::spawn_blocking(move || size_of(&profile))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 #[tauri::command]
@@ -933,51 +859,47 @@ pub async fn browser_bounds(
             position: LogicalPosition::new(x, y).into(),
             size: LogicalSize::new(width, height).into(),
         })
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_visible(app: AppHandle, id: String, visible: bool) -> Result<(), String> {
     let webview = page(&app, &id)?;
     let result = if visible { webview.show() } else { webview.hide() };
-    result.map_err(|error| error.to_string())
+    result.map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_navigate(app: AppHandle, id: String, url: String) -> Result<(), String> {
     page(&app, &id)?
         .navigate(parse(&url)?)
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_back(app: AppHandle, id: String) -> Result<(), String> {
-    page(&app, &id)?
-        .eval("history.back()")
-        .map_err(|error| error.to_string())
+    page(&app, &id)?.with_wry_webview(|platform| travel(platform, false)).map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_forward(app: AppHandle, id: String) -> Result<(), String> {
-    page(&app, &id)?
-        .eval("history.forward()")
-        .map_err(|error| error.to_string())
+    page(&app, &id)?.with_wry_webview(|platform| travel(platform, true)).map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_reload(app: AppHandle, id: String) -> Result<(), String> {
-    page(&app, &id)?.reload().map_err(|error| error.to_string())
+    page(&app, &id)?.reload().map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_focus(app: AppHandle, id: String) -> Result<(), String> {
-    page(&app, &id)?.set_focus().map_err(|error| error.to_string())
+    page(&app, &id)?.set_focus().map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_close(app: AppHandle, id: String) -> Result<(), String> {
     match app.get_webview(&label(&id)?) {
-        Some(webview) => webview.close().map_err(|error| error.to_string()),
+        Some(webview) => webview.close().map_err(text),
         None => Ok(()),
     }
 }
@@ -986,7 +908,7 @@ pub async fn browser_close(app: AppHandle, id: String) -> Result<(), String> {
 pub async fn browser_pick(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
     page(&app, &id)?
         .eval(format!("window.__cconnect && window.__cconnect.pick({enabled})"))
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -1030,7 +952,7 @@ pub async fn browser_agent(app: AppHandle, id: String, agent: Option<String>) ->
 pub async fn browser_zoom(app: AppHandle, id: String, zoom: f64) -> Result<(), String> {
     page(&app, &id)?
         .set_zoom(zoom)
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 #[tauri::command]
@@ -1045,13 +967,13 @@ pub async fn browser_layer(
         let main = app
             .get_webview(crate::MAIN_WINDOW)
             .ok_or_else(|| "no main webview".to_string())?;
-        let scale = main.window().scale_factor().map_err(|error| error.to_string())?;
+        let scale = main.window().scale_factor().map_err(text)?;
         main.with_wry_webview(move |platform| {
             if let Some(host) = host_of(platform) {
                 carve(host, scale, hole, radius.unwrap_or(0.0), &cover);
             }
         })
-        .map_err(|error| error.to_string())?;
+        .map_err(text)?;
         Ok(true)
     }
     #[cfg(not(windows))]
@@ -1068,8 +990,8 @@ pub async fn browser_cdp(
     app: AppHandle,
     id: String,
     method: String,
-    params: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    params: Value,
+) -> Result<Value, String> {
     #[cfg(windows)]
     {
         use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
@@ -1091,9 +1013,9 @@ pub async fn browser_cdp(
                     core.CallDevToolsProtocolMethod(PCWSTR(name.as_ptr()), PCWSTR(body.as_ptr()), &done)
                 };
             })
-            .map_err(|error| error.to_string())?;
+            .map_err(text)?;
         let answer = receiver.await.map_err(|_| "no answer".to_string())??;
-        serde_json::from_str(&answer).map_err(|error| error.to_string())
+        serde_json::from_str(&answer).map_err(text)
     }
     #[cfg(not(windows))]
     {
@@ -1107,13 +1029,12 @@ pub async fn browser_release(app: AppHandle) -> Result<(), String> {
     app.get_webview(crate::MAIN_WINDOW)
         .ok_or_else(|| "no main webview".to_string())?
         .set_focus()
-        .map_err(|error| error.to_string())
+        .map_err(text)
 }
 
 #[tauri::command]
 pub async fn browser_keys(state: State<'_, BrowserKeys>, keys: Vec<String>) -> Result<(), String> {
-    let mut wanted = state.0.lock().map_err(|error| error.to_string())?;
-    *wanted = keys.into_iter().collect();
+    *state.0.lock().unwrap() = keys.into_iter().collect();
     Ok(())
 }
 
@@ -1162,12 +1083,12 @@ pub async fn browser_download(
         .filter_map(|(key, value)| Some((HeaderName::from_bytes(key.as_bytes()).ok()?, HeaderValue::from_str(value).ok()?)))
         .collect();
     let cancelled = Arc::new(AtomicBool::new(false));
-    downloads.0.lock().map_err(text)?.insert(transfer.clone(), cancelled.clone());
+    downloads.0.lock().unwrap().insert(transfer.clone(), cancelled.clone());
     let saved = save(&source, &sent, &partial, &cancelled, |progress| {
         let _ = on_progress.send(progress);
     })
     .await;
-    downloads.0.lock().map_err(text)?.remove(&transfer);
+    downloads.0.lock().unwrap().remove(&transfer);
     match saved {
         Ok(true) => {
             tokio::fs::rename(&partial, &destination).await.map_err(text)?;
@@ -1186,7 +1107,7 @@ pub async fn browser_download(
 
 #[tauri::command]
 pub fn browser_download_cancel(downloads: State<'_, BrowserDownloads>, transfer: String) {
-    if let Some(flag) = downloads.0.lock().ok().and_then(|running| running.get(&transfer).cloned()) {
+    if let Some(flag) = downloads.0.lock().unwrap().get(&transfer) {
         flag.store(true, Ordering::SeqCst);
     }
 }

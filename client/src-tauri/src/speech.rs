@@ -36,9 +36,7 @@ pub struct Speech {
 }
 
 fn finish(app: &AppHandle, current: &Current, finished: Finished) {
-    let Ok(mut current) = current.lock() else {
-        return;
-    };
+    let mut current = current.lock().unwrap();
     let matched = match (&finished, current.as_ref()) {
         (Finished::Message(id), Some((_, speaking))) => id == speaking,
         (Finished::Closed, Some(_)) => true,
@@ -66,7 +64,7 @@ fn kept<T>(client: &mut Option<Client>, result: Result<T, String>) -> Result<T, 
 }
 
 async fn listed(speech: &Speech, client: &mut Option<Client>) -> Result<Vec<Voice>, String> {
-    let known = speech.voices.lock().map(|voices| voices.clone()).unwrap_or_default();
+    let known = speech.voices.lock().unwrap().clone();
     if !known.is_empty() {
         return Ok(known);
     }
@@ -75,9 +73,7 @@ async fn listed(speech: &Speech, client: &mut Option<Client>) -> Result<Vec<Voic
     };
     let fetched = connected.voices().await;
     let voices = kept(client, fetched)?;
-    if let Ok(mut stored) = speech.voices.lock() {
-        *stored = voices.clone();
-    }
+    *speech.voices.lock().unwrap() = voices.clone();
     Ok(voices)
 }
 
@@ -128,17 +124,13 @@ pub async fn speech_speak(
         .speak(&chunks.join(LINE_BREAK), &language.to_ascii_lowercase(), chosen.as_deref(), rate_of(rate))
         .await;
     let id = kept(&mut client, queued)?;
-    if let Ok(mut current) = speech.current.lock() {
-        *current = Some((key, id));
-    }
+    *speech.current.lock().unwrap() = Some((key, id));
     Ok(())
 }
 
 #[tauri::command]
 pub async fn speech_stop(speech: State<'_, Speech>) -> Result<(), String> {
-    if let Ok(mut current) = speech.current.lock() {
-        current.take();
-    }
+    speech.current.lock().unwrap().take();
     let mut client = speech.client.lock().await;
     let Some(connected) = client.as_mut() else {
         return Ok(());

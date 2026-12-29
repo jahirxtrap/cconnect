@@ -1,9 +1,10 @@
+use std::future::ready;
+
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use tauri::AppHandle;
-use tokio::net::TcpListener;
 
-use crate::media::{listen, preflight, refused, whole, Body, LOOPBACK};
+use crate::loopback::{Body, LOOPBACK, bind, listen, preflight, refused, whole};
 
 const FOLDER: &str = "engines";
 const OTHER_TYPE: &str = "application/octet-stream";
@@ -20,10 +21,7 @@ fn type_of(path: &str) -> &'static str {
     TYPES.iter().find(|(known, _)| *known == extension).map_or(OTHER_TYPE, |(_, kind)| kind)
 }
 
-fn serve<A>(request: &Request<Incoming>, asset: A) -> Response<Body>
-where
-    A: Fn(&str) -> Option<Vec<u8>>,
-{
+fn serve(request: &Request<Incoming>, asset: impl Fn(&str) -> Option<Vec<u8>>) -> Response<Body> {
     if request.method() == Method::OPTIONS {
         return preflight();
     }
@@ -35,16 +33,9 @@ where
     }
 }
 
-async fn open<A>(asset: A) -> std::io::Result<String>
-where
-    A: Fn(&str) -> Option<Vec<u8>> + Clone + Send + Sync + 'static,
-{
-    let listener = TcpListener::bind((LOOPBACK, 0)).await?;
-    let port = listener.local_addr()?.port();
-    tauri::async_runtime::spawn(listen(listener, move |request| {
-        let asset = asset.clone();
-        async move { serve(&request, asset) }
-    }));
+async fn open(asset: impl Fn(&str) -> Option<Vec<u8>> + Clone + Send + Sync + 'static) -> std::io::Result<String> {
+    let (listener, port) = bind().await?;
+    tauri::async_runtime::spawn(listen(listener, move |request| ready(serve(&request, &asset))));
     Ok(format!("http://{LOOPBACK}:{port}/{FOLDER}"))
 }
 
@@ -57,16 +48,19 @@ pub async fn engines_open(app: AppHandle) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tls;
+    use crate::network;
+
+    async fn get(url: String) -> reqwest::Response {
+        network::direct().get(url).send().await.unwrap()
+    }
 
     #[tokio::test]
     async fn only_the_carried_libraries_are_served() {
         let root = open(|path| (path != "engines/missing.wasm").then(|| path.as_bytes().to_vec())).await.unwrap();
-        let script = tls::get(format!("{root}/@scope/library/dist/entry.mjs")).await.unwrap();
+        let script = get(format!("{root}/@scope/library/dist/entry.mjs")).await;
         assert_eq!(script.headers().get("content-type").unwrap(), "text/javascript");
         assert_eq!(script.bytes().await.unwrap(), &b"engines/@scope/library/dist/entry.mjs"[..]);
-        assert_eq!(tls::get(format!("{root}/missing.wasm")).await.unwrap().status(), StatusCode::NOT_FOUND);
-        let outside = root.replace("/engines", "/index.html");
-        assert_eq!(tls::get(outside).await.unwrap().status(), StatusCode::NOT_FOUND);
+        assert_eq!(get(format!("{root}/missing.wasm")).await.status(), StatusCode::NOT_FOUND);
+        assert_eq!(get(root.replace("/engines", "/index.html")).await.status(), StatusCode::NOT_FOUND);
     }
 }

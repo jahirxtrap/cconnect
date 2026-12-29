@@ -13,16 +13,20 @@ mod download;
 mod engines;
 #[cfg(desktop)]
 mod file_drag;
+#[cfg(desktop)]
 mod local_server;
+mod loopback;
 mod media;
 #[cfg(target_os = "macos")]
 mod minimize;
+mod network;
 #[cfg(desktop)]
 mod notices;
 mod oauth;
 #[cfg(desktop)]
 mod opened;
 mod ports;
+#[cfg(desktop)]
 mod presence;
 mod preview;
 #[cfg(target_os = "linux")]
@@ -36,13 +40,14 @@ mod speech;
 #[cfg(target_os = "linux")]
 mod speechd;
 mod ssh;
+#[cfg(desktop)]
 mod system;
-mod tls;
 #[cfg(desktop)]
 mod update;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod webkit;
 
+#[cfg(desktop)]
 use tauri::Manager;
 
 pub(crate) const MAIN_WINDOW: &str = "main";
@@ -226,6 +231,12 @@ fn follow_window(app: &tauri::AppHandle, size: tauri::PhysicalSize<u32>) {
     let _ = main.set_size(if minimized { tauri::PhysicalSize::new(0, 0) } else { size });
 }
 
+#[cfg(desktop)]
+fn leave(app: &tauri::AppHandle) {
+    presence::clear(&app.state::<presence::Presence>());
+    local_server::shutdown(&app.state::<local_server::LocalServerState>());
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -237,7 +248,6 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            use tauri::Manager;
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let _ = window.show();
                 let _ = window.unminimize();
@@ -258,8 +268,9 @@ pub fn run() {
         builder = builder.manage(browser::BrowserDownloads::default());
         builder = builder.manage(browser::BrowserPosts::default());
         builder = builder.manage(notices::Notices::default());
+        builder = builder.manage(local_server::LocalServerState::default());
+        builder = builder.manage(presence::Presence::default());
         builder = builder.on_page_load(|webview, payload| {
-            use tauri::Manager;
             if webview.label() == MAIN_WINDOW && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 browser::hide_all(webview.app_handle());
             }
@@ -311,9 +322,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .manage(ssh::SshState::default())
-        .manage(local_server::LocalServerState::default())
         .manage(oauth::OauthState::default())
-        .manage(presence::Presence::default())
         .manage(shield::Shield::default())
         .manage(preview::Previews::default())
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, preview::serve)
@@ -327,11 +336,17 @@ pub fn run() {
             ssh::ssh_send,
             ssh::ssh_resize,
             ssh::ssh_close,
+            #[cfg(desktop)]
             local_server::local_server_status,
+            #[cfg(desktop)]
             local_server::local_server_start,
+            #[cfg(desktop)]
             local_server::local_server_stop,
+            #[cfg(desktop)]
             local_server::local_server_restart,
+            #[cfg(desktop)]
             local_server::local_server_update,
+            #[cfg(desktop)]
             system::system_accent,
             secret::secret_protect,
             secret::secret_unprotect,
@@ -339,7 +354,9 @@ pub fn run() {
             oauth::oauth_start,
             oauth::oauth_wait,
             oauth::oauth_cancel,
+            #[cfg(desktop)]
             presence::presence_set,
+            #[cfg(desktop)]
             presence::presence_clear,
             preview::preview_open,
             preview::preview_close,
@@ -497,10 +514,10 @@ pub fn run() {
                     return;
                 }
                 #[cfg(desktop)]
-                let _ = app.remove_tray_by_id(TRAY_ID);
-                #[cfg(desktop)]
-                presence::shutdown(&app.state::<presence::Presence>());
-                local_server::shutdown(&app.state::<local_server::LocalServerState>());
+                {
+                    let _ = app.remove_tray_by_id(TRAY_ID);
+                    leave(app);
+                }
                 std::process::exit(0);
             }
             #[cfg(target_os = "android")]
@@ -518,11 +535,8 @@ pub fn run() {
                 opened::hold(app, urls.iter().filter_map(|url| url.to_file_path().ok()));
                 opened::hold_links(app, urls.iter().map(|url| url.to_string()));
             }
-            tauri::RunEvent::Exit => {
-                #[cfg(desktop)]
-                presence::shutdown(&app.state::<presence::Presence>());
-                local_server::shutdown(&app.state::<local_server::LocalServerState>());
-            }
+            #[cfg(desktop)]
+            tauri::RunEvent::Exit => leave(app),
             _ => {}
         });
 }

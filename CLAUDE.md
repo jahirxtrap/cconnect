@@ -74,7 +74,7 @@ bullets, and the `> [!NOTE]` block with the web link at the end.
 cd backend && python run.py                     # local (no reload on Windows: restart by hand)
 cd backend && python -m pytest                  # tests, on a temporary data folder of their own
 cd backend && uvx ruff check . && uvx ty check --python .venv   # lint and types: 0 errors
-cd client/src-tauri && cargo test --lib         # Rust tests: the local servers, OAuth and the ad blocker
+cd client/src-tauri && cargo test --lib         # Rust tests: network, local servers, OAuth and ad blocker
 cd client  && npm run check                     # svelte-check
 cd client  && npm run dev
 ```

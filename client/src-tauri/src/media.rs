@@ -1,56 +1,31 @@
 use std::collections::{HashMap, VecDeque};
-use std::convert::Infallible;
-use std::future::Future;
-use std::io::SeekFrom;
+use std::io::{Error, ErrorKind, Result, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
 
-use bytes::Bytes;
-use futures_util::stream;
-use http_body_util::combinators::UnsyncBoxBody;
-use http_body_util::{BodyExt, Empty, Full, StreamBody};
-use hyper::body::{Frame, Incoming};
+use bytes::{Bytes, BytesMut};
+use http_body_util::BodyExt;
+use http_body_util::channel::{Channel, SendError, Sender};
+use hyper::body::Incoming;
 use hyper::header::{HeaderName, HeaderValue};
-use hyper::server::conn::http1;
-use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::{TokioIo, TokioTimer};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager, State};
 use tokio::fs::{File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use tokio::net::TcpListener;
-use tokio::sync::mpsc;
-use tokio::time::sleep;
 
-use crate::tls;
+use crate::loopback::{Body, Headers, LOOPBACK, bind, empty, listen, preflight, refused, respond};
+use crate::network;
 
-pub(crate) const LOOPBACK: &str = "127.0.0.1";
-const ACCEPT_RETRY: Duration = Duration::from_millis(50);
-const HEAD_WAIT: Duration = Duration::from_secs(10);
 const IDLE_LIMIT: usize = 256;
-const HEAD_LIMIT: usize = 16 * 1024;
 const READ_BUFFER: usize = 64 * 1024;
 const QUEUED_CHUNKS: usize = 4;
 const STORE_FOLDER: &str = "media";
 const FORWARDED: [&str; 4] = ["range", "if-range", "if-none-match", "if-modified-since"];
 const PASSED: [&str; 6] = ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"];
 const KEPT: [&str; 4] = ["content-type", "accept-ranges", "etag", "last-modified"];
-const COMMON: [(&str, &str); 4] = [
-    ("cache-control", "no-cache"),
-    ("access-control-allow-origin", "*"),
-    ("access-control-expose-headers", "content-type, content-length, content-range, accept-ranges"),
-    ("connection", "close"),
-];
-const PREFLIGHT: [(&str, &str); 3] = [
-    ("access-control-allow-methods", "GET, HEAD, OPTIONS"),
-    ("access-control-allow-headers", "range"),
-    ("access-control-max-age", "600"),
-];
 
-pub(crate) type Body = UnsyncBoxBody<Bytes, std::io::Error>;
-type Headers = Vec<(HeaderName, HeaderValue)>;
+type Out = Sender<Bytes, Error>;
 
 struct Meta {
     total: u64,
@@ -68,7 +43,7 @@ impl Meta {
     }
 
     fn unchanged_for(&self, forwarded: &[(String, String)]) -> bool {
-        let bare = |tag: &str| tag.trim().trim_start_matches("W/").to_string();
+        let bare = |tag: &str| tag.trim().trim_prefix("W/").to_string();
         if let Some(tags) = value_of(forwarded, "if-none-match") {
             return self.etag.as_deref().is_some_and(|etag| tags.split(',').any(|tag| tag.trim() == "*" || bare(tag) == bare(etag)));
         }
@@ -97,7 +72,7 @@ struct Source {
 
 impl Source {
     fn generation(&self) -> u64 {
-        self.stored.lock().map_or(0, |stored| stored.generation)
+        self.stored.lock().unwrap().generation
     }
 
     fn file_of(&self, generation: u64) -> Option<PathBuf> {
@@ -105,18 +80,15 @@ impl Source {
     }
 
     fn meta(&self) -> Option<Arc<Meta>> {
-        self.stored.lock().ok()?.meta.clone()
+        self.stored.lock().unwrap().meta.clone()
     }
 
     fn keep_meta(&self, meta: Meta) -> Arc<Meta> {
-        let Ok(mut stored) = self.stored.lock() else {
-            return Arc::new(meta);
-        };
-        stored.meta.get_or_insert_with(|| Arc::new(meta)).clone()
+        self.stored.lock().unwrap().meta.get_or_insert_with(|| Arc::new(meta)).clone()
     }
 
     fn cached_until(&self, generation: u64, position: u64) -> Option<u64> {
-        let stored = self.stored.lock().ok()?;
+        let stored = self.stored.lock().unwrap();
         if stored.generation != generation {
             return None;
         }
@@ -124,7 +96,7 @@ impl Source {
     }
 
     fn next_cached(&self, generation: u64, position: u64) -> Option<u64> {
-        let stored = self.stored.lock().ok()?;
+        let stored = self.stored.lock().unwrap();
         if stored.generation != generation {
             return None;
         }
@@ -132,9 +104,7 @@ impl Source {
     }
 
     fn mark(&self, generation: u64, start: u64, end: u64) {
-        let Ok(mut stored) = self.stored.lock() else {
-            return;
-        };
+        let mut stored = self.stored.lock().unwrap();
         if stored.generation != generation {
             return;
         }
@@ -151,27 +121,13 @@ impl Source {
     }
 
     fn forget(&self) {
-        let Ok(mut stored) = self.stored.lock() else {
-            return;
-        };
+        let mut stored = self.stored.lock().unwrap();
         let generation = stored.generation;
         *stored = Stored { generation: generation + 1, ..Stored::default() };
         drop(stored);
         if let Some(file) = self.file_of(generation) {
             let _ = std::fs::remove_file(file);
         }
-    }
-}
-
-struct Out(mpsc::Sender<Result<Frame<Bytes>, std::io::Error>>);
-
-impl Out {
-    async fn send(&self, bytes: Bytes) -> std::io::Result<()> {
-        self.0.send(Ok(Frame::data(bytes))).await.map_err(|_| std::io::ErrorKind::BrokenPipe.into())
-    }
-
-    async fn fail(&self, error: std::io::Error) {
-        let _ = self.0.send(Err(error)).await;
     }
 }
 
@@ -186,7 +142,7 @@ impl Store {
         Some(Self { file, at: None })
     }
 
-    async fn seek(&mut self, position: u64) -> std::io::Result<()> {
+    async fn seek(&mut self, position: u64) -> Result<()> {
         if self.at != Some(position) {
             self.file.seek(SeekFrom::Start(position)).await?;
             self.at = Some(position);
@@ -194,7 +150,7 @@ impl Store {
         Ok(())
     }
 
-    async fn write(&mut self, position: u64, bytes: &[u8]) -> std::io::Result<()> {
+    async fn write(&mut self, position: u64, bytes: &[u8]) -> Result<()> {
         self.seek(position).await?;
         self.at = None;
         self.file.write_all(bytes).await?;
@@ -203,27 +159,25 @@ impl Store {
         Ok(())
     }
 
-    async fn copy(&mut self, out: &Out, from: u64, to: u64) -> std::io::Result<u64> {
-        let mut copied = 0;
+    async fn copy(&mut self, out: &mut Out, from: u64, to: u64) -> Result<u64> {
+        let mut at = from;
         if self.seek(from).await.is_err() {
             self.at = None;
-            return Ok(0);
+            return Ok(from);
         }
-        let mut buffer = vec![0u8; READ_BUFFER];
-        while from + copied < to {
-            let wanted = buffer.len().min((to - from - copied) as usize);
-            let read = match self.file.read(&mut buffer[..wanted]).await {
-                Ok(read) if read > 0 => read,
-                _ => {
-                    self.at = None;
-                    break;
-                }
-            };
-            out.send(Bytes::copy_from_slice(&buffer[..read])).await?;
-            copied += read as u64;
-            self.at = Some(from + copied);
+        let mut buffer = BytesMut::new();
+        while at < to {
+            buffer.reserve(READ_BUFFER);
+            let mut rest = (&mut self.file).take(to - at);
+            if !rest.read_buf(&mut buffer).await.is_ok_and(|read| read > 0) {
+                self.at = None;
+                return Ok(at);
+            }
+            at += buffer.len() as u64;
+            self.at = Some(at);
+            out.send_data(buffer.split().freeze()).await.map_err(gone)?;
         }
-        Ok(copied)
+        Ok(at)
     }
 }
 
@@ -289,68 +243,16 @@ fn copied(response: &reqwest::Response, names: &[&'static str]) -> Headers {
         .collect()
 }
 
-fn fixed(headers: &[(&'static str, &'static str)]) -> Headers {
-    headers.iter().map(|(name, value)| (HeaderName::from_static(name), HeaderValue::from_static(value))).collect()
-}
-
-fn empty() -> Body {
-    Empty::<Bytes>::new().map_err(|never| match never {}).boxed_unsync()
-}
-
 fn streamed() -> (Out, Body) {
-    let (sender, receiver) = mpsc::channel(QUEUED_CHUNKS);
-    let frames = stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|frame| (frame, receiver)) });
-    (Out(sender), StreamBody::new(frames).boxed_unsync())
+    let (out, body) = Channel::new(QUEUED_CHUNKS);
+    (out, body.boxed_unsync())
 }
 
-fn respond(status: StatusCode, headers: Headers, body: Body) -> Response<Body> {
-    let mut response = Response::new(body);
-    *response.status_mut() = status;
-    response.headers_mut().extend(fixed(&COMMON).into_iter().chain(headers));
-    response
+fn gone(_: SendError) -> Error {
+    ErrorKind::BrokenPipe.into()
 }
 
-pub(crate) fn refused(status: StatusCode) -> Response<Body> {
-    respond(status, Vec::new(), empty())
-}
-
-pub(crate) fn preflight() -> Response<Body> {
-    respond(StatusCode::NO_CONTENT, fixed(&PREFLIGHT), empty())
-}
-
-pub(crate) fn whole(kind: &'static str, bytes: Vec<u8>) -> Response<Body> {
-    let body = Full::new(Bytes::from(bytes)).map_err(|never| match never {}).boxed_unsync();
-    respond(StatusCode::OK, fixed(&[("content-type", kind)]), body)
-}
-
-pub(crate) async fn listen<F, R>(listener: TcpListener, reply: F)
-where
-    F: Fn(Request<Incoming>) -> R + Clone + Send + Sync + 'static,
-    R: Future<Output = Response<Body>> + Send + 'static,
-{
-    loop {
-        let Ok((socket, _)) = listener.accept().await else {
-            sleep(ACCEPT_RETRY).await;
-            continue;
-        };
-        let reply = reply.clone();
-        tauri::async_runtime::spawn(async move {
-            let service = service_fn(move |request| {
-                let answer = reply(request);
-                async move { Ok::<_, Infallible>(answer.await) }
-            });
-            let _ = http1::Builder::new()
-                .timer(TokioTimer::new())
-                .header_read_timeout(HEAD_WAIT)
-                .max_buf_size(HEAD_LIMIT)
-                .keep_alive(false)
-                .serve_connection(TokioIo::new(socket), service)
-                .await;
-        });
-    }
-}
-
-async fn serve(request: Request<Incoming>, source: Arc<Source>, client: reqwest::Client) -> Response<Body> {
+async fn serve(request: Request<Incoming>, source: Arc<Source>) -> Response<Body> {
     if request.method() == Method::OPTIONS {
         return preflight();
     }
@@ -363,7 +265,7 @@ async fn serve(request: Request<Incoming>, source: Arc<Source>, client: reqwest:
         .filter(|(name, _)| FORWARDED.contains(&name.as_str()))
         .filter_map(|(name, value)| Some((name.as_str().to_string(), value.to_str().ok()?.trim().to_string())))
         .collect();
-    relay(request.method(), &forwarded, source, client).await
+    relay(request.method(), &forwarded, source).await
 }
 
 fn value_of<'a>(forwarded: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -379,12 +281,9 @@ fn wanted(forwarded: &[(String, String)]) -> Option<Wanted> {
     Some(Wanted::From(start.parse().ok()?, end))
 }
 
-fn upstream(client: &reqwest::Client, source: &Source, extra: &[(String, String)]) -> reqwest::RequestBuilder {
-    let mut request = client.get(&source.url).header("accept-encoding", "identity");
-    for (name, value) in source.headers.iter().chain(extra.iter().map(|(name, value)| (name, value))) {
-        request = request.header(name, value);
-    }
-    request
+fn upstream(source: &Source, extra: &[(String, String)]) -> reqwest::RequestBuilder {
+    let request = network::fetch(&source.url, &source.headers).header("accept-encoding", "identity");
+    extra.iter().fold(request, |request, (name, value)| request.header(name, value))
 }
 
 fn header<'a>(response: &'a reqwest::Response, name: &str) -> Option<&'a str> {
@@ -418,26 +317,26 @@ fn forward(method: &Method, mut response: reqwest::Response) -> Response<Body> {
     if *method == Method::HEAD {
         return respond(status, headers, empty());
     }
-    let (out, body) = streamed();
+    let (mut out, body) = streamed();
     tauri::async_runtime::spawn(async move {
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) => {
-                    if out.send(chunk).await.is_err() {
+                    if out.send_data(chunk).await.is_err() {
                         return;
                     }
                 }
                 Ok(None) => return,
-                Err(error) => return out.fail(std::io::Error::other(error)).await,
+                Err(error) => return out.abort(Error::other(error)),
             }
         }
     });
     respond(status, headers, body)
 }
 
-async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Source>, client: reqwest::Client) -> Response<Body> {
+async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Source>) -> Response<Body> {
     let Some(mut wanted) = wanted(forwarded).filter(|_| *method == Method::GET) else {
-        return match upstream(&client, &source, forwarded).send().await {
+        return match upstream(&source, forwarded).send().await {
             Ok(response) => forward(method, response),
             Err(_) => refused(StatusCode::BAD_GATEWAY),
         };
@@ -455,7 +354,7 @@ async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Sour
             meta
         }
         None => {
-            let Ok(response) = upstream(&client, &source, forwarded).send().await else {
+            let Ok(response) = upstream(&source, forwarded).send().await else {
                 return refused(StatusCode::BAD_GATEWAY);
             };
             let asked = match wanted {
@@ -493,24 +392,23 @@ async fn relay(method: &Method, forwarded: &[(String, String)], source: Arc<Sour
             StatusCode::PARTIAL_CONTENT
         }
     };
-    let (out, body) = streamed();
+    let (mut out, body) = streamed();
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = fill(&out, &source, &client, generation, start, last + 1, pending).await {
-            out.fail(error).await;
+        if let Err(error) = fill(&mut out, &source, generation, start, last + 1, pending).await {
+            out.abort(error);
         }
     });
     respond(status, headers, body)
 }
 
 async fn fill(
-    out: &Out,
+    out: &mut Out,
     source: &Source,
-    client: &reqwest::Client,
     generation: u64,
     start: u64,
     end: u64,
     mut pending: Option<reqwest::Response>,
-) -> std::io::Result<()> {
+) -> Result<()> {
     let mut store = match source.file_of(generation) {
         Some(path) => Store::open(path).await,
         None => None,
@@ -519,7 +417,7 @@ async fn fill(
     while position < end {
         if let (Some(saved), Some(until)) = (store.as_mut(), source.cached_until(generation, position)) {
             let stop = until.min(end);
-            position += saved.copy(out, position, stop).await?;
+            position = saved.copy(out, position, stop).await?;
             pending = None;
             if position < stop {
                 store = None;
@@ -530,9 +428,9 @@ async fn fill(
             Some(response) => response,
             None => {
                 let range = [("range".to_string(), format!("bytes={position}-"))];
-                let response = upstream(client, source, &range).send().await.map_err(std::io::Error::other)?;
+                let response = upstream(source, &range).send().await.map_err(Error::other)?;
                 if begins_at(&response) != Some(position) {
-                    return Err(std::io::ErrorKind::InvalidData.into());
+                    return Err(ErrorKind::InvalidData.into());
                 }
                 response
             }
@@ -543,8 +441,8 @@ async fn fill(
             end
         };
         while position < limit {
-            let Some(chunk) = response.chunk().await.map_err(std::io::Error::other)? else {
-                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            let Some(chunk) = response.chunk().await.map_err(Error::other)? else {
+                return Err(ErrorKind::UnexpectedEof.into());
             };
             let piece = chunk.slice(..chunk.len().min((limit - position) as usize));
             if let Some(saved) = store.as_mut() {
@@ -554,7 +452,7 @@ async fn fill(
                 }
             }
             position += piece.len() as u64;
-            out.send(piece).await?;
+            out.send_data(piece).await.map_err(gone)?;
         }
     }
     Ok(())
@@ -566,17 +464,13 @@ pub async fn media_open(
     id: String,
     url: String,
     headers: HashMap<String, String>,
-) -> Result<String, String> {
+) -> std::result::Result<String, String> {
     let key = key_of(&url, &headers);
-    let reused = {
-        let mut servers = media.servers.lock().map_err(|error| error.to_string())?;
-        reuse(&mut servers, &key, &id)
-    };
+    let reused = reuse(&mut media.servers.lock().unwrap(), &key, &id);
     if let Some(src) = reused {
         return Ok(src);
     }
-    let listener = TcpListener::bind((LOOPBACK, 0)).await.map_err(|error| error.to_string())?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+    let (listener, port) = bind().await.map_err(|error| error.to_string())?;
     let source = Arc::new(Source {
         id: id.clone(),
         url,
@@ -584,9 +478,9 @@ pub async fn media_open(
         folder: media.folder.get().cloned(),
         stored: Mutex::default(),
     });
-    let (played, client) = (source.clone(), tls::client());
-    let task = tauri::async_runtime::spawn(listen(listener, move |request| serve(request, played.clone(), client.clone())));
-    let mut servers = media.servers.lock().map_err(|error| error.to_string())?;
+    let played = source.clone();
+    let task = tauri::async_runtime::spawn(listen(listener, move |request| serve(request, played.clone())));
+    let mut servers = media.servers.lock().unwrap();
     if let Some(src) = reuse(&mut servers, &key, &id) {
         task.abort();
         return Ok(src);
@@ -599,9 +493,7 @@ pub async fn media_open(
 
 #[tauri::command]
 pub fn media_close(media: State<'_, Media>, id: String) {
-    let Ok(mut servers) = media.servers.lock() else {
-        return;
-    };
+    let mut servers = media.servers.lock().unwrap();
     let Some(key) = servers.leases.remove(&id) else {
         return;
     };
@@ -626,70 +518,51 @@ pub fn media_close(media: State<'_, Media>, id: String) {
 
 #[cfg(test)]
 mod tests {
+    use std::future::ready;
+
     use super::*;
+    use crate::loopback::whole;
 
     const CONTENT: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
     const ETAG: &str = "\"v1\"";
 
-    fn origin_reply(request: &Request<Incoming>) -> Response<Full<Bytes>> {
+    fn origin_reply(request: &Request<Incoming>) -> Response<Body> {
         let total = CONTENT.len();
-        let asked = request
-            .headers()
-            .get("range")
-            .and_then(|value| value.to_str().ok()?.strip_prefix("bytes=")?.split_once('-').map(|(start, end)| (start.to_string(), end.to_string())));
-        let (start, end) = match &asked {
-            Some((start, end)) => (start.parse().unwrap(), if end.is_empty() { total - 1 } else { end.parse::<usize>().unwrap().min(total - 1) }),
+        let asked = request.headers().get("range").and_then(|value| value.to_str().ok()?.strip_prefix("bytes=")?.split_once('-'));
+        let (start, end) = match asked {
+            Some((start, end)) => (start.parse().unwrap(), end.parse().unwrap_or(total - 1).min(total - 1)),
             None => (0, total - 1),
         };
         if start >= total {
-            let mut refused = Response::new(Full::new(Bytes::new()));
-            *refused.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
-            return refused;
+            return refused(StatusCode::RANGE_NOT_SATISFIABLE);
         }
-        let mut response = Response::new(Full::new(Bytes::copy_from_slice(&CONTENT[start..=end])));
+        let mut response = whole("video/mp4", &CONTENT[start..=end]);
         if asked.is_some() {
             *response.status_mut() = StatusCode::PARTIAL_CONTENT;
-            response
-                .headers_mut()
-                .insert("content-range", HeaderValue::from_str(&format!("bytes {start}-{end}/{total}")).unwrap());
+            response.headers_mut().extend(pair("content-range", &format!("bytes {start}-{end}/{total}")));
         }
-        let headers = response.headers_mut();
-        headers.insert("etag", HeaderValue::from_static(ETAG));
-        headers.insert("content-type", HeaderValue::from_static("video/mp4"));
-        headers.insert("accept-ranges", HeaderValue::from_static("bytes"));
+        response.headers_mut().extend(pair("etag", ETAG));
+        response.headers_mut().extend(pair("accept-ranges", "bytes"));
         response
     }
 
-    async fn origin() -> u16 {
-        let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            loop {
-                let (socket, _) = listener.accept().await.unwrap();
-                let service = service_fn(|request| async move { Ok::<_, Infallible>(origin_reply(&request)) });
-                tokio::spawn(http1::Builder::new().serve_connection(TokioIo::new(socket), service));
-            }
-        });
-        port
-    }
-
     async fn proxy(folder: Option<PathBuf>) -> String {
+        let (origin, origin_port) = bind().await.unwrap();
+        tokio::spawn(listen(origin, |request| ready(origin_reply(&request))));
         let source = Arc::new(Source {
             id: "clip".into(),
-            url: format!("http://{LOOPBACK}:{}/file", origin().await),
+            url: format!("http://{LOOPBACK}:{origin_port}/file"),
             headers: HashMap::new(),
             folder,
             stored: Mutex::default(),
         });
-        let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
-        let address = format!("http://{LOOPBACK}:{}/clip", listener.local_addr().unwrap().port());
-        let client = tls::client();
-        tokio::spawn(listen(listener, move |request| serve(request, source.clone(), client.clone())));
-        address
+        let (listener, port) = bind().await.unwrap();
+        tokio::spawn(listen(listener, move |request| serve(request, source.clone())));
+        format!("http://{LOOPBACK}:{port}/clip")
     }
 
     async fn ask(method: reqwest::Method, url: &str, headers: &[(&str, &str)]) -> reqwest::Response {
-        let mut request = tls::client().request(method, url);
+        let mut request = network::client().request(method, url);
         for (name, value) in headers {
             request = request.header(*name, *value);
         }

@@ -31,7 +31,7 @@ pub fn build(texts: Vec<String>) -> Compiled {
     for text in texts {
         set.add_filter_list(text, ParseOptions::default());
     }
-    set.into_content_blocking().map(|(rules, _)| rules).unwrap_or_default().into()
+    set.into_content_blocking().map_or_default(|(rules, _)| rules).into()
 }
 
 pub fn encode(compiled: &Compiled) -> Vec<u8> {
@@ -85,11 +85,9 @@ impl Shield {
         let Some(compiled) = self.current() else {
             return Arc::default();
         };
-        let mut allowed: Vec<String> = self.allowed.read().map(|hosts| hosts.iter().cloned().collect()).unwrap_or_default();
+        let mut allowed: Vec<String> = self.allowed.read().unwrap().iter().cloned().collect();
         allowed.sort();
-        let Ok(mut prepared) = compiled.prepared.lock() else {
-            return Arc::default();
-        };
+        let mut prepared = compiled.prepared.lock().unwrap();
         if let Some((hosts, lists)) = prepared.as_ref() && *hosts == allowed {
             return lists.clone();
         }

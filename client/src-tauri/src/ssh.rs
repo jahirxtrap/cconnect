@@ -1,20 +1,20 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use base64::Engine;
 use russh::client::{self, Config, Handle, Handler, Session as ClientSession};
 use russh::keys::ssh_key::{HashAlg, PublicKey};
 use russh::keys::known_hosts::{known_host_keys_path, learn_known_hosts_path};
 use russh::keys::PublicKeyOrCertificate;
 use russh::{kex, ChannelMsg, Disconnect, Names};
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
-use tokio::sync::Mutex;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 const TERM: &str = "xterm-256color";
-const KEEPALIVE_SECS: u64 = 15;
+const KEEPALIVE: Duration = Duration::from_secs(15);
 const FALLBACK_KEX: [kex::Name; 4] =
     [kex::ECDH_SHA2_NISTP256, kex::ECDH_SHA2_NISTP384, kex::ECDH_SHA2_NISTP521, kex::DH_G16_SHA512];
 const KNOWN_HOSTS: &str = "known_hosts";
@@ -104,8 +104,8 @@ struct Client {
     host: String,
     port: u16,
     trusted: Option<String>,
-    changed: Arc<std::sync::Mutex<Option<String>>>,
-    banner: Arc<std::sync::Mutex<String>>,
+    changed: Arc<Mutex<Option<String>>>,
+    banner: Arc<Mutex<String>>,
 }
 
 impl Handler for Client {
@@ -172,24 +172,16 @@ fn forget_host(known_hosts: &Path, host: &str, port: u16) -> std::io::Result<()>
     std::fs::write(known_hosts, kept)
 }
 
-fn data_event(id: &str) -> String {
-    format!("ssh://data/{id}")
-}
-
-fn closed_event(id: &str) -> String {
-    format!("ssh://closed/{id}")
-}
-
 fn config() -> Config {
     let mut config = Config::default();
-    config.keepalive_interval = Some(std::time::Duration::from_secs(KEEPALIVE_SECS));
+    config.keepalive_interval = Some(KEEPALIVE);
     config.preferred.kex.to_mut().extend(FALLBACK_KEX);
     config
 }
 
 async fn open(app: &AppHandle, profile: &SshProfile, trusted: Option<&str>) -> Result<(Handle<Client>, String), String> {
-    let changed = Arc::new(std::sync::Mutex::new(None));
-    let banner = Arc::new(std::sync::Mutex::new(String::new()));
+    let changed = Arc::new(Mutex::new(None));
+    let banner = Arc::new(Mutex::new(String::new()));
     let client = Client {
         known_hosts: known_hosts_file(app)?,
         host: profile.host.clone(),
@@ -225,6 +217,7 @@ pub async fn ssh_connect(
     trusted: Option<String>,
     cols: u32,
     rows: u32,
+    output: Channel<InvokeResponseBody>,
 ) -> Result<Option<String>, String> {
     let (mut handle, banner) = open(&app, &profile, trusted.as_deref()).await?;
     let detected_os = match os_of_banner(&banner) {
@@ -249,18 +242,15 @@ pub async fn ssh_connect(
         .map_err(|error| error.to_string())?;
 
     let (outgoing, mut commands) = unbounded_channel::<Command>();
-    let session_id = id.clone();
-
+    state.sessions.lock().unwrap().insert(id.clone(), Session { handle, outgoing });
     tauri::async_runtime::spawn(async move {
-        let encoder = base64::engine::general_purpose::STANDARD;
         loop {
             tokio::select! {
                 message = channel.wait() => match message {
-                    Some(ChannelMsg::Data { ref data })
-                    | Some(ChannelMsg::ExtendedData { ref data, .. }) => {
-                        let _ = app.emit(&data_event(&session_id), encoder.encode(&data[..]));
+                    Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) if !data.is_empty() => {
+                        let _ = output.send(InvokeResponseBody::Raw(data.into()));
                     }
-                    Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => break,
+                    Some(ChannelMsg::Eof | ChannelMsg::Close) | None => break,
                     Some(_) => {}
                 },
                 command = commands.recv() => match command {
@@ -276,49 +266,33 @@ pub async fn ssh_connect(
                 },
             }
         }
-        let _ = app.emit(&closed_event(&session_id), ());
+        app.state::<SshState>().sessions.lock().unwrap().remove(&id);
+        let _ = output.send(InvokeResponseBody::Raw(Vec::new()));
     });
-
-    state
-        .sessions
-        .lock()
-        .await
-        .insert(id, Session { handle, outgoing });
     Ok(detected_os)
 }
 
-#[tauri::command]
-pub async fn ssh_send(state: State<'_, SshState>, id: String, data: Vec<u8>) -> Result<(), String> {
-    let sessions = state.sessions.lock().await;
-    let session = sessions.get(&id).ok_or("unknown session")?;
-    session
-        .outgoing
-        .send(Command::Data(data))
-        .map_err(|error| error.to_string())
+fn tell(state: &SshState, id: &str, command: Command) -> Result<(), String> {
+    let sessions = state.sessions.lock().unwrap();
+    let session = sessions.get(id).ok_or("unknown session")?;
+    session.outgoing.send(command).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn ssh_resize(
-    state: State<'_, SshState>,
-    id: String,
-    cols: u32,
-    rows: u32,
-) -> Result<(), String> {
-    let sessions = state.sessions.lock().await;
-    let session = sessions.get(&id).ok_or("unknown session")?;
-    session
-        .outgoing
-        .send(Command::Resize(cols, rows))
-        .map_err(|error| error.to_string())
+pub fn ssh_send(state: State<'_, SshState>, id: String, data: Vec<u8>) -> Result<(), String> {
+    tell(&state, &id, Command::Data(data))
+}
+
+#[tauri::command]
+pub fn ssh_resize(state: State<'_, SshState>, id: String, cols: u32, rows: u32) -> Result<(), String> {
+    tell(&state, &id, Command::Resize(cols, rows))
 }
 
 #[tauri::command]
 pub async fn ssh_close(state: State<'_, SshState>, id: String) -> Result<(), String> {
-    if let Some(session) = state.sessions.lock().await.remove(&id) {
-        let _ = session
-            .handle
-            .disconnect(Disconnect::ByApplication, "", "")
-            .await;
+    let closing = state.sessions.lock().unwrap().remove(&id);
+    if let Some(session) = closing {
+        let _ = session.handle.disconnect(Disconnect::ByApplication, "", "").await;
     }
     Ok(())
 }

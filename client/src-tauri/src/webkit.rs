@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Manager, Webview};
 use tauri_runtime_wry::WebviewWryExt;
@@ -28,7 +28,7 @@ impl Shape {
     };
 
     fn current() -> Self {
-        SHAPE.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        SHAPE.lock().unwrap().clone()
     }
 }
 
@@ -67,7 +67,7 @@ pub fn round(webview: &Webview) {
 }
 
 pub fn reshape(app: &AppHandle, shape: Shape) {
-    *SHAPE.lock().unwrap_or_else(PoisonError::into_inner) = shape;
+    *SHAPE.lock().unwrap() = shape;
     for tab in crate::browser::tabs_of(app) {
         let _ = tab.with_wry_webview(platform::reshape);
     }
@@ -90,13 +90,15 @@ fn related(name: &str, host: &str) -> bool {
     name == host || name.ends_with(&format!(".{host}")) || host.ends_with(&format!(".{name}"))
 }
 
+pub use platform::{reach, travel};
+
 #[cfg(target_os = "macos")]
 pub use platform::route;
 
 #[cfg(target_os = "linux")]
 pub fn route(webview: &Webview, proxy: &crate::browser::Proxy) {
-    let (mode, url, bypass) = (proxy.mode.clone(), proxy.url.trim().to_string(), proxy.bypass_hosts());
-    let _ = webview.with_wry_webview(move |platform| platform::route(platform, &mode, &url, &bypass));
+    let (mode, url, bypass) = (proxy.mode, proxy.url.trim().to_string(), proxy.bypass_hosts());
+    let _ = webview.with_wry_webview(move |platform| platform::route(platform, mode, &url, &bypass));
 }
 
 #[cfg(target_os = "macos")]
@@ -122,7 +124,7 @@ mod platform {
     use tauri::Url;
 
     use super::{current, related, Shape};
-    use crate::browser::{Proxy, PROFILE_STORE};
+    use crate::browser::{PROFILE_STORE, Proxy, ProxyMode};
     use crate::shield::{ours, RuleList};
 
     const NETWORK: &CStr = c"/System/Library/Frameworks/Network.framework/Network";
@@ -193,8 +195,8 @@ mod platform {
         if !objc2::available!(macos = 14.0) {
             return;
         }
-        let configs = match proxy.mode.as_str() {
-            "manual" => Network::load()
+        let configs = match proxy.mode {
+            ProxyMode::Manual => Network::load()
                 .and_then(|network| network.config(proxy))
                 .map(|config| NSArray::from_retained_slice(&[config]))
                 .unwrap_or_else(NSArray::new),
@@ -227,6 +229,17 @@ mod platform {
 
     pub fn reshape(platform: &PlatformWebview) {
         round(platform);
+    }
+
+    pub fn reach(platform: &PlatformWebview) -> Option<(bool, bool)> {
+        let view = view_of(platform)?;
+        Some(unsafe { (view.canGoBack(), view.canGoForward()) })
+    }
+
+    pub fn travel(platform: &PlatformWebview, forward: bool) {
+        if let Some(view) = view_of(platform) {
+            let _ = unsafe { if forward { view.goForward() } else { view.goBack() } };
+        }
     }
 
     pub fn agent(platform: &PlatformWebview, agent: Option<&str>) {
@@ -395,6 +408,7 @@ mod platform {
     use webkit2gtk_sys as sys;
 
     use super::{current, related, Shape};
+    use crate::browser::ProxyMode;
     use crate::region::{cut, rounded};
     use crate::shield::{ours, RuleList};
 
@@ -589,6 +603,16 @@ mod platform {
         view.queue_draw();
     }
 
+    pub fn reach(platform: &PlatformWebview) -> Option<(bool, bool)> {
+        let view = platform.inner();
+        Some((view.can_go_back(), view.can_go_forward()))
+    }
+
+    pub fn travel(platform: &PlatformWebview, forward: bool) {
+        let view = platform.inner();
+        if forward { view.go_forward() } else { view.go_back() }
+    }
+
     pub fn agent(platform: &PlatformWebview, agent: Option<&str>) {
         let view = platform.inner();
         if let Some(settings) = WebViewExt::settings(&view) {
@@ -628,13 +652,13 @@ mod platform {
         });
     }
 
-    pub fn route(platform: &PlatformWebview, mode: &str, url: &str, bypass: &[String]) {
+    pub fn route(platform: &PlatformWebview, mode: ProxyMode, url: &str, bypass: &[String]) {
         let Some(manager) = platform.inner().context().and_then(|context| context.website_data_manager()) else {
             return;
         };
         match mode {
-            "none" => manager.set_network_proxy_settings(NetworkProxyMode::NoProxy, None),
-            "manual" if !url.is_empty() => {
+            ProxyMode::None => manager.set_network_proxy_settings(NetworkProxyMode::NoProxy, None),
+            ProxyMode::Manual if !url.is_empty() => {
                 let hosts: Vec<&str> = bypass.iter().map(String::as_str).collect();
                 let mut settings = NetworkProxySettings::new(Some(url), &hosts);
                 manager.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut settings));

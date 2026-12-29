@@ -4,7 +4,7 @@ use tauri::ipc::Response;
 use tauri::WebviewWindow;
 #[cfg(not(target_os = "linux"))]
 use {
-    std::sync::{Mutex, PoisonError},
+    std::sync::Mutex,
     tauri::{AppHandle, Manager, Monitor, WebviewWindowBuilder},
     tokio::sync::oneshot,
     xcap::image::{
@@ -109,8 +109,8 @@ pub(crate) async fn screen_crop(app: AppHandle, window: WebviewWindow) -> Result
 #[cfg(not(target_os = "linux"))]
 #[tauri::command]
 pub(crate) fn screen_crop_source() -> Response {
-    let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
-    Response::new(pending.as_mut().map(|pending| std::mem::take(&mut pending.preview)).unwrap_or_default())
+    let mut pending = PENDING.lock().unwrap();
+    Response::new(pending.as_mut().map_or_default(|pending| std::mem::take(&mut pending.preview)))
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -133,7 +133,7 @@ pub(crate) fn abandon() {
 
 #[cfg(not(target_os = "linux"))]
 fn answer(area: Option<Area>) {
-    if let Some(pending) = PENDING.lock().unwrap_or_else(PoisonError::into_inner).take() {
+    if let Some(pending) = PENDING.lock().unwrap().take() {
         let _ = pending.reply.send(area);
     }
 }
@@ -148,7 +148,7 @@ async fn pick(app: &AppHandle, monitor: Monitor) -> Result<Vec<u8>, String> {
     })
     .await?;
     let (reply, chosen) = oneshot::channel();
-    *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Pending { preview, reply });
+    *PENDING.lock().unwrap() = Some(Pending { preview, reply });
     open(app, &monitor)?;
     match chosen.await.ok().flatten() {
         Some(area) => blocking(move || png(&cut(&image, &area))).await,

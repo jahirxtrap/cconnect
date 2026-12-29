@@ -17,12 +17,10 @@ const changedKey = (error: unknown): string | null => {
 export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number, rows: number): TerminalLink => {
   const id = crypto.randomUUID();
   const invoker = import("@tauri-apps/api/core");
-  const unlisten: Array<() => void> = [];
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let ready = false;
   let disposed = false;
-  let announced = false;
   let pending: [number, number] | null = null;
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   let answer: ((trusted: boolean) => void) | null = null;
@@ -46,19 +44,20 @@ export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number,
   };
 
   const start = async () => {
-    const { invoke } = await invoker;
-    const { listen } = await import("@tauri-apps/api/event");
-
-    unlisten.push(
-      await listen<string>(`ssh://data/${id}`, (event) => {
-        if (!announced) {
-          announced = true;
-          hooks.onStatus("connected");
-        }
-        hooks.onData(Uint8Array.from(atob(event.payload), (char) => char.charCodeAt(0)));
-      }),
-    );
-    unlisten.push(await listen(`ssh://closed/${id}`, () => hooks.onStatus("closed")));
+    const { Channel, invoke } = await invoker;
+    let announced = false;
+    const receive = (chunk: ArrayBuffer) => {
+      if (disposed) return;
+      if (!chunk.byteLength) {
+        hooks.onStatus("closed");
+        return;
+      }
+      if (!announced) {
+        announced = true;
+        hooks.onStatus("connected");
+      }
+      hooks.onData(new Uint8Array(chunk));
+    };
 
     const connect = (trusted: string | null) =>
       invoke<string | null>("ssh_connect", {
@@ -67,6 +66,7 @@ export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number,
         trusted,
         cols,
         rows,
+        output: new Channel(receive),
       });
 
     let detected: string | null;
@@ -121,7 +121,6 @@ export const sshLink = (profile: SshProfile, hooks: TerminalHooks, cols: number,
       ready = false;
       answer?.(false);
       if (resizeTimer !== null) clearTimeout(resizeTimer);
-      unlisten.forEach((stop) => stop());
       void invoker.then(({ invoke }) => invoke("ssh_close", { id }));
     },
   };

@@ -9,7 +9,7 @@ use reqwest::{Client, Response};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use crate::tls;
+use crate::network;
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod engine;
@@ -84,7 +84,7 @@ impl Shield {
         if !self.enabled.load(Ordering::Relaxed) {
             return None;
         }
-        self.filters.read().ok()?.clone()
+        self.filters.read().unwrap().clone()
     }
 
     #[cfg(windows)]
@@ -152,7 +152,8 @@ async fn download(client: &Client, source: &str) -> Result<String, String> {
 }
 
 async fn compile(lists: &[String]) -> Result<filters::Compiled, String> {
-    let client = tls::client_builder()
+    let client = network::client_builder()
+        .gzip(true)
         .connect_timeout(SILENCE_LIMIT)
         .read_timeout(SILENCE_LIMIT)
         .build()
@@ -164,11 +165,10 @@ async fn compile(lists: &[String]) -> Result<filters::Compiled, String> {
         .map_err(|error| error.to_string())
 }
 
-fn install(app: &AppHandle, compiled: filters::Compiled, lists: Vec<String>) -> Option<()> {
+fn install(app: &AppHandle, compiled: filters::Compiled, lists: Vec<String>) {
     let shield = app.state::<Shield>();
-    *shield.filters.write().ok()? = Some(Arc::new(compiled));
-    *shield.loaded.write().ok()? = lists;
-    Some(())
+    *shield.filters.write().unwrap() = Some(Arc::new(compiled));
+    *shield.loaded.write().unwrap() = lists;
 }
 
 async fn refresh(app: &AppHandle, lists: Vec<String>) -> Result<Option<u64>, String> {
@@ -178,7 +178,7 @@ async fn refresh(app: &AppHandle, lists: Vec<String>) -> Result<Option<u64>, Str
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
     std::fs::write(&path, filters::encode(&compiled)).map_err(|error| error.to_string())?;
-    if *app.state::<Shield>().wanted.read().map_err(|error| error.to_string())? == lists {
+    if *app.state::<Shield>().wanted.read().unwrap() == lists {
         install(app, compiled, lists);
     }
     Ok(age_of(&path))
@@ -187,7 +187,7 @@ async fn refresh(app: &AppHandle, lists: Vec<String>) -> Result<Option<u64>, Str
 fn restore(app: &AppHandle, lists: &[String]) -> Option<u64> {
     let path = cache_of(app, lists).ok()?;
     let compiled = filters::decode(&std::fs::read(&path).ok()?)?;
-    install(app, compiled, lists.to_vec())?;
+    install(app, compiled, lists.to_vec());
     age_of(&path)
 }
 
@@ -214,16 +214,16 @@ pub async fn browser_shield(
     allowed: Vec<String>,
 ) -> Result<ShieldState, String> {
     shield.enabled.store(enabled, Ordering::Relaxed);
-    *shield.allowed.write().map_err(|error| error.to_string())? =
-        allowed.iter().map(|host| host.trim_start_matches("www.").to_lowercase()).collect();
+    *shield.allowed.write().unwrap() =
+        allowed.iter().map(|host| host.trim_prefix("www.").to_lowercase()).collect();
     let lists = chosen(&lists);
-    *shield.wanted.write().map_err(|error| error.to_string())? = lists.clone();
+    *shield.wanted.write().unwrap() = lists.clone();
     if !enabled || lists.is_empty() {
         applied(&app);
         return Ok(ShieldState { ready: false, updated: None });
     }
-    let current = shield.loaded.read().map_err(|error| error.to_string())?.clone();
-    let loaded = current == lists && shield.filters.read().map(|filters| filters.is_some()).unwrap_or(false);
+    let current = shield.loaded.read().unwrap().clone();
+    let loaded = current == lists && shield.filters.read().unwrap().is_some();
     let updated = if loaded { age_of(&cache_of(&app, &lists)?) } else { restore(&app, &lists) };
     applied(&app);
     if !loaded && updated.is_none() {
@@ -243,7 +243,7 @@ pub async fn browser_shield(
 #[tauri::command]
 pub async fn browser_shield_update(app: AppHandle, lists: Vec<String>) -> Result<ShieldState, String> {
     let lists = chosen(&lists);
-    *app.state::<Shield>().wanted.write().map_err(|error| error.to_string())? = lists.clone();
+    *app.state::<Shield>().wanted.write().unwrap() = lists.clone();
     if lists.is_empty() {
         return Ok(ShieldState { ready: false, updated: None });
     }
