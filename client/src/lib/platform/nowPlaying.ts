@@ -12,6 +12,7 @@ export interface NowPlayingTrack {
   position: number;
   rate: number;
   playing: boolean;
+  video: boolean;
   previous: boolean;
   next: boolean;
 }

@@ -211,8 +211,9 @@ export class MediaDeck {
   report() {
     if (!this.about) return;
     const { title, artist, artwork, previous, next } = this.about;
-    const { duration, current: position, rate, paused } = this;
-    const track = { title, artist, artwork, duration, position, rate, playing: !paused, previous: !!previous, next: !!next };
+    const { duration, current: position, rate, paused, kind } = this;
+    const steps = { previous: !!previous, next: !!next };
+    const track = { title, artist, artwork, duration, position, rate, playing: !paused, video: kind === "video", ...steps };
     nowPlaying.report(this, track, this.#controls);
   }
 

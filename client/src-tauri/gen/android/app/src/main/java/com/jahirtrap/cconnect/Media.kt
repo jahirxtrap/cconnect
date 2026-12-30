@@ -56,6 +56,7 @@ class Playing(
   val positionMs: Long,
   val rate: Float,
   val playing: Boolean,
+  val video: Boolean,
   val previous: Boolean,
   val next: Boolean,
 )
@@ -76,6 +77,7 @@ internal fun playingOf(state: JSONObject): Playing? = runCatching {
       positionMs = millis("position"),
       rate = optDouble("rate", 1.0).toFloat().takeIf { it.isFinite() && it > 0f } ?: 1f,
       playing = optBoolean("playing"),
+      video = optBoolean("video"),
       previous = optBoolean("previous"),
       next = optBoolean("next"),
     )

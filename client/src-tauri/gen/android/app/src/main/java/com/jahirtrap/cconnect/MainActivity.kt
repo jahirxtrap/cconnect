@@ -61,7 +61,7 @@ open class MainActivity : TauriActivity() {
   private val dictation by lazy { Dictation(this) { content } }
   private val narrator = lazy { Speech(this) { content } }
   private var pendingSave: ((Uri?) -> Unit)? = null
-  private var content: WebView? = null
+  private var content: RustWebView? = null
   private var calls = emptyList<Pair<String, JSONArray>>()
   private var accent: Int? = null
   @Volatile private var safeArea: Insets = Insets.NONE
@@ -283,15 +283,22 @@ open class MainActivity : TauriActivity() {
       val playing = playingOf(state) ?: return
       runOnUiThread {
         val view = content ?: return@runOnUiThread
+        view.sounding.active = playing.playing && playing.video
         NowPlaying.show(applicationContext, view, playing) { event ->
-          if (bubble && event.optString("action") == ACTION_REVEAL) Bubble.expand(this@MainActivity)
+          val action = event.optString("action")
+          if (bubble && action == ACTION_REVEAL) Bubble.expand(this@MainActivity)
+          if (action == ACTION_PLAY && playing.video) view.sounding.wake()
           view.evaluateJavascript("window.__cconnectMedia && window.__cconnectMedia($event)", null)
         }
       }
     }
 
     @JavascriptInterface
-    fun clear() = runOnUiThread { content?.let(NowPlaying::clear) }
+    fun clear() = runOnUiThread {
+      val view = content ?: return@runOnUiThread
+      view.sounding.active = false
+      NowPlaying.clear(view)
+    }
   }
 
   override fun onResume() {
@@ -344,7 +351,7 @@ open class MainActivity : TauriActivity() {
   override fun onWebViewHistoryChanged(webView: WebView) = Unit
 
   override fun onWebViewCreate(webView: WebView) {
-    content = webView
+    content = webView as RustWebView
     webView.post {
       val chrome = webView.webChromeClient
       if (chrome != null && chrome !is Fullscreen) webView.webChromeClient = Fullscreen(this, chrome, fullscreenShape)

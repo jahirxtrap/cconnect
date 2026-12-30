@@ -139,20 +139,18 @@ private class Arrival(val name: String, val reply: (String) -> Unit) {
 private class Offer(val frame: JavaScriptReplyProxy, val name: String)
 
 private class Page(context: Context, private val overscrolled: (WebView) -> Unit) : WebView(context) {
-  var audible = false
-  private var shown = VISIBLE
+  val sounding = Sounding(this) { super.onWindowVisibilityChanged(it) }
 
   override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
     super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
     if (clampedY && scrollY == 0) overscrolled(this)
   }
 
-  override fun onWindowVisibilityChanged(visibility: Int) {
-    shown = visibility
-    follow()
-  }
+  override fun onWindowVisibilityChanged(visibility: Int) = sounding.follow(visibility)
 
-  fun follow(wake: Boolean = false) = super.onWindowVisibilityChanged(if (wake || audible) VISIBLE else shown)
+  override fun onPause() {
+    if (!sounding.active) super.onPause()
+  }
 }
 
 object BrowserNative {
@@ -303,7 +301,7 @@ class Browser(
     if (view === gesture && atTop) overscrolled = true
   }
 
-  fun pause() = tabs.values.forEach { if (!it.view.audible) it.view.onPause() }
+  fun pause() = tabs.values.forEach { it.view.onPause() }
 
   fun resume() = tabs.values.forEach { it.view.onResume() }
 
@@ -639,23 +637,21 @@ class Browser(
 
   private fun media(tab: Tab, data: JSONObject) {
     val playing = playingOf(data) ?: return
-    tab.view.audible = playing.playing
-    tab.view.follow()
+    tab.view.sounding.active = playing.playing
     NowPlaying.show(activity.applicationContext, tab, playing) { event ->
       val action = event.optString("action")
       if (action == ACTION_REVEAL) {
         emit(REVEAL_EVENT, JSONObject().put("id", tab.id))
         return@show
       }
-      if (action == ACTION_PLAY) tab.view.follow(wake = true)
+      if (action == ACTION_PLAY) tab.view.sounding.wake()
       tab.view.evaluateJavascript("window.__cconnect && window.__cconnect.media(${JSONObject.quote(action)}, ${event.optDouble("seconds", 0.0)})", null)
     }
   }
 
   private fun silence(tab: Tab) {
     NowPlaying.clear(tab)
-    tab.view.audible = false
-    tab.view.follow()
+    tab.view.sounding.active = false
   }
 
   private fun leave(view: WebView, target: Uri): Boolean {
