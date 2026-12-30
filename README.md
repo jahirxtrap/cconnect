@@ -94,11 +94,11 @@ with the tailnet mode or a public one.
   use most. It folds into a circle that tells you when a chat needs you, and on Android it is a
   bubble.
 - **Queue.** Send while Claude is still working: messages are held, run in order and survive a reload.
-- **Notifications.** Ask Claude to tell you when something ends or at a given time, on every device
-  that has CConnect open, allow or deny a permission from the notification itself, and what you see
-  on one device leaves the others.
-- **Replies and captures.** Answer a message, just a part of it, a photo or a file, and jump back to
-  it from the quote, or turn a reply into an image to share.
+- **Notifications.** Ask Claude to tell you when something ends or at a given time, on the devices
+  that have the chat open, allow or deny a permission from the notification itself, and choose on
+  each device the ones it takes.
+- **Replies and captures.** Answer a message, just a part of it, a photo, a file or the lines Claude
+  changed in one, and jump back to it from the quote, or turn a reply into an image to share.
 - **Shell commands.** A message that starts with `!` runs on the server with the terminal's shell,
   and Claude reads the output and answers.
 - **Subagents, workflows and reviews.** `@` lists your subagents and hands the message to one of
@@ -148,10 +148,11 @@ with the tailnet mode or a public one.
 
 - **Shared files.** A file manager over the server's shared folder: upload with progress, organize,
   and preview images (HEIC, PSD and camera raw too), video, audio, PDF, Word, Excel, PowerPoint,
-  OpenDocument and RTF, ebooks, Markdown, code, HTML and SQLite or DuckDB databases, with audio and
-  video in CConnect's own player, which converts as it plays what a browser cannot decode and which
-  the system's media controls also drive, and each file's details under Information. Archives open
-  like folders, also with a password. What Claude writes there arrives as a card in the chat, and
+  OpenDocument and RTF, ebooks, Markdown, code, HTML and SQLite or DuckDB databases, full screen, over
+  the panel or beside the chat, with audio and video in CConnect's own player, which goes on behind
+  another tab, converts as it plays what a browser cannot decode and which the system's media controls
+  also drive, and each file's details under Information. Archives open like folders, also with a
+  password. What Claude writes there arrives as a card in the chat, and
   each project's `temp` folder deletes what lands in it when its time comes, saying when inside every
   folder it holds.
 - **Project files.** Browse the chat's project with git colours and each change painted on its
