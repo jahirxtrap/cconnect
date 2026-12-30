@@ -174,6 +174,7 @@
         {#if settings.modBandHandle}
           <button
             type="button"
+            data-press="off"
             aria-label={band.hidden ? t("MOD_BAND_SHOW") : t("MOD_BAND_HIDE")}
             title={band.hidden ? t("MOD_BAND_SHOW") : t("MOD_BAND_HIDE")}
             onclick={() => band.toggle()}

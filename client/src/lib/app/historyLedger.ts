@@ -62,3 +62,7 @@ export const advance = () => {
 };
 
 export const landed = () => rewinds.shift() !== undefined;
+
+export const rewound = async () => {
+  while (rewinds.length) await new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+};

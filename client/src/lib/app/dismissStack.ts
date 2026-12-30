@@ -1,3 +1,4 @@
+import { tick } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
 import { isTauri } from "$lib/platform";
 import { coverSelection } from "$lib/platform/selection";
@@ -64,6 +65,11 @@ export const dismissTop = () => {
   if (!layer) return false;
   layer.handler();
   return true;
+};
+
+export const dismissAll = async () => {
+  for (const { handler } of [...stack].reverse()) handler();
+  await tick();
 };
 
 export const dismissPending = () => {

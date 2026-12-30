@@ -210,6 +210,10 @@ class ChatListHub:
             entry = self._sessions.get(session_id) or {}
         return entry.get("title") or entry.get("preview") or session_id[:SESSION_ID_PREVIEW]
 
+    def path_of(self, session_id: str) -> str | None:
+        with self._lock:
+            return (self._sessions.get(session_id) or {}).get("path")
+
     def refresh_session(self, session_id: str):
         with self._lock:
             entry = self._sessions.get(session_id)

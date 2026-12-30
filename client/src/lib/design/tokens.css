@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not inline("{,!}container");
 
 @custom-variant hover {
   @media (hover: hover) and (pointer: fine) {

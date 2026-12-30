@@ -95,13 +95,14 @@ declare global {
       cancel(id: string): void;
       release(file: string): void;
     };
-    AndroidFullscreen?: { shape(upright: boolean): void };
+    AndroidFullscreen?: { shape(upright: boolean): void; turned(): boolean; settled(full: boolean, wide: boolean): void };
     AndroidGoogleAuth?: { isAvailable(): boolean; authorize(interactive: boolean): void };
     AndroidInsets?: { get(): string };
     AndroidInstaller?: AndroidInstaller;
     AndroidKeys?: { raw(on: boolean): void };
     AndroidLink?: AndroidLink;
     AndroidMedia?: AndroidMedia;
+    AndroidNotices?: { postMessage(notice: string): void };
     AndroidPdf?: { open(url: string): string; close(id: string): void; focus(id: string, generation: number): void };
     AndroidPdfScreen?: { present(url: string, background: string): void; layer(json: string): boolean; dismiss(): void };
     AndroidQrScan?: { isAvailable(): boolean; scan(): void };

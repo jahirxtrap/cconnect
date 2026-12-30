@@ -1,6 +1,7 @@
 package com.jahirtrap.cconnect
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,6 +23,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.view.View
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -36,6 +38,7 @@ private const val SHARE_CALL = "share"
 private const val LINK_CALL = "link"
 private const val OPEN_CALL = "open"
 private const val RETURN_CALL = "return"
+private const val NOTICE_CALL = "notice"
 private const val SERVE_HOOK = "__cconnectServe"
 private const val LINK_SCHEME = "cconnect"
 private const val WEBVIEW_DATA = "app_webview"
@@ -98,7 +101,7 @@ open class MainActivity : TauriActivity() {
 
   private val pdfScreen by lazy { PdfScreen(this) { content } }
 
-  private val fullscreenShape = FullscreenShape()
+  private val fullscreen = FullscreenBridge()
 
   private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -180,16 +183,24 @@ open class MainActivity : TauriActivity() {
     if (savedInstanceState == null && !relaunched) {
       takeShare(intent)
       takeReveal(intent)
+      takeNotice(intent)
     }
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    link.tapped(intent)
+    takeNotice(intent)
     takeReturn(intent)
     takeReveal(intent)
     takeShare(intent)
+  }
+
+  private fun takeNotice(intent: Intent) {
+    val notice = runCatching { JSONObject(intent.getStringExtra(EXTRA_NOTICE).orEmpty()) }.getOrNull() ?: return
+    val proof = IntentCompat.getParcelableExtra(intent, EXTRA_PROOF, PendingIntent::class.java)
+    intent.removeExtra(EXTRA_NOTICE)
+    if (proof == Notices.proof(this)) call(NOTICE_CALL, notice)
   }
 
   private fun takeReveal(intent: Intent) {
@@ -233,7 +244,7 @@ open class MainActivity : TauriActivity() {
     content?.evaluateJavascript("window.__cconnectCalls && window.__cconnectCalls()", null)
   }
 
-  private fun answerCalls(webView: WebView) {
+  private fun listenToPage(webView: WebView) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     WebViewCompat.addWebMessageListener(webView, "AndroidCalls", setOf("*")) { _, message, _, mainFrame, reply ->
       val name = message.data
@@ -243,17 +254,22 @@ open class MainActivity : TauriActivity() {
       calls = rest
       reply.postMessage(JSONArray(listOf(name, JSONArray(asked.map { it.second }))).toString())
     }
+    WebViewCompat.addWebMessageListener(webView, "AndroidNotices", setOf("*")) { _, message, _, mainFrame, _ ->
+      val notice = message.data
+      if (mainFrame && notice != null) link.raise(JSONObject(notice))
+    }
   }
 
   private fun trackWindowInsets() {
     val root = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
       keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-      val bars = insets.getInsets(
-        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+      val bars = Insets.max(
+        insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars()),
+        insets.getInsets(WindowInsetsCompat.Type.displayCutout()),
       )
       safeArea = Insets.of(bars.left, bars.top, bars.right, (bars.bottom - keyboard).coerceAtLeast(0))
-      content?.evaluateJavascript("window.__cconnectInsets && window.__cconnectInsets(${safeAreaJson()})", null)
+      if (!fullscreen.covered) content?.evaluateJavascript("window.__cconnectInsets && window.__cconnectInsets(${safeAreaJson()})", null)
       WindowInsetsCompat.Builder(insets)
         .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
         .build()
@@ -354,10 +370,10 @@ open class MainActivity : TauriActivity() {
     content = webView as RustWebView
     webView.post {
       val chrome = webView.webChromeClient
-      if (chrome != null && chrome !is Fullscreen) webView.webChromeClient = Fullscreen(this, chrome, fullscreenShape)
+      if (chrome != null && chrome !is Fullscreen) webView.webChromeClient = Fullscreen(this, webView, chrome, fullscreen)
     }
-    webView.addJavascriptInterface(fullscreenShape, "AndroidFullscreen")
-    answerCalls(webView)
+    webView.addJavascriptInterface(fullscreen, "AndroidFullscreen")
+    listenToPage(webView)
     webView.addJavascriptInterface(BackBridge(), "AndroidBack")
     webView.addJavascriptInterface(SystemBars(), "AndroidSystemBars")
     webView.addJavascriptInterface(SafeAreaBridge(), "AndroidInsets")

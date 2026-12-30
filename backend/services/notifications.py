@@ -24,10 +24,11 @@ def _send(session_id: str, project_key: str, text: str) -> int:
         "type": clients.NOTIFICATION,
         "session_id": session_id,
         "project_key": project_key,
+        "path": hub.path_of(session_id),
         "title": hub.label_of(session_id),
         "text": text,
     }
-    devices = clients.reached(project_key)
+    devices = clients.reached(session_id, project_key)
     if devices:
         hub.publish([event])
     else:

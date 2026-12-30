@@ -11,6 +11,7 @@ const activityFor = (key: string): ChatActivity => {
     chats: own.length,
     working: own.filter((tab) => tabs.running(tab)).length,
     models: [...new Set(models)],
+    open: own.flatMap((tab) => tab.sessionId ?? []),
   };
 };
 

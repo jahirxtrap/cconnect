@@ -29,6 +29,7 @@ _TOKEN = re.compile(r"^[\w.+-]{1,64}$")
 LABEL_LIMIT = 200
 COUNT_LIMIT = 10_000
 MODELS_LIMIT = 20
+OPEN_LIMIT = 500
 
 TAILNETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 NETWORK_SAME = "same"
@@ -42,6 +43,7 @@ NOTIFICATION = "notification"
 _connected: dict[int, dict] = {}
 _unlocked: set[int] = set()
 _described: set[int] = set()
+_open: dict[int, frozenset[str]] = {}
 _keys = itertools.count(1)
 
 
@@ -128,14 +130,19 @@ def takes(key: int, project_key: str) -> bool:
     return client["notify_claude"] and client["project"] in (None, _label(project_key))
 
 
-def reached(project_key: str) -> int:
-    return sum(takes(key, project_key) for key in _speaking())
+def _addressed(session_id: str, project_key: str) -> set[int]:
+    takers = {key for key in _connected if takes(key, project_key)}
+    return {key for key in takers if session_id in _open.get(key, ())} or takers
+
+
+def reached(session_id: str, project_key: str) -> int:
+    return len({_connected[key]["id"] or key for key in _addressed(session_id, project_key)})
 
 
 def seen_by(key: int, event: dict) -> dict | None:
     """A list socket's event as its app may see it: without the security key, only that app itself."""
     if event.get("type") == NOTIFICATION:
-        return event if takes(key, event["project_key"]) else None
+        return event if key in _addressed(event["session_id"], event["project_key"]) else None
     if event.get("type") != CLIENTS:
         return event
     if not gated() or key in _unlocked:
@@ -178,6 +185,7 @@ def describe(key: int, said: dict) -> None:
     told = _presence(said)
     first = key not in _described
     _described.add(key)
+    _open[key] = frozenset(_labels(said.get("open"), OPEN_LIMIT))
     if first or any(client.get(field) != value for field, value in told.items()):
         client.update(told)
         _announce()
@@ -190,7 +198,7 @@ def _presence(said: dict) -> dict:
         "project": _label(said.get("project")),
         "chats": _count(said.get("chats")),
         "working": _count(said.get("working")),
-        "models": _labels(said.get("models")),
+        "models": _labels(said.get("models"), MODELS_LIMIT),
         "simple": simple if isinstance(simple, bool) else None,
         "notify_claude": said.get("notify_claude") is not False,
     }
@@ -204,12 +212,13 @@ def _count(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= COUNT_LIMIT else None
 
 
-def _labels(value: object) -> list[str]:
+def _labels(value: object, limit: int) -> list[str]:
     labels = [label for label in map(_label, value if isinstance(value, list) else []) if label]
-    return list(dict.fromkeys(labels))[:MODELS_LIMIT]
+    return list(dict.fromkeys(labels))[:limit]
 
 
 def disconnect(key: int) -> None:
+    _open.pop(key, None)
     _unlocked.discard(key)
     _described.discard(key)
     if _connected.pop(key, None) is not None:

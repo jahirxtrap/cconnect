@@ -1,18 +1,19 @@
 import type * as Contract from "$lib/contract/chatEvents";
 import { joined } from "$lib/data/format";
 import type { ModNotice } from "$lib/data/modModels";
-import { sessionInfo, type SessionInfo } from "$lib/data/models";
+import { parseSession, sessionInfo, type SessionInfo } from "$lib/data/models";
 import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
 import { inFront, isDesktop, isTauri } from "$lib/platform";
 import { nativeAnswered, nativeWithdraw } from "$lib/platform/androidSocket";
 import { showBadge } from "$lib/platform/badge";
 import { companion, inCharge } from "$lib/platform/companion.svelte";
+import type { NoticedChat } from "$lib/platform/nativeCalls";
 import { store } from "$lib/platform/storage";
 import { closeSystemNotice, onSystemNotice, showSystemNotice } from "$lib/platform/systemNotices";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
-import { backend, openableIn } from "./backend.svelte";
+import { backend, openableIn, servedBy } from "./backend.svelte";
 import { createHttp } from "./http";
 
 export type NotificationKind = "task_done" | "interaction";
@@ -45,7 +46,7 @@ interface Place {
   environmentId: string | null;
 }
 
-interface Raised extends Place {
+export interface Raised extends Place {
   chat: string;
   asks: boolean;
   actions: NotificationAction[];
@@ -53,10 +54,11 @@ interface Raised extends Place {
 }
 
 interface Host {
+  uncover: () => Promise<void>;
   activate: (tabId: string) => void;
   reveal: (session: SessionInfo, environmentId: string | null) => void;
   holds: (tabId: string) => boolean;
-  tabOf: (session: SessionInfo) => string | null;
+  tabOf: (chat: string) => string | null;
 }
 
 interface Booked {
@@ -104,7 +106,10 @@ class Notifier {
     });
     window.addEventListener("blur", update);
     void this.requestPermission();
-    void onSystemNotice((key, action) => this.#acted(key, action)).catch(() => undefined);
+    void onSystemNotice(
+      (key, action, raised) => this.#acted(key, action, raised),
+      (noticed) => this.#openNoticed(noticed),
+    ).catch(() => undefined);
   }
 
   look(chats: LookedChat[]) {
@@ -160,10 +165,10 @@ class Notifier {
     await this.#raise(chat, title, body, { ...place, chat, asks: answers !== null, actions });
   }
 
-  async deliver(title: string, body: string, session: SessionInfo | null, environmentId: string | null) {
+  async deliver(title: string, body: string, session: SessionInfo, environmentId: string | null) {
     if (!inCharge()) return;
-    const place = { tabId: session && (this.#host?.tabOf(session) ?? null), session, environmentId };
-    const chat = session?.sessionId ?? APP;
+    const chat = session.sessionId;
+    const place = { tabId: this.#host?.tabOf(chat) ?? null, session, environmentId };
     if (!(await this.#raise(`${chat}#${Date.now()}`, title, body, { ...place, chat, asks: false, actions: [] }))) {
       floatNotice.tell(joined(title, body), { label: t("OPEN"), run: () => this.#open(place) });
     }
@@ -172,24 +177,28 @@ class Notifier {
   async #raise(key: string, title: string, body: string | null, raised: Omit<Raised, "unseen">): Promise<boolean> {
     const taken = companion.takes({ title, body, tabId: raised.tabId });
     if (!taken && !this.granted) return false;
-    this.#raised.set(key, { ...raised, unseen: !this.#inView(raised.chat) });
+    const noted = { ...raised, unseen: !this.#inView(raised.chat) };
+    this.#raised.set(key, noted);
     this.#count();
     if (taken) {
       void closeSystemNotice(key).catch(() => undefined);
       return true;
     }
     const actions = raised.actions.map((item) => ({ id: actionId(item), label: item.label }));
-    await showSystemNotice({ key, title, body: body ?? "", actions }).catch(() => undefined);
+    await showSystemNotice({ key, title, body: body ?? "", actions, raised: noted }).catch(() => undefined);
     return true;
   }
 
-  #acted(key: string, action: string | null) {
-    const raised = this.#raised.get(key) ?? this.#left.get(key);
+  #acted(key: string, action: string | null, carried?: Raised) {
+    const raised = this.#raised.get(key) ?? this.#left.get(key) ?? carried;
     if (!raised) return;
     const chosen = raised.actions.find((item) => actionId(item) === action);
     if (action !== null && !chosen) return;
     this.#drop(key);
-    if (!chosen) return this.#open(raised);
+    if (!chosen) {
+      void this.#open(raised);
+      return;
+    }
     const profile = backend.find(raised.environmentId);
     void createHttp(() => profile).post("/chat/interaction", { id: chosen.requestId, option_id: chosen.optionId });
   }
@@ -251,19 +260,22 @@ class Notifier {
     else if (Notification.permission !== "denied") this.granted = (await Notification.requestPermission()) === "granted";
   }
 
-  #open({ tabId, session, environmentId }: Place) {
+  async #open({ tabId, session, environmentId }: Place) {
     if (tabId && companion.open(tabId)) return;
     void this.#focusWindow();
+    await this.#host?.uncover();
     if (tabId && this.#host?.holds(tabId)) this.#host.activate(tabId);
-    else if (session) this.reveal(session, environmentId);
+    else if (session) this.#host?.reveal(session, environmentId);
+  }
+
+  #openNoticed({ chat, url, session }: NoticedChat) {
+    const profile = backend.profileOf(url);
+    const known = session && servedBy(url, profile) ? parseSession(session) : null;
+    void this.#open({ tabId: this.#host?.tabOf(chat) ?? null, session: known, environmentId: profile?.id ?? null });
   }
 
   activate(chat: ChatState) {
     if (chat.tabId) this.#host?.activate(chat.tabId);
-  }
-
-  reveal(session: SessionInfo, environmentId: string | null) {
-    this.#host?.reveal(session, environmentId);
   }
 
   async #focusWindow() {

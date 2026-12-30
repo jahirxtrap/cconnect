@@ -2,7 +2,7 @@ import type { AndroidLink } from "./window";
 
 export interface LinkFrame {
   id: string;
-  kind: "open" | "message" | "close" | "tap";
+  kind: "open" | "message" | "close";
   payload: string;
 }
 
@@ -27,7 +27,6 @@ class NativeSocket {
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number; reason: string }) => void) | null = null;
   onerror: (() => void) | null = null;
-  ontap: ((session: string) => void) | null = null;
 
   readonly #id: string;
 
@@ -66,10 +65,6 @@ class NativeSocket {
       this.onmessage?.({ data: frame.payload });
       return;
     }
-    if (frame.kind === "tap") {
-      this.ontap?.(frame.payload);
-      return;
-    }
     this.readyState = WebSocket.CLOSED;
     live.delete(this.#id);
     this.onclose?.({ code: 1006, reason: frame.payload });
@@ -88,10 +83,6 @@ export const introduceSocket = (socket: WebSocket, text: string) => {
 
 export const describeSocket = (socket: WebSocket | null, subject: string) => {
   if (socket instanceof NativeSocket) socket.describe(subject);
-};
-
-export const onSocketTap = (socket: WebSocket, onTap: (session: string) => void) => {
-  if (socket instanceof NativeSocket) socket.ontap = onTap;
 };
 
 export const nativeNotifications = (...shown: Parameters<AndroidLink["notifications"]>) => {

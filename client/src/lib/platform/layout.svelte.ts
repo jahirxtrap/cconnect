@@ -1,5 +1,5 @@
 import { isEditing } from "$lib/data/paneFocus.svelte";
-import { watchAndroidInsets } from "./androidInsets";
+import { watchAndroidInsets, type NativeInsets } from "./androidInsets";
 import { can } from "./appWindow";
 import { isTouch } from "./index";
 
@@ -21,6 +21,9 @@ class Layout {
   safeLeft = $state(0);
   safeRight = $state(0);
 
+  #held = false;
+  #native = false;
+
   readonly mobile = $derived(
     can.layout === "adaptive" ? this.height > this.width || this.width < COMPACT_WIDTH : can.layout === "mobile",
   );
@@ -35,27 +38,14 @@ class Layout {
   });
 
   start() {
-    const native = watchAndroidInsets((insets) => {
-      if (this.#leftWithKeyboard(insets.keyboard, !insets.focused)) return;
-      const root = document.documentElement.style;
-      root.setProperty("--safe-top", `${insets.top}px`);
-      root.setProperty("--safe-bottom", `${insets.bottom}px`);
-      root.setProperty("--safe-left", `${insets.left}px`);
-      root.setProperty("--safe-right", `${insets.right}px`);
-      this.#applyKeyboard(insets.keyboard);
-      this.#measureSafeArea();
-    });
+    this.#native = watchAndroidInsets((insets) => this.#applyInsets(insets));
 
     $effect(() => {
       document.documentElement.dataset.layout = this.mobile ? "mobile" : "wide";
     });
 
     $effect(() => {
-      const measure = () => {
-        this.width = window.innerWidth;
-        this.height = window.innerHeight;
-        this.#measureSafeArea();
-      };
+      const measure = () => this.#measure();
       measure();
       window.addEventListener("resize", measure);
       return () => window.removeEventListener("resize", measure);
@@ -63,7 +53,7 @@ class Layout {
 
     $effect(() => {
       const viewport = window.visualViewport;
-      if (native || !viewport) return;
+      if (this.#native || !viewport) return;
       const track = () => {
         if (window.scrollY !== 0) window.scrollTo(0, 0);
         this.#applyKeyboard(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
@@ -76,6 +66,41 @@ class Layout {
         viewport.removeEventListener("scroll", track);
       };
     });
+  }
+
+  #measure() {
+    if (this.#held) return;
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.#measureSafeArea();
+  }
+
+  hold() {
+    if (this.#held) return;
+    this.#held = true;
+    document.body.style.width = `${window.innerWidth}px`;
+    document.body.style.height = `${window.innerHeight}px`;
+  }
+
+  release() {
+    if (!this.#held) return;
+    this.#held = false;
+    document.body.style.width = "";
+    document.body.style.height = "";
+    this.#measure();
+  }
+
+  #applyInsets({ top, bottom, left, right, keyboard, focused }: NativeInsets) {
+    if (this.#leftWithKeyboard(keyboard, !focused)) return;
+    this.#applyKeyboard(keyboard);
+    const root = document.documentElement.style;
+    for (const [side, inset] of Object.entries({ top, bottom, left, right })) {
+      if (root.getPropertyValue(`--safe-${side}`) !== `${inset}px`) root.setProperty(`--safe-${side}`, `${inset}px`);
+    }
+    this.safeTop = top;
+    this.safeBottom = bottom;
+    this.safeLeft = left;
+    this.safeRight = right;
   }
 
   #leftWithKeyboard(height: number, away = false) {
@@ -99,6 +124,7 @@ class Layout {
   }
 
   #measureSafeArea() {
+    if (this.#native) return;
     const probe = document.createElement("div");
     probe.style.cssText =
       "position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;" +

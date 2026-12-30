@@ -15,9 +15,11 @@ def devices(monkeypatch):
     sent: list[dict] = []
     monkeypatch.setattr(clients, "_connected", connected)
     monkeypatch.setattr(clients, "_described", set())
+    monkeypatch.setattr(clients, "_open", {})
     monkeypatch.setattr(clients, "_announce", lambda: None)
     monkeypatch.setattr(hub, "publish", sent.extend)
     monkeypatch.setattr(hub, "label_of", lambda _session: "Build")
+    monkeypatch.setattr(hub, "path_of", lambda _session: "/home/me")
     notifications._held.clear()
 
     def join(key: int, app: str, **said) -> None:
@@ -42,7 +44,7 @@ def test_it_reaches_every_app_once_and_tells_claude(devices):
     devices.join(2, "desktop")
     devices.join(3, "phone")
     answer = _call()
-    assert devices.sent == [{"type": "notification", "session_id": CHAT, "project_key": "home", "title": "Build", "text": "build failed"}]
+    assert devices.sent == [{"type": "notification", "session_id": CHAT, "project_key": "home", "path": "/home/me", "title": "Build", "text": "build failed"}]
     assert answer["updatedToolOutput"] == {"message": "build failed", "pushSent": True, "localSent": False, "sentAt": "now"}
     assert "2 connected devices" in answer["additionalContext"]
 
@@ -63,6 +65,44 @@ def test_an_app_that_turned_them_off_is_neither_counted_nor_told(devices):
     event = devices.sent[0]
     assert clients.seen_by(1, event) is None
     assert clients.seen_by(2, event) == event
+
+
+def _told(devices) -> list[int]:
+    event = devices.sent[-1]
+    return [key for key in devices.connected if clients.seen_by(key, event)]
+
+
+def test_only_the_apps_with_that_chat_in_a_tab_get_it(devices):
+    devices.join(1, "desktop", open=["other"])
+    devices.join(2, "phone", open=["other", CHAT])
+    assert "1 connected device " in _call()["additionalContext"]
+    assert _told(devices) == [2]
+    clients.describe(1, {"open": [CHAT]})
+    assert "2 connected devices" in _call()["additionalContext"]
+    assert _told(devices) == [1, 2]
+
+
+def test_every_app_gets_it_when_none_has_that_chat_in_a_tab(devices):
+    devices.join(1, "desktop", open=["other"])
+    devices.join(2, "phone")
+    assert "2 connected devices" in _call()["additionalContext"]
+    assert _told(devices) == [1, 2]
+
+
+def test_a_tab_counts_only_in_an_app_that_may_get_it(devices):
+    devices.join(1, "desktop", open=[CHAT], notify_claude=False)
+    devices.join(2, "tablet", open=[CHAT], project="away")
+    devices.join(3, "phone")
+    assert "1 connected device " in _call()["additionalContext"]
+    assert _told(devices) == [3]
+
+
+def test_a_device_that_left_no_longer_keeps_it(devices):
+    devices.join(1, "desktop", open=[CHAT])
+    devices.join(2, "phone")
+    clients.disconnect(1)
+    assert "1 connected device " in _call()["additionalContext"]
+    assert _told(devices) == [2]
 
 
 def test_an_app_speaks_through_the_window_that_introduced_itself(devices):

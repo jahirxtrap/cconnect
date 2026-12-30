@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { pendingRewind } from "$lib/app/historyLedger";
 import { navigation, ROUTES } from "$lib/app/navigation.svelte";
 import { heldChatList, holdChatList, onSessionForgotten } from "$lib/data/chatList.svelte";
 import { settings, type VisibilityPrefs } from "$lib/data/settings.svelte";
@@ -119,6 +120,7 @@ class Tabs {
   #shownUrl = currentUrl();
   #placed = false;
   #movedAway = false;
+  #pushOnLanding = false;
   #adopting = false;
   #place = 0;
   #states = new Map<string, HeldChat>();
@@ -231,11 +233,15 @@ class Tabs {
 
     $effect(() =>
       navigation.onLanding((arrived) => {
-        if (!onChatRoute()) return;
+        if (!onChatRoute() || (this.#pushOnLanding && pendingRewind())) return;
         if (!arrived || this.#movedAway) {
+          const pushes = this.#pushOnLanding;
           this.#movedAway = false;
+          this.#pushOnLanding = false;
           this.#shownUrl = this.#url();
-          if (this.#shownUrl !== currentUrl()) navigation.replace(window.history.state, this.#shownUrl);
+          if (this.#shownUrl === currentUrl()) return;
+          if (pushes) navigation.push(null, this.#shownUrl);
+          else navigation.replace(window.history.state, this.#shownUrl);
           return;
         }
         this.#following = true;
@@ -600,6 +606,10 @@ class Tabs {
     this.#shownUrl = target;
     if (target === currentUrl()) return;
     const kept = opening || navigation.viewing !== null || samePlace(target, currentUrl());
+    if (!kept && pendingRewind()) {
+      this.#pushOnLanding = true;
+      return;
+    }
     if (kept) navigation.replace(window.history.state, target);
     if (!kept || (opening && !isTauri)) navigation.push(null, target);
   }

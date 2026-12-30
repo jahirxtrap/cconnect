@@ -1,5 +1,5 @@
 import { MILLIS_PER_SECOND } from "$lib/data/time";
-import { describeSocket, introduceSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
+import { describeSocket, introduceSocket, nativeSockets, openSocket } from "$lib/platform/androidSocket";
 import { onWake } from "$lib/platform/wake";
 import { backend, socketUrlOf, type Profile } from "./backend.svelte";
 
@@ -8,7 +8,6 @@ export interface SocketHandlers {
   onMessage: (data: Record<string, unknown>) => void;
   onBinary?: (data: ArrayBuffer) => void;
   onDrop?: () => void;
-  onTap?: (session: string) => void;
 }
 
 const MAX_BACKOFF_MS = 15_000;
@@ -158,7 +157,6 @@ export class ReconnectingSocket {
     const socket = openSocket(url, this.native);
     socket.binaryType = "arraybuffer";
     describeSocket(socket, this.#subject);
-    onSocketTap(socket, (session) => this.handlers.onTap?.(session));
     this.#socket = socket;
 
     this.#redial.dialing(socket, () => {

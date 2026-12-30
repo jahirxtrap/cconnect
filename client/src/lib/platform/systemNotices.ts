@@ -1,45 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Raised } from "$lib/services/notifier.svelte";
+import { nativeWithdraw } from "./androidSocket";
 import { isDesktop, isMobile, isTauri } from "./index";
+import { onNativeCall, type NoticedChat } from "./nativeCalls";
 
 const ACTED_EVENT = "notices-acted";
-const TAPPED = "tap";
 
 export interface SystemNotice {
   key: string;
   title: string;
   body: string;
   actions: { id: string; label: string }[];
+  raised: Raised;
 }
 
-type OnActed = (key: string, action: string | null) => void;
+type OnActed = (key: string, action: string | null, raised?: Raised) => void;
 
 const pages = new Map<string, Notification>();
-const ids = new Map<string, number>();
-let lastId = 0;
 let acted: OnActed = () => {};
-
-const idOf = (key: string): number => {
-  if (!ids.has(key)) ids.set(key, ++lastId);
-  return ids.get(key) ?? 0;
-};
-
-const keyOf = (id: number): string | undefined => [...ids].find(([, held]) => held === id)?.[0];
-
-const showOnPhone = async ({ key, title, body, actions }: SystemNotice) => {
-  const { registerActionTypes, sendNotification } = await import("@tauri-apps/plugin-notification");
-  if (actions.length) {
-    await registerActionTypes([{ id: key, actions: actions.map(({ id, label }) => ({ id, title: label })) }]).catch(() => undefined);
-  }
-  sendNotification({
-    id: idOf(key),
-    title,
-    body,
-    largeBody: body,
-    icon: "ic_notification",
-    ...(actions.length ? { actionTypeId: key } : {}),
-  });
-};
 
 const showOnPage = ({ key, title, body }: SystemNotice) => {
   pages.get(key)?.close();
@@ -52,37 +31,31 @@ const showOnPage = ({ key, title, body }: SystemNotice) => {
 };
 
 export const showSystemNotice = async (notice: SystemNotice) => {
-  if (isDesktop) await invoke("notice_show", { notice });
-  else if (isMobile) await showOnPhone(notice);
+  const { key, title, body, actions } = notice;
+  if (isDesktop) await invoke("notice_show", { notice: { key, title, body, actions } });
+  else if (isMobile) window.AndroidNotices?.postMessage(JSON.stringify(notice));
   else showOnPage(notice);
 };
 
 export const closeSystemNotice = async (key: string) => {
   if (isDesktop) await invoke("notice_close", { key });
-  else if (isMobile) {
-    const { removeActive } = await import("@tauri-apps/plugin-notification");
-    await removeActive([{ id: idOf(key) }]);
-  } else {
+  else if (isMobile) nativeWithdraw(key);
+  else {
     pages.get(key)?.close();
     pages.delete(key);
   }
 };
 
-export const onSystemNotice = async (onActed: OnActed) => {
+export const onSystemNotice = async (onActed: OnActed, onNoticedChat: (noticed: NoticedChat) => void) => {
   acted = onActed;
   if (!isTauri) return;
-  if (isDesktop) {
-    const take = async () => {
-      for (const { key, action } of await invoke<{ key: string; action: string | null }[]>("notices_acted")) acted(key, action);
-    };
-    await listen(ACTED_EVENT, () => void take());
-    await take();
+  if (isMobile) {
+    onNativeCall("notice", (notice) => ("key" in notice ? acted(notice.key, notice.action, notice.raised) : onNoticedChat(notice)));
     return;
   }
-  const { onAction } = await import("@tauri-apps/plugin-notification");
-  await onAction((performed) => {
-    const { actionId, notification } = performed as unknown as { actionId: string; notification?: { id: number } };
-    const key = notification && keyOf(notification.id);
-    if (key) acted(key, actionId === TAPPED ? null : actionId);
-  });
+  const take = async () => {
+    for (const { key, action } of await invoke<{ key: string; action: string | null }[]>("notices_acted")) acted(key, action);
+  };
+  await listen(ACTED_EVENT, () => void take());
+  await take();
 };

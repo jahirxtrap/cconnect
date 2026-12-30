@@ -60,7 +60,8 @@ drawn in the chat, and ask it to compact and it does, then goes on with whatever
 asked for after it.
 
 **Ask to be told.** Tell Claude to let you know when something ends, or to remind you
-at a given time, and it notifies every device that has CConnect open; a tap opens the
+at a given time, and it notifies the devices that have that chat open in a tab, or every
+device with CConnect open when none has it; a tap opens the
 chat. **Notifications**, in the Device settings, turns off on that device the ones
 **Sent by Claude** or **Sent by mods**; while no device takes them, Claude's wait for the
 first one that does. A notification that asks for a permission brings its buttons, so you
@@ -129,8 +130,7 @@ export, a backup — is named after what it holds and when it was made, like
 up in the transfers panel, and a tap there opens the file; on the desktop
 **Show in folder** reveals a download where it was saved. Several files are all
 listed from the start and go three at a time, and one whose name is taken gets a
-number instead of replacing the file that was there. On Android a download cut off for a
-moment goes on from where it was.
+number instead of replacing the file that was there.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
 select — with the voices the system ships. **Read aloud** in the Device settings
@@ -162,10 +162,10 @@ memory it takes. Closing another chat's takes the security key. Whatever
 runs in the background is listed under **Running** in that header, each task
 with a button to stop it, and while Claude waits on that work the chat shows
 **Waiting** with the tasks it waits for. A tool that takes more than two minutes moves
-there on its own, so Claude can go on with the rest. A `/loop` or a scheduled task keeps the session open
-too, even with the app closed, and what it asks Claude shows in the chat as
-**Scheduled message**. The ones to come are listed under **Scheduled** in the same menu, with when
-each runs next and an X that cancels it. When the server restarts they stop until you
+there on its own, so Claude can go on with the rest. A `/loop` or a scheduled task keeps
+the session open too, even with the app closed, and what it asks Claude shows in the chat
+as **Scheduled message**. The ones to come are listed under **Scheduled** in the same
+menu, with when each runs next and an X that cancels it. When the server restarts they stop until you
 write in that chat again.
 
 Model, effort and the effort subagents run at, **Ultracode**, permission mode,

@@ -100,10 +100,6 @@ export class ChatListStore {
           );
           if (!this.projects.length && !this.sessions.length) this.loading = true;
         },
-        onTap: (sessionId) => {
-          const session = this.sessions.find((item) => item.sessionId === sessionId);
-          if (session) notifier.reveal(session, profile?.id ?? null);
-        },
       },
       () => profile,
       0,
@@ -317,7 +313,7 @@ export class ChatListStore {
       }
       case "notification": {
         if (!settings.notifyClaude) break;
-        const session = this.sessions.find((item) => item.sessionId === message.session_id) ?? null;
+        const session = this.sessions.find((item) => item.sessionId === message.session_id) ?? parseSession(message);
         void notifier.deliver(message.title as string, message.text as string, session, this.#profile?.id ?? null);
         break;
       }
@@ -338,6 +334,7 @@ export interface ChatActivity {
   chats: number;
   working: number;
   models: string[];
+  open: string[];
 }
 
 interface Presence extends Partial<ChatActivity> {

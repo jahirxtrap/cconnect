@@ -1,8 +1,9 @@
 <script lang="ts">
   import { BitsConfig } from "bits-ui";
   import { untrack } from "svelte";
-  import { dismissOpen } from "$lib/app/dismissStack";
+  import { dismissAll, dismissOpen } from "$lib/app/dismissStack";
   import { activeScope } from "$lib/app/activeScope.svelte";
+  import { rewound } from "$lib/app/historyLedger";
   import BatteryBorder from "$lib/app/BatteryBorder.svelte";
   import CommandPalette from "$lib/app/CommandPalette.svelte";
   import { commandPalette } from "$lib/app/paletteState.svelte";
@@ -77,6 +78,12 @@
   if (can.services) {
     listenOpenedLinks((link) => installOffers.offerLink(link));
     notifier.start({
+      uncover: async () => {
+        await fullscreen.leave();
+        navigation.leaveViewing();
+        await dismissAll();
+        await rewound();
+      },
       activate: (tabId) => {
         uncoverChatScreen();
         panes.reveal(tabId);
@@ -86,7 +93,7 @@
         panes.revealSession(session, environmentId);
       },
       holds: (tabId) => [...tabs.list, ...agentTabs.list].some((tab) => tab.id === tabId),
-      tabOf: (session) => tabs.list.find((tab) => tab.sessionId === session.sessionId)?.id ?? null,
+      tabOf: (chat) => [...tabs.list, ...agentTabs.list].find((tab) => tab.id === chat || tab.sessionId === chat)?.id ?? null,
     });
     $effect(() => notifier.look(navigation.route === "/" ? panes.chatsInView() : []));
     void companion.returns((tabId) => panes.reveal(tabId));

@@ -63,7 +63,7 @@ import { transfers } from "$lib/data/transfers.svelte";
 import { workflowRunIn, type WorkflowRun } from "$lib/data/workflowRun";
 import { flag, list, number, strings, text, type Wire } from "$lib/data/wire";
 import type * as Contract from "$lib/contract/chatEvents";
-import { describeSocket, nativeSockets, onSocketTap, openSocket } from "$lib/platform/androidSocket";
+import { describeSocket, nativeSockets, openSocket } from "$lib/platform/androidSocket";
 import type { TerminalInfo } from "./terminalApi";
 import { backend, baseUrlOf, lockedProjectOf, socketUrlOf, type Profile } from "./backend.svelte";
 import { toCommands, type CommandOption, type CommandWire } from "./capabilitiesApi";
@@ -542,7 +542,6 @@ export class ChatSocket {
     private readonly profile: () => Profile = () => backend.active,
     private readonly agent: () => string = () => "",
     private readonly tab: () => string = () => "",
-    private readonly onTap: () => void = () => {},
   ) {}
 
   describe(subject: string) {
@@ -810,7 +809,6 @@ export class ChatSocket {
     const socket = openSocket(url, true, this.agent(), this.tab());
     this.#socket = socket;
     describeSocket(socket, this.#subject);
-    onSocketTap(socket, () => this.onTap());
 
     this.#redial.dialing(socket, () => {
       if (generation !== this.#generation) return;

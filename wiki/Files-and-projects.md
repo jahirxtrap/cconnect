@@ -21,10 +21,13 @@ UTF-16 or the old Windows encoding.
 **Archives** open like folders: ZIP, 7z, RAR, TAR and what else 7-Zip reads, with a
 file inside previewed without extracting anything. One with a password shows what it
 holds, unless its names are encrypted too, and asks for it once, when you open or
-extract something. **Compress** takes a password for ZIP and 7z.
+extract something. **Compress** makes ZIP, 7z, RAR, `.tar.gz`, `.tar.xz` and `.tar.zst`,
+with a password for ZIP and 7z.
 
 **Images** open whatever wrote them: besides the usual formats, a phone's HEIC, a
-camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more.
+camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more. A pinch, or
+Ctrl and the wheel, zooms, and two fingers on a touchpad or the wheel move what you
+enlarged.
 
 **Office documents** — Word, Excel and PowerPoint, their old `.doc`, `.xls` and
 `.ppt`, OpenDocument and RTF — are drawn page by page, sheet by sheet and slide by
@@ -50,12 +53,13 @@ opens where you left it. A book never runs scripts nor reaches the network.
 
 Video and audio play in CConnect's own player, the same in the preview, the
 gallery and the chat: seek, volume, playback speed and full screen, and a video
-zooms like an image with the mouse wheel or a pinch. The bar shows the time under the
-pointer. What a chat plays goes on as you enlarge it, go back or switch to another tab,
-with a speaker on the tab it plays in to pause it, and in the Android app a video plays
-on with the phone locked, like audio. What the app cannot decode — AVI, WMV, MPEG, FLV,
-WMA, AIFF and others, or an MKV with AC3 or DTS sound — the server converts while it plays, only the stretch you are watching, so it starts at
-once and jumps to any point without converting the whole file. An audio file shows its
+zooms like an image. The bar shows the time under the pointer. What a chat plays goes on
+as you enlarge it, go back or switch to another tab, with a speaker on the tab it plays
+in to pause it, and in the Android app a video plays on with the phone locked, like
+audio. What the app cannot decode — AVI, WMV, MPEG, FLV, WMA, AIFF and others, or an MKV
+with AC3 or DTS sound — the server converts while it plays, only the stretch you are
+watching, so it starts at once and jumps to any point without converting the whole file.
+An audio file shows its
 cover, title and artist. A playlist plays its tracks one after another, and
 expanding it opens them as a gallery. One thing plays at a time: starting another
 pauses it, also in another window. What plays also shows in the system's

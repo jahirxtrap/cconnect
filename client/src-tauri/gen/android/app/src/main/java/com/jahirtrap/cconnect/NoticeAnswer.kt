@@ -2,7 +2,6 @@ package com.jahirtrap.cconnect
 
 import android.app.KeyguardManager
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -87,8 +86,7 @@ class NoticeAnswer : BroadcastReceiver() {
         override fun onResponse(call: Call, response: Response) {
           response.use {
             if (it.isSuccessful || it.code == GONE) {
-              val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-              manager.cancel(intent.getStringExtra(EXTRA_TAG), intent.getIntExtra(EXTRA_KEY, 0))
+              Notices.drop(context) { shown -> shown.tag == intent.getStringExtra(EXTRA_TAG) && shown.id == intent.getIntExtra(EXTRA_KEY, 0) }.get()
             }
           }
           pending.finish()

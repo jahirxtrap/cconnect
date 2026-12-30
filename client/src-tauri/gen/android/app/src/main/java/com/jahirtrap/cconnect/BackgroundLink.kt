@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -37,17 +38,21 @@ private const val SENT = "notification"
 private const val SENT_MARK = "\"notification\""
 private const val ANSWERED = "request_answered"
 private const val ANSWERED_MARK = "\"request_answered\""
+private const val SNAPSHOT = "snapshot"
+private const val CHANGED = "session_changed"
+private val LISTED_MARKS = listOf("\"$SNAPSHOT\"", "\"$CHANGED\"")
 private const val APP_TAG = "app"
 private const val LEVEL = "level"
 private const val CRITICAL = "critical"
 private const val UNPLUGGED = "unplugged"
 private const val PLUGGED = "plugged"
 private const val PERCENT = "percent"
-private const val TAP = "tap"
-private const val EXTRA_SOCKET = "cconnect.notification.socket"
-private const val EXTRA_CHAT = "cconnect.notification.chat"
 private const val EXTRA_ASKS = "cconnect.notification.asks"
+internal const val EXTRA_NOTICE = "cconnect.notification.notice"
+internal const val EXTRA_PROOF = "cconnect.notification.proof"
 private val BUSY = setOf("working", "retrying", "compacting")
+private val NAMES = arrayOf("title", "preview")
+private val PLACE = arrayOf("session_id", "project_key", "path", "color", *NAMES)
 
 object LinkPulse {
   private val beats = ConcurrentHashMap<String, Long>()
@@ -70,7 +75,6 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   private val reopened = ConcurrentHashMap.newKeySet<String>()
   private val queued = ConcurrentHashMap<String, MutableList<String>>()
   private val activity = ConcurrentHashMap<String, String>()
-  private val titles = ConcurrentHashMap<String, String>()
   private val agents = ConcurrentHashMap<String, String>()
   private val tabs = ConcurrentHashMap<String, String>()
   private val subjects = ConcurrentHashMap<String, String>()
@@ -152,17 +156,13 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
   @JavascriptInterface
   fun withdraw(chat: String) {
     Bubble.read(context, chat)
-    for (notification in manager.activeNotifications) {
-      if (notification.tag == chat) manager.cancel(notification.tag, notification.id)
-    }
+    Notices.drop(context) { it.tag == chat }
   }
 
   @JavascriptInterface
   fun answered(chat: String) {
     Bubble.answered(context, chat)
-    for (shown in manager.activeNotifications) {
-      if (shown.tag == chat && shown.notification.extras.getBoolean(EXTRA_ASKS)) manager.cancel(shown.tag, shown.id)
-    }
+    Notices.drop(context) { it.tag == chat && it.notification.extras.getBoolean(EXTRA_ASKS) }
   }
 
   @JavascriptInterface
@@ -193,7 +193,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
           if (text.contains(POWER_MARK)) powered(id, text)
           if (!awake && text.contains(ANSWERED_MARK) && heardAnswer(text)) return
           if (!awake && text.contains(SENT_MARK) && sent(id, text)) return
-          if (!awake) watch(id, text)
+          if (LISTED_MARKS.any(text::contains)) watch(id, text)
           emit(id, "message", text)
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -256,7 +256,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     val now = event.optString("state")
     val before = states.put(id, now).orEmpty()
     val agent = agents[id] ?: return
-    if (!awake) changed(id, tabs[id].orEmpty(), before, now, event, agent, subjects[id].orEmpty())
+    if (!awake) changed(id, tabs[id].orEmpty(), before, now, event, agent, subjects[id].orEmpty(), null)
   }
 
   private fun changed(
@@ -267,14 +267,15 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     event: JSONObject,
     name: String,
     body: String,
+    session: JSONObject?,
   ) {
     val request = NoticeRequest.of(event, urls[socket])
     val known = if (request == null) asked.remove(chat) else asked.put(chat, request.id)
     if (now == WAITING && (before != WAITING || (request != null && request.id != known))) {
       val awaiting = if (event.isNull(AWAITING)) DEFAULT_AWAITING else event.optString(AWAITING)
-      notify(socket, chat, titled(waitingTitles.optString(awaiting), name), body, request = request, asks = true)
+      notify(socket, chat, titled(waitingTitles.optString(awaiting), name), body, session, request = request, asks = true)
     } else if (before in BUSY && now !in BUSY && now != WAITING) {
-      notify(socket, chat, titled(doneTitle, name), body)
+      notify(socket, chat, titled(doneTitle, name), body, session)
     } else if (before == WAITING && now != WAITING) {
       answered(chat)
     }
@@ -293,14 +294,14 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     val sinking = now.isNotEmpty() && now != was && (now == CRITICAL || was.isEmpty())
     val unplugged = before.optBoolean(PLUGGED) && !battery.optBoolean(PLUGGED)
     val title = (if (sinking) powerTitles.optString(now) else "").ifEmpty { if (unplugged) powerTitles.optString(UNPLUGGED) else "" }
-    notify(socket, "", titled(title, subjects[socket].orEmpty()), "${battery.optDouble(PERCENT).roundToInt()}%")
+    notify(socket, "", titled(title, subjects[socket].orEmpty()), "${battery.optDouble(PERCENT).roundToInt()}%", null)
   }
 
   private fun sent(socket: String, text: String): Boolean {
     val event = runCatching { JSONObject(text) }.getOrNull() ?: return false
     if (event.optString("type") != SENT) return false
     val chat = event.optString("session_id")
-    if (showsSent) notify(socket, chat, event.optString("title"), event.optString("text"), text.hashCode())
+    if (showsSent) notify(socket, chat, event.optString("title"), event.optString("text"), event, text.hashCode())
     return true
   }
 
@@ -313,22 +314,14 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
 
   private fun JSONObject.level() = if (isNull(LEVEL)) "" else optString(LEVEL)
 
-  fun tapped(intent: Intent) {
-    val socket = intent.getStringExtra(EXTRA_SOCKET) ?: return
-    val chat = intent.getStringExtra(EXTRA_CHAT).orEmpty()
-    intent.removeExtra(EXTRA_SOCKET)
-    intent.removeExtra(EXTRA_CHAT)
-    emit(socket, TAP, chat)
-  }
-
   private fun watch(socket: String, text: String) {
     val event = runCatching { JSONObject(text) }.getOrNull() ?: return
     when (event.optString("type")) {
-      "snapshot" -> {
+      SNAPSHOT -> {
         val sessions = event.optJSONArray("sessions") ?: return
         for (index in 0 until sessions.length()) remember(sessions.optJSONObject(index) ?: continue)
       }
-      "session_changed" -> announce(socket, event.optJSONObject("session") ?: return)
+      CHANGED -> announce(socket, event.optJSONObject("session") ?: return)
     }
   }
 
@@ -336,7 +329,6 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     val id = session.optString("session_id")
     if (id.isEmpty()) return
     activity[id] = session.optString("activity")
-    titles[id] = session.optString("title")
   }
 
   private fun announce(socket: String, session: JSONObject) {
@@ -345,8 +337,9 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     val before = activity[id] ?: ""
     val now = session.optString("activity")
     remember(session)
-    if (id !in watched) return
-    changed(socket, id, before, now, session, claudeName, titles[id].orEmpty())
+    if (awake || id !in watched) return
+    val label = NAMES.firstOrNull { !session.isNull(it) }?.let(session::optString).orEmpty()
+    changed(socket, id, before, now, session, claudeName, label, session)
   }
 
   private fun notify(
@@ -354,6 +347,7 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     chat: String,
     title: String,
     body: String,
+    session: JSONObject?,
     key: Int = chat.ifEmpty { socket }.hashCode(),
     request: NoticeRequest? = null,
     asks: Boolean = false,
@@ -361,31 +355,55 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     if (title.isEmpty()) return
     if (Bubble.notice(context, key, title, body, chat, asks)) return
     val tag = chat.ifEmpty { APP_TAG }
+    val place = JSONObject()
+      .put("chat", chat)
+      .put("url", urls[socket].orEmpty().replaceFirst("ws", "http").substringBefore('?'))
+      .put("session", session?.let { JSONObject(it, PLACE) } ?: JSONObject.NULL)
+    val summary = request?.summary.orEmpty()
+    val built = drawn(title, summary.ifEmpty { body }, opening(key, place))
+      .addExtras(Bundle().apply { putBoolean(EXTRA_ASKS, asks) })
+    if (summary.isNotEmpty()) built.setSubText(body)
+    request?.actions(context, tag, key, optionLabels)?.forEach(built::addAction)
+    Notices.post(context, tag, key, built)
+  }
+
+  fun raise(notice: JSONObject) {
+    val key = notice.optString("key")
+    val acting = { action: String? ->
+      val acted = JSONObject().put("key", key).put("action", action ?: JSONObject.NULL).put("raised", notice.opt("raised"))
+      opening("$key$action".hashCode(), acted)
+    }
+    val built = drawn(notice.optString("title"), notice.optString("body"), acting(null))
+    val actions = notice.optJSONArray("actions") ?: JSONArray()
+    for (index in 0 until actions.length()) {
+      val action = actions.optJSONObject(index) ?: continue
+      val icon = Icon.createWithResource(context, R.drawable.ic_notification)
+      built.addAction(Notification.Action.Builder(icon, action.optString("label"), acting(action.optString("id"))).build())
+    }
+    Notices.post(context, key, key.hashCode(), built)
+  }
+
+  private fun opening(key: Int, notice: JSONObject): PendingIntent = PendingIntent.getActivity(
+    context,
+    key,
+    Intent(context, MainActivity::class.java)
+      .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      .putExtra(EXTRA_NOTICE, notice.toString())
+      .putExtra(EXTRA_PROOF, Notices.proof(context)),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+  )
+
+  private fun drawn(title: String, text: String, open: PendingIntent): Notification.Builder {
     manager.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, channelName, NotificationManager.IMPORTANCE_DEFAULT),
     )
-    val open = PendingIntent.getActivity(
-      context,
-      key,
-      Intent(context, MainActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        .putExtra(EXTRA_SOCKET, socket)
-        .putExtra(EXTRA_CHAT, chat),
-      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    val summary = request?.summary.orEmpty()
-    val text = summary.ifEmpty { body }
-    val built = Notification.Builder(context, CHANNEL_ID)
+    return Notification.Builder(context, CHANNEL_ID)
       .setContentTitle(title)
       .setContentText(text)
       .setStyle(Notification.BigTextStyle().bigText(text))
       .setSmallIcon(R.drawable.ic_notification)
       .setContentIntent(open)
       .setAutoCancel(true)
-      .addExtras(Bundle().apply { putBoolean(EXTRA_ASKS, asks) })
-    if (summary.isNotEmpty()) built.setSubText(body)
-    request?.actions(context, tag, key, optionLabels)?.forEach(built::addAction)
-    manager.notify(tag, key, built.build())
   }
 
   private fun emit(id: String, kind: String, payload: String) {

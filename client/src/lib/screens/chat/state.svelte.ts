@@ -743,7 +743,6 @@ export class ChatState {
     () => this.environment,
     () => (this.agent ? this.agentName : ""),
     () => this.tabId,
-    () => notifier.activate(this),
   );
   readonly mods = new ModSurface({
     render: (site, rid) => this.#socket.sendModRender(site, rid),
