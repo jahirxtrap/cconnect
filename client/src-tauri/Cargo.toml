@@ -51,9 +51,17 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 rustls-platform-verifier = "0.7.1"
 
 [target.'cfg(windows)'.dependencies]
+uuid = { version = "1.30.0", features = ["v5"] }
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications", "UI_ViewManagement", "Win32_System_Com"] }
+windows = { version = "0.62", features = [
+    "Data_Xml_Dom",
+    "UI_Notifications",
+    "UI_ViewManagement",
+    "Win32_System_Com",
+    "Win32_UI_Notifications",
+] }
 windows-core = "0.62"
+windows-registry = "0.101.0"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -121,6 +129,7 @@ cairo-rs = { version = "0.22", features = ["png"] }
 gtk = "0.19"
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_24"] }
+zbus = { version = "6.9.0", default-features = false, features = ["proxy", "tokio"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 discord-rich-presence = "1.2.0"
