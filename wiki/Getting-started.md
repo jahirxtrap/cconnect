@@ -11,7 +11,8 @@ irm https://cconnect.dev/install.ps1 | iex          # Windows PowerShell
 It installs [uv](https://docs.astral.sh/uv/) if it is missing, brings the Python the
 server needs and leaves the `cconnect` command on your PATH, in an environment of its
 own. Its data — settings, accounts, the shared folder and the trash — lives in
-`~/.cconnect/data`; the conversations stay with the Claude CLI, in `~/.claude`.
+`~/.cconnect/data`; the conversations stay with the Claude CLI, in `~/.claude`. Running
+it again updates the server.
 
 On an Android phone the server runs from [Termux](https://termux.dev), or any
 app that gives the phone a full Linux. In Termux, install a Debian with

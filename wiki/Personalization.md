@@ -36,9 +36,14 @@ Windows a right click on it, or `Alt Space`, opens the window menu, and hovering
 the maximize button shows the snap layouts. On macOS the window keeps the system's
 own title bar, and the transfers show in a floating panel as on the web.
 
-On the desktop, `Ctrl F` finds text anywhere in the window. **Keyboard shortcuts** in
-the Device settings lists every one and changes the keys it takes; the same action
-takes the same ones in every panel.
+**Open at startup**, in the Device settings, opens the desktop app in the system tray
+when you sign in to the computer, and **Minimize to tray** keeps it there when you close
+the window.
+
+On the desktop, `Ctrl F` finds text anywhere in the window, Tab moves through what can be
+pressed, and the arrows, Enter and Escape work in menus and dialogs. **Keyboard
+shortcuts** in the Device settings lists every one and changes the keys it takes; the
+same action takes the same ones in every panel.
 
 The app comes in ten languages — English, Spanish, Brazilian Portuguese, French,
 German, Italian, Japanese, Simplified Chinese, Korean and Russian — and follows

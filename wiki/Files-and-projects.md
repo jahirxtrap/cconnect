@@ -5,13 +5,13 @@ the app: upload files (with per-file progress you can cancel), create folders,
 rename, sort by name/date/type/size, and long-press (or right-click on desktop)
 to multi-select — then move, copy, share, delete, save to Downloads or, with
 **Save as**, all of them to one folder you pick, mention
-the files in the chat, or copy a file's PC path. Open a file to preview it in
-place — images with zoom, video, audio, PDF, office documents, ebooks, SVG,
+the files in the chat, or copy a file's PC path. Open a file to preview it —
+images with zoom, video, audio, PDF, office documents, ebooks, SVG,
 Markdown, source code and any other text, HTML and database files — and delete it
 right from the preview if it's no longer needed. A gallery, a PDF, a document, a
 presentation and a comic tell where you are and how many there are in the bar.
 Renaming a file takes its whole name and asks before its extension changes, and one
-that is damaged, too large or of a kind CConnect does not show says so.
+that is damaged, no longer there, too large or of a kind CConnect does not show says so.
 
 What a file is comes from its name, and from its first bytes when the name leaves
 it open: a `.ts` opens as a video or as TypeScript, and a file without extension as
@@ -50,9 +50,11 @@ opens where you left it. A book never runs scripts nor reaches the network.
 
 Video and audio play in CConnect's own player, the same in the preview, the
 gallery and the chat: seek, volume, playback speed and full screen, and a video
-zooms like an image with the mouse wheel or a pinch. What the app cannot decode —
-AVI, WMV, MPEG, FLV, WMA, AIFF and others, or an MKV with AC3 or DTS sound — the
-server converts while it plays, only the stretch you are watching, so it starts at
+zooms like an image with the mouse wheel or a pinch. The bar shows the time under the
+pointer. What a chat plays goes on as you enlarge it, go back or switch to another tab,
+with a speaker on the tab it plays in to pause it, and in the Android app a video plays
+on with the phone locked, like audio. What the app cannot decode — AVI, WMV, MPEG, FLV,
+WMA, AIFF and others, or an MKV with AC3 or DTS sound — the server converts while it plays, only the stretch you are watching, so it starts at
 once and jumps to any point without converting the whole file. An audio file shows its
 cover, title and artist. A playlist plays its tracks one after another, and
 expanding it opens them as a gallery. One thing plays at a time: starting another
@@ -65,16 +67,19 @@ preview's menu, lists what the file itself records: an image's dimensions and
 camera, the codecs, duration and tags of audio and video, a PDF's pages and
 document properties.
 
-With the side panel open the preview lands there instead of covering the chat,
-so you can watch a file while Claude rewrites it — it reloads on its own when it
-changes on disk. A button blows it up to full screen. The same goes for a file
-Claude links in the chat: one tap opens it, and the rest of the actions stay in
-the viewer's menu.
+**Open files**, in Settings → Interface, chooses where a file opens: **Full screen**,
+the default, **Over the panel** you opened it from, or **To the side**, in the other
+panel, so you can watch a file while Claude rewrites it — it reloads on its own when
+it changes on disk. **View**, in a file's menu, picks one of the three for that time,
+and the viewer's buttons move it to the other panel, take it to full screen and bring
+it back. The setting also covers the files Claude links in the chat, the project's and
+the tables of a database. On a phone everything opens full screen.
 
 Each project keeps its own folder inside it: what you upload from a chat and what
 Claude writes for you land there, so with a project pinned you see that project's
 files and nothing else. The three-dot menu filters what to show by kind: images,
-video, documents, code, archives and the rest.
+video, documents, code, archives and the rest, and **Hidden files** there shows the ones
+whose name starts with a dot, also in a phone's storage and on an SSH host.
 
 Its `temp` folder deletes what lands in it on its own, for mockups, captures and
 whatever is only worth keeping a while; Claude keeps those there too. Each item
@@ -95,9 +100,7 @@ The side panel also browses the project of the chat beside it, or another you
 pick. Search the tree by typing a few letters of any path, and open a file
 read-only while Claude edits it. Git colours the tree — added, modified,
 untracked — and inside a file the change is painted on the numbered lines
-themselves, with buttons to walk from one to the next. An eye in the file's
-header moves it to the centre pane, where it takes the place of the chat, and
-from either side it expands to the whole window. A toggle folds the tree down to
+themselves, with buttons to walk from one to the next. A toggle folds the tree down to
 only what changed. An archive opens in the tree like a folder, and a file inside
 it previews without extracting anything. Hold a file or a folder in the tree, or
 right-click it, for its menu: a file opens, saves, shares or gets referenced in
@@ -137,9 +140,8 @@ install right there.
 
 The tree opens a connection into its SQL console and its schemas, tables and
 views, the way an IDE does. A PostgreSQL or SQL Server connection that names no
-database lists every database the user can open. A table opens like a file: over
-the panel, or in the centre pane with the eye, and from either side it expands
-to the whole window. Rows come in a paged grid; a column header sorts by it, and
+database lists every database the user can open. A table opens like a file, where
+**Open files** says. Rows come in a paged grid; a column header sorts by it, and
 a WHERE bar filters with any condition the database understands. **Structure**
 shows the columns with their types, defaults and comments, the foreign keys, the
 indexes and a view's definition. A row opens in a form with a field per column,

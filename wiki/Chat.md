@@ -61,11 +61,13 @@ asked for after it.
 
 **Ask to be told.** Tell Claude to let you know when something ends, or to remind you
 at a given time, and it notifies every device that has CConnect open; a tap opens the
-chat. **Sent by Claude**, under **Notifications** in the Device settings, turns these
-off on a device. A notification that asks for a permission brings its buttons, so you
-answer without opening the app, once the phone is unlocked. Seeing a chat on one device
-takes its notifications off the others, and on the desktop and the web the app's icon
-counts the ones you have not seen.
+chat. **Notifications**, in the Device settings, turns off on that device the ones
+**Sent by Claude** or **Sent by mods**; while no device takes them, Claude's wait for the
+first one that does. A notification that asks for a permission brings its buttons, so you
+answer without opening the app, once the phone is unlocked. Each device keeps its
+notifications until you see the chat there, and one that waits for your answer leaves
+them all as soon as you give it. On the desktop and the web the app's icon counts the
+ones you have not seen.
 
 **Code reviews** end in a list of findings, each with how serious it is and whether it
 was confirmed. A tap on one opens the file at its line with only what changed there.
@@ -102,7 +104,9 @@ the row under each reply, which also shares and copies it.
 **Reply** answers a message from the row under it; with part of the reply
 selected, the same button answers just that part. The quote rides above what you
 write and stays on your message once sent; a tap on it takes you back to the
-message. **Reply**, in the menu of a photo or a file of the chat, answers that one.
+message. **Reply**, in the menu of a photo or a file of the chat, answers that one, and
+in the menu of a change Claude made to a file, that change. Select some of its lines and
+**Reply to the selection** answers only those.
 
 **Capture** turns a reply into an image from the camera in the row under it;
 with part of it selected, only that part. Window, Background and Line numbers
@@ -125,7 +129,8 @@ export, a backup — is named after what it holds and when it was made, like
 up in the transfers panel, and a tap there opens the file; on the desktop
 **Show in folder** reveals a download where it was saved. Several files are all
 listed from the start and go three at a time, and one whose name is taken gets a
-number instead of replacing the file that was there.
+number instead of replacing the file that was there. On Android a download cut off for a
+moment goes on from where it was.
 
 **Listen** reads a reply aloud — from the row under it, or just the part you
 select — with the voices the system ships. **Read aloud** in the Device settings

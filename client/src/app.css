@@ -618,8 +618,9 @@ html.collapsed .companion-bubble {
 
 [data-scrollbars] .rounded-viewport {
   --scrollbar: var(--scrollbar-auto);
-  animation: view-bar linear both;
+  animation: view-bar linear;
   animation-timeline: scroll(self block);
+  animation-range: -100% 200%;
 }
 
 :is(.rounded-viewport.scrollbar-thin, [data-companion] .rounded-viewport) {
