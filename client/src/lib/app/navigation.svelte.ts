@@ -13,7 +13,7 @@ import { layout } from "$lib/platform/layout.svelte";
 import { coverSelection } from "$lib/platform/selection";
 import { followSideButtons } from "$lib/platform/sideButtons";
 import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
-import { sameViewing, type Viewing } from "./viewer.svelte";
+import { environmentBound, sameViewing, type Viewing } from "./viewer.svelte";
 
 export const ROUTES = [
   "/settings",
@@ -84,6 +84,10 @@ class Navigation {
   readonly chatCovered = $derived(this.route !== "/" || this.viewing !== null);
 
   #underneath: Viewing[] = [];
+
+  get opened(): Viewing[] {
+    return this.viewing ? [...this.#underneath, this.viewing] : [];
+  }
 
   #endViewing() {
     this.viewing = null;
@@ -257,6 +261,10 @@ class Navigation {
     if (!this.viewing) return;
     rewind(this.#underneath.length + 1);
     this.#endViewing();
+  }
+
+  leaveEnvironment() {
+    if (environmentBound(this.opened)) this.leaveViewing();
   }
 
   intercept(step: BackStep, { system = false, screen = false }: { system?: boolean; screen?: boolean } = {}) {

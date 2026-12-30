@@ -235,7 +235,11 @@ class Panes {
     $effect.pre(() => {
       const next = backend.activeId;
       if (next === environment) return;
-      untrack(() => viewer.changeEnvironment(environment, next));
+      untrack(() => {
+        viewer.changeEnvironment(environment, next);
+        navigation.leaveEnvironment();
+        paneFocus.set(this.#scopeAt(this.focused));
+      });
       environment = next;
     });
     if (can.services) $effect(() => this.#holdCompanionChat());

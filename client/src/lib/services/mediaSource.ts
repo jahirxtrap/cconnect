@@ -382,7 +382,7 @@ export const holdMedia = (node: HTMLMediaElement, options: SourceOptions) => {
 const holdServed = (node: HTMLMediaElement | HTMLIFrameElement, options: SourceOptions) =>
   node instanceof HTMLIFrameElement ? holdPlaced(options, (served) => showInFrame(node, served.src)) : holdMedia(node, options);
 
-export const servedSrc =(options: () => SourceOptions) => fromAction(holdServed, options);
+export const servedSrc = (options: () => SourceOptions) => fromAction(holdServed, options);
 
 const decoded = (served: ServedFile) => {
   const next = new Image();

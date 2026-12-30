@@ -76,12 +76,22 @@ export const sharedLinkActions = ({ preview, attach = null, mention = null, repl
   return actions;
 };
 
-let localUrl: string | null = null;
+const localUrls = new Set<string>();
+
+const revokeClosed = () => {
+  const opened = [...navigation.opened, ...viewer.opened].map((viewing) => (viewing.kind === "preview" ? viewing.request.url : null));
+  for (const url of [...localUrls]) {
+    if (opened.includes(url)) continue;
+    URL.revokeObjectURL(url);
+    localUrls.delete(url);
+  }
+};
 
 export const localPreview = (file: Blob, name: string): PreviewRequest => {
-  if (localUrl) URL.revokeObjectURL(localUrl);
-  localUrl = URL.createObjectURL(file);
-  return { url: localUrl, name, onDelete: null, file };
+  revokeClosed();
+  const url = URL.createObjectURL(file);
+  localUrls.add(url);
+  return { url, name, onDelete: null, file };
 };
 
 export const openLocalPreview = async (file: Blob | DeviceFile, name: string) => {

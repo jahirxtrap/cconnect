@@ -50,6 +50,10 @@ export const sameViewing = (one: Viewing, other: Viewing): boolean => {
 
 const slots = (slot: (role: PaneRole) => Placed | null): Slots => ({ center: slot("center"), right: slot("right") });
 
+const openedIn = (placed: Placed | null): Viewing[] => (placed ? [...placed.under, placed.viewing] : []);
+
+export const environmentBound = (opened: Viewing[]): boolean => opened.some(({ kind }) => kind !== "preview");
+
 class Viewer {
   #placed = $state.raw<Slots>(EMPTY);
   #shelves = new Map<string, Slots>();
@@ -59,6 +63,10 @@ class Viewer {
   readonly file = $derived(this.#shown.flatMap((viewing) => (viewing.kind === "file" ? viewing.file : []))[0] ?? null);
 
   readonly object = $derived(this.#shown.flatMap((viewing) => (viewing.kind === "object" ? viewing.object : []))[0] ?? null);
+
+  get opened(): Viewing[] {
+    return [this.#placed, ...this.#shelves.values()].flatMap((kept) => PANE_ROLES.flatMap((role) => openedIn(kept[role])));
+  }
 
   at(role: PaneRole): Placed | null {
     return this.#placed[role];
@@ -83,7 +91,7 @@ class Viewer {
     for (const role of PANE_ROLES) {
       const placed = this.#placed[role];
       if (!placed) continue;
-      const opened = [...placed.under, placed.viewing];
+      const opened = openedIn(placed);
       const left = opened.filter((viewing) => viewing.kind !== "object" || !gone(viewing.object));
       if (left.length === opened.length) continue;
       const viewing = left.pop();
@@ -92,8 +100,7 @@ class Viewer {
   }
 
   changeEnvironment(from: string | null, to: string | null) {
-    const bound = (placed: Placed | null) =>
-      placed && [placed.viewing, ...placed.under].some(({ kind }) => kind !== "preview") ? placed : null;
+    const bound = (placed: Placed | null) => (environmentBound(openedIn(placed)) ? placed : null);
     const back = this.#shelves.get(to ?? "") ?? EMPTY;
     const left = this.#placed;
     this.#shelves.set(from ?? "", slots((role) => bound(left[role])));

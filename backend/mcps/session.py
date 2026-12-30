@@ -288,7 +288,7 @@ def make_tools(context: dict) -> list:
             if args.get("id") and not shown:
                 change = await asyncio.to_thread(sessions.quoted_change, project_key, session, args["id"])
                 return reply(change or "No messages match.")
-            text =_history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words)
+            text = _history_text(rows, shown, lead, args.get("limit") == 1 or bool(args.get("id")), words)
             browsing = args.get("query") or args.get("id") or isinstance(args.get("around"), int)
             if session == current.get("session_id") or browsing:
                 return reply(text)
