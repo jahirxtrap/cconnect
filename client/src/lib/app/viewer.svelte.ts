@@ -1,6 +1,7 @@
 import { otherPane, PANE_ROLES } from "$lib/screens/chat/paneSurface";
 import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
 import type { PreviewRequest } from "./navigation.svelte";
+import { Trails, type Onward } from "./trails.svelte";
 
 export type DatabaseObjectKind = "table" | "view" | "console";
 
@@ -48,6 +49,9 @@ export const sameViewing = (one: Viewing, other: Viewing): boolean => {
   return one.kind === "object" && other.kind === "object" && sameObject(one.object, other.object);
 };
 
+const samePlaced = (one: Placed | null, other: Placed | null): boolean =>
+  one && other ? sameViewing(one.viewing, other.viewing) && one.under.length === other.under.length : one === other;
+
 const slots = (slot: (role: PaneRole) => Placed | null): Slots => ({ center: slot("center"), right: slot("right") });
 
 const openedIn = (placed: Placed | null): Viewing[] => (placed ? [...placed.under, placed.viewing] : []);
@@ -57,6 +61,7 @@ export const environmentBound = (opened: Viewing[]): boolean => opened.some(({ k
 class Viewer {
   #placed = $state.raw<Slots>(EMPTY);
   #shelves = new Map<string, Slots>();
+  #trails = new Trails<Placed | null>(samePlaced);
 
   readonly #shown = $derived(PANE_ROLES.flatMap((role) => this.#placed[role]?.viewing ?? []));
 
@@ -80,7 +85,16 @@ class Viewer {
     if (placed !== this.#placed[role]) this.#placed = { ...this.#placed, [role]: placed };
   }
 
+  leave(role: PaneRole, step: () => void) {
+    this.#trails.leave(role, () => this.at(role), step);
+  }
+
+  ahead(role: PaneRole, reach: (placed: Placed) => (() => void) | null): Onward | null {
+    return this.#trails.ahead(role, this.at(role), (placed) => placed && reach(placed));
+  }
+
   swap() {
+    this.#trails.clear();
     this.#placed = slots((role) => {
       const moved = this.#placed[otherPane(role)];
       return moved && { ...moved, from: otherPane(moved.from) };
@@ -94,12 +108,14 @@ class Viewer {
       const opened = openedIn(placed);
       const left = opened.filter((viewing) => viewing.kind !== "object" || !gone(viewing.object));
       if (left.length === opened.length) continue;
+      this.#trails.clear();
       const viewing = left.pop();
       this.put(role, viewing ? { ...placed, viewing, under: left } : null);
     }
   }
 
   changeEnvironment(from: string | null, to: string | null) {
+    this.#trails.clear();
     const bound = (placed: Placed | null) => (environmentBound(openedIn(placed)) ? placed : null);
     const back = this.#shelves.get(to ?? "") ?? EMPTY;
     const left = this.#placed;

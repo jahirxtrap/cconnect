@@ -1,5 +1,6 @@
+import { Trails, type Onward } from "$lib/app/trails.svelte";
 import { deviceFailureParts, deviceFilesFailureText, toDeviceFailure, type DeviceInfo } from "$lib/data/deviceModels";
-import { ListedWatch, type FilePlace } from "$lib/screens/shared/fileStore.svelte";
+import { ListedWatch, placeKey, type FilePlace } from "$lib/screens/shared/fileStore.svelte";
 import type { Profile } from "$lib/services/backend.svelte";
 import { createDeviceStorageApi, type StorageUnit } from "$lib/services/deviceStorageApi";
 
@@ -10,6 +11,7 @@ export class DeviceBrowsing implements FilePlace {
   refusal = $state<string | null>(null);
   failure = $state<string | null>(null);
   path = "";
+  readonly key = placeKey();
   readonly profile: Profile;
   readonly device: DeviceInfo;
   readonly api: ReturnType<typeof createDeviceStorageApi>;
@@ -45,8 +47,12 @@ interface DeviceView {
 
 const LIST: DeviceView = { screen: null, files: null, log: null };
 
+const sameView = (one: DeviceView, other: DeviceView) =>
+  one.screen === other.screen && one.files === other.files && one.log?.serial === other.log?.serial;
+
 class DeviceViews {
   #views = $state.raw<Record<string, DeviceView>>({});
+  #trails = new Trails<DeviceView>(sameView);
 
   of(profile: Profile): DeviceView {
     return (profile && this.#views[profile.id]) || LIST;
@@ -54,6 +60,17 @@ class DeviceViews {
 
   show(profile: Profile, change: Partial<DeviceView>) {
     if (profile) this.#views = { ...this.#views, [profile.id]: { ...this.of(profile), ...change } };
+  }
+
+  leave(profile: Profile) {
+    if (!profile) return;
+    const { log, files } = this.of(profile);
+    const closed = log ? { log: null } : files ? { files: null } : { screen: null };
+    this.#trails.leave(profile.id, () => this.of(profile), () => this.show(profile, closed));
+  }
+
+  ahead(profile: Profile): Onward | null {
+    return profile && this.#trails.ahead(profile.id, this.of(profile), (view) => () => this.show(profile, view));
   }
 }
 

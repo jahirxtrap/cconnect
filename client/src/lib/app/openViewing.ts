@@ -6,6 +6,7 @@ import { otherPane, PANE_ROLES } from "$lib/screens/chat/paneSurface";
 import type { PaneRole } from "$lib/screens/chat/tabs.svelte";
 import { navigation } from "./navigation.svelte";
 import { titleBarCover } from "./titleBarCover.svelte";
+import { latest } from "./trails.svelte";
 import { sameViewing, viewer, type Placed, type Viewing } from "./viewer.svelte";
 
 export const offersPlaces = () =>
@@ -28,8 +29,20 @@ const follow = (role: PaneRole, inside: Placed, viewing: Viewing) => {
   viewer.put(role, { ...inside, viewing, under });
 };
 
-export const openViewing = (viewing: Viewing, chosen: OpenPlace | null = null) => {
+let aside = false;
+
+export const openAside = (open: () => void) => {
+  aside = true;
+  try {
+    open();
+  } finally {
+    aside = false;
+  }
+};
+
+export const openViewing = (viewing: Viewing, picked: OpenPlace | null = null) => {
   if (!offersPlaces()) return navigation.openViewing(viewing);
+  const chosen = picked ?? (aside ? "beside" : null);
   const from = panes.focused;
   const inside = viewer.at(from);
   const wanted = chosen ?? (inside ? "over" : settings.openFiles);
@@ -40,7 +53,7 @@ export const openViewing = (viewing: Viewing, chosen: OpenPlace | null = null) =
   panes.focus(from);
 };
 
-export const closeViewer = (role: PaneRole) => {
+const stepOut = (role: PaneRole) => {
   const placed = viewer.at(role);
   const previous = placed?.under.at(-1);
   if (placed && previous) {
@@ -50,6 +63,21 @@ export const closeViewer = (role: PaneRole) => {
   take(role);
   panes.focus(placed && panes.shownAt(placed.from) ? placed.from : "center");
 };
+
+export const closeViewer = (role: PaneRole) => viewer.leave(role, () => stepOut(role));
+
+export const viewerAhead = () =>
+  latest(
+    PANE_ROLES.map((role) =>
+      viewer.ahead(role, (placed) => {
+        if (role !== panes.focused && placed.from !== panes.focused) return null;
+        return () => {
+          place(role, placed);
+          panes.focus(placed.from);
+        };
+      }),
+    ),
+  );
 
 export const moveViewer = (role: PaneRole) => {
   const placed = take(role);

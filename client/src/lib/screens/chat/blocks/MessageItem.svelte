@@ -12,7 +12,6 @@
   import type { ChatMessage, GalleryFile, InteractionData, Resume, Role } from "$lib/data/chatModels";
   import { formatDuration, formatTokens, joined } from "$lib/data/format";
   import { QueuedIcon, type IconSource } from "$lib/ui/icons";
-  import ProgressRing from "$lib/ui/ProgressRing.svelte";
   import ContextMenu from "$lib/ui/ContextMenu.svelte";
   import { menuPointOf, type SharedMenuHandler } from "$lib/ui/menuSurface";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -88,12 +87,11 @@
     labelMode?: boolean;
     expanded?: boolean | null;
     onToggle?: (() => void) | null;
-    onGrow?: (grow: () => void, anchor: HTMLElement | null) => void;
     onAnswer?: (requestId: string, optionId: string) => void;
     onSharedLink?: (url: string, filename: string, gallery?: GalleryFile[]) => void;
     onSharedMenu?: SharedMenuHandler | null;
     onSuggest?: SuggestionPicker | null;
-    component?: Snippet<[InteractionData, (grow: () => void, anchor: HTMLElement | null) => void]>;
+    component?: Snippet<[InteractionData]>;
     mods?: ModSurface | null;
     timestamps?: boolean;
     reply?: ReplyHandlers | null;
@@ -116,7 +114,6 @@
     labelMode = false,
     expanded = null,
     onToggle = null,
-    onGrow = (grow) => grow(),
     onAnswer,
     onSharedLink,
     onSharedMenu = null,
@@ -259,11 +256,7 @@
           {#if message.queued}
             <span class="-my-1.5 -mr-1.5 ml-0.5 flex shrink-0 text-faint">
               <TooltipIconButton label={t("QUEUED_MESSAGE")} inheritColor enabled={!!onQueued} class="size-7" onclick={() => onQueued?.()}>
-                {#if message.upload}
-                  <ProgressRing value={message.upload.progress} />
-                {:else}
-                  <QueuedIcon />
-                {/if}
+                <QueuedIcon />
               </TooltipIconButton>
             </span>
           {/if}
@@ -441,7 +434,7 @@
 
 {#snippet dialogRow()}
   {#if message.interaction && component}
-    {@render component(message.interaction, onGrow)}
+    {@render component(message.interaction)}
   {/if}
 {/snippet}
 
@@ -529,7 +522,7 @@
             inset
           />
         {:else}
-          {@render component(message.interaction, onGrow)}
+          {@render component(message.interaction)}
         {/if}
       {:else}
         <InteractionBlock

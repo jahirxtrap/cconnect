@@ -7,7 +7,7 @@
   import ListChecks from "@lucide/svelte/icons/list-checks";
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import Undo2 from "@lucide/svelte/icons/undo-2";
-  import type { Snippet } from "svelte";
+  import { flushSync, type Snippet } from "svelte";
   import { formatRecent } from "$lib/data/time";
   import { t } from "$lib/i18n/index.svelte";
   import { revealCaret } from "$lib/platform/caretInView";
@@ -37,13 +37,11 @@
   const editing = $derived(!notes.formatted);
 
   const apply = (value: string, caret: number) => {
-    notes.apply(note.id, value);
-    requestAnimationFrame(() => {
-      if (!field) return;
-      field.focus();
-      field.setSelectionRange(caret, caret);
-      revealCaret(field);
-    });
+    flushSync(() => notes.apply(note.id, value));
+    if (!field) return;
+    field.focus();
+    field.setSelectionRange(caret, caret);
+    revealCaret(field);
   };
 
   const undo = () => notes.undo(note.id);

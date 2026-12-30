@@ -48,7 +48,7 @@
   }: Props = $props();
 
   const ICON_SIZE = 14;
-  const SHOWN_LINES = 4;
+  const SHOWN_LINES = 2;
 
   const server = contextServer();
   const edit = $derived(editOfPart(reply.part));
@@ -80,10 +80,7 @@
         <DiffCounts added={edit.added} removed={edit.removed} />
       </p>
       {#if edit.lines.length}
-        <DiffView
-          diffLines={edit.lines.slice(0, SHOWN_LINES)}
-          class="mt-1 {edit.lines.length > SHOWN_LINES ? 'mask-b-from-50%' : ''}"
-        />
+        <DiffView diffLines={edit.lines.slice(0, SHOWN_LINES)} class="mt-1" />
       {/if}
     {:else if excerpt}
       <p class="line-clamp-2 text-body-sm wrap-anywhere text-on-surface-variant">{file?.name ?? replyText(reply, excerpt)}</p>

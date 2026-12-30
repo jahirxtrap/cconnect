@@ -37,6 +37,8 @@ export const FLOAT_HEAD_CLASS = "flex items-center py-1 pr-2 pl-3.5";
 
 export const TOOLTIP_CLASS = `rounded-md px-2 py-1 text-body-sm ${FLOAT}`;
 
+export const TIP_EDGE = 8;
+
 const MENU_SURFACE = `menu-surface z-70 ${FLOAT_SURFACE_CLASS}`;
 
 const MENU_HEIGHT = "max-h-[min(24rem,var(--bits-floating-available-height,100vh))]";

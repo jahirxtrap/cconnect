@@ -42,14 +42,13 @@
     list: ComponentElement[];
     data: InteractionData;
     colors: string[];
-    onGrow: (grow: () => void, anchor: HTMLElement | null) => void;
     onValue: (id: string, value: string) => void;
     onPick: (id: string, value: string, multiple: boolean) => void;
     onPreviewOpen: (url: string, filename: string) => void;
     onUpload: (file: File, onProgress: (value: number) => void) => Promise<string | null>;
   }
 
-  const { list, data, colors, onGrow, onValue, onPick, onPreviewOpen, onUpload }: Props = $props();
+  const { list, data, colors, onValue, onPick, onPreviewOpen, onUpload }: Props = $props();
 
   const server = contextServer();
 
@@ -157,13 +156,12 @@
         label={element.label ?? ""}
         open={openGroups[key] ?? element.open}
         marked={blocked}
-        onToggle={(header) => onGrow(() => (openGroups[key] = !(openGroups[key] ?? element.open)), header)}
+        onToggle={() => (openGroups[key] = !(openGroups[key] ?? element.open))}
       >
         <ComponentElements
           list={element.blocks}
           {data}
           {colors}
-          {onGrow}
           {onValue}
           {onPick}
           {onPreviewOpen}

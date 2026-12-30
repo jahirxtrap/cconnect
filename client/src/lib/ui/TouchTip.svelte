@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Portal } from "bits-ui";
   import type { Snippet } from "svelte";
   import { layout } from "$lib/platform/layout.svelte";
-  import { TOOLTIP_CLASS } from "./menuSurface";
+  import FloatTip from "./FloatTip.svelte";
+  import { TIP_EDGE } from "./menuSurface";
 
   interface Props {
     text?: string;
@@ -18,7 +18,7 @@
     anchor,
     within = null,
     onDismiss = null,
-    class: className = "whitespace-nowrap",
+    class: className,
     children = undefined,
   }: Props = $props();
 
@@ -69,31 +69,18 @@
   });
 
   const GAP = 4;
-  const EDGE = 8;
   const HALF = 2;
-
-  let width = $state(0);
-  let height = $state(0);
-
-  const minLeft = $derived(layout.safeLeft + EDGE);
-  const maxLeft = $derived(Math.max(minLeft, window.innerWidth - layout.safeRight - width - EDGE));
-  const left = $derived(anchor === null ? 0 : Math.min(Math.max(anchor.x - width / HALF, minLeft), maxLeft));
-
-  const above = $derived(anchor !== null && anchor.top - GAP - height >= layout.safeTop + EDGE);
-  const top = $derived(
-    anchor === null ? 0 : above ? anchor.top - GAP - height : anchor.bottom + GAP,
-  );
 </script>
 
 {#if anchor}
-  <Portal>
-    <div
-      bind:clientWidth={width}
-      bind:clientHeight={height}
-      style="left: {left}px; top: {top}px"
-      class="pointer-events-none fixed z-75 {className} {TOOLTIP_CLASS}"
-    >
-      {#if children}{@render children()}{:else}{text}{/if}
-    </div>
-  </Portal>
+  {const { x, top, bottom } = $derived(anchor)}
+  <FloatTip
+    at={(width, height) => {
+      const above = top - GAP - height;
+      return { left: x - width / HALF, top: above >= layout.safeTop + TIP_EDGE ? above : bottom + GAP };
+    }}
+    class={className}
+  >
+    {#if children}{@render children()}{:else}{text}{/if}
+  </FloatTip>
 {/if}

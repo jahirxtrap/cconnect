@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use tauri::{AppHandle, Emitter, Manager, Window};
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, EqualRect};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, VK_DOWN, VK_SPACE,
 };
@@ -12,18 +12,18 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, GetWindowRect, IsWindowVisible, IsZoomed, LoadCursorW, PostMessageW, RegisterClassExW,
     SetCursor, SetLayeredWindowAttributes, SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     TrackPopupMenu, GA_ROOT, GWLP_HINSTANCE, GWLP_USERDATA, GWL_STYLE, HCURSOR, HTMAXBUTTON, HWND_TOP, IDC_HAND,
-    LWA_ALPHA, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_KEYMENU, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE,
-    SC_RESTORE, SC_SIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_STYLE,
-    WM_KEYDOWN, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
-    WM_NCMOUSEMOVE, WM_SETCURSOR, WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP,
-    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
+    LWA_ALPHA, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, NCCALCSIZE_PARAMS, SC_CLOSE, SC_KEYMENU, SC_MAXIMIZE,
+    SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, WINDOW_STYLE, WM_KEYDOWN, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
+    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SETCURSOR, WM_SYSCOMMAND, WNDCLASSEXW,
+    WS_CHILD, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_THICKFRAME,
 };
 
 use crate::browser::Area;
 
 const HOVER_EVENT: &str = "window-maximize-hover";
 const SINK_CLASS: &str = "CConnectMaximize";
-const KEY_MENU_SUBCLASS: usize = 0xCC10;
+const FRAME_SUBCLASS: usize = 0xCC10;
 const COMMAND_MASK: WPARAM = 0xFFF0;
 
 struct Sink {
@@ -60,13 +60,13 @@ pub async fn window_menu(app: AppHandle, window: Window) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
-pub fn hold_key_menu(window: &Window) {
+pub fn own_frame(window: &Window) {
     if let Ok(window) = hwnd_of(window) {
-        unsafe { SetWindowSubclass(window as HWND, Some(key_menu_proc), KEY_MENU_SUBCLASS, 0) };
+        unsafe { SetWindowSubclass(window as HWND, Some(frame_proc), FRAME_SUBCLASS, 0) };
     }
 }
 
-unsafe extern "system" fn key_menu_proc(
+unsafe extern "system" fn frame_proc(
     window: HWND,
     message: u32,
     wparam: WPARAM,
@@ -77,6 +77,13 @@ unsafe extern "system" fn key_menu_proc(
     if message == WM_SYSCOMMAND && wparam & COMMAND_MASK == SC_KEYMENU as WPARAM && lparam == VK_SPACE as LPARAM {
         unsafe { system_menu(window, key_menu_point(window), true) };
         return 0;
+    }
+    if message == WM_NCCALCSIZE && wparam != 0 {
+        let [frame, old_frame, old_page] = unsafe { &mut (*(lparam as *mut NCCALCSIZE_PARAMS)).rgrc };
+        if unsafe { EqualRect(frame, old_frame) } != 0 {
+            *frame = *old_page;
+            return 0;
+        }
     }
     unsafe { DefSubclassProc(window, message, wparam, lparam) }
 }

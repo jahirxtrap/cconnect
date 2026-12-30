@@ -1,3 +1,5 @@
+import { painted } from "./afterPaint";
+import { desktop } from "./desktop.svelte";
 import { isTauri, isTouch } from "./index";
 import { layout } from "./layout.svelte";
 
@@ -5,28 +7,44 @@ interface NativeVideo extends HTMLVideoElement {
   webkitEnterFullscreen?: () => void;
 }
 
-const TURN_LIMIT_MS = 1000;
+const RESIZE_LIMIT_MS = 1000;
+const COVER = "data-fullscreen-cover";
 
 const isUpright = (video: HTMLVideoElement | null): boolean => video !== null && video.videoHeight > video.videoWidth;
 
-const turnedBack = () =>
+const windowResized = (reached: () => boolean) =>
   new Promise<void>((resolve) => {
     const check = () => {
-      if (window.innerWidth < window.innerHeight) done();
+      if (reached()) done();
     };
     const done = () => {
       clearTimeout(limit);
       window.removeEventListener("resize", check);
       resolve();
     };
-    const limit = setTimeout(done, TURN_LIMIT_MS);
+    const limit = setTimeout(done, RESIZE_LIMIT_MS);
     window.addEventListener("resize", check);
     check();
   });
 
+const canCover = (frame: Element | null): frame is HTMLElement =>
+  frame instanceof HTMLElement && frame.isConnected && "popover" in frame;
+
+const cover = (frame: HTMLElement): (() => void) => {
+  frame.popover = "manual";
+  frame.setAttribute(COVER, "");
+  frame.showPopover();
+  return () => {
+    frame.removeAttribute(COVER);
+    frame.popover = null;
+  };
+};
+
 class Fullscreen {
   element = $state<Element | null>(null);
-  #turned = false;
+  stage = $state<string | null>(null);
+
+  #uncover: (() => void) | null = null;
 
   readonly portalTarget = $derived<HTMLElement | string>(
     this.element instanceof HTMLElement && this.element !== document.documentElement ? this.element : "body",
@@ -36,36 +54,77 @@ class Fullscreen {
     if (typeof document === "undefined") return;
     this.element = document.fullscreenElement;
     document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement) return void this.#settle();
       this.element = document.fullscreenElement;
-      if (!this.element) return void this.#settle();
-      if (isTouch) layout.hold();
+      if (this.element !== document.documentElement) layout.hold();
       this.#tell();
     });
-    window.addEventListener("resize", () => this.element && this.#tell());
+    window.addEventListener("resize", () => this.#tell());
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || !this.#covering) return;
+      event.preventDefault();
+      void this.leave();
+    });
+  }
+
+  get #covering(): boolean {
+    return this.#uncover !== null;
   }
 
   #tell() {
-    window.AndroidFullscreen?.settled(this.element !== null, window.innerWidth > window.innerHeight);
+    window.AndroidFullscreen?.settled(document.fullscreenElement !== null, window.innerWidth > window.innerHeight);
+  }
+
+  async #grow(target: HTMLElement) {
+    const area = await desktop.monitorArea();
+    if (this.element) return;
+    layout.hold();
+    this.element = target;
+    this.stage =
+      area && `inset: auto; left: ${area.x}px; top: ${area.y}px; width: ${area.width}px; height: ${area.height}px`;
+    this.#uncover = cover(target);
+    await painted();
+    if (this.#covering && !desktop.fullscreen) {
+      await desktop.setFullscreen(true);
+      await windowResized(() => !layout.restored);
+    }
+    this.stage = null;
+  }
+
+  async #shrink(uncover: () => void) {
+    this.#uncover = null;
+    if (!desktop.fullscreen) {
+      await desktop.setFullscreen(false);
+      await windowResized(() => layout.restored);
+    }
+    uncover();
+    this.stage = null;
+    this.#release();
   }
 
   async #settle() {
-    if (window.AndroidFullscreen?.turned() ?? this.#turned) {
-      this.#turned = false;
-      const back = turnedBack();
-      if (!isTauri) screen.orientation.unlock?.();
-      await back;
+    if (!window.AndroidFullscreen) {
+      const uncover = !layout.restored && canCover(this.element) ? cover(this.element) : null;
+      await windowResized(() => layout.restored);
+      uncover?.();
+    } else if (window.AndroidFullscreen.turned()) {
+      this.element = null;
+      await windowResized(() => layout.restored);
     }
     if (document.fullscreenElement) return;
-    layout.release();
+    this.#release();
     this.#tell();
+  }
+
+  #release() {
+    this.element = null;
+    layout.release();
+    void desktop.measure();
   }
 
   #turn(upright: boolean) {
     if (isTauri || !isTouch || upright) return;
-    void screen.orientation.lock?.("landscape").then(
-      () => (this.#turned = true),
-      () => {},
-    );
+    void screen.orientation.lock?.("landscape").catch(() => {});
   }
 
   supported(video: HTMLVideoElement | null = null): boolean {
@@ -77,15 +136,17 @@ class Fullscreen {
   }
 
   async leave() {
-    if (document.fullscreenElement) await document.exitFullscreen();
+    if (this.#uncover) await this.#shrink(this.#uncover);
+    else if (document.fullscreenElement) await document.exitFullscreen();
   }
 
   async toggle(target: HTMLElement, video: HTMLVideoElement | null = null) {
     if (this.holds(target)) return this.leave();
+    if (desktop.ownTitleBar && canCover(target)) return this.#grow(target);
     if (document.fullscreenEnabled) {
       const upright = isUpright(video);
       window.AndroidFullscreen?.shape(upright);
-      if (isTouch) layout.hold();
+      layout.hold();
       try {
         await target.requestFullscreen();
       } catch (refused) {

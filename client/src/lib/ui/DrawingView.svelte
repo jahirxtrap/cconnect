@@ -20,13 +20,13 @@
     const target = host;
     const source = markup;
     if (!target) return;
-    const timer = setTimeout(
-      () => {
-        drawnAt = performance.now();
-        drawn = drawInto(target, source);
-      },
-      Math.max(0, drawnAt + REDRAW_INTERVAL_MS - performance.now()),
-    );
+    const draw = () => {
+      drawnAt = performance.now();
+      drawn = drawInto(target, source);
+    };
+    const wait = drawnAt + REDRAW_INTERVAL_MS - performance.now();
+    if (!drawnAt || wait <= 0) return draw();
+    const timer = setTimeout(draw, wait);
     return () => clearTimeout(timer);
   });
 </script>

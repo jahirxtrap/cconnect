@@ -152,7 +152,9 @@
     if (browsing && snapshot && !hosts.some((host) => host.id === browsing.host.id)) untrack(() => hostViews.show(profile, null));
   });
 
-  navigation.intercept(() => (openedHost ? () => connections.open(profile, null) : null));
+  const leave = () => hostViews.leave(profile);
+
+  navigation.intercept(() => (openedHost ? leave : null));
 
   const run = async (action: (key: string) => Promise<ConnectionOutcome<ConnectionsState>>) => {
     menuId = null;
@@ -476,7 +478,7 @@
     <LinearProgress class="absolute inset-x-0 top-0 z-30" />
   {/if}
   {#if browsing && !openedHost}
-    <HostFiles {browsing} onBack={() => hostViews.show(profile, null)} />
+    <HostFiles {browsing} onBack={leave} />
   {:else if !openedHost}
   <PaneHeader title={t("CONNECTIONS")} actions={headerActions} />
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-(--page-inset) pb-(--page-inset)">

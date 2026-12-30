@@ -21,7 +21,7 @@ class Layout {
   safeLeft = $state(0);
   safeRight = $state(0);
 
-  #held = false;
+  #held: { width: number; height: number } | null = null;
   #native = false;
 
   readonly mobile = $derived(
@@ -75,16 +75,26 @@ class Layout {
     this.#measureSafeArea();
   }
 
+  get held(): boolean {
+    return this.#held !== null;
+  }
+
+  get restored(): boolean {
+    if (!this.#held) return true;
+    return window.innerWidth === this.#held.width && (isTouch || window.innerHeight === this.#held.height);
+  }
+
   hold() {
     if (this.#held) return;
-    this.#held = true;
-    document.body.style.width = `${window.innerWidth}px`;
-    document.body.style.height = `${window.innerHeight}px`;
+    const { width, height } = document.body.getBoundingClientRect();
+    this.#held = { width: window.innerWidth, height: window.innerHeight };
+    document.body.style.width = `${width}px`;
+    document.body.style.height = `${height}px`;
   }
 
   release() {
     if (!this.#held) return;
-    this.#held = false;
+    this.#held = null;
     document.body.style.width = "";
     document.body.style.height = "";
     this.#measure();

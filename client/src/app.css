@@ -521,6 +521,21 @@ html.collapsed .companion-bubble {
   }
 }
 
+[data-fullscreen-cover] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  overflow: hidden;
+}
+
 .sheet-viewer {
   --sheet-frame: rgb(from var(--c-surface-variant) r g b / 1);
   --ooxml-xlsx-chrome-surface: var(--sheet-frame);
@@ -633,9 +648,12 @@ html.collapsed .companion-bubble {
 
 .rounded-viewport {
   --view-left: calc(var(--viewport-inset, var(--page-inset)) + var(--viewport-shift, 0px));
-  --view-right: calc(100% - var(--viewport-inset, var(--page-inset)) - var(--view-bar) + var(--viewport-shift, 0px));
+  --view-rest: calc(var(--viewport-inset, var(--page-inset)) + var(--view-bar) - var(--viewport-shift, 0px));
+  --view-right: calc(100% - var(--view-rest));
   --view-top: var(--viewport-radius, var(--radius-panel));
   --view-end: var(--viewport-radius-end, var(--view-top));
+  --view-strip: calc(100% - var(--view-bar));
+  mask: linear-gradient(#000 0 0);
   clip-path: shape(
     from var(--view-left) var(--view-top),
     arc to calc(var(--view-left) + var(--view-top)) 0 of var(--view-top) cw,
@@ -646,12 +664,34 @@ html.collapsed .companion-bubble {
     hline to calc(var(--view-left) + var(--view-end)),
     arc to var(--view-left) calc(100% - var(--view-end)) of var(--view-end) cw,
     close,
-    move to calc(100% - var(--view-bar)) 0,
+    move to var(--view-strip) 0,
     hline to 100%,
     vline to 100%,
-    hline to calc(100% - var(--view-bar)),
+    hline to var(--view-strip),
     close
   );
+}
+
+:root:not([data-scrollbars]) .rounded-viewport {
+  --view-strip: var(--view-right);
+}
+
+@supports not (scrollbar-color: auto) {
+  .rounded-viewport {
+    --view-width: calc(var(--view-right) - var(--view-left));
+    --view-fill: linear-gradient(#000 0 0) no-repeat;
+    --view-curve: radial-gradient(closest-side, #000 calc(100% - 0.5px), transparent) no-repeat;
+    clip-path: none;
+    mask:
+      var(--view-fill) right / calc(100% - var(--view-strip)) 100%,
+      var(--view-fill) var(--view-left) var(--view-top) / var(--view-width) calc(100% - var(--view-top) - var(--view-end)),
+      var(--view-fill) calc(var(--view-left) + var(--view-top)) 0 / calc(var(--view-width) - 2 * var(--view-top)) 50%,
+      var(--view-fill) calc(var(--view-left) + var(--view-end)) 100% / calc(var(--view-width) - 2 * var(--view-end)) 50%,
+      var(--view-curve) left var(--view-left) top 0 / calc(2 * var(--view-top)) calc(2 * var(--view-top)),
+      var(--view-curve) right var(--view-rest) top 0 / calc(2 * var(--view-top)) calc(2 * var(--view-top)),
+      var(--view-curve) left var(--view-left) bottom 0 / calc(2 * var(--view-end)) calc(2 * var(--view-end)),
+      var(--view-curve) right var(--view-rest) bottom 0 / calc(2 * var(--view-end)) calc(2 * var(--view-end));
+  }
 }
 
 .dot-ring {
@@ -875,19 +915,24 @@ textarea:placeholder-shown::selection {
 .markdown h5,
 .markdown h6 {
   --md-heading: calc(var(--text-body-md) * var(--md-scale));
-  --md-heading-leading: 1.3;
   margin: 0;
   font-weight: 600;
   font-size: var(--md-heading);
-  line-height: var(--md-heading-leading);
+  line-height: --spacing(4.5);
 }
 
 .markdown h1 {
   --md-heading: calc(var(--text-title-lg) * var(--md-scale));
+  line-height: --spacing(5.5);
 }
 
 .markdown h2 {
   --md-heading: calc(var(--text-title-md) * var(--md-scale));
+  line-height: --spacing(5);
+}
+
+.markdown-document :is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.3;
 }
 
 .markdown-document h1 {
@@ -1267,7 +1312,7 @@ textarea:placeholder-shown::selection {
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
-  border-collapse: collapse;
+  border-spacing: 0;
 }
 
 .markdown th,

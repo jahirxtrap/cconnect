@@ -80,7 +80,7 @@ open class MainActivity : TauriActivity() {
     }
 
     override fun handleOnBackPressed() {
-      content?.evaluateJavascript("window.__cconnectBack()", null)
+      content?.stepBack()
     }
 
     private fun pull(event: BackEventCompat) {

@@ -11,6 +11,7 @@
   import { can, windowKind } from "$lib/platform/appWindow";
   import { companion, COMPANION_RETURN_ICON } from "$lib/platform/companion.svelte";
   import { desktop } from "$lib/platform/desktop.svelte";
+  import { fullscreen } from "$lib/platform/fullscreen.svelte";
   import { layout } from "$lib/platform/layout.svelte";
   import { shortcuts } from "$lib/platform/shortcuts.svelte";
   import { windowBackdrop } from "$lib/screens/chat/backdrop.svelte";
@@ -46,7 +47,7 @@
   $effect(() => {
     const bar = header;
     const button = maximizeButton;
-    if (!desktop.nativeCaption || !bar || !button) return;
+    if (!desktop.nativeCaption || !bar || !button || fullscreen.element) return;
     const observer = new ResizeObserver(() => {
       const { left, top, width, height } = button.getBoundingClientRect();
       void desktop.placeMaximize({ x: left, y: top, width, height });

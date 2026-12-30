@@ -10,8 +10,10 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import anyio
+import httpx2
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.oauth import AuthorizationRequiredError, OAuthUnavailableError
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.shared.auth import AuthorizationCodeResult, OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
@@ -29,9 +31,14 @@ _EXCHANGE_TIMEOUT = 120.0
 _EXPIRES_AT = "expires_at"
 _CLIENT_NAME = "CConnect"
 _SIGN_IN_AGAIN = "CConnect holds no valid sign-in for {}: sign in again from its list of MCP servers"
+_RENEW_LATER = "{} could not renew its sign-in now (HTTP {}): CConnect keeps it, try again later"
+_OUT_OF_REACH = "The sign-in CConnect holds for {} does not allow this"
+_BUSY_STATUSES = frozenset({408, 429})
+_BUSY_ERRORS = frozenset({"server_error", "temporarily_unavailable"})
+_CLIENT_ERRORS = frozenset({"invalid_client", "unauthorized_client"})
 
 
-class SignInNeeded(Exception):
+class SignInNeeded(AuthorizationRequiredError):
     pass
 
 
@@ -88,6 +95,11 @@ def _write(url: str, **values: Any) -> None:
         session.commit()
 
 
+def _drop(url: str, held: dict | None, client: bool) -> None:
+    if held is not None and _read(url)[1] == held:
+        _write(url, tokens=None, **({"client": None} if client else {}))
+
+
 def held_urls() -> set[str]:
     with Session() as session:
         return {url for (url,) in session.query(McpSignIn.url).filter(McpSignIn.tokens.is_not(None))}
@@ -96,19 +108,23 @@ def held_urls() -> set[str]:
 class _Stored:
     def __init__(self, url: str):
         self.url = url
+        self._held: dict | None = None
 
     async def get_tokens(self) -> OAuthToken | None:
-        _, stored = await asyncio.to_thread(_read, self.url)
-        if not stored:
+        _, self._held = await asyncio.to_thread(_read, self.url)
+        if not self._held:
             return None
-        expires_at = stored.get(_EXPIRES_AT)
+        expires_at = self._held.get(_EXPIRES_AT)
         left = None if expires_at is None else math.floor(expires_at - time.time())
-        return OAuthToken.model_validate({**{key: value for key, value in stored.items() if key != _EXPIRES_AT}, "expires_in": left})
+        return OAuthToken.model_validate({**{key: value for key, value in self._held.items() if key != _EXPIRES_AT}, "expires_in": left})
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         expires_at = time.time() + tokens.expires_in if tokens.expires_in is not None else None
-        stored = {**tokens.model_dump(mode="json", exclude_none=True, exclude={"expires_in"}), _EXPIRES_AT: expires_at}
-        await asyncio.to_thread(_write, self.url, tokens=stored)
+        self._held = {**tokens.model_dump(mode="json", exclude_none=True, exclude={"expires_in"}), _EXPIRES_AT: expires_at}
+        await asyncio.to_thread(_write, self.url, tokens=self._held)
+
+    async def drop(self, client: bool = False) -> None:
+        await asyncio.to_thread(_drop, self.url, self._held, client)
 
     async def get_client_info(self) -> OAuthClientInformationFull | None:
         client, _ = await asyncio.to_thread(_read, self.url)
@@ -129,30 +145,58 @@ class _Fresh(_Stored):
         return client if client is not None and _redirect_uri() in {str(uri) for uri in client.redirect_uris or []} else None
 
 
+async def _refusal(response: httpx2.Response) -> str | None:
+    if not response.is_client_error or response.status_code in _BUSY_STATUSES:
+        return None
+    await response.aread()
+    try:
+        answer = response.json()
+    except ValueError:
+        return None
+    code = answer.get("error") if isinstance(answer, dict) else None
+    return code if isinstance(code, str) and code not in _BUSY_ERRORS else None
+
+
 class _Provider(OAuthClientProvider):
+    def __init__(self, url: str):
+        self._stored = _Stored(url)
+        super().__init__(url, _client_metadata(), self._stored, self._lost, self._unanswered)
+
     async def _initialize(self) -> None:
         await super()._initialize()
         if self.context.current_tokens is not None:
             self.context.update_token_expiry(self.context.current_tokens)
+
+    async def _handle_refresh_response(self, response: httpx2.Response) -> bool:
+        if await super()._handle_refresh_response(response):
+            return True
+        self.reload()
+        refusal = await _refusal(response)
+        if refusal is None:
+            raise OAuthUnavailableError(_RENEW_LATER.format(self._stored.url, response.status_code))
+        await self._stored.drop(client=refusal in _CLIENT_ERRORS)
+        return False
+
+    def _step_up_declined(self, offered_scope: str | None) -> bool:
+        self.reload()
+        raise AuthorizationRequiredError(_OUT_OF_REACH.format(self._stored.url))
+
+    async def _lost(self, _address: str) -> None:
+        if not self.context.can_refresh_token():
+            await self._stored.drop()
+        await self._unanswered()
+
+    async def _unanswered(self) -> AuthorizationCodeResult:
+        raise SignInNeeded(_SIGN_IN_AGAIN.format(self._stored.url))
 
     def reload(self) -> None:
         self._initialized = False
 
 
 def auth_for(url: str) -> _Provider:
-    provider = _providers.get(url)
-    if provider is not None:
-        return provider
-
-    async def lost(_address: str) -> None:
-        await asyncio.to_thread(_write, url, tokens=None)
-        raise SignInNeeded(_SIGN_IN_AGAIN.format(url))
-
-    async def unanswered() -> AuthorizationCodeResult:
-        raise SignInNeeded(_SIGN_IN_AGAIN.format(url))
-
-    provider = _providers[url] = _Provider(url, _client_metadata(), _Stored(url), lost, unanswered)
-    return provider
+    if url not in _providers:
+        _providers[url] = _Provider(url)
+    return _providers[url]
 
 
 def _reason(error: BaseException) -> str:
@@ -171,7 +215,7 @@ def _outcome(task: asyncio.Task) -> dict:
     return {"ok": True}
 
 
-async def _signed(signing: _SignIn, remote: claude_assets.RemoteMcp, provider: _Provider) -> bool:
+async def _signed(signing: _SignIn, remote: claude_assets.RemoteMcp, provider: OAuthClientProvider) -> bool:
     try:
         with anyio.fail_after(_SIGN_IN_TIMEOUT):
             async with transport(remote, provider) as (read, write), ClientSession(read, write) as session:
@@ -200,7 +244,7 @@ async def start(name: str, cwd: str | None) -> dict:
     async def callback() -> AuthorizationCodeResult:
         return await signing.answer
 
-    provider = _Provider(remote.url, _client_metadata(), _Fresh(remote.url), redirect, callback)
+    provider = OAuthClientProvider(remote.url, _client_metadata(), _Fresh(remote.url), redirect, callback)
     signing.task = asyncio.create_task(_signed(signing, remote, provider))
     await asyncio.wait({signing.address, signing.task}, return_when=asyncio.FIRST_COMPLETED)
     if signing.address.done():

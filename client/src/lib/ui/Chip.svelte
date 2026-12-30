@@ -42,6 +42,7 @@
   <div class={BASE_CLASS}>
     <button
       type="button"
+      data-opens
       aria-label={name}
       onclick={() => onclick?.()}
       oncontextmenu={contextMenu}
@@ -51,7 +52,7 @@
     <span class="relative flex">{@render trailing()}</span>
   </div>
 {:else if onclick || onmenu}
-  <button type="button" data-shared={url} onclick={() => onclick?.()} oncontextmenu={contextMenu} class="{BASE_CLASS} {pressClass}">
+  <button type="button" data-opens data-shared={url} onclick={() => onclick?.()} oncontextmenu={contextMenu} class="{BASE_CLASS} {pressClass}">
     {@render body()}
   </button>
 {:else}

@@ -24,6 +24,7 @@ import psutil
 from loguru import logger
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from mcp.client.client import Client
+from mcp.client.oauth import OAuthError
 from mcp.client.session import ClientRequestContext
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel.server import Server
@@ -513,7 +514,10 @@ class _Upstream:
         if self.session is None:
             raise MCPError(code=types.INTERNAL_ERROR, message=f"{self.spec.name} is not running")
         request = types.Request[dict[str, Any] | None, str](method=method, params=params)
-        return await self.session.send_request(request, _RAW, progress_callback=progress)
+        try:
+            return await self.session.send_request(request, _RAW, progress_callback=progress)
+        except OAuthError as exc:
+            raise MCPError(code=types.INTERNAL_ERROR, message=str(exc)) from exc
 
     async def close(self) -> None:
         self.stop.set()

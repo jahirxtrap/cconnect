@@ -3,7 +3,7 @@
   import CornerDownRight from "@lucide/svelte/icons/corner-down-right";
   import Play from "@lucide/svelte/icons/play";
   import X from "@lucide/svelte/icons/x";
-  import { flushSync, untrack } from "svelte";
+  import { untrack } from "svelte";
   import {
     componentAnswerable,
     componentBlocked,
@@ -24,8 +24,8 @@
   import CardPanel from "$lib/ui/CardPanel.svelte";
   import SelectChip from "$lib/ui/SelectChip.svelte";
   import SummaryLine from "$lib/ui/SummaryLine.svelte";
+  import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
   import { componentIcon } from "$lib/ui/componentIcons";
-  import { animateScrollLeft } from "$lib/ui/animateScroll";
   import { hscrollbar, SCROLL_ROW_CLASS } from "$lib/ui/scrollbar";
   import ComponentElements from "./ComponentElements.svelte";
   import { keyed } from "./componentKeys";
@@ -33,7 +33,6 @@
   interface Props {
     data: InteractionData;
     colors: string[];
-    onGrow: (grow: () => void, anchor: HTMLElement | null) => void;
     onValue: (id: string, value: string) => void;
     onPick: (id: string, value: string, multiple: boolean) => void;
     onSubmit: (action: string | null) => void;
@@ -43,8 +42,7 @@
     onUpload: (file: File, onProgress: (value: number) => void) => Promise<string | null>;
   }
 
-  const { data, colors, onGrow, onValue, onPick, onSubmit, onDismiss, onPage, onPreviewOpen, onUpload }: Props =
-    $props();
+  const { data, colors, onValue, onPick, onSubmit, onDismiss, onPage, onPreviewOpen, onUpload }: Props = $props();
 
   const pages = $derived(data.blocks.filter((element) => element.type === "page"));
   const actions = $derived(data.blocks.find((element) => element.type === "buttons"));
@@ -60,97 +58,10 @@
   const current = $derived(pages.length ? Math.min(page, pages.length - 1) : 0);
   const shown = $derived(pages.length ? (pages[current]?.blocks ?? []) : data.blocks);
 
-  const SCROLL_END = "onscrollend" in window;
-  const SETTLE_MS = 120;
-
-  let pager = $state<HTMLDivElement | null>(null);
-  let heights = $state<number[]>([]);
-  let ratio = $state(0);
-  let sliding = $state(false);
-  let slideTimer: ReturnType<typeof setTimeout> | null = null;
-  let settling = false;
-  let placed = false;
-
-  const stopSliding = () => {
-    slideTimer = null;
-    sliding = false;
-  };
-
-  const pageHeight = $derived.by(() => {
-    if (!pages.length) return null;
-    if (!sliding) return heights[current] ?? null;
-    const spot = Math.min(Math.max(ratio, 0), pages.length - 1);
-    const low = heights[Math.floor(spot)] ?? heights[current];
-    const high = heights[Math.ceil(spot)] ?? low;
-    if (low === undefined) return null;
-    return low + (high - low) * (spot - Math.floor(spot));
-  });
-
-  const measurePages = () => {
-    if (!pager) return;
-    for (const [index, slot] of [...pager.children].entries()) {
-      const page = slot.firstElementChild;
-      if (page) heights[index] = page.clientHeight;
-    }
-  };
-
-  const growPage = (grow: () => void, anchor: HTMLElement | null) =>
-    onGrow(() => {
-      grow();
-      flushSync();
-      measurePages();
-    }, anchor);
-
-  const offsetOf = (node: HTMLDivElement, index: number) => {
-    const child = node.children[index] as HTMLElement | undefined;
-    if (!child) return index * node.clientWidth;
-    return node.scrollLeft + child.getBoundingClientRect().left - node.getBoundingClientRect().left;
-  };
-
-  const stepOf = (node: HTMLDivElement) =>
-    (node.children.length > 1 ? offsetOf(node, 1) - offsetOf(node, 0) : 0) || node.clientWidth || 1;
-
   const goto = (index: number) => {
-    const next = Math.min(Math.max(index, 0), pages.length - 1);
-    const far = Math.abs(next - page) > 1;
-    page = next;
-    onPage(page);
-    if (!pager) return;
-    const target = offsetOf(pager, next);
-    if (far) {
-      pager.scrollLeft = target;
-      return;
-    }
-    settling = true;
-    void animateScrollLeft(pager, target).then((last) => {
-      if (last) settling = false;
-    });
-  };
-
-  const onPagerScroll = () => {
-    if (!pager) return;
-    ratio = pager.scrollLeft / stepOf(pager);
-    sliding = true;
-    if (!SCROLL_END) {
-      if (slideTimer !== null) clearTimeout(slideTimer);
-      slideTimer = setTimeout(stopSliding, SETTLE_MS);
-    }
-    if (settling) return;
-    const next = Math.round(ratio);
-    if (next === page) return;
-    page = next;
+    page = Math.min(index, pages.length - 1);
     onPage(page);
   };
-
-  $effect(() => {
-    const node = pager;
-    if (!node || placed) return;
-    placed = true;
-    untrack(() => {
-      node.scrollLeft = offsetOf(node, page);
-      ratio = page;
-    });
-  });
 
   const pending = $derived(pages.length > 1 && current < pages.length - 1);
   const shownActions = $derived((actions?.options ?? []).filter((option) => !pending || option.style === "plain"));
@@ -216,7 +127,7 @@
 {/if}
 
 {#snippet fields(list: ComponentElement[])}
-  <ComponentElements {list} {data} {colors} onGrow={growPage} {onValue} {onPick} {onPreviewOpen} {onUpload} />
+  <ComponentElements {list} {data} {colors} {onValue} {onPick} {onPreviewOpen} {onUpload} />
 {/snippet}
 
 {#snippet body()}
@@ -250,23 +161,15 @@
         />
       {/each}
     </div>
-    <div class="mt-2.5 overflow-hidden" style={pageHeight === null ? "" : `height: ${pageHeight}px`}>
-      <div
-        bind:this={pager}
-        onscroll={onPagerScroll}
-        onscrollend={stopSliding}
-        style="gap: var(--chat-pager-gap)"
-        class="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
-      >
-        {#each pages as item, index (index)}
-          <div class="w-full shrink-0 snap-center self-start">
-            <div bind:clientHeight={heights[index]} class="chat-gap flex flex-col">
-              {@render fields(item.blocks)}
-            </div>
+    <TabPager selected={current} onSelect={goto} fit class="mt-2.5 gap-(--chat-pager-gap)">
+      {#each pages as item, index (index)}
+        <div class="{TAB_PAGE_CLASS} {index === current ? '' : 'h-0'}">
+          <div class="chat-gap flex flex-col">
+            {@render fields(item.blocks)}
           </div>
-        {/each}
-      </div>
-    </div>
+        </div>
+      {/each}
+    </TabPager>
   {:else}
     {#if pages.length === 1 && pages[0].label?.trim()}
       <div class="flex">

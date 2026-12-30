@@ -81,6 +81,7 @@
     </div>
     <button
       type="button"
+      data-opens
       title={file.name}
       aria-label={file.name}
       onclick={() => onOpen(file.url, file.name)}

@@ -4,6 +4,7 @@
   import { dismissAll, dismissOpen } from "$lib/app/dismissStack";
   import { activeScope } from "$lib/app/activeScope.svelte";
   import { rewound } from "$lib/app/historyLedger";
+  import { holdAutoscroll, openMiddleClicked } from "$lib/app/middleClick";
   import BatteryBorder from "$lib/app/BatteryBorder.svelte";
   import CommandPalette from "$lib/app/CommandPalette.svelte";
   import { commandPalette } from "$lib/app/paletteState.svelte";
@@ -241,6 +242,8 @@
   ondragover={blockFileOpen}
   ondrop={blockFileOpen}
   onclick={holdStrayLink}
+  onmousedown={holdAutoscroll}
+  onauxclick={openMiddleClicked}
 />
 
 <BitsConfig defaultPortalTo={fullscreen.portalTarget}>

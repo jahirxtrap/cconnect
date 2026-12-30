@@ -5,10 +5,10 @@
     "inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-hover hover:text-on-surface";
 
   export const rowMenuReveal = (visible: boolean) =>
-    isTouch || visible ? "" : "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100";
+    isTouch || visible ? "" : "opacity-0 group-hover:opacity-100 group-focused:opacity-100";
 
   export const rowMenuYield = (visible: boolean) =>
-    isTouch ? "" : visible ? "opacity-0" : "group-hover:opacity-0 group-has-focus-visible:opacity-0";
+    isTouch ? "" : visible ? "opacity-0" : "group-hover:opacity-0 group-focused:opacity-0";
 </script>
 
 <script lang="ts">

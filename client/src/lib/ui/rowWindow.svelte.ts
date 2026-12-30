@@ -1,3 +1,5 @@
+import { untrack } from "svelte";
+
 const FIRST_ROWS = 48;
 const SCREENS = 3;
 
@@ -46,6 +48,7 @@ export class RowWindow {
       offset = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
       place();
     };
+    untrack(measure);
     const sized = new ResizeObserver(measure);
     sized.observe(node);
     sized.observe(scroller);

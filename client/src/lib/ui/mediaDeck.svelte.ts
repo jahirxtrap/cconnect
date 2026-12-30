@@ -134,11 +134,11 @@ export class MediaDeck {
   }
 
   play() {
-    void this.media?.play().catch(() => undefined);
+    void this.media?.play().catch(() => this.#uncue());
   }
 
   pause() {
-    this.#cued = false;
+    this.#uncue();
     this.media?.pause();
   }
 
@@ -153,8 +153,9 @@ export class MediaDeck {
     this.#mount();
     this.#turn();
     this.current = 0;
+    this.#cued = true;
+    this.report();
     if (this.ready) this.play();
-    else this.#cued = true;
   }
 
   skip(seconds: number) {
@@ -162,6 +163,7 @@ export class MediaDeck {
   }
 
   played() {
+    this.#cued = false;
     this.started = true;
     this.waiting = false;
     loud = this;
@@ -179,9 +181,7 @@ export class MediaDeck {
     this.ready = true;
     this.proven = true;
     this.failure = null;
-    if (!this.#cued) return;
-    this.#cued = false;
-    this.play();
+    if (this.#cued) this.play();
   }
 
   ended() {
@@ -206,14 +206,15 @@ export class MediaDeck {
   refuse(failure: FileFailure) {
     this.proven = true;
     this.failure = failure;
+    this.#uncue();
   }
 
   report() {
     if (!this.about) return;
     const { title, artist, artwork, previous, next } = this.about;
-    const { duration, current: position, rate, paused, kind } = this;
+    const { duration, current: position, rate, kind } = this;
     const steps = { previous: !!previous, next: !!next };
-    const track = { title, artist, artwork, duration, position, rate, playing: !paused, video: kind === "video", ...steps };
+    const track = { title, artist, artwork, duration, position, rate, playing: this.#cued || !this.paused, video: kind === "video", ...steps };
     nowPlaying.report(this, track, this.#controls);
   }
 
@@ -225,6 +226,12 @@ export class MediaDeck {
     if (this.#body) void unmount(this.#body);
     this.#body = null;
     this.#host.remove();
+  }
+
+  #uncue() {
+    if (!this.#cued) return;
+    this.#cued = false;
+    this.report();
   }
 
   #mount() {

@@ -1,5 +1,8 @@
 const PINCH_DELTA = 100;
-const STEP_LIMIT = 20;
+const PINCH_LIMIT = 20;
+const WHEEL_DELTA = 666;
 
-export const wheelZoomFactor = ({ deltaY }: WheelEvent) =>
-  Math.exp(-Math.sign(deltaY) * Math.min(Math.abs(deltaY), STEP_LIMIT) / PINCH_DELTA);
+const pinched = (delta: number) => (Math.sign(delta) * Math.min(Math.abs(delta), PINCH_LIMIT)) / PINCH_DELTA;
+
+export const wheelZoomFactor = ({ ctrlKey, deltaY }: WheelEvent) =>
+  Math.exp(-(ctrlKey ? pinched(deltaY) : deltaY / WHEEL_DELTA));

@@ -248,6 +248,7 @@ import type { SharedFile } from "$lib/app/dragPayload.svelte";
 import { uploadAttachment, UPLOAD_DIR } from "$lib/services/uploadApi";
 import { ModSurface } from "$lib/screens/mods/modSurface.svelte";
 import { BlockExpansion } from "./blockExpansion.svelte";
+import type { ChatSpot } from "./chatSpot";
 import { Upload } from "./upload.svelte";
 
 const DEFAULTS = {
@@ -515,7 +516,7 @@ export class ChatState {
   oldestLoadedIndex = $state<number | null>(null);
   transcriptLoading = $state(false);
   transcriptPaging = $state(false);
-  scrollTop = $state(0);
+  spot: ChatSpot | null = null;
   readonly expansion = new BlockExpansion();
   transcriptExhausted = $state(false);
   earlierCompaction = $state<string | null>(null);
@@ -711,6 +712,7 @@ export class ChatState {
   readonly streamStatusView = $derived(this.#snapshot ? this.#snapshot.streamStatus : this.streamStatus);
   readonly apiRetryView = $derived(this.#snapshot ? this.#snapshot.apiRetry : this.apiRetry);
   readonly visibleQueue = $derived(this.queueView.filter((item) => !this.#silent.has(item.id)));
+  readonly composerQueue = $derived(this.quickReply ? this.visibleQueue.filter((item) => this.#inOutbox(item)) : this.visibleQueue);
 
   readonly effectiveModel = $derived(this.modelOverride || this.model);
   readonly modelName = $derived(optionLabel(this.capabilities?.models, this.effectiveModel));
@@ -1674,8 +1676,13 @@ export class ChatState {
   }
 
   get listView(): ChatMessage[] {
-    if (!this.quickReply || this.#frozen || !this.visibleQueue.length) return this.view;
-    return [...this.view, ...this.visibleQueue.map((item) => this.#waitingRow(item))];
+    if (!this.quickReply || this.#frozen) return this.view;
+    const waiting = this.visibleQueue.filter((item) => !this.#inOutbox(item));
+    return waiting.length ? [...this.view, ...waiting.map((item) => this.#waitingRow(item))] : this.view;
+  }
+
+  #inOutbox(item: QueuedMessage): boolean {
+    return this.#outbox.some((other) => other.id === item.id);
   }
 
   #waitingRow(item: QueuedMessage): ChatMessage {
@@ -1690,7 +1697,6 @@ export class ChatState {
       timestamp: null,
       quickReply: item.quickReply,
       queued: item.id,
-      upload: item.upload,
     });
   }
 

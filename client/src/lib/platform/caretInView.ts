@@ -35,11 +35,12 @@ export const revealCaret = (node: HTMLTextAreaElement) => {
   else if (top + line > node.scrollTop + node.clientHeight) node.scrollTop = top + line - node.clientHeight;
 };
 
-export const keepCaretInView = () =>
-  document.addEventListener(
-    "input",
-    ({ target }) => {
-      if (target instanceof HTMLTextAreaElement) requestAnimationFrame(() => revealCaret(target));
-    },
-    true,
-  );
+const leapt = (event: Event): boolean =>
+  event instanceof InputEvent &&
+  !event.isComposing &&
+  (event.inputType.startsWith("history") || (event.data?.length ?? 0) > 1);
+
+export const followCaretLeaps = () =>
+  document.addEventListener("input", (event) => {
+    if (event.target instanceof HTMLTextAreaElement && leapt(event)) revealCaret(event.target);
+  });

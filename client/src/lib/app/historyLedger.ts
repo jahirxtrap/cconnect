@@ -35,7 +35,12 @@ export const canAdvance = () => {
   return screenAhead();
 };
 
-export const pushEntry = (state: unknown, url: string) => {
+export const currentUrl = () => {
+  observe();
+  return window.location.href;
+};
+
+export const pushEntry =(state: unknown, url: string) => {
   window.history.pushState(state, "", url);
   native?.updateCurrentEntry({ state });
 };

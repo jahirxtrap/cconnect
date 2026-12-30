@@ -382,7 +382,6 @@ export interface ChatMessage {
   replies: ReplyExcerpts;
   quickReply: string | null;
   queued: string | null;
-  upload: UploadProgress | null;
   workingStep: WorkingStep | null;
 }
 
@@ -617,6 +616,11 @@ export const isPending = (data: InteractionData): boolean =>
     ? componentAnswerable(data.blocks) && !(data.submitted || data.declined)
     : data.resolved === null;
 
+export const pendingAsk = (messages: ChatMessage[]): number | null => {
+  const last = messages.at(-1);
+  return last?.role === "interaction" && last.interaction && isPending(last.interaction) ? last.id : null;
+};
+
 export const emptyInteraction = (requestId: string, kind: string): InteractionData => ({
   requestId,
   kind,
@@ -688,7 +692,6 @@ export const message = (id: number, role: Role, patch: Partial<ChatMessage> = {}
   replies: {},
   quickReply: null,
   queued: null,
-  upload: null,
   workingStep: null,
   ...patch,
 });

@@ -66,7 +66,6 @@ class Monitor {
   logs = $state<ShownLog[]>([]);
   network = $state<NetworkStatus | null>(null);
   processes = $state<ProcessesSnapshot | null>(null);
-  logRevision = $state(0);
   #shown = $state(RESOURCES_PAGE);
 
   readonly pages = $derived([
@@ -112,7 +111,6 @@ class Monitor {
     this.#socket = systemApi.stream({
       onHistory: (samples, logs) => {
         this.logs = joinLogs(this.logs, logs);
-        this.logRevision++;
         if (!samples.length) return;
         if (this.cpuHistory.length) {
           this.#absorb(samples[samples.length - 1]);
@@ -126,7 +124,6 @@ class Monitor {
       },
       onLogs: (items) => {
         this.logs = [...this.logs, ...numbered(items)].slice(-LOG_CAP);
-        this.logRevision++;
       },
       onProcesses: (snapshot) => (this.processes = snapshot),
       onDrop: () => (this.failed = true),

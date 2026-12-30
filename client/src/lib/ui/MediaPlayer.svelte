@@ -174,6 +174,13 @@
   });
 
   $effect(() => {
+    const held = frame;
+    return () => {
+      if (fullscreen.holds(held)) void fullscreen.leave();
+    };
+  });
+
+  $effect(() => {
     if (!video || !lazy) return;
     let active = true;
     void mediaDuration(url).then((seconds) => {
@@ -333,70 +340,72 @@
       ? 'bg-black'
       : ''} {className}"
   >
-    <ZoomPane bind:this={zoom} active={zoomable || expanded} doubleTap={false} class="size-full">
-      <div
-        {@attach seat}
-        role="presentation"
-        onclick={tapSurface}
-        ondblclick={() => canExpand && expand()}
-        class="contents"
-      ></div>
+    <div style={expanded ? fullscreen.stage : null} class="absolute inset-0 flex items-center justify-center">
+      <ZoomPane bind:this={zoom} active={zoomable || expanded} doubleTap={false} class="size-full">
+        <div
+          {@attach seat}
+          role="presentation"
+          onclick={tapSurface}
+          ondblclick={() => canExpand && expand()}
+          class="contents"
+        ></div>
 
-      {#if poster && !deck.started}
-        <img
-          {@attach imageSrc(() => ({ url: poster, onload: () => (pictured = poster), onerror: missPicture }))}
-          alt=""
-          draggable="false"
-          class="pointer-events-none absolute inset-0 size-full object-contain {pictured === poster ? '' : 'invisible'}"
-        />
+        {#if poster && !deck.started}
+          <img
+            {@attach imageSrc(() => ({ url: poster, onload: () => (pictured = poster), onerror: missPicture }))}
+            alt=""
+            draggable="false"
+            class="pointer-events-none absolute inset-0 size-full object-contain {pictured === poster ? '' : 'invisible'}"
+          />
+        {/if}
+      </ZoomPane>
+
+      {#if !offered || (deck.waiting && !paused)}
+        <CenteredProgress class="pointer-events-none absolute inset-0" />
+      {:else if paused}
+        <button
+          type="button"
+          aria-label={t("MEDIA_PLAY")}
+          onclick={toggle}
+          class="absolute inline-flex size-14 cursor-pointer items-center justify-center rounded-full {MEDIA_SCRIM_CLASS} {ON_MEDIA_CLASS}"
+        >
+          <Play size={28} fill="currentColor" />
+        </button>
       {/if}
-    </ZoomPane>
 
-    {#if !offered || (deck.waiting && !paused)}
-      <CenteredProgress class="pointer-events-none absolute inset-0" />
-    {:else if paused}
-      <button
-        type="button"
-        aria-label={t("MEDIA_PLAY")}
-        onclick={toggle}
-        class="absolute inline-flex size-14 cursor-pointer items-center justify-center rounded-full {MEDIA_SCRIM_CLASS} {ON_MEDIA_CLASS}"
+      <div
+        class="absolute inset-x-0 bottom-0 flex flex-col px-2 pt-8 pb-1 transition-opacity {MEDIA_FADE_CLASS} {offered
+          ? ''
+          : 'invisible'} {shown ? '' : 'pointer-events-none opacity-0'}"
       >
-        <Play size={28} fill="currentColor" />
-      </button>
-    {/if}
-
-    <div
-      class="absolute inset-x-0 bottom-0 flex flex-col px-2 pt-8 pb-1 transition-opacity {MEDIA_FADE_CLASS} {offered
-        ? ''
-        : 'invisible'} {shown ? '' : 'pointer-events-none opacity-0'}"
-    >
-      <div class="px-1">{@render seekBar()}</div>
-      <div class="flex min-w-0 items-center gap-0.5">
-        <TooltipIconButton label={paused ? t("MEDIA_PLAY") : t("MEDIA_PAUSE")} onMedia onclick={toggle}>
-          <PlayGlyph {paused} />
-        </TooltipIconButton>
-        {@render speaker(true)}
-        <span class="ml-1 min-w-0 truncate {MEDIA_TIME_CLASS} {ON_MEDIA_CLASS}">
-          {formatMediaTime(current)} / {formatMediaTime(duration)}
-        </span>
-        <span class="flex-1"></span>
-        {#if tag}
-          <ExtensionTag name={tag} onMedia class="mr-1" />
-        {/if}
-        <span class="hidden @2xs:contents">{@render speed(true)}</span>
-        {#if canExpand}
-          <TooltipIconButton
-            label={expanded ? t("MEDIA_EXIT_FULLSCREEN") : t("FULL_SCREEN")}
-            onMedia
-            onclick={expand}
-          >
-            {#if expanded}
-              <Minimize />
-            {:else}
-              <Maximize />
-            {/if}
+        <div class="px-1">{@render seekBar()}</div>
+        <div class="flex min-w-0 items-center gap-0.5">
+          <TooltipIconButton label={paused ? t("MEDIA_PLAY") : t("MEDIA_PAUSE")} onMedia onclick={toggle}>
+            <PlayGlyph {paused} />
           </TooltipIconButton>
-        {/if}
+          {@render speaker(true)}
+          <span class="ml-1 min-w-0 truncate {MEDIA_TIME_CLASS} {ON_MEDIA_CLASS}">
+            {formatMediaTime(current)} / {formatMediaTime(duration)}
+          </span>
+          <span class="flex-1"></span>
+          {#if tag}
+            <ExtensionTag name={tag} onMedia class="mr-1" />
+          {/if}
+          <span class="hidden @2xs:contents">{@render speed(true)}</span>
+          {#if canExpand}
+            <TooltipIconButton
+              label={expanded ? t("MEDIA_EXIT_FULLSCREEN") : t("FULL_SCREEN")}
+              onMedia
+              onclick={expand}
+            >
+              {#if expanded}
+                <Minimize />
+              {:else}
+                <Maximize />
+              {/if}
+            </TooltipIconButton>
+          {/if}
+        </div>
       </div>
     </div>
   </div>

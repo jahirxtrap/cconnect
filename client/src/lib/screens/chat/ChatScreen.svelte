@@ -2,7 +2,7 @@
   import { flushSync } from "svelte";
   import Menu from "@lucide/svelte/icons/menu";
   import { navigation } from "$lib/app/navigation.svelte";
-  import { closeViewer, moveViewer, viewerInReach } from "$lib/app/openViewing";
+  import { closeViewer, moveViewer, viewerAhead, viewerInReach } from "$lib/app/openViewing";
   import { viewer } from "$lib/app/viewer.svelte";
   import RouteScreen from "$lib/app/RouteScreen.svelte";
   import { appUpdate } from "$lib/data/appUpdate.svelte";
@@ -300,10 +300,13 @@
     still: stillArt,
   });
 
-  navigation.intercept(() => {
-    const role = navigation.chatActive ? viewerInReach() : null;
-    return role && (() => closeViewer(role));
-  });
+  navigation.intercept(
+    () => {
+      const role = navigation.chatActive ? viewerInReach() : null;
+      return role && (() => closeViewer(role));
+    },
+    { forward: () => (navigation.chatActive ? viewerAhead() : null) },
+  );
 
   const paneAt = (pointerX: number): PaneRole =>
     pointerX >= layout.width - panelWidth ? "right" : "center";

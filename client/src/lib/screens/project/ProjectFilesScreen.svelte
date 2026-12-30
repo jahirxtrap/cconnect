@@ -44,7 +44,7 @@
   import { sharedApi } from "$lib/services/sharedApi";
   import { gitApi, type GitCommit, type GitRepo } from "$lib/services/gitApi";
   import { ProjectWatch } from "$lib/services/projectWatch.svelte";
-  import { recallProject, rememberProject } from "./projectMemory";
+  import { recallProject, rememberProject, repoTrails, type RepoView } from "./projectMemory";
   import { BAR_DOCK_CLASS, BAR_REGION_CLASS } from "$lib/ui/actionBar";
   import AppTopBar from "$lib/ui/AppTopBar.svelte";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
@@ -175,7 +175,7 @@
   const commitPaths = $derived(chosen.map((entry) => entry.repoPath));
 
   const unpushed = $derived(
-    activeRepo ? (activeRepo.upstream ? activeRepo.ahead : (commits?.length ?? 0)) : 0,
+    activeRepo ? (activeRepo.upstream ? activeRepo.ahead : showLog ? (commits?.length ?? 0) : 0) : 0,
   );
 
   const loadOlderCommits = () => {
@@ -205,10 +205,22 @@
     picked = {};
   };
 
-  const leaveRepo = () => {
-    repoRoot = null;
-    picked = {};
-  };
+  const repoView = (): RepoView => ({ repo: repoRoot, log: showLog });
+
+  const leaveRepo = () =>
+    repoTrails.leave(slot, repoView, () => {
+      repoRoot = null;
+      picked = {};
+    });
+
+  const leaveLog = () => repoTrails.leave(slot, repoView, () => (showLog = false));
+
+  const goAhead = () =>
+    repoTrails.ahead(slot, repoView(), ({ repo, log }) => () => {
+      repoRoot = repo;
+      showLog = log;
+      picked = {};
+    });
 
   const selectAll = () => {
     const turningOn = chosen.length < files.length;
@@ -235,7 +247,7 @@
         query = "";
       };
     }
-    if (showLog) return () => void (showLog = false);
+    if (showLog) return leaveLog;
     return null;
   });
 
@@ -327,7 +339,7 @@
 
   const project = $derived(projects.find((item) => item.projectKey === projectKey) ?? null);
 
-  navigation.intercept(() => (engaged ? stepBack : null));
+  navigation.intercept(() => (engaged ? stepBack : null), { forward: () => (engaged ? goAhead() : null) });
 
   const unlock = async () => {
     const server = backend.active;
@@ -488,13 +500,13 @@
     openFile(projectArchiveFileUrl(key, archive, innerOf(entry.path)), entry.name, [], place);
   };
 
-  const activate = async (entry: ProjectEntry) => {
+  const activate = async (entry: ProjectEntry, place: OpenPlace | null = null) => {
     const key = projectKey;
     if (key && !entry.isDir && !insideArchive(entry.path) && (await kindAt(projectFileUrl(key, entry.path), entry.name)) === "archive") {
       unnamedArchives.add(`${key}|${entry.path}`);
     }
     if (entry.isDir || opensArchive(entry)) void toggle(entry);
-    else void open(entry);
+    else void open(entry, place);
   };
 
   let menuPath = $state<string | null>(null);
@@ -523,6 +535,7 @@
 
   let placed = "";
   let logged = "";
+  let logOf = "";
   let synced = "";
 
   const inRepo = (path: string, known: GitRepo[] | null) =>
@@ -540,6 +553,7 @@
       repoRoot,
       tracked,
       listedWith,
+      log: { of: logOf, commits, done: logDone },
     });
   };
 
@@ -561,6 +575,9 @@
       repoRoot = saved?.repoRoot ?? null;
       tracked = saved?.tracked ?? false;
       listedWith = saved?.listedWith ?? null;
+      logOf = saved?.log.of ?? "";
+      commits = saved?.log.commits ?? null;
+      logDone = saved?.log.done ?? false;
     });
   });
 
@@ -662,18 +679,21 @@
     const burst = watch.burst;
     if (!showLog) {
       logged = "";
-      commits = null;
       return;
     }
     if (!key || !target) return;
     const moved = burst.truncated || burst.paths.some((path) => path.includes(".git/"));
-    if (logged === `${key}|${target}` && !moved) return;
-    logged = `${key}|${target}`;
-    logDone = false;
+    const current = `${key}|${target}`;
+    if (logged === current && !moved) return;
+    logged = current;
+    if (logOf !== current) commits = null;
+    logOf = current;
     void gitApi.log(key, target).then((found) => {
       if (projectKey !== key || activeRepo?.path !== target || !showLog) return;
-      commits = found ?? [];
-      logDone = found === null || found.length === 0;
+      const known = commits ?? [];
+      const met = found?.length ? known.findIndex((commit) => commit.hash === found.at(-1)?.hash) : -1;
+      commits = met < 0 ? (found ?? []) : [...(found ?? []), ...known.slice(met + 1)];
+      if (met < 0) logDone = !found?.length;
     });
   });
 
@@ -845,6 +865,7 @@
   {const folder = $derived(parentPath(entry.path))}
   <Pressable
     onclick={() => !entry.status.includes("D") && open(entry)}
+    onasideclick={() => !entry.status.includes("D") && open(entry, "beside")}
     hover={!current}
     class="{ROW_CLASS} {current ? 'bg-surface-variant' : ''}"
   >
@@ -895,6 +916,7 @@
   >
     <Pressable
       onclick={() => (entry.isDir ? fold(entry.path) : open(entry))}
+      onasideclick={() => (entry.isDir ? fold(entry.path) : open(entry, "beside"))}
       hover={!current}
       class="flex h-8 w-full items-center gap-1.5 rounded-md px-2 {current ? 'bg-surface-variant' : ''}"
       leading={committing ? pick : undefined}
@@ -920,12 +942,13 @@
   <span {@attach middleEllipsis(entry.name)} class="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-body-md {entryClass(entry)}"></span>
 {/snippet}
 
-{#snippet fileRow(entry: ProjectEntry, depth: number, open: boolean, action: () => void)}
+{#snippet fileRow(entry: ProjectEntry, depth: number, open: boolean)}
   {const current = $derived(!entry.isDir && entry.path === shownPath)}
   {const menued = $derived(menuPath === entry.path)}
   {const holdMenu = $derived(() => (menuPath = entry.path))}
   <Pressable
-    onclick={action}
+    onclick={() => activate(entry)}
+    onasideclick={() => activate(entry, "beside")}
     onlongclick={holdMenu}
     oncontextmenu={holdMenu}
     hover={!current && !menued}
@@ -1057,9 +1080,7 @@
       <ScrollCard frame={LIST_FRAME} memory={memoryOf("tree")}>
         <div {@attach treeWindow.track} style={treeWindow.style}>
           {#each treeWindow.slice(rows) as row (row.entry.path)}
-            {@render fileRow(row.entry, row.depth, expanded[row.entry.path] === true, () =>
-              activate(row.entry),
-            )}
+            {@render fileRow(row.entry, row.depth, expanded[row.entry.path] === true)}
           {/each}
         </div>
       </ScrollCard>

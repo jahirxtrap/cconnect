@@ -1,3 +1,18 @@
+<script lang="ts" module>
+  import { Trails } from "$lib/app/trails.svelte";
+  import type { ClaudeKind } from "$lib/screens/claude/ClaudeDetail.svelte";
+
+  interface Inside {
+    logs: boolean;
+    detail: ClaudeKind | null;
+    note: string | null;
+  }
+
+  const insides = new Trails<Inside>(
+    (one, other) => one.logs === other.logs && one.detail === other.detail && one.note === other.note,
+  );
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { navigation } from "$lib/app/navigation.svelte";
@@ -14,6 +29,7 @@
   import DatabasesView from "$lib/screens/databases/DatabasesView.svelte";
   import ConnectionsView from "$lib/screens/connections/ConnectionsView.svelte";
   import HostTerminal from "$lib/screens/connections/HostTerminal.svelte";
+  import { hostViews } from "$lib/screens/connections/hostViews.svelte";
   import DeviceLogcat from "$lib/screens/devices/DeviceLogcat.svelte";
   import DevicesView from "$lib/screens/devices/DevicesView.svelte";
   import { deviceViews } from "$lib/screens/devices/deviceViews.svelte";
@@ -63,10 +79,17 @@
   const view = $derived(panes.viewAt(role));
   const openNote = $derived(panes.noteId === null ? null : notes.find(panes.noteId));
 
-  const closeNote = () => {
-    if (panes.noteId) notes.discardEmpty(panes.noteId);
-    panes.noteId = null;
-  };
+  const inside = (): Inside => ({ logs: panes.monitorLogs, detail: panes.claudeDetail, note: panes.noteId });
+
+  const closeLogs = () => insides.leave(view, inside, () => (panes.monitorLogs = false));
+
+  const closeDetail = () => insides.leave(view, inside, () => (panes.claudeDetail = null));
+
+  const closeNote = () =>
+    insides.leave(view, inside, () => {
+      if (panes.noteId) notes.discardEmpty(panes.noteId);
+      panes.noteId = null;
+    });
 
   const focused = $derived(panes.focused === role && viewer.at(role) === null);
   const group = $derived(panes.groupAt(role));
@@ -86,13 +109,30 @@
     if (!panes.shows("monitor")) panes.monitorLogs = false;
   });
 
-  navigation.intercept(() => {
-    if (!navigation.chatActive || !panes.shownAt(role)) return null;
-    if (view === "monitor" && panes.monitorLogs) return () => (panes.monitorLogs = false);
-    if (view === "claude" && panes.claudeDetail !== null) return () => (panes.claudeDetail = null);
-    if (view === "notes" && panes.noteId !== null) return closeNote;
-    return null;
-  });
+  const ahead = () => {
+    if (!navigation.chatActive || !focused) return null;
+    if (view === "devices") return deviceViews.ahead(backend.active);
+    if (view === "connections") return hostViews.ahead(backend.active);
+    return insides.ahead(view, inside(), ({ logs, detail, note }) => {
+      if (note && !notes.find(note)) return null;
+      return () => {
+        panes.monitorLogs = logs;
+        panes.claudeDetail = detail;
+        panes.noteId = note;
+      };
+    });
+  };
+
+  navigation.intercept(
+    () => {
+      if (!navigation.chatActive || !panes.shownAt(role)) return null;
+      if (view === "monitor" && panes.monitorLogs) return closeLogs;
+      if (view === "claude" && panes.claudeDetail !== null) return closeDetail;
+      if (view === "notes" && panes.noteId !== null) return closeNote;
+      return null;
+    },
+    { forward: ahead },
+  );
 </script>
 
 <PaneSurface {role} plain={chatShown || view === "agents"}>
@@ -157,7 +197,7 @@
     <ProjectFilesScreen {instant} />
   {:else if view === "monitor"}
     {#if panes.monitorLogs}
-      <PaneHeader title={t("SERVER_LOGS")} onBack={() => (panes.monitorLogs = false)} actions={restartAction} />
+      <PaneHeader title={t("SERVER_LOGS")} onBack={closeLogs} actions={restartAction} />
       <ServerLogs />
     {:else}
       <PaneHeader title={t("MONITOR")} actions={monitorActions} />
@@ -175,7 +215,7 @@
     {/key}
     <EnvironmentLayers openIn={(profile) => deviceViews.of(profile).log}>
       {#snippet children(device, profile)}
-        <DeviceLogcat {device} {profile} onBack={() => deviceViews.show(profile, { log: null })} />
+        <DeviceLogcat {device} {profile} onBack={() => deviceViews.leave(profile)} />
       {/snippet}
     </EnvironmentLayers>
   {:else if view === "connections"}
@@ -185,14 +225,14 @@
     <EnvironmentLayers openIn={(profile) => connections.openedHostOf(profile)}>
       {#snippet children(host, profile)}
         {#key host.id}
-          <HostTerminal {host} {profile} onBack={() => connections.open(profile, null)} />
+          <HostTerminal {host} {profile} onBack={() => hostViews.leave(profile)} />
         {/key}
       {/snippet}
     </EnvironmentLayers>
   {:else if view === "claude"}
     {#if panes.claudeDetail}
       {#key backend.activeId}
-        <ClaudeDetail kind={panes.claudeDetail} onClose={() => (panes.claudeDetail = null)} />
+        <ClaudeDetail kind={panes.claudeDetail} onClose={closeDetail} />
       {/key}
     {:else}
       <PaneHeader title={t("CLAUDE")} actions={claudeActions} />

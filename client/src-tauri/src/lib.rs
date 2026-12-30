@@ -343,7 +343,7 @@ pub fn run() {
             present_window(_app, visible);
             #[cfg(windows)]
             if let Some(main) = _app.get_window(MAIN_WINDOW) {
-                caption::hold_key_menu(&main);
+                caption::own_frame(&main);
             }
             #[cfg(windows)]
             browser::hold_keyboard(_app.handle());

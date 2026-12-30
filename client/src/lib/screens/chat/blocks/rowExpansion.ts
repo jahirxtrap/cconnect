@@ -11,9 +11,9 @@ export interface RowExpansion {
 
 export const startsOpen = (row: ChatMessage): boolean => row.findings !== null;
 
-export const rowsOf = (expansion: () => BlockExpansion, grow: (change: () => void) => void): RowExpansion => ({
+export const rowsOf = (expansion: () => BlockExpansion): RowExpansion => ({
   isOpen: (key, unset) => expansion().isOpen(key, unset),
-  toggle: (key, unset) => grow(() => expansion().set(key, !expansion().isOpen(key, unset))),
+  toggle: (key, unset) => expansion().toggle(key, unset),
 });
 
 export const provideRowExpansion = (rows: RowExpansion) => setContext(ROW_EXPANSION, rows);

@@ -166,10 +166,9 @@
     if (view.screen && snapshot && !openedDevice) untrack(() => deviceViews.show(profile, { screen: null }));
   });
 
-  navigation.intercept(() => {
-    if (view.log) return () => deviceViews.show(profile, { log: null });
-    return openedDevice ? () => deviceViews.show(profile, { screen: null }) : null;
-  });
+  const leave = () => deviceViews.leave(profile);
+
+  navigation.intercept(() => (view.log || openedDevice ? leave : null));
 
   const run = async <T,>(action: (key: string) => Promise<DeviceOutcome<T>>): Promise<T | null> => {
     failed = null;
@@ -476,13 +475,13 @@
     <LinearProgress class="absolute inset-x-0 top-0 z-30" />
   {/if}
   {#if view.files && !view.log}
-    <DeviceFiles browsing={view.files} onBack={() => deviceViews.show(profile, { files: null })} />
+    <DeviceFiles browsing={view.files} onBack={leave} />
   {:else if openedDevice && !view.log}
     {const device = $derived(openedDevice)}
     <DeviceScreen
       {device}
       {busy}
-      onBack={() => deviceViews.show(profile, { screen: null })}
+      onBack={leave}
       onScreenshot={() => void screenshot(device)}
       onFiles={browsable(device) ? () => openFiles(device) : null}
       onInstall={byCable(device) ? () => pickPackage(device) : null}

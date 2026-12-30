@@ -77,9 +77,33 @@ class Desktop {
       else await root.requestFullscreen();
       return;
     }
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    const current = getCurrentWindow();
-    await current.setFullscreen(!(await current.isFullscreen()));
+    await this.setFullscreen(!(await (await this.#current()).isFullscreen()));
+  }
+
+  async setFullscreen(fullscreen: boolean) {
+    await (await this.#current()).setFullscreen(fullscreen);
+  }
+
+  async monitorArea(): Promise<DeviceBounds | null> {
+    const { currentMonitor } = await import("@tauri-apps/api/window");
+    const [monitor, origin] = await Promise.all([currentMonitor(), (await this.#current()).innerPosition()]);
+    if (!monitor) return null;
+    const ratio = window.devicePixelRatio;
+    return {
+      x: (monitor.position.x - origin.x) / ratio,
+      y: (monitor.position.y - origin.y) / ratio,
+      width: monitor.size.width / ratio,
+      height: monitor.size.height / ratio,
+    };
+  }
+
+  async measure() {
+    if (!isDesktop || layout.held) return;
+    const current = await this.#current();
+    const [maximized, fullscreen] = await Promise.all([current.isMaximized(), current.isFullscreen()]);
+    if (layout.held) return;
+    this.maximized = maximized;
+    this.fullscreen = fullscreen;
   }
 
   async start() {
@@ -99,11 +123,8 @@ class Desktop {
     const current = getCurrentWindow();
 
     if (isDesktop) {
-      const measure = async () => {
-        [this.maximized, this.fullscreen] = await Promise.all([current.isMaximized(), current.isFullscreen()]);
-      };
-      await measure();
-      void current.onResized(measure);
+      await this.measure();
+      void current.onResized(() => this.measure());
       this.alwaysOnTop = await current.isAlwaysOnTop();
       if (can.pinned) await companion.pin(this.alwaysOnTop);
     }

@@ -27,7 +27,12 @@ export interface FileOutage {
 export interface FilePlace {
   path: string;
   failure: string | null;
+  readonly key: string;
 }
+
+let places = 0;
+
+export const placeKey = () => `place|${++places}`;
 
 export interface FileStore {
   readonly id: string;

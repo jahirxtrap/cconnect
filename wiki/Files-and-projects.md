@@ -25,9 +25,8 @@ extract something. **Compress** makes ZIP, 7z, RAR, `.tar.gz`, `.tar.xz` and `.t
 with a password for ZIP and 7z.
 
 **Images** open whatever wrote them: besides the usual formats, a phone's HEIC, a
-camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more. A pinch, or
-Ctrl and the wheel, zooms, and two fingers on a touchpad or the wheel move what you
-enlarged.
+camera's raw files, JPEG XL, TIFF, PSD, EXR, HDR, JPEG 2000 and many more. The wheel or
+a pinch zooms, and dragging moves what you enlarged.
 
 **Office documents** — Word, Excel and PowerPoint, their old `.doc`, `.xls` and
 `.ppt`, OpenDocument and RTF — are drawn page by page, sheet by sheet and slide by
@@ -75,8 +74,8 @@ document properties.
 the default, **Over the panel** you opened it from, or **To the side**, in the other
 panel, so you can watch a file while Claude rewrites it — it reloads on its own when
 it changes on disk. **View**, in a file's menu, picks one of the three for that time,
-and the viewer's buttons move it to the other panel, take it to full screen and bring
-it back. The setting also covers the files Claude links in the chat, the project's and
+the middle mouse button opens it to the side, and the viewer's buttons move it to the
+other panel, take it to full screen and bring it back. The setting also covers the files Claude links in the chat, the project's and
 the tables of a database. On a phone everything opens full screen.
 
 Each project keeps its own folder inside it: what you upload from a chat and what

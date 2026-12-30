@@ -1,47 +1,45 @@
 <script lang="ts">
   import ChevronsDown from "@lucide/svelte/icons/chevrons-down";
-  import { tick, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { keepFocus } from "$lib/ui/keepFocus";
   import { dockArea } from "$lib/ui/dockArea.svelte";
   import { LOAD_MORE_PX } from "$lib/ui/paging";
   import { scrollbarWidth } from "$lib/ui/scrollbar";
-  import type { BlockExpansion } from "./blockExpansion.svelte";
+  import { ScrollPlace } from "$lib/ui/scrollPlace";
+  import { firstSpot, topOf, type ChatSpot } from "./chatSpot";
   import { provideChangeInPlace, provideColumnShift, provideStickyHeads } from "./blocks/stickyHeads";
 
   interface Props {
     follow?: boolean;
-    verticalScrollbar?: number;
+    asked?: number | null;
     hasContent?: boolean;
     bottomInset?: number;
     dock?: boolean;
-    onScroll?: ((top: number) => void) | null;
+    onSpot?: ((spot: ChatSpot | null) => void) | null;
     onNearTop?: (() => void) | null;
-    onMove?: (() => void) | null;
     contentClass?: string;
     children: Snippet;
   }
 
   let {
     follow = $bindable(true),
-    verticalScrollbar = $bindable(0),
+    asked = null,
     hasContent = true,
     bottomInset = 0,
     dock = false,
-    onScroll = null,
+    onSpot = null,
     onNearTop = null,
-    onMove = null,
     contentClass = "",
     children,
   }: Props = $props();
 
-  const AT_BOTTOM_PX = 4;
-  const OWN_TOP_PX = 1;
   const SCROLL_BUTTON_GAP = 12;
   const HALF = 2;
 
   let container = $state<HTMLDivElement | null>(null);
   let content = $state<HTMLDivElement | null>(null);
+  let verticalScrollbar = $state(0);
   let containerWidth = $state(0);
   let contentWidth = $state(0);
   const centered = $derived(contentClass !== "" && contentWidth > 0 && contentWidth < containerWidth);
@@ -49,61 +47,35 @@
   let belowFold = $state(0);
   let viewport = $state(0);
   let horizontalScrollbar = $state(0);
-  let ownTop = -1;
-  let pendingTop: number | null = null;
+
+  const place = new ScrollPlace({
+    get follow() {
+      return follow;
+    },
+    set follow(next) {
+      follow = next;
+    },
+  });
 
   provideStickyHeads({ fills: [], level: 0 });
   provideColumnShift(() => shift);
 
-  const endOf = () => (container ? container.scrollHeight - container.clientHeight : 0);
+  export const scrollToEnd = () => place.moveToEnd();
 
-  export const distanceToBottom = () => (container ? endOf() - container.scrollTop : 0);
-
-  export const distanceToTop = () => container?.scrollTop ?? 0;
-
-  export const atBottom = () =>
-    !container || container.scrollHeight <= container.clientHeight || distanceToBottom() <= AT_BOTTOM_PX;
-
-  export const scrollTo = (top: number) => {
-    if (!container) return;
-    container.scrollTop = Math.max(0, Math.min(top, endOf()));
-    ownTop = container.scrollTop;
-    follow = distanceToBottom() <= AT_BOTTOM_PX;
-  };
-
-  export const scrollToEnd = () => {
-    if (!container) return;
-    pendingTop = null;
-    container.scrollTop = container.scrollHeight;
-    ownTop = container.scrollTop;
-    follow = true;
-  };
-
-  export const holdAt = (top: number) => {
-    pendingTop = top;
-    scrollTo(top);
-  };
-
-  export const scrollFromEnd = (distance: number) => {
-    const target = endOf() - distance;
-    if (pendingTop === null) scrollTo(target);
-    else holdAt(target);
+  export const holdAt = (spot: ChatSpot) => {
+    if (container && topOf(container, spot) !== null) place.hold(() => container && topOf(container, spot));
+    else scrollToEnd();
   };
 
   export const tailGap = () =>
     container && content ? content.getBoundingClientRect().bottom - container.getBoundingClientRect().bottom : 0;
 
-  export const holdTail = (gap: number) => {
-    if (!container) return;
-    const target = container.scrollTop + (tailGap() - gap);
-    if (pendingTop === null) scrollTo(target);
-    else holdAt(target);
-  };
+  export const holdTail = (gap: number) => place.shift(tailGap() - gap);
 
   export const bringToTop = (target: Element | Range, below = 0) => {
     if (!container) return;
     const delta = target.getBoundingClientRect().top - container.getBoundingClientRect().top - below;
-    scrollTo(container.scrollTop + delta);
+    place.moveTo(container.scrollTop + delta);
   };
 
   export const inView = (target: Element | Range) => {
@@ -113,26 +85,16 @@
     return box.top >= view.top && box.bottom <= view.bottom;
   };
 
-  export const items = (): HTMLCollection | null => content?.children ?? null;
-
   export const find = (selector: string) => container?.querySelector<HTMLElement>(selector) ?? null;
 
   export const holds = (node: Node) => container?.contains(node) ?? false;
-
-  export const grow = async (change: () => void) => {
-    const pinnedToEnd = atBottom();
-    change();
-    if (!pinnedToEnd) return;
-    await tick();
-    scrollToEnd();
-  };
 
   const changeInPlace = async (block: HTMLElement, change: () => void) => {
     if (!container) return change();
     const head = block.querySelector<HTMLElement>(":scope > [data-block-head]");
     const line = head ? Number.parseFloat(getComputedStyle(head).top) || 0 : 0;
     const below = block.getBoundingClientRect().top - container.getBoundingClientRect().top;
-    const held = below < line || !atBottom();
+    const held = below < line || !place.atEnd;
     change();
     if (!held) return;
     await tick();
@@ -140,9 +102,6 @@
   };
 
   provideChangeInPlace(changeInPlace);
-
-  export const toggleBlock = (id: number, expansion: BlockExpansion, key: number | string = id, shown = expansion.isOpen(key)) =>
-    grow(() => expansion.set(key, !shown));
 
   const measureScrollbar = () => {
     if (!container) return;
@@ -157,16 +116,10 @@
   };
 
   const onscroll = () => {
-    if (!container) return;
-    const top = container.scrollTop;
-    const ours = Math.abs(top - ownTop) <= OWN_TOP_PX;
-    ownTop = -1;
-    if (!ours) pendingTop = null;
-    onScroll?.(top);
-    belowFold = distanceToBottom();
-    if (!ours) follow = belowFold <= AT_BOTTOM_PX;
-    onMove?.();
-    if (distanceToTop() < LOAD_MORE_PX) onNearTop?.();
+    if (!container || !content) return;
+    onSpot?.(firstSpot(container, content.children));
+    belowFold = place.left;
+    if (container.scrollTop < LOAD_MORE_PX) onNearTop?.();
   };
 
   $effect(() => {
@@ -178,16 +131,17 @@
     const observer = new ResizeObserver(() => {
       measureScrollbar();
       measureWidths();
-      if (pendingTop !== null) scrollTo(pendingTop);
-      else if (follow) scrollToEnd();
-      belowFold = distanceToBottom();
+      belowFold = place.left;
       viewport = element.clientHeight;
-      onMove?.();
-      if (endOf() <= 0) onNearTop?.();
+      if (place.room <= 0) onNearTop?.();
     });
     observer.observe(element);
     observer.observe(inner);
     return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    if (asked !== null) untrack(scrollToEnd);
   });
 </script>
 
@@ -196,6 +150,7 @@
     bind:this={container}
     data-chat-viewport
     {onscroll}
+    {@attach place.keep}
     {@attach dockArea(dock)}
     style:--viewport-shift={shift ? `${shift}px` : undefined}
     style:--viewport-inset={centered ? `calc(${(containerWidth - contentWidth) / HALF}px + var(--page-inset))` : undefined}

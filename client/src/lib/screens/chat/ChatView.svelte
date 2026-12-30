@@ -1,5 +1,4 @@
 <script lang="ts">
-  import AppWindow from "@lucide/svelte/icons/app-window";
   import History from "@lucide/svelte/icons/history";
   import Power from "@lucide/svelte/icons/power";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -9,7 +8,7 @@
   import { dismissOpen } from "$lib/app/dismissStack";
   import { openFile, openLocalPreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
   import { navigation, type PreviewRequest } from "$lib/app/navigation.svelte";
-  import { screenFor } from "$lib/app/screens";
+  import { CHAT_VIEW, screenFor } from "$lib/app/screens";
   import { isEditing } from "$lib/data/paneFocus.svelte";
   import { agentUp } from "$lib/data/agentModels";
   import { heldChatList } from "$lib/data/chatList.svelte";
@@ -147,7 +146,7 @@
     const session = heldChatList(chat.environment)?.sessions.find((item) => item.sessionId === sessionId);
     if (!session || !chat.opens(session.projectKey)) return null;
     const run = () => panes.revealSession(session, chat.environment?.id ?? null);
-    return { label: t("OPEN_IN_NEW_TAB"), icon: AppWindow, active: false, run };
+    return { label: t("OPEN_CHAT"), icon: CHAT_VIEW.icon, active: false, run };
   });
 
   let confirmCommand = $state<CommandOption | null>(null);
@@ -730,8 +729,8 @@
           onOpenQueued={(id) => (queuedId = id)}
           mods={chat.mods}
           expansion={chat.expansion}
-          savedTop={chat.scrollTop}
-          onScrollTop={(top) => (chat.scrollTop = top)}
+          spot={chat.spot}
+          onSpot={(spot) => (chat.spot = spot)}
           {component}
           bottomInset={dockLift}
         />
@@ -829,7 +828,7 @@
         elements={chat.sideOpen ? [] : chat.elements}
         onRemoveElement={(id) => chat.removeElement(id)}
         uploading={!chat.sideOpen && chat.uploading}
-        queue={chat.sideOpen || chat.quickReply ? [] : chat.visibleQueue}
+        queue={chat.sideOpen ? [] : chat.composerQueue}
         onOpenQueued={(item) => (queuedId = item.id)}
         commands={availableCommands}
         agents={chat.sideOpen || chat.agent || chat.media ? [] : subagents}
@@ -929,10 +928,9 @@
   {/if}
 {/snippet}
 
-{#snippet component(data: InteractionData, onGrow: (grow: () => void, anchor: HTMLElement | null) => void)}
+{#snippet component(data: InteractionData)}
   <ComponentBlock
     {data}
-    {onGrow}
     colors={chat.capabilities?.colors ?? []}
     onValue={(id, value) => chat.setComponentValue(data.requestId, id, value)}
     onPick={(id, value, multiple) => chat.toggleComponentOption(data.requestId, id, value, multiple)}

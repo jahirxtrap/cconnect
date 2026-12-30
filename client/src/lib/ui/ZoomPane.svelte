@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { TOUCH_SLOP } from "./press";
-  import { heldIn, type Span } from "./touchZoom";
   import { wheelZoomFactor } from "./wheelZoom";
 
   interface Props {
@@ -84,23 +83,17 @@
     dragY = last.y;
   };
 
-  const moveTo = (x: number, y: number) => {
-    if (!host) return;
-    const [across, down] = [host.clientWidth, host.clientHeight].map((size): Span => [-size / HALF, size / HALF]);
-    offsetX = heldIn(x, 0, scale, across, across);
-    offsetY = heldIn(y, 0, scale, down, down);
-  };
-
   const zoomAt = (target: number, clientX: number, clientY: number) => {
-    const box = host?.getBoundingClientRect();
-    if (!box) return;
     const next = clamp(target);
-    const grown = next / scale;
-    const pointX = clientX - box.left - box.width / HALF;
-    const pointY = clientY - box.top - box.height / HALF;
+    const box = host?.getBoundingClientRect();
+    if (box) {
+      const pointX = clientX - box.left - box.width / HALF;
+      const pointY = clientY - box.top - box.height / HALF;
+      offsetX = pointX - ((pointX - offsetX) * next) / scale;
+      offsetY = pointY - ((pointY - offsetY) * next) / scale;
+    }
     scale = next;
     if (scale <= minScale) reset();
-    else moveTo(pointX - (pointX - offsetX) * grown, pointY - (pointY - offsetY) * grown);
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -130,7 +123,8 @@
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     }
     event.preventDefault();
-    moveTo(offsetX + event.clientX - dragX, offsetY + event.clientY - dragY);
+    offsetX += event.clientX - dragX;
+    offsetY += event.clientY - dragY;
     dragX = event.clientX;
     dragY = event.clientY;
   };
@@ -143,8 +137,7 @@
   const onWheel = (event: WheelEvent) => {
     if (!active) return;
     event.preventDefault();
-    if (event.ctrlKey) zoomAt(scale * wheelZoomFactor(event), event.clientX, event.clientY);
-    else moveTo(offsetX - event.deltaX, offsetY - event.deltaY);
+    zoomAt(scale * wheelZoomFactor(event), event.clientX, event.clientY);
   };
 
   const onDoubleClick = (event: MouseEvent) => {

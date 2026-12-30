@@ -88,7 +88,8 @@
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
-  import { MENU_ICON_SIZE, TOOLTIP_CLASS } from "$lib/ui/menuSurface";
+  import FloatTip from "$lib/ui/FloatTip.svelte";
+  import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
   import { middleEllipsis } from "$lib/ui/ellipsis";
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS, PREFERENCE_TRAILING_CLASS } from "$lib/ui/preferenceRow";
   import RowMenuTrigger from "$lib/ui/RowMenuTrigger.svelte";
@@ -116,8 +117,8 @@
   import { sharedStore, type FileStore } from "./fileStore.svelte";
   import SharedDialog from "$lib/screens/settings/SharedDialog.svelte";
   import RenameFileDialog from "./RenameFileDialog.svelte";
-  import { recallPlace, recallShared, rememberPlace, rememberShared } from "./sharedMemory";
-  import { readSharedLocation, syncSharedLocation } from "./sharedUrl";
+  import { folderTrails, recallPlace, recallShared, rememberPlace, rememberShared } from "./sharedMemory";
+  import { readSharedLocation, syncSharedLocation, type SharedLocation } from "./sharedUrl";
   import ToolbarAction from "./ToolbarAction.svelte";
   import UnlockView from "./UnlockView.svelte";
   import { clipboardFiles } from "$lib/data/pastedFile";
@@ -176,6 +177,7 @@
     "[transition:background-color_var(--default-transition-duration)_var(--default-transition-timing-function),border-radius_0s_var(--default-transition-duration)]";
   const EDGE_ZONE = 96;
   const EDGE_STEP = 24;
+  const DRAG_GAP = 12;
   const WIDE_WIDTH = 800;
   const SORT_KEYS: SortKey[] = ["name", "date", "type", "size"];
   const SIZE_COLUMN = "w-24 shrink-0 justify-end text-right";
@@ -433,12 +435,19 @@
     else void reload();
   };
 
-  const goUp = () => {
-    if (archive !== null && archiveDir) archiveDir = archiveDir.split("/").slice(0, -1).join("/");
-    else if (archive !== null) leaveArchive();
-    else if (!path) navigation.navigate("/");
-    else path = path.split("/").slice(0, -1).join("/");
-  };
+  const trail = $derived(store.place?.key ?? placeOf(backend.active?.id, home));
+
+  const here = (): SharedLocation => ({ path, archive, archiveDir });
+
+  const goUp = () =>
+    folderTrails.leave(trail, here, () => {
+      if (archive !== null && archiveDir) archiveDir = archiveDir.split("/").slice(0, -1).join("/");
+      else if (archive !== null) leaveArchive();
+      else if (!path) navigation.navigate("/");
+      else path = path.split("/").slice(0, -1).join("/");
+    });
+
+  const goAhead = () => folderTrails.ahead(trail, here(), (place) => () => ({ path, archive, archiveDir } = place));
 
   const navigateTo = (target: string) => {
     const current = archive;
@@ -479,7 +488,7 @@
     return () => void api.remove(relative).then(reload);
   };
 
-  const openEntry = async (entry: SharedEntry) => {
+  const openEntry = async (entry: SharedEntry, place: OpenPlace | null = null) => {
     if (selecting) {
       toggle(entry.name);
       return;
@@ -495,7 +504,7 @@
     }
     if (archive !== null) {
       if (isPreviewable(listedKind(entry))) {
-        await viewEntry(entry);
+        await viewEntry(entry, place);
       } else if (!transfer) {
         selecting = true;
         selected = [entry.name];
@@ -504,12 +513,15 @@
     }
     if (entry.missing) {
       const relative = child(entry.name);
-      openFilePreview({
-        url: store.urlOf(relative),
-        name: entry.name,
-        kind: "text",
-        onDelete: removalOf(relative),
-      });
+      openFilePreview(
+        {
+          url: store.urlOf(relative),
+          name: entry.name,
+          kind: "text",
+          onDelete: removalOf(relative),
+        },
+        place,
+      );
       return;
     }
     if (isPackFile(entry.name)) {
@@ -528,12 +540,15 @@
       return;
     }
     if (isPreviewable(listedKind(entry))) {
-      openFilePreview({
-        url,
-        name: entry.name,
-        kind: viewedKind(kind),
-        onDelete,
-      });
+      openFilePreview(
+        {
+          url,
+          name: entry.name,
+          kind: viewedKind(kind),
+          onDelete,
+        },
+        place,
+      );
       return;
     }
     if (!transfer) {
@@ -993,7 +1008,9 @@
     };
   });
 
-  navigation.intercept(() => (engaged ? stepBack : null));
+  navigation.intercept(() => (engaged ? stepBack : null), {
+    forward: () => (engaged && !covered && !cancelMode ? goAhead() : null),
+  });
 
   $effect(() => {
     watcher.connect();
@@ -1015,7 +1032,7 @@
   });
 
   $effect(() => {
-    if (list) return rememberScroll(list, `shared|${slot}`);
+    if (list && loaded) return rememberScroll(list, `shared|${slot}`);
   });
 
   $effect(() => {
@@ -1235,6 +1252,7 @@
   >
     <Pressable
       onclick={() => openEntry(entry)}
+      onasideclick={() => openEntry(entry, "beside")}
       oncontextmenu={() => contextSelect(entry)}
       hover={false}
       class="min-w-0 flex-1 {wide ? 'flex min-h-8 w-full items-center gap-2 rounded-md px-3 py-1.5' : PREFERENCE_ROW_CLASS}"
@@ -1501,12 +1519,8 @@
 </div>
 
 {#if dragging && dragPoint}
-  <div
-    style="left: {dragPoint.x + 12}px; top: {dragPoint.y + 12}px"
-    class="pointer-events-none fixed z-50 {TOOLTIP_CLASS}"
-  >
-    {plural("ITEM_COUNT", dragging.length)}
-  </div>
+  {const { x, y } = $derived(dragPoint)}
+  <FloatTip at={() => ({ left: x + DRAG_GAP, top: y + DRAG_GAP })}>{plural("ITEM_COUNT", dragging.length)}</FloatTip>
 {/if}
 
 <input

@@ -15,6 +15,10 @@ export class BlockExpansion {
     this.#open[key] = open;
   }
 
+  toggle(key: BlockKey, unset = false) {
+    this.set(key, !this.isOpen(key, unset));
+  }
+
   hold(key: BlockKey, open: boolean) {
     this.#open[key] ??= open;
   }

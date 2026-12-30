@@ -255,6 +255,17 @@
     revealCaret(field);
   };
 
+  const write = (value: string, at = value.length) => {
+    onDraft(value);
+    if (field) field.value = value;
+    moveCaret(at);
+  };
+
+  const breakLine = () => {
+    document.execCommand("insertText", false, "\n");
+    if (field) revealCaret(field);
+  };
+
   const parked = () =>
     !!field &&
     recalledAt >= 0 &&
@@ -275,9 +286,7 @@
     const text = index < 0 ? savedDraft : (recalled[index] ?? "");
     recalledAt = index;
     applied = text;
-    onDraft(text);
-    if (field) field.value = text;
-    moveCaret(text.length);
+    write(text);
   };
 
   const recallOlder = () => {
@@ -322,19 +331,14 @@
   let preview = $state<{ from: string; shown: string } | null>(null);
   let typedAt = $state(0);
 
-  const write = (value: string) => {
-    onDraft(value);
-    if (field) field.value = value;
-  };
-
   const reopen = () => {
     dismissed = false;
     highlighted = 0;
     preview = null;
   };
 
-  const offer = (value: string, cursor = value.length) => {
-    write(value);
+  export const adopt = (value: string, cursor = value.length) => {
+    write(value, cursor);
     typedAt = cursor;
     reopen();
   };
@@ -349,11 +353,6 @@
     moveCaret(field.value.length);
   };
 
-  export const adopt = (text: string, cursor: number) => {
-    offer(text, cursor);
-    moveCaret(cursor);
-  };
-
   export const place = (text: string, mode: ModFillMode) => {
     const [start, end] =
       mode === "replace"
@@ -361,14 +360,13 @@
         : mode === "append"
           ? [draft.length, draft.length]
           : [field?.selectionStart ?? draft.length, field?.selectionEnd ?? draft.length];
-    offer(`${draft.slice(0, start)}${text}${draft.slice(end)}`, start + text.length);
+    adopt(`${draft.slice(0, start)}${text}${draft.slice(end)}`, start + text.length);
     field?.focus();
-    moveCaret(start + text.length);
   };
 
   const acceptGhost = () => {
     if (!ghost) return;
-    offer(ghost);
+    adopt(ghost);
     field?.focus();
   };
 
@@ -528,15 +526,14 @@
   const taken = (entry: RowEntry): string =>
     `${query.slice(0, entry.span.start)}${entry.row.text}${query.slice(entry.span.end)}`;
 
-  const caretAfter = (entry: RowEntry) => moveCaret(entry.span.start + entry.row.text.length);
+  const endOf = (entry: RowEntry): number => entry.span.start + entry.row.text.length;
 
   const take = (entry: RowEntry) => {
     const text = taken(entry);
     preview = null;
-    write(text);
+    write(text, endOf(entry));
     dismissed = true;
     field?.focus();
-    caretAfter(entry);
   };
 
   let stroke: ModStroke | null = null;
@@ -569,8 +566,7 @@
     const entry = pickable[highlighted];
     const text = entryText(entry);
     preview = { from: query, shown: text };
-    write(text);
-    if (entry.row) caretAfter(entry);
+    write(text, entry.row ? endOf(entry) : text.length);
   };
 
   const complete = (command: CommandOption) => {
@@ -604,7 +600,7 @@
     if (pendingInput === null) return;
     const restored = onConsumePending();
     if (restored === null) return;
-    offer(restored);
+    adopt(restored);
     field?.focus();
   });
 
@@ -656,7 +652,7 @@
     }
     if (event.key !== "Enter" || isTouch || event.shiftKey) return;
     event.preventDefault();
-    if (event.ctrlKey || event.metaKey) document.execCommand("insertText", false, "\n");
+    if (event.ctrlKey || event.metaKey) breakLine();
     else submit();
   };
 
@@ -840,7 +836,7 @@
             onscroll={(event) => (fieldScroll = event.currentTarget.scrollTop)}
             rows="1"
             placeholder={listening ? t("VOICE_LISTENING") : (ghost ?? placeholder)}
-            class="field-auto no-scrollbar relative block max-h-36 w-full resize-none bg-transparent caret-accent outline-none placeholder:text-faint {FIELD_TEXT} {shellMode
+            class="field-auto no-scrollbar relative block max-h-36 min-h-lh w-full resize-none bg-transparent caret-accent outline-none placeholder:text-faint {FIELD_TEXT} {shellMode
               ? 'font-mono'
               : ''} {ghost &&
             !draft &&

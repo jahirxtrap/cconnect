@@ -10,6 +10,7 @@
 }
 
 @custom-variant focus-visible (&:focus-visible:where([data-keyboard] *));
+@custom-variant group-focused (:where([data-keyboard]) :where(.group):has(:focus-visible) &);
 
 @font-face {
   font-family: "DejaVu Sans";

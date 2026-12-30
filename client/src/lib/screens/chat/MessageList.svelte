@@ -3,7 +3,7 @@
   import { tick, untrack } from "svelte";
   import type { ApiRetry } from "$lib/data/apiRetry";
   import {
-    isPending,
+    pendingAsk,
     quotedRow,
     WAITING_STATUS as WAITING,
     type BackgroundTask,
@@ -32,6 +32,7 @@
   import type { ModSurface } from "$lib/screens/mods/modSurface.svelte";
   import type { ModPlaced } from "$lib/data/modModels";
   import type { BlockExpansion } from "./blockExpansion.svelte";
+  import type { ChatSpot } from "./chatSpot";
   import ChatScroller from "./ChatScroller.svelte";
   import { capture } from "./capture.svelte";
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
@@ -87,9 +88,9 @@
     onSuggest?: SuggestionPicker | null;
     sessionId: string | null;
     expansion: BlockExpansion;
-    savedTop: number;
-    onScrollTop: (top: number) => void;
-    component: import("svelte").Snippet<[InteractionData, (grow: () => void, anchor: HTMLElement | null) => void]>;
+    spot: ChatSpot | null;
+    onSpot: (spot: ChatSpot | null) => void;
+    component: import("svelte").Snippet<[InteractionData]>;
     bottomInset?: number;
     mods?: ModSurface | null;
     timestamps?: boolean;
@@ -130,8 +131,8 @@
     onSuggest = null,
     sessionId,
     expansion,
-    savedTop,
-    onScrollTop,
+    spot,
+    onSpot,
     component,
     bottomInset = 0,
     mods = null,
@@ -493,16 +494,11 @@
     if (!scroller.inView(range)) scroller.bringToTop(range);
     selectRange(range);
   };
-  let lastId: number | null = null;
   let headId: number | null = null;
   let shownSession: string | null = untrack(() => sessionId);
   let heldFromEnd: number | null = null;
 
-  const grow = (change: () => void) => void scroller?.grow(change);
-
-  provideRowExpansion(rowsOf(() => expansion, grow));
-
-  const toggleGroup = (id: string) => grow(() => (openGroups[id] = !openGroups[id]));
+  provideRowExpansion(rowsOf(() => expansion));
 
   const newDays = $derived.by(() => {
     const opened = new Set<number>();
@@ -542,27 +538,8 @@
   });
 
   $effect(() => {
-    void messages.length;
-    void compacting;
-    void streamStatus;
-    if (follow) scroller?.scrollToEnd();
-  });
-
-  $effect(() => {
-    const last = messages.at(-1);
-    const id = last?.id ?? null;
-    if (id === lastId) return;
-    lastId = id;
-    if (!last || last.role !== "interaction" || !last.interaction || !isPending(last.interaction)) return;
-    scroller?.scrollToEnd();
-  });
-
-  $effect(() => {
-    const top = untrack(() => savedTop);
-    const following = untrack(() => follow);
-    void tick().then(() => {
-      if (following) scroller?.scrollToEnd();
-      else scroller?.holdAt(top);
+    untrack(() => {
+      if (!follow && spot) scroller?.holdAt(spot);
     });
   });
 </script>
@@ -590,8 +567,7 @@
     spaced={spacedAt(index)}
     labelMode={modeFor(item.role) === "label"}
     expanded={rowOpen(item)}
-    onToggle={() => scroller?.toggleBlock(item.id, expansion, item.id, rowOpen(item))}
-    onGrow={grow}
+    onToggle={() => expansion.set(item.id, !rowOpen(item))}
     {onAnswer}
     onSharedLink={files.open}
     onSharedMenu={files.menu}
@@ -620,7 +596,7 @@
       running={runRunning(run)}
       active={runActive(run)}
       expanded={runOpen(run)}
-      onToggle={() => scroller?.toggleBlock(run.anchor, expansion, run.id, runOpen(run))}
+      onToggle={() => expansion.set(run.id, !runOpen(run))}
       onRowToggle={() => expansion.hold(run.id, runOpen(run))}
       labelMode={(role) => modeFor(role) === "label"}
       onSharedLink={files.open}
@@ -632,11 +608,12 @@
 <ChatScroller
   bind:this={scroller}
   bind:follow
+  asked={pendingAsk(messages)}
   hasContent={visible.length > 0}
   {bottomInset}
   dock
   contentClass={column ? CHAT_COLUMN_CLASS : ""}
-  onScroll={onScrollTop}
+  {onSpot}
   onNearTop={onLoadOlder}
 >
     {#if !visible.length && onEarlier}
@@ -676,7 +653,7 @@
                   icon={FileSearch}
                   running={runRunning(run)}
                   expanded={!!openGroups[run.id]}
-                  onToggle={() => toggleGroup(run.id)}
+                  onToggle={() => (openGroups[run.id] = !openGroups[run.id])}
                 />
                 {#if openGroups[run.id]}
                   {@render row(item, index, true)}
@@ -707,7 +684,7 @@
           onScript={(script) => void showBlock(script.id, script.toolUseId)}
           onSeek={onSeekTask}
           expanded={expansion.isOpen(WAITING)}
-          onToggle={() => void scroller?.grow(() => expansion.set(WAITING, !expansion.isOpen(WAITING)))}
+          onToggle={() => expansion.toggle(WAITING)}
         />
       </div>
     {:else if status}

@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Message
 import android.provider.Settings
+import android.view.KeyEvent
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -34,6 +36,9 @@ import androidx.core.view.doOnAttach
 private const val READY_LIMIT_MS = 4000L
 private const val FREE_TURN_WIDTH_DP = 600
 private const val WHOLE = ViewGroup.LayoutParams.MATCH_PARENT
+private val UPRIGHT_TURNS = setOf(Surface.ROTATION_0, Surface.ROTATION_180)
+
+internal fun WebView.stepBack() = evaluateJavascript("window.__cconnectBack()", null)
 
 class FullscreenBridge {
   @Volatile internal var upright = false
@@ -41,6 +46,8 @@ class FullscreenBridge {
   @Volatile internal var turned = false
 
   @Volatile internal var covered = false
+
+  @Volatile internal var entered = false
 
   @Volatile internal var settled: ((Boolean, Boolean) -> Unit)? = null
 
@@ -54,6 +61,7 @@ class FullscreenBridge {
 
   @JavascriptInterface
   fun settled(full: Boolean, wide: Boolean) {
+    entered = full
     settled?.invoke(full, wide)
   }
 }
@@ -66,6 +74,7 @@ class Fullscreen(
 ) : WebChromeClient() {
   private val decor get() = activity.window.decorView as ViewGroup
   private var shown: View? = null
+  private var seat: Seat? = null
   private var stage: ComponentDialog? = null
   private var callback: CustomViewCallback? = null
   private var orientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -73,19 +82,32 @@ class Fullscreen(
 
   private val wide get() = decor.width > decor.height
 
-  private val autoRotate: Boolean
-    get() = Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+  private fun systemSetting(name: String) = Settings.System.getInt(activity.contentResolver, name, 0)
+
+  private val autoRotate get() = systemSetting(Settings.System.ACCELEROMETER_ROTATION) == 1
+
+  private val heldUpright get() = !autoRotate && systemSetting(Settings.System.USER_ROTATION) in UPRIGHT_TURNS
 
   private val turnable: Boolean
     get() = !activity.isInMultiWindowMode &&
       (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || activity.resources.configuration.smallestScreenWidthDp < FREE_TURN_WIDTH_DP)
 
   private val back = object : OnBackPressedCallback(false) {
-    override fun handleOnBackPressed() = onHideCustomView()
+    override fun handleOnBackPressed() = stepBack()
   }
 
   init {
     activity.onBackPressedDispatcher.addCallback(activity, back)
+  }
+
+  private fun stepBack() = if (bridge.entered) page.stepBack() else onHideCustomView()
+
+  private inner class Seat : FrameLayout(activity) {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+      if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+      if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) stepBack()
+      return true
+    }
   }
 
   private fun still(window: Window): () -> Unit {
@@ -137,14 +159,14 @@ class Fullscreen(
         else -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
       }
     }
-    val seat = FrameLayout(activity)
+    val seat = Seat()
     seat.doOnAttach {
       if (shown !== view) return@doOnAttach
       decor.removeView(view)
       seat.addView(view, WHOLE, WHOLE)
     }
     setContentView(seat)
-    onBackPressedDispatcher.addCallback(this) { onHideCustomView() }
+    onBackPressedDispatcher.addCallback(this) { stepBack() }
     hideBars(window)
   }
 
@@ -166,7 +188,10 @@ class Fullscreen(
       stage = stageOf(view).apply { show() }
       whenDrawn(full = true, wide = true, free)
     } else {
-      decor.addView(view, WHOLE, WHOLE)
+      seat = Seat().also {
+        it.addView(view, WHOLE, WHOLE)
+        decor.addView(it, WHOLE, WHOLE)
+      }
       hideBars(activity.window)
       back.isEnabled = true
     }
@@ -175,7 +200,9 @@ class Fullscreen(
   override fun onHideCustomView() {
     val view = shown ?: return
     val stage = stage
+    val wide = wide
     present?.run()
+    bridge.turned = stage != null && heldUpright
     this.stage = null
     shown = null
     bridge.upright = false
@@ -184,9 +211,10 @@ class Fullscreen(
     if (stage != null) activity.requestedOrientation = orientation
     callback?.onCustomViewHidden()
     callback = null
-    decor.removeView(view)
+    decor.removeView(seat ?: view)
+    seat = null
     if (stage == null) barsOf(activity.window).show(WindowInsetsCompat.Type.systemBars())
-    whenDrawn(full = false, wide = stage == null && wide) {
+    whenDrawn(full = false, wide = wide && !bridge.turned) {
       stage?.dismiss()
       bridge.covered = false
       ViewCompat.requestApplyInsets(decor)

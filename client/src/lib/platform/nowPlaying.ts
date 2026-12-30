@@ -51,7 +51,6 @@ interface Sink {
   clear: () => void;
 }
 
-const RELEASE_GRACE_MS = 1500;
 const ARTWORK_PIXELS = 512;
 const SKIP_SECONDS = 10;
 const PLAYING_CHANNEL = "cconnect.playing";
@@ -140,7 +139,6 @@ class NowPlaying {
   #controls: NowPlayingControls | null = null;
   #track: NowPlayingTrack | null = null;
   #artwork: { url: string; blob: Promise<Blob | null> } | null = null;
-  #ending: ReturnType<typeof setTimeout> | null = null;
   #shown = 0;
   #sink: Sink | null | undefined;
   readonly #windows = new BroadcastChannel(PLAYING_CHANNEL);
@@ -165,11 +163,6 @@ class NowPlaying {
     return this.#artwork.blob;
   }
 
-  #stopEnding() {
-    if (this.#ending !== null) clearTimeout(this.#ending);
-    this.#ending = null;
-  }
-
   async #show() {
     const sink = this.#target();
     const track = this.#track;
@@ -180,7 +173,6 @@ class NowPlaying {
   }
 
   #end() {
-    this.#stopEnding();
     this.#owner = null;
     this.#controls = null;
     this.#track = null;
@@ -192,7 +184,6 @@ class NowPlaying {
     const taken = owner !== this.#owner;
     if (taken && !track.playing) return;
     if (track.playing && (taken || !this.#track?.playing)) this.#windows.postMessage(null);
-    this.#stopEnding();
     if (taken) this.#controls?.pause();
     this.#owner = owner;
     this.#controls = controls;
@@ -201,12 +192,7 @@ class NowPlaying {
   }
 
   release(owner: object) {
-    if (owner !== this.#owner || !this.#track) return;
-    this.#controls = null;
-    this.#track = { ...this.#track, playing: false };
-    void this.#show();
-    this.#stopEnding();
-    this.#ending = setTimeout(() => this.#end(), RELEASE_GRACE_MS);
+    if (owner === this.#owner) this.#end();
   }
 
   act(action: NowPlayingAction, seconds = 0) {

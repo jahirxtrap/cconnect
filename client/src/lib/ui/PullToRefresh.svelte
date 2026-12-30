@@ -8,8 +8,6 @@
   interface Props extends Pullable {
     scroller?: HTMLDivElement | null;
     memory?: string | null;
-    onscroll?: () => void;
-    onscrollend?: () => void;
     class?: string;
     children: Snippet;
   }
@@ -19,8 +17,6 @@
     pullable = true,
     scroller = $bindable(null),
     memory = null,
-    onscroll,
-    onscrollend,
     class: className = "",
     children,
   }: Props = $props();
@@ -37,8 +33,6 @@
     bind:this={scroller}
     {@attach touches}
     {@attach dockArea({ screen: true })}
-    {onscroll}
-    {onscrollend}
     class="rounded-viewport relative h-full overflow-x-hidden overflow-y-auto {className}"
   >
     {@render children()}

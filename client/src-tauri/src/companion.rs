@@ -121,7 +121,7 @@ pub(crate) async fn companion_toggle(
         .and_then(|builder| builder.build())
         .map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    crate::caption::hold_key_menu(&window.as_ref().window());
+    crate::caption::own_frame(&window.as_ref().window());
     #[cfg(target_os = "macos")]
     collapse_on_minimize(&window);
     let size = LogicalSize::new(width, height);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Eraser from "@lucide/svelte/icons/eraser";
   import { QUICK_CHAT_ICON } from "$lib/app/screens";
-  import { isPending, type ChatMessage, type InteractionData } from "$lib/data/chatModels";
+  import { pendingAsk, type ChatMessage, type InteractionData } from "$lib/data/chatModels";
   import type { SuggestionPicker } from "$lib/markdown/cconnectBlock";
   import { t } from "$lib/i18n/index.svelte";
   import { layout } from "$lib/platform/layout.svelte";
@@ -25,7 +25,7 @@
     onClear: () => void;
     onClose: () => void;
     onAnswer: (requestId: string, optionId: string) => void;
-    component?: import("svelte").Snippet<[InteractionData, (grow: () => void, anchor: HTMLElement | null) => void]>;
+    component?: import("svelte").Snippet<[InteractionData]>;
     onSuggest?: SuggestionPicker | null;
     bottomInset?: number;
     glass?: boolean;
@@ -104,16 +104,10 @@
 
   const corner = $derived(1 - Math.min(1, Math.max(0, (height - PEEK) / (MAX - PEEK))));
 
-  let follow = $state(true);
-  let scroller = $state<ChatScroller | null>(null);
-
   const expansion = new BlockExpansion();
 
-  const grow = (change: () => void) => void scroller?.grow(change);
+  provideRowExpansion(rowsOf(() => expansion));
 
-  provideRowExpansion(rowsOf(() => expansion, grow));
-
-  let lastPrompt: number | null = null;
   let exitFrom = 0;
 
   const shown = $derived(Math.min(MAX, Math.max(PEEK, height)));
@@ -123,21 +117,6 @@
   const drop = $derived(hiddenFraction * panelHeight);
   const reach = "calc(var(--composer-height, 0px) + var(--safe-bottom) + var(--keyboard, 0px))";
   const motion = $derived(dragging || instant ? "" : "duration-[350ms] ease-[cubic-bezier(0.33,1,0.68,1)]");
-
-  $effect(() => {
-    void messages.at(-1)?.text;
-    void messages.length;
-    if (follow) scroller?.scrollToEnd();
-  });
-
-  $effect(() => {
-    const last = messages.at(-1);
-    const id = last?.id ?? null;
-    if (id === lastPrompt) return;
-    lastPrompt = id;
-    if (!last || last.role !== "interaction" || !last.interaction || !isPending(last.interaction)) return;
-    scroller?.scrollToEnd();
-  });
 
   const slide = (node: Element, { duration }: { duration: number }) => {
     const from = exitFrom;
@@ -189,8 +168,7 @@
     </div>
     <div class="relative min-h-0 flex-1">
       <ChatScroller
-        bind:this={scroller}
-        bind:follow
+        asked={pendingAsk(messages)}
         hasContent={messages.length > 0}
         {bottomInset}
         contentClass={column ? CHAT_COLUMN_CLASS : ""}
@@ -203,8 +181,7 @@
               nextRole={messages[index + 1]?.role ?? null}
               running={item.role === "working" && index === messages.length - 1 && streaming}
               expanded={expansion.isOpen(item.id)}
-              onToggle={() => scroller?.toggleBlock(item.id, expansion)}
-              onGrow={grow}
+              onToggle={() => expansion.toggle(item.id)}
               {onAnswer}
               {component}
               onSuggest={index > lastUserAt ? onSuggest : null}

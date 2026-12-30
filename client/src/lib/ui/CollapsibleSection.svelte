@@ -7,7 +7,7 @@
     label: string;
     open: boolean;
     marked?: boolean;
-    onToggle: (header: HTMLElement) => void;
+    onToggle: () => void;
     children: Snippet;
   }
 
@@ -21,7 +21,7 @@
     type="button"
     aria-expanded={open}
     aria-controls={open ? bodyId : undefined}
-    onclick={(event) => onToggle(event.currentTarget)}
+    onclick={onToggle}
     class="flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1 text-left transition-colors hover:bg-hover"
   >
     {#if open}

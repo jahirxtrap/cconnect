@@ -3,6 +3,7 @@
   import { SvelteMap } from "svelte/reactivity";
   import { viewerTakesEscape } from "$lib/app/filePreview";
   import { isEmptyTree, type ModComponent, type ModElement, type ModKeyed, type ModSeat } from "$lib/data/modModels";
+  import { ScrollPlace } from "$lib/ui/scrollPlace";
   import ModFit from "./ModFit.svelte";
   import { fittedColumns, gridOf, gridStyle, LAYOUT_UNIT, provideGrid, ruleAxes } from "./modGrid";
   import ModTree from "./ModTree.svelte";
@@ -51,9 +52,7 @@
   const PROBE = "0000000000";
   const FIELDS = "input, textarea, select, [contenteditable], [aria-haspopup='listbox']";
   const FOCUSABLE = "button, input, textarea, select, [tabindex]";
-  const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
   const SCROLL_MS = 150;
-  const SCROLL_ENDS = "onscrollend" in window;
 
   let root = $state<HTMLElement | null>(null);
   let body = $state<HTMLElement | null>(null);
@@ -73,8 +72,18 @@
     const style = getComputedStyle(padded);
     return parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
   });
+  let followable = false;
   let following = false;
   let offset = $state(0);
+
+  const place = new ScrollPlace({
+    get follow() {
+      return following;
+    },
+    set follow(next) {
+      following = next && followable;
+    },
+  });
 
   const glyph = $derived(probeWidth / PROBE.length);
   const scrollbar = $derived(barOuter - barInner);
@@ -109,7 +118,6 @@
   const sitePayload = () => ({ component, instance_id: instanceId });
   let reported: string | null = null;
   let shownOffset = 0;
-  let expected: number | null = null;
   let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let focusedSeq: number | null = null;
   let scrolledSeq: number | null = null;
@@ -147,12 +155,6 @@
     moving = null;
   };
 
-  const scrollTo = (top: number) => {
-    if (!body) return;
-    expected = Math.round(Math.min(top, body.scrollHeight - body.clientHeight));
-    body.scrollTop = top;
-  };
-
   $effect(() => {
     const target = mods.focusTarget;
     if (!target || target.seq <= (focusedSeq ?? Infinity) || target.component !== component || target.instanceId !== instanceId)
@@ -170,15 +172,14 @@
     if (!target || target.seq <= (scrolledSeq ?? Infinity) || target.component !== component || target.instanceId !== instanceId)
       return;
     scrolledSeq = target.seq;
-    if (!body) return;
-    following = target.followEnd;
-    scrollTo(following ? body.scrollHeight : target.offset * cellHeight);
+    followable = target.followEnd;
+    if (followable) place.moveToEnd();
+    else place.moveTo(target.offset * cellHeight);
   });
 
   $effect(() => {
     void tree;
-    if (!body || !root) return;
-    if (following) scrollTo(body.scrollHeight);
+    if (!root) return;
     if (document.activeElement === root) moveTo(root.querySelector<HTMLElement>("[data-mod-autofocus]"), "auto");
   });
 
@@ -188,10 +189,6 @@
   });
 
   $effect(() => () => clearTimeout(scrollTimer));
-
-  const release = () => {
-    following = false;
-  };
 
   const keyedRows = (): ModKeyed[] => {
     if (!body || !cellHeight) return [];
@@ -221,25 +218,16 @@
     shownOffset = at;
   };
 
-  let ownScroll = false;
-
-  const onscroll = () => {
-    if (!body) return;
-    if (expected !== null && Math.abs(body.scrollTop - expected) <= 1) {
-      expected = null;
-      ownScroll = true;
-      return;
-    }
-    expected = null;
-    ownScroll = false;
-    if (SCROLL_ENDS) return;
+  const onscrollend = () => {
+    if (scrollTimer === undefined) return;
     clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(reportScroll, SCROLL_MS);
+    scrollTimer = undefined;
+    if (place.byHand) reportScroll();
   };
 
-  const onscrollend = () => {
-    if (ownScroll) ownScroll = false;
-    else reportScroll();
+  const onscroll = () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(onscrollend, SCROLL_MS);
   };
 
   const onkeydown = (event: KeyboardEvent) => {
@@ -250,7 +238,6 @@
       else root?.blur();
       return;
     }
-    if (SCROLL_KEYS.has(event.key)) release();
     if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
     if (mods.hotkey(component, instanceId, event.key)) event.preventDefault();
   };
@@ -306,11 +293,7 @@
       .join("; ")}
     {onscroll}
     {onscrollend}
-    onwheel={release}
-    ontouchmove={release}
-    onpointerdown={(event) => {
-      if (event.target === body) release();
-    }}
+    {@attach place.keep}
     class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto {thin ? 'scrollbar-thin' : ''} {scrollClass}"
   >
     <div
