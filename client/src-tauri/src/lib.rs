@@ -304,6 +304,7 @@ pub fn run() {
         builder = builder.manage(browser::BrowserDownloads::default());
         builder = builder.manage(browser::BrowserPosts::default());
         builder = builder.manage(notices::Notices::default());
+        builder = builder.manage(notices::Acts::default());
         builder = builder.manage(local_server::LocalServerState::default());
         builder = builder.manage(presence::Presence::default());
         builder = builder.on_page_load(|webview, payload| {
@@ -423,6 +424,8 @@ pub fn run() {
             notices::notice_show,
             #[cfg(desktop)]
             notices::notice_close,
+            #[cfg(desktop)]
+            notices::notices_acted,
             #[cfg(desktop)]
             screen::screen_capture,
             #[cfg(desktop)]

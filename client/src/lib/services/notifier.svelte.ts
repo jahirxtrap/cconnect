@@ -4,10 +4,11 @@ import type { ModNotice } from "$lib/data/modModels";
 import { sessionInfo, type SessionInfo } from "$lib/data/models";
 import { settings } from "$lib/data/settings.svelte";
 import { t } from "$lib/i18n/index.svelte";
-import { inFront, isTauri } from "$lib/platform";
+import { inFront, isDesktop, isTauri } from "$lib/platform";
 import { nativeAnswered, nativeWithdraw } from "$lib/platform/androidSocket";
 import { showBadge } from "$lib/platform/badge";
 import { companion, inCharge } from "$lib/platform/companion.svelte";
+import { store } from "$lib/platform/storage";
 import { closeSystemNotice, onSystemNotice, showSystemNotice } from "$lib/platform/systemNotices";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { floatNotice } from "$lib/ui/floatNotice.svelte";
@@ -31,6 +32,7 @@ export const AWAITING_TITLES: Record<Contract.InteractionRequest["awaiting"], st
 const MAX_ACTIONS = 3;
 const APP = "app";
 const RAISED_KEY = "cconnect.raised";
+const LEFT_KEY = "raised";
 
 interface LookedChat {
   tabId: string;
@@ -79,12 +81,14 @@ class Notifier {
   #host: Host | null = null;
   #looked: LookedChat[] = [];
   #raised = new Map<string, Raised>();
+  #left = new Map<string, Raised>();
   #booked = new Map<string, Booked>();
   #unkeyed = 0;
 
   start(host: Host) {
     this.#host = host;
     this.#raised = keptRaised();
+    if (isDesktop) this.#left = new Map(store.get<[string, Raised][]>(LEFT_KEY, []));
     this.#count();
     const update = () => {
       this.#foreground = inFront();
@@ -126,6 +130,7 @@ class Notifier {
 
   #count() {
     sessionStorage.setItem(RAISED_KEY, JSON.stringify([...this.#raised]));
+    if (isDesktop) store.set(LEFT_KEY, [...this.#raised]);
     showBadge([...this.#raised.values()].filter((raised) => raised.unseen).length);
   }
 
@@ -179,7 +184,7 @@ class Notifier {
   }
 
   #acted(key: string, action: string | null) {
-    const raised = this.#raised.get(key);
+    const raised = this.#raised.get(key) ?? this.#left.get(key);
     if (!raised) return;
     const chosen = raised.actions.find((item) => actionId(item) === action);
     if (action !== null && !chosen) return;

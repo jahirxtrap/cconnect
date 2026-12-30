@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isDesktop, isMobile, isTauri } from "./index";
 
-const ACTED_EVENT = "notice-acted";
+const ACTED_EVENT = "notices-acted";
 const TAPPED = "tap";
 
 export interface SystemNotice {
@@ -72,7 +72,11 @@ export const onSystemNotice = async (onActed: OnActed) => {
   acted = onActed;
   if (!isTauri) return;
   if (isDesktop) {
-    await listen<{ key: string; action: string | null }>(ACTED_EVENT, ({ payload }) => acted(payload.key, payload.action));
+    const take = async () => {
+      for (const { key, action } of await invoke<{ key: string; action: string | null }[]>("notices_acted")) acted(key, action);
+    };
+    await listen(ACTED_EVENT, () => void take());
+    await take();
     return;
   }
   const { onAction } = await import("@tauri-apps/plugin-notification");

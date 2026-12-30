@@ -1,6 +1,11 @@
-use tauri::{AppHandle, Emitter, Manager};
+use std::sync::Mutex;
 
-const ACTED_EVENT: &str = "notice-acted";
+use tauri::{AppHandle, Emitter, Manager, State};
+
+const ACTED_EVENT: &str = "notices-acted";
+
+#[derive(Default)]
+pub(crate) struct Acts(Mutex<Vec<Acted>>);
 
 #[derive(serde::Deserialize)]
 pub(crate) struct Notice {
@@ -16,14 +21,20 @@ struct NoticeAction {
     label: String,
 }
 
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
-struct Acted {
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(crate) struct Acted {
     key: String,
     action: Option<String>,
 }
 
 fn tell(app: &AppHandle, acted: Acted) {
-    let _ = app.emit_to(crate::MAIN_WINDOW, ACTED_EVENT, acted);
+    app.state::<Acts>().0.lock().unwrap().push(acted);
+    let _ = app.emit_to(crate::MAIN_WINDOW, ACTED_EVENT, ());
+}
+
+#[tauri::command]
+pub(crate) fn notices_acted(acts: State<'_, Acts>) -> Vec<Acted> {
+    std::mem::take(&mut acts.0.lock().unwrap())
 }
 
 #[tauri::command]
@@ -43,7 +54,6 @@ mod system {
     use std::collections::HashSet;
     use std::error::Error;
     use std::ffi::c_void;
-    use std::sync::Mutex;
 
     use uuid::Uuid;
     use windows::Data::Xml::Dom::XmlDocument;
@@ -290,8 +300,6 @@ mod system {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use std::sync::Mutex;
-
     use tauri_plugin_notification::{Action, ActionType, NotificationExt, Result};
 
     use super::*;
