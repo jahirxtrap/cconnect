@@ -13,10 +13,11 @@
     loaded?: number | null;
     tipOf?: ((value: number) => string) | null;
     onChange: (value: number) => void;
+    width?: number;
     class?: string;
   }
 
-  const {
+  let {
     value,
     min = 0,
     max = 100,
@@ -27,6 +28,7 @@
     loaded = null,
     tipOf = null,
     onChange,
+    width = $bindable(0),
     class: className = "",
   }: Props = $props();
 
@@ -67,6 +69,7 @@
     </div>
     <input
       bind:this={range}
+      bind:clientWidth={width}
       type="range"
       class="cc-range absolute inset-0 w-full touch-pan-y"
       {min}

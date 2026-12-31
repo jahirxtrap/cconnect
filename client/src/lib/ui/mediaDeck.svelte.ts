@@ -1,5 +1,6 @@
 import { mount, unmount, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
+import { MILLIS_PER_SECOND } from "$lib/data/time";
 import { plainUrl } from "$lib/data/url";
 import { nowPlaying, type MediaHome, type NowPlayingControls } from "$lib/platform/nowPlaying";
 import type { FileFailure } from "$lib/services/mediaSource";
@@ -12,6 +13,7 @@ export type MediaKind = "video" | "audio";
 export interface DeckHolder {
   seat: HTMLElement | null;
   home: MediaHome | null;
+  barWidth: number;
   ended: (() => void) | null;
 }
 
@@ -94,7 +96,7 @@ export class MediaDeck {
   readonly #controls: NowPlayingControls = {
     play: () => this.play(),
     pause: () => this.pause(),
-    seek: (seconds) => (this.current = seconds),
+    seek: (seconds) => this.seek(seconds),
     skip: (seconds) => this.skip(seconds),
     previous: () => this.about?.previous?.(),
     next: () => this.about?.next?.(),
@@ -107,6 +109,8 @@ export class MediaDeck {
   #players = 0;
   #fetched = false;
   #cued = false;
+  #timer = 0;
+  #frame = 0;
 
   constructor(file: string, kind: MediaKind, spot: PlaylistSpot | null) {
     this.file = file;
@@ -123,6 +127,15 @@ export class MediaDeck {
 
   get duration() {
     return Number.isFinite(this.length) && this.length > 0 ? this.length : (this.about?.duration ?? 0);
+  }
+
+  get #position() {
+    return this.media?.currentTime ?? this.current;
+  }
+
+  get #nextShown() {
+    const pixel = this.duration / ((this.leader?.barWidth ?? 0) * window.devicePixelRatio) || Infinity;
+    return Math.min(this.current + pixel, Math.round(this.current) + 0.5);
   }
 
   open(): () => void {
@@ -171,14 +184,31 @@ export class MediaDeck {
     this.eager = true;
     this.#mount();
     this.#turn();
-    this.current = 0;
+    this.seek(0);
     this.#cued = true;
     this.report();
     if (this.ready) this.play();
   }
 
+  seek(seconds: number) {
+    this.current = seconds;
+    if (this.media && this.media.currentTime !== seconds) this.media.currentTime = seconds;
+  }
+
   skip(seconds: number) {
-    this.current = Math.min(Math.max(this.current + seconds, 0), this.duration || this.current + seconds);
+    const target = this.#position + seconds;
+    this.seek(Math.min(Math.max(target, 0), this.duration || target));
+  }
+
+  tick() {
+    this.#rest();
+    const { media } = this;
+    if (!media) return;
+    const position = media.currentTime;
+    if (media.paused || position < this.current || position >= this.#nextShown) this.current = position;
+    if (media.paused || !this.leader) return;
+    const wait = ((this.#nextShown - position) / this.rate) * MILLIS_PER_SECOND;
+    this.#timer = window.setTimeout(() => (this.#frame = requestAnimationFrame(() => this.tick())), wait);
   }
 
   played() {
@@ -231,20 +261,26 @@ export class MediaDeck {
   report() {
     if (!this.about) return;
     const { title, artist, artwork, previous, next } = this.about;
-    const { duration, current: position, rate, kind } = this;
+    const { duration, rate, kind } = this;
     const steps = { previous: !!previous, next: !!next };
-    const track = { title, artist, artwork, duration, position, rate, playing: this.#cued || !this.paused, video: kind === "video", ...steps };
+    const track = { title, artist, artwork, duration, position: this.#position, rate, playing: this.#cued || !this.paused, video: kind === "video", ...steps };
     nowPlaying.report(this, track, this.#controls);
   }
 
   close() {
     const ended = this.media?.ended ?? true;
-    if (this.started && !ended) positions.set(this.key, this.current);
+    if (this.started && !ended) positions.set(this.key, this.#position);
     else if (this.started) positions.delete(this.key);
     nowPlaying.release(this);
+    this.#rest();
     if (this.#body) void unmount(this.#body);
     this.#body = null;
     this.#host.remove();
+  }
+
+  #rest() {
+    clearTimeout(this.#timer);
+    cancelAnimationFrame(this.#frame);
   }
 
   #uncue() {

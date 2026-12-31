@@ -1,6 +1,4 @@
 <script lang="ts">
-  import ExternalLink from "@lucide/svelte/icons/external-link";
-  import Link2 from "@lucide/svelte/icons/link-2";
   import SquareDashedText from "@lucide/svelte/icons/square-dashed-text";
   import type { ReplyMark } from "$lib/data/replyTo";
   import { t } from "$lib/i18n/index.svelte";
@@ -13,6 +11,7 @@
   import { focusedChatTitle, replyInChat } from "$lib/screens/chat/mention";
   import { MENU_SPEECH, MENU_TEXT_ACTIONS, TEXT_ACTION_ICONS } from "$lib/ui/textActions";
   import ContextMenu from "$lib/ui/ContextMenu.svelte";
+  import LinkMenuItems from "$lib/ui/LinkMenuItems.svelte";
   import { openChosen } from "$lib/ui/linkOwner";
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import { MENU_DIVIDER_CLASS } from "$lib/ui/menuSurface";
@@ -73,8 +72,7 @@
 <ContextMenu bind:this={menu}>
   {#snippet children({ region, text, link, reply, range, speechKey }: PageTarget)}
     {#if link}
-      <MenuItem icon={ExternalLink} text={t("OPEN")} onclick={() => openChosen(link.element)} />
-      <MenuItem icon={Link2} text={t("COPY_LINK")} onclick={() => void copyText(link.href)} />
+      <LinkMenuItems href={link.href} onOpen={() => openChosen(link.element)} />
     {/if}
     {#if link && text}
       <div class={MENU_DIVIDER_CLASS}></div>

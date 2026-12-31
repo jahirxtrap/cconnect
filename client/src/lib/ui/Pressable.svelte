@@ -1,9 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { withMod } from "$lib/platform/shortcuts.svelte";
+  import { clicksAside, MAIN_BUTTON, MIDDLE_BUTTON } from "$lib/platform/shortcuts.svelte";
   import { holdPress } from "./pointerGestures";
-
-  const MIDDLE_BUTTON = 1;
 
   interface Props {
     onclick?: () => void;
@@ -44,7 +42,7 @@
   let fired = $state(false);
 
   const start = (event: PointerEvent) => {
-    if (!onlongclick || !enabled || event.button !== 0) return;
+    if (!onlongclick || !enabled || event.button !== MAIN_BUTTON) return;
     fired = false;
     release = holdPress(event, () => {
       fired = true;
@@ -57,7 +55,7 @@
       fired = false;
       return;
     }
-    if (onasideclick && withMod(event)) onasideclick();
+    if (onasideclick && clicksAside(event)) onasideclick();
     else onclick?.();
   };
 

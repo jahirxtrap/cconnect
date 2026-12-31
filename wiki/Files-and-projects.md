@@ -75,7 +75,8 @@ document properties.
 the default, **Over the panel** you opened it from, or **To the side**, in the other
 panel, so you can watch a file while Claude rewrites it — it reloads on its own when
 it changes on disk. **View**, in a file's menu, picks one of the three for that time,
-the middle mouse button opens it to the side, and the viewer's buttons move it to the
+the middle mouse button or Ctrl and a click (⌘ on a Mac) opens it to the side, also from
+the terminal, and the viewer's buttons move it to the
 other panel, take it to full screen and bring it back. The setting also covers the files Claude links in the chat, the project's and
 the tables of a database. On a phone everything opens full screen.
 

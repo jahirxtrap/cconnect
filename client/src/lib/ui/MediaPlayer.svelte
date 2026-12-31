@@ -98,10 +98,14 @@
   let zoom = $state<ZoomPane | null>(null);
   let wasExpanded = false;
   let woke = $state(0);
+  let barWidth = $state(0);
 
   const holder: DeckHolder = {
     seat: null,
     home: mediaHome(),
+    get barWidth() {
+      return shown ? barWidth : 0;
+    },
     get ended() {
       return onended ?? null;
     },
@@ -155,6 +159,10 @@
   $effect(() => {
     if (!leading) return;
     deck.about = { title: title || linkedFileName(url), artist, artwork, duration: known ?? given ?? 0, previous: onprevious, next: onnext };
+  });
+
+  $effect(() => {
+    if (shown && leading) untrack(() => deck.tick());
   });
 
   $effect(() => {
@@ -225,8 +233,6 @@
     deck.lead(holder);
     deck.play();
   }
-
-  const seek = (seconds: number) => (deck.current = seconds);
 
   const setVolume = (value: number) => {
     settings.mediaVolume = value;
@@ -334,7 +340,8 @@
     showValue={false}
     loaded={duration > 0 ? loaded : null}
     tipOf={duration > 0 && shown ? formatMediaTime : null}
-    onChange={seek}
+    onChange={(seconds) => deck.seek(seconds)}
+    bind:width={barWidth}
     class="min-w-0 flex-1"
   />
 {/snippet}

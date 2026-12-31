@@ -1,5 +1,5 @@
 export const PRESSABLE =
-  "button, a, [role='button'], [role='menuitem'], [role='menuitemradio'], [role='tab']";
+  "button:not(.inline-link), [role='button'], [role='menuitem'], [role='menuitemradio'], [role='tab']";
 
 export const NEUTRAL_PRESS_CLASS = "[--press-color:var(--c-on-surface-variant)]";
 

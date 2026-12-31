@@ -6,8 +6,10 @@
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
   import { untrack } from "svelte";
-  import { localPreview, openFilePreview, openSharedLink, sharedLinkActions, viewerTakesEscape } from "$lib/app/filePreview";
+  import { escapeCloses } from "$lib/app/escapeCloses";
+  import { localPreview, openFilePreview, openSharedLink, sharedLinkActions } from "$lib/app/filePreview";
   import type { PreviewRequest } from "$lib/app/navigation.svelte";
+  import { openAside } from "$lib/app/openViewing";
   import { decodeBase64 } from "$lib/data/base64";
   import { linkedFileName } from "$lib/data/format";
   import { fileNameOf } from "$lib/data/paths";
@@ -19,14 +21,16 @@
   import type { LocalFile } from "$lib/platform/deviceFile";
   import { copyText, pasteText } from "$lib/platform/clipboard";
   import { clipboardImages, type SharedContent } from "$lib/platform/pastedContent";
+  import ContextMenu from "$lib/ui/ContextMenu.svelte";
   import DropOverlay from "$lib/ui/DropOverlay.svelte";
   import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
   import FileActionsPopup from "$lib/ui/FileActionsPopup.svelte";
   import { fileDrop } from "$lib/ui/fileDrop";
+  import LinkMenuItems from "$lib/ui/LinkMenuItems.svelte";
   import { menuPointOf, type MenuPoint } from "$lib/ui/menuSurface";
   import { nativeScrollbarWidth } from "$lib/ui/scrollbar";
   import { openWebLink } from "$lib/ui/webLink";
-  import { defaultKeys, shortcuts, signature } from "$lib/platform/shortcuts.svelte";
+  import { clicksAside, defaultKeys, MAIN_BUTTON, shortcuts, signature } from "$lib/platform/shortcuts.svelte";
   import { installOffers } from "$lib/screens/install/installOffers.svelte";
   import { backend, type Profile } from "$lib/services/backend.svelte";
   import { chatTerminalImage, type PtyInfo } from "$lib/services/terminalApi";
@@ -78,7 +82,6 @@
   const FOCUS_REPORTS = new Set(["\x1b[I", "\x1b[O"]);
   const WEB_SCHEMES = new Set(["http:", "https:"]);
   const FILE_SCHEME = "file:";
-  const LEFT_BUTTON = 0;
   const RIGHT_BUTTON = 2;
   const NATIVE_PASTE = defaultKeys("edit.paste");
   const XTERM_GUTTER = 14;
@@ -144,15 +147,24 @@
     return image ? localPreview(image, fileNameOf(new URL(uri).pathname)) : null;
   };
 
-  const openCliImage = async (uri: string, profile: Profile) => {
+  const openCliImage = async (uri: string, profile: Profile, aside: boolean) => {
     const image = await cliImage(uri, profile);
-    if (image) openFilePreview(image);
+    if (image) openFilePreview(image, aside ? "beside" : null);
   };
+
+  const webLinkOf = (uri: string) => {
+    const target = URL.parse(uri);
+    return target && WEB_SCHEMES.has(target.protocol) ? target.href : null;
+  };
+
+  const opensOutside = (uri: string) => isInstallLink(uri) || webLinkOf(uri) !== null;
 
   const showLinkMenu = async (uri: string, at: MenuPoint | null) => {
     const shared = sharedPreview(uri) ?? (server && uri.startsWith(FILE_SCHEME) ? await cliImage(uri, server) : null);
     if (shared) linkMenu = { shared, at };
-    return !!shared;
+    else if (at && opensOutside(uri)) outsideMenu?.show(at, uri);
+    else return false;
+    return true;
   };
 
   const takeSuggestion = ({ text, mode }: SuggestionItem) => {
@@ -160,16 +172,16 @@
     terminal?.focus();
   };
 
-  const openLink = (uri: string, at: MenuPoint | null) => {
+  const openLink = (uri: string, at: MenuPoint | null, aside = false) => {
     const shared = sharedPreview(uri);
     const suggestion = suggestionOfLink(uri);
     if (suggestion) takeSuggestion(suggestion);
     else if (isInstallLink(uri)) installOffers.offerLink(uri);
     else if (shared) openSharedLink(shared, () => (linkMenu = { shared, at }));
-    else if (server && uri.startsWith(FILE_SCHEME)) void openCliImage(uri, server);
+    else if (server && uri.startsWith(FILE_SCHEME)) void openCliImage(uri, server, aside);
     else {
-      const target = URL.parse(uri);
-      if (target && WEB_SCHEMES.has(target.protocol)) openWebLink(target.href, false, (link) => (externalLink = link));
+      const web = webLinkOf(uri);
+      if (web) openWebLink(web, aside, (link) => (externalLink = link));
     }
   };
 
@@ -177,16 +189,17 @@
 
   let pointedLink: string | null = null;
   let hoveredLink: string | null = null;
-  let tappedLink = false;
+  let pressedLink: string | null = null;
   let linkMenu = $state<{ shared: PreviewRequest; at: MenuPoint | null } | null>(null);
+  let outsideMenu = $state<ContextMenu<string> | null>(null);
 
   const activateLink = (event: MouseEvent, uri: string) => {
-    if (event.button === LEFT_BUTTON) openLink(uri, menuPointOf(event));
+    if (event.button === MAIN_BUTTON) openLink(uri, menuPointOf(event));
   };
 
   const hoverLink = (_event: MouseEvent, uri: string) => {
     pointedLink = uri;
-    hoveredLink = sharedPreview(uri) || uri.startsWith(FILE_SCHEME) ? uri : null;
+    hoveredLink = sharedPreview(uri) || uri.startsWith(FILE_SCHEME) || opensOutside(uri) ? uri : null;
   };
 
   const leaveLink = () => {
@@ -194,15 +207,19 @@
     hoveredLink = null;
   };
 
-  const tapLink = (event: MouseEvent) => {
-    if (event.type === "mousedown") {
-      tappedLink = event.button === LEFT_BUTTON && pointedLink !== null;
-      if (tappedLink) openLink(pointedLink!, menuPointOf(event));
-    }
-    if (!tappedLink || event.type === "mousemove") return;
+  const takeLink = (event: MouseEvent, opens: "mousedown" | "mouseup", open: (uri: string) => void) => {
+    const uri = pressedLink;
+    if (uri === null || event.type === "mousemove") return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.type === "mouseup") tappedLink = false;
+    if (event.type === "mouseup") pressedLink = null;
+    if (event.type === opens) open(uri);
+  };
+
+  const pressLink = (event: MouseEvent) => {
+    if (event.type === "mousedown") pressedLink = (isTouch ? event.button === MAIN_BUTTON : clicksAside(event)) ? pointedLink : null;
+    if (isTouch) takeLink(event, "mousedown", (uri) => openLink(uri, menuPointOf(event)));
+    else takeLink(event, "mouseup", (uri) => openAside(() => openLink(uri, menuPointOf(event), true)));
   };
 
   const quoted = (path: string) => (/\s/.test(path) ? `"${path}"` : path);
@@ -239,14 +256,13 @@
   };
 
   const keepSelection = (event: MouseEvent) => {
-    if (isTouch) {
-      tapLink(event);
-      return;
-    }
+    pressLink(event);
+    if (isTouch) return;
     const selected = !!terminal?.hasSelection();
-    if (!selected && !hoveredLink) return;
+    const held = event.ctrlKey && pointedLink !== null;
+    if (!selected && !hoveredLink && !held) return;
     const idle = event.type === "mousemove" && event.buttons === 0 && selected;
-    if (idle || (event.type !== "mousemove" && event.button === RIGHT_BUTTON)) event.stopPropagation();
+    if (idle || (event.type !== "mousemove" && (held || event.button === RIGHT_BUTTON))) event.stopPropagation();
   };
 
   const onContextMenu = (event: MouseEvent) => {
@@ -403,7 +419,7 @@
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
-      if (viewerTakesEscape(event)) return false;
+      if (escapeCloses(event)) return false;
       if (shortcuts.answers(signature(event), appShortcuts)) return false;
       if (shortcutHandled(term, event)) return false;
       return !(event.ctrlKey && event.key === "Tab");
@@ -679,6 +695,12 @@
 {#if externalLink}
   <ExternalLinkDialog url={externalLink} onDismiss={() => (externalLink = null)} />
 {/if}
+
+<ContextMenu bind:this={outsideMenu}>
+  {#snippet children(uri: string)}
+    <LinkMenuItems href={uri} onOpen={() => openLink(uri, null, true)} />
+  {/snippet}
+</ContextMenu>
 
 {#if linkMenu}
   {const shared = $derived(linkMenu.shared)}

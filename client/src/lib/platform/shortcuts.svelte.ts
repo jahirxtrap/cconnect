@@ -26,6 +26,9 @@ export interface ShortcutDef {
   web?: string;
 }
 
+export const MAIN_BUTTON = 0;
+export const MIDDLE_BUTTON = 1;
+
 const CUSTOM_KEY = "shortcuts";
 
 const APPLE = systemName() === "macos" || systemName() === "ios";
@@ -157,7 +160,8 @@ export const signature = (event: KeyboardEvent): string =>
     keyCodeOf(event),
   ].join("+");
 
-export const withMod = (event: MouseEvent): boolean => (APPLE ? event.metaKey : event.ctrlKey);
+export const clicksAside = ({ button, ctrlKey, metaKey }: MouseEvent): boolean =>
+  button === MIDDLE_BUTTON || (button === MAIN_BUTTON && (APPLE ? metaKey : ctrlKey));
 
 /** Whether a shortcut answers to a digit from 1 to 9 instead of to one key. */
 export const isNumbered = ({ keys }: ShortcutDef): boolean => keys.endsWith(ANY_DIGIT);

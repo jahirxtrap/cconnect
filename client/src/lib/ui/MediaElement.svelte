@@ -18,6 +18,10 @@
     onrenewed: () => deck.renew(),
   }));
 
+  const resumed = (media: HTMLMediaElement) => {
+    media.currentTime = untrack(() => deck.current);
+  };
+
   const settle = () => (deck.waiting = false);
 
   const heard = {
@@ -28,6 +32,7 @@
     onplaying: () => deck.played(),
     oncanplay: settle,
     onpause: settle,
+    ontimeupdate: () => deck.tick(),
     onseeked: () => deck.sought(),
     onended: () => deck.ended(),
   };
@@ -43,10 +48,10 @@
 {#if deck.kind === "audio"}
   <audio
     bind:this={deck.media}
+    {@attach resumed}
     {@attach source}
     {preload}
     bind:paused={deck.paused}
-    bind:currentTime={deck.current}
     bind:duration={deck.length}
     bind:buffered={deck.ranges}
     bind:volume={() => settings.mediaVolume, (value) => (settings.mediaVolume = value)}
@@ -57,11 +62,11 @@
 {:else}
   <video
     bind:this={deck.media}
+    {@attach resumed}
     {@attach source}
     {preload}
     playsinline
     bind:paused={deck.paused}
-    bind:currentTime={deck.current}
     bind:duration={deck.length}
     bind:buffered={deck.ranges}
     bind:volume={() => settings.mediaVolume, (value) => (settings.mediaVolume = value)}

@@ -101,5 +101,3 @@ export const openLocalPreview = async (file: Blob | DeviceFile, name: string) =>
     floatNotice.tell(t("ACTION_FAILED"));
   }
 };
-
-export const viewerTakesEscape = (event: KeyboardEvent) => event.key === "Escape" && navigation.viewing !== null;
