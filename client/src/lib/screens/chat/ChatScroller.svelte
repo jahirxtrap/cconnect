@@ -98,7 +98,7 @@
     const head = block.querySelector<HTMLElement>(":scope > [data-block-head]");
     const line = head ? Number.parseFloat(getComputedStyle(head).top) || 0 : 0;
     const below = block.getBoundingClientRect().top - container.getBoundingClientRect().top;
-    const held = below < line || !place.atEnd;
+    const held = below < line || !follow;
     change();
     if (!held) return;
     await tick();

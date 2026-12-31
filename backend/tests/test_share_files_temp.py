@@ -47,6 +47,20 @@ def test_share_files_leaves_temp_out_when_the_temp_tool_is_off(monkeypatch):
         assert "temp" not in share.description
 
 
+@pytest.mark.parametrize("link", [False, True])
+@pytest.mark.parametrize("name", ["../out.txt", "a/b.txt", "a\\b.txt", "/out.txt", ".."])
+def test_share_files_refuses_a_name_that_holds_a_folder(monkeypatch, tmp_path, name, link):
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    monkeypatch.setattr(shared_files.shared, "project_dir", lambda key: folder)
+    (tmp_path / "far.txt").write_text("x")
+    share = _share(shared_files.make_tools({}))
+    said = asyncio.run(share.handler({"paths": [str(tmp_path / "far.txt")], "name": name, "link": link}))
+    assert said["is_error"]
+    assert not list(folder.iterdir())
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["far.txt", "shared"]
+
+
 @pytest.mark.parametrize("capabilities", [["media.files"], []])
 def test_share_files_answers_what_the_chat_draws(monkeypatch, tmp_path, capabilities):
     monkeypatch.setattr(shared_files.shared, "project_dir", lambda key: tmp_path / "shared")

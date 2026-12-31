@@ -873,6 +873,8 @@
   "BRING_HERE": "转存到此处",
   "DELETE_LINK_CONFIRM": "移除对 {1} 的引用？原文件仍保留在原位置。",
   "LINK_TO_SHARED": "在“共享”中引用",
+  "LINK_TO_SHARED_DESCRIPTION": "引用会打开包含最新更改的原文件，不会复制文件。",
+  "LINKED_TO_SHARED": "已在“共享”中创建对“{1}”的引用",
   "UPLOAD_FILES": "上传文件",
   "ATTACH_FILES": "附加文件",
   "NEW_FOLDER": "新建文件夹",

@@ -205,6 +205,7 @@
   let sealed = $state(false);
   let selecting = $state(false);
   let selected = $state<string[]>([]);
+  let sought = $state<string | null>(null);
   let transfer = $state<TransferOp | null>(null);
   let searching = $state(false);
   let searchQuery = $state("");
@@ -335,6 +336,7 @@
       void tick().then(() => {
         selecting = !opening;
         selected = opening ? [] : [name];
+        sought = opening ? null : name;
       });
     });
   });
@@ -365,7 +367,7 @@
     const compare = (a: SharedEntry, b: SharedEntry) => {
       if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
       if (sortField === "date") {
-        return direction * (inTemp ? (a.expiresAt ?? 0) - (b.expiresAt ?? 0) : a.modified - b.modified);
+        return direction * (inTemp ? (a.expiresAt ?? 0) - (b.expiresAt ?? 0) : a.arrived - b.arrived);
       }
       if (sortField === "size") {
         return direction * ((a.isDir ? a.items : a.size) - (b.isDir ? b.items : b.size));
@@ -772,7 +774,7 @@
   const rowTone = (isSelected: boolean, dropping: boolean) =>
     dropping ? "bg-accent-soft" : isSelected ? "bg-surface-variant" : "";
 
-  const dateOf = (entry: SharedEntry) => formatDateShort(entry.modified * MILLIS_PER_SECOND);
+  const dateOf = (entry: SharedEntry) => formatDateShort(entry.arrived * MILLIS_PER_SECOND);
 
   const detailOf = (entry: SharedEntry) =>
     entry.isDir ? (store.shared ? plural("ITEM_COUNT", entry.items) : "") : entry.missing ? "" : formatSize(entry.size);
@@ -1037,6 +1039,13 @@
 
   $effect(() => {
     if (list && loaded) return rememberScroll(list, `shared|${slot}`);
+  });
+
+  $effect(() => {
+    const index = list && loaded && sought !== null ? ordered.findIndex((entry) => entry.name === sought) : -1;
+    if (index < 0) return;
+    sought = null;
+    void tick().then(() => rowWindow.show(index));
   });
 
   $effect(() => {

@@ -873,6 +873,8 @@
   "BRING_HERE": "Hierher holen",
   "DELETE_LINK_CONFIRM": "Verweis auf {1} entfernen? Die Originaldatei bleibt, wo sie ist.",
   "LINK_TO_SHARED": "Verweis in „Geteilt“",
+  "LINK_TO_SHARED_DESCRIPTION": "Der Verweis öffnet die Originaldatei mit ihren letzten Änderungen, ohne sie zu kopieren.",
+  "LINKED_TO_SHARED": "Verweis auf „{1}“ in „Geteilt“ erstellt",
   "UPLOAD_FILES": "Dateien hochladen",
   "ATTACH_FILES": "Dateien anhängen",
   "NEW_FOLDER": "Neuer Ordner",

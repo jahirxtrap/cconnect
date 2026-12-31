@@ -15,6 +15,7 @@ export interface SharedEntry {
   isDir: boolean;
   size: number;
   modified: number;
+  arrived: number;
   items: number;
   link: string;
   missing: boolean;
@@ -43,6 +44,7 @@ export const parseEntry = (raw: Wire): SharedEntry => ({
   isDir: raw.is_dir === true,
   size: raw.size ?? 0,
   modified: raw.modified ?? 0,
+  arrived: raw.arrived ?? raw.modified ?? 0,
   items: raw.items ?? 0,
   link: raw.link ?? "",
   missing: raw.missing === true,
@@ -123,10 +125,8 @@ export const archiveFileUrl = (path: string, inner: string, profile: Profile = b
   return `${baseUrlOf(profile)}${SHARED_ARCHIVE}-file?${query}`;
 };
 
-const machine = createHttp(
-  () => backend.active,
-  () => securityKeys.headersFor(backend.active),
-);
+export const linkToShared = (profile: Profile, key: string, link: { source: string; project: string; name: string }) =>
+  createHttp(() => profile, () => securityKeys.headers(key)).call<{ path?: string }>("POST", "/shared/link", undefined, link);
 
 export const fileApiAt = (client: HttpClient, root: string) => ({
   info: (path: string) => client.get<Wire>(`${root}-info`, { path }),
@@ -183,11 +183,6 @@ export const createSharedApi = (client: HttpClient) => ({
   },
 
   opensArchive: (path: string) => opensArchive(sharedArchive(path, backend.active), client, UNLOCK_ROUTE),
-
-  async link(source: string, dest = ""): Promise<string | null> {
-    const data = await machine.post<{ path?: string }>("/shared/link", { source, dest });
-    return data?.path ?? null;
-  },
 
   async materialize(path: string): Promise<string | null> {
     const data = await client.post<{ path?: string }>("/shared/materialize", { path });

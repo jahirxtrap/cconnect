@@ -8,19 +8,19 @@ from typing import Annotated, Any, Protocol
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
 from core.keyed import Answer
 from core.responses import api_response, byte_range, contained_response, lines_response
-from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody
-from services import attachments, file_info, remote_storage, shared
+from schemas.files import FolderBody, PathsBody, Policy, ProjectKey, RenameEntryBody, TransferBody
+from services import attachments, file_info, remote_storage
 from services.remote_storage import RemoteFile
 
 
 class SharedSaveRequest(BaseModel):
     path: str
-    project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
+    project: ProjectKey = ""
 
 
 class Storage(Protocol):

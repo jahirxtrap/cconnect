@@ -873,6 +873,8 @@
   "BRING_HERE": "ここに取り込む",
   "DELETE_LINK_CONFIRM": "{1} への参照を削除しますか？元のファイルはそのまま残ります。",
   "LINK_TO_SHARED": "「共有」に参照を作成",
+  "LINK_TO_SHARED_DESCRIPTION": "参照はファイルをコピーせず、最新の変更を含む元のファイルを開きます。",
+  "LINKED_TO_SHARED": "「共有」に「{1}」への参照を作成しました",
   "UPLOAD_FILES": "ファイルをアップロード",
   "ATTACH_FILES": "ファイルを添付",
   "NEW_FOLDER": "新しいフォルダー",

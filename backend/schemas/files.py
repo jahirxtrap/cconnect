@@ -1,8 +1,9 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 Policy = Literal["keep", "replace", "skip"]
+ProjectKey = Annotated[str, Field(pattern=r"^[A-Za-z0-9-]*$", max_length=255)]
 
 
 class FolderBody(BaseModel):

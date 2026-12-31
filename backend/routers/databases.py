@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from core.access import key_matches
 from core.failures import Failure
 from core.responses import api_response
-from services import database_data, database_engines, databases, shared
+from schemas.files import ProjectKey
+from services import database_data, database_engines, databases
 
 router = APIRouter(tags=["Databases"])
 
@@ -90,7 +91,7 @@ class RowKey(TableRef):
 
 
 class Exported(BaseModel):
-    project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
+    project: ProjectKey = ""
 
 
 class TableExport(Browse, Exported):

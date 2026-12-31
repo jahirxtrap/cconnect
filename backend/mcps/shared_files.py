@@ -11,7 +11,7 @@ from core.config import SHARED_SCHEME
 from mcps import OFFERED
 from mcps.definition import Definition, reply
 from mcps.temp import TOOL as TEMP_TOOL
-from services import sessions, shared, shared_links, temp
+from services import file_tree, sessions, shared, temp
 from services.blocks import FILES, OPENER
 
 TOOL = "share_files"
@@ -102,7 +102,7 @@ def listing(args: dict, project_key: str) -> list[dict]:
     """The files a call hands over, read from its arguments alone."""
     wanted = [str(item) for item in (args.get("paths") or []) if str(item).strip()]
     rename = (args.get("name") or "").strip() if len(wanted) == 1 else ""
-    names = [shared_links.plain_name(rename or Path(item).name) for item in wanted]
+    names = [shared.new_name(rename or Path(item).name) for item in wanted]
     return [{"name": name, "url": _link(project_key, f"{_subfolder(args)}{name}")} for name in names]
 
 
@@ -140,6 +140,8 @@ def make_tools(context: dict) -> list:
         rename = (args.get("name") or "").strip()
         if rename and len(wanted) > 1:
             return reply("A name can only be given when sharing a single file.", error=True)
+        if rename and not file_tree.valid_name(rename):
+            return reply("The name is the file's alone, without folders.", error=True)
 
         cwd = (session_info() or {}).get("cwd") if session_info else None
         project_key = sessions.project_key_for(cwd) if cwd else ""

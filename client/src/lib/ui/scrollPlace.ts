@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { personScrolling, watchPerson } from "./personScroll";
 
 const END_SLACK = 4;
 const SEEN_SLACK = 1;
@@ -9,6 +10,22 @@ interface Following {
 
 type Spot = () => number | null;
 
+const elementsIn = (nodes: NodeList) => {
+  let count = 0;
+  for (const node of nodes) if (node instanceof Element) count++;
+  return count;
+};
+
+const losesElements = (scroller: Node, records: MutationRecord[]) => {
+  const balance = new Map<Node, number>();
+  for (const { target, addedNodes, removedNodes } of records) {
+    const count = (balance.get(target) ?? 0) + elementsIn(addedNodes) - elementsIn(removedNodes);
+    if (count < 0 && (target === scroller || target.parentNode === scroller)) return true;
+    balance.set(target, count);
+  }
+  return [...balance.values()].some((count) => count < 0);
+};
+
 export class ScrollPlace {
   readonly #state: Following | null;
   #node: HTMLElement | null = null;
@@ -17,6 +34,7 @@ export class ScrollPlace {
   #held: Spot | null = null;
   #shown: Element | null = null;
   #byHand = false;
+  #shrunk = false;
 
   constructor(state: Following | null = null) {
     this.#state = state;
@@ -59,8 +77,7 @@ export class ScrollPlace {
   }
 
   shift(distance: number) {
-    if (this.#held) this.#place(this.#held());
-    else if (this.#node) this.moveTo(this.#node.scrollTop + distance);
+    if (!this.#stay() && this.#node) this.moveTo(this.#node.scrollTop + distance);
   }
 
   readonly keep = (node: HTMLElement) => {
@@ -71,8 +88,13 @@ export class ScrollPlace {
     const sizes = new ResizeObserver(() => this.#settle());
     sizes.observe(node);
     if (this.#state) for (const child of node.children) sizes.observe(child);
+    const changes = new MutationObserver((records) => (this.#shrunk ||= losesElements(node, records)));
+    changes.observe(node, { childList: true, subtree: true });
+    const unwatch = watchPerson(node);
     node.addEventListener("scroll", this.#moved, { passive: true });
     return () => {
+      unwatch();
+      changes.disconnect();
       sizes.disconnect();
       node.removeEventListener("scroll", this.#moved);
       this.#node = null;
@@ -81,11 +103,21 @@ export class ScrollPlace {
 
   #moved = () => {
     if (!this.#node || Math.abs(this.#node.scrollTop - this.#seen) <= SEEN_SLACK) return;
+    const clipped = this.#shrunk && !personScrolling();
+    this.#shrunk = false;
+    if (clipped && this.#stay()) return;
     this.#seen = this.#node.scrollTop;
     this.#byHand = true;
     this.#held = null;
     this.#track();
   };
+
+  #stay(): boolean {
+    if (this.#held) this.#place(this.#held());
+    else if (this.#state?.follow) this.moveToEnd();
+    else return false;
+    return true;
+  }
 
   #track() {
     if (this.#state) this.#state.follow = this.atEnd;
@@ -118,7 +150,6 @@ export class ScrollPlace {
     const before = this.#height;
     this.#height = node.clientHeight;
     const cut = this.#height < before && node.scrollHeight > before && node.scrollTop + before >= node.scrollHeight - END_SLACK;
-    if (this.#held) this.#place(this.#held());
-    else if (cut || this.#state?.follow) this.moveToEnd();
+    if (!this.#stay() && cut) this.moveToEnd();
   }
 }

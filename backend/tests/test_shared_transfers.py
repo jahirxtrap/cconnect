@@ -1,6 +1,8 @@
 import asyncio
 import itertools
+import os
 import sys
+import time
 import uuid
 import zipfile
 from contextlib import suppress
@@ -178,11 +180,46 @@ def linked(root, tmp_path) -> str:
     return f"{root}/far.txt"
 
 
+def test_a_reference_takes_the_name_it_is_given(root, linked, tmp_path):
+    source = str(tmp_path / "far.txt")
+    assert shared.create_link(source, root, "near.txt") == f"{root}/near.txt"
+    assert shared.create_link(source, root, "near.txt") == f"{root}/near (1).txt"
+    assert shared.create_link(source, root, "near.txt.ccref") == f"{root}/near (2).txt"
+    assert shared.resolve_file(f"{root}/near.txt").read_text(encoding="utf-8") == "far away"
+
+
+@pytest.mark.parametrize("name", ["../out.txt", "a/b.txt", "a\\b.txt", ".."])
+def test_a_reference_never_leaves_its_folder(root, linked, tmp_path, name):
+    with pytest.raises(ValueError, match="invalid name"):
+        shared.create_link(str(tmp_path / "far.txt"), root, name)
+    assert names(root) == ["far.txt.ccref"]
+
+
 def test_a_reference_is_listed_and_searched_by_the_name_it_shows(root, linked, tmp_path):
     for entries in (shared.list_entries(root), shared.search_entries("", "far", False)):
         entry = next(entry for entry in entries if entry["link"] == str(tmp_path / "far.txt"))
         assert entry["name"] in ("far.txt", linked) and not entry["missing"]
         assert not any(shared.shared_links.SUFFIX in str(value) for value in entry.values())
+
+
+@pytest.mark.parametrize("name", ["../out.txt", "a/b.txt", "..", ".", "", "/out.txt"])
+def test_a_copy_never_leaves_its_folder(root, tmp_path, name):
+    source = tmp_path / "far.txt"
+    source.write_text("far away", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid name"):
+        shared.copy_in(source, paths.SHARED_DIR / root, name)
+    assert names(root) == []
+
+
+def test_a_reference_to_an_old_file_arrives_when_it_is_made(root, tmp_path):
+    source = tmp_path / "old.txt"
+    source.write_text("old", encoding="utf-8")
+    os.utime(source, (1, 1))
+    before = time.time() - 5
+    shared.create_link(str(source), root)
+    [entry] = shared.list_entries(root)
+    assert entry["modified"] == 1
+    assert entry["arrived"] > before
 
 
 @pytest.mark.parametrize("mark", ["", shared.shared_links.SUFFIX])

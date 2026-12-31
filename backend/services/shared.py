@@ -24,7 +24,6 @@ GENERATIONS_ROLE = "generations"
 DATABASES_FOLDER = "databases"
 DATABASES_ROLE = "databases"
 UPLOADS_FOLDER = "uploads"
-PROJECT_KEY_PATTERN = r"^[A-Za-z0-9-]*$"
 _UNSAFE = re.compile(r"[^\w.-]+")
 _FOREIGN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _STAMP = "%Y%m%d-%H%M%S"
@@ -51,12 +50,12 @@ def local_name(name: str) -> str:
     return _FOREIGN.sub("_", name).rstrip(" .") or "_"
 
 
-def _new_name(name: str) -> str:
+def new_name(name: str) -> str:
     return shared_links.plain_name(local_name(name) if sys.platform == "win32" else name)
 
 
 def _new_path(relpath: str) -> str:
-    return "/".join(part if part in file_tree.NO_NAMES else _new_name(part) for part in relpath.split("/"))
+    return "/".join(part if part in file_tree.NO_NAMES else new_name(part) for part in relpath.split("/"))
 
 
 def dated_file(folder: Path, base: str, extension: str) -> Path:
@@ -103,6 +102,7 @@ def _entry_for(path: Path) -> dict:
     return {
         **files.entry(content or path, stat, False, shared_links.visible_name(path.name)),
         "size": stat.st_size if content else 0,
+        "arrived": path.stat().st_mtime,
         "link": str(shared_links.target_of(path) or ""),
         "missing": content is None,
     }
@@ -167,13 +167,16 @@ def create_link(source: str, dest: str = "", name: str = "", replace: bool = Fal
     origin = Path(source).expanduser()
     if not origin.is_file():
         raise ValueError("no such file")
+    named = name.strip() or origin.name
+    if not file_tree.valid_name(named):
+        raise ValueError("invalid name")
     if inside(origin):
         return relative(origin)
     dest_dir = _resolve(dest)
     dest_dir.mkdir(parents=True, exist_ok=True)
     if not dest_dir.is_dir():
         raise ValueError("destination is not a folder")
-    shown = shared_links.plain_name(name.strip() or origin.name)
+    shown = new_name(named)
     if not replace:
         target = _dedup_target(dest_dir, shared_links.link_name(shown))
     else:
@@ -186,6 +189,8 @@ def create_link(source: str, dest: str = "", name: str = "", replace: bool = Fal
 
 
 def copy_in(source: Path, folder: Path, name: str) -> Path:
+    if name in file_tree.NO_NAMES or (folder / name).parent != folder:
+        raise ValueError("invalid name")
     taken, target = find(folder, name), folder / name
     if taken is not None and taken.samefile(source):
         return taken
@@ -250,10 +255,10 @@ def create_folder(relpath: str) -> None:
     path.mkdir(parents=True)
 
 
-def rename_entry(relpath: str, new_name: str) -> bool:
-    if not file_tree.valid_name(new_name):
+def rename_entry(relpath: str, name: str) -> bool:
+    if not file_tree.valid_name(name):
         raise ValueError("invalid name")
-    shown = _new_name(new_name)
+    shown = new_name(name)
     path = _resolve(relpath)
     if path == _base().resolve():
         raise ValueError("cannot rename the shared root")

@@ -13,6 +13,7 @@ import {
   replaceEntry,
   retreat,
   rewind,
+  rewound,
 } from "$lib/app/historyLedger";
 import type { PreviewKind } from "$lib/data/previewKind";
 import type { DrawingSource } from "$lib/markdown/drawing";
@@ -280,7 +281,11 @@ class Navigation {
     this.openSub(sub);
   }
 
-  openShared(target: string | null = null) {
+  async openShared(target: string | null = null) {
+    if (this.viewing) {
+      this.leaveViewing();
+      await rewound();
+    }
     this.sharedTarget = target;
     this.navigate("/shared");
   }

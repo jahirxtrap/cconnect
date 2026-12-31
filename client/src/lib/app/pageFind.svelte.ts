@@ -1,5 +1,6 @@
 import type { FindResult } from "$lib/ui/FindBar.svelte";
 import { lastFind } from "$lib/ui/lastFind";
+import { personScrolls } from "$lib/ui/personScroll";
 
 const MATCHES = "cconnect-find";
 const ACTIVE = "cconnect-find-active";
@@ -110,7 +111,9 @@ class PageFind {
     this.#active?.clear();
     if (!range) return;
     this.#active?.add(range);
-    if (reveal) range.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
+    if (!reveal) return;
+    personScrolls();
+    range.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
   }
 
   #watch() {

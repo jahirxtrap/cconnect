@@ -873,6 +873,8 @@
   "BRING_HERE": "Trazer para cá",
   "DELETE_LINK_CONFIRM": "Remover a referência a {1}? O arquivo original continua onde está.",
   "LINK_TO_SHARED": "Referenciar em Compartilhado",
+  "LINK_TO_SHARED_DESCRIPTION": "A referência abre o arquivo original, com as últimas alterações, sem copiá-lo.",
+  "LINKED_TO_SHARED": "Referência a “{1}” criada em Compartilhado",
   "UPLOAD_FILES": "Enviar arquivos",
   "ATTACH_FILES": "Anexar arquivos",
   "NEW_FOLDER": "Nova pasta",

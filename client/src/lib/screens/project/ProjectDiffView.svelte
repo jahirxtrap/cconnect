@@ -7,8 +7,8 @@
   import { t } from "$lib/i18n/index.svelte";
   import { copyText } from "$lib/platform/clipboard";
   import FilePreview from "$lib/screens/shared/FilePreview.svelte";
+  import LinkToSharedDialog from "$lib/screens/shared/LinkToSharedDialog.svelte";
   import { projectFileUrl } from "$lib/services/projectFilesApi";
-  import { sharedApi } from "$lib/services/sharedApi";
   import TooltipIconButton from "$lib/ui/TooltipIconButton.svelte";
   import { mentionInChat } from "$lib/screens/chat/mention";
   import DiffToggle from "./DiffToggle.svelte";
@@ -34,6 +34,7 @@
 
   let showDiff = $state(settings.projectDiff);
   let anchorAt = $state<number | null>(null);
+  let linking = $state(false);
 
   const fileDiff = $derived(showDiff ? projectDiffs.get(projectKey, path) : null);
   const revision = $derived(projectDiffs.revision(projectKey, path));
@@ -121,7 +122,7 @@
   {embedded}
   extraActions={[
     { id: "mention", run: () => mentionInChat(absolute) },
-    { id: "link", run: () => void sharedApi.link(absolute, projectKey) },
+    { id: "link", run: () => (linking = true) },
   ]}
   onCopyPath={() => void copyText(absolute)}
   actions={modified ? diffToggle : undefined}
@@ -133,3 +134,7 @@
   {revision}
   {onClose}
 />
+
+{#if linking}
+  <LinkToSharedDialog source={absolute} project={projectKey} onDismiss={() => (linking = false)} />
+{/if}

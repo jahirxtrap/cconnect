@@ -41,7 +41,6 @@
     projectFileUrl,
     type ProjectEntry,
   } from "$lib/services/projectFilesApi";
-  import { sharedApi } from "$lib/services/sharedApi";
   import { gitApi, type GitCommit, type GitRepo } from "$lib/services/gitApi";
   import { ProjectWatch } from "$lib/services/projectWatch.svelte";
   import { recallProject, rememberProject, repoTrails, type RepoView } from "./projectMemory";
@@ -75,6 +74,7 @@
   import { PANE_TOP_CLASS } from "$lib/screens/chat/paneChrome";
   import { inPane, usePaneTail } from "$lib/screens/chat/paneSurface";
   import { panelProject } from "$lib/screens/chat/panelProject.svelte";
+  import LinkToSharedDialog from "$lib/screens/shared/LinkToSharedDialog.svelte";
   import { serverSettings } from "$lib/data/serverSettings.svelte";
 
   interface Props {
@@ -510,6 +510,7 @@
   };
 
   let menuPath = $state<string | null>(null);
+  let linking = $state<{ source: string; project: string } | null>(null);
 
   const entryActions = (entry: ProjectEntry): FileActionEntry[] => {
     const key = projectKey;
@@ -525,7 +526,7 @@
     return [
       view,
       ...fileEntries(FILE_ACTIONS, { url: projectFileUrl(key, entry.path) }, entry.name),
-      { id: "link", run: () => void sharedApi.link(absolute, key) },
+      { id: "link", run: () => (linking = { source: absolute, project: key }) },
       ...located,
     ];
   };
@@ -1111,3 +1112,7 @@
 </div>
 
 <KeyGateDialog {gate} title={t("FILES_LOCKED")} />
+
+{#if linking}
+  <LinkToSharedDialog {...linking} onDismiss={() => (linking = null)} />
+{/if}

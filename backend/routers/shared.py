@@ -12,7 +12,7 @@ from starlette.requests import ClientDisconnect
 from core.access import key_matches
 from core.responses import api_response
 from core.ws import stream_watch
-from schemas.files import FolderBody, PathsBody, Policy, RenameEntryBody, TransferBody, UnlockBody
+from schemas.files import FolderBody, PathsBody, Policy, ProjectKey, RenameEntryBody, TransferBody, UnlockBody
 from services import archives, attachments, file_info, temp
 from services import shared as shared_service
 from services.shared_watch import hub as watch_hub
@@ -32,7 +32,8 @@ async def shared_ws(ws: WebSocket):
 
 class LinkBody(BaseModel):
     source: str
-    dest: str = ""
+    project: ProjectKey = ""
+    name: str = ""
 
 
 @router.post("/shared/folder")
@@ -60,7 +61,7 @@ def link_shared(body: LinkBody, x_security_key: str = Header("")):
     if not key_matches(x_security_key):
         return api_response(status=403)
     try:
-        created = shared_service.create_link(body.source, body.dest)
+        created = shared_service.create_link(body.source, body.project, body.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return api_response(data={"path": created})

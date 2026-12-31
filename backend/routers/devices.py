@@ -13,6 +13,7 @@ from core.keyed import Answer, KeyedAnswers
 from core.responses import api_response
 from core.ws import keyed_opening, send_event
 from routers.storage_routes import add_storage_routes
+from schemas.files import ProjectKey
 from services import (
     adb,
     device_screen,
@@ -64,7 +65,7 @@ class CopyRequest(BaseModel):
 
 
 class ScreenshotRequest(BaseModel):
-    project: str = Field("", pattern=shared.PROJECT_KEY_PATTERN, max_length=255)
+    project: ProjectKey = ""
 
 
 class PackageRequest(BaseModel):

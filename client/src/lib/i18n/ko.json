@@ -873,6 +873,8 @@
   "BRING_HERE": "여기로 가져오기",
   "DELETE_LINK_CONFIRM": "{1}에 대한 참조를 제거하시겠습니까? 원본 파일은 그대로 유지됩니다.",
   "LINK_TO_SHARED": "공유 폴더에 참조 추가",
+  "LINK_TO_SHARED_DESCRIPTION": "참조는 파일을 복사하지 않고 최신 변경 사항이 담긴 원본 파일을 엽니다.",
+  "LINKED_TO_SHARED": "공유 폴더에 \"{1}\" 참조를 추가했습니다",
   "UPLOAD_FILES": "파일 업로드",
   "ATTACH_FILES": "파일 첨부",
   "NEW_FOLDER": "새 폴더",
