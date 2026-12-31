@@ -964,6 +964,7 @@
 {/snippet}
 
 <div
+  role="presentation"
   class="relative flex h-full min-h-0 flex-col"
   onpointerdowncapture={() => paneFocus.set("project")}
 >

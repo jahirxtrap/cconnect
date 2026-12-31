@@ -423,6 +423,7 @@
   {/if}
 
   <div
+    role="presentation"
     data-veil-card
     bind:clientWidth={centerWidth}
     class="relative flex min-w-0 flex-1 flex-col {framed
@@ -501,6 +502,7 @@
     <CompanionRail />
   {:else if !layout.mobile}
     <div
+      role="presentation"
       class="relative h-full shrink-0 overflow-clip {still
         ? ''
         : 'transition-[width] duration-200'}"

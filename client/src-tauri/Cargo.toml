@@ -19,9 +19,9 @@ base64 = "0.23.1"
 bytes = "1.12.2"
 http-body-util = { version = "0.1.5", features = ["channel"] }
 hyper = { version = "1.13.1", features = ["http1", "server"] }
-hyper-util = { version = "0.1.22", features = ["tokio"] }
+hyper-util = { version = "0.1.23", features = ["tokio"] }
 regex = "1"
-reqwest = { version = "0.13.5", default-features = false, features = ["charset", "gzip", "json", "rustls-no-provider", "system-proxy"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["charset", "gzip", "json", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 russh = { version = "0.67.1", default-features = false, features = [
     "flate2",
@@ -51,7 +51,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 rustls-platform-verifier = "0.7.1"
 
 [target.'cfg(windows)'.dependencies]
-uuid = { version = "1.30.0", features = ["v5"] }
+uuid = { version = "1.30.1", features = ["v5"] }
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
@@ -129,7 +129,7 @@ cairo-rs = { version = "0.22", features = ["png"] }
 gtk = "0.19"
 webkit2gtk = { version = "3.1", features = ["v2_40"] }
 webkit2gtk-sys = { version = "3.1", features = ["v2_24"] }
-zbus = { version = "6.9.0", default-features = false, features = ["proxy", "tokio"] }
+zbus = { version = "6.11.1", default-features = false, features = ["proxy", "tokio"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 discord-rich-presence = "1.2.0"

@@ -15,8 +15,12 @@ export interface DocumentContext extends Env {
   waiting: Set<LazyLibrary<unknown>>;
 }
 
+const SPARSE_STORAGE: PropertyDescriptorMap = { 0xfffffffe: { value: undefined, writable: true } };
+
+const ownReferences = (known: Env["references"]): Env["references"] => Object.create(known ?? null, SPARSE_STORAGE);
+
 export const newContext = (defined: ReadonlySet<string>, references: Env["references"]): DocumentContext => ({
-  references: { ...references },
+  references: ownReferences(references),
   notes: { defined, numbers: new Map(), uses: new Map(), bodies: new Map() },
   anchors: new Map(),
   waiting: new Set(),
@@ -24,7 +28,7 @@ export const newContext = (defined: ReadonlySet<string>, references: Env["refere
 
 export const copyContext = (context: DocumentContext): DocumentContext => ({
   ...context,
-  references: { ...context.references },
+  references: ownReferences(context.references),
   notes: {
     defined: context.notes.defined,
     numbers: new Map(context.notes.numbers),

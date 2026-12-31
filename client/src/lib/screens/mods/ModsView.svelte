@@ -165,7 +165,7 @@
   {@render moreMenu()}
 {/snippet}
 
-<div bind:this={view} class="flex min-h-0 flex-1 flex-col" onpointerdowncapture={() => paneFocus.set("mods")}>
+<div bind:this={view} role="presentation" class="flex min-h-0 flex-1 flex-col" onpointerdowncapture={() => paneFocus.set("mods")}>
 {#if tabs.length}
   <TabStrip
     items={tabs}
