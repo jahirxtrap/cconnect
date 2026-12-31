@@ -33,7 +33,8 @@ a pinch zooms, and dragging moves what you enlarged.
 slide, with nothing sent anywhere. The magnifier searches the whole document, the
 menu, Ctrl and the wheel or a pinch change its size around the point you are at, as
 in a PDF, the text can be selected and the links work. **Contents** goes to any heading
-of a Word document. When a page of a Word document or
+of a Word document, and a spreadsheet whose formulas were saved without their results,
+like the ones a script writes, shows them calculated. When a page of a Word document or
 a PDF is wider than the rest, such as one in landscape, zooming out goes on until it fits
 whole. One protected with a password asks for it, with **Unlock** to be asked again if
 you closed the dialog, and so does a PDF; an old `.doc`, `.xls` or `.ppt` says it has one
@@ -107,7 +108,10 @@ themselves, with buttons to walk from one to the next. A toggle folds the tree d
 only what changed. An archive opens in the tree like a folder, and a file inside
 it previews without extracting anything. Hold a file or a folder in the tree, or
 right-click it, for its menu: a file opens, saves, shares or gets referenced in
-Shared, and both mention their full path in the chat or copy it. What git
+Shared, and both mention their full path in the chat or copy it. **Reference in
+Shared** asks for a name and leaves, in that project's files in Shared, a reference that
+opens the original with its latest changes instead of a copy; **References**, in the
+three-dot menu there, shows or hides them. What git
 ignores stays hidden until you unlock it with the security key.
 
 With that changed view open, a bar at the bottom carries the branch, how far

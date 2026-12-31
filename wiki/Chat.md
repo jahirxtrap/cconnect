@@ -29,7 +29,11 @@ message you send while Claude works goes into the chat at once, and Claude
 answers it right away in a line under it without stopping the task; it acts on
 what you asked at its next step. Claude Code gives no quick replies while a mod
 is enabled or with a model provider's account, so messages wait in the queue as
-if it were off.
+if it were off. A message that does not arrive because the connection drops stays at
+the end of the chat with **Send again**.
+
+**Date while scrolling**, in Settings → Interface, puts the day you are reading on the
+button that goes to the end of the chat; press it to go to another day.
 
 **Chats write to each other.** Ask Claude to tell another chat something, by its
 name, and it does, also when that chat is closed: CConnect starts it in the
