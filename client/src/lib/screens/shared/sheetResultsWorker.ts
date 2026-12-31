@@ -19,6 +19,9 @@ const FOLDER = "xl/";
 const SHEET = /^xl\/worksheets\/[^/]+\.xml$/;
 const LANGUAGE = "en";
 const TEXT = "str";
+const MAX_ENTRIES = 4096;
+const MAX_ENTRY_BYTES = 128 * 1024 * 1024;
+const MAX_INFLATED_BYTES = 256 * 1024 * 1024;
 
 const ATTRIBUTES = `(?:\\s+[\\w:]+\\s*=\\s*(?:"[^"]*"|'[^']*'))*`;
 const CELL = new RegExp(`<(\\w+:)?c(${ATTRIBUTES})\\s*>([\\s\\S]*?)</(?:\\w+:)?c>`, "g");
@@ -39,6 +42,19 @@ const typeOf = (attributes: string) => TYPE.exec(attributes)?.[1] ?? "";
 const lacksResult = (attributes: string, content: string) =>
   FORMULA.test(content) && !VALUE.exec(content)?.[1] && typeOf(attributes) !== TEXT;
 
+const unpacked = (workbook: Uint8Array, wanted: (name: string) => boolean = () => true): Unzipped => {
+  let entries = 0;
+  let inflated = 0;
+  return unzipSync(workbook, {
+    filter: ({ name, originalSize }) => {
+      entries += 1;
+      inflated += originalSize;
+      if (entries > MAX_ENTRIES || originalSize > MAX_ENTRY_BYTES || inflated > MAX_INFLATED_BYTES) throw new RangeError(name);
+      return wanted(name);
+    },
+  });
+};
+
 const sheetPaths = (parts: Unzipped): string[] => {
   const links = new Map(
     [...strFromU8(parts[LINKS]).matchAll(LINK)].map(([, link]) => [LINK_ID.exec(link)?.[1], `${FOLDER}${TARGET.exec(link)?.[1]}`]),
@@ -50,16 +66,14 @@ const sheetPaths = (parts: Unzipped): string[] => {
 
 const incomplete = (workbook: Uint8Array): { stale: boolean } | null => {
   let calculated = false;
-  const { [WORKBOOK]: book } = unzipSync(workbook, {
-    filter: ({ name }) => {
-      calculated ||= name === CALCULATED;
-      return name === WORKBOOK;
-    },
+  const { [WORKBOOK]: book } = unpacked(workbook, (name) => {
+    calculated ||= name === CALCULATED;
+    return name === WORKBOOK;
   });
   if (!book) return null;
   const stale = RECALCULATE.test(strFromU8(book));
   if (stale || calculated) return stale ? { stale } : null;
-  const sheets = Object.values(unzipSync(workbook, { filter: ({ name }) => SHEET.test(name) }));
+  const sheets = Object.values(unpacked(workbook, (name) => SHEET.test(name)));
   const lacking = sheets.some((sheet) => {
     for (const [, , attributes, content] of strFromU8(sheet).matchAll(CELL)) if (lacksResult(attributes, content)) return true;
     return false;
@@ -67,15 +81,15 @@ const incomplete = (workbook: Uint8Array): { stale: boolean } | null => {
   return lacking ? { stale } : null;
 };
 
-const solved = async (workbook: Uint8Array): Promise<Map<string, Result>[]> => {
+const solved = async (parts: Unzipped): Promise<Map<string, Result>[]> => {
   await init({ module_or_path: wasm });
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-  const model = Model.fromXlsx(workbook, "", LANGUAGE, timeZone, LANGUAGE);
+  const model = Model.fromXlsx(zipSync(parts, { level: 0 }), "", LANGUAGE, timeZone, LANGUAGE);
   model.evaluate();
-  const parts = unzipSync(model.toXlsx(), { filter: ({ name }) => name === WORKBOOK || name === LINKS || SHEET.test(name) });
-  return sheetPaths(parts).map((path) => {
+  const exported = unpacked(model.toXlsx(), (name) => name === WORKBOOK || name === LINKS || SHEET.test(name));
+  return sheetPaths(exported).map((path) => {
     const results = new Map<string, Result>();
-    for (const [, , attributes, content] of strFromU8(parts[path]).matchAll(CELL)) {
+    for (const [, , attributes, content] of strFromU8(exported[path]).matchAll(CELL)) {
       const reference = REFERENCE.exec(attributes)?.[1];
       const value = FORMULA.test(content) ? VALUE.exec(content)?.[1] : undefined;
       if (reference && value !== undefined && !UNSOLVED.has(value)) results.set(reference, { type: typeOf(attributes), value });
@@ -97,8 +111,8 @@ const filled = (sheet: string, results: Map<string, Result>, stale: boolean): st
 const calculated = async (workbook: Uint8Array): Promise<Uint8Array | null> => {
   const state = incomplete(workbook);
   if (!state) return null;
-  const results = await solved(workbook);
-  const parts = unzipSync(workbook);
+  const parts = unpacked(workbook);
+  const results = await solved(parts);
   const paths = sheetPaths(parts);
   if (paths.length !== results.length) return null;
   for (const [index, path] of paths.entries()) parts[path] = strToU8(filled(strFromU8(parts[path]), results[index], state.stale));

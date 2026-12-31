@@ -116,12 +116,11 @@
     try {
       const bytes = await (await fetchBlob(source)).arrayBuffer();
       if (signal.aborted) return;
-      const solving = kind === "sheet" ? missingResults(bytes, signal) : null;
       await draw(box, bytes, password, signal);
       if (signal.aborted) return;
       failure = null;
       loading = false;
-      const solved = await solving;
+      const solved = kind === "sheet" ? await missingResults(bytes, signal) : null;
       if (solved && !signal.aborted) await draw(box, solved, password, signal);
     } catch (error) {
       if (signal.aborted) return;
