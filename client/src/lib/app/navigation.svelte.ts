@@ -66,6 +66,7 @@ export interface PreviewRequest {
   gallery?: PreviewRequest[] | null;
   drawing?: DrawingSource | null;
   file?: Blob | null;
+  missing?: boolean;
   facts?: InfoSection[];
   line?: number | null;
   change?: Promise<FileChange | null> | null;
@@ -175,8 +176,7 @@ class Navigation {
       retreat();
     };
     window.__cconnectBackPull = (progress, edge) => {
-      if (progress === null) screenLayers.pull = null;
-      else if (this.#leavesScreen) screenLayers.pull = { progress, side: edge === RIGHT_EDGE ? -1 : 1 };
+      screenLayers.pull = progress && this.#leavesScreen ? { progress, side: edge === RIGHT_EDGE ? -1 : 1 } : null;
     };
 
     $effect(() => window.AndroidBack?.handles(this.#handlesBack));

@@ -6,11 +6,12 @@
   import { backend } from "$lib/services/backend.svelte";
   import { pageSandbox, pageSrc } from "$lib/services/pageSource";
   import ActionButton from "./ActionButton.svelte";
+  import CenteredProgress from "./CenteredProgress.svelte";
   import ExternalLinkDialog from "./ExternalLinkDialog.svelte";
   import MissingFile from "./MissingFile.svelte";
   import ServerUnavailable from "./ServerUnavailable.svelte";
   import { frameScrollbars, themedPage } from "./frameScrollbars.svelte";
-  import { framePage } from "./framePage.svelte";
+  import { framePage, zoomedFrameName } from "./framePage.svelte";
   import { SHARED_HOLDER } from "./menuSurface";
   import { EXTERNAL_LINK, openWebLink } from "./webLink";
 
@@ -40,6 +41,7 @@
   let frame = $state<HTMLIFrameElement | null>(null);
   let opening = $state(0);
   let missing = $state(false);
+  let shown = $state(false);
   let renewing = false;
   let wasOffline = false;
   let menuOffered = false;
@@ -49,6 +51,7 @@
 
   const reopen = () => {
     missing = false;
+    shown = false;
     opening++;
   };
 
@@ -65,6 +68,7 @@
       if (!frame || event.source !== frame.contentWindow) return;
       const notice = (event.data as Record<string, FrameNotice> | null)?.[CHANNEL];
       if (notice?.shown) {
+        shown = true;
         renewing = false;
         menuOffered = !!frame.closest(SHARED_HOLDER);
         frame.contentWindow?.postMessage({ [CHANNEL]: { menu: menuOffered, links: true } }, "*");
@@ -94,13 +98,15 @@
   {#key opening}
     <iframe
       bind:this={frame}
+      name={zoomable ? untrack(zoomedFrameName) : undefined}
       {@attach pageSrc(() => ({ url, name, transform: themedPage, onerror: () => (missing = true) }))}
       {@attach frameScrollbars}
       {@attach framePage(zoomable)}
       {title}
       sandbox={pageSandbox}
       referrerpolicy="no-referrer"
-      class="size-full border-0 {offline || missing ? 'invisible' : ''}"
+      onload={(event) => (shown ||= event.currentTarget.hasAttribute("src"))}
+      class="size-full border-0 {offline || missing || !shown ? 'invisible' : ''}"
     ></iframe>
   {/key}
   {#if offline}
@@ -111,6 +117,8 @@
         <ActionButton text={t("RETRY")} onclick={reopen} />
       {/snippet}
     </MissingFile>
+  {:else if !shown}
+    <CenteredProgress class="absolute inset-0" />
   {/if}
 </div>
 {#if externalLink}

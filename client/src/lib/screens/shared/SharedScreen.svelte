@@ -89,7 +89,7 @@
   import MenuItem from "$lib/ui/MenuItem.svelte";
   import MenuSub from "$lib/ui/MenuSub.svelte";
   import FloatTip from "$lib/ui/FloatTip.svelte";
-  import { MENU_ICON_SIZE } from "$lib/ui/menuSurface";
+  import { MENU_DIVIDER_CLASS, MENU_ICON_SIZE } from "$lib/ui/menuSurface";
   import { middleEllipsis } from "$lib/ui/ellipsis";
   import { PREFERENCE_ICON_SIZE, PREFERENCE_ROW_CLASS, PREFERENCE_TRAILING_CLASS } from "$lib/ui/preferenceRow";
   import RowMenuTrigger from "$lib/ui/RowMenuTrigger.svelte";
@@ -165,6 +165,7 @@
   const SEARCH_DELAY_MS = 300;
   const SLIDE_MS = 150;
   const EXPIRY_TICK_MS = MILLIS_PER_SECOND;
+  const REFERENCE = "reference";
   const HEAD_SELECT_CLASS = "size-4 [&_svg]:size-4";
   const BAR_SHORTCUTS: Partial<Record<FileActionId, string>> = {
     move: "edit.cut",
@@ -350,13 +351,16 @@
     return entry.isDir ? label : stemOf(label);
   };
 
+  const isReference = (entry: SharedEntry) => !!entry.link || entry.missing;
+
+  const filteredOut = (entry: SharedEntry) =>
+    !entry.isDir && (hiddenKinds.has(listedKind(entry)) || (hiddenKinds.has(REFERENCE) && isReference(entry)));
+
   const all = $derived((searchResults ?? entries).filter((entry) => showHidden || !entry.hidden));
 
   const ordered = $derived.by(() => {
     const source = path || !hiddenKeys.size ? all : all.filter((entry) => !hiddenKeys.has(entry.name));
-    const list = hiddenKinds.size
-      ? source.filter((entry) => entry.isDir || !hiddenKinds.has(listedKind(entry)))
-      : [...source];
+    const list = hiddenKinds.size ? source.filter((entry) => !filteredOut(entry)) : [...source];
     const direction = sortAscending ? 1 : -1;
     const compare = (a: SharedEntry, b: SharedEntry) => {
       if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
@@ -517,7 +521,7 @@
         {
           url: store.urlOf(relative),
           name: entry.name,
-          kind: "text",
+          missing: true,
           onDelete: removalOf(relative),
         },
         place,
@@ -745,7 +749,7 @@
     else selectSort(field);
   };
 
-  const toggleKind = (kind: FileKind) => {
+  const toggleKind = (kind: FileKind | typeof REFERENCE) => {
     const next = new Set(hiddenKinds);
     if (next.has(kind)) next.delete(kind);
     else next.add(kind);
@@ -1152,16 +1156,15 @@
 {/snippet}
 
 {#snippet moreMenu()}
-  <MoreMenu open={barMenu} onOpenChange={(value) => (barMenu = value)} enabled={!outage}>
-    {#if !lobby}
-      {@render listOptions()}
-    {:else if store.lobbyOptions}
-      {@render store.lobbyOptions()}
-    {/if}
-    {#if inTemp}
-      <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
-    {/if}
-  </MoreMenu>
+  {const options = $derived(lobby ? store.lobbyOptions : listOptions)}
+  {#if options}
+    <MoreMenu open={barMenu} onOpenChange={(value) => (barMenu = value)} enabled={!outage}>
+      {@render options()}
+      {#if inTemp}
+        <MenuItem text={t("TEMP_SETTINGS")} icon={Settings2} needsServer onclick={openTempSettings} />
+      {/if}
+    </MoreMenu>
+  {/if}
 {/snippet}
 
 {#snippet listOptions()}
@@ -1177,6 +1180,15 @@
     <MenuItem text={t("SORT_ASCENDING")} checked={sortAscending} onclick={toggleSortDirection} />
   </MenuSub>
   <MenuSub text={t("SHOW_KINDS")} icon={Filter}>
+    {#if store.shared && archive === null}
+      <MenuItem
+        text={t("REFERENCES")}
+        icon={Link2}
+        checked={!hiddenKinds.has(REFERENCE)}
+        onclick={() => toggleKind(REFERENCE)}
+      />
+      <div class={MENU_DIVIDER_CLASS}></div>
+    {/if}
     {#each FILE_KINDS as kind (kind)}
       <MenuItem
         text={t(kindLabel(kind))}
@@ -1266,7 +1278,7 @@
           {@attach middleEllipsis(entryLabel(child(entry.name), entry.name))}
           class="max-w-full overflow-hidden whitespace-nowrap text-body-md {wide ? 'shrink-0' : ''}"
         ></span>
-        {#if entry.link || entry.missing}
+        {#if isReference(entry)}
           {@render linkNote(entry, wide ? "flex-1" : "")}
         {:else if !wide}
           <span class="truncate text-caption text-faint">{until === null ? dateOf(entry) : t("DELETES_WHEN", until)}</span>

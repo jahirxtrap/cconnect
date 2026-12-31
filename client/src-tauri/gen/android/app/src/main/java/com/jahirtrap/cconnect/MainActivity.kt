@@ -84,6 +84,7 @@ open class MainActivity : TauriActivity() {
     }
 
     private fun pull(event: BackEventCompat) {
+      if (event.swipeEdge == BackEventCompat.EDGE_NONE) return
       content?.evaluateJavascript("window.__cconnectBackPull(${event.progress}, ${event.swipeEdge})", null)
     }
   }
@@ -336,6 +337,10 @@ open class MainActivity : TauriActivity() {
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) SelectionHandle.color = accent
+  }
+
+  override fun finishAfterTransition() {
+    if (bubble || !moveTaskToBack(true)) super.finishAfterTransition()
   }
 
   override fun onDestroy() {

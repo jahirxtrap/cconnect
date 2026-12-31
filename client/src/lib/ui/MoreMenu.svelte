@@ -1,6 +1,6 @@
 <script lang="ts">
   import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { t } from "$lib/i18n/index.svelte";
   import PopupMenu from "./PopupMenu.svelte";
   import TooltipIconButton from "./TooltipIconButton.svelte";
@@ -28,6 +28,10 @@
     class: className,
     children,
   }: Props = $props();
+
+  $effect(() => () => {
+    if (untrack(() => open)) onOpenChange(false);
+  });
 </script>
 
 <PopupMenu {open} {onOpenChange} label={t("MORE_OPTIONS")} {side} {align}>

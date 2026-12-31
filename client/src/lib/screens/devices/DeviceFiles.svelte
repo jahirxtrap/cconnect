@@ -42,6 +42,7 @@
   const { serial, name } = place.device;
   const units = $derived(place.units);
   const granted = $derived(units?.some((unit) => unit.access === "granted") ?? false);
+  const switchable = $derived(granted || (units?.some((unit) => unit.access === BLOCKED) ?? false));
 
   let asking = $state<boolean | null>(null);
 
@@ -65,7 +66,9 @@
       return units?.length === 1 ? units[0].id : "";
     },
     lobby,
-    lobbyOptions,
+    get lobbyOptions() {
+      return switchable ? lobbyOptions : undefined;
+    },
     urlOf: (path) => remoteFileUrl(profile, deviceStorage(serial), path),
     nameOf: (path) => {
       const unit = units?.find((item) => item.id === path);
@@ -128,16 +131,14 @@
 {/snippet}
 
 {#snippet lobbyOptions()}
-  {#if granted || units?.some((unit) => unit.access === BLOCKED)}
-    <MenuItem
-      icon={Usb}
-      text={t("STORAGE_USB_ALLOW")}
-      selected={granted}
-      needsServer
-      enabled={!place.remounting}
-      onclick={() => (asking = !granted)}
-    />
-  {/if}
+  <MenuItem
+    icon={Usb}
+    text={t("STORAGE_USB_ALLOW")}
+    selected={granted}
+    needsServer
+    enabled={!place.remounting}
+    onclick={() => (asking = !granted)}
+  />
 {/snippet}
 
 <SharedScreen {store} />

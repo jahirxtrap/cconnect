@@ -5,6 +5,14 @@
   let wanted = [];
   let menu = false;
   let links = false;
+  const zoomTo = (value) => {
+    if (typeof value !== 'number') return;
+    document.documentElement.style.zoom = String(value);
+    window.name = JSON.stringify({ [CHANNEL]: { zoom: value } });
+  };
+  try {
+    zoomTo(JSON.parse(window.name)[CHANNEL].zoom);
+  } catch {}
   const codeOf = (event) =>
     SYMBOLS[event.key] ??
     (/^[0-9]$/.test(event.key)
@@ -66,7 +74,7 @@
   addEventListener('message', (event) => {
     const message = event.source === parent && event.data && event.data[CHANNEL];
     if (!message) return;
-    if (typeof message.zoom === 'number') document.documentElement.style.zoom = String(message.zoom);
+    zoomTo(message.zoom);
     if (Array.isArray(message.keys)) wanted = message.keys;
     if (typeof message.menu === 'boolean') menu = message.menu;
     if (typeof message.links === 'boolean') links = message.links;

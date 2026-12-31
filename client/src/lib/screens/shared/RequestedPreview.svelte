@@ -51,6 +51,7 @@
   gallery={request.gallery}
   drawing={request.drawing}
   file={request.file}
+  missing={request.missing}
   facts={request.facts}
   actions={change ? diffToggle : undefined}
   change={shown ? change : null}

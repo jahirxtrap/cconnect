@@ -43,6 +43,7 @@
   import { drawingActions } from "$lib/ui/drawingActions";
   import DrawingView from "$lib/ui/DrawingView.svelte";
   import MarkdownText from "$lib/ui/MarkdownText.svelte";
+  import MissingFile from "$lib/ui/MissingFile.svelte";
   import PaneHeader from "$lib/screens/chat/PaneHeader.svelte";
   import ScreenLayer from "$lib/app/ScreenLayer.svelte";
   import MoreMenu from "$lib/ui/MoreMenu.svelte";
@@ -96,6 +97,7 @@
     databaseFile?: DatabaseFileSource | null;
     drawing?: DrawingSource | null;
     file?: Blob | null;
+    missing?: boolean;
     facts?: InfoSection[];
   }
 
@@ -133,6 +135,7 @@
     databaseFile = null,
     drawing = null,
     file = null,
+    missing = false,
     facts = [],
   }: Props = $props();
 
@@ -191,7 +194,10 @@
   const PANE_FRAME_CLASS = `${PANE_SIDES_CLASS} mb-(--page-inset)`;
   const TEXT_SCROLL_CLASS = `${TEXT_VIEWPORT_CLASS} selectable min-h-0 flex-1`;
 
+  const absent = $derived(missing && version === 0);
+
   const kind = $derived.by(() => {
+    if (absent) return "text";
     const own = forcedKind ?? (told?.base === base ? told.kind : previewKindOf(filename));
     return file && SERVED_KINDS.includes(own) ? "text" : own;
   });
@@ -328,7 +334,7 @@
     const target = source;
     const requested = base;
     const name = filename;
-    if (!readsAsText(kind)) {
+    if (absent || !readsAsText(kind)) {
       arrived = null;
       shown = null;
       return;
@@ -457,7 +463,9 @@
 {/snippet}
 
 {#snippet body()}
-  {#if change}
+  {#if absent}
+    <MissingFile {filename} class="flex-1" />
+  {:else if change}
     {@render code(change.text, change.first, change.added, change.removed, current, anchor)}
   {:else if kind === "drawing" && drawing}
     <ZoomPane class="min-h-0 flex-1">
