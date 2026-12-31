@@ -301,6 +301,13 @@ class Settings {
     this.#write("show_timestamps", value);
   }
 
+  get showScrollDate() {
+    return this.#read<boolean>("show_scroll_date");
+  }
+  set showScrollDate(value: boolean) {
+    this.#write("show_scroll_date", value);
+  }
+
   get showElapsedTime() {
     return this.#read<boolean>("show_elapsed_time");
   }

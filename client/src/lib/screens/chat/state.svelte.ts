@@ -5,7 +5,7 @@ import { formatTokens, joined } from "$lib/data/format";
 import { pendingForks, type PendingFork } from "$lib/data/pendingForks.svelte";
 import { serverSettings } from "$lib/data/serverSettings.svelte";
 import { serverStatus } from "$lib/data/serverStatus.svelte";
-import { MILLIS_PER_SECOND } from "$lib/data/time";
+import { dayIndex, MILLIS_PER_SECOND } from "$lib/data/time";
 import {
   AGENT_LAUNCHED,
   componentValues,
@@ -259,6 +259,9 @@ const DEFAULTS = {
 };
 
 const HISTORY_PAGE = 100;
+const SEEK_PAGE = 500;
+const DAY_SEEK = "day";
+const NO_TIMES: number[] = [];
 const COMPACT_COMMAND = "/compact";
 
 const compacts = (body: string) => body === COMPACT_COMMAND || body.startsWith(`${COMPACT_COMMAND} `);
@@ -543,6 +546,8 @@ export class ChatState {
   elements = $state<ComposerElement[]>([]);
   replyTo = $state<ReplyTarget | null>(null);
   seeking = $state<string | null>(null);
+  readonly seekingDay = $derived(this.seeking === DAY_SEEK);
+  #times = $state.raw<{ sessionId: string; times: number[] } | null>(null);
   oldestLoadedIndex = $state<number | null>(null);
   transcriptLoading = $state(false);
   transcriptPaging = $state(false);
@@ -1073,6 +1078,31 @@ export class ChatState {
     return oldest !== null && oldest < at;
   }
 
+  get #openTranscript(): { sessionId: string; project: string } | null {
+    if (this.viewOnly) return { sessionId: this.viewOnly.sessionId, project: this.viewOnly.projectKey };
+    const project = this.#projectKey();
+    return this.sessionId && project ? { sessionId: this.sessionId, project } : null;
+  }
+
+  get times(): number[] {
+    return this.#times && this.#times.sessionId === this.#openTranscript?.sessionId ? this.#times.times : NO_TIMES;
+  }
+
+  async loadTimes() {
+    const open = this.#openTranscript;
+    if (!open || this.agent) return;
+    const times = await this.#sessions.times(open.sessionId, open.project, this.viewOnly !== null);
+    if (this.#openTranscript?.sessionId === open.sessionId) this.#times = { sessionId: open.sessionId, times };
+  }
+
+  async seekDay(at: number): Promise<boolean> {
+    const chat = this.#openTranscript?.sessionId;
+    if (this.seekingDay) return false;
+    const reached = () => this.messages.some((item) => item.timestamp !== null && dayIndex(item.timestamp) < dayIndex(at));
+    await this.seek(DAY_SEEK, () => false, reached);
+    return this.#openTranscript?.sessionId === chat;
+  }
+
   async seek(
     id: string,
     matches: (item: ChatMessage) => boolean = (item) => quotedRow([item], id) !== null,
@@ -1084,8 +1114,8 @@ export class ChatState {
         const found = this.messages.find(matches);
         if (found) return found.id;
         if (covered()) return null;
-        if (!this.transcriptExhausted) this.loadOlder();
-        else if (this.earlierCompaction) this.loadEarlier();
+        if (!this.transcriptExhausted) this.loadOlder(SEEK_PAGE);
+        else if (this.earlierCompaction) this.loadEarlier(SEEK_PAGE);
         else return null;
         if (!this.transcriptPaging) return null;
         await new Promise<void>((done) => {
@@ -1932,27 +1962,27 @@ export class ChatState {
     return this.list?.sessions.find((item) => item.sessionId === sessionId) ?? sessionInfo({ sessionId, projectKey, path: null });
   }
 
-  loadOlder() {
+  loadOlder(limit = HISTORY_PAGE) {
     const before = this.oldestLoadedIndex;
     if (before === null || this.transcriptExhausted) return;
-    this.#requestPage(before, this.#segment);
+    this.#requestPage(before, this.#segment, limit);
   }
 
-  loadEarlier() {
-    if (this.transcriptExhausted && this.earlierCompaction) this.#requestPage(null, this.earlierCompaction);
+  loadEarlier(limit = HISTORY_PAGE) {
+    if (this.transcriptExhausted && this.earlierCompaction) this.#requestPage(null, this.earlierCompaction, limit);
   }
 
-  #requestPage(before: number | null, until: string | null) {
+  #requestPage(before: number | null, until: string | null, limit: number) {
     if (this.transcriptLoading || this.transcriptPaging) return;
     if (this.viewOnly) {
-      void this.#loadOlderViewOnly(this.viewOnly, before, until);
+      void this.#loadOlderViewOnly(this.viewOnly, before, until, limit);
       return;
     }
     const sessionId = this.sessionId;
     const project = this.#projectKey();
     if (!sessionId || !project) return;
     this.#pagingUntil = until;
-    this.transcriptPaging = this.#socket.sendLoadHistory(sessionId, project, before, HISTORY_PAGE, until);
+    this.transcriptPaging = this.#socket.sendLoadHistory(sessionId, project, before, limit, until);
   }
 
   #setPaging(oldest: number | null, exhausted: boolean, earlier: string | null, segment: string | null) {
@@ -1979,12 +2009,12 @@ export class ChatState {
     if (!this.viewOnly) this.transcriptPaging = false;
   }
 
-  async #loadOlderViewOnly(item: TrashedSession, before: number | null, until: string | null) {
+  async #loadOlderViewOnly(item: TrashedSession, before: number | null, until: string | null, limit: number) {
     this.transcriptPaging = true;
     const page = await this.#sessions.messages(
       item.sessionId,
       item.projectKey,
-      HISTORY_PAGE,
+      limit,
       before,
       settings.visibility,
       true,

@@ -132,6 +132,11 @@ export const createSessionsApi = (http: HttpClient) => ({
     };
   },
 
+  async times(sessionId: string, project: string, trashed = false): Promise<number[]> {
+    const data = await http.get<{ times?: number[] }>(`/sessions/${sessionId}/times`, trashed ? { project, trashed: "true" } : { project });
+    return Array.isArray(data?.times) ? data.times : [];
+  },
+
   async checkpoints(sessionId: string, project: string, until: string | null = null): Promise<RewindPoints> {
     const data = await http.get<{
       points?: Array<{ id?: string; rewind_id?: string; text?: string; untracked?: boolean }>;

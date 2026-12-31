@@ -7,7 +7,7 @@
   import { LOAD_MORE_PX } from "$lib/ui/paging";
   import { scrollbarWidth } from "$lib/ui/scrollbar";
   import { ScrollPlace } from "$lib/ui/scrollPlace";
-  import { firstSpot, topOf, type ChatSpot } from "./chatSpot";
+  import { firstSpot, middleRow, topOf, type ChatSpot } from "./chatSpot";
   import { provideChangeInPlace, provideColumnShift, provideStickyHeads } from "./blocks/stickyHeads";
 
   interface Props {
@@ -17,7 +17,9 @@
     bottomInset?: number;
     dock?: boolean;
     onSpot?: ((spot: ChatSpot | null) => void) | null;
+    onMiddle?: ((row: string | null) => void) | null;
     onNearTop?: (() => void) | null;
+    date?: Snippet | null;
     contentClass?: string;
     children: Snippet;
   }
@@ -29,7 +31,9 @@
     bottomInset = 0,
     dock = false,
     onSpot = null,
+    onMiddle = null,
     onNearTop = null,
+    date = null,
     contentClass = "",
     children,
   }: Props = $props();
@@ -118,6 +122,7 @@
   const onscroll = () => {
     if (!container || !content) return;
     onSpot?.(firstSpot(container, content.children));
+    onMiddle?.(middleRow(container, content.children));
     belowFold = place.left;
     if (container.scrollTop < LOAD_MORE_PX) onNearTop?.();
   };
@@ -125,6 +130,7 @@
   $effect(() => {
     const element = container;
     const inner = content;
+    const report = onMiddle;
     if (!element || !inner) return;
     measureScrollbar();
     measureWidths();
@@ -132,6 +138,7 @@
       measureScrollbar();
       measureWidths();
       belowFold = place.left;
+      report?.(middleRow(element, inner.children));
       viewport = element.clientHeight;
       if (place.room <= 0) onNearTop?.();
     });
@@ -165,18 +172,23 @@
     </div>
   </div>
 
-  {#if !follow && hasContent && viewport > 0 && belowFold > viewport / HALF}
-    <button
-      type="button"
-      {@attach keepFocus}
-      onclick={scrollToEnd}
-      title={t("SCROLL_TO_BOTTOM")}
-      aria-label={t("SCROLL_TO_BOTTOM")}
+  {#if !follow && hasContent && viewport > 0 && (date || belowFold > viewport / HALF)}
+    <div
       style="bottom: {SCROLL_BUTTON_GAP + horizontalScrollbar + bottomInset}px; right: {SCROLL_BUTTON_GAP +
         verticalScrollbar}px"
-      class="absolute inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-float text-on-surface-variant shadow-float transition-colors hover:text-on-surface"
+      class="absolute flex rounded-full bg-float text-on-surface-variant shadow-float"
     >
-      <ChevronsDown size={18} />
-    </button>
+      {@render date?.()}
+      <button
+        type="button"
+        {@attach keepFocus}
+        onclick={scrollToEnd}
+        title={t("SCROLL_TO_BOTTOM")}
+        aria-label={t("SCROLL_TO_BOTTOM")}
+        class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors hover:text-on-surface"
+      >
+        <ChevronsDown size={18} />
+      </button>
+    </div>
   {/if}
 </div>

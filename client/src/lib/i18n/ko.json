@@ -1323,6 +1323,8 @@
   "PACK_ERROR_EMPTY": "팩에 설치할 항목이 없습니다",
   "SHOW_TIMESTAMPS": "시간 및 날짜",
   "SHOW_TIMESTAMPS_SUMMARY": "채팅에 시간과 날짜를 표시합니다",
+  "SHOW_SCROLL_DATE": "스크롤 중 날짜",
+  "SHOW_SCROLL_DATE_SUMMARY": "맨 아래로 스크롤하는 버튼에 날짜와 채팅의 날짜 목록을 표시합니다",
   "SHOW_ELAPSED_TIME": "경과 시간",
   "SHOW_ELAPSED_TIME_SUMMARY": "채팅 상태에 작업 중인 경과 시간을 표시합니다",
   "SHOW_LAST_USED": "마지막 사용",

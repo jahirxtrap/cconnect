@@ -128,6 +128,7 @@ const SETTINGS_ROWS: SettingsEntry[] = [
   { id: "packs", label: "PACKS", value: packsValue, section: "personalization", group: "SETTINGS_PERSONALIZATION", dialog: "packs" },
   { id: "shortcuts", label: "SHORTCUTS", summary: "SHORTCUTS_SUMMARY", section: "device", group: "SETTINGS_DEVICE", dialog: "shortcuts" },
   { id: "timestamps", label: "SHOW_TIMESTAMPS", summary: "SHOW_TIMESTAMPS_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
+  { id: "scroll_date", label: "SHOW_SCROLL_DATE", summary: "SHOW_SCROLL_DATE_SUMMARY", available: () => settings.showTimestamps, section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "elapsed_time", label: "SHOW_ELAPSED_TIME", summary: "SHOW_ELAPSED_TIME_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "last_used", label: "SHOW_LAST_USED", summary: "SHOW_LAST_USED_SUMMARY", section: "interface", group: "SETTINGS_INTERFACE" },
   { id: "line_numbers", label: "LINE_NUMBERS", summary: "LINE_NUMBERS_SUMMARY", section: "interface", group: "FILES" },

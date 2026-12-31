@@ -1323,6 +1323,8 @@
   "PACK_ERROR_EMPTY": "The pack has nothing to install",
   "SHOW_TIMESTAMPS": "Time and date",
   "SHOW_TIMESTAMPS_SUMMARY": "Show the time and date in the chat",
+  "SHOW_SCROLL_DATE": "Date while scrolling",
+  "SHOW_SCROLL_DATE_SUMMARY": "Show the date on the scroll to bottom button, with the list of days in the chat",
   "SHOW_ELAPSED_TIME": "Elapsed time",
   "SHOW_ELAPSED_TIME_SUMMARY": "Show in the chat status how long it has been working",
   "SHOW_LAST_USED": "Last used",

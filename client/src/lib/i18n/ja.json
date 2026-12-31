@@ -1323,6 +1323,8 @@
   "PACK_ERROR_EMPTY": "このパックにはインストールするものがありません",
   "SHOW_TIMESTAMPS": "日時",
   "SHOW_TIMESTAMPS_SUMMARY": "チャットに日時を表示します",
+  "SHOW_SCROLL_DATE": "スクロール中の日付",
+  "SHOW_SCROLL_DATE_SUMMARY": "一番下へスクロールするボタンに、日付とチャットの日付一覧を表示します",
   "SHOW_ELAPSED_TIME": "経過時間",
   "SHOW_ELAPSED_TIME_SUMMARY": "チャットのステータスに作業中の経過時間を表示します",
   "SHOW_LAST_USED": "最終使用",

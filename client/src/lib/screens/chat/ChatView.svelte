@@ -732,6 +732,10 @@
           expansion={chat.expansion}
           spot={chat.spot}
           onSpot={(spot) => (chat.spot = spot)}
+          times={chat.times}
+          onTimes={() => void chat.loadTimes()}
+          seekingDay={chat.seekingDay}
+          onSeekDay={(at) => chat.seekDay(at)}
           {component}
           bottomInset={dockLift}
         />

@@ -38,6 +38,7 @@
   import { CHAT_COLUMN_CLASS } from "./paneChrome";
   import Collapsible from "./blocks/Collapsible.svelte";
   import ChatSeparator from "./blocks/ChatSeparator.svelte";
+  import ScrollDate from "./ScrollDate.svelte";
   import { gapAbove, gapBelow, NO_GAP, rowGap, type GapRole } from "./blocks/gaps";
   import MessageItem from "./blocks/MessageItem.svelte";
   import type { ReplyHandlers } from "./blocks/ReplyActions.svelte";
@@ -90,6 +91,10 @@
     expansion: BlockExpansion;
     spot: ChatSpot | null;
     onSpot: (spot: ChatSpot | null) => void;
+    times?: number[];
+    onTimes?: (() => void) | null;
+    seekingDay?: boolean;
+    onSeekDay?: ((at: number) => Promise<boolean>) | null;
     component: import("svelte").Snippet<[InteractionData]>;
     bottomInset?: number;
     mods?: ModSurface | null;
@@ -134,6 +139,10 @@
     expansion,
     spot,
     onSpot,
+    times = [],
+    onTimes = null,
+    seekingDay = false,
+    onSeekDay = null,
     component,
     bottomInset = 0,
     mods = null,
@@ -502,19 +511,45 @@
 
   provideRowExpansion(rowsOf(() => expansion));
 
-  const newDays = $derived.by(() => {
-    const opened = new Set<number>();
-    if (!timestamps || !settings.showTimestamps) return opened;
-    let latest: number | null = null;
-    for (const item of visible) {
+  interface ShownDay {
+    day: number;
+    at: number;
+    id: number;
+    index: number;
+  }
+
+  const shownDays = $derived.by(() => {
+    const shown: ShownDay[] = [];
+    if (!timestamps || !settings.showTimestamps) return shown;
+    for (const [index, item] of visible.entries()) {
       if (item.timestamp === null) continue;
       const day = dayIndex(item.timestamp);
-      if (latest !== null && day <= latest) continue;
-      opened.add(item.id);
-      latest = day;
+      const latest = shown.at(-1);
+      if (!latest || day > latest.day) shown.push({ day, at: item.timestamp, id: item.id, index });
     }
-    return opened;
+    return shown;
   });
+
+  const newDays = $derived(new Set(shownDays.map(({ id }) => id)));
+
+  const datesScroll = $derived(settings.showScrollDate && shownDays.length > 0);
+
+  let middle = $state<string | null>(null);
+
+  const viewedDay = $derived.by(() => {
+    if (!datesScroll) return null;
+    const at = middle === null ? visible.length : visible.findIndex((item) => String(item.id) === middle);
+    const viewed = shownDays.findLast(({ index }) => index <= at) ?? null;
+    return viewed?.day === dayIndex(Date.now()) ? null : viewed;
+  });
+
+  const pickDay = async (at: number) => {
+    if (!(await onSeekDay?.(at))) return;
+    await tick();
+    const target = shownDays.find(({ day }) => day >= dayIndex(at));
+    const row = target && shownRow(shownRowOf(target.id)).row;
+    if (row) scroller?.bringToTop(row);
+  };
 
   $effect.pre(() => {
     const head = messages[0]?.id ?? null;
@@ -547,6 +582,18 @@
 </script>
 
 {#snippet nothing(_shown: Record<string, unknown>)}{/snippet}
+
+{#snippet scrollDate()}
+  {#if viewedDay}
+    <ScrollDate
+      at={viewedDay.at}
+      times={[...times, ...shownDays.map(({ at }) => at)]}
+      seeking={seekingDay}
+      onOpen={() => onTimes?.()}
+      onPick={(at) => void pickDay(at)}
+    />
+  {/if}
+{/snippet}
 
 {#snippet placedAt(anchor: string)}
   {#if mods}
@@ -617,7 +664,9 @@
   dock
   contentClass={column ? CHAT_COLUMN_CLASS : ""}
   {onSpot}
+  onMiddle={datesScroll ? (row) => (middle = row) : null}
   onNearTop={onLoadOlder}
+  date={viewedDay ? scrollDate : null}
 >
     {#if !visible.length && onEarlier}
       <ChatSeparator {onEarlier} loading={earlierLoading} />

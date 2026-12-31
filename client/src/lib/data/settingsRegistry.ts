@@ -30,6 +30,7 @@ export const CLIENT_SETTINGS: ClientSetting[] = [
   { key: "chat_terminal_screen", kind: "string", fallback: "fullscreen", backup: true },
   { key: "background_veil", kind: "boolean", fallback: true, backup: true },
   { key: "show_timestamps", kind: "boolean", fallback: true, backup: true },
+  { key: "show_scroll_date", kind: "boolean", fallback: false, backup: true },
   { key: "show_elapsed_time", kind: "boolean", fallback: false, backup: true },
   { key: "show_last_used", kind: "boolean", fallback: false, backup: true },
   { key: "show_script_actions", kind: "boolean", fallback: true, backup: true },

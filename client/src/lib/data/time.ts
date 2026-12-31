@@ -13,6 +13,11 @@ export const formatDateShort = (millis: number): string =>
 
 export const formatDay = (millis: number): string => dates("day", { dateStyle: "medium" }).format(millis);
 
+export const formatDayShort = (millis: number): string =>
+  new Date(millis).getFullYear() === new Date().getFullYear()
+    ? dates("monthday", { day: "numeric", month: "short" }).format(millis)
+    : formatDay(millis);
+
 export const formatDateTime = (millis: number): string =>
   dates("datetime", { dateStyle: "medium", timeStyle: "short" }).format(millis);
 

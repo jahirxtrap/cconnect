@@ -1323,6 +1323,8 @@
   "PACK_ERROR_EMPTY": "Il pacchetto non contiene nulla da installare",
   "SHOW_TIMESTAMPS": "Ora e data",
   "SHOW_TIMESTAMPS_SUMMARY": "Mostra l'ora e la data nella chat",
+  "SHOW_SCROLL_DATE": "Data durante lo scorrimento",
+  "SHOW_SCROLL_DATE_SUMMARY": "Mostra la data sul pulsante per andare in fondo, con l'elenco dei giorni della chat",
   "SHOW_ELAPSED_TIME": "Tempo trascorso",
   "SHOW_ELAPSED_TIME_SUMMARY": "Mostra nello stato della chat da quanto tempo è al lavoro",
   "SHOW_LAST_USED": "Ultimo utilizzo",

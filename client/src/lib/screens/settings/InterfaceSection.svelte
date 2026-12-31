@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import Clock from "@lucide/svelte/icons/clock";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Fullscreen from "@lucide/svelte/icons/fullscreen";
@@ -97,6 +98,15 @@
     checked={settings.showTimestamps}
     onclick={() => (settings.showTimestamps = !settings.showTimestamps)}
   />
+  {#if settings.showTimestamps}
+    <PreferenceRow
+      icon={CalendarDays}
+      title={t("SHOW_SCROLL_DATE")}
+      summary={rowHint("scroll_date")}
+      checked={settings.showScrollDate}
+      onclick={() => (settings.showScrollDate = !settings.showScrollDate)}
+    />
+  {/if}
   <PreferenceRow
     icon={Timer}
     title={t("SHOW_ELAPSED_TIME")}

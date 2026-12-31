@@ -116,9 +116,9 @@ _QUOTED_KEPT = 512
 _quoted: OrderedDict[tuple[str, str], tuple[dict | None, int]] = OrderedDict()
 _quoted_lock = threading.Lock()
 _conversations: OrderedDict[str, tuple[int, list[dict], list[dict]]] = OrderedDict()
-_BOUNDARY_SCANS_KEPT = 4
-_boundary_scans: OrderedDict[str, tuple[int, list[tuple[int, dict]]]] = OrderedDict()
-_boundary_lock = threading.Lock()
+_SCANS_KEPT = 4
+_TIME_STEP_MS = 15 * 60 * 1000
+_TIMESTAMP_RE = re.compile(rb'(?<!\\)"timestamp":\s*"([^"\\]+)"')
 _COMPACT_SCANS_KEPT = 64
 _compact_scans: OrderedDict[str, tuple[tuple[int, int], int, int]] = OrderedDict()
 _compact_lock = threading.Lock()
@@ -267,23 +267,70 @@ def _earlier_of(boundary: dict | None) -> str | None:
     return boundary.get("uuid") if boundary and boundary.get("logicalParentUuid") else None
 
 
+class _GrowingScan[Found]:
+    def __init__(self, empty: Callable[[], Found], take: Callable[[Found, bytes, int], None]):
+        self._empty = empty
+        self._take = take
+        self._scans: OrderedDict[str, tuple[int, Found]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def read[Read](self, path: Path, copy: Callable[[Found], Read]) -> Read:
+        key = str(path)
+        with self._lock:
+            offset, found = self._scans.pop(key, (0, self._empty()))
+            if offset > path.stat().st_size:
+                offset, found = 0, self._empty()
+            for raw, end in _complete_lines(path, offset):
+                offset = end
+                self._take(found, raw, end - len(raw))
+            self._scans[key] = (offset, found)
+            while len(self._scans) > _SCANS_KEPT:
+                self._scans.popitem(last=False)
+            return copy(found)
+
+
+def _boundary_in(raw: bytes) -> dict | None:
+    entry = _parse(raw.strip()) if _COMPACT_MARK in raw else None
+    return entry if isinstance(entry, dict) and _is_boundary(entry) else None
+
+
+def _take_boundary(found: list[tuple[int, dict]], raw: bytes, start: int) -> None:
+    boundary = _boundary_in(raw)
+    if boundary is not None:
+        found.append((start, boundary))
+
+
+def _time_step(stamp: str | None) -> tuple[int, int] | None:
+    at = _parse_ts(stamp)
+    return None if at is None else (at // _TIME_STEP_MS, at)
+
+
+def _take_time(found: dict[int, int], raw: bytes, _start: int) -> None:
+    boundary = _boundary_in(raw)
+    if boundary is not None and _earlier_of(boundary) is None:
+        found.clear()
+    steps = [_time_step(stamp.decode("ascii", "replace")) for stamp in _TIMESTAMP_RE.findall(raw)]
+    if all(step is None or step[0] in found for step in steps):
+        return
+    entry = _parse(raw.strip())
+    if not isinstance(entry, dict) or entry.get("type") not in ("user", "assistant") or entry.get("isSidechain") or entry.get("isMeta"):
+        return
+    step = _time_step(entry.get("timestamp"))
+    if step is not None:
+        found.setdefault(*step)
+
+
+_boundary_scan: _GrowingScan[list[tuple[int, dict]]] = _GrowingScan(list, _take_boundary)
+_time_scan: _GrowingScan[dict[int, int]] = _GrowingScan(dict, _take_time)
+
+
 def _boundaries(path: Path) -> list[tuple[int, dict]]:
-    key = str(path)
-    with _boundary_lock:
-        offset, found = _boundary_scans.pop(key, (0, []))
-        if offset > path.stat().st_size:
-            offset, found = 0, []
-        for raw, end in _complete_lines(path, offset):
-            offset = end
-            if _COMPACT_MARK not in raw:
-                continue
-            entry = _parse(raw.strip())
-            if isinstance(entry, dict) and _is_boundary(entry):
-                found.append((end - len(raw), entry))
-        _boundary_scans[key] = (offset, found)
-        while len(_boundary_scans) > _BOUNDARY_SCANS_KEPT:
-            _boundary_scans.popitem(last=False)
-        return list(found)
+    return _boundary_scan.read(path, list)
+
+
+def message_times(project_key: str, session_id: str, trashed: bool = False) -> list[int]:
+    file = _session_file(project_key, session_id, trashed)
+    return _time_scan.read(file, lambda found: sorted(found.values())) if file.is_file() else []
 
 
 def _closed_span(path: Path, until: str) -> tuple[int, int] | None:

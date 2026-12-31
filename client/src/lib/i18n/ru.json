@@ -1389,6 +1389,8 @@
   "PACK_ERROR_EMPTY": "В пакете нечего устанавливать",
   "SHOW_TIMESTAMPS": "Время и дата",
   "SHOW_TIMESTAMPS_SUMMARY": "Показывать время и дату в чате",
+  "SHOW_SCROLL_DATE": "Дата при прокрутке",
+  "SHOW_SCROLL_DATE_SUMMARY": "Показывать дату на кнопке прокрутки вниз и список дней чата",
   "SHOW_ELAPSED_TIME": "Прошедшее время",
   "SHOW_ELAPSED_TIME_SUMMARY": "Показывать в состоянии чата, сколько он уже работает",
   "SHOW_LAST_USED": "Последнее использование",

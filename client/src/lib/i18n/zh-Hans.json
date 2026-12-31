@@ -1323,6 +1323,8 @@
   "PACK_ERROR_EMPTY": "资源包中没有可安装的内容",
   "SHOW_TIMESTAMPS": "时间和日期",
   "SHOW_TIMESTAMPS_SUMMARY": "在对话中显示时间和日期",
+  "SHOW_SCROLL_DATE": "滚动时的日期",
+  "SHOW_SCROLL_DATE_SUMMARY": "在滚动到底部的按钮上显示日期和对话的日期列表",
   "SHOW_ELAPSED_TIME": "已用时间",
   "SHOW_ELAPSED_TIME_SUMMARY": "在对话状态中显示已工作的时长",
   "SHOW_LAST_USED": "上次使用",

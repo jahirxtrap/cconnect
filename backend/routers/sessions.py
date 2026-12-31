@@ -329,6 +329,16 @@ async def export_session(session_id: str, body: ProjectBody):
     return api_response(data={"text": exported["text"], "filename": filename or exported.get("default_filename")})
 
 
+@router.get("/sessions/{session_id}/times")
+def get_session_times(session_id: str, project: str, trashed: bool = False):
+    if not trashed:
+        project = sessions_service.newest_project_key(session_id, project)
+    try:
+        return api_response(data={"times": sessions_service.message_times(project, session_id, trashed)})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.get("/sessions/{session_id}/checkpoints")
 def get_session_checkpoints(session_id: str, project: str, until: str | None = None):
     project = sessions_service.newest_project_key(session_id, project)
