@@ -51,9 +51,20 @@ class FullscreenBridge {
 
   @Volatile internal var settled: ((Boolean, Boolean) -> Unit)? = null
 
+  @Volatile internal var willTurn: () -> Boolean = { false }
+
+  @Volatile internal var immersed: (Boolean) -> Unit = {}
+
   @JavascriptInterface
-  fun shape(upright: Boolean) {
+  fun turns(upright: Boolean): Boolean {
     this.upright = upright
+    return willTurn()
+  }
+
+  @JavascriptInterface
+  fun immerse(full: Boolean) {
+    upright = false
+    immersed(full)
   }
 
   @JavascriptInterface
@@ -98,7 +109,13 @@ class Fullscreen(
 
   init {
     activity.onBackPressedDispatcher.addCallback(activity, back)
+    bridge.willTurn = { !autoRotate && !bridge.upright && !wide && turnable }
+    bridge.immersed = { full ->
+      activity.runOnUiThread { oncePainted { if (full) hideBars(activity.window) else showBars() } }
+    }
   }
+
+  private fun showBars() = barsOf(activity.window).show(WindowInsetsCompat.Type.systemBars())
 
   private fun stepBack() = if (bridge.entered) page.stepBack() else onHideCustomView()
 
@@ -130,17 +147,17 @@ class Fullscreen(
     decor.postDelayed(shown, READY_LIMIT_MS)
     bridge.settled = { isFull, isWide ->
       if (isFull == full && isWide == wide) {
-        activity.runOnUiThread {
-          page.postVisualStateCallback(
-            0,
-            object : WebView.VisualStateCallback() {
-              override fun onComplete(requestId: Long) = shown.run()
-            },
-          )
-        }
+        activity.runOnUiThread { oncePainted(shown::run) }
       }
     }
   }
+
+  private fun oncePainted(then: () -> Unit) = page.postVisualStateCallback(
+    0,
+    object : WebView.VisualStateCallback() {
+      override fun onComplete(requestId: Long) = then()
+    },
+  )
 
   private fun barsOf(window: Window) = WindowCompat.getInsetsController(window, window.decorView)
 
@@ -178,7 +195,7 @@ class Fullscreen(
     present?.run()
     shown = view
     this.callback = callback
-    bridge.turned = !autoRotate && !bridge.upright && !wide && turnable
+    bridge.turned = bridge.willTurn()
     bridge.covered = true
     if (bridge.turned) {
       decor.addView(view, decor.height, decor.width)
@@ -213,7 +230,7 @@ class Fullscreen(
     callback = null
     decor.removeView(seat ?: view)
     seat = null
-    if (stage == null) barsOf(activity.window).show(WindowInsetsCompat.Type.systemBars())
+    if (stage == null) showBars()
     whenDrawn(full = false, wide = wide && !bridge.turned) {
       stage?.dismiss()
       bridge.covered = false

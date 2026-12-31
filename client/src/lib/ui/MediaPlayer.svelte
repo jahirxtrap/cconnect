@@ -88,6 +88,7 @@
 
   let frame = $state<HTMLDivElement | null>(null);
   let known = $state<number | null>(null);
+  let still = $state<HTMLImageElement | null>(null);
   let pictured = $state<string | null>(null);
   let awake = $state(true);
   let speedOpen = $state(false);
@@ -232,8 +233,19 @@
 
   const toggleMute = () => (settings.mediaMuted = !settings.mediaMuted);
 
+  const isUpright = async (video: HTMLVideoElement): Promise<boolean> => {
+    if (video.videoWidth) return video.videoHeight > video.videoWidth;
+    if (still?.naturalWidth) return still.naturalHeight > still.naturalWidth;
+    deck.eager = true;
+    await new Promise((resolve) => {
+      for (const type of ["loadedmetadata", "error"]) video.addEventListener(type, resolve, { once: true });
+    });
+    return video.videoHeight >= video.videoWidth;
+  };
+
   const expand = () => {
-    if (frame) void fullscreen.toggle(frame, deck.media as HTMLVideoElement).catch(() => {});
+    const media = deck.media as HTMLVideoElement | null;
+    if (frame && media) void fullscreen.toggle(frame, media, () => isUpright(media)).catch(() => {});
   };
 
   const KEYS: Record<string, () => void> = {
@@ -352,6 +364,7 @@
 
         {#if poster && !deck.started}
           <img
+            bind:this={still}
             {@attach imageSrc(() => ({ url: poster, onload: () => (pictured = poster), onerror: missPicture }))}
             alt=""
             draggable="false"

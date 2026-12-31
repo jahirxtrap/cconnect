@@ -797,6 +797,10 @@ body {
   img:not([src]) {
     visibility: hidden;
   }
+
+  textarea {
+    scroll-padding-block: calc((1lh - 1em) / 2);
+  }
 }
 
 input,

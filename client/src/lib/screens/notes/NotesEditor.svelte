@@ -29,7 +29,7 @@
   const ITEM_RE = /^(\s*)((?:[-*+]\s+\[[ xX]\]\s+)|(?:[-*+]\s+)|(?:\d+[.)]\s+))/;
   const TASK_RE = /^(\s*(?:[-*+]\s+|\d+[.)]\s+)\[)([ xX])(\])/;
   const TOOL_CLASS = "size-7";
-  const BODY_CLASS = `${TEXT_VIEWPORT_CLASS} min-h-0 flex-1 px-3.5 pt-2 pb-3.5`;
+  const BODY_CLASS = `${TEXT_VIEWPORT_CLASS} min-h-0 flex-1 px-3.5 pt-2 pb-3.5 scroll-pt-3 scroll-pb-5`;
 
   let field = $state<HTMLTextAreaElement | null>(null);
 

@@ -10,8 +10,6 @@ interface NativeVideo extends HTMLVideoElement {
 const RESIZE_LIMIT_MS = 1000;
 const COVER = "data-fullscreen-cover";
 
-const isUpright = (video: HTMLVideoElement | null): boolean => video !== null && video.videoHeight > video.videoWidth;
-
 const windowResized = (reached: () => boolean) =>
   new Promise<void>((resolve) => {
     const check = () => {
@@ -75,8 +73,15 @@ class Fullscreen {
     window.AndroidFullscreen?.settled(document.fullscreenElement !== null, window.innerWidth > window.innerHeight);
   }
 
+  async #fill(full: boolean) {
+    if (window.AndroidFullscreen) return window.AndroidFullscreen.immerse(full);
+    if (desktop.fullscreen) return;
+    await desktop.setFullscreen(full);
+    await windowResized(() => layout.restored !== full);
+  }
+
   async #grow(target: HTMLElement) {
-    const area = await desktop.monitorArea();
+    const area = desktop.ownTitleBar ? await desktop.monitorArea() : null;
     if (this.element) return;
     layout.hold();
     this.element = target;
@@ -84,19 +89,13 @@ class Fullscreen {
       area && `inset: auto; left: ${area.x}px; top: ${area.y}px; width: ${area.width}px; height: ${area.height}px`;
     this.#uncover = cover(target);
     await painted();
-    if (this.#covering && !desktop.fullscreen) {
-      await desktop.setFullscreen(true);
-      await windowResized(() => !layout.restored);
-    }
+    if (this.#covering) await this.#fill(true);
     this.stage = null;
   }
 
   async #shrink(uncover: () => void) {
     this.#uncover = null;
-    if (!desktop.fullscreen) {
-      await desktop.setFullscreen(false);
-      await windowResized(() => layout.restored);
-    }
+    await this.#fill(false);
     uncover();
     this.stage = null;
     this.#release();
@@ -140,12 +139,12 @@ class Fullscreen {
     else if (document.fullscreenElement) await document.exitFullscreen();
   }
 
-  async toggle(target: HTMLElement, video: HTMLVideoElement | null = null) {
+  async toggle(target: HTMLElement, video: HTMLVideoElement, isUpright: () => Promise<boolean>) {
     if (this.holds(target)) return this.leave();
-    if (desktop.ownTitleBar && canCover(target)) return this.#grow(target);
+    const upright = isTouch && (await isUpright());
+    const stays = desktop.ownTitleBar || window.AndroidFullscreen?.turns(upright) === false;
+    if (stays && canCover(target)) return this.#grow(target);
     if (document.fullscreenEnabled) {
-      const upright = isUpright(video);
-      window.AndroidFullscreen?.shape(upright);
       layout.hold();
       try {
         await target.requestFullscreen();
@@ -156,7 +155,7 @@ class Fullscreen {
       this.#turn(upright);
       return;
     }
-    (video as NativeVideo | null)?.webkitEnterFullscreen?.();
+    (video as NativeVideo).webkitEnterFullscreen?.();
   }
 }
 

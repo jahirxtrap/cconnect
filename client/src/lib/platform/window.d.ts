@@ -95,7 +95,12 @@ declare global {
       cancel(id: string): void;
       release(file: string): void;
     };
-    AndroidFullscreen?: { shape(upright: boolean): void; turned(): boolean; settled(full: boolean, wide: boolean): void };
+    AndroidFullscreen?: {
+      turns(upright: boolean): boolean;
+      turned(): boolean;
+      settled(full: boolean, wide: boolean): void;
+      immerse(full: boolean): void;
+    };
     AndroidGoogleAuth?: { isAvailable(): boolean; authorize(interactive: boolean): void };
     AndroidInsets?: { get(): string };
     AndroidInstaller?: AndroidInstaller;
