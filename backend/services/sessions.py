@@ -8,7 +8,7 @@ import shutil
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -118,7 +118,8 @@ _quoted_lock = threading.Lock()
 _conversations: OrderedDict[str, tuple[int, list[dict], list[dict]]] = OrderedDict()
 _SCANS_KEPT = 4
 _TIME_STEP_MS = 15 * 60 * 1000
-_TIMESTAMP_RE = re.compile(rb'(?<!\\)"timestamp":\s*"([^"\\]+)"')
+_TIMESTAMP_KEY = b'"timestamp":'
+_TIMESTAMP_RE = re.compile(rb'\s*"([^"\\]+)"')
 _COMPACT_SCANS_KEPT = 64
 _compact_scans: OrderedDict[str, tuple[tuple[int, int], int, int]] = OrderedDict()
 _compact_lock = threading.Lock()
@@ -305,12 +306,20 @@ def _time_step(stamp: str | None) -> tuple[int, int] | None:
     return None if at is None else (at // _TIME_STEP_MS, at)
 
 
+def _stamps(raw: bytes) -> Iterator[str]:
+    at = raw.find(_TIMESTAMP_KEY)
+    while at != -1:
+        at += len(_TIMESTAMP_KEY)
+        if stamp := _TIMESTAMP_RE.match(raw, at):
+            yield stamp[1].decode("ascii", "replace")
+        at = raw.find(_TIMESTAMP_KEY, at)
+
+
 def _take_time(found: dict[int, int], raw: bytes, _start: int) -> None:
     boundary = _boundary_in(raw)
     if boundary is not None and _earlier_of(boundary) is None:
         found.clear()
-    steps = [_time_step(stamp.decode("ascii", "replace")) for stamp in _TIMESTAMP_RE.findall(raw)]
-    if all(step is None or step[0] in found for step in steps):
+    if all(step is None or step[0] in found for step in map(_time_step, _stamps(raw))):
         return
     entry = _parse(raw.strip())
     if not isinstance(entry, dict) or entry.get("type") not in ("user", "assistant") or entry.get("isSidechain") or entry.get("isMeta"):

@@ -5,7 +5,7 @@ import { fileURLToPath, URL } from "node:url";
 import Icons from "unplugin-icons/vite";
 import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from "vite";
 import { ENGINE_LIBRARIES, engines } from "./engines.ts";
-import { licenses } from "./licenses.ts";
+import { licenses, workerLicenses } from "./licenses.ts";
 
 const SUPPORTED_SERVER = ">=2.7.0";
 
@@ -59,6 +59,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins: [svelte(), tailwindcss(), Icons({ compiler: "svelte" }), modernFonts(), pixelGrid(), reloadOnState(), engines(packaged), licenses(packaged ? ENGINE_LIBRARIES : [])],
+    worker: { plugins: () => [workerLicenses()] },
     define: {
       __APP_VERSION__: JSON.stringify(version),
       __DEVELOP_BUILD__: JSON.stringify(develop),

@@ -95,6 +95,7 @@
       bind:this={player}
       {url}
       kind="audio"
+      spot={mini ? null : undefined}
       title={tags.title ?? title ?? filename}
       artist={tags.artist ?? tags.album_artist ?? ""}
       {onprevious}

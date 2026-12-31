@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { dayIndex, formatDay, formatDayShort } from "$lib/data/time";
   import LoadingIndicator from "$lib/ui/LoadingIndicator.svelte";
   import MenuItem from "$lib/ui/MenuItem.svelte";
@@ -8,11 +9,11 @@
     at: number;
     times: number[];
     seeking: boolean;
-    onOpen: () => void;
+    onTimes: () => void;
     onPick: (at: number) => void;
   }
 
-  const { at, times, seeking, onOpen, onPick }: Props = $props();
+  const { at, times, seeking, onTimes, onPick }: Props = $props();
 
   let open = $state(false);
   let button = $state<HTMLButtonElement | null>(null);
@@ -23,8 +24,10 @@
 
   const toggle = (next: boolean) => {
     open = next;
-    if (next) onOpen();
+    if (next) onTimes();
   };
+
+  onMount(() => onTimes());
 </script>
 
 <PopupMenu {open} onOpenChange={toggle} side="top" align="end" anchor={button?.parentElement}>

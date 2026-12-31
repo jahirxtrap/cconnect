@@ -17,7 +17,7 @@
   import Button from "$lib/ui/Button.svelte";
   import Chip from "$lib/ui/Chip.svelte";
   import CodeBlock from "$lib/ui/CodeBlock.svelte";
-  import { TEXT_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
+  import { CAPPED_HEIGHT_CLASS, TEXT_VIEWPORT_CLASS } from "$lib/ui/scrollbar";
   import Collapsible from "./Collapsible.svelte";
   import type { Running } from "../activityLook";
   import type { HeadStatus } from "./headTones";
@@ -43,8 +43,7 @@
   }: Props = $props();
 
   const SQL_LANG = "sql";
-  const CAPPED_HEIGHT = "max-h-72";
-  const FRAME = `flex ${CAPPED_HEIGHT} flex-col overflow-hidden [--viewport-radius:0px]`;
+  const FRAME = `flex ${CAPPED_HEIGHT_CLASS} flex-col overflow-hidden [--viewport-radius:0px]`;
   const DATABASES_ICON = screenFor("databases").icon;
   const OPENABLE = ["table", "view"];
   const DROPPED = "dropped";

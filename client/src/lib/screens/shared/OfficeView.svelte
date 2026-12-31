@@ -18,6 +18,7 @@
   import type { DocumentTools } from "./documentTools.svelte";
   import { officeFailure, openOffice, type OfficeDocument, type OfficeFailure, type OfficeHeading } from "./officeEngine";
   import OpenExternally from "./OpenExternally.svelte";
+  import { missingResults } from "./sheetResults";
   import UnshownFile from "./UnshownFile.svelte";
 
   interface Props {
@@ -75,7 +76,7 @@
     tools.contents = found.length ? () => (listing = true) : null;
   };
 
-  const load = async (box: HTMLElement, source: string, password: string, signal: AbortSignal) => {
+  const draw = async (box: HTMLElement, bytes: ArrayBuffer, password: string, signal: AbortSignal) => {
     const layer = document.createElement("div");
     layer.className = `invisible absolute inset-0 ${kind === "sheet" ? "sheet-viewer" : "page-viewer"}`;
     box.append(layer);
@@ -85,8 +86,6 @@
       layer.remove();
     };
     try {
-      const bytes = await (await fetchBlob(source)).arrayBuffer();
-      if (signal.aborted) return drop();
       opened = await openOffice(kind, layer, bytes, {
         signal,
         password: password || undefined,
@@ -106,15 +105,30 @@
       if (shown) await opened.restore(shown.document.place());
       if (signal.aborted) return drop();
       place(opened, layer);
-      failure = null;
       if (!inline) void list(opened);
     } catch (error) {
       drop();
+      throw error;
+    }
+  };
+
+  const load = async (box: HTMLElement, source: string, password: string, signal: AbortSignal) => {
+    try {
+      const bytes = await (await fetchBlob(source)).arrayBuffer();
+      if (signal.aborted) return;
+      const solving = kind === "sheet" ? missingResults(bytes, signal) : null;
+      await draw(box, bytes, password, signal);
+      if (signal.aborted) return;
+      failure = null;
+      loading = false;
+      const solved = await solving;
+      if (solved && !signal.aborted) await draw(box, solved, password, signal);
+    } catch (error) {
       if (signal.aborted) return;
       if (arrivesLater(error)) onerror();
       else if (!shown) failure = officeFailure(error);
+      loading = false;
     }
-    loading = false;
   };
 
   $effect(() => {

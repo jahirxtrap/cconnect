@@ -8,7 +8,7 @@
   import HeadVeil from "$lib/screens/chat/blocks/HeadVeil.svelte";
   import { stickyHeads } from "$lib/screens/chat/blocks/stickyHeads";
   import CopyButton from "./CopyButton.svelte";
-  import { HSCROLL_CLASS, hscrollbar } from "./scrollbar";
+  import { CAPPED_HEIGHT_CLASS, HSCROLL_CLASS, hscrollbar } from "./scrollbar";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
   interface Props {
@@ -23,7 +23,7 @@
   let drawing = $state(true);
 
   const PRE_CLASS = "selectable px-2.5 py-2 font-mono text-body-sm";
-  const CAPPED_CLASS = "max-h-72 overflow-y-auto";
+  const CAPPED_CLASS = `${CAPPED_HEIGHT_CLASS} overflow-y-auto`;
   const LINE_STYLE = "line-height: var(--chat-line-code)";
   const FILL = "bg-surface-nested";
   const STICKY_Z = 20;

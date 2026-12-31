@@ -522,7 +522,8 @@
     const shown: ShownDay[] = [];
     if (!timestamps || !settings.showTimestamps) return shown;
     for (const [index, item] of visible.entries()) {
-      if (item.timestamp === null) continue;
+      const run = runOf.get(item.id);
+      if (item.timestamp === null || (run && groupHides(run, item.id))) continue;
       const day = dayIndex(item.timestamp);
       const latest = shown.at(-1);
       if (!latest || day > latest.day) shown.push({ day, at: item.timestamp, id: item.id, index });
@@ -546,7 +547,7 @@
   const pickDay = async (at: number) => {
     if (!(await onSeekDay?.(at))) return;
     await tick();
-    const target = shownDays.find(({ day }) => day >= dayIndex(at));
+    const target = shownDays.find(({ day }) => day >= dayIndex(at)) ?? visible.at(-1);
     const row = target && shownRow(shownRowOf(target.id)).row;
     if (row) scroller?.bringToTop(row);
   };
@@ -589,7 +590,7 @@
       at={viewedDay.at}
       times={[...times, ...shownDays.map(({ at }) => at)]}
       seeking={seekingDay}
-      onOpen={() => onTimes?.()}
+      onTimes={() => onTimes?.()}
       onPick={(at) => void pickDay(at)}
     />
   {/if}

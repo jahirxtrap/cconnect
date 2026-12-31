@@ -1,4 +1,5 @@
 import { mount, unmount, untrack } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import { plainUrl } from "$lib/data/url";
 import { nowPlaying, type MediaHome, type NowPlayingControls } from "$lib/platform/nowPlaying";
 import type { FileFailure } from "$lib/services/mediaSource";
@@ -32,6 +33,17 @@ export interface Track {
   duration: number;
 }
 
+export interface Playlist {
+  id: string;
+  tracks: Track[];
+  home: MediaHome | null;
+}
+
+export interface PlaylistSpot {
+  playlist: Playlist;
+  at: number;
+}
+
 interface MediaTabs {
   open: () => string[];
   shown: () => string[];
@@ -42,9 +54,9 @@ const STILL_CLASS = "size-full object-contain";
 
 const decks = new Map<string, MediaDeck>();
 const positions = new Map<string, number>();
-const turns = new Map<string, number>();
+const reached = new SvelteMap<string, number>();
 const backstage = document.createElement("div");
-let turn = $state(0);
+let latest: Playlist | null = null;
 let loud = $state.raw<MediaDeck | null>(null);
 let mediaTabs: MediaTabs = { open: () => [], shown: () => [] };
 
@@ -52,9 +64,14 @@ backstage.hidden = true;
 
 const playsBehind = (tabId: string) => mediaTabs.open().includes(tabId) && !mediaTabs.shown().includes(tabId);
 
+const keyOf = (file: string, kind: MediaKind, spot: PlaylistSpot | null) =>
+  [kind, file, ...(spot ? [spot.at, spot.playlist.id] : [])].join("\n");
+
 export class MediaDeck {
   readonly file: string;
   readonly kind: MediaKind;
+  readonly spot: PlaylistSpot | null;
+  readonly key: string;
 
   media = $state<HTMLMediaElement | null>(null);
   leader = $state.raw<DeckHolder | null>(null);
@@ -91,10 +108,12 @@ export class MediaDeck {
   #fetched = false;
   #cued = false;
 
-  constructor(file: string, kind: MediaKind) {
+  constructor(file: string, kind: MediaKind, spot: PlaylistSpot | null) {
     this.file = file;
     this.kind = kind;
-    this.current = positions.get(file) ?? 0;
+    this.spot = spot;
+    this.key = keyOf(file, kind, spot);
+    this.current = positions.get(this.key) ?? 0;
     this.#host.className = "contents";
   }
 
@@ -220,8 +239,8 @@ export class MediaDeck {
 
   close() {
     const ended = this.media?.ended ?? true;
-    if (this.started && !ended) positions.set(this.file, this.current);
-    else if (this.started) positions.delete(this.file);
+    if (this.started && !ended) positions.set(this.key, this.current);
+    else if (this.started) positions.delete(this.key);
     nowPlaying.release(this);
     if (this.#body) void unmount(this.#body);
     this.#body = null;
@@ -239,7 +258,8 @@ export class MediaDeck {
   }
 
   #turn() {
-    turns.set(this.file, (turn += 1));
+    latest = this.spot?.playlist ?? null;
+    if (this.spot) reached.set(this.spot.playlist.id, this.spot.at);
   }
 
   #still(): HTMLCanvasElement[] {
@@ -277,31 +297,37 @@ export class MediaDeck {
   }
 }
 
-const keyOf = (file: string, kind: MediaKind) => `${kind}:${file}`;
-
 const shut = (deck: MediaDeck) => {
-  decks.delete(keyOf(deck.file, deck.kind));
+  decks.delete(deck.key);
   if (loud === deck) loud = null;
   deck.close();
 };
 
 const park = (deck: MediaDeck) => {
-  const key = keyOf(deck.file, deck.kind);
-  if (decks.get(key) !== deck) return;
+  if (decks.get(deck.key) !== deck) return;
   if (!deck.started || deck.media?.ended) {
     shut(deck);
     return;
   }
-  decks.delete(key);
-  decks.set(key, deck);
+  decks.delete(deck.key);
+  decks.set(deck.key, deck);
   const parked = [...decks.values()].filter((other) => !other.held && other.started && other.paused);
   for (const old of parked.slice(0, -PARKED_DECKS)) shut(old);
 };
 
-export const deckOf = (url: string, kind: MediaKind): MediaDeck => {
+const spotInLatest = (file: string): PlaylistSpot | null => {
+  if (!latest) return null;
+  const { tracks } = latest;
+  const from = reachedIn(latest);
+  const ahead = tracks.findIndex((_track, step) => plainUrl(tracks[(from + step) % tracks.length].url) === file);
+  return ahead < 0 ? null : { playlist: latest, at: (from + ahead) % tracks.length };
+};
+
+export const deckOf = (url: string, kind: MediaKind, spot?: PlaylistSpot | null): MediaDeck => {
   const file = plainUrl(url);
-  const key = keyOf(file, kind);
-  const deck = decks.get(key) ?? new MediaDeck(file, kind);
+  const place = spot === undefined && kind === "audio" ? untrack(() => spotInLatest(file)) : (spot ?? null);
+  const key = keyOf(file, kind, place);
+  const deck = decks.get(key) ?? new MediaDeck(file, kind, place);
   decks.set(key, deck);
   return deck;
 };
@@ -311,22 +337,23 @@ export const pauseMedia = (url: string) => {
   for (const deck of decks.values()) if (deck.file === file) deck.pause();
 };
 
-export const lastPlayed = (urls: string[]): number => {
-  const played = turn ? urls.map((url) => turns.get(plainUrl(url)) ?? 0) : [];
-  return Math.max(0, played.indexOf(Math.max(...played)));
+export const reachedIn = (playlist: Playlist): number => reached.get(playlist.id) ?? 0;
+
+export const continueWith = (playlist: Playlist | null) => {
+  latest = playlist;
 };
 
-export const playTrack = (tracks: Track[], at: number, home: MediaHome | null) => {
-  const { url, title, duration } = tracks[at];
-  const deck = deckOf(url, "audio");
-  deck.home = home;
-  deck.about = { title, artist: "", artwork: audioCoverOf(url) ?? null, duration, ...stepsOf(tracks, at, home) };
+export const playTrack = (playlist: Playlist, at: number) => {
+  const { url, title, duration } = playlist.tracks[at];
+  const deck = deckOf(url, "audio", { playlist, at });
+  deck.home = playlist.home;
+  deck.about = { title, artist: "", artwork: audioCoverOf(url) ?? null, duration, ...stepsOf(playlist, at) };
   deck.cue();
 };
 
-export const stepsOf = (tracks: Track[], at: number, home: MediaHome | null): DeckSteps => ({
-  previous: at > 0 ? () => playTrack(tracks, at - 1, home) : null,
-  next: at < tracks.length - 1 ? () => playTrack(tracks, at + 1, home) : null,
+export const stepsOf = (playlist: Playlist, at: number): DeckSteps => ({
+  previous: at > 0 ? () => playTrack(playlist, at - 1) : null,
+  next: at < playlist.tracks.length - 1 ? () => playTrack(playlist, at + 1) : null,
 });
 
 export const soundIn = (tabId: string): MediaDeck | null => (loud && !loud.paused && loud.home?.tabId === tabId ? loud : null);

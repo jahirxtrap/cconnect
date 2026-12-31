@@ -128,6 +128,15 @@ const addNative = (notices: Notices) => {
   if (process.env.TAURI_ENV_PLATFORM === "android") addAndroid(notices);
 };
 
+const workerModules = new Set<string>();
+
+export const workerLicenses = (): Plugin => ({
+  name: "worker-licenses",
+  generateBundle() {
+    for (const id of this.getModuleIds()) workerModules.add(id);
+  },
+});
+
 /** Serves the licenses of everything the app ships, read from the packages themselves. */
 export const licenses = (carried: string[]): Plugin => ({
   name: "licenses",
@@ -142,7 +151,7 @@ export const licenses = (carried: string[]): Plugin => ({
   },
   generateBundle() {
     const notices = new Notices();
-    const bundled = new Set([...this.getModuleIds()].map(moduleOf).filter((name) => name !== null));
+    const bundled = new Set([...this.getModuleIds(), ...workerModules].map(moduleOf).filter((name) => name !== null));
     for (const name of bundled) addModule(notices, name);
     addDeclared(notices, carried);
     addNative(notices);

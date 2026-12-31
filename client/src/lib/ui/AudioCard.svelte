@@ -2,6 +2,7 @@
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import type { GalleryFile } from "$lib/data/chatModels";
   import { formatMediaTime } from "$lib/data/time";
+  import { plainUrl } from "$lib/data/url";
   import { t } from "$lib/i18n/index.svelte";
   import type { Waiting } from "$lib/markdown/cconnectBlock";
   import { mediaHome } from "$lib/platform/nowPlaying";
@@ -9,10 +10,12 @@
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExtensionTag from "./ExtensionTag.svelte";
   import ListRow from "./ListRow.svelte";
-  import { lastPlayed, playTrack, stepsOf, type Track } from "./mediaDeck.svelte";
+  import { continueWith, playTrack, reachedIn, stepsOf, type Playlist } from "./mediaDeck.svelte";
   import { AUDIO_BAR_CLASS, documentFrame, MEDIA_FRAME_CLASS, MEDIA_TIME_CLASS, upTo } from "./mediaFrame";
   import MediaPlayer from "./MediaPlayer.svelte";
   import PlayGlyph from "./PlayGlyph.svelte";
+  import { CAPPED_HEIGHT_CLASS, ROW_VIEWPORT_CLASS } from "./scrollbar";
+  import { ScrollPlace } from "./scrollPlace";
   import TooltipIconButton from "./TooltipIconButton.svelte";
 
   interface AudioTrack {
@@ -33,8 +36,12 @@
 
   const SPINNER = 20;
   const SPINNER_STROKE = 2.5;
+  const LIST_CLASS = `${ROW_VIEWPORT_CLASS} -mx-3.5 [--viewport-inset:calc(var(--spacing)*3.5)] ${CAPPED_HEIGHT_CLASS} scrollbar-thin overflow-x-hidden overflow-y-auto`;
 
   let player = $state<MediaPlayer | null>(null);
+  let list = $state<HTMLElement | null>(null);
+
+  const place = new ScrollPlace();
 
   const home = mediaHome();
   const paused = $derived(player?.isPaused() ?? true);
@@ -42,17 +49,27 @@
 
   const titleOf = (track: AudioTrack) => track.title || track.name;
 
-  const queue = $derived(tracks.map((track): Track => ({ url: track.url, title: titleOf(track), duration: track.duration ?? 0 })));
-  const index = $derived(lastPlayed(queue.map((track) => track.url)));
-  const steps = $derived(stepsOf(queue, index, home));
+  const playlist = $derived<Playlist>({
+    id: tracks.map((track) => plainUrl(track.url)).join("\n"),
+    tracks: tracks.map((track) => ({ url: track.url, title: titleOf(track), duration: track.duration ?? 0 })),
+    home,
+  });
+  const index = $derived(listed ? reachedIn(playlist) : 0);
+  const steps = $derived(stepsOf(playlist, index));
   const current = $derived(tracks[index]);
+
+  $effect(() => {
+    const row = list?.children[index];
+    if (row) place.show(row);
+  });
 
   const select = (position: number) => {
     if (position === index) player?.toggle();
-    else playTrack(queue, position, home);
+    else playTrack(playlist, position);
   };
 
   const expand = () => {
+    continueWith(listed ? playlist : null);
     onOpen(
       current.url,
       current.name,
@@ -77,10 +94,10 @@
     </span>
   </div>
   {#if listed}
-    <div class="flex flex-col">
+    <div bind:this={list} {@attach place.keep} class={LIST_CLASS}>
       {#each tracks as track, position (position)}
         {const playing = $derived(position === index)}
-        <div data-shared={track.url} class="contents">
+        <div data-shared={track.url}>
         <ListRow title={titleOf(track)} onclick={() => select(position)} class={playing ? "text-accent" : ""}>
           {#snippet leading()}
             <span class="flex size-5 shrink-0 items-center justify-center">
@@ -110,11 +127,12 @@
       <span class="{MEDIA_TIME_CLASS} text-on-surface-variant">{waiting.elapsed || ""}</span>
     </div>
   {:else}
-    {#key current.url}
+    {#key `${index} ${current.url}`}
       <MediaPlayer
         bind:this={player}
         url={current.url}
         kind="audio"
+        spot={listed ? { playlist, at: index } : null}
         title={titleOf(current)}
         onprevious={steps.previous}
         onnext={steps.next}

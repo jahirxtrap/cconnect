@@ -19,7 +19,7 @@
   import { audioCoverOf, videoStillOf } from "$lib/services/sharedApi";
   import CenteredProgress from "./CenteredProgress.svelte";
   import ExtensionTag from "./ExtensionTag.svelte";
-  import { deckOf, type DeckHolder, type MediaKind } from "./mediaDeck.svelte";
+  import { deckOf, type DeckHolder, type MediaKind, type PlaylistSpot } from "./mediaDeck.svelte";
   import { AUDIO_BAR_CLASS, MEDIA_FADE_CLASS, MEDIA_SCRIM_CLASS, MEDIA_TIME_CLASS, ON_MEDIA_CLASS } from "./mediaFrame";
   import MenuItem from "./MenuItem.svelte";
   import MenuSlider from "./MenuSlider.svelte";
@@ -34,6 +34,7 @@
   interface Props {
     url: string;
     kind: MediaKind;
+    spot?: PlaylistSpot | null;
     title?: string;
     artist?: string;
     onprevious?: (() => void) | null;
@@ -56,6 +57,7 @@
   const {
     url,
     kind,
+    spot,
     title = "",
     artist = "",
     onprevious = null,
@@ -105,7 +107,7 @@
     },
   };
 
-  const deck = $derived(deckOf(url, kind));
+  const deck = $derived(deckOf(url, kind, spot));
   const leading = $derived(deck.leader === holder);
   const video = $derived(kind === "video");
   const paused = $derived(deck.paused || (video && !leading));

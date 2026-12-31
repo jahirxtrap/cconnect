@@ -41,13 +41,15 @@ export const HSCROLL_CLASS = "no-scrollbar overflow-x-auto";
 
 export const SCROLL_ROW_CLASS = `${HSCROLL_CLASS} rounded-full`;
 
-const ROW_VIEWPORT_CLASS = "rounded-viewport px-(--viewport-inset) [--viewport-radius:var(--radius-md)]";
+export const ROW_VIEWPORT_CLASS = "rounded-viewport px-(--viewport-inset) [--viewport-radius:var(--radius-md)]";
 
 export const LIST_VIEWPORT_CLASS = `${ROW_VIEWPORT_CLASS} [--viewport-inset:calc(var(--spacing)*2)]`;
 
 export const CARD_SCROLL_CLASS = `${ROW_VIEWPORT_CLASS} [--viewport-inset:calc(var(--spacing)*1)] my-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto`;
 
 export const TEXT_VIEWPORT_CLASS = "rounded-viewport [--viewport-inset:0px]";
+
+export const CAPPED_HEIGHT_CLASS = "max-h-75";
 
 export const scrollableAbove = (from: Element | null) => {
   let node = from as HTMLElement | null;

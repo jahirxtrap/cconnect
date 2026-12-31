@@ -15,6 +15,7 @@ export class ScrollPlace {
   #height = 0;
   #seen = 0;
   #held: Spot | null = null;
+  #shown: Element | null = null;
   #byHand = false;
 
   constructor(state: Following | null = null) {
@@ -49,6 +50,12 @@ export class ScrollPlace {
   hold(spot: Spot) {
     this.#held = spot;
     this.#place(spot());
+  }
+
+  show(row: Element) {
+    const leftBehind = this.#byHand && this.#centerOf(this.#shown) !== null && this.#centerOf(row) !== null;
+    this.#shown = row;
+    if (!leftBehind) this.hold(() => this.#centerOf(row));
   }
 
   shift(distance: number) {
@@ -87,6 +94,14 @@ export class ScrollPlace {
 
   #anchor() {
     if (this.#node) this.#node.style.overflowAnchor = this.#held || this.#state?.follow ? "none" : "";
+  }
+
+  #centerOf(row: Element | null): number | null {
+    if (!this.#node || !row) return null;
+    const view = this.#node.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top >= view.top - SEEN_SLACK && bottom <= view.bottom + SEEN_SLACK) return null;
+    return this.#node.scrollTop + (top + bottom - view.top - view.bottom) / 2;
   }
 
   #place(top: number | null) {
