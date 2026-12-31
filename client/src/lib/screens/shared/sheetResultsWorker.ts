@@ -46,10 +46,11 @@ const unpacked = (workbook: Uint8Array, wanted: (name: string) => boolean = () =
   let entries = 0;
   let inflated = 0;
   return unzipSync(workbook, {
-    filter: ({ name, originalSize }) => {
+    filter: ({ name, size, originalSize }) => {
+      const bytes = Math.max(size, originalSize);
       entries += 1;
-      inflated += originalSize;
-      if (entries > MAX_ENTRIES || originalSize > MAX_ENTRY_BYTES || inflated > MAX_INFLATED_BYTES) throw new RangeError(name);
+      inflated += bytes;
+      if (entries > MAX_ENTRIES || bytes > MAX_ENTRY_BYTES || inflated > MAX_INFLATED_BYTES) throw new RangeError(name);
       return wanted(name);
     },
   });
