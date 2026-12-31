@@ -1212,6 +1212,8 @@
   "STATUS_RETRY_RATE_LIMIT": "Лимит использования",
   "STATUS_RETRY_SERVER_ERROR": "Ошибка сервера",
   "INTERRUPTED": "Прервано",
+  "SEND_LOST": "Соединение прервалось при отправке",
+  "SEND_AGAIN": "Отправить снова",
   "PLAN": "План",
   "AGENT": "Агент",
   "AGENT_TYPE_FORK": "Ответвление",

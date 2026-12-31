@@ -1174,6 +1174,8 @@
   "STATUS_RETRY_RATE_LIMIT": "用量上限",
   "STATUS_RETRY_SERVER_ERROR": "服务器错误",
   "INTERRUPTED": "已中断",
+  "SEND_LOST": "发送时连接中断",
+  "SEND_AGAIN": "重新发送",
   "PLAN": "计划",
   "AGENT": "智能体",
   "AGENT_TYPE_FORK": "分支",

@@ -302,6 +302,16 @@ const inPlaceOf = (shown: ChatMessage[], rows: ChatMessage[]): ChatMessage[] => 
     .reverse();
 };
 
+const promptAt = (loaded: ChatMessage[], live: ChatMessage[], known: ChatMessage[]): number => {
+  const prompt = live.find((item) => item.role === "user");
+  if (!prompt) return loaded.length;
+  const at = prompt.uuid ? loaded.findIndex((item) => item.uuid === prompt.uuid) : -1;
+  if (at >= 0) return at;
+  const last = loaded.findLastIndex((item) => item.role === "user");
+  const written = last >= 0 && !known.some((item) => item.uuid !== null && item.uuid === loaded[last].uuid);
+  return written && loaded[last].text.trim() === prompt.text.trim() ? last : loaded.length;
+};
+
 const AGENT_CHILD_ROLES: Role[] = ["thinking", "assistant", "tool", "file_change", "hook"];
 const PARENT_ROLES: Role[] = ["agent", "program", "working"];
 
@@ -336,6 +346,24 @@ interface Outgoing extends QueuedMessage {
   files: Attachment[];
   visit: Visit;
 }
+
+interface LostSend {
+  item: QueuedMessage;
+  row: ChatMessage;
+}
+
+interface LostSends {
+  sends: LostSend[];
+  notice: ChatMessage;
+  after: string | null;
+  visit: Visit;
+}
+
+const sameSend = (a: ChatMessage, b: ChatMessage): boolean => {
+  const [one, other] = [userParts(a), userParts(b)];
+  const names = (paths: string[]) => paths.map(fileNameOf).join("\n");
+  return one.draft === other.draft && names(one.paths) === names(other.paths);
+};
 
 export type ComposerElement = PickedElement & { id: number };
 
@@ -504,10 +532,12 @@ export class ChatState {
   queue = $state<QueuedMessage[]>([]);
   #outbox = $state.raw<Outgoing[]>([]);
   #visit = $state.raw<Visit>({ sessionId: null, channel: null });
+  #lost = $state.raw<LostSends[]>([]);
+  readonly #lostHere = $derived(this.#lost.find((item) => item.visit === this.#visit) ?? null);
   readonly #pending = $derived([...this.queue, ...this.#outbox.filter((item) => item.visit === this.#visit)]);
   readonly uploading = $derived(this.#pending.some((item) => item.upload !== null));
   quickReply = $state(false);
-  #frozen = $state<(HeldView & { messages: ChatMessage[]; earlier: boolean }) | null>(null);
+  #frozen = $state<(HeldView & { messages: ChatMessage[]; lost: ChatMessage[]; earlier: boolean }) | null>(null);
   media = $state<MediaChoice | null>(null);
   attachments = $state<Attachment[]>([]);
   elements = $state<ComposerElement[]>([]);
@@ -552,6 +582,7 @@ export class ChatState {
     this.sessionId === null &&
       this.viewOnly === null &&
       this.messages.length === 0 &&
+      this.#lostHere === null &&
       this.#pending.length === 0 &&
       this.attachments.length === 0 &&
       this.elements.length === 0 &&
@@ -573,7 +604,7 @@ export class ChatState {
   }
 
   get agentTitle(): string | null {
-    const opening = this.messages.find((item) => item.role === "user")?.text.slice(0, PREVIEW_LENGTH);
+    const opening = this.listView.find((item) => item.role === "user")?.text.slice(0, PREVIEW_LENGTH);
     return this.agentState?.title || opening || null;
   }
   readonly defaultCwd = $derived(this.environment?.directory ?? "");
@@ -722,7 +753,7 @@ export class ChatState {
     this.media ? (this.capabilities?.mediaModels[this.media.kind].find((item) => item.id === this.media?.model) ?? null) : null,
   );
   readonly takesAttachments = $derived(!this.media || !!this.mediaModel?.reference);
-  readonly started = $derived(this.sessionId !== null || this.messages.length > 0);
+  readonly started = $derived(this.sessionId !== null || this.messages.length > 0 || this.#lostHere !== null);
   readonly effectiveAccount = $derived(this.accountOverride || this.account);
   readonly effectivePermissionMode = $derived(this.permissionOverride || this.permissionMode);
   readonly effectiveStreamTokens = $derived(this.streamingOverride ?? this.streamTokens);
@@ -847,6 +878,8 @@ export class ChatState {
   selectEnvironment(id: string) {
     if (id === this.environmentId) return;
     this.#recall(this.#outbox);
+    this.#recallLost();
+    this.#lost = [];
     this.environmentId = id;
     this.#endSwitch();
     backend.select(id);
@@ -1160,7 +1193,7 @@ export class ChatState {
   #handOver(item: Outgoing): boolean {
     const { id, text, attachments, visit } = item;
     if (visit === this.#visit) {
-      if (this.connection !== "connected" || this.switching) return false;
+      if (this.connection !== "connected" || this.switching || this.#lossUnsure) return false;
       this.#deliver(id, text, attachments);
       return true;
     }
@@ -1184,7 +1217,8 @@ export class ChatState {
     left.sessionId = this.sessionId;
     left.channel = this.#socket.channel;
     if (left.channel === null) this.#recall(this.#outbox.filter((item) => item.visit === left));
-    const known = sessionId === null ? undefined : this.#outbox.find((item) => item.visit.sessionId === sessionId);
+    if (left.sessionId === null) this.#recallLost();
+    const known = sessionId === null ? undefined : [...this.#outbox, ...this.#lost].find((item) => item.visit.sessionId === sessionId);
     this.#visit = known?.visit ?? { sessionId, channel: null };
   }
 
@@ -1195,11 +1229,111 @@ export class ChatState {
   send(text: string, attachments: string[] = []) {
     const body = text.trim();
     if (!body && !attachments.length) return;
-    if (this.#outbox.some((item) => item.visit === this.#visit)) this.#hold(body, attachments, this.#sharedAttachments(attachments), null);
-    else this.#deliver(this.#nextOutgoingId(), body, attachments);
+    if (this.#lossUnsure || this.#outbox.some((item) => item.visit === this.#visit)) {
+      this.#hold(body, attachments, this.#sharedAttachments(attachments), null);
+    } else {
+      this.#deliver(this.#nextOutgoingId(), body, attachments);
+    }
   }
 
-  #deliver(id: string, body: string, attachments: string[]) {
+  get #lossUnsure(): boolean {
+    return this.#lostHere !== null && (this.connection !== "connected" || this.#attaching);
+  }
+
+  #setLostAside() {
+    const cut = this.queue.filter((item) => this.#unacked.has(item.id));
+    const shown = cut.some((item) => item.id === this.#optimisticChipId)
+      ? this.messages.find((row) => row.id === this.#optimisticMessageId)
+      : undefined;
+    if (!shown) {
+      for (const { id } of cut) {
+        this.#sent.delete(id);
+        this.#unacked.delete(id);
+      }
+      return;
+    }
+    const sends = cut.map((item) => {
+      const row = item.id === this.#optimisticChipId ? shown : this.#sentRow(item.text, item.attachments);
+      return { item, row: { ...row, sendStatus: "lost" as const } };
+    });
+    this.messages = this.messages.filter((row) => row !== shown);
+    this.#forgetQueued(...cut.map((item) => item.id));
+    const notice = this.#fromEvent("api_error", { text: t("SEND_LOST"), result: "warning", resume: "resend" });
+    const after = this.messages.findLast((row) => row.role === "user" && row.uuid)?.uuid ?? null;
+    this.#lost = [...this.#lost, { sends, notice, after, visit: this.#visit }];
+  }
+
+  #keepLost(lost: LostSends, sends: LostSend[]) {
+    this.#lost = this.#lost.flatMap((item) => (item !== lost ? [item] : sends.length ? [{ ...item, sends }] : []));
+  }
+
+  #takeLost(ids: string[]): LostSend[] {
+    const lost = this.#lostHere;
+    const taken = lost?.sends.filter(({ item }) => ids.includes(item.id)) ?? [];
+    if (lost && taken.length) this.#keepLost(lost, lost.sends.filter((send) => !taken.includes(send)));
+    return taken;
+  }
+
+  #requeueLost(ids: string[]) {
+    for (const { item } of this.#takeLost(ids)) {
+      this.queue = [...this.queue, item];
+      this.#sent.add(item.id);
+    }
+  }
+
+  #restoreLost(ids: string[]) {
+    for (const { item, row } of this.#takeLost(ids)) {
+      this.queue = [...this.queue, item];
+      this.#sent.add(item.id);
+      this.#silent.add(item.id);
+      this.#append({ ...row, sendStatus: "sent" });
+      if (this.#optimisticChipId !== null) {
+        this.#shownChips.set(item.id, row.id);
+      } else {
+        this.#optimisticChipId = item.id;
+        this.#optimisticMessageId = row.id;
+      }
+    }
+  }
+
+  #dropArrived(rows: ChatMessage[]) {
+    const lost = this.#lostHere;
+    if (!lost) return;
+    const known = lost.after === null ? -1 : rows.findIndex((row) => row.uuid === lost.after);
+    const arrived = rows.slice(known + 1).filter((row) => row.role === "user");
+    const missing = lost.sends.filter(({ row }) => {
+      const at = arrived.findIndex((other) => sameSend(other, row));
+      if (at >= 0) arrived.splice(at, 1);
+      return at < 0;
+    });
+    this.#keepLost(lost, missing);
+  }
+
+  #recallLost() {
+    const lost = this.#lostHere;
+    if (!lost) return;
+    this.#keepLost(lost, []);
+    this.#recall(
+      lost.sends.map(({ item }) => ({ ...item, upload: null, files: this.#sharedAttachments(item.attachments), visit: lost.visit })),
+    );
+  }
+
+  #leaveLost() {
+    const lost = this.#lostHere;
+    if (!lost) return;
+    this.#keepLost(lost, []);
+    this.messages = [...this.messages, ...lost.sends.map(({ row }) => row), { ...lost.notice, resume: null }];
+  }
+
+  resendLost() {
+    const lost = this.#lostHere;
+    if (!lost || this.#lossUnsure) return;
+    this.#keepLost(lost, []);
+    for (const { item, row } of lost.sends) this.#deliver(item.id, item.text, item.attachments, row);
+  }
+
+  #deliver(id: string, body: string, attachments: string[], row: ChatMessage | null = null) {
+    this.#leaveLost();
     const opens = !this.#turnOpen;
     if (opens) {
       this.#sent.clear();
@@ -1217,13 +1351,13 @@ export class ChatState {
 
     if (silent) {
       const compacting = compacts(body);
-      const replies = this.#excerptsIn(body);
+      const sent = row ?? this.#sentRow(body, attachments);
       this.#breakStream();
       this.#openTurn(compacting);
-      if (!compacting) this.#showSent(id, body, attachments, replies);
+      if (!compacting) this.#showSent(id, sent);
     } else if (atOnce) {
       this.#breakStream();
-      this.#showSent(id, body, attachments, this.#excerptsIn(body));
+      this.#showSent(id, row ?? this.#sentRow(body, attachments));
     }
     this.#describeAgent();
     this.#pumpQueue();
@@ -1260,13 +1394,18 @@ export class ChatState {
     );
   }
 
-  #showSent(id: string, text: string, attachments: string[], replies: ReplyExcerpts) {
-    const messageId = this.#nextId++;
-    this.#append(
-      newMessage(messageId, "user", { text, attachments: attachments.length ? attachments : null, replies }),
-    );
+  #sentRow(text: string, attachments: string[]): ChatMessage {
+    return newMessage(this.#nextId++, "user", {
+      text,
+      attachments: attachments.length ? attachments : null,
+      replies: this.#excerptsIn(text),
+    });
+  }
+
+  #showSent(id: string, row: ChatMessage) {
+    this.#append({ ...row, sendStatus: "sent", timestamp: Date.now() });
     this.#optimisticChipId = id;
-    this.#optimisticMessageId = messageId;
+    this.#optimisticMessageId = row.id;
   }
 
   #describeAgent() {
@@ -1676,9 +1815,14 @@ export class ChatState {
   }
 
   get listView(): ChatMessage[] {
-    if (!this.quickReply || this.#frozen) return this.view;
-    const waiting = this.visibleQueue.filter((item) => !this.#inOutbox(item));
-    return waiting.length ? [...this.view, ...waiting.map((item) => this.#waitingRow(item))] : this.view;
+    const waiting = this.quickReply && !this.#frozen ? this.visibleQueue.filter((item) => !this.#inOutbox(item)) : [];
+    const lost = this.#frozen?.lost ?? this.#lostRows;
+    return waiting.length || lost.length ? [...this.view, ...waiting.map((item) => this.#waitingRow(item)), ...lost] : this.view;
+  }
+
+  get #lostRows(): ChatMessage[] {
+    const lost = this.#lostHere;
+    return lost ? [...lost.sends.map(({ row }) => row), lost.notice] : [];
   }
 
   #inOutbox(item: QueuedMessage): boolean {
@@ -1725,7 +1869,12 @@ export class ChatState {
   #freeze() {
     const loaded = this.sessionId !== null && this.#transcriptOwner === this.sessionId;
     if (this.#frozen === null && (loaded || this.messages.length)) {
-      this.#frozen = { messages: $state.snapshot(this.messages), earlier: this.earlierOffered, ...this.#heldView() };
+      this.#frozen = {
+        messages: $state.snapshot(this.messages),
+        lost: this.#lostRows,
+        earlier: this.earlierOffered,
+        ...this.#heldView(),
+      };
     }
   }
 
@@ -2775,11 +2924,12 @@ export class ChatState {
     if (ticket !== this.#loads) return null;
     if (!page) return false;
     if (!again) {
-      this.#nextId = 0;
+      this.#nextId = Math.max(0, ...this.#lost.map(({ notice }) => notice.id + 1));
       this.expansion.clear();
     }
     const rows = this.#rowsOf(page.items, session.sessionId, project);
     const loaded = again ? inPlaceOf(this.messages, rows) : rows;
+    this.#dropArrived(loaded);
     this.#breakStream();
     this.#optimisticChipId = null;
     this.#optimisticMessageId = null;
@@ -2832,6 +2982,14 @@ export class ChatState {
     });
   }
 
+  #liveRows(rows: ChatMessage[], keepLive: boolean): ChatMessage[] {
+    if (!keepLive && !this.streaming) return [];
+    const live = this.messages.slice(this.messages.findLastIndex((item) => item.sourceIndex >= 0) + 1);
+    const written = new Set(rows.flatMap((item) => (item.role === "user" && item.uuid ? [item.uuid] : [])));
+    const from = live.findLastIndex((item) => item.role === "user" && (!keepLive || (item.uuid !== null && written.has(item.uuid))));
+    return from < 0 ? (keepLive ? live : []) : live.slice(from);
+  }
+
   async #reloadConversation({ keepLive = false } = {}) {
     if (this.agent) {
       this.#socket.sendHistory();
@@ -2843,27 +3001,26 @@ export class ChatState {
     const ticket = ++this.#reloads;
     const page = await this.#sessions.messages(sessionId, project, HISTORY_PAGE, null, settings.visibility);
     if (!page || ticket !== this.#reloads || sessionId !== this.sessionId) return;
-    const carried = keepLive ? this.messages.filter((item) => item.sourceIndex < 0) : [];
+    const rows = this.#rowsOf(page.items, sessionId, project);
+    const carried = this.#liveRows(rows, keepLive);
     const replaced = this.messages.filter((item) => !carried.includes(item));
-    const loaded = inPlaceOf(replaced, this.#rowsOf(page.items, sessionId, project));
-    if (!keepLive) {
-      this.#breakStream();
+    const loaded = inPlaceOf(replaced, rows);
+    this.#dropArrived(loaded);
+    if (!keepLive && !carried.length) this.#breakStream();
+    const live = loaded.some((item) => item.role === "compact") ? withoutLiveCompact(carried) : carried;
+    this.messages = live.length ? [...loaded.slice(0, promptAt(loaded, live, replaced)), ...live] : loaded;
+    const shown = new Set(this.messages.map((item) => item.id));
+    if (this.#optimisticMessageId !== null && !shown.has(this.#optimisticMessageId)) {
+      this.#optimisticChipId = null;
+      this.#optimisticMessageId = null;
     }
-    this.#optimisticChipId = null;
-    this.#optimisticMessageId = null;
-    this.#shownChips.clear();
+    for (const [id, row] of [...this.#shownChips]) if (!shown.has(row)) this.#shownChips.delete(id);
     const pending = new Set(this.queue.map((item) => item.id));
     for (const id of [...this.#sent]) if (!pending.has(id)) this.#sent.delete(id);
     for (const id of [...this.#unacked]) if (!pending.has(id)) this.#unacked.delete(id);
-    this.#silent.clear();
+    for (const id of [...this.#silent]) if (id !== this.#optimisticChipId) this.#silent.delete(id);
     this.#interrupting = false;
     this.#pendingTrim = null;
-    const live = loaded.some((item) => item.role === "compact") ? withoutLiveCompact(carried) : carried;
-    const prompt = live.find((item) => item.role === "user");
-    const lastUser = loaded.findLastIndex((item) => item.role === "user");
-    const settled =
-      prompt && lastUser >= 0 && loaded[lastUser].text.trim() === prompt.text.trim() ? loaded.slice(0, lastUser) : loaded;
-    this.messages = live.length ? [...settled, ...live] : loaded;
     this.#transcriptOwner = sessionId;
     this.#setPaging(page.items.length ? page.startIndex : null, !page.hasMore, page.earlier, null);
     this.transcriptLoading = false;
@@ -2989,6 +3146,7 @@ export class ChatState {
 
   #applyQueueSnapshot(items: QueuedMessage[]) {
     for (const item of items) this.#unacked.delete(item.id);
+    this.#takeLost(items.map((item) => item.id));
     const held = new Set(items.map((item) => item.id));
     const local = this.queue.filter(
       (item) => !held.has(item.id) && (this.#unacked.has(item.id) || !this.#sent.has(item.id)),
@@ -3376,6 +3534,7 @@ export class ChatState {
         }
         break;
       case "open":
+        this.#setLostAside();
         if (this.#openLoad !== this.#loads) this.#startSession(this.sessionId);
         break;
       case "ready": {
@@ -3404,6 +3563,7 @@ export class ChatState {
         this.activity = event.activity;
         this.resident = event.resident;
         this.backgroundTasks = [];
+        if (event.resumed || event.stale || (this.#cutChannel !== null && event.channel !== this.#cutChannel)) this.#breakStream();
         const committed = event.committedCount;
         if (!event.resumed || !event.running) {
           this.messages = this.messages.filter((item) => !item.ephemeral);
@@ -3740,6 +3900,7 @@ export class ChatState {
         break;
       case "queued":
         if (event.id) {
+          this.#requeueLost([event.id]);
           this.#unacked.delete(event.id);
           if (!this.#waitsForNothing(event.text)) this.#unshowOptimistic(event.id);
         }
@@ -3747,7 +3908,7 @@ export class ChatState {
           this.#sent.add(event.id);
           if (this.#takenAtOnce(event.text)) {
             this.#silent.add(event.id);
-            this.#showSent(event.id, event.text, [], this.#excerptsIn(event.text));
+            this.#showSent(event.id, this.#sentRow(event.text, []));
           }
           this.queue = [...this.queue, { id: event.id, text: event.text, attachments: [], upload: null, quickReply: null }];
         }
@@ -3761,11 +3922,17 @@ export class ChatState {
         break;
       case "dequeued":
         this.#dropReplaced(event.replaced);
-        if (event.dropped) this.#forgetQueued(...event.ids);
-        else this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.replies, event.quickReply);
+        if (event.dropped) {
+          this.#takeLost(event.ids);
+          this.#forgetQueued(...event.ids);
+        } else {
+          this.#restoreLost(event.ids);
+          this.#onDequeued(event.ids, event.text, event.ts, event.uuid, event.replies, event.quickReply);
+        }
         break;
       case "taken":
         this.#dropReplaced(event.replaced);
+        this.#restoreLost(event.ids);
         this.#onDequeued(event.ids, event.text, event.ts, null, event.replies, event.quickReply);
         break;
       case "requeued":
@@ -3862,6 +4029,7 @@ export class ChatState {
         break;
       case "attached": {
         this.#attaching = false;
+        this.#flushOutbox();
         if (this.#arrivingMods) this.mods.applyState(this.#arrivingMods);
         this.#arrivingMods = null;
         const arrival = this.#arrival;
@@ -3908,7 +4076,9 @@ export class ChatState {
         );
         break;
       case "interaction_request":
-        if (!this.messages.some((item) => item.interaction?.requestId === event.requestId)) {
+        if (this.messages.some((item) => item.interaction?.requestId === event.requestId)) {
+          this.#updateInteraction(event.requestId, (data) => ({ ...data, resolved: null, submitted: false, declined: false, dismissedBy: null }));
+        } else {
           this.#breakStream();
           const data = requestedInteraction(event);
           if (event.mod) this.mods.seed("AskUserQuestion", event.mod.instanceId, event.mod.drawn);
@@ -3961,8 +4131,8 @@ export class ChatState {
         this.#settling = null;
         this.transcriptLoading = false;
         this.#abandonPage();
-        this.#breakStream();
         this.#sideAssistantId = null;
+        this.#setLostAside();
         this.connection = "disconnected";
         if (this.streaming || this.calls.running.length || this.calls.waiting.length) this.#cutChannel ??= this.#socket.channel;
         this.streaming = false;

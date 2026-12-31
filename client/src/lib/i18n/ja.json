@@ -1174,6 +1174,8 @@
   "STATUS_RETRY_RATE_LIMIT": "使用量の上限",
   "STATUS_RETRY_SERVER_ERROR": "サーバーエラー",
   "INTERRUPTED": "中断されました",
+  "SEND_LOST": "送信中に接続が切れました",
+  "SEND_AGAIN": "もう一度送信",
   "PLAN": "プラン",
   "AGENT": "エージェント",
   "AGENT_TYPE_FORK": "フォーク",

@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -97,6 +99,26 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
 
   private val manager get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+  private val networks = context.getSystemService(ConnectivityManager::class.java)
+  private val moves = object : ConnectivityManager.NetworkCallback() {
+    private var current: Network? = null
+
+    override fun onAvailable(network: Network) {
+      val moved = current != null && current != network
+      current = network
+      if (moved) for ((id, url) in urls) sockets[id]?.let { reopen(id, url, it) }
+    }
+  }
+
+  init {
+    networks.registerDefaultNetworkCallback(moves)
+  }
+
+  fun release() {
+    networks.unregisterNetworkCallback(moves)
+    closeAll()
+  }
+
   fun onForeground() {
     awake = true
     for (id in queued.keys.toList()) {
@@ -121,6 +143,10 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
     introductions.clear()
     states.clear()
     power.clear()
+    synchronized(outbox) {
+      outbox.clear()
+      draining = false
+    }
   }
 
   @JavascriptInterface
@@ -198,20 +224,27 @@ class BackgroundLink(private val context: Context, private val view: () -> WebVi
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
           webSocket.close(NORMAL_CLOSURE, null)
-          if (sockets[id] !== webSocket) return
-          emit(id, "close", reason)
+          if (sockets.remove(id, webSocket)) emit(id, "close", reason)
         }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
           if (sockets[id] !== webSocket) return
-          if (response == null && reopened.add(id) && LinkPulse.recent(host, REOPEN_WINDOW_MS)) {
-            connect(id, url)
+          if (response == null && !reopened.contains(id) && LinkPulse.recent(host, REOPEN_WINDOW_MS)) {
+            reopen(id, url, webSocket)
             return
           }
           reopened.remove(id)
+          sockets.remove(id)
           emit(id, "close", t.message ?: "failed")
         }
       },
     )
+  }
+
+  private fun reopen(id: String, url: String, left: WebSocket) {
+    reopened.add(id)
+    emit(id, "reopening", "")
+    connect(id, url)
+    left.cancel()
   }
 
   @JavascriptInterface

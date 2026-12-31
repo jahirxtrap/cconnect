@@ -344,7 +344,7 @@ open class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
-    link.closeAll()
+    link.release()
     browser.closeAll()
     pdfPages.closeAll()
     pdfScreen.dismiss()

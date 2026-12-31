@@ -1174,6 +1174,8 @@
   "STATUS_RETRY_RATE_LIMIT": "Limite de uso",
   "STATUS_RETRY_SERVER_ERROR": "Erro do servidor",
   "INTERRUPTED": "Interrompido",
+  "SEND_LOST": "A conexão caiu durante o envio",
+  "SEND_AGAIN": "Enviar novamente",
   "PLAN": "Plano",
   "AGENT": "Agente",
   "AGENT_TYPE_FORK": "Bifurcação",

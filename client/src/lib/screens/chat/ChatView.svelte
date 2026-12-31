@@ -725,6 +725,7 @@
           {quoted}
           {repliesBusy}
           onResume={resumeTurn}
+          onResend={blocked || chat.viewOnly ? null : () => chat.resendLost()}
           onSignIn={signedOut && !chat.viewOnly ? () => (signingIn = signedOut) : null}
           onOpenQueued={(id) => (queuedId = id)}
           mods={chat.mods}

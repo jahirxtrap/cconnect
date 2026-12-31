@@ -6,6 +6,7 @@
   import Lightbulb from "@lucide/svelte/icons/lightbulb";
   import LogIn from "@lucide/svelte/icons/log-in";
   import Puzzle from "@lucide/svelte/icons/puzzle";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import SquareMousePointer from "@lucide/svelte/icons/square-mouse-pointer";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { Snippet } from "svelte";
@@ -97,6 +98,7 @@
     reply?: ReplyHandlers | null;
     quoted?: QuoteLinks | null;
     onResume?: ((resume: Resume) => void) | null;
+    onResend?: (() => void) | null;
     onSignIn?: (() => void) | null;
     onQueued?: (() => void) | null;
   }
@@ -124,13 +126,16 @@
     reply = null,
     quoted = null,
     onResume = null,
+    onResend = null,
     onSignIn = null,
     onQueued = null,
   }: Props = $props();
 
-  const resume = $derived(
-    onResume ? (message.role === "interrupted" ? "continue" : message.role === "api_error" ? message.resume : null) : null,
-  );
+  const resends = $derived(message.resume === "resend");
+  const resume = $derived.by((): Resume | null => {
+    if (!onResume || message.resume === "resend") return null;
+    return message.role === "interrupted" ? "continue" : message.role === "api_error" ? message.resume : null;
+  });
 
   const server = contextServer();
   const fileLink = contextFileLinks();
@@ -161,16 +166,18 @@
   };
 </script>
 
-{#snippet rowButton(label: string, Icon: IconSource, color: string, onclick: () => void)}
+{#snippet rowButton(label: string, Icon: IconSource, color: string, onclick: (() => void) | null)}
   <span class="-mr-1.25 flex shrink-0 self-center {color}">
-    <TooltipIconButton {label} inheritColor class={HEAD_BUTTON_CLASS} {onclick}>
+    <TooltipIconButton {label} inheritColor enabled={!!onclick} class={HEAD_BUTTON_CLASS} onclick={() => onclick?.()}>
       <Icon />
     </TooltipIconButton>
   </span>
 {/snippet}
 
 {#snippet resumeButton(color: string)}
-  {#if onSignIn && message.role === "api_error"}
+  {#if resends}
+    {@render rowButton(t("SEND_AGAIN"), RotateCw, color, onResend)}
+  {:else if onSignIn && message.role === "api_error"}
     {@render rowButton(t("ACCOUNT_RELOGIN"), LogIn, color, onSignIn)}
   {:else if resume && onResume}
     {const kind = $derived(resume)}
@@ -197,8 +204,9 @@
   {const content = $derived(userContent(message, server()))}
   {const body = $derived(typeof props.text === "string" ? props.text : content.body)}
   {const shell = $derived(message.shell ?? shellRunOf(body))}
-  {const showTime = $derived(timestamps && message.timestamp !== null && settings.showTimestamps)}
-  {const chips = $derived(content.attachments.length + content.elements.length)}
+  {const lost = $derived(message.sendStatus === "lost")}
+  {const showTime = $derived(!lost && timestamps && message.timestamp !== null && settings.showTimestamps)}
+  {const chips =$derived(content.attachments.length + content.elements.length)}
   {const [first] = $derived(content.said)}
   {const said = $derived(body === content.body ? content.said : [{ ...first, body, runs: [{ kind: "text" as const, text: body }] }])}
   {const corners = $derived(joinedCorners(prevRole === "user", nextRole === "user", "panel"))}
@@ -233,7 +241,7 @@
       {#if shell}
         <ShellOutput run={shell} />
       {/if}
-      {#if chips || showTime || message.sendStatus === "error" || message.queued}
+      {#if chips || showTime || lost || message.sendStatus === "error" || message.queued}
         <div class="flex w-full items-end">
           {#if chips}
             <div {@attach hscrollbar()} class="{SCROLL_ROW_CLASS} flex min-w-0 flex-1 gap-1.5">
@@ -249,6 +257,9 @@
             <span class="pl-2 text-caption text-faint select-none">
               {formatClock(message.timestamp ?? 0)}
             </span>
+          {/if}
+          {#if lost}
+            <span class="flex h-4 shrink-0 items-center pl-2 text-orange"><TriangleAlert size={14} /></span>
           {/if}
           {#if message.sendStatus === "error"}
             <TriangleAlert size={14} class="ml-1.5 shrink-0 text-error" />

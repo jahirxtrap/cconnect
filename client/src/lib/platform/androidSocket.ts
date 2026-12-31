@@ -2,7 +2,7 @@ import type { AndroidLink } from "./window";
 
 export interface LinkFrame {
   id: string;
-  kind: "open" | "message" | "close";
+  kind: "open" | "message" | "reopening" | "close";
   payload: string;
 }
 
@@ -63,6 +63,10 @@ class NativeSocket {
     }
     if (frame.kind === "message") {
       this.onmessage?.({ data: frame.payload });
+      return;
+    }
+    if (frame.kind === "reopening") {
+      this.readyState = WebSocket.CONNECTING;
       return;
     }
     this.readyState = WebSocket.CLOSED;

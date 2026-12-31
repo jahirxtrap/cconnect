@@ -1174,6 +1174,8 @@
   "STATUS_RETRY_RATE_LIMIT": "사용량 한도",
   "STATUS_RETRY_SERVER_ERROR": "서버 오류",
   "INTERRUPTED": "중단됨",
+  "SEND_LOST": "보내는 중에 연결이 끊어졌습니다",
+  "SEND_AGAIN": "다시 보내기",
   "PLAN": "계획",
   "AGENT": "에이전트",
   "AGENT_TYPE_FORK": "분기",

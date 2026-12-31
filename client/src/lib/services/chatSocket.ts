@@ -67,7 +67,7 @@ import { describeSocket, nativeSockets, openSocket } from "$lib/platform/android
 import type { TerminalInfo } from "./terminalApi";
 import { backend, baseUrlOf, lockedProjectOf, socketUrlOf, type Profile } from "./backend.svelte";
 import { toCommands, type CommandOption, type CommandWire } from "./capabilitiesApi";
-import { Redial } from "./socket";
+import { CONNECT_TIMEOUT_MS, Redial } from "./socket";
 import type { VisibilityPrefs } from "$lib/data/settings.svelte";
 
 export interface SideExchange {
@@ -525,6 +525,7 @@ export class ChatSocket {
   #redial = new Redial(() => this.#open(), (stale) => this.#onWake(stale));
 
   #heartbeat: ReturnType<typeof setInterval> | null = null;
+  #answerDue: ReturnType<typeof setTimeout> | null = null;
   #lastSeen = 0;
   #channel: string | null = null;
   #lastSeq = 0;
@@ -573,8 +574,8 @@ export class ChatSocket {
       const socket = this.#socket;
       if (socket?.readyState !== WebSocket.OPEN) return;
       const idle = now - this.#lastSeen;
-      if (idle > STALE_MS && !throttled && !transfers.flowingTo(baseUrlOf(this.profile()), STALE_MS)) {
-        socket.close();
+      if (idle > STALE_MS && !throttled && !this.#transferring) {
+        this.#hangUp("closed");
         return;
       }
       if (idle >= PING_MS) this.#send({ type: "ping" });
@@ -584,6 +585,33 @@ export class ChatSocket {
   #stopHeartbeat() {
     if (this.#heartbeat !== null) clearInterval(this.#heartbeat);
     this.#heartbeat = null;
+    this.#answered();
+  }
+
+  get #transferring(): boolean {
+    return transfers.flowingTo(baseUrlOf(this.profile()), STALE_MS);
+  }
+
+  #expectAnswer() {
+    if (this.#answerDue !== null || !this.#send({ type: "ping" })) return;
+    const asked = Date.now();
+    this.#answerDue = setTimeout(() => {
+      this.#answerDue = null;
+      const throttled = Date.now() - asked > CONNECT_TIMEOUT_MS * 2;
+      if (this.#lastSeen >= asked || throttled || this.#transferring) this.#expectAnswer();
+      else this.#hangUp("closed");
+    }, CONNECT_TIMEOUT_MS);
+  }
+
+  #answered() {
+    if (this.#answerDue !== null) clearTimeout(this.#answerDue);
+    this.#answerDue = null;
+  }
+
+  #hangUp(reason: string) {
+    this.#generation++;
+    this.#socket?.close();
+    this.#drop(reason);
   }
 
   close() {
@@ -648,7 +676,7 @@ export class ChatSocket {
   }
 
   sendPrompt(prompt: string, attachments: string[] = [], id: string | null = null, channel: string | null = null) {
-    return this.#send({
+    return this.#ask({
       type: "prompt",
       text: prompt,
       ...(attachments.length ? { attachments } : {}),
@@ -738,7 +766,7 @@ export class ChatSocket {
   }
 
   sendInterrupt(lane: string | null = null) {
-    this.#send({ type: "interrupt", ...(lane ? { lane } : {}) });
+    this.#ask({ type: "interrupt", ...(lane ? { lane } : {}) });
   }
 
   sendStopTask(id: string) {
@@ -766,7 +794,7 @@ export class ChatSocket {
   }
 
   sendInteractionResponse(requestId: string, optionId: string, freeText: string | null) {
-    this.#send({
+    this.#ask({
       type: "interaction_response",
       id: requestId,
       option_id: optionId,
@@ -782,11 +810,16 @@ export class ChatSocket {
       else if (value === "true" || value === "false") payload[key] = value === "true";
       else payload[key] = value;
     }
-    this.#send({ type: "interaction_response", id: requestId, values: payload });
+    this.#ask({ type: "interaction_response", id: requestId, values: payload });
   }
 
   sendQuestionsChat(requestId: string, dismissedBy: "button" | "close") {
-    this.#send({ type: "interaction_response", id: requestId, chat: true, dismissed_by: dismissedBy });
+    this.#ask({ type: "interaction_response", id: requestId, chat: true, dismissed_by: dismissedBy });
+  }
+
+  #ask(payload: Wire) {
+    this.#expectAnswer();
+    return this.#send(payload);
   }
 
   #send(payload: Wire) {
@@ -811,9 +844,7 @@ export class ChatSocket {
     describeSocket(socket, this.#subject);
 
     this.#redial.dialing(socket, () => {
-      if (generation !== this.#generation) return;
-      socket.close();
-      this.#drop("failed");
+      if (generation === this.#generation) this.#hangUp("failed");
     });
 
     socket.onopen = () => {
@@ -852,7 +883,10 @@ export class ChatSocket {
       return;
     }
     const event = wire as unknown as Contract.ChatEvent;
-    if (event.type === "pong") return;
+    if (event.type === "pong") {
+      this.#answered();
+      return;
+    }
     if (event.type === "rejected" && event.request === "start" && !this.#answersCurrentStart()) return;
     if (event.type === "ready") {
       if (!this.#answersCurrentStart()) return;

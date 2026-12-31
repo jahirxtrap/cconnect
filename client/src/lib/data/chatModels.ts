@@ -39,7 +39,7 @@ export type Role =
   | "usage"
   | "session_info";
 
-export type SendStatus = "sent" | "error";
+export type SendStatus = "sent" | "lost" | "error";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
@@ -367,7 +367,7 @@ export interface ChatMessage {
   rawOutput: boolean;
   result: string | null;
   resultMedia: ResultMedia[] | null;
-  resume: Resume | null;
+  resume: Resume | "resend" | null;
   ephemeral: boolean;
   attachments: string[] | null;
   images: string[] | null;

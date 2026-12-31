@@ -98,6 +98,7 @@
     quoted?: QuoteLinks | null;
     repliesBusy?: boolean;
     onResume?: ((resume: Resume) => void) | null;
+    onResend?: (() => void) | null;
     onSignIn?: (() => void) | null;
     onOpenQueued?: ((id: string) => void) | null;
     column?: boolean;
@@ -141,6 +142,7 @@
     quoted = null,
     repliesBusy = false,
     onResume = null,
+    onResend = null,
     onSignIn = null,
     onOpenQueued = null,
     title = t("APP_NAME"),
@@ -578,6 +580,7 @@
     reply={replyOf(item, index)}
     {quoted}
     onResume={index === resumableAt ? onResume : null}
+    {onResend}
     onSignIn={index === resumableAt ? onSignIn : null}
     onQueued={openQueued(item.queued)}
   />
