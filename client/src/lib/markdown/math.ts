@@ -1,13 +1,13 @@
 import type { MarkdownIt } from "markdown-it";
 import { escapeHtml } from "$lib/data/escapeHtml";
 import { FORMULA_SOURCE_CLASS } from "$lib/platform/selection";
+import { Kept } from "./kept";
 import { LazyLibrary } from "./lazyLibrary.svelte";
 
 type Katex = typeof import("katex").default;
 
 const FORMULA_CLASS = "md-math";
 const WIDE_CLASS = "md-math-wide";
-const KEPT_FORMULAS = 500;
 
 const BACKSLASH = "\\";
 const WORD = /[\p{L}\p{N}]/u;
@@ -26,18 +26,17 @@ export const katex = new LazyLibrary<Katex>(async () => {
 
 const unescaped = (html: string) => html.replace(ENTITY, (entity) => ENTITIES[entity]);
 
-const drawn = new Map<string, string>();
+const drawn = new Kept<string>();
 
 export const formulaSource = (raw: string): string =>
   (DELIMITED.exec(raw)?.slice(1).find((part) => part !== undefined) ?? raw).trim();
 
 /** The HTML of a formula written with its delimiters, null when it has a mistake. */
 const drawFormula = (library: Katex, raw: string): string | null => {
-  const kept = drawn.get(raw);
-  if (kept !== undefined) return kept;
+  const before = drawn.get(raw);
+  if (before !== null) return before;
   try {
     const html = library.renderToString(formulaSource(raw), { displayMode: WIDE.test(raw), strict: false, trust: false });
-    if (drawn.size >= KEPT_FORMULAS) drawn.delete(drawn.keys().next().value as string);
     drawn.set(raw, html);
     return html;
   } catch {

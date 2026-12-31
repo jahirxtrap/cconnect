@@ -19,18 +19,18 @@
 
   const TILE_CLASS = "size-11 shrink-0 rounded-lg";
 
-  let width = $state(0);
+  let box = $state.raw<DOMRectReadOnly>();
 
   $effect(() => {
-    pixels = devicePixels(width);
+    pixels = devicePixels(Math.round(box?.width ?? 0));
   });
 </script>
 
 {#if src}
-  <img bind:clientWidth={width} {src} alt="" draggable="false" class="{TILE_CLASS} object-cover {className}" />
+  <img bind:contentRect={box} {src} alt="" draggable="false" class="{TILE_CLASS} object-cover {className}" />
 {:else}
   <span
-    bind:clientWidth={width}
+    bind:contentRect={box}
     class="flex {TILE_CLASS} items-center justify-center bg-surface-variant text-on-surface-variant {className}"
   >
     {#if children}

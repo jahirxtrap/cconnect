@@ -13,16 +13,17 @@
 
   const { url, cover = true, class: className = "" }: Props = $props();
 
-  let side = $state(0);
+  let box = $state.raw<DOMRectReadOnly>();
   let loadedFor = $state<string | null>(null);
   let failedFor = $state<string | null>(null);
 
+  const side = $derived(Math.round(box?.width ?? 0));
   const served = $derived(cover === null ? undefined : cover ? audioCoverOf(url) : null);
   const source = $derived(served && side ? sizedImage(served, devicePixels(side)) : null);
   const missing = $derived(served === null || (source !== null && failedFor === source));
 </script>
 
-<div bind:clientWidth={side} class="relative aspect-square overflow-hidden {className}">
+<div bind:contentRect={box} class="relative aspect-square overflow-hidden {className}">
   {#if missing}
     <div class={NO_PICTURE_CLASS}>
       <Music class="[&>circle]:fill-current" />

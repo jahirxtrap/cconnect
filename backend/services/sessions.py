@@ -123,6 +123,8 @@ _TIMESTAMP_RE = re.compile(rb'\s*"([^"\\]+)"')
 _COMPACT_SCANS_KEPT = 64
 _compact_scans: OrderedDict[str, tuple[tuple[int, int], int, int]] = OrderedDict()
 _compact_lock = threading.Lock()
+_compact_spots: OrderedDict[tuple[str, str], tuple[int, int | None]] = OrderedDict()
+_spots_lock = threading.Lock()
 _conversation_lock = threading.Lock()
 
 
@@ -295,12 +297,6 @@ def _boundary_in(raw: bytes) -> dict | None:
     return entry if isinstance(entry, dict) and _is_boundary(entry) else None
 
 
-def _take_boundary(found: list[tuple[int, dict]], raw: bytes, start: int) -> None:
-    boundary = _boundary_in(raw)
-    if boundary is not None:
-        found.append((start, boundary))
-
-
 def _time_step(stamp: str | None) -> tuple[int, int] | None:
     at = _parse_ts(stamp)
     return None if at is None else (at // _TIME_STEP_MS, at)
@@ -329,12 +325,7 @@ def _take_time(found: dict[int, int], raw: bytes, _start: int) -> None:
         found.setdefault(*step)
 
 
-_boundary_scan: _GrowingScan[list[tuple[int, dict]]] = _GrowingScan(list, _take_boundary)
 _time_scan: _GrowingScan[dict[int, int]] = _GrowingScan(dict, _take_time)
-
-
-def _boundaries(path: Path) -> list[tuple[int, dict]]:
-    return _boundary_scan.read(path, list)
 
 
 def message_times(project_key: str, session_id: str, trashed: bool = False) -> list[int]:
@@ -342,12 +333,42 @@ def message_times(project_key: str, session_id: str, trashed: bool = False) -> l
     return _time_scan.read(file, lambda found: sorted(found.values())) if file.is_file() else []
 
 
+def _boundary_at(fh: IO[bytes], offset: int) -> dict:
+    fh.seek(offset)
+    return _boundary_in(fh.readline()) or {}
+
+
+def _boundaries_before(fh: IO[bytes], end: int) -> Iterator[tuple[int, dict]]:
+    while (mark := _last_index(fh, end, _COMPACT_MARK, _MESSAGE_BLOCK)) is not None:
+        end = _line_start(fh, mark, _LINE_BLOCK)
+        if boundary := _boundary_at(fh, end):
+            yield end, boundary
+
+
+def _keep_spot(path: Path, uuid: str, end: int, start: int | None) -> None:
+    with _spots_lock:
+        _compact_spots[(str(path), uuid)] = (end, start)
+        _compact_spots.move_to_end((str(path), uuid))
+        while len(_compact_spots) > _COMPACT_SCANS_KEPT:
+            _compact_spots.popitem(last=False)
+
+
 def _closed_span(path: Path, until: str) -> tuple[int, int] | None:
-    marks = _boundaries(path)
-    at = next((index for index, (_offset, entry) in enumerate(marks) if entry.get("uuid") == until), None)
-    if at is None:
-        return None
-    return (marks[at - 1][0] if at else 0), marks[at][0]
+    with _spots_lock:
+        known = _compact_spots.get((str(path), until))
+    end, start = known or (_last_compact_offset(path), None)
+    with path.open("rb") as fh:
+        if _boundary_at(fh, end).get("uuid") != until:
+            spots = _boundaries_before(fh, path.stat().st_size)
+            end, start = next((offset for offset, entry in spots if entry.get("uuid") == until), None), None
+        if end is None:
+            return None
+        if start is None:
+            start, before = next(_boundaries_before(fh, end), (0, {}))
+            if uuid := before.get("uuid"):
+                _keep_spot(path, uuid, start, None)
+    _keep_spot(path, until, end, start)
+    return start, end
 
 
 def _last_index(fh: IO[bytes], end: int, needle: bytes, block: int, start: int = 0) -> int | None:

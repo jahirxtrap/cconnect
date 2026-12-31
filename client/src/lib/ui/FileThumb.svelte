@@ -19,11 +19,12 @@
 
   const { url, name, poster, class: className = "" }: Props = $props();
 
-  let side = $state(0);
+  let box = $state.raw<DOMRectReadOnly>();
   let near = $state(false);
   let stillMissing = $state(false);
   let failed = $state(false);
 
+  const side = $derived(Math.round(box?.width ?? 0));
   const kind = $derived(previewKindOf(name));
   const drawn = $derived(kind === "image" || kind === "pdf");
   const still = $derived(
@@ -35,7 +36,7 @@
   $effect(() => serverSettings.ensure());
 </script>
 
-<div {@attach nearView(() => (near = true))} bind:clientWidth={side} class="relative overflow-hidden {className}">
+<div {@attach nearView(() => (near = true))} bind:contentRect={box} class="relative overflow-hidden {className}">
   {#if ready}
     {#if kind === "audio"}
       <AudioCover {url} class="size-full" />

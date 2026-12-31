@@ -33,11 +33,13 @@
   const PROBE = "0000000000";
 
   let host = $state<HTMLElement | null>(null);
-  let room = $state(0);
+  let bed = $state.raw<DOMRectReadOnly>();
   let probe = $state<HTMLElement | null>(null);
-  let probeWidth = $state(0);
-  let lineHeight = $state(0);
+  let sample = $state.raw<DOMRectReadOnly>();
   let entered = $state(false);
+  const room = $derived(Math.round(bed?.width ?? 0));
+  const probeWidth = $derived(Math.round(sample?.width ?? 0));
+  const lineHeight = $derived(Math.round(sample?.height ?? 0));
   const seen = $derived(eager || entered);
 
   const surface = $derived(mods?.state.surface ? mods : null);
@@ -87,12 +89,11 @@
     <span
       aria-hidden="true"
       bind:this={probe}
-      bind:clientWidth={probeWidth}
-      bind:clientHeight={lineHeight}
+      bind:contentRect={sample}
       class="pointer-events-none invisible absolute top-0 left-0 font-mono text-body-md whitespace-pre">{PROBE}</span
     >
   {/if}
-  <div bind:clientWidth={room} class={inset ? "mx-(--page-inset)" : ""}>
+  <div bind:contentRect={bed} class={inset ? "mx-(--page-inset)" : ""}>
     {#if tree && surface}
       <div class="text-body-md text-on-surface">
         <ModTree node={tree} mods={surface} {site} engine={line ? inLine : inset ? bled : own} />

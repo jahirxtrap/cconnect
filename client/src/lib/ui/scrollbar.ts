@@ -71,6 +71,24 @@ const SLEEP_MS = 900;
 
 const scrolled = new WeakSet<HTMLElement>();
 
+type Measure = () => () => void;
+
+const due = new Set<Measure>();
+let frame = 0;
+
+const drawDue = () => {
+  frame = 0;
+  const measures = [...due];
+  due.clear();
+  const draws = measures.map((measure) => measure());
+  for (const draw of draws) draw();
+};
+
+const nextFrame = (measure: Measure) => {
+  due.add(measure);
+  frame ||= requestAnimationFrame(drawDue);
+};
+
 const piece = (className: string, ...children: HTMLElement[]) => {
   const element = document.createElement("div");
   element.className = className;
@@ -87,13 +105,11 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false }: ScrollbarO
   const rail = piece("scroll-rail", thumb);
   const lane = piece("scroll-lane", rail);
   node.append(lane);
-
-  if (getComputedStyle(node).position === "static") node.style.position = "relative";
+  node.toggleAttribute("data-scroll-lane", true);
 
   let hovered = false;
   let dragging = false;
   let awake = false;
-  let frame = 0;
   let sleep: ReturnType<typeof setTimeout> | null = null;
 
   const contentWidth = () => {
@@ -119,26 +135,29 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false }: ScrollbarO
   };
 
   const render = () => {
-    frame = 0;
     const { viewport, content, size, max } = measure();
-    if (node.scrollLeft > max) node.scrollLeft = max;
-    lane.hidden = !drawn || max <= 1;
-    const held = !lane.hidden && (hovered || dragging);
-    node.style.cursor = held ? "pointer" : "";
-    if (lane.hidden) return;
-    lane.style.width = `${content}px`;
-    lane.style.bottom = `${-node.scrollTop}px`;
-    rail.style.left = `${-(parseFloat(getComputedStyle(node).paddingLeft) || 0)}px`;
-    rail.style.width = `${viewport}px`;
-    thumb.classList.toggle("shown", awake || held);
-    thumb.classList.toggle("held", held);
-    thumb.style.width = `${size}px`;
-    thumb.style.transform = `translateX(${(node.scrollLeft / max) * (viewport - size)}px)`;
+    const { scrollLeft, scrollTop } = node;
+    const hidden = !drawn || max <= 1;
+    const inset = hidden ? 0 : parseFloat(getComputedStyle(node).paddingLeft) || 0;
+    return () => {
+      const left = Math.min(scrollLeft, max);
+      if (left < scrollLeft) node.scrollLeft = left;
+      const held = !hidden && (hovered || dragging);
+      lane.hidden = hidden;
+      node.style.cursor = held ? "pointer" : "";
+      if (hidden) return;
+      lane.style.width = `${content}px`;
+      lane.style.bottom = `${-scrollTop}px`;
+      rail.style.left = `${-inset}px`;
+      rail.style.width = `${viewport}px`;
+      thumb.classList.toggle("shown", awake || held);
+      thumb.classList.toggle("held", held);
+      thumb.style.width = `${size}px`;
+      thumb.style.transform = `translateX(${(left / max) * (viewport - size)}px)`;
+    };
   };
 
-  const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(render);
-  };
+  const schedule = () => nextFrame(render);
 
   const wake = () => {
     awake = true;
@@ -227,7 +246,7 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false }: ScrollbarO
   return () => {
     release();
     scrolled.delete(node);
-    if (frame) cancelAnimationFrame(frame);
+    due.delete(render);
     if (sleep !== null) clearTimeout(sleep);
     resize.disconnect();
     mutation.disconnect();
@@ -237,6 +256,7 @@ export const hscrollbar = ({ touchIndicator = false, wheel = false }: ScrollbarO
     node.removeEventListener("pointerdown", onPointerDown, true);
     node.removeEventListener("wheel", onWheel);
     node.style.cursor = "";
+    node.toggleAttribute("data-scroll-lane", false);
     lane.remove();
   };
 };

@@ -45,7 +45,7 @@
 
 <div role="presentation" oncontextmenu={openMenu} class="w-full px-(--page-inset)">
   {#if generated.kind === "audio" && generated.pending}
-    <div class="flex w-full justify-center select-none">
+    <div class="flex w-full justify-center">
       <AudioCard tracks={[{ url: "", name: "", title: generated.prompt }]} {waiting} {onOpen} />
     </div>
   {:else}

@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { openFilePreview } from "$lib/app/filePreview";
   import { theme } from "$lib/design/theme.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { drawDiagram } from "$lib/markdown/diagrams";
+  import { drawDiagram, drawnBefore } from "$lib/markdown/diagrams";
   import { contextServer, contextSharedFolder } from "$lib/services/serverContext";
   import CodeBlock from "./CodeBlock.svelte";
   import DrawingView from "./DrawingView.svelte";
@@ -17,16 +18,11 @@
   const server = contextServer();
   const folder = contextSharedFolder();
 
-  let host = $state<HTMLElement | null>(null);
-  let svg = $state<string | null>(null);
+  let svg = $state<string | null>(untrack(() => drawnBefore(source, theme.dark)));
 
   $effect(() => {
-    const node = host;
-    const text = source;
-    const dark = theme.dark;
-    if (!node) return;
     let active = true;
-    drawDiagram(text, { dark, font: getComputedStyle(node).fontFamily }).then(
+    drawDiagram(source, theme.dark).then(
       (drawn) => active && (svg = drawn),
       () => active && (svg = null),
     );
@@ -45,7 +41,7 @@
     });
 </script>
 
-<div bind:this={host} class="w-full">
+<div class="w-full">
   <CodeBlock code={source} {lang} drawn={svg === null ? null : diagram} />
 </div>
 

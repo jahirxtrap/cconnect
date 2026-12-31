@@ -1,9 +1,9 @@
 <script lang="ts">
   import Type from "@lucide/svelte/icons/type";
-  import type { Snippet } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import { contextSyntax } from "$lib/design/syntaxScope";
   import { t } from "$lib/i18n/index.svelte";
-  import { highlight, resolveLang } from "$lib/markdown/highlighter";
+  import { coloredBefore, GrowingCode, keepColored, resolveLang, type Colored } from "$lib/markdown/highlighter";
   import { windowBackdrop } from "$lib/screens/chat/backdrop.svelte";
   import HeadVeil from "$lib/screens/chat/blocks/HeadVeil.svelte";
   import { stickyHeads } from "$lib/screens/chat/blocks/stickyHeads";
@@ -40,27 +40,39 @@
   const body = $derived(code.replace(/\n+$/, ""));
   const resolved = $derived(resolveLang(lang));
 
-  let html = $state<string | null>(null);
+  const growing = new GrowingCode();
+
+  const known = (language: string | null, theme: string): Colored | null => {
+    const html = language && coloredBefore(body, language, theme);
+    return html ? { code: body, lang: language, theme, html } : null;
+  };
+
+  let colored = $state.raw(untrack(() => known(resolved, syntaxOf())));
 
   $effect(() => {
     const language = resolved;
-    const syntax = syntaxOf();
-    if (!language) {
-      html = null;
+    const theme = syntaxOf();
+    const ready = known(language, theme);
+    if (ready || !language) {
+      colored = ready;
       return;
     }
-    let active = true;
-    highlight(body, language, syntax).then(
-      (result) => {
-        if (active) html = result;
+    let wanted = true;
+    growing.paint(body, language, theme, () => wanted).then(
+      (painted) => {
+        if (wanted && painted) colored = painted;
       },
       () => {
-        if (active) html = null;
+        if (wanted) colored = null;
       },
     );
     return () => {
-      active = false;
+      wanted = false;
     };
+  });
+
+  onDestroy(() => {
+    if (colored) keepColored(colored);
   });
 </script>
 
@@ -103,4 +115,4 @@
     class="{HSCROLL_CLASS} {PRE_CLASS} {capped ? CAPPED_CLASS : ''}">{@render source()}</pre>
 {/snippet}
 
-{#snippet source()}<code>{#if html}{@html html}{:else}{body}{/if}</code>{/snippet}
+{#snippet source()}<code>{#if colored}{#each colored.html as piece, index (index)}{#if index}<br>{/if}{@html piece}{/each}{:else}{body}{/if}</code>{/snippet}

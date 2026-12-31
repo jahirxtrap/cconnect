@@ -1,10 +1,6 @@
 import type { Mermaid } from "mermaid";
 import { cleanDrawing } from "./drawing";
-
-export interface DiagramLook {
-  dark: boolean;
-  font: string;
-}
+import { Kept } from "./kept";
 
 const PAINT = [
   "fill",
@@ -29,6 +25,14 @@ const TAG_WITHOUT_PAINT = /^(style|title|desc|metadata)$/i;
 let library: Promise<Mermaid> | null = null;
 let drawn = 0;
 let queue: Promise<unknown> = Promise.resolve();
+
+const kept = new Kept<string>();
+
+const fontFamily = () => getComputedStyle(document.body).fontFamily;
+
+const keyOf = (source: string, dark: boolean) => `${dark}\n${fontFamily()}\n${source}`;
+
+export const drawnBefore = (source: string, dark: boolean): string | null => kept.get(keyOf(source, dark));
 
 const mermaid = (): Promise<Mermaid> => {
   if (!library) {
@@ -66,22 +70,27 @@ const selfContained = (markup: string): string => {
   }
 };
 
-const draw = async (source: string, { dark, font }: DiagramLook): Promise<string> => {
+const draw = async (source: string, dark: boolean): Promise<string> => {
+  const before = drawnBefore(source, dark);
+  if (before !== null) return before;
   const engine = await mermaid();
+  const key = keyOf(source, dark);
   engine.initialize({
     startOnLoad: false,
     securityLevel: "strict",
     suppressErrorRendering: true,
     theme: dark ? "dark" : "default",
-    fontFamily: font,
+    fontFamily: fontFamily(),
   });
   const { svg } = await engine.render(`diagram-${++drawn}`, source);
-  return selfContained(svg);
+  const drawing = selfContained(svg);
+  kept.set(key, drawing);
+  return drawing;
 };
 
 /** The SVG of a Mermaid diagram; one with a mistake is refused. */
-export const drawDiagram = (source: string, look: DiagramLook): Promise<string> => {
-  const turn = queue.then(() => draw(source, look));
+export const drawDiagram = (source: string, dark: boolean): Promise<string> => {
+  const turn = queue.then(() => draw(source, dark));
   queue = turn.catch(() => undefined);
   return turn;
 };

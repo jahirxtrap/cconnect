@@ -9,7 +9,7 @@ import { silenceNativeTips } from "$lib/platform/nativeTips";
 import { trackPressFeedback } from "$lib/platform/pressFeedback";
 import { registerServiceWorker, webApp } from "$lib/platform/pwa.svelte";
 import { SECURE_KEYS, secureStore } from "$lib/platform/secureStorage";
-import { selectableRoot, selectContents } from "$lib/platform/selection";
+import { publishSelection, selectableRoot, selectContents } from "$lib/platform/selection";
 import "./app.css";
 
 const inFront = (node: Element) => {
@@ -43,6 +43,7 @@ if (helper) theme.borrowAccent();
 document.documentElement.classList.toggle("see-through", !!helper);
 theme.paint();
 companion.paint();
+publishSelection();
 followCaretLeaps();
 trackPressFeedback();
 silenceNativeTips();

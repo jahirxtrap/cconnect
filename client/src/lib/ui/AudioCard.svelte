@@ -78,7 +78,7 @@
   };
 </script>
 
-<div data-shared={listed || waiting ? undefined : current.url} style:width={upTo(documentFrame(compact).width)}>
+<div data-shared={listed || waiting ? undefined : current.url} class="select-none" style:width={upTo(documentFrame(compact).width)}>
 <CardPanel dense class="gap-1 {MEDIA_FRAME_CLASS}">
   <div class="flex min-w-0 items-center pl-3">
     {#if listed}

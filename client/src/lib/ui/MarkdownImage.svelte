@@ -55,9 +55,10 @@
     else onOpen(resolved, filename);
   };
 
-  let frameHeight = $state(0);
+  let frame = $state.raw<DOMRectReadOnly>();
   let stillMissing = $state(false);
 
+  const frameHeight = $derived(Math.round(frame?.height ?? 0));
   const served = $derived(poster || !video ? null : videoStillOf(resolved));
   const still = $derived(
     stillMissing
@@ -85,7 +86,7 @@
 {:else}
   <div
     {@attach nearView(() => (near = true))}
-    bind:clientHeight={frameHeight}
+    bind:contentRect={frame}
     data-shared={waiting ? undefined : resolved}
     class="relative flex max-w-full shrink items-center justify-center overflow-hidden {MEDIA_FRAME_CLASS} bg-card select-none"
     style:height={pictureFrame(compact).height}

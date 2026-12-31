@@ -20,6 +20,18 @@ export const FORMULA_SOURCE_CLASS = "md-math-source";
 
 const AS_WRITTEN = "data-as-written";
 
+const selectionColor = (node: Element) => getComputedStyle(node, "::selection").backgroundColor;
+
+export const publishSelection = () => {
+  const parent = document.createElement("div");
+  const child = document.createElement("span");
+  parent.className = "selectable";
+  parent.append(child);
+  document.body.append(parent);
+  document.documentElement.toggleAttribute("data-selection-apart", selectionColor(child) !== selectionColor(parent));
+  parent.remove();
+};
+
 export const matches = (target: EventTarget | null, selector: string) =>
   target instanceof Element && target.closest(selector) !== null;
 

@@ -578,6 +578,12 @@ html.collapsed .companion-bubble {
   margin-bottom: 0;
 }
 
+@layer base {
+  [data-scroll-lane] {
+    position: relative;
+  }
+}
+
 .scroll-lane,
 .scroll-thumb {
   position: absolute;
@@ -622,6 +628,26 @@ html.collapsed .companion-bubble {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
+}
+
+@property --view-rest {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --view-right {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --view-strip {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --view-width {
+  syntax: "*";
+  inherits: false;
 }
 
 @keyframes view-bar {
@@ -736,25 +762,28 @@ html.collapsed .companion-bubble {
 }
 
 @media (pointer: fine) {
-  :where(.scrollbar-thin, [data-companion] *) {
+  :where(.scrollbar-thin),
+  :where([data-companion]) * {
     scrollbar-width: thin;
   }
 
-  :where(.scrollbar-thin, [data-companion] *)::-webkit-scrollbar {
+  :where(.scrollbar-thin)::-webkit-scrollbar,
+  :where([data-companion]) ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
-  :where(.scrollbar-thin, [data-companion] *)::-webkit-scrollbar-thumb {
+  :where(.scrollbar-thin)::-webkit-scrollbar-thumb,
+  :where([data-companion]) ::-webkit-scrollbar-thumb {
     border-width: 2px;
   }
 
-  :where([data-companion][data-bare-scroll] *) {
+  :where([data-companion][data-bare-scroll]) * {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
 
-  :where([data-companion][data-bare-scroll] *)::-webkit-scrollbar {
+  :where([data-companion][data-bare-scroll]) ::-webkit-scrollbar {
     width: 0;
   }
 }
@@ -846,12 +875,13 @@ textarea,
   cursor: default;
 }
 
-::selection {
+:root::selection,
+:where([data-selection-apart]) ::selection {
   background: transparent;
 }
 
+:where([data-selection-apart] .selectable) ::selection,
 .selectable::selection,
-.selectable ::selection,
 input::selection,
 textarea::selection {
   background: var(--c-accent-selection);
@@ -867,11 +897,11 @@ textarea:placeholder-shown::selection {
   user-select: text;
 }
 
-::highlight(cconnect-find) {
+:root[data-finding] ::highlight(cconnect-find) {
   background-color: var(--c-accent-selection);
 }
 
-::highlight(cconnect-find-active) {
+:root[data-finding] ::highlight(cconnect-find-active) {
   background-color: var(--c-accent);
   color: var(--c-on-accent);
 }
