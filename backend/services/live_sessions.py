@@ -687,9 +687,9 @@ class LiveSession:
             return None
         if kind == "background_tasks":
             alive = set(event.get("ids") or [])
-            gone = [tool_use_id for tool_use_id, running in self._background.items() if running.get("task") and running["task"] not in alive]
-            for tool_use_id in gone:
-                await self._emit({"type": "agent_result", "id": tool_use_id, "status": None})
+            for tool_use_id, running in list(self._background.items()):
+                if running.get("task") and running["task"] not in alive and not self._calls.unanswered(tool_use_id):
+                    await self._emit({"type": "agent_result", "id": tool_use_id, "status": None})
             return None
         if kind == "session_crons":
             self._schedule(scheduled_prompts.remember(self.state.session_id, scheduled_prompts.shown(event["crons"])))

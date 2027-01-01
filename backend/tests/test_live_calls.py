@@ -163,6 +163,45 @@ async def test_a_call_whose_output_still_grows_keeps_running(session):
     assert not any("partial" in event for event in received)
 
 
+def _runs(call: str, agent: bool = False) -> dict:
+    return {"type": "task_running", "id": call, "task": f"task-{call}", "agent": agent, "description": call}
+
+
+async def _listed(session, *calls: str) -> None:
+    await session._emit({"type": "background_tasks", "ids": [f"task-{call}" for call in calls]})
+
+
+async def test_a_command_keeps_running_when_a_background_one_ends(session):
+    received: list[dict] = []
+    await session._emit(_call("back", name="Bash", input="sleep 9"))
+    await session._emit(_runs("back"))
+    await _listed(session, "back")
+    await session._emit(_result("back"))
+    await session.attach(_sink(received))
+    await session._emit(_call("front", name="Bash", input="make"))
+    await session._emit(_runs("front"))
+    await _listed(session)
+    assert _told(received) == [([], []), (["front"], [])]
+    assert list(session._background) == ["front"]
+    await session._emit(_result("front"))
+    await _listed(session)
+    assert _told(received)[-1] == ([], [])
+    assert session._background == {}
+
+
+async def test_an_agent_that_is_gone_takes_what_it_was_running_along(session):
+    await session._emit(_call("agent", kind="agent", description="look"))
+    await session._emit(_runs("agent", agent=True))
+    await session._emit(_result("agent"))
+    await session._emit(_call("inner", parent="agent", name="Bash", input="make"))
+    await session._emit(_runs("inner"))
+    await _listed(session, "agent")
+    assert list(session._background) == ["agent", "inner"]
+    await _listed(session)
+    assert session._background == {}
+    assert _shown(session._calls) == ([], [])
+
+
 async def test_a_chat_opened_mid_call_knows_what_runs(session):
     await session._emit(_call("a", name="Bash", input="du -sh"))
     await _held(session, "b", name="Bash", input="ls")

@@ -30,6 +30,9 @@ class LiveCalls:
             self._waiting[call] = False
         return held
 
+    def unanswered(self, call: str) -> bool:
+        return call in self._waiting
+
     def follow(self, event: dict, waiting: bool, background: Container[str]) -> bool:
         """Takes in one event of the chat, and says whether the calls changed."""
         kind = event.get("type")
