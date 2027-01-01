@@ -28,8 +28,8 @@ MEDIA = (
     },
     {
         "capability": "media.any_format",
-        "block": "images, video and audio in formats browsers do not play, such as HEIC, camera raw, PSD, TIFF, "
-        "AVI, WMV and AIFF, so no file needs converting first",
+        "block": "images (HEIC, TIFF, PSD, camera raw), video (MOV, MKV, AVI, WMV) and audio (OGG, FLAC, WMA, AIFF) in "
+        "practically any format: hand over the file as it is, never a copy converted for the chat",
     },
     {
         "capability": "media.pdf",
