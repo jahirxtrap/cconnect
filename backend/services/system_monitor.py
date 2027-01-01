@@ -16,10 +16,10 @@ lazy import winreg
 
 import psutil
 from loguru import logger
-lazy import pynvml
 
 from core import detached, log_files, paths
 from services import power
+from services.gpu_reading import Card
 lazy from services import network
 
 _READ_CAP = 64 * 1024
@@ -184,47 +184,6 @@ def logs(after: int = 0, limit: int = 200) -> dict:
     return {"items": items, "offset": end}
 
 
-_nvml = None
-_last_gpu: dict | None = None
-
-
-def _gpu() -> dict | None:
-    global _nvml, _last_gpu
-    if _nvml is False:
-        return None
-    if _nvml is None:
-        try:
-            pynvml.nvmlInit()
-            _nvml = pynvml
-        except Exception:
-            _nvml = False
-            return None
-    try:
-        handle = _nvml.nvmlDeviceGetHandleByIndex(0)
-        name = _nvml.nvmlDeviceGetName(handle)
-        if isinstance(name, bytes):
-            name = name.decode("utf-8", errors="replace")
-        usage = _nvml.nvmlDeviceGetUtilizationRates(handle)
-        memory = _nvml.nvmlDeviceGetMemoryInfo(handle)
-        try:
-            temp = _nvml.nvmlDeviceGetTemperature(handle, _nvml.NVML_TEMPERATURE_GPU)
-        except Exception:
-            temp = None
-        _last_gpu = {
-            "name": name,
-            "percent": float(usage.gpu),
-            "mem_used": int(memory.used),
-            "mem_total": int(memory.total),
-            "mem_percent": round(memory.used / memory.total * 100, 1) if memory.total else 0.0,
-            "temp": temp,
-        }
-        return _last_gpu
-    except Exception:
-        if _last_gpu is not None:
-            return {**_last_gpu, "percent": 0.0, "temp": None}
-        return None
-
-
 _WINDOWS_11_BUILD = 22000
 
 
@@ -323,7 +282,7 @@ def _uptime() -> float:
         return 0.0
 
 
-def snapshot() -> dict:
+def snapshot(graphics: Card | None) -> dict:
     return {
         "hostname": platform.node(),
         "os": _os_name(),
@@ -334,7 +293,7 @@ def snapshot() -> dict:
         "server": {"started": _STARTED, "uptime": time.time() - _STARTED},
         "cpu": _cpu(),
         "memory": _memory(),
-        "gpu": _gpu(),
+        "gpu": graphics,
         "battery": power.watch.battery(),
         "disks": _disks(),
         "network": _network(),

@@ -81,6 +81,8 @@ export interface ProcessUsage {
   name: string;
   cpu: number;
   memory: number;
+  gpu: number | null;
+  vram: number | null;
   started: number;
 }
 
@@ -107,10 +109,17 @@ export interface ProcessEntry extends ProcessUsage {
   parts: ProcessPart[];
 }
 
-export interface ProcessesSnapshot {
-  items: ProcessEntry[];
+export interface ProcessesTotal {
   cpu: number;
   memory: number;
+  gpu: number;
+  vram: number;
+}
+
+export interface ProcessesSnapshot {
+  items: ProcessEntry[];
+  total: ProcessesTotal;
+  graphics: boolean;
 }
 
 export interface ServerUpdate {
@@ -188,6 +197,8 @@ const parseUsage = (raw: Wire): ProcessUsage => ({
   name: raw.name ?? "",
   cpu: raw.cpu ?? 0,
   memory: raw.memory ?? 0,
+  gpu: raw.gpu ?? null,
+  vram: raw.vram ?? null,
   started: raw.started ?? 0,
 });
 
@@ -212,8 +223,13 @@ const parseProcess = (raw: Wire): ProcessEntry => ({
 
 const parseProcesses = (raw: Wire): ProcessesSnapshot => ({
   items: ((raw.items as Wire[]) ?? []).map(parseProcess),
-  cpu: raw.total?.cpu ?? 0,
-  memory: raw.total?.memory ?? 0,
+  total: {
+    cpu: raw.total?.cpu ?? 0,
+    memory: raw.total?.memory ?? 0,
+    gpu: raw.total?.gpu ?? 0,
+    vram: raw.total?.vram ?? 0,
+  },
+  graphics: raw.graphics === true,
 });
 
 const parseUpdate = (raw: Wire): ServerUpdate => ({

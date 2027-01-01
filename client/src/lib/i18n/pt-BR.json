@@ -756,7 +756,7 @@
   "NO_PROCESSES": "Nenhum processo",
   "TERMINALS": "Terminais",
   "OTHER_PROCESSES": "Outros",
-  "PROCESSES_REST": "Restante do sistema",
+  "PROCESSES_REST": "Restante",
   "PROCESSES_COUNT_ONE": "{1} processo",
   "PROCESSES_COUNT_OTHER": "{1} processos",
   "CORES_COUNT_ONE": "{1} núcleo",

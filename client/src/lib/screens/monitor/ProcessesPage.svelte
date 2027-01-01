@@ -22,6 +22,7 @@
   import {
     PROCESS_KINDS,
     stopProcess,
+    type GpuInfo,
     type ProcessEntry,
     type ProcessesSnapshot,
     type ProcessKind,
@@ -30,18 +31,29 @@
     type ProcessUsage,
     type SystemInfo,
   } from "$lib/services/systemApi";
+  import MetricGrid from "./MetricGrid.svelte";
+  import { measured, METRICS, type Measured, type Metric } from "./metrics";
   import UsageSplit from "./UsageSplit.svelte";
+
+  interface Split {
+    value: string;
+    own: number;
+    rest: number;
+    ownValue: string;
+    restValue: string;
+  }
 
   interface Props {
     snapshot: ProcessesSnapshot;
     info: SystemInfo;
+    gpu: GpuInfo | null;
+    width: number;
   }
 
-  const { snapshot, info }: Props = $props();
+  const { snapshot, info, gpu, width }: Props = $props();
 
   const PERCENT = 100;
   const CHILD_PADDING = "py-1.5 pl-9 pr-3";
-  const CARD_CLASS = "rounded-panel bg-card p-3.5";
 
   const VIEWS: Record<ProcessKind, string> = {
     server: "",
@@ -83,7 +95,8 @@
 
   const locked = $derived(lockedProjectOf(backend.active));
   const processes = $derived(locked ? snapshot.items.filter((item) => item.projectKey === locked) : snapshot.items);
-  const total = (field: "cpu" | "memory") => processes.reduce((sum, item) => sum + item[field], 0);
+  const taken = (metric: Metric) =>
+    locked ? processes.reduce((sum, item) => sum + (item[metric] ?? 0), 0) : snapshot.total[metric];
   const ownName = $derived(
     locked ? projectNameOf(chatListFor(backend.active)?.projects ?? [], locked) : t("APP_NAME"),
   );
@@ -99,8 +112,34 @@
     ),
   );
 
-  const ownCpu = $derived(Math.min(locked ? total("cpu") : snapshot.cpu, info.cpuPercent));
-  const ownMemory = $derived(Math.min(locked ? total("memory") : snapshot.memory, info.memoryUsed));
+  const percent = (value: number) => `${formatDecimal(value, 1)}%`;
+
+  const splitOf = (metric: Metric, busy: number, used: number, whole: number, shown: (amount: number) => string): Split => {
+    const own = Math.min(taken(metric), used);
+    const rest = used - own;
+    return {
+      value: percent(busy),
+      own: whole ? own / whole : 0,
+      rest: whole ? rest / whole : 0,
+      ownValue: shown(own),
+      restValue: shown(rest),
+    };
+  };
+
+  const splits = $derived(
+    measured<Split>(snapshot.graphics ? gpu : null, {
+      cpu: () => splitOf("cpu", info.cpuPercent, info.cpuPercent, PERCENT, percent),
+      gpu: (card) => splitOf("gpu", card.percent, card.percent, PERCENT, percent),
+      memory: () => splitOf("memory", info.memoryPercent, info.memoryUsed, info.memoryTotal, formatSize),
+      vram: (card) => splitOf("vram", card.memPercent, card.memUsed, card.memTotal, formatSize),
+    }),
+  );
+
+  const graphicsOf = (entry: ProcessUsage) =>
+    joined(
+      entry.gpu !== null && `${METRICS.gpu.title()} ${percent(entry.gpu)}`,
+      entry.vram !== null && `${METRICS.vram.title()} ${formatSize(entry.vram)}`,
+    );
 
   const iconOf = (kind: ProcessKind): IconSource =>
     OWN_ICONS[kind] ?? PANE_VIEWS.find((view) => view.kind === VIEWS[kind])?.icon ?? OTHER_ICON;
@@ -146,36 +185,21 @@
     const result = await gate.run((key, server) => stopProcess(item.pid, key, server));
     if (!result.ok) stopping = { ...stopping, [item.pid]: false };
   };
-
-  const percent = (value: number) => `${formatDecimal(value, 1)}%`;
 </script>
 
+{#snippet split(item: Measured<Split>)}
+  <UsageSplit {...item} {ownName} />
+{/snippet}
+
 {#snippet usage(entry: ProcessUsage)}
-  <div class="flex shrink-0 flex-col items-end text-right tabular-nums">
+  <div class="flex shrink-0 flex-col items-end pl-3 text-right tabular-nums">
     <span class="text-body-sm">{percent(entry.cpu)}</span>
     <span class="text-caption text-on-surface-variant">{formatSize(entry.memory)}</span>
   </div>
 {/snippet}
 
 <div class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-(--page-inset) pb-(--page-inset)">
-  <div class="flex flex-col gap-3.5 {CARD_CLASS}">
-    <UsageSplit
-      title="CPU"
-      value={percent(info.cpuPercent)}
-      own={ownCpu / PERCENT}
-      rest={(info.cpuPercent - ownCpu) / PERCENT}
-      ownLabel={joined(ownName, percent(ownCpu))}
-      restLabel={joined(t("PROCESSES_REST"), percent(info.cpuPercent - ownCpu))}
-    />
-    <UsageSplit
-      title={t("MEMORY")}
-      value="{formatSize(info.memoryUsed)} / {formatSize(info.memoryTotal)}"
-      own={info.memoryTotal ? ownMemory / info.memoryTotal : 0}
-      rest={info.memoryTotal ? (info.memoryUsed - ownMemory) / info.memoryTotal : 0}
-      ownLabel={joined(ownName, formatSize(ownMemory))}
-      restLabel={joined(t("PROCESSES_REST"), formatSize(info.memoryUsed - ownMemory))}
-    />
-  </div>
+  <MetricGrid items={splits} {width} card={split} />
 
   {#if !processes.length}
     <EmptyState icon={OTHER_ICON} text={t("NO_PROCESSES")} class="py-10" />
@@ -188,6 +212,7 @@
           icon={iconOf(item.kind)}
           title={titleOf(item)}
           subtitle={subtitleOf(item)}
+          note={graphicsOf(item)}
           onclick={expandable(item) ? () => toggle(item.pid) : undefined}
         >
           {#snippet trailing()}
@@ -203,7 +228,13 @@
         </ListRow>
         {#if expanded[item.pid] && expandable(item)}
           {#each partsOf(item) as part (part.pid)}
-            <ListRow icon={partIcon(item, part)} title={partTitle(part)} subtitle={partSubtitle(part)} padding={CHILD_PADDING}>
+            <ListRow
+              icon={partIcon(item, part)}
+              title={partTitle(part)}
+              subtitle={partSubtitle(part)}
+              note={graphicsOf(part)}
+              padding={CHILD_PADDING}
+            >
               {#snippet trailing()}
                 {@render usage(part)}
               {/snippet}

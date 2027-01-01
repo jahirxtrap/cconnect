@@ -756,7 +756,7 @@
   "NO_PROCESSES": "프로세스 없음",
   "TERMINALS": "터미널",
   "OTHER_PROCESSES": "기타",
-  "PROCESSES_REST": "나머지 시스템",
+  "PROCESSES_REST": "나머지",
   "PROCESSES_COUNT_ONE": "프로세스 {1}개",
   "PROCESSES_COUNT_OTHER": "프로세스 {1}개",
   "CORES_COUNT_ONE": "{1}코어",

@@ -1,10 +1,6 @@
 <script lang="ts">
   import Binary from "@lucide/svelte/icons/binary";
-  import Cpu from "@lucide/svelte/icons/cpu";
-  import Gpu from "@lucide/svelte/icons/gpu";
   import HardDrive from "@lucide/svelte/icons/hard-drive";
-  import Layers from "@lucide/svelte/icons/layers";
-  import MemoryStick from "@lucide/svelte/icons/memory-stick";
   import Monitor from "@lucide/svelte/icons/monitor";
   import { batteryState, batteryTone } from "$lib/data/battery";
   import { formatDecimal, formatSeconds, formatSize, formatUnit, joined } from "$lib/data/format";
@@ -12,11 +8,10 @@
   import { osIcon } from "$lib/design/osIcons";
   import { plural, t } from "$lib/i18n/index.svelte";
   import { inPane } from "$lib/screens/chat/paneSurface";
-  import { COMPACT_WIDTH } from "$lib/platform/layout.svelte";
+  import type { SystemInfo } from "$lib/services/systemApi";
   import { batteryIcon } from "$lib/ui/batteryIcon";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import ConnectionError from "$lib/ui/ConnectionError.svelte";
-  import type { IconSource } from "$lib/ui/icons";
   import InfoRow from "$lib/ui/InfoRow.svelte";
   import { PREFERENCE_ROW_CLASS } from "$lib/ui/preferenceRow";
   import ServerUnavailable from "$lib/ui/ServerUnavailable.svelte";
@@ -24,6 +19,9 @@
   import SettingsGroup from "$lib/ui/SettingsGroup.svelte";
   import Sparkline from "$lib/ui/Sparkline.svelte";
   import TabPager, { TAB_PAGE_CLASS } from "$lib/ui/TabPager.svelte";
+  import { CARD_CLASS, evenColumns, gridOf, isNarrow } from "./cardGrid";
+  import MetricGrid from "./MetricGrid.svelte";
+  import { measured, METRICS, type Measured } from "./metrics";
   import { monitor } from "./monitor.svelte";
   import MonitorTabs from "./MonitorTabs.svelte";
   import NetworkPage from "./NetworkPage.svelte";
@@ -31,8 +29,6 @@
   import ServerPage from "./ServerPage.svelte";
 
   interface Graph {
-    icon: IconSource;
-    title: string;
     detail: string;
     percent: number;
     history: number[];
@@ -46,84 +42,51 @@
 
   const pane = inPane();
 
-  const WIDE_WIDTH = 880;
-  const GRAPH_COLUMNS = { wide: 4, other: 3, narrow: 2 };
-  const BAR_COLUMNS = { wide: 3, other: 2, narrow: 1 };
+  const BAR_COLUMNS = { wide: 3, other: 2 };
   const INSET = "px-(--page-inset) pb-(--page-inset)";
-  const CARD_CLASS = "rounded-panel bg-card p-3.5";
   const ICON_CLASS = "shrink-0 text-on-surface-variant";
   const ROW_INSET = "px-3";
 
   let width = $state(0);
 
   const OsIcon = $derived(osIcon(monitor.info?.osId));
-  const narrow = $derived(width < COMPACT_WIDTH);
-  const wide = $derived(width >= WIDE_WIDTH);
+  const narrow = $derived(isNarrow(width));
   const hasNetwork = $derived(monitor.network?.supported === true);
 
-  const graphs = $derived.by((): Graph[] => {
-    const current = monitor.info;
-    const gpu = monitor.gpu;
-    if (!current) return [];
-    return [
-      {
-        icon: Cpu,
-        title: "CPU",
+  const graphsOf = (current: SystemInfo) =>
+    measured<Graph>(monitor.gpu, {
+      cpu: () => ({
         detail: plural("CORES_COUNT", current.cpuCores),
         percent: current.cpuPercent,
         history: monitor.cpuHistory,
-      },
-      ...(gpu
-        ? [
-            {
-              icon: Gpu,
-              title: "GPU",
-              detail: joined(gpu.name.replace("NVIDIA GeForce ", ""), gpu.temp === null ? null : formatUnit(gpu.temp, "celsius")),
-              percent: gpu.percent,
-              history: monitor.gpuHistory,
-            },
-          ]
-        : []),
-      {
-        icon: MemoryStick,
-        title: t("MEMORY"),
+      }),
+      gpu: (card) => ({
+        detail: joined(card.name.replace("NVIDIA GeForce ", ""), card.temp === null ? null : formatUnit(card.temp, "celsius")),
+        percent: card.percent,
+        history: monitor.gpuHistory,
+      }),
+      memory: () => ({
         detail: `${formatSize(current.memoryUsed)} / ${formatSize(current.memoryTotal)}`,
         percent: current.memoryPercent,
         history: monitor.memHistory,
-      },
-      ...(gpu
-        ? [
-            {
-              icon: Layers,
-              title: "VRAM",
-              detail: `${formatSize(gpu.memUsed)} / ${formatSize(gpu.memTotal)}`,
-              percent: gpu.memPercent,
-              history: monitor.vramHistory,
-            },
-          ]
-        : []),
-    ];
-  });
+      }),
+      vram: (card) => ({
+        detail: `${formatSize(card.memUsed)} / ${formatSize(card.memTotal)}`,
+        percent: card.memPercent,
+        history: monitor.vramHistory,
+      }),
+    });
 
-  const columnsFor = (count: number, limit: number) => {
-    for (let columns = Math.min(count, limit); columns > 1; columns--) {
-      if (count % columns === 0) return columns;
-    }
-    return 1;
-  };
+  const namesOf = (current: SystemInfo) =>
+    measured<{ value: string }>(monitor.gpu, {
+      cpu: () => ({ value: current.cpuName ?? "" }),
+      gpu: (card) => ({ value: card.name }),
+      memory: () => ({ value: formatSize(current.memoryTotal) }),
+      vram: (card) => ({ value: formatSize(card.memTotal) }),
+    }).filter((item) => item.value);
 
-  const gridOf = (columns: number) => `grid-template-columns: repeat(${columns}, minmax(0, 1fr))`;
-
-  const graphColumns = $derived(
-    narrow
-      ? Math.min(graphs.length, GRAPH_COLUMNS.narrow)
-      : columnsFor(graphs.length, wide ? GRAPH_COLUMNS.wide : GRAPH_COLUMNS.other),
-  );
   const barCount = $derived((monitor.info?.battery ? 1 : 0) + (monitor.info?.disks.length ?? 0));
-  const barColumns = $derived(
-    columnsFor(barCount, narrow ? BAR_COLUMNS.narrow : wide ? BAR_COLUMNS.wide : BAR_COLUMNS.other),
-  );
-
+  const barColumns = $derived(narrow ? 1 : evenColumns(barCount, width, BAR_COLUMNS));
 </script>
 
 <div bind:clientWidth={width} class="flex min-h-0 flex-1 flex-col">
@@ -133,7 +96,6 @@
     <ConnectionError loading={!monitor.offline} class="flex-1" />
   {:else}
   {const current = $derived(monitor.info)}
-  {const gpu = $derived(monitor.gpu)}
   {#if pane}
     <div class="px-(--page-inset) pb-2">
       <MonitorTabs fill />
@@ -144,11 +106,7 @@
     <div class={TAB_PAGE_CLASS}>
       <div class="rounded-viewport min-h-0 flex-1 overflow-x-hidden overflow-y-auto {INSET}">
         <div class="flex flex-col gap-2.5">
-          <div class="grid gap-2.5" style={gridOf(graphColumns)}>
-            {#each graphs as item (item.title)}
-              {@render graph(item)}
-            {/each}
-          </div>
+          <MetricGrid items={graphsOf(current)} {width} card={graph} />
 
           {#if barCount}
             <div class="grid gap-2.5" style={gridOf(barColumns)}>
@@ -193,16 +151,9 @@
                 </p>
               </div>
             </div>
-            {#if current.cpuName}
-              <InfoRow icon={Cpu} label="CPU" value={current.cpuName} class={ROW_INSET} />
-            {/if}
-            {#if gpu}
-              <InfoRow icon={Gpu} label="GPU" value={gpu.name} class={ROW_INSET} />
-            {/if}
-            <InfoRow icon={MemoryStick} label={t("MEMORY")} value={formatSize(current.memoryTotal)} class={ROW_INSET} />
-            {#if gpu}
-              <InfoRow icon={Layers} label="VRAM" value={formatSize(gpu.memTotal)} class={ROW_INSET} />
-            {/if}
+            {#each namesOf(current) as { metric, value } (metric)}
+              <InfoRow icon={METRICS[metric].icon} label={METRICS[metric].title()} {value} class={ROW_INSET} />
+            {/each}
             {#if current.arch}
               <InfoRow icon={Binary} label={t("ARCHITECTURE")} value={current.arch} class={ROW_INSET} />
             {/if}
@@ -213,7 +164,7 @@
 
     <div class={TAB_PAGE_CLASS}>
       {#if monitor.processes}
-        <ProcessesPage snapshot={monitor.processes} info={current} />
+        <ProcessesPage snapshot={monitor.processes} info={current} gpu={monitor.gpu} {width} />
       {:else}
         <CenteredProgress class="flex-1" />
       {/if}
@@ -237,12 +188,13 @@
   {/if}
 </div>
 
-{#snippet graph(item: Graph)}
+{#snippet graph(item: Measured<Graph>)}
+  {const metric = $derived(METRICS[item.metric])}
   <div class="min-w-0 {CARD_CLASS}">
     <div class="flex min-w-0 {narrow ? 'flex-col' : 'items-center gap-2'}">
       <div class="flex shrink-0 items-center gap-2">
-        <item.icon size={16} class={ICON_CLASS} />
-        <p class="text-item-title">{item.title}</p>
+        <metric.icon size={16} class={ICON_CLASS} />
+        <p class="text-item-title">{metric.title()}</p>
       </div>
       <p class="min-w-0 truncate text-body-sm text-on-surface-variant {narrow ? '' : 'flex-1 text-right'}">{item.detail}</p>
     </div>

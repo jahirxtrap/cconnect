@@ -10,7 +10,7 @@ from core.access import key_matches
 from core.config import RESTART_EXIT_CODE
 from core.responses import api_response
 from core.ws import accept_authorized, send_event
-from services import directories, licenses, live_sessions, processes, repo, system_monitor, system_watch
+from services import directories, gpu, licenses, live_sessions, processes, repo, system_monitor, system_watch
 
 router = APIRouter(tags=["system"])
 
@@ -32,7 +32,7 @@ def check_key(x_security_key: str = Header("")):
 
 @router.get("/system")
 def get_system():
-    return api_response(data=system_monitor.snapshot())
+    return api_response(data=system_monitor.snapshot(gpu.read().card))
 
 
 @router.get("/system/logs")

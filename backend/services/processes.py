@@ -3,12 +3,14 @@ import os
 import posixpath
 import re
 import shlex
+from collections.abc import Callable
 
 import psutil
 
 from services import browser, chat_list, chat_terminal, devices, files, sessions, terminal
 from services.agent_connections import pool as agent_pool
 from services.claude_runtime import CHANNEL_ENV
+from services.gpu_reading import UNUSED, Share, together
 from services.live_sessions import registry
 from services.mcp_lazy import SPAWN_MARKER, SPAWN_NAME
 
@@ -156,7 +158,7 @@ def _own_memory(process: psutil.Process) -> int:
     return getattr(info, "pss", info.uss)
 
 
-def _usage(process: psutil.Process) -> dict | None:
+def _usage(process: psutil.Process, share_of: Callable[[int], Share] | None) -> dict | None:
     try:
         tracked = _tracked_process(process)
         with tracked.oneshot():
@@ -165,6 +167,7 @@ def _usage(process: psutil.Process) -> dict | None:
                 "name": tracked.name(),
                 "cpu": tracked.cpu_percent(None) / _CORES,
                 "memory": _own_memory(tracked),
+                **(share_of(tracked.pid) if share_of else UNUSED),
                 "started": tracked.create_time(),
             }
     except psutil.Error:
@@ -259,8 +262,7 @@ def _part(root: psutil.Process, usages: list[dict], server: str | None = None) -
         "pid": usages[0]["pid"],
         "name": name,
         "detail": detail,
-        "cpu": _sum(usages, "cpu"),
-        "memory": _sum(usages, "memory"),
+        **_taken(usages),
         "started": usages[0]["started"],
         "count": len(usages),
         "role": MCP if server else SHELL if name == _SHELL_LABEL else None,
@@ -314,20 +316,24 @@ def _owner(process: psutil.Process, channel: str | None, found: dict) -> tuple[i
     return process.pid, {"kind": _OTHER, "title": None, "detail": None, "project_key": None, "stop": None}
 
 
-def _sum(entries: list[dict], field: str) -> float:
-    return sum(entry[field] for entry in entries)
+def _taken(entries: list[dict]) -> dict:
+    return {
+        "cpu": sum(entry["cpu"] for entry in entries),
+        "memory": sum(entry["memory"] for entry in entries),
+        **together(entries),
+    }
 
 
 def _by_memory(entry: dict) -> float:
     return entry["memory"]
 
 
-def snapshot(found: dict) -> dict:
+def snapshot(found: dict, share_of: Callable[[int], Share] | None = None) -> dict:
     try:
         server = psutil.Process(os.getpid())
         descendants = server.children(recursive=True)
     except psutil.Error:
-        return {"items": [], "total": {"cpu": 0, "memory": 0}}
+        return {"items": [], "total": _taken([])}
     alive = {process.pid for process in descendants} | {server.pid}
     for pid in [pid for pid in _tracked if pid not in alive]:
         del _tracked[pid]
@@ -354,7 +360,7 @@ def snapshot(found: dict) -> dict:
 
     def usage_of(process: psutil.Process) -> dict | None:
         if process.pid not in usages:
-            usages[process.pid] = _usage(process)
+            usages[process.pid] = _usage(process, share_of)
         return usages[process.pid]
 
     def measured(processes: list[psutil.Process]) -> list[dict]:
@@ -386,8 +392,7 @@ def snapshot(found: dict) -> dict:
     items = [
         {
             **item,
-            "cpu": _sum(item["processes"], "cpu"),
-            "memory": _sum(item["processes"], "memory"),
+            **_taken(item["processes"]),
             "processes": sorted(item["processes"], key=_by_memory, reverse=True),
             "parts": sorted(item["parts"], key=_by_memory, reverse=True),
         }
@@ -398,7 +403,8 @@ def snapshot(found: dict) -> dict:
         items.append({**_SERVER, **own, "processes": [own], "parts": [_part(server, [own])]})
     return {
         "items": sorted(items, key=lambda item: (KINDS.index(item["kind"]), item["started"])),
-        "total": {"cpu": _sum(items, "cpu"), "memory": _sum(items, "memory")},
+        "total": _taken(items),
+        "graphics": share_of is not None,
     }
 
 

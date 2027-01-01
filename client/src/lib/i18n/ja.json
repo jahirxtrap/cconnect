@@ -756,7 +756,7 @@
   "NO_PROCESSES": "プロセスはありません",
   "TERMINALS": "ターミナル",
   "OTHER_PROCESSES": "その他",
-  "PROCESSES_REST": "システムのその他",
+  "PROCESSES_REST": "残り",
   "PROCESSES_COUNT_ONE": "{1} 個のプロセス",
   "PROCESSES_COUNT_OTHER": "{1} 個のプロセス",
   "CORES_COUNT_ONE": "{1} コア",

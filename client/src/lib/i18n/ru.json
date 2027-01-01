@@ -774,7 +774,7 @@
   "NO_PROCESSES": "Нет процессов",
   "TERMINALS": "Терминалы",
   "OTHER_PROCESSES": "Другие",
-  "PROCESSES_REST": "Остальная система",
+  "PROCESSES_REST": "Прочее",
   "PROCESSES_COUNT_ONE": "{1} процесс",
   "PROCESSES_COUNT_FEW": "{1} процесса",
   "PROCESSES_COUNT_MANY": "{1} процессов",

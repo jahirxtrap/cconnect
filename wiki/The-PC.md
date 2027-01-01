@@ -1,8 +1,8 @@
 ## Watch the PC
 
 The **Monitor** screen shows what the machine is doing while Claude works:
-CPU, GPU and memory as live graphs (VRAM and temperature included when
-there's an NVIDIA card), storage per disk, and a device card — OS with its
+CPU, GPU and memory as live graphs (VRAM too when the card has memory of its
+own), storage per disk, and a device card — OS with its
 brand icon, hostname, uptime, CPU/GPU models. If the machine runs on a battery —
 a laptop, or a phone hosting the backend — its charge shows there too, with the
 time left when the system reports it. When the system warns that the battery
@@ -18,8 +18,9 @@ reconnects on its own.
 A **Processes** tab lists what CConnect runs on the machine — the server, each
 chat with everything it launched (its Claude process, MCP servers, Bash commands
 and quick chat, each with its own memory), the ACP agents, the terminals, the
-browser and the emulators started from Devices — with their CPU and memory, under
-a bar of how much of the machine is CConnect's. With a project locked, it lists
+browser and the emulators started from Devices — with their CPU and memory, plus
+the GPU and VRAM of those that use the graphics card, under cards of how much of
+the machine is CConnect's. With a project locked, it lists
 that project's. Chats, agents, terminals, the browser and emulators stop from
 there after a confirmation; a terminal and an emulator also ask for the security
 key.

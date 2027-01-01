@@ -756,7 +756,7 @@
   "NO_PROCESSES": "暂无进程",
   "TERMINALS": "终端",
   "OTHER_PROCESSES": "其他",
-  "PROCESSES_REST": "系统其余部分",
+  "PROCESSES_REST": "其余",
   "PROCESSES_COUNT_ONE": "{1} 个进程",
   "PROCESSES_COUNT_OTHER": "{1} 个进程",
   "CORES_COUNT_ONE": "{1} 核",

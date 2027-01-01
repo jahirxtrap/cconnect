@@ -13,6 +13,7 @@
     dim?: boolean;
     padding?: string;
     subtitleLines?: number;
+    note?: string | null;
     onclick?: () => void;
     onlongclick?: () => void;
     oncontextmenu?: () => void;
@@ -32,6 +33,7 @@
     dim = false,
     padding,
     subtitleLines = 1,
+    note = null,
     onclick,
     onlongclick,
     oncontextmenu,
@@ -74,6 +76,9 @@
           </p>
           {@render subtitleTrailing?.()}
         </div>
+      {/if}
+      {#if note}
+        <p class="truncate text-body-sm text-on-surface-variant tabular-nums">{note}</p>
       {/if}
     </div>
   </div>

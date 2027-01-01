@@ -3,8 +3,9 @@ import os
 import pytest
 
 from services import mcp_lazy, processes
+from services.gpu_reading import UNUSED
 
-USAGE = [{"pid": 7, "cpu": 0.5, "memory": 1024, "started": 0.0}]
+USAGE = [{"pid": 7, "cpu": 0.5, "memory": 1024, **UNUSED, "started": 0.0}]
 
 
 def test_a_program_started_under_another_name_shows_that_name():

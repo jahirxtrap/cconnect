@@ -4,7 +4,8 @@ import asyncio
 import threading
 from collections.abc import Callable
 
-from services import processes, system_monitor
+from services import gpu, processes, system_monitor
+from services.gpu_reading import Reading
 
 _SNAPSHOT_INTERVAL = 2.0
 _FIRST_WINDOW = 0.5
@@ -85,6 +86,7 @@ class SystemWatchHub:
 
     def _sample_loop(self, stopped: threading.Event):
         system_monitor.prime_cpu()
+        gpu.prime()
         wait = _FIRST_WINDOW
         while not stopped.wait(wait):
             self._push_snapshot()
@@ -92,7 +94,8 @@ class SystemWatchHub:
 
     def _push_snapshot(self):
         try:
-            snapshot = system_monitor.snapshot()
+            graphics = gpu.read()
+            snapshot = system_monitor.snapshot(graphics.card)
         except Exception:
             return
         event = {"type": "system", **snapshot}
@@ -100,15 +103,15 @@ class SystemWatchHub:
             self._history.append(event)
             del self._history[:-_HISTORY_CAP]
         self._broadcast(event)
-        self._push_processes()
+        self._push_processes(graphics)
 
-    def _push_processes(self):
+    def _push_processes(self, graphics: Reading):
         loop = self._loop
         if loop is None:
             return
         try:
             found = asyncio.run_coroutine_threadsafe(processes.owners(), loop).result(_OWNERS_WAIT)
-            event = {"type": "processes", **processes.snapshot(found)}
+            event = {"type": "processes", **processes.snapshot(found, graphics.share_of)}
         except Exception:
             return
         with self._lock:
