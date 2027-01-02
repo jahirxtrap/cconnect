@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/3",
   "productName": "CConnect",
-  "version": "2.7.1",
+  "version": "2.7.2",
   "identifier": "com.jahirtrap.cconnect",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -87,7 +87,7 @@
     },
     "android": {
       "minSdkVersion": 28,
-      "versionCode": 128
+      "versionCode": 129
     },
     "linux": {
       "deb": {

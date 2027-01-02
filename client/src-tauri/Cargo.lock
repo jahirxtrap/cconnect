@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "cconnect"
-version = "2.7.1"
+version = "2.7.2"
 dependencies = [
  "adblock",
  "ashpd 0.14.3",
