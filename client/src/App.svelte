@@ -53,15 +53,16 @@
   import { takePacks } from "$lib/screens/packs/packIntake";
   import { packOffers } from "$lib/screens/packs/packOffers.svelte";
   import ViewingContent from "$lib/screens/chat/ViewingContent.svelte";
+  import ExternalLinkDialog from "$lib/ui/ExternalLinkDialog.svelte";
   import FindBar from "$lib/ui/FindBar.svelte";
   import FloatNoticeDock from "$lib/ui/FloatNoticeDock.svelte";
   import PasswordPromptDialog from "$lib/ui/PasswordPromptDialog.svelte";
   import TransfersDialogs from "$lib/ui/TransfersDialogs.svelte";
   import TransfersPanel from "$lib/ui/TransfersPanel.svelte";
   import QrCameraOverlay from "$lib/ui/QrCameraOverlay.svelte";
-  import { hasFiles } from "$lib/ui/fileDrop";
+  import { opensDropped } from "$lib/ui/fileDrop";
   import { followMediaTabs } from "$lib/ui/mediaDeck.svelte";
-  import { holdStrayLink } from "$lib/ui/webLink";
+  import { outsideLinks } from "$lib/ui/outsideLinks.svelte";
 
   theme.start();
   followSystemClipboard();
@@ -188,8 +189,8 @@
     if (shortcuts.handle(event, scopeChain())) event.preventDefault();
   };
 
-  const blockFileOpen = (event: DragEvent) => {
-    if (hasFiles(event)) event.preventDefault();
+  const holdDropped = (event: DragEvent) => {
+    if (opensDropped(event)) event.preventDefault();
   };
 
   $effect(() => {
@@ -233,16 +234,17 @@
   });
 
   reportActivity();
+  outsideLinks.watch();
 </script>
 
 <svelte:window
   onkeydown={onKeydown}
   oncopy={mirrorNativeCopy}
   oncut={mirrorNativeCopy}
-  ondragover={blockFileOpen}
-  ondrop={blockFileOpen}
+  ondragover={holdDropped}
+  ondrop={holdDropped}
   onclickcapture={openAsideClicked}
-  onclick={holdStrayLink}
+  onclick={outsideLinks.holdClick}
   onmousedown={holdAutoscroll}
   onauxclick={openAsideClicked}
 />
@@ -319,5 +321,9 @@
       onChange={(viewing) => (navigation.viewing = viewing)}
       onClose={() => navigation.closeViewing()}
     />
+  {/if}
+
+  {#if outsideLinks.asked}
+    <ExternalLinkDialog url={outsideLinks.asked} onDismiss={() => (outsideLinks.asked = null)} />
   {/if}
 </BitsConfig>

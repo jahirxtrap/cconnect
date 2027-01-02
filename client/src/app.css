@@ -1143,16 +1143,18 @@ textarea:placeholder-shown::selection {
   display: none;
 }
 
-.scroll-rows > *,
-.scroll-rows [data-bubble] {
-  height: calc-size(auto, round(up, size - 0.1px, var(--px-grid, 1px)));
-}
+@supports (height: calc-size(auto, size)) {
+  .scroll-rows > *,
+  .scroll-rows [data-bubble] {
+    height: calc-size(auto, round(up, size - 0.1px, var(--px-grid, 1px)));
+  }
 
-.centered-height {
-  height: calc-size(
-    max-content,
-    var(--safe-height) - round(down, var(--safe-height) - size + 0.1px, calc(2 * var(--px-grid, 1px)))
-  );
+  .centered-height {
+    height: calc-size(
+      max-content,
+      var(--safe-height) - round(down, var(--safe-height) - size + 0.1px, calc(2 * var(--px-grid, 1px)))
+    );
+  }
 }
 
 .snap-x {

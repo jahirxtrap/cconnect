@@ -25,6 +25,7 @@ mod notices;
 mod oauth;
 #[cfg(desktop)]
 mod opened;
+mod pages;
 mod ports;
 #[cfg(desktop)]
 mod presence;
@@ -355,11 +356,13 @@ pub fn run() {
             android::install(_app.handle());
             Ok(())
         })
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(pages::keep())
+        .manage(pages::Framed::default())
         .manage(ssh::SshState::default())
         .manage(oauth::OauthState::default())
         .manage(shield::Shield::default())
@@ -397,6 +400,7 @@ pub fn run() {
             presence::presence_set,
             #[cfg(desktop)]
             presence::presence_clear,
+            pages::pages_framed,
             preview::preview_open,
             preview::preview_close,
             media::media_open,

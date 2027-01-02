@@ -65,7 +65,14 @@
   history.pushState = history.replaceState.bind(history);
   if (window.navigation) {
     navigation.addEventListener('navigate', (event) => {
-      if (event.navigationType !== 'push' || !event.cancelable || event.formData || event.downloadRequest !== null) return;
+      if (!event.cancelable || event.downloadRequest !== null) return;
+      const away = outward(event.destination.url);
+      if (away) {
+        event.preventDefault();
+        tell({ link: away });
+        return;
+      }
+      if (event.navigationType !== 'push' || event.formData) return;
       event.preventDefault();
       navigation.navigate(event.destination.url, { history: 'replace' });
     });

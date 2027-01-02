@@ -2,9 +2,8 @@ import type { DocxDocument, DocxScrollViewer } from "@silurus/ooxml/docx";
 import type { PptxScrollViewer } from "@silurus/ooxml/pptx";
 import type { FontSource, HyperlinkTarget, XlsxSheetViewer, XlsxWorkbook } from "@silurus/ooxml/xlsx";
 import type { OfficeKind } from "$lib/data/previewKind";
-import { openExternal } from "$lib/platform";
-import { EXTERNAL_LINK } from "$lib/ui/webLink";
 import type { PagePlace } from "$lib/platform/androidPdf";
+import { outsideLinks } from "$lib/ui/outsideLinks.svelte";
 import type { DocumentHandle, DocumentSheet } from "./documentTools.svelte";
 import { officeFaces, PLAIN_SUBSTITUTIONS } from "./officeFonts";
 import { keepDrawnPages } from "./officePages";
@@ -81,7 +80,7 @@ const fontsOf = async ({ fontFiles, officeFontSubstitutions }: Fonts): Promise<F
 
 const following = (inside: (target: Extract<HyperlinkTarget, { kind: "internal" }>) => void) => (target: HyperlinkTarget) => {
   if (target.kind === "internal") inside(target);
-  else if (EXTERNAL_LINK.test(target.url)) openExternal(target.url);
+  else outsideLinks.offer(target.url);
 };
 
 const handleOf = (viewer: Viewer): DocumentHandle & Pick<OfficeDocument, "scale"> => ({

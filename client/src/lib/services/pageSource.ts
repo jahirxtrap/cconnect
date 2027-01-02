@@ -1,6 +1,8 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { fromAction } from "svelte/attachments";
+import { withHead } from "$lib/data/htmlHead";
 import { isTauri } from "$lib/platform";
+import frameScript from "../../../../backend/core/scripts/page_frame.js?raw";
 import { backend, baseUrlOf } from "./backend.svelte";
 import { createHttp } from "./http";
 import { fetchBlob, showInFrame, sourceAction, type SourceOptions } from "./mediaSource";
@@ -19,6 +21,7 @@ interface Page {
 }
 
 const SCHEME = "preview";
+const NOT_SERVED = "page not served";
 const ISOLATED = "allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox";
 const OWN_ORIGIN = `${ISOLATED} allow-same-origin`;
 export const HTML_TYPE = "text/html;charset=utf-8";
@@ -34,7 +37,6 @@ const servedPage = async (url: string, name: string, html: string): Promise<Page
   const profile = backend.profileOf(url);
   const shared = relativeFromUrl(url, profile);
   const source = shared === null ? projectFileOf(url, profile) : { path: shared, shared: true };
-  if (!source) return null;
   const http = createHttp(
     () => profile,
     () => fileHeaders(url, profile),
@@ -62,16 +64,12 @@ const previewPage = async (url: string, name: string, html: string): Promise<Pag
   };
 };
 
-const blobPage = (html: string): Page => {
-  const src = URL.createObjectURL(new Blob([html], { type: HTML_TYPE }));
-  return { src, sandbox: ISOLATED, close: () => URL.revokeObjectURL(src) };
-};
-
 const register = async (url: string, options: PageOptions): Promise<Page> => {
   const html = await pageHtml(url, options);
   const served = await servedPage(url, options.name, html);
   if (served) return served;
-  return isTauri ? previewPage(url, options.name, html) : blobPage(html);
+  if (!isTauri) throw new Error(NOT_SERVED);
+  return previewPage(url, options.name, withHead(html, `<script>${frameScript}</script>`));
 };
 
 const holdPage = (node: HTMLIFrameElement, options: PageOptions) =>
@@ -80,7 +78,7 @@ const holdPage = (node: HTMLIFrameElement, options: PageOptions) =>
     register,
     (page) => {
       node.setAttribute("sandbox", page.sandbox);
-      showInFrame(node, page.src);
+      return showInFrame(node, page.src);
     },
     (page) => page.close(),
   );

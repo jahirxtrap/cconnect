@@ -125,7 +125,8 @@ it offers **Reset size**. Shift + right-click brings the system's menu.
 
 Links and the files you mention with `@` show as links inside your own messages
 too, with the file's icon. An external link asks before it opens, in the chat, in
-mods and in the terminal; **External link confirmation** in the Interface settings
+the files you open, in mods and in the terminal, and opens in your browser, never
+inside CConnect; **External link confirmation** in the Interface settings
 turns that off.
 
 A file the app saves for you — a capture, a note, a drawing, a screenshot, an

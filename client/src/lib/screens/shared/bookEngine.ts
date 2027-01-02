@@ -1,7 +1,6 @@
 import type { Book, BookEntry, BookLocation, View } from "foliate-js/view.js";
-import { openExternal } from "$lib/platform";
 import type { PagePlace } from "$lib/platform/androidPdf";
-import { EXTERNAL_LINK } from "$lib/ui/webLink";
+import { outsideLinks } from "$lib/ui/outsideLinks.svelte";
 import { sealedPage } from "./bookPage";
 import type { DocumentHandle } from "./documentTools.svelte";
 
@@ -143,7 +142,7 @@ export const openBook = async (host: HTMLElement, file: File, options: BookOptio
   view.addEventListener("external-link", (event) => {
     event.preventDefault();
     const { href } = (event as CustomEvent<{ href: string }>).detail;
-    if (EXTERNAL_LINK.test(href)) openExternal(href);
+    outsideLinks.offer(href);
   });
   view.addEventListener("load", (event) => {
     const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onAnimationFrame } from "svelte";
   import { theme } from "$lib/design/theme.svelte";
-  import { dismissPdfScreen, pdfScreenLayer, presentPdfScreen } from "$lib/platform/androidPdf";
+  import { dismissPdfScreen, pdfScreenLayer, presentPdfScreen, type PagePlace } from "$lib/platform/androidPdf";
   import { boundsOf, BrowserLayer, coverOf } from "$lib/screens/browser/browserLayer";
   import type { DeviceBounds } from "$lib/screens/browser/deviceBrowser.svelte";
   import { arrivesLater, serveFile, type ServedFile } from "$lib/services/mediaSource";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
+  import { outsideLinks } from "$lib/ui/outsideLinks.svelte";
   import type { DocumentTools } from "./documentTools.svelte";
 
   interface Props {
@@ -30,9 +31,10 @@
       .then(async (file) => {
         served = file;
         if (cancelled) return;
-        const shown = await presentPdfScreen(file.src, theme.current.colors["surface-variant"], (place) => {
+        const follow = (place: PagePlace) => {
           if (!cancelled) tools.place = place;
-        });
+        };
+        const shown = await presentPdfScreen(file.src, theme.current.colors["surface-variant"], follow, outsideLinks.offer);
         if (cancelled) return;
         if (shown) ready = true;
         else onerror(false);

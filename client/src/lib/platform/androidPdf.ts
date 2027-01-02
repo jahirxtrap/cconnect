@@ -33,7 +33,12 @@ window.__cconnectPdfScreen = ({ ready }) => {
 
 export const pdfScreenAvailable = () => window.AndroidPdfScreen !== undefined;
 
-export const presentPdfScreen = (url: string, background: string, onplace: (place: PagePlace) => void): Promise<boolean> =>
+export const presentPdfScreen = (
+  url: string,
+  background: string,
+  onplace: (place: PagePlace) => void,
+  onlink: (url: string) => void,
+): Promise<boolean> =>
   new Promise((resolve) => {
     const native = window.AndroidPdfScreen;
     if (!native) {
@@ -42,6 +47,7 @@ export const presentPdfScreen = (url: string, background: string, onplace: (plac
     }
     presented = resolve;
     window.__cconnectPdfPlace = onplace;
+    window.__cconnectPdfLink = (link) => onlink(link.url);
     native.present(url, background);
   });
 

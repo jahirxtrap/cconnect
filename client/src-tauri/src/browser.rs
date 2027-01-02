@@ -14,10 +14,10 @@ use tauri_runtime_wry::Webview as PlatformWebview;
 use tauri_runtime_wry::WebviewWryExt;
 
 use crate::download::{free_path, partial_of, save, text, Progress};
+use crate::pages::BROWSER_TABS;
 #[cfg(not(windows))]
 use crate::webkit::{reach, travel};
 
-const LABEL_PREFIX: &str = "browser-";
 const PROFILE_DIR: &str = "Browser";
 #[cfg(target_os = "macos")]
 pub(crate) const PROFILE_STORE: [u8; 16] = *b"cconnect-browser";
@@ -153,11 +153,11 @@ fn label(id: &str) -> Result<String, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err(format!("invalid browser tab id: {id}"));
     }
-    Ok(format!("{LABEL_PREFIX}{id}"))
+    Ok(format!("{BROWSER_TABS}{id}"))
 }
 
 fn tab_of(label: &str) -> String {
-    label.trim_start_matches(LABEL_PREFIX).to_string()
+    label.trim_start_matches(BROWSER_TABS).to_string()
 }
 
 fn page(app: &AppHandle, id: &str) -> Result<Webview, String> {
@@ -746,7 +746,7 @@ fn profiled(
 pub(crate) fn tabs_of(app: &AppHandle) -> Vec<Webview> {
     app.webviews()
         .into_values()
-        .filter(|webview| webview.label().starts_with(LABEL_PREFIX))
+        .filter(|webview| webview.label().starts_with(BROWSER_TABS))
         .collect()
 }
 

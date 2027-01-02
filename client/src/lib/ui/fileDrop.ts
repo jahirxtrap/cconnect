@@ -11,6 +11,12 @@ export interface FileDropZone {
 export const hasFiles = (event: DragEvent): boolean =>
   Array.from(event.dataTransfer?.types ?? []).includes("Files");
 
+const TAKES_TEXT = "input, textarea, [contenteditable]";
+
+export const opensDropped = (event: DragEvent): boolean =>
+  hasFiles(event) ||
+  (!!event.dataTransfer?.types.includes("text/uri-list") && !(event.target instanceof Element && event.target.closest(TAKES_TEXT)));
+
 const zones = new Map<HTMLElement, FileDropZone>();
 
 let highlighted: HTMLElement | null = null;

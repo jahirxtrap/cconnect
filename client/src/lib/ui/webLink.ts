@@ -12,11 +12,3 @@ export const openWebLink = (url: string, picked: boolean, ask: (url: string) => 
   else if (picked || !settings.confirmExternalLinks) openExternal(url);
   else ask(url);
 };
-
-export const holdStrayLink = (event: MouseEvent) => {
-  const link = event.defaultPrevented || !(event.target instanceof Element) ? null : event.target.closest("a[href]");
-  if (!link || link.hasAttribute("download")) return;
-  event.preventDefault();
-  const url = link.getAttribute("href") ?? "";
-  if (EXTERNAL_LINK.test(url)) openExternal(url);
-};

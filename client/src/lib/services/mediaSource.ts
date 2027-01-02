@@ -240,17 +240,20 @@ const closeServed = (served: ServedFile) => served.close();
 
 const frameSources = new WeakMap<HTMLIFrameElement, string>();
 
+const framedSources = () => [...document.querySelectorAll("iframe")].flatMap((frame) => frameSources.get(frame) ?? []);
+
 /** Navigates the frame without adding an entry to the window's history. */
-export const showInFrame = (frame: HTMLIFrameElement, src: string) => {
-  const shown = frameSources.has(frame) ? frame.contentWindow : null;
+export const showInFrame = async (frame: HTMLIFrameElement, src: string) => {
   frameSources.set(frame, src);
-  if (shown) shown.location.replace(src);
+  if (isTauri) await invoke("pages_framed", { sources: [...new Set([src, ...framedSources()])] });
+  if (frameSources.get(frame) !== src) return;
+  if (frame.hasAttribute("src")) frame.contentWindow?.location.replace(src);
   else frame.src = src;
 };
 
 export const reloadFrame = (frame: HTMLIFrameElement) => {
   const src = frameSources.get(frame);
-  if (src) showInFrame(frame, src);
+  if (src) void showInFrame(frame, src);
 };
 
 const loaded = (node: HTMLImageElement) =>

@@ -2,12 +2,12 @@
   import type { PDFDocumentLoadingTask } from "pdfjs-dist";
   import type { EventBus, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
   import "pdfjs-dist/web/pdf_viewer.css";
-  import { openExternal } from "$lib/platform";
   import { nativePdfAvailable, openNativePdf, type NativePdf } from "$lib/platform/androidPdf";
   import { arrivesLater, serveFile, type ServedFile } from "$lib/services/mediaSource";
   import { loadPdfjs } from "$lib/services/pdfPages";
   import CenteredProgress from "$lib/ui/CenteredProgress.svelte";
   import { OWN_LINKS } from "$lib/ui/linkOwner";
+  import { outsideLinks } from "$lib/ui/outsideLinks.svelte";
   import { besideHeld, heldIn, touchZoom } from "$lib/ui/touchZoom";
   import { EXTERNAL_LINK } from "$lib/ui/webLink";
   import { wheelZoomFactor } from "$lib/ui/wheelZoom";
@@ -265,7 +265,7 @@
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>(".annotationLayer a[href]");
     if (!link || !EXTERNAL_LINK.test(link.href)) return;
     event.preventDefault();
-    openExternal(link.href);
+    outsideLinks.offer(link.href);
   };
 
   $effect(() => {

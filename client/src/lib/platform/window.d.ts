@@ -136,6 +136,7 @@ declare global {
     __cconnectPaste?: (payload: string) => void;
     __cconnectPdf?: (ready: PdfReady) => void;
     __cconnectPdfPlace?: (place: PagePlace) => void;
+    __cconnectPdfLink?: (link: { url: string }) => void;
     __cconnectPdfScreen?: (state: { ready: boolean }) => void;
     __cconnectQrResult?: (raw: string | null) => void;
     __cconnectResume?: () => void;

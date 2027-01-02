@@ -28,7 +28,7 @@
   import { copyText } from "$lib/platform/clipboard";
   import ViewerActions from "$lib/screens/chat/ViewerActions.svelte";
   import DatabaseFile from "$lib/screens/databases/DatabaseFile.svelte";
-  import { isMobile } from "$lib/platform";
+  import { isDesktop } from "$lib/platform";
   import { pdfScreenAvailable } from "$lib/platform/androidPdf";
   import { layout } from "$lib/platform/layout.svelte";
   import { paneRole } from "$lib/screens/chat/paneSurface";
@@ -145,7 +145,7 @@
   const PDF_MARK = "%PDF-";
 
   const centered = paneRole() === "center";
-  const nativePdf = $derived((!embedded || centered) && !isMobile && !layout.mobile);
+  const nativePdf = $derived((!embedded || centered) && isDesktop && !layout.mobile);
   const androidPdf = $derived(!embedded && pdfScreenAvailable());
 
   const refitOnResize = (node: HTMLIFrameElement) => {

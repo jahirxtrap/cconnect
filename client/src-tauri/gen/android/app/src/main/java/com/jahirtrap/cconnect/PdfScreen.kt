@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.pdf.PdfDocument
 import androidx.pdf.SandboxedPdfLoader
+import androidx.pdf.content.ExternalLink
 import androidx.pdf.view.PdfView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,6 +91,12 @@ class PdfScreen(private val activity: AppCompatActivity, private val content: ()
         val pdf = PdfView(activity)
         pdf.verticalAlignment = PdfView.VERTICAL_ALIGNMENT_TOP
         pdf.fastScrollVerticalThumbDrawable = ColorDrawable()
+        pdf.setLinkClickListener(object : PdfView.LinkClickListener {
+            override fun onLinkClicked(externalLink: ExternalLink): Boolean {
+                tell("__cconnectPdfLink", JSONObject().put("url", externalLink.uri.toString()))
+                return true
+            }
+        })
         ViewCompat.setOnApplyWindowInsetsListener(pdf) { _, _ -> WindowInsetsCompat.CONSUMED }
         pdf.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
