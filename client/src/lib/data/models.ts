@@ -130,6 +130,8 @@ export const BACKGROUND_ACTIVITY = "background";
 
 export const FORKING_ACTIVITY = "forking";
 
+export const RENAMING_ACTIVITY = "renaming";
+
 export const canFork = (activity: string | null): boolean =>
   !isBusyActivity(activity) && activity !== BACKGROUND_ACTIVITY && activity !== FORKING_ACTIVITY;
 

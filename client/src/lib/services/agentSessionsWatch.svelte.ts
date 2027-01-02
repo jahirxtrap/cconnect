@@ -1,4 +1,4 @@
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { toAgentSession, toSessionSupport, type AgentSession, type AgentSessionSupport, type AgentStatus } from "$lib/data/agentModels";
 import { rooted } from "$lib/data/rooted.svelte";
 import { record, type Wire } from "$lib/data/wire";
@@ -21,16 +21,16 @@ export class AgentSessionsWatch {
 
   readonly removable = $derived(!!this.support && (this.support.delete || !this.support.list));
 
+  readonly key: string;
   #socket: ReconnectingSocket;
   #watchers = 0;
-  #foldersKey: string;
 
   constructor(
     profile: Profile,
     private readonly agent: string,
     private readonly cwd: string,
   ) {
-    this.#foldersKey = agentKey(profile, agent);
+    this.key = agentKey(profile, agent);
     this.#socket = new ReconnectingSocket(
       "/agents/ws",
       {
@@ -42,9 +42,14 @@ export class AgentSessionsWatch {
   }
 
   watch(): () => void {
-    if (this.#watchers++ === 0) this.#socket.connect();
+    if (this.#watchers++ === 0) {
+      watched.add(this);
+      this.#socket.connect();
+    }
     return () => {
-      if (--this.#watchers === 0) this.#socket.close();
+      if (--this.#watchers > 0) return;
+      watched.delete(this);
+      this.#socket.close();
     };
   }
 
@@ -61,7 +66,7 @@ export class AgentSessionsWatch {
     }
     if (message.type !== "sessions") return;
     if (Array.isArray(message.folders)) {
-      folders.set(this.#foldersKey, message.folders.filter((folder): folder is string => typeof folder === "string"));
+      folders.set(this.key, message.folders.filter((folder): folder is string => typeof folder === "string"));
     }
     const listed = Array.isArray(message.sessions) ? (message.sessions as Wire[]) : null;
     this.signedOut = listed === null && message.reason === SIGNED_OUT;
@@ -72,6 +77,17 @@ export class AgentSessionsWatch {
 }
 
 const watches = new Map<string, AgentSessionsWatch>();
+
+const watched = new SvelteSet<AgentSessionsWatch>();
+
+export const listedAgentSession = (profile: Profile, agent: string, sessionId: string): AgentSession | null => {
+  const key = agentKey(profile, agent);
+  for (const watch of watched) {
+    const session = watch.key === key ? watch.sessions?.find((item) => item.sessionId === sessionId) : undefined;
+    if (session) return session;
+  }
+  return null;
+};
 
 export const agentSessionsFor = (profile: Profile, agent: string, cwd: string): AgentSessionsWatch => {
   const key = JSON.stringify([profileKey(profile), agent, cwd]);

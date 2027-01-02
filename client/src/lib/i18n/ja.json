@@ -216,6 +216,7 @@
   "CHAT_FORK": "フォーク",
   "CHAT_FORK_TITLE": "{1}（フォーク）",
   "FORKING": "フォーク中",
+  "RENAMING": "名前を変更中",
   "CHAT_FORK_BUSY": "「{1}」をフォークできませんでした: 作業中です",
   "CHAT_FORK_MISSING": "「{1}」をフォークできませんでした: チャットが見つかりません",
   "CHAT_FORK_FAILED": "「{1}」をフォークできませんでした",

@@ -20,6 +20,7 @@ bytes = "1.12.2"
 http-body-util = { version = "0.1.5", features = ["channel"] }
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.23", features = ["tokio"] }
+percent-encoding = "2.3"
 regex = "1"
 reqwest = { version = "0.13.6", default-features = false, features = ["charset", "gzip", "json", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }

@@ -216,6 +216,7 @@
   "CHAT_FORK": "Crea un fork",
   "CHAT_FORK_TITLE": "{1} (fork)",
   "FORKING": "Creazione del fork",
+  "RENAMING": "Rinomina in corso",
   "CHAT_FORK_BUSY": "Impossibile creare un fork di «{1}»: sta lavorando",
   "CHAT_FORK_MISSING": "Impossibile creare un fork di «{1}»: chat non trovata",
   "CHAT_FORK_FAILED": "Impossibile creare un fork di «{1}»",

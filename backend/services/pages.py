@@ -42,10 +42,6 @@ def _shared(path: str) -> Path | None:
         return None
 
 
-def _nowhere(_path: str) -> Path | None:
-    return None
-
-
 def _project(root: Path, unlocked: bool) -> Resolver:
     def resolve(path: str) -> Path | None:
         try:
@@ -57,11 +53,10 @@ def _project(root: Path, unlocked: bool) -> Resolver:
 
 
 def resolver_for(in_shared: bool, project: str | None, unlocked: bool) -> Resolver | None:
+    """How a page reaches its files: from Shared, or from a project with the access its opener had."""
     if in_shared:
         return _shared
-    if not project:
-        return _nowhere
-    root = project_files.root_for(project)
+    root = project_files.root_for(project) if project else None
     return _project(root, unlocked) if root else None
 
 

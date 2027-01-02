@@ -13,7 +13,7 @@ router = APIRouter(tags=["Pages"])
 class PageBody(BaseModel):
     entry: str
     html: str
-    path: str = ""
+    path: str
     shared: bool = False
     project: str | None = None
 

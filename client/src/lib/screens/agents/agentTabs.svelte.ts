@@ -8,6 +8,7 @@ import { SharedTabs } from "$lib/screens/chat/sharedTabs.svelte";
 import type { ChatState } from "$lib/screens/chat/state.svelte";
 import { tabs, type PaneRole } from "$lib/screens/chat/tabs.svelte";
 import { agents } from "$lib/services/agents.svelte";
+import { listedAgentSession } from "$lib/services/agentSessionsWatch.svelte";
 import { backend } from "$lib/services/backend.svelte";
 
 export interface AgentTab {
@@ -127,10 +128,11 @@ class AgentTabs {
     return tab ? agents.iconOf(profileOf(tab.environmentId), tab.agent) : null;
   }
 
-  /** What the chat of a tab is doing, known only for the ones already opened. */
   activityOf(id: string): string | null {
     const tab = this.list.find((item) => item.id === id);
     if (!tab) return null;
+    const listed = tab.sessionId ? listedAgentSession(profileOf(tab.environmentId), tab.agent, tab.sessionId) : null;
+    if (listed) return listed.activity;
     const active = this.activeIn(this.roleOf(tab))?.id === id;
     return (active ? this.usableState(tab) : this.#held.get(id)?.chat)?.shownActivity ?? null;
   }

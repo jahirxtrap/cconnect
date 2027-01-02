@@ -77,6 +77,9 @@
       navigation.navigate(event.destination.url, { history: 'replace' });
     });
   }
+  if (self.origin === 'null') {
+    addEventListener('beforeunload', () => tell({ leaves: { pressed: navigator.userActivation?.hasBeenActive === true } }));
+  }
   tell({ shown: true });
   addEventListener('message', (event) => {
     const message = event.source === parent && event.data && event.data[CHANNEL];

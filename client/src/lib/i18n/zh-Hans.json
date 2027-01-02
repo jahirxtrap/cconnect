@@ -216,6 +216,7 @@
   "CHAT_FORK": "创建分支",
   "CHAT_FORK_TITLE": "{1}（分支）",
   "FORKING": "正在创建分支",
+  "RENAMING": "正在重命名",
   "CHAT_FORK_BUSY": "无法为“{1}”创建分支：它正在工作",
   "CHAT_FORK_MISSING": "无法为“{1}”创建分支：找不到该聊天",
   "CHAT_FORK_FAILED": "无法为“{1}”创建分支",

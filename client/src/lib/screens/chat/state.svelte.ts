@@ -618,7 +618,8 @@ export class ChatState {
     `${this.environment?.id ?? ""}\n${backend.directoryRevisionOf(this.environment)}`,
   );
   readonly list = $derived(chatListFor(this.environment));
-  readonly listed = $derived(this.list?.sessions.find((session) => session.sessionId === this.sessionId) ?? null);
+  readonly listedId = $derived(this.forkPending?.id ?? this.sessionId);
+  readonly listed = $derived(this.list?.sessions.find((session) => session.sessionId === this.listedId) ?? null);
   readonly listedEntry = $derived.by((): ListedEntry | null => {
     if (!this.sessionId) return null;
     if (!this.agent) {

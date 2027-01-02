@@ -16,7 +16,7 @@
   import { formatTokens, joined } from "$lib/data/format";
   import { generatedSections, KIND_PROMPTS } from "$lib/data/mediaModels";
   import { liveLimits } from "$lib/data/liveLimits.svelte";
-  import { closingLosesWork, FORKING_ACTIVITY, isIdleResident,projectNameOf, sessionIdPreview } from "$lib/data/models";
+  import { closingLosesWork, FORKING_ACTIVITY, isIdleResident, projectNameOf, RENAMING_ACTIVITY, sessionIdPreview } from "$lib/data/models";
   import { settings } from "$lib/data/settings.svelte";
   import { SHELL_MARK } from "$lib/data/shellPrompt";
   import { userContent } from "$lib/data/userContent";
@@ -441,6 +441,7 @@
     }
     if (agentStatus === "auth") return { dot: "bg-orange", spinner: false, text: t("AGENT_SIGN_IN_NEEDED") };
     if (!agentUp(agentStatus)) return { dot: "bg-red", spinner: false, text: t("AGENT_UNAVAILABLE") };
+    if (chat.listed?.activity === RENAMING_ACTIVITY) return activityLook(RENAMING_ACTIVITY, "");
     return timed(activityLook(activity, sessionCopy?.label ?? t("NEW_CHAT")));
   });
 

@@ -135,7 +135,7 @@ class Tabs {
     blank: () => [{ ...this.#default(null), id: "tab0" }],
   });
   readonly #environments = $derived(
-    [...new Set(this.list.flatMap((tab) => (tab.sessionId && tab.environmentId ? [tab.environmentId] : [])))].join(),
+    [...new Set(this.list.flatMap((tab) => (this.#listedId(tab) && tab.environmentId ? [tab.environmentId] : [])))].join(),
   );
   readonly #lists = $derived(new Map(this.#environments.split(",").map((id) => [id, heldChatList(backend.find(id))])));
   readonly center = $derived(this.list.filter((tab) => tab.pane === "center"));
@@ -350,10 +350,15 @@ class Tabs {
     return settings.chatOpenMode === "terminal" && !viewOnly && !media;
   }
 
+  #listedId(tab: Tab): string | null {
+    return this.liveState(tab.id)?.listedId ?? tab.sessionId;
+  }
+
   /** The chat of a tab as its server lists it. */
   listed(tab: Tab): SessionInfo | null {
-    const sessions = tab.sessionId && tab.environmentId ? this.#lists.get(tab.environmentId)?.sessions : undefined;
-    return sessions?.find((session) => session.sessionId === tab.sessionId) ?? null;
+    const id = this.#listedId(tab);
+    const sessions = id && tab.environmentId ? this.#lists.get(tab.environmentId)?.sessions : undefined;
+    return sessions?.find((session) => session.sessionId === id) ?? null;
   }
 
   running(tab: Tab): boolean {

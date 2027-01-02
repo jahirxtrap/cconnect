@@ -216,6 +216,7 @@
   "CHAT_FORK": "Fork",
   "CHAT_FORK_TITLE": "{1} (fork)",
   "FORKING": "Forking",
+  "RENAMING": "Renaming",
   "CHAT_FORK_BUSY": "Could not fork \"{1}\": it is working",
   "CHAT_FORK_MISSING": "Could not fork \"{1}\": the chat was not found",
   "CHAT_FORK_FAILED": "Could not fork \"{1}\"",

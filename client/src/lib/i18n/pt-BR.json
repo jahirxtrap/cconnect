@@ -216,6 +216,7 @@
   "CHAT_FORK": "Bifurcar",
   "CHAT_FORK_TITLE": "{1} (bifurcação)",
   "FORKING": "Bifurcando",
+  "RENAMING": "Renomeando",
   "CHAT_FORK_BUSY": "Não foi possível bifurcar “{1}”: ele está trabalhando",
   "CHAT_FORK_MISSING": "Não foi possível bifurcar “{1}”: o chat não foi encontrado",
   "CHAT_FORK_FAILED": "Não foi possível bifurcar “{1}”",

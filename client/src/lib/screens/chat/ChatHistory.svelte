@@ -81,7 +81,7 @@
       sortable={sortable && session.activity !== FORKING_ACTIVITY}
       title={sessionLabel(session)}
       sessionId={session.sessionId}
-      selected={navigation.route === "/" && (session.sessionId === chat.sessionId || session.sessionId === chat.forkPending?.id)}
+      selected={navigation.route === "/" && session.sessionId === chat.listedId}
       color={sessionColorOf(session.color) ?? null}
       onOpen={() => {
         chat.openSession(session);

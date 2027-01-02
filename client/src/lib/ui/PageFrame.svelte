@@ -3,6 +3,7 @@
   import { isInstallLink } from "$lib/data/installRequest";
   import { serverStatus } from "$lib/data/serverStatus.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import UnshownFile from "$lib/screens/shared/UnshownFile.svelte";
   import { backend } from "$lib/services/backend.svelte";
   import { pageSandbox, pageSrc } from "$lib/services/pageSource";
   import ActionButton from "./ActionButton.svelte";
@@ -26,6 +27,7 @@
     menu?: { x: number; y: number };
     link?: string;
     escape?: boolean;
+    leaves?: { pressed: boolean };
   }
 
   interface Props {
@@ -41,8 +43,10 @@
   let frame = $state<HTMLIFrameElement | null>(null);
   let opening = $state(0);
   let missing = $state(false);
+  let refused = $state(false);
   let shown = $state(false);
   let renewing = false;
+  let moving = true;
   let wasOffline = false;
   let menuOffered = false;
   let externalLink = $state<string | null>(null);
@@ -54,6 +58,12 @@
     shown = false;
     opening++;
   };
+
+  $effect.pre(() => {
+    void url;
+    moving = true;
+    refused = false;
+  });
 
   $effect(() => {
     if (offline) wasOffline = true;
@@ -69,6 +79,7 @@
       const notice = (event.data as Record<string, FrameNotice> | null)?.[CHANNEL];
       if (notice?.shown) {
         shown = true;
+        moving = false;
         renewing = false;
         menuOffered = !!frame.closest(SHARED_HOLDER);
         frame.contentWindow?.postMessage({ [CHANNEL]: { menu: menuOffered, links: true } }, "*");
@@ -84,6 +95,10 @@
       }
       if (followable(notice?.link)) openWebLink(notice.link, false, (link) => (externalLink = link));
       if (notice?.escape && focused) frame.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+      if (notice?.leaves && !moving) {
+        if (notice.leaves.pressed) reopen();
+        else refused = true;
+      }
       if (notice?.missing === "page" && !renewing) {
         renewing = true;
         reopen();
@@ -95,22 +110,26 @@
 </script>
 
 <div class="relative {className}">
-  {#key opening}
-    <iframe
-      bind:this={frame}
-      name={zoomable ? untrack(zoomedFrameName) : undefined}
-      {@attach pageSrc(() => ({ url, name, transform: themedPage, onerror: () => (missing = true) }))}
-      {@attach frameScrollbars}
-      {@attach framePage(zoomable)}
-      {title}
-      sandbox={pageSandbox}
-      referrerpolicy="no-referrer"
-      onload={(event) => (shown ||= event.currentTarget.hasAttribute("src"))}
-      class="size-full border-0 {offline || missing || !shown ? 'invisible' : ''}"
-    ></iframe>
-  {/key}
+  {#if !refused}
+    {#key opening}
+      <iframe
+        bind:this={frame}
+        name={zoomable ? untrack(zoomedFrameName) : undefined}
+        {@attach pageSrc(() => ({ url, name, transform: themedPage, onerror: () => (missing = true) }))}
+        {@attach frameScrollbars}
+        {@attach framePage(zoomable)}
+        {title}
+        sandbox={pageSandbox}
+        referrerpolicy="no-referrer"
+        onload={(event) => (shown ||= event.currentTarget.hasAttribute("src"))}
+        class="size-full border-0 {offline || missing || !shown ? 'invisible' : ''}"
+      ></iframe>
+    {/key}
+  {/if}
   {#if offline}
     <ServerUnavailable class="absolute inset-0" />
+  {:else if refused}
+    <UnshownFile {url} filename={name} failure="unsupported" class="absolute inset-0" />
   {:else if missing}
     <MissingFile filename={name} class="absolute inset-0">
       {#snippet action()}

@@ -1,18 +1,8 @@
 from services import pages
 
 
-def test_a_page_of_no_folder_has_only_itself():
-    resolve = pages.resolver_for(False, None, False)
-    page_id = pages.open_page("phone.html", "<!doctype html><p>hello", "", resolve)
-    found = pages.page(page_id)
-    assert (found.entry, found.html) == ("phone.html", "<!doctype html><p>hello")
-    assert pages.file_of(found, "other.html") is None
-    assert pages.file_of(found, "../config/.env") is None
-    pages.close_page(page_id)
-    assert pages.page(page_id) is None
-
-
-def test_a_page_of_an_unknown_project_is_refused():
+def test_a_page_of_no_folder_is_never_served_on_this_origin():
+    assert pages.resolver_for(False, None, False) is None
     assert pages.resolver_for(False, "no-such-project", False) is None
 
 
